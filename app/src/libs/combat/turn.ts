@@ -33,15 +33,37 @@ export const alignBattle = (
   // the turn ring, or it can be picked as the actor and then removed underneath
   // the caller -- leaving battle.activeUserId pointing at a user that no longer
   // exists and naming a ghost in the "It is now X's turn" line.
+  // Snapshot cyclic successors before orphan cleanup so removing the currently
+  // active summon advances to the next live combatant in ring order rather than
+  // restarting at index 0.
+  const preOrphanIdx = battle.activeUserId
+    ? battle.usersState.findIndex((u) => u.userId === battle.activeUserId)
+    : -1;
+  const preOrphanSuccessors =
+    preOrphanIdx >= 0
+      ? [
+          ...battle.usersState.slice(preOrphanIdx + 1),
+          ...battle.usersState.slice(0, preOrphanIdx),
+        ].map((u) => u.userId)
+      : [];
   const orphanedSummons = spliceOrphanedSummons(battle.usersState).map(
     (u) => u.username,
   );
+  const fallbackNextUserId =
+    preOrphanIdx >= 0 &&
+    !battle.usersState.some((u) => u.userId === battle.activeUserId)
+      ? preOrphanSuccessors.find((id) => {
+          const candidate = battle.usersState.find((u) => u.userId === id);
+          return candidate ? stillInBattle(candidate) : false;
+        })
+      : undefined;
   const precomputedActions = userId
     ? availableUserActions(battle as unknown as ReturnedBattle, userId)
     : undefined;
   let { actor, changedActor, progressRound } = calcActiveUser(battle, userId, 0, {
     precomputedUserId: userId,
     precomputedActions: precomputedActions,
+    fallbackNextUserId,
   });
   // A variable for the current round to be used in the battle
   const actionRound = progressRound ? battle.round + 1 : battle.round;

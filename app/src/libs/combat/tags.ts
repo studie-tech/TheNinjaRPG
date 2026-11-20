@@ -35,6 +35,7 @@ import { storeMasteryBases } from "@/libs/combat/mastery";
 import { getPotencyDescription } from "@/libs/combat/potency";
 import { getEffectPower } from "@/libs/combat/power";
 import {
+  insertStandInAfterCaster,
   shouldPilotSummon,
   summonCastBlockedReason,
   summonsAllowedInBattle,
@@ -1209,6 +1210,7 @@ const spawnStandIn = (
   standIn.villageId = caster.villageId;
   standIn.direction = caster.direction;
   standIn.level = caster.level;
+  standIn.round = caster.round ?? 0;
   scaleUserStats(standIn, scale);
   standIn.offence = standIn.offence * perc;
   standIn.defence = standIn.defence * perc;
@@ -1271,8 +1273,8 @@ export const clone = (
       const effects = JSON.stringify(jutsu.effects);
       return !effects.includes("summon") && !effects.includes("clone");
     });
-    // Push to userState
-    usersState.push(newAi);
+    // Place the clone directly after its caster to preserve initiative and round order
+    insertStandInAfterCaster(usersState, user, newAi);
     // ActionEffect to be shown
     return {
       txt: `${newAi.username} created a clone for ${effect.rounds} rounds!`,
@@ -2763,19 +2765,9 @@ export const summon = (
         newAi.effects = ai.effects.map((aiEffect) =>
           realizeOnSummon(aiEffect as BattleEffect, "jutsu"),
         );
-        // Turn order is usersState order, and initiateBattle establishes that
-        // array as initiative-sorted (descending). Give the summon its
-        // summoner's initiative and insert it at the matching sorted position,
-        // which keeps that invariant intact instead of splicing blind. With no
-        // other combatant on the summoner's initiative this lands the summon
-        // directly after them, so a piloted pair still acts back to back.
-        newAi.initiative = user.initiative;
-        const insertAt = usersState.findIndex((u) => u.initiative < newAi.initiative);
-        if (insertAt === -1) {
-          usersState.push(newAi);
-        } else {
-          usersState.splice(insertAt, 0, newAi);
-        }
+        // Place the summon directly after its summoner with matching initiative so
+        // descending-initiative order, ties, and round boundaries remain intact.
+        insertStandInAfterCaster(usersState, user, newAi);
         // ActionEffect to be shown
         return {
           txt: `${newAi.username} was summoned for ${effect.rounds} rounds!`,

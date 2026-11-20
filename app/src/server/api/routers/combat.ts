@@ -131,6 +131,7 @@ import { filterCombatQuests } from "@/libs/combat/quests";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import {
   mergeLoadoutParticipants,
+  replaceLoadoutParticipant,
   summonActionBlockedReason,
 } from "@/libs/combat/summon";
 import { realizePassiveEffect } from "@/libs/combat/tags";
@@ -1490,11 +1491,15 @@ export const combatRouter = createTRPCRouter({
         usersState[0].isAggressor = user.isAggressor;
       }
 
-      // Merge the user's state with the other user's state. Reprocessing also loads
-      // the summon templates the new loadout needs; keep only those the battle does
-      // not hold yet (templates are keyed by controllerId = their source AI id).
+      // Replace the user in their original slot and insert any newly required
+      // summon templates in descending initiative order (deduplicating templates
+      // the battle already holds by controllerId = source AI id).
       const newParticipants = mergeLoadoutParticipants(otherUserState, usersState);
-      userBattle.usersState = [...otherUserState, ...newParticipants];
+      userBattle.usersState = replaceLoadoutParticipant(
+        userBattle.usersState,
+        ctx.userId,
+        newParticipants,
+      );
       userBattle.usersEffects = completeUserEffects;
       refreshMasteries(userBattle.usersState, userBattle.usersEffects);
 

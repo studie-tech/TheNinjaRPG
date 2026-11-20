@@ -205,3 +205,73 @@ export const mergeLoadoutParticipants = (
         (e) => isSummonTemplate(e, existing) && e.controllerId === u.controllerId,
       ),
   );
+
+/**
+ * Rebuild `usersState` after lobby loadout reprocessing without disturbing turn
+ * order or descending-initiative ordering. Replaces the swapping user at their
+ * original slot (preserving tie order) and inserts newly required summon
+ * templates in descending initiative order.
+ */
+export const replaceLoadoutParticipant = (
+  existing: BattleUserState[],
+  controllerId: string,
+  processed: BattleUserState[],
+): BattleUserState[] => {
+  const originalIndex = existing.findIndex((u) => u.controllerId === controllerId);
+  const remaining = existing.filter((u) => u.controllerId !== controllerId);
+  const merged = mergeLoadoutParticipants(remaining, processed);
+  const replacementUsers = merged.filter((u) => !u.isSummonTemplate);
+  const newTemplates = merged.filter((u) => u.isSummonTemplate);
+
+  const next = [...remaining];
+  if (originalIndex >= 0) {
+    next.splice(Math.min(originalIndex, next.length), 0, ...replacementUsers);
+  } else {
+    next.push(...replacementUsers);
+  }
+
+  for (const template of newTemplates) {
+    const insertAt = next.findIndex((u) => u.initiative < template.initiative);
+    if (insertAt === -1) {
+      next.push(template);
+    } else {
+      next.splice(insertAt, 0, template);
+    }
+  }
+  return next;
+};
+
+/**
+ * Insert a spawned summon or clone directly after its caster (and any
+ * contiguous live stand-ins already owned by that caster) in `usersState` with
+ * the caster's initiative. Placing it there preserves descending initiative
+ * order (including ties), preserves cast order for multi-clone/multi-summon
+ * casts, ignores hidden templates, keeps piloted pairs back-to-back, and keeps
+ * the stand-in in the caster's turn-ring slot rather than past already-acted
+ * combatants.
+ */
+export const insertStandInAfterCaster = (
+  usersState: BattleUserState[],
+  caster: Pick<BattleUserState, "userId" | "initiative">,
+  standIn: BattleUserState,
+): void => {
+  standIn.initiative = caster.initiative;
+  const casterIdx = usersState.findIndex((u) => u.userId === caster.userId);
+  if (casterIdx >= 0) {
+    let insertAt = casterIdx + 1;
+    while (insertAt < usersState.length) {
+      const existing = usersState[insertAt];
+      if (
+        !existing?.isSummon ||
+        existing.controllerId !== caster.userId ||
+        !stillInBattle(existing)
+      ) {
+        break;
+      }
+      insertAt += 1;
+    }
+    usersState.splice(insertAt, 0, standIn);
+  } else {
+    usersState.push(standIn);
+  }
+};
