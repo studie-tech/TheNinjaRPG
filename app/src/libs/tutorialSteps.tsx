@@ -680,8 +680,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       "I had <b>Shuriken</b> put out front. They hit from range and are used up as you throw them. What you buy goes straight into a free slot, ready for battle.",
     action: `Tap Shuriken, then buy ${EXPRESS_TRIALS_SHURIKEN}.`,
     elementIds: [
-      "tutorial-itemshop-buy",
       "tutorial-itemshop-confirmPurchase-proceed",
+      "tutorial-itemshop-buy",
       "tutorial-itemshop-item",
       `tutorial-combat-action-${TUTORIAL_ITEM_ID}`,
     ],
