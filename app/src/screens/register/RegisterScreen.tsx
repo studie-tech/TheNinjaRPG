@@ -42,6 +42,7 @@ import {
 } from "@/drizzle/constants";
 import { useCharacterFeatureOptions } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { resetCharacterPresentation } from "@/hooks/useActivityDock";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { CharacterFeatureFields } from "@/layout/CharacterFeatureFields";
 import { CharacterPreview } from "@/layout/CharacterPreview";
@@ -179,6 +180,7 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
           // Publish the confirmed receipt before cache reconciliation can fail.
           trackConversion("register", data.registrationId ?? userId ?? undefined);
           if (data.isAdClickLinked) markAdClickLinked();
+          if (userId) resetCharacterPresentation(userId);
           await utils.profile.getUser.invalidate();
           createAvatar.mutate();
         } else {
