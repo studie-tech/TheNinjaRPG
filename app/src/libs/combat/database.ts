@@ -55,6 +55,7 @@ import type {
 } from "@/libs/combat/types";
 import { getItem, getJutsu } from "@/libs/combat/util";
 import { claimVillageMissionPvpKills } from "@/libs/combat/villageMission";
+import type { DungeonBattleOutcome } from "@/libs/dungeon";
 import { getPvpFarmActivityReductionSeconds } from "@/libs/farming";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
@@ -1928,9 +1929,18 @@ export const updateUsedJutsuExperience = async (
   battle: CompleteBattle,
   user: BattleUserState,
   experienceGain = 0,
-  options: { sequential?: boolean; battleId?: string } = {},
+  options: {
+    sequential?: boolean;
+    battleId?: string;
+    dungeonOutcome?: DungeonBattleOutcome;
+  } = {},
 ) => {
-  const { experience, groups } = prepareBattleJutsuXp(battle, user, experienceGain);
+  const { experience, groups } = prepareBattleJutsuXp(
+    battle,
+    user,
+    experienceGain,
+    options.dungeonOutcome,
+  );
   if (experience <= 0) return;
   const writes = [...groups].map(
     ([cap, ids]) =>
@@ -1955,6 +1965,7 @@ export const prepareBattleJutsuXp = (
   battle: CompleteBattle,
   user: BattleUserState,
   experienceGain = 0,
+  dungeonOutcome?: DungeonBattleOutcome,
 ) => {
   const experience = Math.floor(
     boostPvpGain(
@@ -1962,7 +1973,7 @@ export const prepareBattleJutsuXp = (
         battle.battleType,
         experienceGain,
         battle.extraState.settings,
-        !!battle.extraState.dungeon,
+        dungeonOutcome ?? (battle.extraState.dungeon ? "ended" : undefined),
       ),
       user.pvpBoostPercent ?? 0,
     ),

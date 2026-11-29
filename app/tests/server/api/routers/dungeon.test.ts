@@ -1409,7 +1409,7 @@ describeWithDatabase("Dungeon parties and settlement", () => {
       expect(await settleDungeonBattle(db, fight, 0)).toBe(true);
       const saved = await db.query.userJutsu.findMany();
       expect(saved.find((row) => row.userId === "a")?.experience).toBe(
-        outcome === "wipe" ? 16 : 0,
+        outcome === "wipe" ? 10 : 0,
       );
       expect(saved.find((row) => row.userId === "b")?.experience).toBe(0);
       expect(await settleDungeonBattle(db, fight, 0)).toBe(false);

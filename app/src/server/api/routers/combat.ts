@@ -130,7 +130,6 @@ import { addQuestStartingEffects } from "@/libs/combat/questEffects";
 import { filterCombatQuests } from "@/libs/combat/quests";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import {
-  mergeLoadoutParticipants,
   replaceLoadoutParticipant,
   summonActionBlockedReason,
 } from "@/libs/combat/summon";
@@ -1397,9 +1396,6 @@ export const combatRouter = createTRPCRouter({
           : undefined;
 
       // Split out user from current usersState & usersEffects
-      const otherUserState = userBattle.usersState.filter(
-        (u) => u.controllerId !== ctx.userId,
-      );
       const preservedEffects = userBattle.usersEffects.filter(
         (e) =>
           e.creatorId === ctx.userId &&
@@ -1494,11 +1490,10 @@ export const combatRouter = createTRPCRouter({
       // Replace the user in their original slot and insert any newly required
       // summon templates in descending initiative order (deduplicating templates
       // the battle already holds by controllerId = source AI id).
-      const newParticipants = mergeLoadoutParticipants(otherUserState, usersState);
       userBattle.usersState = replaceLoadoutParticipant(
         userBattle.usersState,
         ctx.userId,
-        newParticipants,
+        usersState,
       );
       userBattle.usersEffects = completeUserEffects;
       refreshMasteries(userBattle.usersState, userBattle.usersEffects);
@@ -1516,7 +1511,7 @@ export const combatRouter = createTRPCRouter({
           emptyPreBattleGearModifiers();
       }
 
-      for (const participant of newParticipants) {
+      for (const participant of usersState) {
         participant.skillLockedJutsuIds =
           participant.activeSkillIds === undefined
             ? []

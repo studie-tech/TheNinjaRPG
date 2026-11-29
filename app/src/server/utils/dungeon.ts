@@ -100,7 +100,8 @@ export const settleDungeonBattle = async (
       );
       if (run.rowsAffected !== 1)
         throw new Error("Dungeon run changed during floor settlement");
-      // Only finished floor fights earn XP; administrative expiry also has a cleanup path.
+      // Finished floor fights earn used-jutsu XP (16 base on clear, 10 on wipe);
+      // ended runs (deadline/inactivity) pay nothing, matching the expiry cleanup path.
       if (outcome !== "ended") {
         for (const member of current.usersState) {
           if (
@@ -112,6 +113,7 @@ export const settleDungeonBattle = async (
           await updateUsedJutsuExperience(tx, current, member, 0, {
             sequential: true,
             battleId: current.id,
+            dungeonOutcome: outcome,
           });
         }
       }

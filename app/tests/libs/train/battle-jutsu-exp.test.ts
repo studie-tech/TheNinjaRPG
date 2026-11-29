@@ -4,10 +4,12 @@ import { battleJutsuExp } from "@/libs/train";
 
 describe("battle jutsu experience", () => {
   it.each([0, 32, 1000])(
-    "awards 16 base XP in raids and dungeon floors at %s Elo",
+    "awards 16 base XP in raids and cleared dungeon floors, 10 on wipes, and 0 on ended runs at %s Elo",
     (elo) => {
       expect(battleJutsuExp("RAID", elo)).toBe(16);
-      expect(battleJutsuExp("QUEST", elo, [], true)).toBe(16);
+      expect(battleJutsuExp("QUEST", elo, [], "won")).toBe(16);
+      expect(battleJutsuExp("QUEST", elo, [], "wipe")).toBe(10);
+      expect(battleJutsuExp("QUEST", elo, [], "ended")).toBe(0);
     },
   );
 
@@ -27,7 +29,9 @@ describe("battle jutsu experience", () => {
       },
     ];
     expect(battleJutsuExp("RAID", 0, settings)).toBe(24);
-    expect(battleJutsuExp("QUEST", 0, settings, true)).toBe(24);
+    expect(battleJutsuExp("QUEST", 0, settings, "won")).toBe(24);
+    expect(battleJutsuExp("QUEST", 0, settings, "wipe")).toBe(15);
+    expect(battleJutsuExp("QUEST", 0, settings, "ended")).toBe(0);
     settings[0]!.time = new Date(0);
     expect(battleJutsuExp("RAID", 32, settings)).toBe(16);
   });
