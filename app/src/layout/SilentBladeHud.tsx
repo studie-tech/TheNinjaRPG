@@ -602,17 +602,25 @@ export const SilentBladeResults = (props: {
         )}
         {ranked && outcome.won && <ShareResult outcome={outcome} />}
         <div className="flex flex-wrap justify-center gap-2">
-          <Button variant={elusive ? "default" : "outline"} onClick={props.onLeave}>
+          <Button
+            variant={elusive ? "default" : "outline"}
+            disabled={verifying}
+            onClick={props.onLeave}
+          >
             Leave
           </Button>
           {!elusive && (
-            <Button variant={next ? "outline" : "default"} onClick={props.onAgain}>
+            <Button
+              variant={next ? "outline" : "default"}
+              disabled={verifying}
+              onClick={props.onAgain}
+            >
               <RotateCcw className="mr-1.5 h-4 w-4" />
               {outcome.won ? "Play again" : "Try again"}
             </Button>
           )}
           {next && (
-            <Button onClick={() => props.onNext(next)}>
+            <Button disabled={verifying} onClick={() => props.onNext(next)}>
               Next contract
               <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>

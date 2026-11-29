@@ -164,6 +164,9 @@ export const silentBladeRouter = createTRPCRouter({
       const nonce = nanoid();
       const attemptAt = new Date();
       if (level.kind === "elusive") {
+        // The week's one attempt is not spent on a run whose claim would be refused.
+        if (!areSilentBladeClaimsEnabled())
+          return errorResponse(SILENT_BLADE_CLAIMS_PAUSED_MESSAGE);
         const taken = await updateUserDataForSilentBladeElusive(ctx.drizzle, ctx, {
           at: attemptAt,
           weekStart: periodStart("weekly", attemptAt),

@@ -125,10 +125,11 @@ export const SilentBladeStandings = (props: {
       <p className="text-muted-foreground text-sm">
         Every member's best clear of each daily contract scores a point per star for
         their village; the elusive contract scores {SB_VILLAGE_POINTS.elusive} per star.
-        Villages level on points share a rank. Every Monday at midnight UTC the leading
-        village wins {SB_VILLAGE_PRIZE.villageTokens.toLocaleString()} village tokens,
-        and each of its members who scored earns {SB_VILLAGE_PRIZE.prestige} prestige
-        and {SB_VILLAGE_PRIZE.marks} marks.
+        Villages level on points share a rank. The standings reset every Monday at
+        midnight UTC, and early that morning the leading village wins{" "}
+        {SB_VILLAGE_PRIZE.villageTokens.toLocaleString()} village tokens, and each of
+        its members who scored earns {SB_VILLAGE_PRIZE.prestige} prestige and{" "}
+        {SB_VILLAGE_PRIZE.marks} marks.
       </p>
     </div>
   );

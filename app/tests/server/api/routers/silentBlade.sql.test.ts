@@ -273,6 +273,10 @@ describeWithDatabase("silent blade contracts", () => {
       (await api.startRun({ level: { kind: "elusive", week: "2026-11-23" } })).success,
     ).toBe(false);
     const elusive: SbLevelRef = { kind: "elusive", week };
+    // While claims are paused the start is refused without spending the attempt.
+    env.SILENT_BLADE_CLAIMS_ENABLED = "false";
+    expect((await api.startRun({ level: elusive })).success).toBe(false);
+    env.SILENT_BLADE_CLAIMS_ENABLED = "true";
     const started = await api.startRun({ level: elusive });
     expect(started.userPatch).toMatchObject({ silentBladeElusiveAt: expect.any(Date) });
     // The week's one attempt is spent, and the started run stays the claimable one.

@@ -53,7 +53,7 @@
     },
     {
       "path": "/api/weekly-silent-blade",
-      "schedule": "0/5 0 * * 1"
+      "schedule": "0/5 1 * * 1"
     },
     {
       "path": "/api/daily-ranked-pvp",
