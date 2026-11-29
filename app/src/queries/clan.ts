@@ -415,7 +415,7 @@ export const relocateStronghold = (
   LEFT JOIN Village AS destination ON destination.sector = ${input.sector}
   LEFT JOIN Sector AS claimed ON claimed.sector = ${input.sector}
   LEFT JOIN ${war} ON ${war.status} = 'ACTIVE' AND (
-    ${war.attackerVillageId} = ${home.id} OR ${war.defenderVillageId} = ${home.id}
+    ${war.type} = 'WORLD_WAR' OR ${war.attackerVillageId} = ${home.id} OR ${war.defenderVillageId} = ${home.id}
     OR ${war.sector} IN (${home.sector}, ${input.sector})
   )
   LEFT JOIN (${warAlly} INNER JOIN War AS alliedWar

@@ -120,6 +120,8 @@ export const listDiscordWars = (client: DrizzleClient) =>
     with: {
       attackerVillage: { columns: { name: true } },
       defenderVillage: { columns: { name: true } },
+      winnerVillage: { columns: { name: true } },
+      participants: { columns: { id: true } },
     },
   });
 

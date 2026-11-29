@@ -1,4 +1,7 @@
-import { EXCLUSIVE_RAID_DURATION_HOURS } from "@/drizzle/constants";
+import {
+  EXCLUSIVE_RAID_DURATION_HOURS,
+  RAID_CLAIMING_TIMEOUT_MS,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import type { RaidObjectiveType } from "@/validators/objectives";
 import { RaidObjective } from "@/validators/objectives";
@@ -24,6 +27,16 @@ export const createBattleClaimId = (nonce: string) => `${BATTLE_CLAIM_PREFIX}${n
 /** Distinguish an in-flight queue reservation from a published battle ID. */
 export const isBattleClaimId = (battleId: string | null | undefined) =>
   battleId?.startsWith(BATTLE_CLAIM_PREFIX) ?? false;
+
+/** Whether a queue battle-start claim has outlived its reservation timeout. */
+export const isStaleRaidClaim = (team: {
+  battleId: string | null;
+  raidClaimedAt: Date | null;
+  createdAt: Date;
+}) =>
+  isBattleClaimId(team.battleId) &&
+  (team.raidClaimedAt ?? team.createdAt).getTime() <
+    Date.now() - RAID_CLAIMING_TIMEOUT_MS;
 
 /**
  * Helper to extract raid objective data from a quest.

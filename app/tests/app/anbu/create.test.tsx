@@ -23,11 +23,21 @@ afterEach(async () => {
 
 it("retains the squad draft and missing-leader feedback until a valid request is submitted", async () => {
   installBrowserGlobals({ resizeObserver: true });
+  const hall = {
+    name: "ANBU",
+    level: 2,
+    maxLevel: 5,
+    curSp: 100,
+    maxSp: 100,
+    temporaryLevelBonus: 6,
+    temporaryLevelBonusExpiresAt: new Date(Date.now() + 60000),
+  };
+  const squads: { members: never[] }[] = [];
   vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
     userData: { userId: "kage", villageId: "village" },
     sectorVillage: {
       kageId: "kage",
-      structures: [{ name: "ANBU", level: 2, maxLevel: 3, curSp: 100, maxSp: 100 }],
+      structures: [hall],
     },
     access: true,
   } as never);
@@ -49,7 +59,7 @@ it("retains the squad draft and missing-leader feedback until a valid request is
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({ anbu: { getAll: { invalidate: async () => {} } } }),
     anbu: {
-      getAll: { useQuery: () => ({ data: [] }) },
+      getAll: { useQuery: () => ({ data: squads }) },
       createSquad: { useMutation: () => ({ mutate, isPending: false }) },
     },
   });
@@ -84,4 +94,10 @@ it("retains the squad draft and missing-leader feedback until a valid request is
     villageId: "village",
   });
   expect(screen.queryByRole("dialog")).toBeNull();
+  squads.push({ members: [] }, { members: [] });
+  view.rerender(<ANBUScreen />);
+  expect(screen.queryByRole("button", { name: /New Squad/ })).toBeNull();
+  hall.level = 3;
+  view.rerender(<ANBUScreen />);
+  expect(screen.getByRole("button", { name: /New Squad/ })).toBeTruthy();
 });

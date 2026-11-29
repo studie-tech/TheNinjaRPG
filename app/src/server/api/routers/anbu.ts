@@ -45,6 +45,7 @@ import {
   insertAnbuSquadForCreateSquad,
   listAnbuSquadForGetAllNames,
   listUserDataForElectAnbuLeader,
+  lockAnbuHall,
   reassignPendingAnbuRequestsOnPromotion,
   reassignPendingAnbuRequestsToLeader,
   selectUserDataForPromoteAnbuLeader,
@@ -71,13 +72,13 @@ import {
   protectedProcedure,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
-import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
+import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { membershipUpdate } from "@/server/utils/push/messages";
 import { canEditClans } from "@/utils/permissions";
 import { checkForBadWords } from "@/utils/profanity";
 import { secondsFromDate } from "@/utils/time";
-import { getEffectiveStructureLevel } from "@/utils/village";
+import { getAnbuSquadLimit, getEffectiveStructureLevel } from "@/utils/village";
 import {
   anbuCreateSchema,
   anbuRenameSchema,
@@ -193,30 +194,24 @@ export const anbuRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, leader, village, anbuCount, moderationResult] = await Promise.all([
+      const [user, leader, moderationResult] = await Promise.all([
         fetchAnbuActor({
           client: ctx.drizzle,
           userId: ctx.userId,
         }),
         fetchAnbuMember(ctx.drizzle, input.leaderId),
-        fetchVillage(ctx.drizzle, input.villageId),
-        countAnbuSquads(ctx.drizzle, input.villageId),
         checkForBadWords(input.name),
       ]);
       // Derived
-      const villageId = village?.id;
+      const village = user?.village;
       const { isKage, isElder } = getConvenienceStatus(user);
-      const structure = village?.structures.find((s) => s.name === "ANBU");
       // Guards
       if (!user) return errorResponse("User not found");
       if (!leader) return errorResponse("Leader not found");
       if (!village) return errorResponse("Village not found");
-      if (!structure) return errorResponse("ANBU hall not found");
       if (!isKage && !isElder) return errorResponse("Not kage or elder");
-      if (villageId !== user.villageId) return errorResponse("Wrong user village");
-      if (villageId !== leader.villageId) return errorResponse("Wrong leader village");
-      if (anbuCount > getEffectiveStructureLevel(structure))
-        return errorResponse("Max squads reached");
+      if (input.villageId !== village.id) return errorResponse("Wrong user village");
+      if (village.id !== leader.villageId) return errorResponse("Wrong leader village");
       if (leader.anbuId) return errorResponse("Leader already in a squad");
       if (leader.isAi) return errorResponse("AI cannot be leader");
       if (leader.userId === village.kageId) return errorResponse("Cannot choose kage");
@@ -225,28 +220,25 @@ export const anbuRouter = createTRPCRouter({
         return errorResponse("Leader rank too low");
       }
       if (!moderationResult.success) return moderationResult;
-      // Mutate
-      const anbuId = nanoid();
-      const leaderClaim = await assignUserToAnbu(ctx.drizzle, anbuId, leader.userId);
-      if (leaderClaim.rowsAffected === 0) {
-        return errorResponse(
-          "Leader joined a squad or became Elder. Reload and try again",
-        );
-      }
-      try {
-        await insertAnbuSquadForCreateSquad(
-          ctx.drizzle,
-          anbuId,
-          village,
-          input,
-          leader,
-        );
-      } catch (error) {
-        await clearUserAnbuMembership(ctx.drizzle, leader.userId, anbuId);
-        throw error;
-      }
-      // Create
-      return { success: true, message: "Squad created" };
+      // The leader assignment and squad insert cannot share a statement. Hold the
+      // hall through both writes so competing creators cannot take the same slot.
+      return retryOnDeadlock(() =>
+        ctx.drizzle.transaction(async (tx) => {
+          const [hall] = await lockAnbuHall(tx, village.id);
+          if (!hall) return errorResponse("ANBU hall not found");
+          const count = await countAnbuSquads(tx, village.id);
+          if (count >= getAnbuSquadLimit(hall))
+            return errorResponse("Max squads reached");
+          const anbuId = nanoid();
+          const leaderClaim = await assignUserToAnbu(tx, anbuId, leader.userId);
+          if (leaderClaim.rowsAffected === 0)
+            return errorResponse(
+              "Leader joined a squad or became Elder. Reload and try again",
+            );
+          await insertAnbuSquadForCreateSquad(tx, anbuId, village, input, leader);
+          return { success: true, message: "Squad created" };
+        }),
+      );
     }),
   disbandSquad: protectedProcedure
     .meta({ mcp: { description: "Disband ANBU squad" } })

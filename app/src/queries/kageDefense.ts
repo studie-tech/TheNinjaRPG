@@ -5,7 +5,19 @@ import { clampActionLogText } from "@/utils/actionLog";
  * Database access for kage defense; authorization and transaction scopes stay in callers.
  */
 
-import { and, asc, desc, eq, exists, gte, inArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   KAGE_DEFENSE_GRACE_MINUTES,
@@ -20,6 +32,7 @@ import {
   userData,
   village,
   war,
+  warParticipant,
 } from "@/drizzle/schema";
 import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
@@ -196,6 +209,11 @@ export const executeResultForRequestInstantDefense = (
             AND NOT EXISTS (SELECT 1 FROM ${war}
               WHERE ${war.type} = 'VILLAGE_WAR' AND ${war.status} = 'ACTIVE'
                 AND (${war.attackerVillageId} = ${village.id} OR ${war.defenderVillageId} = ${village.id}))
+            AND NOT EXISTS (SELECT 1 FROM ${warParticipant}
+              INNER JOIN ${war} ON ${war.id} = ${warParticipant.warId}
+              WHERE ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+                AND ${warParticipant.villageId} = ${village.id}
+                AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0)
         `);
 
 /** Execute the database statement for `dismissInstantDefense`. */
@@ -300,15 +318,20 @@ export const selectKageDefendedChallengesForLoadKageDefense = (
     )
     .orderBy(asc(kageDefendedChallenges.createdAt), asc(kageDefendedChallenges.id));
 
-/** Build the `war` listing for `loadKageDefense`, using predicates on `type`, `attackerVillageId`, `defenderVillageId`. */
+/** Keep war boundaries for the publication deadline even after a village stops fighting. */
 export const listWarForLoadKageDefense = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
   villageId: string,
 ) =>
-  client.query.war.findMany({
-    columns: { id: true, status: true, startedAt: true, endedAt: true },
-    where: villageWarWhere(villageId),
-  });
+  client
+    .select({
+      startedAt: war.startedAt,
+      endedAt: war.endedAt,
+      paused: sql`${pausesKageDefense()}`.mapWith(Boolean),
+    })
+    .from(war)
+    .leftJoin(warParticipant, eq(warParticipant.warId, war.id))
+    .where(villageWarWhere(villageId));
 
 /** Persist schedule JSON only for the tenure loaded under the village lock. */
 export const saveKageSchedule = (client: DrizzleClient, hall: KageDefenseHall) =>
@@ -688,10 +711,15 @@ export const selectVillageForMaintainKageDefenses = (
         client
           .select({ id: war.id })
           .from(war)
+          .leftJoin(warParticipant, eq(warParticipant.warId, war.id))
           .where(
             and(
               villageWarWhere(village.id),
-              or(eq(war.status, "ACTIVE"), gte(war.startedAt, uninterruptedSince)),
+              or(
+                pausesKageDefense(),
+                gte(war.startedAt, uninterruptedSince),
+                gte(war.endedAt, uninterruptedSince),
+              ),
             ),
           ),
       ).mapWith(Boolean),
@@ -735,9 +763,26 @@ export const incrementKageScheduleVersion = (
     .set({ kageScheduleVersion: sql`${village.kageScheduleVersion} + 1` })
     .where(eq(village.id, villageId));
 
-/** A VILLAGE_WAR the village fights on either side; takes a bound id or a joined column. */
+/** World War membership is historical even if the settlement was eliminated. */
 const villageWarWhere = (villageId: string | typeof village.id) =>
+  or(
+    and(
+      eq(war.type, "VILLAGE_WAR"),
+      or(eq(war.attackerVillageId, villageId), eq(war.defenderVillageId, villageId)),
+    ),
+    and(eq(war.type, "WORLD_WAR"), eq(warParticipant.villageId, villageId)),
+  );
+
+/** Only living participants pause their Kage's schedule during an active World War. */
+const pausesKageDefense = () =>
   and(
-    eq(war.type, "VILLAGE_WAR"),
-    or(eq(war.attackerVillageId, villageId), eq(war.defenderVillageId, villageId)),
+    eq(war.status, "ACTIVE"),
+    or(
+      eq(war.type, "VILLAGE_WAR"),
+      and(
+        isNull(war.endedAt),
+        isNull(warParticipant.eliminatedAt),
+        gt(warParticipant.warHealth, 0),
+      ),
+    ),
   );
