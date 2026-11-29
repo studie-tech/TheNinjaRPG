@@ -275,14 +275,15 @@ export const syncWarCamps = async (
         const selectedSector = getRandomElement(owned)!.sector;
         const guardianId = getRandomElement(guardians)!.userId;
         // Replay can have ended combat since preload; guard insertion against current health.
-        await executeRowsForSyncWarCamps(
-          client,
-          w,
-          slot,
-          selectedSector,
-          guardianId,
-          startsAt,
-          endsAt,
+        await retryOnDeadlock(() =>
+          executeRowsForSyncWarCamps(
+            client,
+            w,
+            selectedSector,
+            guardianId,
+            startsAt,
+            endsAt,
+          ),
         );
       }),
   );

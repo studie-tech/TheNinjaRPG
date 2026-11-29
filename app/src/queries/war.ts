@@ -377,18 +377,25 @@ export const listWarCampAiUserIds = (client: Pick<DrizzleClient, "query">) =>
 export const executeRowsForSyncWarCamps = (
   client: Pick<DrizzleClient, "execute">,
   w: { id: string },
-  slot: number,
   selectedSector: number,
   guardianId: string,
   startsAt: Date,
   endsAt: Date,
-) =>
-  client.execute(sql`
+) => {
+  const existingCamp = alias(warCamp, "existingCamp");
+  return client.execute(sql`
           INSERT IGNORE INTO ${warCamp} (id, warId, sector, guardianId, startsAt, endsAt)
-          SELECT ${`${w.id}:${slot}`}, ${war.id}, ${selectedSector}, ${guardianId}, ${startsAt}, ${endsAt}
+          SELECT ${`${w.id}:${startsAt.getTime()}`}, ${war.id}, ${selectedSector}, ${guardianId}, ${startsAt}, ${endsAt}
           FROM ${war} WHERE ${war.id} = ${w.id} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
             AND ${objectiveWarCombatGuard()}
+            AND NOT EXISTS (
+              SELECT 1 FROM ${warCamp} existingCamp
+              WHERE ${existingCamp.warId} = ${war.id}
+                AND ${existingCamp.startsAt} < ${endsAt}
+                AND ${existingCamp.endsAt} > ${startsAt}
+            )
         `);
+};
 
 /** Close unconverted balances after the postwar window while retaining historical damage. */
 export const expireWarPoints = (client: DrizzleClient) =>

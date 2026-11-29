@@ -686,4 +686,61 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     expect(after.attackerWarHealth).toBe(0);
     expect(after.defenderWarHealth).toBe(100);
   });
+
+  it("opens camps every 4 hours without colliding with prior slot IDs or overlapping an open camp", async () => {
+    const db = await getTestDatabase();
+    const start = new Date(Date.now() - 10 * 3600000);
+    await db
+      .update(war)
+      .set({ combatStartedAt: start, lastTokenReductionAt: start })
+      .where(eq(war.id, "w"));
+    await insertUsers([
+      { userId: "camp-ai", username: "camp-guardian", isAi: true, isWarCamp: true },
+    ]);
+    await db.insert(warCamp).values([
+      {
+        id: "w:0",
+        warId: "w",
+        sector: 201,
+        guardianId: "camp-ai",
+        startsAt: start,
+        endsAt: new Date(start.getTime() + 3600000),
+      },
+      {
+        id: "w:1",
+        warId: "w",
+        sector: 201,
+        guardianId: "camp-ai",
+        startsAt: new Date(start.getTime() + 3 * 3600000),
+        endsAt: new Date(start.getTime() + 4 * 3600000),
+        resolvedAt: new Date(start.getTime() + 4 * 3600000),
+      },
+    ]);
+
+    const activeWar = await readWar();
+    // Overlapping an existing camp at 0h must not open a second camp.
+    await syncWarCamps(db, [activeWar], new Date(start.getTime() + 30 * 60000));
+    expect(await db.query.warCamp.findMany()).toHaveLength(2);
+
+    // 3 hours after combat starts is outside the 4-hour cadence.
+    await syncWarCamps(
+      db,
+      [activeWar],
+      new Date(start.getTime() + 3 * 3600000 + 30 * 60000),
+    );
+    expect(await db.query.warCamp.findMany()).toHaveLength(2);
+
+    // 4 hours after combat starts opens the next camp even though "w:1" already exists.
+    await syncWarCamps(
+      db,
+      [activeWar],
+      new Date(start.getTime() + 4 * 3600000 + 15 * 60000),
+    );
+    const camps = await db.query.warCamp.findMany();
+    expect(camps).toHaveLength(3);
+    const created = camps.find((c) => c.id === `w:${start.getTime() + 4 * 3600000}`);
+    expect(created).toBeDefined();
+    expect(created?.startsAt.getTime()).toBe(start.getTime() + 4 * 3600000);
+    expect(created?.endsAt.getTime()).toBe(start.getTime() + 5 * 3600000);
+  });
 });
