@@ -639,8 +639,8 @@ const calcWarDamage = ({
   let warHealthChange = 0;
   let shrineChangeHp = 0;
   const userWars = getBattleTeamWars(battle, user);
-  // Skip war updates if kill happened in war-torn sector
-  if (!user.fledBattle && !isInWarTornSector) {
+  // Skip war updates if kill happened in war-torn sector; fleeing counts as a loss.
+  if (!isInWarTornSector) {
     targets.forEach((target) => {
       const wars = getOpposingBattleWars(battle, user, target);
       wars.forEach(({ war, sideVillageId }) => {

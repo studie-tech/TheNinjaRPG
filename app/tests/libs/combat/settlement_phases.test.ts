@@ -329,8 +329,36 @@ describe("calcBattleResult war damage", () => {
     });
   });
 
+  it("counts fleeing as a loss for war damage", () => {
+    const fledPvp = settle({
+      hero: { ...alive, fledBattle: true, sector: 2 },
+      foe: { ...alive },
+      extraState: {
+        villages: { ...villages, home: { ...villages.home, kageId: "hero" } },
+        wars: { war: makeWar() },
+      },
+    });
+    expect(fledPvp.outcome).toBe("Fled");
+    expect(fledPvp.warHealthChange).toBe(
+      -WAR_HEALTH_REMOVE - WAR_HEALTH_KAGEDEATH_REMOVE,
+    );
+    expect(fledPvp.warHealthInfo).toEqual({
+      Home: -WAR_HEALTH_REMOVE - WAR_HEALTH_KAGEDEATH_REMOVE,
+      Enemy: 0,
+    });
+    expect(fledPvp.villageWarShrineInfo).toEqual({ war: { attacker: 0, defender: 0 } });
+
+    const fledShrine = settle({
+      hero: { ...alive, fledBattle: true },
+      foe: { ...alive, isAi: true },
+      battle: { battleType: "SHRINE_WAR" },
+      extraState: { wars: { war: makeWar({ type: "SECTOR_WAR" }) } },
+    });
+    expect(fledShrine.shrineChangeHp).toBe(WAR_SECTORWAR_AI_SHRINE_RECOVER);
+    expect(fledShrine.shrineInfo).toEqual({ 7: WAR_SECTORWAR_AI_SHRINE_RECOVER });
+  });
+
   it.each([
-    ["a fled fighter", { fledBattle: true }, {}],
     ["a war-torn fight", { sector: MAP_WAR_TORN_BATTLEGROUND_SECTOR }, {}],
     ["an objective war", {}, { rules: {} }],
   ])("records nothing for %s", (_label, hero, war) => {
