@@ -183,6 +183,7 @@ describeWithDatabase("silent blade contracts", () => {
               ...spot,
               region: "horizon",
               contract: 3,
+              ghost: true,
             }),
           ],
           reward: ObjectiveReward.parse({}),
@@ -201,7 +202,12 @@ describeWithDatabase("silent blade contracts", () => {
     // The objective decides the contract, even one not open yet.
     const started = await api.startRun({ level: first, challenge: request });
     expect(started.level).toEqual({ kind: "contract", region: "horizon", index: 2 });
-    const { run, claim } = await playAndClaim(api, started);
+    const givenUp = await playAndClaim(api, started, true);
+    expect((await givenUp.claim()).message).toStartWith("The contract failed.");
+    const { run, claim } = await playAndClaim(
+      api,
+      await api.startRun({ level: first, challenge: request }),
+    );
     expect(run.state.won).toBe(true);
     const result = await claim();
     expect(result).toMatchObject({ success: true, marksEarned: 0 });

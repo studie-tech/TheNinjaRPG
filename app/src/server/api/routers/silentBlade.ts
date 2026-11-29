@@ -539,7 +539,7 @@ const settleBladeChallenge = async (
   return {
     success: true,
     message: !won
-      ? challenge.ghost
+      ? challenge.ghost && input.receipt.won
         ? "The camp saw you. This contract must be cleared without raising the alarm."
         : "The contract failed. Return to the position when you are ready."
       : completedFor
