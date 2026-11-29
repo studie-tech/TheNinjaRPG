@@ -1,4 +1,3 @@
-import { UploadThingError, UTApi } from "uploadthing/server";
 import { z } from "zod";
 import {
   baseServerResponse,
@@ -75,6 +74,7 @@ export const uploadRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const { UploadThingError, UTApi } = await import("uploadthing/server");
       try {
         await authorizeImageUpload(ctx.drizzle, ctx.userId, input.destination);
         const file = await prepareImageUpload(

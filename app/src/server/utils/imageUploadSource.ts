@@ -1,4 +1,3 @@
-import { UploadThingError, UTFile } from "uploadthing/server";
 import { extensionCustomId } from "@/libs/uploadthing";
 import {
   type ImageUploadRoute,
@@ -13,6 +12,7 @@ type ImageSource = { type: "base64"; data: string } | { type: "url"; url: string
 
 /** Download public HTTPS images with no redirects and bounded bytes and elapsed time. */
 const downloadImage = async (url: string, maxBytes: number) => {
+  const { UploadThingError } = await import("uploadthing/server");
   const parsed = new URL(url);
   if (
     parsed.protocol !== "https:" ||
@@ -70,6 +70,7 @@ export const prepareImageUpload = async (
   fileName: string,
   source: ImageSource,
 ) => {
+  const { UploadThingError, UTFile } = await import("uploadthing/server");
   const maxBytes = imageUploadMaxBytes(route);
   let bytes: Buffer;
   if (source.type === "base64") {

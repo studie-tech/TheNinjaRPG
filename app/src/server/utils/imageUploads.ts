@@ -1,4 +1,3 @@
-import { UploadThingError, UTApi } from "uploadthing/server";
 import { getGeneratedAvatarPatch } from "@/deltas/avatar";
 import {
   AVATAR_UPLOAD_DAILY_LIMIT,
@@ -89,6 +88,7 @@ export const authorizeImageUpload = async (
   userId: string,
   route: ImageUploadRoute,
 ) => {
+  const { UploadThingError } = await import("uploadthing/server");
   const needsAvatarAllowance =
     route !== "lpcSheetUploader" &&
     route !== "spriteAnimationUploader" &&
@@ -136,6 +136,7 @@ export const authorizeImageUpload = async (
 
 /** Moderate stored images and remove rejected files before exposing a usable URL. */
 const moderateUploadedImage = async (file: UploadedImage) => {
+  const { UTApi } = await import("uploadthing/server");
   const utapi = new UTApi();
   try {
     const moderation = await classifyNsfwImage(file.ufsUrl);
