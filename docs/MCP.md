@@ -235,6 +235,30 @@ An access rejection must be respected. Do not switch identities or interfaces to
 
 Authenticated requests are limited to 30 requests per 60 seconds per IP and per user. A `429` means the client should wait before retrying. A connection that cannot authenticate should be reconnected through the client's OAuth flow; game-specific rejections are returned by the endpoint and should be shown to the player.
 
+### Uploading images
+
+Use `upload.getImageUploadOptions` to discover image destinations, their byte limits and their effects. Then call `upload.image` through `callEndpoint`. It accepts either raw padded base64 data (approximately 3 MB; use the returned `maxInlineBytes`, also subject to the destination's limit) or a direct public HTTPS URL (up to the destination's full limit). Local file paths and client attachments are not readable by the remote server: the assistant must read and base64-encode the file or use an accessible image URL. URL downloads do not follow redirects or send credentials.
+
+For content artwork, an example `callEndpoint` request is:
+
+```json
+{
+  "endpointName": "upload.image",
+  "input": {
+    "destination": "imageUploader",
+    "fileName": "fire-jutsu.png",
+    "source": {
+      "type": "url",
+      "url": "https://example.com/fire-jutsu.png"
+    }
+  }
+}
+```
+
+To send bytes instead, use `"source": {"type": "base64", "data": "<raw padded base64>"}` without a `data:` prefix. Check `success` before using the returned `fileUrl`. Content uploads return a URL; apply it using the entity's ordinary update endpoint, which enforces staff permissions, records the edit and updates content-review proposals. ANBU, clan and tournament uploads also require a separate update to apply the image. Avatar destinations immediately change the signed-in account's avatar and return its confirmed `userPatch`. Post images are recorded in the account's image library. LPC sheets use `lpcSheetUploader` and return a raw URL for `gameAsset.prepareLpcSheet`. Staff animation atlases use `spriteAnimationUploader`; Diamond avatars use `avatarDiamondUploader`.
+
+Every destination uses the website's account checks, federal requirements, daily allowances and history handling. Images are moderated except staff-only LPC sprite sheets, which return raw pixel-preserving URLs without moderation. A rejected upload returns `success: false` with a message and no usable file URL. SVG, PNG, JPEG, WebP, GIF, AVIF and TIFF bytes are recognized without trusting a supplied filename or MIME type. Audio uploads use their existing website upload flows.
+
 ## Main-game deployment configuration
 
 MCP and both OAuth discovery routes are always enabled; no separate deployment or MCP feature flag is needed:

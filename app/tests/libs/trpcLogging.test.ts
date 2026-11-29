@@ -46,6 +46,7 @@ const request = async (
 
 describe("credential-safe client logging", () => {
   for (const path of [
+    "upload.image",
     "meta.synchronizeConsent",
     "register.createCharacter",
     "nativeAuth.start",

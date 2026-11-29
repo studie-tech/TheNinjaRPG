@@ -28,7 +28,6 @@ import {
 } from "drizzle-orm";
 import { type AnyMySqlColumn, alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
-import type { UploadedFileData } from "uploadthing/types";
 import {
   ACTIVE_VOTING_SITES,
   ALLIANCEHALL_LAT,
@@ -175,7 +174,7 @@ export const findUserDataForGET = (client: Pick<DrizzleClient, "query">) =>
 export const insertUserUploadForTavernUploader = (
   client: Pick<DrizzleClient, "insert">,
   metadata: { userId: string },
-  file: UploadedFileData,
+  file: Parameters<typeof servedUfsUrl>[0],
 ) =>
   client.insert(userUpload).values({
     id: nanoid(),
