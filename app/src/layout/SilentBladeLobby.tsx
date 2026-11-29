@@ -159,7 +159,15 @@ export const SilentBladeLobby = (props: {
       isStarting={preparing("elusive")}
       onStart={() => startFrom("elusive", { kind: "elusive", week: props.week })}
     />
-  ) : null;
+  ) : (
+    // The week is read after hydration, so the prerendered page holds the open card's
+    // height: its button sits below the text under about 430px of lobby (36rem), and
+    // its rules take two lines instead of three from about 550px (46rem).
+    <div
+      aria-hidden
+      className="bg-muted/60 h-[11.6rem] animate-pulse rounded-xl border-2 @[36rem]:h-[8.85rem] @[46rem]:h-[7.6rem]"
+    />
+  );
   return (
     <div className="@container space-y-5">
       {props.isGuest ? (
@@ -549,7 +557,8 @@ const DailyCard = (props: {
   isStarting: boolean;
   onStart: () => void;
 }) => {
-  const plan = sbDailyPlan(props.day);
+  // The day is read after hydration; until then the card names no camp.
+  const region = props.day ? SB_REGION_INFO[sbDailyPlan(props.day).region] : null;
   const record =
     props.progress.contracts[sbLevelKey({ kind: "daily", day: props.day })];
   const { daily } = props;
@@ -585,7 +594,7 @@ const DailyCard = (props: {
       </span>
       <div className="min-w-[min(100%,18rem)] flex-1">
         <h2 id="sb-daily" className="text-base leading-tight font-bold">
-          Daily contract · {SB_REGION_INFO[plan.region].name}
+          Daily contract{region ? ` · ${region.name}` : ""}
         </h2>
         <p className="text-muted-foreground text-sm">
           {!daily
