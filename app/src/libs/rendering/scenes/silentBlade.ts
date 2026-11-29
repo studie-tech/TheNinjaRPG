@@ -184,6 +184,35 @@ export const createSilentBladeScene = async (options: {
       (a, b) => b.groundY - a.groundY,
     );
     const lighting = createProjectedWorldLighting(game, terrainLayer);
+    // Every artwork load starts now, so a cold start waits on one round trip, not five.
+    const looks = outlawLooks(level.region);
+    const propArt = Promise.all([
+      game.assets.texture(TD_SHURIKEN_IMAGE_URL, 64).catch(() => Texture.WHITE),
+      SB_PROP_ART.pouch
+        ? game.assets.texture(SB_PROP_ART.pouch.url, 128).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const heroBody =
+      options.appearance && game.lpcCatalog
+        ? createLpcCharacter(game, options.appearance, "all").catch(() => null)
+        : null;
+    const houndLoad = level.guards.some((guard) => guard.kind === "hound")
+      ? Promise.all(
+          (["hound-stand", "hound-run1", "hound-run2"] as const).map((name) => {
+            const art = SB_PROP_ART[name];
+            return art ? game.assets.texture(art.url, 160).catch(() => null) : null;
+          }),
+        )
+      : [null, null, null];
+    const guardBodies = level.guards.map((guard, index) => {
+      const look =
+        guard.kind === "captain"
+          ? looks.captain
+          : looks.crew[index % looks.crew.length];
+      return guard.kind !== "hound" && game.lpcCatalog && look
+        ? createLpcCharacter(game, look, "all").catch(() => null)
+        : null;
+    });
     const [hexes, sprites] = await Promise.all([
       createHexTerrain(scope, terrain.terrain),
       createWorldSprites(scope, scenery, lighting),
@@ -213,12 +242,7 @@ export const createSilentBladeScene = async (options: {
       sprite.height = width * 0.36;
       return sprite;
     };
-    const [kunaiTexture, pouchTexture] = await Promise.all([
-      game.assets.texture(TD_SHURIKEN_IMAGE_URL, 64).catch(() => Texture.WHITE),
-      SB_PROP_ART.pouch
-        ? game.assets.texture(SB_PROP_ART.pouch.url, 128).catch(() => null)
-        : Promise.resolve(null),
-    ]);
+    const [kunaiTexture, pouchTexture] = await propArt;
     if (game.isDisposed())
       throw new DOMException("Silent Blade cancelled", "AbortError");
 
@@ -251,10 +275,7 @@ export const createSilentBladeScene = async (options: {
     overlay.addChild(smokeRing);
     actorLayer.addChild(heroRoot);
     depthLayer.attach(heroRoot);
-    const hero: LpcCharacter | null =
-      options.appearance && game.lpcCatalog
-        ? await createLpcCharacter(game, options.appearance, "all").catch(() => null)
-        : null;
+    const hero: LpcCharacter | null = await heroBody;
     if (game.isDisposed())
       throw new DOMException("Silent Blade cancelled", "AbortError");
     if (hero) {
@@ -281,14 +302,8 @@ export const createSilentBladeScene = async (options: {
 
     // Outlaws: dressed by region and kind, each with its cone, mark and alarm sign.
     // Hounds: a standing pose and two gallop frames, mirrored to their heading.
-    const houndArt = await Promise.all(
-      (["hound-stand", "hound-run1", "hound-run2"] as const).map((name) => {
-        const art = SB_PROP_ART[name];
-        return art ? game.assets.texture(art.url, 160).catch(() => null) : null;
-      }),
-    );
+    const houndArt = await houndLoad;
     const views = new Map<number, GuardView>();
-    const looks = outlawLooks(level.region);
     const initial = options.getView().state;
     if (initial)
       await Promise.all(
@@ -305,15 +320,7 @@ export const createSilentBladeScene = async (options: {
           if (hound) {
             hound.anchor.set(0.5, 1);
             root.addChild(hound);
-          } else if (game.lpcCatalog) {
-            const look =
-              guard.kind === "captain"
-                ? looks.captain
-                : looks.crew[index % looks.crew.length];
-            body = look
-              ? await createLpcCharacter(game, look, "all").catch(() => null)
-              : null;
-          }
+          } else body = (await guardBodies[index]) ?? null;
           if (body) {
             const scale = guard.kind === "captain" ? CAPTAIN_SCALE : GUARD_SCALE;
             body.sprite.scale.set(scale, -scale);
