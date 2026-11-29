@@ -1,0 +1,282 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import * as useSize from "@radix-ui/react-use-size";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import * as client from "@/app/_trpc/client";
+import { VILLAGE_SYNDICATE_ID, WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
+import * as navigation from "@/hooks/navigation";
+import { WorldWarPanel } from "@/layout/WorldWarPanel";
+import * as userContext from "@/utils/UserContext";
+import { defaultWorldWarRules } from "@/validators/war";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+
+const NOW = Date.parse("2026-06-01T12:00:00Z");
+
+const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
+  war: {
+    id: "ww-1",
+    type: "WORLD_WAR" as const,
+    status: "ACTIVE" as const,
+    startedAt: new Date(NOW - 3_600_000),
+    combatStartedAt: new Date(NOW - 3_600_000),
+    endedAt: null,
+    rules: { ...defaultWorldWarRules },
+    attackerVillageId: "",
+    defenderVillageId: "",
+    winnerVillageId: null,
+    winnerVillage: null,
+    warAllies: [],
+    warMercenaries: [],
+    participants: [
+      {
+        id: "wp-1",
+        warId: "ww-1",
+        villageId: "v-1",
+        warHealth: 18_500,
+        warHealthMax: 20_000,
+        espionage: WAR_ESPIONAGE_TARGET,
+        eliminatedAt: null,
+        village: {
+          id: "v-1",
+          name: "Konoki",
+          sector: 10,
+          type: "VILLAGE",
+          villageLogo: "",
+          hexColor: "#fff",
+        },
+      },
+      {
+        id: "wp-2",
+        warId: "ww-1",
+        villageId: "v-2",
+        warHealth: 12_000,
+        warHealthMax: 20_000,
+        espionage: 25,
+        eliminatedAt: null,
+        village: {
+          id: "v-2",
+          name: "Shroud",
+          sector: 20,
+          type: "VILLAGE",
+          villageLogo: "",
+          hexColor: "#fff",
+        },
+      },
+      {
+        id: "wp-3",
+        warId: "ww-1",
+        villageId: VILLAGE_SYNDICATE_ID,
+        warHealth: 0,
+        warHealthMax: 20_000,
+        espionage: 0,
+        eliminatedAt: new Date(NOW - 600_000),
+        village: {
+          id: VILLAGE_SYNDICATE_ID,
+          name: "Syndicate",
+          sector: 484,
+          type: "OUTLAW",
+          villageLogo: "",
+          hexColor: "#fff",
+        },
+      },
+    ],
+    warObjectives: [
+      {
+        id: "wo-1",
+        warId: "ww-1",
+        villageId: "v-1",
+        sector: 101,
+        hp: 5000,
+        maxHp: 5000,
+        isTemporary: false,
+        destroyed: false,
+      },
+      {
+        id: "wo-2",
+        warId: "ww-1",
+        villageId: "v-2",
+        sector: 202,
+        hp: 3000,
+        maxHp: 5000,
+        isTemporary: true,
+        destroyed: false,
+      },
+    ],
+  },
+  missions: [],
+  camps: [
+    {
+      id: "camp-1",
+      warId: "ww-1",
+      guardianId: "g-1",
+      sector: 300,
+      startsAt: new Date(NOW - 60_000),
+      endsAt: new Date(NOW + 3_600_000),
+      attackerScore: 0,
+      defenderScore: 0,
+      resolvedAt: null,
+      scores: [
+        { campId: "camp-1", villageId: "v-1", score: 15 },
+        { campId: "camp-1", villageId: "v-2", score: 10 },
+      ],
+    },
+  ],
+  cypherHunts: [
+    {
+      id: "hunt-1",
+      warId: "ww-1",
+      startsAt: new Date(NOW - 60_000),
+      endsAt: new Date(NOW + 3_600_000),
+      target: 100,
+      ownProgress: 60,
+      enemyProgress: 80,
+      decryptedAt: null,
+      enemyDecrypted: false,
+      sector: null,
+      ownBossMaxHealth: 1000,
+      ownBossCurrentHealth: 1000,
+      enemyBossMaxHealth: 100,
+      enemyBossCurrentHealth: 100,
+      winnerVillageId: null,
+      resolvedAt: null,
+      rivals: [
+        {
+          villageId: "v-2",
+          villageName: "Shroud",
+          progress: 80,
+          decrypted: false,
+          bossHpPercent: 100,
+        },
+      ],
+    },
+  ],
+  cypherTeams: [],
+  canDecrypt: false,
+  userCypherTeamId: null,
+  dailyKills: { "v-1": 12, "v-2": 4 },
+  isPartialFirstDay: false,
+  nextResetAt: new Date(NOW + 43_200_000),
+  viewerParticipant: {
+    id: "wp-1",
+    warId: "ww-1",
+    villageId: "v-1",
+    warHealth: 18_500,
+    warHealthMax: 20_000,
+    espionage: WAR_ESPIONAGE_TARGET,
+    eliminatedAt: null,
+  },
+  contributions: [],
+  combatContributions: [],
+  attempt: null,
+  ...overrides,
+});
+
+let info: ReturnType<typeof makeWorldWarInfo>;
+let viewerVillageId: string;
+
+beforeEach(() => {
+  installBrowserGlobals();
+  vi.clearAllMocks();
+  viewerVillageId = "v-1";
+  info = makeWorldWarInfo();
+  const noopMutation = () => ({ mutate: vi.fn(), isPending: false });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({
+      war: {
+        getObjectiveWarInfo: { invalidate: vi.fn() },
+        getActiveWars: { invalidate: vi.fn() },
+        getWarCypherNotices: { invalidate: vi.fn() },
+      },
+    }),
+    war: {
+      getObjectiveWarInfo: {
+        useQuery: () => ({
+          data: info,
+          error: null,
+          isPending: false,
+          refetch: vi.fn(),
+        }),
+      },
+      startWarMission: { useMutation: noopMutation },
+      completeWarMission: { useMutation: noopMutation },
+      cancelWarMission: { useMutation: noopMutation },
+      attackWarCamp: { useMutation: noopMutation },
+      decryptCypherHunt: { useMutation: noopMutation },
+      joinCypherQueue: { useMutation: noopMutation },
+      leaveCypherQueue: { useMutation: noopMutation },
+      startCypherBattle: { useMutation: noopMutation },
+    },
+    combat: {
+      startShrineBattle: { useMutation: noopMutation },
+    },
+  });
+  vi.spyOn(userContext, "useRequiredUserDataSelector").mockImplementation(
+    () =>
+      ({
+        data: { userId: "u-1", sector: 202, villageId: viewerVillageId },
+        pusher: undefined,
+        updateUser: vi.fn(),
+        prepareUserUpdate: vi.fn(),
+        timeDiff: 0,
+      }) as never,
+  );
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  } as never);
+  vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
+    push: vi.fn(),
+  } as never);
+  vi.spyOn(useSize, "useSize").mockReturnValue({ width: 0, height: 0 });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  restoreBrowserGlobals();
+});
+
+describe("WorldWarPanel", () => {
+  it("renders standings with kill quota badges, shrines with temporary/owned badges, and FFA events", () => {
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByText("2 / 3 alive")).toBeDefined();
+    expect(view.getByText("Quota Met (-400)")).toBeDefined();
+    expect(view.getByText("Low Kills (-3,000)")).toBeDefined();
+    expect(view.getByText("Eliminated")).toBeDefined();
+
+    // Switch to Shrines tab (Radix Tabs activates on mouseDown + focus/click)
+    const shrinesTab = view.getByRole("tab", { name: /Shrines/ });
+    fireEvent.mouseDown(shrinesTab, { button: 0, ctrlKey: false });
+    fireEvent.click(shrinesTab);
+    expect(view.getByText("Sector 202")).toBeDefined();
+    expect(view.getByText("Temporary")).toBeDefined();
+
+    // Switch to Events tab
+    const eventsTab = view.getByRole("tab", { name: /Events/ });
+    fireEvent.mouseDown(eventsTab, { button: 0, ctrlKey: false });
+    fireEvent.click(eventsTab);
+    expect(view.getByText(/War Camp · Sector 300/)).toBeDefined();
+    expect(view.getByText("15 pts")).toBeDefined();
+    expect(view.getByText("Rival Progress (sectors hidden)")).toBeDefined();
+  });
+
+  it("shows read-only elimination banner when viewer's settlement has been eliminated", () => {
+    viewerVillageId = VILLAGE_SYNDICATE_ID;
+    info = makeWorldWarInfo({
+      viewerParticipant: {
+        id: "wp-3",
+        warId: "ww-1",
+        villageId: VILLAGE_SYNDICATE_ID,
+        warHealth: 0,
+        warHealthMax: 20_000,
+        espionage: 0,
+        eliminatedAt: new Date(NOW - 600_000),
+      },
+    });
+    const view = render(<WorldWarPanel warId="ww-1" />);
+    expect(view.getByRole("alert").textContent).toContain(
+      "Your settlement has been eliminated from this World War",
+    );
+    expect(view.getByRole("alert").textContent).toContain("Level 1 for 3 days");
+  });
+});

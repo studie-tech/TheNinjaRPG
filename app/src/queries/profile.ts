@@ -412,6 +412,10 @@ export const fetchAllActiveWars = (client: DrizzleClient) =>
       with: {
         attackerVillage: { columns: { id: true, name: true, sector: true } },
         defenderVillage: { columns: { id: true, name: true, sector: true } },
+        participants: {
+          columns: { villageId: true, warHealth: true, eliminatedAt: true },
+          with: { village: { columns: { sector: true } } },
+        },
         warAllies: { where: activeWarAllyWhere() },
         warMercenaries: {
           columns: { userId: true, sideVillageId: true },
