@@ -60,8 +60,7 @@ export const settleObjectiveWarCombat = async (
   const opponents = battle.usersState.filter(
     (target) =>
       !target.isSummon &&
-      !target.fledBattle &&
-      target.curHealth <= 0 &&
+      (target.curHealth <= 0 || target.fledBattle) &&
       !areBattleAllies(user, target),
   );
   const participatingWars = getBattleTeamWars(battle, user)
