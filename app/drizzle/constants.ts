@@ -2992,6 +2992,7 @@ export const MPVP_BATTLE_TYPES = [
   "CLAN_BATTLE",
   "SHRINE_BATTLE",
   "RAID_BATTLE",
+  "CYPHER_HUNT",
 ] as const;
 
 export const MPVP_BATTLE_SIDES = ["ATTACKER", "DEFENDER"] as const;
@@ -5238,6 +5239,21 @@ export const OBJECTIVE_WAR_DEFAULTS = {
   guardianDamage: 350,
   objectiveDamage: 1500,
   campDamage: 300,
+  campIntervalHours: 4,
+  campDurationHours: 1,
+  cypherHuntDurationHours: 1,
+  cypherHuntTarget: 30,
+  cypherHuntPointsRegular: 1,
+  cypherHuntPointsAnbu: 2,
+  cypherHuntPointsLeader: 3,
+  cypherHuntHealPercRegular: 1,
+  cypherHuntHealPercAnbu: 2,
+  cypherHuntHealPercLeader: 3,
+  cypherHuntDamage: 300,
+  cypherHuntHealing: 150,
+  cypherHuntLobbySeconds: 60,
+  cypherHuntMaxPlayers: 3,
+  cypherHuntMaxConcurrentTeams: 5,
   regularDamage: 10,
   regularRecovery: 7,
   anbuDamage: 15,
@@ -5254,8 +5270,6 @@ export const OBJECTIVE_WAR_DEFAULTS = {
 export const WAR_ESPIONAGE_TARGET = 100;
 export const WAR_PVP_ESPIONAGE_POINTS = 3;
 export const WAR_OBJECTIVES_PER_SIDE = 2;
-export const WAR_CAMP_INTERVAL_HOURS = 4;
-export const WAR_CAMP_DURATION_HOURS = 1;
 /** Camp score belongs to the village; personal points count only actual townhall damage. */
 export const WAR_CAMP_SCORE_PER_WIN = 10;
 export const WAR_POINT_PRESTIGE_RATE = 10;

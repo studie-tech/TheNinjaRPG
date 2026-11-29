@@ -152,6 +152,7 @@ export const useAiEditForm = (
     { id: "isSummon", type: "boolean" },
     { id: "isEvent", label: "Event AI", type: "boolean" },
     { id: "isWarCamp", label: "War Camp AI", type: "boolean" },
+    { id: "isCypherBoss", label: "Cypher Boss AI", type: "boolean" },
     { id: "isCaravanAi", label: "Caravan AI", type: "boolean" },
     { id: "isGauntlet", label: "Gauntlet AI", type: "boolean" },
     { id: "isSkillTreeImmune", label: "Immune to Skill Tree Effects", type: "boolean" },

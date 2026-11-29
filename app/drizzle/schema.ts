@@ -3318,6 +3318,8 @@ export const userData = mysqlTable(
     isEvent: boolean("isEvent").default(false).notNull(),
     /** AI templates eligible for timed camp encounters; independent of Event and shrine flags. */
     isWarCamp: boolean("isWarCamp").default(false).notNull(),
+    /** AI templates eligible as persistent Cypher Hunt bosses; independent of Event and camp flags. */
+    isCypherBoss: boolean("isCypherBoss").default(false).notNull(),
     /** AI templates drawn at random as caravan bandits, caravan guards and marker guards. */
     isCaravanAi: boolean("isCaravanAi").default(false).notNull(),
     isGauntlet: boolean("isGauntlet").default(false).notNull(),
@@ -8691,6 +8693,39 @@ export const warCamp = mysqlTable(
   }),
 );
 export type WarCamp = InferSelectModel<typeof warCamp>;
+
+/** One uniquely keyed rotating Cypher Hunt window per war; each side races to decrypt and defeat its persistent boss. */
+export const warCypherHunt = mysqlTable(
+  "WarCypherHunt",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    warId: varchar("warId", { length: 191 }).notNull(),
+    startsAt: datetime("startsAt", { mode: "date", fsp: 3 }).notNull(),
+    endsAt: datetime("endsAt", { mode: "date", fsp: 3 }).notNull(),
+    attackerSector: smallint("attackerSector").notNull(),
+    defenderSector: smallint("defenderSector").notNull(),
+    attackerBossId: varchar("attackerBossId", { length: 191 }).notNull(),
+    defenderBossId: varchar("defenderBossId", { length: 191 }).notNull(),
+    attackerBossMaxHealth: int("attackerBossMaxHealth").notNull(),
+    attackerBossCurrentHealth: int("attackerBossCurrentHealth").notNull(),
+    defenderBossMaxHealth: int("defenderBossMaxHealth").notNull(),
+    defenderBossCurrentHealth: int("defenderBossCurrentHealth").notNull(),
+    attackerProgress: int("attackerProgress").default(0).notNull(),
+    defenderProgress: int("defenderProgress").default(0).notNull(),
+    attackerDecryptedAt: datetime("attackerDecryptedAt", { mode: "date", fsp: 3 }),
+    defenderDecryptedAt: datetime("defenderDecryptedAt", { mode: "date", fsp: 3 }),
+    winnerVillageId: varchar("winnerVillageId", { length: 191 }),
+    resolvedAt: datetime("resolvedAt", { mode: "date", fsp: 3 }),
+  },
+  (table) => ({
+    warIdx: index("WarCypherHunt_warId_idx").on(table.warId),
+    unresolvedIdx: index("WarCypherHunt_unresolved_idx").on(
+      table.resolvedAt,
+      table.endsAt,
+    ),
+  }),
+);
+export type WarCypherHunt = InferSelectModel<typeof warCypherHunt>;
 
 /** Published web store offers. Orders copy their payload so later edits cannot alter delivery. */
 export const webStoreBundle = mysqlTable("WebStoreBundle", {

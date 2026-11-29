@@ -543,6 +543,19 @@ export type ExtraState = {
   dungeon?: DungeonBattleState;
   /** Encounter snapshot for strategic settlement without an intermediate combat read. */
   warCamp?: WarCamp;
+  /** Active Cypher Hunt boss snapshot frozen at RAID initiation for persistent HP & race settlement. */
+  cypherBoss?: {
+    huntId: string;
+    warId: string;
+    sideVillageId: string;
+    isAttacker: boolean;
+    initialBossHp: number;
+  };
+  /** Open Cypher Hunts keyed by warId, preloaded at COMBAT initiation for PvP progress & enemy boss healing. */
+  cypherHunts?: Record<
+    string,
+    { id: string; warId: string; startsAt: Date; endsAt: Date }
+  >;
   /** Private event/competitor snapshot frozen at initiation for write-only strategic settlement. */
   territoryWar?: TerritoryBattleState;
   /** Caravan or trade route marker fight, settled once from this snapshot. */

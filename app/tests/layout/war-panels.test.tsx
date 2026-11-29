@@ -50,14 +50,20 @@ const finish = mutation();
 const cancel = mutation();
 const attack = mutation();
 const camp = mutation();
+const decryptCypher = mutation();
+const joinCypher = mutation();
+const leaveCypher = mutation();
+const startCypher = mutation();
 const convert = mutation();
 const objectiveRefetch = vi.fn(async () => {});
 const activeWarsRefetch = vi.fn(async () => {});
 const claimRefetch = vi.fn(async () => {});
 const campRefetch = vi.fn(async () => {});
+const cypherRefetch = vi.fn(async () => {});
 const invalidateObjective = vi.fn(async () => {});
 const invalidateWars = vi.fn(async () => {});
 const invalidateClaims = vi.fn(async () => {});
+const invalidateCyphers = vi.fn(async () => {});
 const invalidateUser = vi.fn(async () => {});
 const updateUser = vi.fn(async (_patch: unknown) => {});
 const router = testRouter("war-panels");
@@ -77,6 +83,7 @@ let wars: {
 let mercenaries: RouterOutputs["war"]["getMercenaries"];
 let claims: RouterOutputs["war"]["getWarPointClaims"];
 let camps: RouterOutputs["war"]["getWarCampNotices"];
+let cyphers: RouterOutputs["war"]["getWarCypherNotices"];
 let claimError: Error | null;
 
 const makeInfo = (): ObjectiveInfo => ({
@@ -145,6 +152,10 @@ const makeInfo = (): ObjectiveInfo => ({
     defenderScore: 5,
     resolvedAt: null,
   })),
+  cypherHunts: [],
+  cypherTeams: [],
+  canDecrypt: false,
+  userCypherTeamId: null,
   contributions: [],
   combatContributions: [],
   attempt: null,
@@ -198,6 +209,7 @@ beforeEach(() => {
   claims = [];
   mercenaries = { canHire: false, roster: [] };
   camps = [];
+  cyphers = [];
   wars = [
     {
       id: "war-1",
@@ -212,6 +224,7 @@ beforeEach(() => {
         getObjectiveWarInfo: { invalidate: invalidateObjective },
         getActiveWars: { invalidate: invalidateWars },
         getWarPointClaims: { invalidate: invalidateClaims },
+        getWarCypherNotices: { invalidate: invalidateCyphers },
       },
       profile: { getUser: { invalidate: invalidateUser } },
     }),
@@ -245,10 +258,17 @@ beforeEach(() => {
         useQuery: () => ({ data: claims, error: claimError, refetch: claimRefetch }),
       },
       getWarCampNotices: { useQuery: () => ({ data: camps, refetch: campRefetch }) },
+      getWarCypherNotices: {
+        useQuery: () => ({ data: cyphers, refetch: cypherRefetch }),
+      },
       startWarMission: start,
       completeWarMission: finish,
       cancelWarMission: cancel,
       attackWarCamp: camp,
+      decryptCypherHunt: decryptCypher,
+      joinCypherQueue: joinCypher,
+      leaveCypherQueue: leaveCypher,
+      startCypherBattle: startCypher,
       convertWarPoints: convert,
     },
     profile: { searchUsers: { useQuery: () => ({ data: [] }) } },
@@ -375,7 +395,7 @@ describe("war field objectives", () => {
     expect(
       view.getByText(/Each guardian win removes 111 shrine health/).textContent,
     ).toContain("only to the ninja who destroys it: up to 2,222.");
-    openTab(view, /Camps/);
+    openTab(view, /Events/);
     expect(view.getByText(/no personal war points/).textContent).toContain(
       "deals 333 townhall damage",
     );
@@ -744,8 +764,8 @@ describe("war field objectives", () => {
       expect.objectContaining({ push: router.push }),
       "battle-1",
     );
-    openTab(view, /^Camps/);
-    expect(view.getByText(/A camp opens every 4 hours for 1 hour\./)).toBeDefined();
+    openTab(view, /^Events/);
+    expect(view.getByText(/War events rotate every 4 hours/)).toBeDefined();
     const localCamp = within(
       view.getByRole("heading", { name: "War camp · Sector 20" }).parentElement!
         .parentElement!,
@@ -778,7 +798,7 @@ describe("war field objectives", () => {
       (view.getByRole("button", { name: "Start sabotage" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    openTab(view, /^Camps/);
+    openTab(view, /^Events/);
     expect(
       view
         .getAllByRole("button", { name: "Attack war camp" })
@@ -792,6 +812,100 @@ describe("war field objectives", () => {
       (view.getByRole("button", { name: "Start sabotage" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("renders Cypher Hunt encryption, Kage/Elder Decrypt gating, and group boss lobbies", async () => {
+    info!.camps = [];
+    info!.canDecrypt = false;
+    info!.cypherHunts = [
+      {
+        id: "hunt-1",
+        warId: "war-1",
+        startsAt: new Date(NOW - 10_000),
+        endsAt: new Date(NOW + 60_000),
+        target: 30,
+        ownProgress: 30,
+        enemyProgress: 12,
+        decryptedAt: null,
+        enemyDecrypted: false,
+        sector: null,
+        ownBossMaxHealth: 20000,
+        ownBossCurrentHealth: 20000,
+        enemyBossMaxHealth: 20000,
+        enemyBossCurrentHealth: 20000,
+        winnerVillageId: null,
+        resolvedAt: null,
+      },
+    ];
+    const view = mount(<ObjectiveWarPanel warId="war-1" />);
+    openTab(view, /^Events/);
+    expect(view.getByText(/30 \/ 30 \(100%\)/)).toBeDefined();
+    expect(view.queryByRole("button", { name: "Decrypt" })).toBeNull();
+    expect(
+      view.getByText(/Waiting for your Kage or an Elder to decrypt/),
+    ).toBeDefined();
+
+    // Leader sees Decrypt button
+    info!.canDecrypt = true;
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    fireEvent.click(view.getByRole("button", { name: "Decrypt" }));
+    expect(decryptCypher.mutate).toHaveBeenCalledWith({ huntId: "hunt-1" });
+    await act(() =>
+      decryptCypher.respond({
+        success: true,
+        message: "Cypher decrypted! Travel to Sector 20 to challenge the boss.",
+      }),
+    );
+
+    // Once decrypted, participants see boss HP bar and group lobby controls
+    info!.cypherHunts[0]!.decryptedAt = new Date(NOW - 5_000);
+    info!.cypherHunts[0]!.sector = 20;
+    info!.cypherHunts[0]!.ownBossCurrentHealth = 12500;
+    info!.cypherTeams = [
+      {
+        id: "team-1",
+        attackerEntityId: "hunt-1",
+        defenderEntityId: "own",
+        battleId: null,
+        battleType: "CYPHER_HUNT",
+        sector: 20,
+        raidMaxPlayers: 3,
+        createdAt: new Date(NOW - 65_000),
+        winnerId: null,
+        territoryWarId: null,
+        raidClaimedAt: null,
+        queue: [
+          {
+            id: "seat-1",
+            clanBattleId: "team-1",
+            userId: "ninja",
+            side: "ATTACKER",
+            slot: 0,
+            createdAt: new Date(NOW - 65_000),
+            user: {
+              userId: "ninja",
+              username: "Ninja",
+              avatar: null,
+              level: 50,
+              rank: "JONIN",
+            },
+          },
+        ],
+      },
+    ];
+    info!.userCypherTeamId = "team-1";
+    view.rerender(<ObjectiveWarPanel warId="war-1" />);
+    expect(view.getByText(/12,500 \/ 20,000/)).toBeDefined();
+    fireEvent.click(view.getByRole("button", { name: "Start battle" }));
+    expect(startCypher.mutate).toHaveBeenCalledWith({
+      teamId: "team-1",
+      originSocketId: undefined,
+    });
+    await act(() =>
+      startCypher.respond({ success: false, message: "Group roster changed" }),
+    );
+    fireEvent.click(view.getByRole("button", { name: "Leave group" }));
+    expect(leaveCypher.mutate).toHaveBeenCalled();
   });
 });
 

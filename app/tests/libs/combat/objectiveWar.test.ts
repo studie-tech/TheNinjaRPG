@@ -223,3 +223,45 @@ it.each([true, false])(
     });
   },
 );
+
+it("awards Cypher Hunt encryption points and enemy boss healing by killer role on PvP wins and flees", async () => {
+  const { hero, foe, battle, client } = fixture();
+  const hunt = {
+    id: "w:1000",
+    warId: "w",
+    startsAt: new Date(Date.now() - 10_000),
+    endsAt: new Date(Date.now() + 3_590_000),
+  };
+  battle.extraState.cypherHunts = { w: hunt };
+
+  // Regular killer (1 pt / 1% heal)
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    cypherHuntId: "w:1000",
+    cypherProgress: 1,
+    cypherEnemyBossHealPercent: 1,
+  });
+
+  // ANBU killer against fleeing enemy participant (2 pts / 2% heal)
+  settlement.mockClear();
+  hero.anbuId = "anbu-1";
+  foe.curHealth = 100;
+  foe.fledBattle = true;
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    cypherHuntId: "w:1000",
+    cypherProgress: 2,
+    cypherEnemyBossHealPercent: 2,
+  });
+
+  // Elder killer (3 pts / 3% heal)
+  settlement.mockClear();
+  hero.anbuId = null;
+  hero.isElder = true;
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    cypherHuntId: "w:1000",
+    cypherProgress: 3,
+    cypherEnemyBossHealPercent: 3,
+  });
+});

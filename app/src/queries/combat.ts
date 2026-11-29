@@ -101,6 +101,7 @@ import {
   villageAlliance,
   villageDutyShift,
   war,
+  warCypherHunt,
   warKill,
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
@@ -927,6 +928,43 @@ export const listUserItemForInitiateBattle = (
  */
 export const listJutsuForInitiateBattle2 = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({ where: eq(jutsu.injectableInBattle, true) });
+
+/** Build the `warCypherHunt` lookup for `initiateBattle` to preload persistent boss HP. */
+export const findWarCypherHuntForInitiateBattle = (
+  client: Pick<DrizzleClient, "query">,
+  huntId: string,
+) =>
+  client.query.warCypherHunt.findFirst({
+    where: eq(warCypherHunt.id, huntId),
+    columns: {
+      id: true,
+      warId: true,
+      attackerBossCurrentHealth: true,
+      attackerBossMaxHealth: true,
+      defenderBossCurrentHealth: true,
+      defenderBossMaxHealth: true,
+      attackerDecryptedAt: true,
+      defenderDecryptedAt: true,
+      resolvedAt: true,
+    },
+  });
+
+/** Build the open `warCypherHunt` listing for `initiateBattle` so PvP combat preloads active hunts. */
+export const listOpenWarCypherHuntsForInitiateBattle = (
+  client: Pick<DrizzleClient, "query">,
+) =>
+  client.query.warCypherHunt.findMany({
+    where: and(
+      isNull(warCypherHunt.resolvedAt),
+      sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
+    ),
+    columns: {
+      id: true,
+      warId: true,
+      startsAt: true,
+      endsAt: true,
+    },
+  });
 
 /**
  * Build the `quest` lookup for `initiateBattle`, selecting only
