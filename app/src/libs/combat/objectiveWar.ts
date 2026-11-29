@@ -9,9 +9,12 @@ import type {
   CompleteBattle,
 } from "@/libs/combat/types";
 import {
+  getCypherHuntBossHealPercentForRole,
+  getCypherHuntPointsForRole,
   getWarSide,
   isObjectiveWarActive,
   isObjectiveWarOpen,
+  type ObjectiveWarRole,
 } from "@/libs/objectiveWar";
 import type { DrizzleClient } from "@/server/db";
 import { applyObjectiveWarAction } from "@/server/utils/objectiveWar";
@@ -25,7 +28,7 @@ import type { WarRules } from "@/validators/war";
 export const getObjectiveWarRole = (
   battle: CompleteBattle,
   user: BattleUserState,
-): "leader" | "elder" | "coleader" | "anbu" | "assassin" | "regular" => {
+): ObjectiveWarRole => {
   if (
     Object.values(battle.extraState.wars).some(
       (w) =>
@@ -120,12 +123,21 @@ export const settleObjectiveWarCombat = async (
           ),
       );
       if (!defeated.length) return;
+      const activeCypherHunt = battle.extraState.cypherHunts?.[w.id];
       // Defeating defenders at a revealed objective damages its shrine, per eligible winner.
       await applyObjectiveWarAction(client, w, {
         ...claim,
         damage: rules[`${role}Damage`] * defeated.length,
         recovery: rules[`${role}Recovery`] * defeated.length,
         espionage: WAR_PVP_ESPIONAGE_POINTS * defeated.length,
+        ...(activeCypherHunt
+          ? {
+              cypherHuntId: activeCypherHunt.id,
+              cypherProgress: getCypherHuntPointsForRole(role, rules) * defeated.length,
+              cypherEnemyBossHealPercent:
+                getCypherHuntBossHealPercentForRole(role, rules) * defeated.length,
+            }
+          : {}),
         kills: defeated.map((target) => ({
           id: nanoid(),
           warId: w.id,

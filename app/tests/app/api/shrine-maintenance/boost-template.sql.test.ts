@@ -12,6 +12,7 @@ import {
   village,
   war,
   warCamp,
+  warCypherHunt,
 } from "@/drizzle/schema";
 import * as gamesettings from "@/libs/gamesettings";
 import { getCurrentSlotBoundary, getSlotIndex } from "@/utils/time";
@@ -26,7 +27,15 @@ import {
 
 describeWithDatabase("shrine boost template reserve locks", () => {
   beforeEach(async () => {
-    await resetTables(mpvpBattleUser, mpvpBattleQueue, warCamp, war, sector, village);
+    await resetTables(
+      mpvpBattleUser,
+      mpvpBattleQueue,
+      warCypherHunt,
+      warCamp,
+      war,
+      sector,
+      village,
+    );
     stubCronAuth(() => null);
     vi.spyOn(gamesettings, "lockWithMinuteTimer").mockImplementation(async () => ({
       ...timerClaimFixture(),

@@ -242,6 +242,7 @@ const useMercenaryFeedback = () => {
       utils.war.getActiveWars.invalidate(),
       utils.war.getObjectiveWarInfo.invalidate(),
       utils.war.getWarCampNotices.invalidate(),
+      utils.war.getWarCypherNotices.invalidate(),
       utils.travel.getSectorData.invalidate(),
       utils.shrine.getSectorShrine.invalidate(),
     ]);
