@@ -37,6 +37,7 @@ import {
   clearSight,
   findPath,
   inCircle,
+  nearestDirection,
   resolveBlocks,
   SB_DIRECTIONS,
   segmentHitsBlock,
@@ -264,9 +265,6 @@ export const createSbRun = (config: SbRunConfig): SbState => {
 /** Seconds of the run simulated so far. */
 export const sbSeconds = (state: Pick<SbState, "tick">) => state.tick / SB_TPS;
 
-/** Whether the simulation can advance. */
-export const sbCanStep = (state: SbState) => !state.over;
-
 /** Targets still standing, and how many the contract asks for. */
 export const sbTargets = (state: SbState) => {
   const targets = state.guards.filter((guard) => guard.target);
@@ -301,7 +299,11 @@ export const applySbAction = (state: SbState, action: SbAction): boolean => {
   switch (action[0]) {
     case "move": {
       const direction = action[1];
-      if (!Number.isInteger(direction) || direction < -1 || direction > 15)
+      if (
+        !Number.isInteger(direction) ||
+        direction < -1 ||
+        direction >= SB_DIRECTIONS.length
+      )
         return false;
       state.hero.move = direction;
       if (direction >= 0 && !state.hero.takedown) state.hero.facing = direction;
@@ -344,9 +346,9 @@ export const sbEndTick = (state: Pick<SbState, "level">) =>
     ? SB_MAX_SECONDS * SB_TPS
     : Math.min(SB_MAX_SECONDS, state.level.deadline) * SB_TPS;
 
-/** Whether a still infiltrator in a bush is hidden; Thin Brush hides nobody. */
-export const sbBushesHide = (state: Pick<SbState, "level">) =>
-  !state.level.modifiers.includes("thinBrush");
+/** Whether the infiltrator stands still in a bush, hidden; Thin Brush hides nobody. */
+export const sbHeroHidden = (state: Pick<SbState, "hero" | "level">) =>
+  state.hero.inBush && standing(state) && !state.level.modifiers.includes("thinBrush");
 
 /** The infiltrator's walking distance per tick. */
 export const sbHeroStep = (state: SbState) =>
@@ -355,7 +357,7 @@ export const sbHeroStep = (state: SbState) =>
   SB_TPS;
 
 /** How far from body to body an unaware outlaw can be taken down. */
-export const sbReach = (state: SbState) =>
+const sbReach = (state: SbState) =>
   SB_HERO.reach + SB_TRAINING_EFFECT.reach * (state.config.training.reach ?? 0);
 
 const moveHero = (state: SbState) => {
@@ -384,7 +386,8 @@ const moveHero = (state: SbState) => {
 };
 
 /** Whether the infiltrator stands still this tick. */
-const standing = (state: SbState) => state.hero.move < 0 || !!state.hero.takedown;
+const standing = (state: Pick<SbState, "hero">) =>
+  state.hero.move < 0 || !!state.hero.takedown;
 
 // Outlaws
 
@@ -426,12 +429,7 @@ const perceive = (state: SbState, guard: SbGuard) => {
     distance = Math.sqrt(squared);
     const touching = distance <= spec.radius + SB_HERO.radius + 0.2;
     const facing = distance > 0 ? (guard.fx * dx + guard.fy * dy) / distance : 1;
-    const hidden =
-      hero.inBush &&
-      standing(state) &&
-      distance > SB_BUSH_SENSE &&
-      !alert &&
-      sbBushesHide(state);
+    const hidden = sbHeroHidden(state) && distance > SB_BUSH_SENSE && !alert;
     sees =
       (touching || facing >= cosHalf) &&
       !hidden &&
@@ -824,7 +822,7 @@ const startTakedown = (state: SbState) => {
   hero.takedown = { id: best.id, until: state.tick + ticks(SB_HERO.takedownSeconds) };
   const dx = best.x - hero.x,
     dy = best.y - hero.y;
-  hero.facing = nearestFacing(dx, dy, hero.facing);
+  if (dx !== 0 || dy !== 0) hero.facing = nearestDirection(dx, dy);
   state.events.push({ type: "strike", id: best.id, x: best.x, y: best.y });
 };
 
@@ -919,21 +917,6 @@ const guardSpec = (state: SbState, guard: SbGuard) => {
   const spec = state.level.guards[guard.id - 1];
   if (!spec) throw new Error(`Silent Blade outlaw ${guard.id} has no post`);
   return spec;
-};
-
-/** The walking direction nearest a vector, keeping `fallback` for a zero vector. */
-const nearestFacing = (x: number, y: number, fallback: number) => {
-  if (x === 0 && y === 0) return fallback;
-  let best = fallback,
-    bestDot = Number.NEGATIVE_INFINITY;
-  SB_DIRECTIONS.forEach((direction, index) => {
-    const dot = direction.x * x + direction.y * y;
-    if (dot > bestDot) {
-      bestDot = dot;
-      best = index;
-    }
-  });
-  return best;
 };
 
 /** A replay in progress: a run, its log and how far through both it has come. */

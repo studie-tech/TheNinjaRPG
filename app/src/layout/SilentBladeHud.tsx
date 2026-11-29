@@ -4,12 +4,15 @@ import {
   ArrowRight,
   Check,
   Crosshair,
+  Crown,
+  Dog,
   Eye,
   EyeOff,
   Flame,
   Gem,
   Heart,
   Loader2,
+  type LucideIcon,
   Maximize,
   Minimize,
   Pause,
@@ -17,8 +20,10 @@ import {
   RotateCcw,
   ScrollText,
   Share2,
+  Shield,
   Star,
   Sunrise,
+  Swords,
   Target,
   Timer,
   Trophy,
@@ -43,8 +48,8 @@ import {
   SB_REGION_INFO,
   SB_REGIONS,
   SB_STARS,
+  type SbGuardKind,
   type SbModifier,
-  type SbRegion,
   type SbStar,
 } from "@/libs/silentBlade/content";
 import { type SbLevelRef, sbLevelKey } from "@/libs/silentBlade/level";
@@ -62,6 +67,14 @@ export const SB_STAR_INFO: Record<
   cleared: { label: "Cleared", hint: () => "Take down every target" },
   ghost: { label: "Ghost", hint: () => "Never raise the alarm" },
   swift: { label: "Swift", hint: (par) => `Finish within ${formatSbClock(par)}` },
+};
+
+/** Each outlaw kind's icon. */
+export const SB_GUARD_ICONS: Record<SbGuardKind, LucideIcon> = {
+  watchman: Swords,
+  sentry: Shield,
+  hound: Dog,
+  captain: Crown,
 };
 
 /** A contract's three stars, earned ones filled. */
@@ -106,7 +119,7 @@ export const sbContractName = (level: SbLevelRef) => {
 /**
  * What a rule does, with the dawn deadline's actual time when the camp is known.
  */
-export const sbModifierSummary = (modifier: SbModifier, deadline?: number | null) =>
+const sbModifierSummary = (modifier: SbModifier, deadline?: number | null) =>
   modifier === "dawn" && deadline
     ? `The camp wakes at dawn: the contract fails at ${formatSbClock(deadline)}.`
     : SB_MODIFIER_INFO[modifier].summary;
@@ -450,7 +463,7 @@ export const SilentBladePaused = (props: {
  * The contract that follows a cleared one: the region's next contract or heat level, the
  * next region after its captain, or null after the last of them.
  */
-export const nextSbContract = (level: SbLevelRef): SbLevelRef | null => {
+const nextSbContract = (level: SbLevelRef): SbLevelRef | null => {
   if (level.kind === "daily" || level.kind === "elusive") return null;
   if (level.kind === "heat")
     return level.heat < SB_HEAT_LEVELS ? { ...level, heat: level.heat + 1 } : null;
@@ -657,7 +670,7 @@ const Stat = (props: { label: string; value: string }) => (
 );
 
 /** The day's result as a short text with stars, to share like a daily puzzle. */
-export const sbShareText = (
+const sbShareText = (
   outcome: Pick<
     SilentBladeOutcome,
     "level" | "stars" | "seconds" | "alarms" | "takedowns"
@@ -730,6 +743,3 @@ export const LeaderboardButton = (props: {
     </Link>
   </Button>
 );
-
-/** A region's name for headings. */
-export const sbRegionName = (region: SbRegion) => SB_REGION_INFO[region].name;

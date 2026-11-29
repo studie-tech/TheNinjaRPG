@@ -51,13 +51,7 @@ export const getShadowDenReportUserUpdate = (duty: {
 }): { userDelta: UserDelta; userPatch?: UserCachePatch } =>
   duty.reward
     ? {
-        userDelta: {
-          money: duty.reward.ryo,
-          villagePrestige: duty.reward.prestige,
-          ...(duty.villageId
-            ? { village: { id: duty.villageId, tokens: duty.reward.villageTokens } }
-            : {}),
-        },
+        userDelta: rewardDelta(duty.reward, duty.villageId),
         userPatch: { silentBladeDutyAt: duty.paidAt },
       }
     : { userDelta: {} };
@@ -75,11 +69,15 @@ export const getElusiveBountyUserUpdate = (paid: {
   bounty: { ryo: number; prestige: number; villageTokens: number };
   villageId: string | null;
 }): { userDelta: UserDelta; userPatch?: UserCachePatch } => ({
-  userDelta: {
-    money: paid.bounty.ryo,
-    villagePrestige: paid.bounty.prestige,
-    ...(paid.villageId
-      ? { village: { id: paid.villageId, tokens: paid.bounty.villageTokens } }
-      : {}),
-  },
+  userDelta: rewardDelta(paid.bounty, paid.villageId),
+});
+
+/** A payout's ryo and prestige for the player, and its tokens for their village. */
+const rewardDelta = (
+  reward: { ryo: number; prestige: number; villageTokens: number },
+  villageId: string | null,
+): UserDelta => ({
+  money: reward.ryo,
+  villagePrestige: reward.prestige,
+  ...(villageId ? { village: { id: villageId, tokens: reward.villageTokens } } : {}),
 });

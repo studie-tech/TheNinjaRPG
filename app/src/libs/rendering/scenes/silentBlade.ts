@@ -15,6 +15,7 @@ import {
 import {
   createGlowTexture,
   createSoftShadowTexture,
+  createVignetteTexture,
 } from "@/libs/rendering/primitives/shadow";
 import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
 import { createHexTerrain } from "@/libs/rendering/primitives/terrain";
@@ -41,7 +42,7 @@ import {
   type SbEvent,
   type SbGuard,
   type SbState,
-  sbBushesHide,
+  sbHeroHidden,
   sbHeroStep,
 } from "@/libs/silentBlade/sim";
 import type {
@@ -151,7 +152,7 @@ export const createSilentBladeScene = async (options: {
     );
     camera.addChild(world);
     const sky = new Graphics();
-    const vignetteTexture = createVignetteTexture();
+    const vignetteTexture = createVignetteTexture(80, 0.42);
     const vignette = new Sprite(vignetteTexture);
     game.own(() => vignetteTexture.destroy(true));
     const screenFlash = new Graphics();
@@ -374,7 +375,7 @@ export const createSilentBladeScene = async (options: {
     // Kunai and smoke, pooled across frames.
     const kunaiSprites = new Map<number, Sprite>();
     const spareKunai: Sprite[] = [];
-    const smokeSprites = new Map<number, Sprite[]>();
+    const smokeSprites = new Map<number, SmokePuff[]>();
     const pouchViews = new Map<number, { item: Sprite | null; glow: Sprite }>();
 
     let viewScale = 1;
@@ -393,7 +394,7 @@ export const createSilentBladeScene = async (options: {
 
     // Each event kind keeps its own gap, so a busy moment stays a rhythm.
     const lastSound = new Map<string, number>();
-    const handleEvent = (event: SbEvent, state: SbState, now: number) => {
+    const handleEvent = (event: SbEvent, now: number) => {
       const cue = eventSound(event);
       if (cue && options.playSound) {
         const [name, volume, gapMs] = cue;
@@ -498,7 +499,6 @@ export const createSilentBladeScene = async (options: {
         case "bush":
           break;
       }
-      void state;
     };
 
     let overSince: number | null = null;
@@ -520,7 +520,7 @@ export const createSilentBladeScene = async (options: {
         game.setAnimating(true);
         return;
       }
-      for (const event of state.events) handleEvent(event, state, now);
+      for (const event of state.events) handleEvent(event, now);
       state.events.length = 0;
       const live = view.started && !state.over;
       const ahead = live ? Math.min(1, view.pending / SB_TICK_SECONDS) : 0;
@@ -548,8 +548,7 @@ export const createSilentBladeScene = async (options: {
       heroRestart = false;
       // Hidden in a bush and still, the infiltrator fades into the leaves; it still draws
       // over them, ghosted, so the player never loses their own character.
-      const hidden =
-        runner.inBush && (runner.move < 0 || !!runner.takedown) && sbBushesHide(state);
+      const hidden = sbHeroHidden(state);
       if (runner.inBush) heroRoot.zIndex = Number.MAX_SAFE_INTEGER;
       // Only the body fades; its ring stays bright, so it is found even in smoke.
       if (hero) hero.sprite.alpha = hidden ? 0.55 : 1;
@@ -891,31 +890,34 @@ export const createSilentBladeScene = async (options: {
         if (!puffs) {
           const random = alea(`smoke:${cloud.id}`);
           puffs = Array.from({ length: 9 }, () => {
-            const puff = new Sprite(glow);
-            puff.anchor.set(0.5);
-            puff.tint = 0x7d8290;
-            puff.label = `${(random() * 2 - 1) * 0.8},${(random() * 2 - 1) * 0.8},${random()}`;
-            smokeLayer.addChild(puff);
-            return puff;
+            const sprite = new Sprite(glow);
+            sprite.anchor.set(0.5);
+            sprite.tint = 0x7d8290;
+            smokeLayer.addChild(sprite);
+            return {
+              sprite,
+              sx: (random() * 2 - 1) * 0.8,
+              sy: (random() * 2 - 1) * 0.8,
+              phase: random(),
+            };
           });
           smokeSprites.set(cloud.id, puffs);
         }
         const left = (cloud.until - state.tick) * SB_TICK_SECONDS;
         const fade = Math.min(1, left / 0.8);
-        for (const puff of puffs) {
-          const [sx, sy, phase] = puff.label.split(",").map(Number);
-          const drift = reduced ? 0 : Math.sin(now / 700 + (phase ?? 0) * 6) * 0.15;
-          puff.position.set(
-            cloud.x + (sx ?? 0) * cloud.radius + drift,
-            cloud.y + 0.6 + (sy ?? 0) * cloud.radius * 0.7,
+        for (const { sprite, sx, sy, phase } of puffs) {
+          const drift = reduced ? 0 : Math.sin(now / 700 + phase * 6) * 0.15;
+          sprite.position.set(
+            cloud.x + sx * cloud.radius + drift,
+            cloud.y + 0.6 + sy * cloud.radius * 0.7,
           );
-          puff.width = puff.height = cloud.radius * (1.4 + (phase ?? 0) * 0.6);
-          puff.alpha = 0.62 * fade;
+          sprite.width = sprite.height = cloud.radius * (1.4 + phase * 0.6);
+          sprite.alpha = 0.62 * fade;
         }
       }
       for (const [id, puffs] of smokeSprites)
         if (!alive.has(id)) {
-          for (const puff of puffs) puff.destroy();
+          for (const puff of puffs) puff.sprite.destroy();
           smokeSprites.delete(id);
         }
     };
@@ -1501,21 +1503,6 @@ const sunFor = (progress: number) => {
   };
 };
 
-const createVignetteTexture = () => {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
-  const context = canvas.getContext("2d");
-  if (context) {
-    const gradient = context.createRadialGradient(128, 128, 80, 128, 128, 181);
-    gradient.addColorStop(0, "rgba(0,0,0,0)");
-    gradient.addColorStop(1, "rgba(0,0,0,0.42)");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 256, 256);
-  }
-  return Texture.from(canvas);
-};
-
-/** Clamp to ±limit, or to the centre when the view is wider than the room for it. */
 /**
  * The camera that shows the whole camp, every outlaw with its marks, the pouches and the
  * waiting infiltrator, inside the field above the briefing and below the HUD band: the
@@ -1547,6 +1534,7 @@ const frameOverview = (level: SbLevel, width: number, height: number) => {
   };
 };
 
+/** Clamp to ±limit, or to the centre when the view is wider than the room for it. */
 const clampTo = (value: number, limit: number) =>
   limit <= 0 ? 0 : Math.max(-limit, Math.min(limit, value));
 
@@ -1589,3 +1577,11 @@ export const eventSound = (event: SbEvent): [SbSfx, number, number] | null => {
 /** The HUD band over a run's camp, taller when the plate counts down to dawn. */
 const hudBand = (state: SbState) =>
   HUD_BAND + (state.level.deadline === null ? 0 : DAWN_LINE);
+
+/** A smoke puff and where in its cloud it drifts. */
+interface SmokePuff {
+  sprite: Sprite;
+  sx: number;
+  sy: number;
+  phase: number;
+}

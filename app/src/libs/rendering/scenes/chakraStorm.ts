@@ -50,6 +50,7 @@ import {
 import {
   createGlowTexture,
   createSoftShadowTexture,
+  createVignetteTexture,
 } from "@/libs/rendering/primitives/shadow";
 import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
 import { createHexTerrain } from "@/libs/rendering/primitives/terrain";
@@ -161,7 +162,7 @@ export const createChakraStormScene = async (options: {
     camera.addChild(world);
     const sky = new Graphics();
     // Held apart from the sprite: tearing the stage down empties the sprite's texture.
-    const vignetteTexture = createVignetteTexture();
+    const vignetteTexture = createVignetteTexture(70, 0.5);
     const vignette = new Sprite(vignetteTexture);
     game.own(() => vignetteTexture.destroy(true));
     const screenFlash = new Graphics();
@@ -1209,21 +1210,6 @@ export const createChakraStormScene = async (options: {
     game.dispose();
     throw error;
   }
-};
-
-/** A radial fade from a clear middle to dark corners, stretched over the screen. */
-const createVignetteTexture = () => {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
-  const context = canvas.getContext("2d");
-  if (context) {
-    const gradient = context.createRadialGradient(128, 128, 70, 128, 128, 181);
-    gradient.addColorStop(0, "rgba(0,0,0,0)");
-    gradient.addColorStop(1, "rgba(0,0,0,0.5)");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 256, 256);
-  }
-  return Texture.from(canvas);
 };
 
 /**

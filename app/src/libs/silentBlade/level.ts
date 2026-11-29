@@ -44,6 +44,7 @@ import {
   type SbNav,
   walkable,
 } from "@/libs/silentBlade/nav";
+import { sbContractKey, sbHeatKey } from "@/libs/silentBlade/progress";
 import { createRng, type Rng } from "@/libs/towerDefense/rng";
 
 /**
@@ -117,11 +118,11 @@ export const sbLevelKey = (ref: SbLevelRef) => {
     case "daily":
       return `daily-${ref.day}`;
     case "heat":
-      return `heat-${ref.region}-${ref.heat}`;
+      return sbHeatKey(ref.region, ref.heat);
     case "elusive":
       return `elusive-${ref.week}`;
     case "contract":
-      return `${ref.region}-${ref.index}`;
+      return sbContractKey(ref.region, ref.index);
   }
 };
 

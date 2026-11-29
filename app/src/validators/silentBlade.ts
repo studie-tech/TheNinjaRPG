@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  SB_CONTRACTS,
   SB_HEAT_LEVELS,
   SB_REGIONS,
   SB_TPS,
@@ -29,7 +30,10 @@ export const sbLevelRefSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("contract"),
     region: z.enum(SB_REGIONS),
-    index: z.int().min(0).max(7),
+    index: z
+      .int()
+      .min(0)
+      .max(SB_CONTRACTS - 1),
   }),
   z.object({
     kind: z.literal("heat"),

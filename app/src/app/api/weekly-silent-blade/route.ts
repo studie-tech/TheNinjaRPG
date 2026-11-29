@@ -2,7 +2,7 @@ import { lockWithWeeklyTimer, runClaimedCron } from "@/libs/gamesettings";
 import { drizzleDB } from "@/server/db";
 import { authenticateCronRequest } from "@/server/utils/cron";
 import { settleSilentBladeVillageWeek } from "@/server/utils/silentBladeVillagePrize";
-import { getUtcWeekKey, periodStart, WEEK_S } from "@/utils/time";
+import { addDays, getUtcWeekKey } from "@/utils/time";
 
 const ENDPOINT_NAME = "weekly-silent-blade";
 
@@ -14,9 +14,7 @@ export async function GET(request: Request) {
   const timerCheck = await lockWithWeeklyTimer(drizzleDB, ENDPOINT_NAME);
 
   return runClaimedCron(timerCheck, "/api/weekly-silent-blade", async () => {
-    const lastWeek = getUtcWeekKey(
-      new Date(periodStart("weekly", new Date()).getTime() - WEEK_S * 1000),
-    );
+    const lastWeek = getUtcWeekKey(addDays(new Date(), -7));
     const settled = await settleSilentBladeVillageWeek(drizzleDB, lastWeek);
     return Response.json(
       `OK - ${settled.week}: ${settled.winners.map((winner) => winner.name).join(", ") || "no winner"}, ${settled.members} members paid`,

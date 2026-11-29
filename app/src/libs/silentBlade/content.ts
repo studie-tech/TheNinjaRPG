@@ -421,7 +421,6 @@ export const SB_REGION_INFO: Record<SbRegion, SbRegionInfo> = {
 export const sbDifficulty = (region: SbRegion, index: number) =>
   SB_REGIONS.indexOf(region) * SB_CONTRACTS +
   Math.max(0, Math.min(SB_CONTRACTS - 1, index));
-export const SB_MAX_DIFFICULTY = SB_REGIONS.length * SB_CONTRACTS - 1;
 
 /**
  * How the outlaws of a contract at `difficulty` are stronger than the first camp's: they
@@ -496,7 +495,7 @@ export const SB_HEAT_LEVELS = 5;
  * The rules each region's heat levels add, one more per level, so heat 3 plays under the
  * first three. Each region leans on what its camps already make hard.
  */
-export const SB_REGION_HEAT: Record<SbRegion, readonly SbModifier[]> = {
+const SB_REGION_HEAT: Record<SbRegion, readonly SbModifier[]> = {
   horizon: ["keen", "emptyPouch", "jumpy", "drilled", "dawn"],
   akasumi: ["thinBrush", "jumpy", "keen", "oneBreath", "drilled"],
   akikaze: ["drilled", "reinforced", "emptyPouch", "keen", "oneBreath"],
@@ -509,7 +508,7 @@ export const sbHeatModifiers = (region: SbRegion, heat: number) =>
   SB_REGION_HEAT[region].slice(0, Math.max(0, Math.min(SB_HEAT_LEVELS, heat)));
 
 /** Difficulty each heat level adds to its region's captain's camp. */
-export const SB_HEAT_DIFFICULTY_STEP = 3;
+const SB_HEAT_DIFFICULTY_STEP = 3;
 
 /** A heat level's difficulty: its region's captain's, raised a step for every level. */
 export const sbHeatDifficulty = (region: SbRegion, heat: number) =>
@@ -522,7 +521,7 @@ export const SB_ELUSIVE_MODIFIERS = 2;
 /** An elusive contract's stars are worth this many times a usual star. */
 export const SB_ELUSIVE_STAR_SHARE = 3;
 /** The elusive bounty pays this many daily Shadow Den reports. */
-export const SB_ELUSIVE_BOUNTY_SHARE = 2;
+const SB_ELUSIVE_BOUNTY_SHARE = 2;
 
 /** What taking the week's elusive target pays a character of `level`. */
 export const sbElusiveBounty = (level: number) => {

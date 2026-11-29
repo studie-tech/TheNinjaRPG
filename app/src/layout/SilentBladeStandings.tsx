@@ -1,31 +1,22 @@
 "use client";
 
 import { Crown, Shield, Star, Users } from "lucide-react";
+import type { RouterOutputs } from "@/app/_trpc/client";
 import Image from "@/layout/Image";
 import { cn } from "@/libs/shadui";
 import { SB_VILLAGE_POINTS, SB_VILLAGE_PRIZE } from "@/libs/silentBlade/content";
-
-/** One village's score this week, as `silentBlade.getVillageStandings` returns it. */
-export interface SbVillageStanding {
-  id: string;
-  name: string;
-  hexColor: string;
-  villageLogo: string;
-  points: number;
-  agents: number;
-}
 
 /**
  * The week's village standings: each village's points as a bar against the leader's, its
  * agents, and the caller's own village picked out.
  */
 export const SilentBladeStandings = (props: {
-  standings: SbVillageStanding[] | undefined;
+  standings: SbVillageStandings["villages"] | undefined;
   isLoading?: boolean;
   /** The viewer's village, highlighted. */
   villageId?: string | null;
   /** The week before's settlement, naming the villages that won its prize. */
-  previous?: { winners: { villageId: string; name: string }[]; members: number } | null;
+  previous?: SbVillageStandings["previous"];
   /** One line on the prize in place of the full rules, where the leaderboard is a link away. */
   brief?: boolean;
   className?: string;
@@ -153,3 +144,6 @@ const barColor = (hex: string) => {
   if (value === "#000000") return "rgb(63 63 70)";
   return /^#[0-9a-f]{6}$/.test(value) ? value : "rgb(100 116 139)";
 };
+
+/** The week's village standings and the week before's settlement. */
+export type SbVillageStandings = RouterOutputs["silentBlade"]["getVillageStandings"];

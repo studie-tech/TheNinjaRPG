@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  Crosshair,
-  Crown,
-  Dog,
-  EyeOff,
-  Navigation,
-  Shield,
-  Star,
-  Swords,
-  Target,
-  Wind,
-} from "lucide-react";
+import { Crosshair, EyeOff, Navigation, Star, Target, Wind } from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -22,16 +11,14 @@ import {
 } from "react";
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { SB_REGION_IMAGE_URLS } from "@/drizzle/constants";
-import {
-  type ChakraStormStickView,
-  JOYSTICK_RADIUS,
-  useChakraStormSteering,
-} from "@/hooks/useChakraStormSteering";
+import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import type { SilentBladeHud, SilentBladeRun } from "@/hooks/useSilentBladeRun";
 import Image from "@/layout/Image";
+import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
 import type { SilentBladeArena } from "@/layout/SilentBlade";
 import {
+  SB_GUARD_ICONS,
   SB_STAR_INFO,
   SbModifierList,
   SilentBladeBriefing,
@@ -97,9 +84,6 @@ export const SilentBladePlayfield = (props: {
     view.current.started = current?.started ?? false;
     return view.current;
   }, [getSession]);
-  const onSmoke = useCallback(() => {
-    smoke();
-  }, [smoke]);
 
   const {
     setStageElement,
@@ -159,7 +143,7 @@ export const SilentBladePlayfield = (props: {
           {/* The whole camp is the joystick. */}
           {steering && (
             <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
-              {stickView && <Joystick {...stickView} />}
+              {stickView && <MiniGameJoystick {...stickView} />}
             </div>
           )}
           {playing && hud.started && (
@@ -179,7 +163,7 @@ export const SilentBladePlayfield = (props: {
             hud.started &&
             !run.paused &&
             !hud.modifiers.includes("emptyPouch") && (
-              <SmokeButton count={hud.smokes} onSmoke={onSmoke} />
+              <SmokeButton count={hud.smokes} onSmoke={smoke} />
             )}
           {playing && run.paused && (
             <SilentBladePaused
@@ -296,7 +280,7 @@ const SilentBladeIntel = (props: {
           <ul className="space-y-1" aria-label="In the camp">
             {[...kinds.entries()].map(([kind, entry]) => {
               const info = SB_GUARD_INFO[kind];
-              const Icon = GUARD_ICONS[kind];
+              const Icon = SB_GUARD_ICONS[kind];
               return (
                 <li key={kind} className="flex items-start gap-1.5">
                   <Icon className="mt-0.5 h-4 w-4 shrink-0" />
@@ -348,34 +332,9 @@ const SilentBladeIntel = (props: {
   );
 };
 
-const GUARD_ICONS: Record<SbGuardKind, typeof Swords> = {
-  watchman: Swords,
-  sentry: Shield,
-  hound: Dog,
-  captain: Crown,
-};
-
 const GUARD_TIPS: Record<SbGuardKind, string> = {
   watchman: "walks a patrol and glances aside at each stop",
   sentry: "stands watch, sweeping side to side",
   hound: "notices you up close and runs fast",
   captain: "keen-eyed; only a strike from behind works",
 };
-
-const Joystick = (props: ChakraStormStickView) => (
-  <div className="pointer-events-none absolute" style={{ left: props.x, top: props.y }}>
-    <div
-      className="absolute rounded-full border-2 border-white/40 bg-white/10"
-      style={{
-        width: JOYSTICK_RADIUS * 2,
-        height: JOYSTICK_RADIUS * 2,
-        left: -JOYSTICK_RADIUS,
-        top: -JOYSTICK_RADIUS,
-      }}
-    />
-    <div
-      className="absolute h-10 w-10 rounded-full bg-white/60 shadow"
-      style={{ left: props.dx - 20, top: props.dy - 20 }}
-    />
-  </div>
-);

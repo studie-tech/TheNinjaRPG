@@ -143,7 +143,7 @@ export const writeSbProgress = (progress: SbProgress) => {
 export const sbContractKey = (region: SbRegion, index: number) => `${region}-${index}`;
 
 /** Whether a contract is cleared. */
-export const sbCleared = (progress: SbProgress, region: SbRegion, index: number) =>
+const sbCleared = (progress: SbProgress, region: SbRegion, index: number) =>
   !!progress.contracts[sbContractKey(region, index)]?.stars.includes("cleared");
 
 /**
@@ -225,7 +225,7 @@ export const sbTotalStars = (progress: SbProgress) => {
  * The marks a finished run earns: each star's worth the first time the contract gives
  * it, a quarter on replays, and the pouches it picked up. A failed run earns nothing.
  */
-export const sbMarksFor = (run: SbRunResult, previous: SbRecord | undefined) => {
+const sbMarksFor = (run: SbRunResult, previous: SbRecord | undefined) => {
   if (!run.won) return 0;
   const repeat = (marks: number) => Math.floor(marks * SB_REPEAT_SHARE);
   const star = run.starMarks;

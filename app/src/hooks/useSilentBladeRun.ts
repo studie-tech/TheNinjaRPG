@@ -8,11 +8,9 @@ import {
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { encodeSbActions } from "@/libs/silentBlade/actionLog";
 import {
-  SB_REGION_INFO,
   SB_TICK_SECONDS,
   type SbModifier,
   type SbRegion,
-  type SbStar,
   type SbTraining,
   sbNoTraining,
 } from "@/libs/silentBlade/content";
@@ -34,9 +32,9 @@ import {
   type SbEvent,
   type SbRunConfig,
   type SbState,
-  sbBushesHide,
   sbChallengeWon,
   sbEndTick,
+  sbHeroHidden,
   sbSeconds,
   sbStars,
   sbTargets,
@@ -559,7 +557,6 @@ export type SilentBladeRun = ReturnType<typeof useSilentBladeRun>;
 /** Everything the HUD reads, copied so a render never observes the live run. */
 export interface SilentBladeHud {
   config: SbRunConfig;
-  key: string;
   region: SbRegion;
   started: boolean;
   seconds: number;
@@ -574,14 +571,9 @@ export interface SilentBladeHud {
   targetsLeft: number;
   targets: number;
   alarms: number;
-  takedowns: number;
-  marks: number;
   hidden: boolean;
   /** Outlaws hunting the infiltrator right now. */
   hunters: number;
-  over: boolean;
-  won: boolean;
-  stars: SbStar[];
 }
 
 const snapshotRun = (state: SbState, started: boolean): SilentBladeHud => {
@@ -589,7 +581,6 @@ const snapshotRun = (state: SbState, started: boolean): SilentBladeHud => {
   const { hero } = state;
   return {
     config: state.config,
-    key: state.level.key,
     region: state.level.region,
     started,
     seconds: sbSeconds(state),
@@ -603,15 +594,7 @@ const snapshotRun = (state: SbState, started: boolean): SilentBladeHud => {
     targetsLeft: left,
     targets: total,
     alarms: state.alarms,
-    takedowns: state.takedowns,
-    marks: state.marks,
-    hidden: hero.inBush && (hero.move < 0 || !!hero.takedown) && sbBushesHide(state),
+    hidden: sbHeroHidden(state),
     hunters: state.guards.filter((guard) => guard.state === "alert").length,
-    over: state.over,
-    won: state.won,
-    stars: sbStars(state),
   };
 };
-
-/** The region a contract's camp stands in, for headings. */
-export const silentBladeRegionName = (region: SbRegion) => SB_REGION_INFO[region].name;

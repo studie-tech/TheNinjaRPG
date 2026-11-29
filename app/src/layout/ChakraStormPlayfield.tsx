@@ -10,11 +10,7 @@ import {
 } from "react";
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import type { useChakraStormRun } from "@/hooks/useChakraStormRun";
-import {
-  type ChakraStormStickView,
-  JOYSTICK_RADIUS,
-  useChakraStormSteering,
-} from "@/hooks/useChakraStormSteering";
+import { useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import type { ChakraStormArena } from "@/layout/ChakraStorm";
 import {
@@ -25,6 +21,7 @@ import {
   ChakraStormResults,
 } from "@/layout/ChakraStormHud";
 import Loader from "@/layout/Loader";
+import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
 import type { CsStage } from "@/libs/chakraStorm/content";
 import type { ChakraStormSceneView } from "@/libs/rendering/scenes/chakraStorm";
 import { cn } from "@/libs/shadui";
@@ -154,7 +151,7 @@ export const ChakraStormPlayfield = (props: {
           {/* The whole field is the joystick. */}
           {steering && (
             <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
-              {stickView && <Joystick {...stickView} />}
+              {stickView && <MiniGameJoystick {...stickView} />}
             </div>
           )}
           {playing && (
@@ -225,21 +222,3 @@ export const ChakraStormPlayfield = (props: {
     </div>
   );
 };
-
-const Joystick = (props: ChakraStormStickView) => (
-  <div className="pointer-events-none absolute" style={{ left: props.x, top: props.y }}>
-    <div
-      className="absolute rounded-full border-2 border-white/40 bg-white/10"
-      style={{
-        width: JOYSTICK_RADIUS * 2,
-        height: JOYSTICK_RADIUS * 2,
-        left: -JOYSTICK_RADIUS,
-        top: -JOYSTICK_RADIUS,
-      }}
-    />
-    <div
-      className="absolute h-10 w-10 rounded-full bg-white/60 shadow"
-      style={{ left: props.dx - 20, top: props.dy - 20 }}
-    />
-  </div>
-);

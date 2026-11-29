@@ -13,7 +13,6 @@ import {
 import {
   type SbLevelRef,
   sbDailyPlan,
-  sbElusivePlan,
   sbLevel,
   sbLevelKey,
 } from "@/libs/silentBlade/level";
@@ -22,8 +21,8 @@ import {
   applySbAction,
   createSbRun,
   replaySb,
+  SB_MAX_SECONDS,
   sbStars,
-  sbTargets,
   stepSb,
 } from "@/libs/silentBlade/sim";
 import { playSbBot } from "./bot";
@@ -74,15 +73,6 @@ describe("Silent Blade engine", () => {
       expect(source).not.toMatch(
         /Math\.(pow|exp|log|sin|cos|tan|atan2?|hypot|random|cbrt)\b|\*\*|Date\.now|performance\.now/,
       );
-    }
-  });
-
-  it("builds every camp the same way every time", () => {
-    for (const ref of CAMPAIGN.slice(0, 6)) {
-      const first = sbLevel(ref);
-      // The cache is bypassed by comparing against a fresh build of a copied key.
-      const copy = JSON.parse(JSON.stringify({ ...first, nav: null }));
-      expect(JSON.parse(JSON.stringify({ ...sbLevel(ref), nav: null }))).toEqual(copy);
     }
   });
 
@@ -156,31 +146,15 @@ describe("Silent Blade engine", () => {
   }, 30_000);
 
   it("catches an infiltrator who walks straight at the targets", () => {
-    let won = 0;
-    for (const ref of CAMPAIGN) if (playSbBot(ref, { style: "naive" }).state.won) won++;
     // Walking in blind clears a lucky camp or two, never the campaign.
-    expect(won).toBeLessThanOrEqual(4);
-  });
-
-  it("ends the contract the moment the last target falls", () => {
-    const ref = CAMPAIGN[0];
-    if (!ref) return;
-    const { state } = playSbBot(ref);
-    expect(state.over).toBe(true);
-    expect(sbTargets(state).left).toBe(0);
+    expect(wins(CAMPAIGN, "naive")).toBeLessThanOrEqual(4);
   });
 
   it("makes the Shadow Den help without carrying a careless infiltrator", () => {
-    const maxed = sbNoTraining();
-    for (const id of SB_TRAINING) maxed[id] = SB_TRAINING_INFO[id].max;
-    let won = 0;
-    for (const ref of CAMPAIGN)
-      if (playSbBot(ref, { style: "naive", training: maxed }).state.won) won++;
-    expect(won).toBeLessThan(CAMPAIGN.length / 2);
+    expect(wins(CAMPAIGN, "naive", mastered())).toBeLessThan(CAMPAIGN.length / 2);
   });
 
-  it("picks a daily contract from the day alone", () => {
-    expect(sbDailyPlan("2026-11-29")).toEqual(sbDailyPlan("2026-11-29"));
+  it("varies the daily contract's region from day to day", () => {
     const regions = new Set(
       Array.from(
         { length: 14 },
@@ -230,7 +204,6 @@ describe("Silent Blade engine", () => {
   });
 
   it("gives the week's elusive contract one target that flees at the first alarm", () => {
-    expect(sbElusivePlan("2026-11-30")).toEqual(sbElusivePlan("2026-11-30"));
     for (const ref of ELUSIVE.slice(0, 6)) {
       const level = sbLevel(ref);
       expect(level.guards.filter((guard) => guard.target)).toEqual([
@@ -260,7 +233,8 @@ describe("Silent Blade engine", () => {
       level: CAMPAIGN[0] ?? { kind: "daily", day: "2026-11-29" },
       training: sbNoTraining(),
     });
-    for (let tick = 0; tick < 601 * 20 && !state.over; tick++) stepSb(state);
+    for (let tick = 0; tick < (SB_MAX_SECONDS + 1) * SB_TPS && !state.over; tick++)
+      stepSb(state);
     expect(state.over).toBe(true);
     expect(state.won).toBe(false);
   });

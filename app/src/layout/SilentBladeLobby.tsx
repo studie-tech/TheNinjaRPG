@@ -5,25 +5,14 @@ import {
   CheckCircle2,
   ChevronDown,
   Crosshair,
-  Crown,
-  Dog,
   Flame,
-  Footprints,
   Gem,
-  Hand,
-  Heart,
   Lock,
-  type LucideIcon,
-  Moon,
   Play,
-  Shield,
   Skull,
   Star,
-  Swords,
   Target,
-  TreePine,
   Trophy,
-  Wind,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -39,9 +28,9 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { RewardChip } from "@/layout/MiniGameDailyDuty";
 import { MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
-import { SbModifierChips, SbStars } from "@/layout/SilentBladeHud";
+import { SB_GUARD_ICONS, SbModifierChips, SbStars } from "@/layout/SilentBladeHud";
 import {
-  type SbVillageStanding,
+  type SbVillageStandings,
   SilentBladeStandings,
 } from "@/layout/SilentBladeStandings";
 import { cn } from "@/libs/shadui";
@@ -84,22 +73,6 @@ import {
 } from "@/libs/silentBlade/progress";
 import { nextUtcWeekAt } from "@/utils/time";
 
-const TRAINING_ICONS: Record<SbTraining, LucideIcon> = {
-  swiftness: Footprints,
-  blend: Moon,
-  vitality: Heart,
-  smoke: Wind,
-  reach: Hand,
-  substitution: TreePine,
-};
-
-const GUARD_ICONS: Record<SbGuardKind, LucideIcon> = {
-  watchman: Swords,
-  sentry: Shield,
-  hound: Dog,
-  captain: Crown,
-};
-
 /**
  * Silent Blade between contracts: the day's shared contract, the week's elusive contract
  * and village standings, every region's contracts and heat levels with their stars, the
@@ -116,11 +89,8 @@ export const SilentBladeLobby = (props: {
   elusiveTaken: boolean;
   /** The elusive bounty a signed-in player would earn; null for a guest. */
   bounty: { ryo: number; prestige: number; villageTokens: number } | null;
-  standings: SbVillageStanding[] | undefined;
-  previousStandings?: {
-    winners: { villageId: string; name: string }[];
-    members: number;
-  } | null;
+  standings: SbVillageStandings["villages"] | undefined;
+  previousStandings?: SbVillageStandings["previous"];
   isLoadingStandings?: boolean;
   villageId?: string | null;
   isGuest: boolean;
@@ -170,7 +140,7 @@ export const SilentBladeLobby = (props: {
   );
   return (
     <div className="@container space-y-5">
-      {props.isGuest ? (
+      {props.isGuest && (
         <MiniGameGuestHero
           id="sb"
           name="Silent Blade"
@@ -192,37 +162,25 @@ export const SilentBladeLobby = (props: {
           isStarting={props.isStarting}
           onPlay={() => props.onStart(nextRef)}
         />
-      ) : (
-        <>
-          <DailyCard
-            day={props.day}
-            progress={props.progress}
-            daily={props.daily}
-            disabled={busy}
-            isStarting={preparing("daily")}
-            onStart={() => startFrom("daily", dailyRef)}
-          />
-          {elusive}
-          <ContinueCard
-            progress={props.progress}
-            level={nextRef}
-            disabled={busy}
-            isStarting={preparing("next")}
-            onStart={() => startFrom("next", nextRef)}
-          />
-        </>
       )}
-      {props.isGuest && (
-        <DailyCard
-          day={props.day}
+      <DailyCard
+        day={props.day}
+        progress={props.progress}
+        daily={props.daily}
+        disabled={busy}
+        isStarting={preparing("daily")}
+        onStart={() => startFrom("daily", dailyRef)}
+      />
+      {elusive}
+      {!props.isGuest && (
+        <ContinueCard
           progress={props.progress}
-          daily={null}
+          level={nextRef}
           disabled={busy}
-          isStarting={preparing("daily")}
-          onStart={() => startFrom("daily", dailyRef)}
+          isStarting={preparing("next")}
+          onStart={() => startFrom("next", nextRef)}
         />
       )}
-      {props.isGuest && elusive}
 
       <section aria-labelledby="sb-villages" className="space-y-2">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -318,7 +276,7 @@ export const SilentBladeLobby = (props: {
         <div className="grid grid-cols-1 gap-2 @[34rem]:grid-cols-2">
           {SB_GUARD_KINDS.map((kind) => {
             const info = SB_GUARD_INFO[kind];
-            const Icon = GUARD_ICONS[kind];
+            const Icon = SB_GUARD_ICONS[kind];
             return (
               <div
                 key={kind}
@@ -852,23 +810,16 @@ const TrainingCard = (props: {
   const info = SB_TRAINING_INFO[props.id];
   const level = props.progress.training[props.id];
   const cost = sbTrainingCost(props.id, props.progress.training);
-  const Icon = TRAINING_ICONS[props.id];
   const affordable = cost !== null && props.progress.marks >= cost;
   return (
     <div className="bg-card flex items-center gap-2 rounded-lg border p-2">
-      {SB_ICON_URLS[props.id] ? (
-        <Image
-          src={SB_ICON_URLS[props.id]}
-          alt=""
-          width={96}
-          height={96}
-          className="h-12 w-12 shrink-0 rounded-lg border object-cover"
-        />
-      ) : (
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-600">
-          <Icon className="h-6 w-6" />
-        </span>
-      )}
+      <Image
+        src={SB_ICON_URLS[props.id]}
+        alt=""
+        width={96}
+        height={96}
+        className="h-12 w-12 shrink-0 rounded-lg border object-cover"
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base leading-tight font-bold">{info.name}</h3>
