@@ -28,6 +28,8 @@ export type WarSettlement = {
 
 const positiveRule = z.number().int().min(1).max(100000000);
 const roleRule = z.number().int().min(0).max(10000);
+const cypherPointRule = z.number().int().min(0).max(1000);
+const cypherHealPercRule = z.number().int().min(0).max(100);
 /** Staff-editable rules validated before saving and frozen at declaration approval. */
 export const warRulesSchema = z.object({
   enabled: z.boolean(),
@@ -40,6 +42,21 @@ export const warRulesSchema = z.object({
   guardianDamage: roleRule,
   objectiveDamage: roleRule,
   campDamage: roleRule,
+  campIntervalHours: positiveRule.max(168),
+  campDurationHours: positiveRule.max(24),
+  cypherHuntDurationHours: positiveRule.max(24),
+  cypherHuntTarget: positiveRule.max(10000),
+  cypherHuntPointsRegular: cypherPointRule,
+  cypherHuntPointsAnbu: cypherPointRule,
+  cypherHuntPointsLeader: cypherPointRule,
+  cypherHuntHealPercRegular: cypherHealPercRule,
+  cypherHuntHealPercAnbu: cypherHealPercRule,
+  cypherHuntHealPercLeader: cypherHealPercRule,
+  cypherHuntDamage: roleRule,
+  cypherHuntHealing: roleRule,
+  cypherHuntLobbySeconds: positiveRule.min(5).max(3600),
+  cypherHuntMaxPlayers: positiveRule.max(10),
+  cypherHuntMaxConcurrentTeams: positiveRule.max(50),
   regularDamage: roleRule,
   regularRecovery: roleRule,
   anbuDamage: roleRule,
@@ -56,6 +73,11 @@ export const warRulesSchema = z.object({
 export type WarRules = z.infer<typeof warRulesSchema>;
 /** Default-off settings used when staff have not saved an override. */
 export const defaultWarRules: WarRules = { ...OBJECTIVE_WAR_DEFAULTS };
+/** Backfill missing keys with defaults for wars approved before newer rules were added. */
+export const resolveWarRules = (rules?: Partial<WarRules> | null): WarRules => ({
+  ...defaultWarRules,
+  ...rules,
+});
 /** Original defending side stays fixed after capture so receipt indices remain stable. */
 export type WarObjectiveState = {
   sector: number;

@@ -144,7 +144,32 @@ const WAR_RULE_GROUPS = [
       { name: "dailyDecay", label: "Daily town hall HP decay" },
       { name: "guardianDamage", label: "Guardian victory damage" },
       { name: "objectiveDamage", label: "Objective capture damage" },
+    ],
+  },
+  {
+    label: "War camp",
+    fields: [
       { name: "campDamage", label: "Camp victory damage" },
+      { name: "campIntervalHours", label: "Event rotation interval (hours)" },
+      { name: "campDurationHours", label: "Camp duration (hours)" },
+    ],
+  },
+  {
+    label: "Cypher Hunt",
+    fields: [
+      { name: "cypherHuntDurationHours", label: "Hunt duration (hours)" },
+      { name: "cypherHuntTarget", label: "Encryption target (points)" },
+      { name: "cypherHuntPointsRegular", label: "Regular encryption points" },
+      { name: "cypherHuntPointsAnbu", label: "ANBU / Assassin encryption points" },
+      { name: "cypherHuntPointsLeader", label: "Elder / Co-leader / Kage points" },
+      { name: "cypherHuntHealPercRegular", label: "Regular enemy boss heal (%)" },
+      { name: "cypherHuntHealPercAnbu", label: "ANBU / Assassin boss heal (%)" },
+      { name: "cypherHuntHealPercLeader", label: "Elder / Co-leader / Kage heal (%)" },
+      { name: "cypherHuntDamage", label: "Boss kill town hall damage" },
+      { name: "cypherHuntHealing", label: "Boss kill town hall healing" },
+      { name: "cypherHuntLobbySeconds", label: "Boss lobby timer (seconds)" },
+      { name: "cypherHuntMaxPlayers", label: "Max players per boss group" },
+      { name: "cypherHuntMaxConcurrentTeams", label: "Max concurrent boss groups" },
     ],
   },
   {

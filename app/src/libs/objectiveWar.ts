@@ -4,10 +4,14 @@ import {
   WAR_ESPIONAGE_TARGET,
   WAR_OBJECTIVES_PER_SIDE,
 } from "@/drizzle/constants";
-import type { SectorType, War } from "@/drizzle/schema";
+import type { SectorType, War, WarCypherHunt } from "@/drizzle/schema";
 import { shuffle } from "@/utils/array";
 import { DAY_S } from "@/utils/time";
-import type { WarObjectiveState, WarRules } from "@/validators/war";
+import {
+  resolveWarRules,
+  type WarObjectiveState,
+  type WarRules,
+} from "@/validators/war";
 
 /** Whether the user holds a mercenary appointment in any of the wars. */
 export const isWarMercenary = (
@@ -325,3 +329,168 @@ type ShrineWar = Parameters<typeof isObjectiveWarActive>[0] &
   Parameters<typeof getWarSide>[0] &
   VillageWarShrine &
   Pick<War, "objectiveState" | "sector">;
+
+export type ObjectiveWarRole =
+  | "leader"
+  | "elder"
+  | "coleader"
+  | "anbu"
+  | "assassin"
+  | "regular";
+
+/** Timed objective-war slots alternate strictly between War Camps and Cypher Hunts. */
+export const getWarEventTypeForSlot = (slot: number): "WAR_CAMP" | "CYPHER_HUNT" =>
+  slot % 2 === 0 ? "WAR_CAMP" : "CYPHER_HUNT";
+
+/** Cypher Hunt encryption points earned per defeated/fled enemy war participant by killer role. */
+export const getCypherHuntPointsForRole = (
+  role: ObjectiveWarRole,
+  rules?: Partial<WarRules> | null,
+): number => {
+  const resolved = resolveWarRules(rules);
+  if (role === "leader" || role === "elder" || role === "coleader")
+    return resolved.cypherHuntPointsLeader;
+  if (role === "anbu" || role === "assassin") return resolved.cypherHuntPointsAnbu;
+  return resolved.cypherHuntPointsRegular;
+};
+
+/** Percentage of max HP healed on the enemy's live unveiled Cypher Boss by killer role. */
+export const getCypherHuntBossHealPercentForRole = (
+  role: ObjectiveWarRole,
+  rules?: Partial<WarRules> | null,
+): number => {
+  const resolved = resolveWarRules(rules);
+  if (role === "leader" || role === "elder" || role === "coleader")
+    return resolved.cypherHuntHealPercLeader;
+  if (role === "anbu" || role === "assassin") return resolved.cypherHuntHealPercAnbu;
+  return resolved.cypherHuntHealPercRegular;
+};
+
+/**
+ * Pick a non-village, non-reserved sector for a War Camp. Prefers sectors held by the
+ * two warring villages before falling back to other eligible sectors so camps never
+ * spawn on a village home sector.
+ */
+export const selectWarCampSector = (
+  sectors: Pick<SectorType, "sector" | "villageId">[],
+  villageSectors: Iterable<number>,
+  warringVillageIds: readonly string[],
+  random = Math.random,
+): number | null => {
+  const excluded = new Set<number>([...MAP_RESERVED_SECTORS, ...villageSectors]);
+  const preferred = [
+    ...new Set(
+      sectors
+        .filter(
+          (s) => warringVillageIds.includes(s.villageId) && !excluded.has(s.sector),
+        )
+        .map((s) => s.sector),
+    ),
+  ];
+  if (preferred.length) {
+    return preferred[Math.floor(random() * preferred.length)] ?? null;
+  }
+  const fallback = [...new Set(sectors.map((s) => s.sector))].filter(
+    (s) => !excluded.has(s),
+  );
+  if (!fallback.length) return null;
+  return fallback[Math.floor(random() * fallback.length)] ?? null;
+};
+
+/**
+ * Pick two distinct non-village, non-reserved sectors for a Cypher Hunt's attacker and
+ * defender bosses. Prefers sectors held by the two warring villages before falling back
+ * to other eligible sectors so neither boss ever spawns on a village home sector.
+ */
+export const selectCypherHuntSectors = (
+  sectors: Pick<SectorType, "sector" | "villageId">[],
+  villageSectors: Iterable<number>,
+  warringVillageIds: readonly string[],
+  random = Math.random,
+): { attackerSector: number; defenderSector: number } | null => {
+  const excluded = new Set<number>([...MAP_RESERVED_SECTORS, ...villageSectors]);
+  const eligible = [...new Set(sectors.map((s) => s.sector))].filter(
+    (s) => !excluded.has(s),
+  );
+  if (eligible.length < 2) return null;
+  const preferred = [
+    ...new Set(
+      sectors
+        .filter(
+          (s) => warringVillageIds.includes(s.villageId) && !excluded.has(s.sector),
+        )
+        .map((s) => s.sector),
+    ),
+  ];
+  const primary = shuffle(preferred, (n) => Math.floor(random() * n));
+  const fallback = shuffle(
+    eligible.filter((s) => !preferred.includes(s)),
+    (n) => Math.floor(random() * n),
+  );
+  const [attackerSector, defenderSector] = [...primary, ...fallback];
+  if (attackerSector === undefined || defenderSector === undefined) return null;
+  return { attackerSector, defenderSector };
+};
+
+export type MaskedWarCypherHunt = {
+  id: string;
+  warId: string;
+  startsAt: Date;
+  endsAt: Date;
+  target: number;
+  ownProgress: number;
+  enemyProgress: number;
+  decryptedAt: Date | null;
+  enemyDecrypted: boolean;
+  /** Unveiled only after the viewer's own side has decrypted; enemy sector is never exposed. */
+  sector: number | null;
+  ownBossMaxHealth: number;
+  ownBossCurrentHealth: number;
+  enemyBossMaxHealth: number;
+  enemyBossCurrentHealth: number;
+  winnerVillageId: string | null;
+  resolvedAt: Date | null;
+};
+
+/** Mask hidden sectors and project a viewer-safe Cypher Hunt view for the viewer's war side. */
+export const maskCypherHuntForViewer = (
+  hunt: WarCypherHunt,
+  sideVillageId: string,
+  activeWar: Pick<War, "attackerVillageId"> & { rules?: Partial<WarRules> | null },
+): MaskedWarCypherHunt => {
+  const isAttacker = sideVillageId === activeWar.attackerVillageId;
+  const decryptedAt = isAttacker ? hunt.attackerDecryptedAt : hunt.defenderDecryptedAt;
+  const enemyDecryptedAt = isAttacker
+    ? hunt.defenderDecryptedAt
+    : hunt.attackerDecryptedAt;
+  return {
+    id: hunt.id,
+    warId: hunt.warId,
+    startsAt: hunt.startsAt,
+    endsAt: hunt.endsAt,
+    target: resolveWarRules(activeWar.rules).cypherHuntTarget,
+    ownProgress: isAttacker ? hunt.attackerProgress : hunt.defenderProgress,
+    enemyProgress: isAttacker ? hunt.defenderProgress : hunt.attackerProgress,
+    decryptedAt,
+    enemyDecrypted: !!enemyDecryptedAt,
+    sector: decryptedAt
+      ? isAttacker
+        ? hunt.attackerSector
+        : hunt.defenderSector
+      : null,
+    ownBossMaxHealth: isAttacker
+      ? hunt.attackerBossMaxHealth
+      : hunt.defenderBossMaxHealth,
+    ownBossCurrentHealth: isAttacker
+      ? hunt.attackerBossCurrentHealth
+      : hunt.defenderBossCurrentHealth,
+    enemyBossMaxHealth: isAttacker
+      ? hunt.defenderBossMaxHealth
+      : hunt.attackerBossMaxHealth,
+    enemyBossCurrentHealth: isAttacker
+      ? hunt.defenderBossCurrentHealth
+      : hunt.attackerBossCurrentHealth,
+    winnerVillageId: hunt.winnerVillageId,
+    resolvedAt: hunt.resolvedAt,
+  };
+};

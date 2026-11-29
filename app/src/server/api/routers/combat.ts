@@ -236,6 +236,7 @@ import {
   findBattleHistoryForGetBattleHistoryEntry,
   findQuestForInitiateBattle,
   findUserDataForStartArenaBattle,
+  findWarCypherHuntForInitiateBattle,
   insertBattleForCreateBattle,
   insertBattleHistoryForCreateBattle,
   insertTrainingLogForInitiateBattle,
@@ -243,6 +244,7 @@ import {
   listBattleHistoryForGetBattleHistory,
   listJutsuForInitiateBattle2,
   listJutsuForInitiateBattle3,
+  listOpenWarCypherHuntsForInitiateBattle,
   listRaidParticipationForInitiateBattle,
   listTournamentForInitiateBattle,
   listUserDataForInitiateBattle,
@@ -2068,6 +2070,13 @@ export const initiateBattle = async (
     questBattleSource?: { questId: string; objectiveId: string };
     /** Camp identity and guardian snapshot used by combat's final strategic mutation phase. */
     warCamp?: WarCamp;
+    /** Active Cypher Hunt boss metadata preloaded for persistent HP & race settlement. */
+    cypherBoss?: {
+      huntId: string;
+      warId: string;
+      sideVillageId: string;
+      isAttacker: boolean;
+    };
     /** Guardian lobby's event; preload political identities and guard its live window at admission. */
     territoryWar?: TerritoryWar;
     /** Caravan or marker fight; escorts are claimed from their caravan's queue. */
@@ -2210,6 +2219,8 @@ export const initiateBattle = async (
     patrolHome,
     bloodrightJutsuIdentities,
     bloodrightJutsus,
+    cypherHuntRow,
+    openCypherHunts,
   ] = await Promise.all([
     info.territoryWar ??
       (battleType === "COMBAT" && sector !== undefined
@@ -2292,6 +2303,10 @@ export const initiateBattle = async (
           ...(info.villageDuty ? [info.villageDuty.userId] : []),
         ])
       : [],
+    battleType === "RAID" && info.cypherBoss
+      ? findWarCypherHuntForInitiateBattle(client, info.cypherBoss.huntId)
+      : null,
+    battleType === "COMBAT" ? listOpenWarCypherHuntsForInitiateBattle(client) : [],
   ]);
 
   // All map PvP paths share this barrier, including failed robbery battles and scripted callers.
@@ -2921,7 +2936,7 @@ export const initiateBattle = async (
     users[0]?.level ?? 0,
     leftSideUserCount,
     rightSideUserCount,
-    !!info.coop || !!info.raidQuestId,
+    !!info.coop || !!info.raidQuestId || !!info.cypherBoss,
   );
   if (!gridSize) return errorResponse("Too many NPCs for this battlefield");
 
@@ -3311,6 +3326,54 @@ export const initiateBattle = async (
     }
   }
 
+  // Handle Cypher Hunt persistent boss HP
+  let cypherBossState:
+    | {
+        huntId: string;
+        warId: string;
+        sideVillageId: string;
+        isAttacker: boolean;
+        initialBossHp: number;
+      }
+    | undefined;
+  if (battleType === "RAID" && info.cypherBoss) {
+    const sideDecrypted = info.cypherBoss.isAttacker
+      ? cypherHuntRow?.attackerDecryptedAt
+      : cypherHuntRow?.defenderDecryptedAt;
+    const bossCurrent = info.cypherBoss.isAttacker
+      ? cypherHuntRow?.attackerBossCurrentHealth
+      : cypherHuntRow?.defenderBossCurrentHealth;
+    const bossMax = info.cypherBoss.isAttacker
+      ? cypherHuntRow?.attackerBossMaxHealth
+      : cypherHuntRow?.defenderBossMaxHealth;
+    if (
+      !cypherHuntRow ||
+      cypherHuntRow.resolvedAt ||
+      !sideDecrypted ||
+      !bossCurrent ||
+      bossCurrent <= 0
+    ) {
+      return errorResponse("This Cypher Hunt boss is no longer active");
+    }
+    const boss = usersState.find((u) => targetIds.includes(u.controllerId) && u.isAi);
+    if (boss) {
+      boss.maxHealth = Math.max(boss.maxHealth, bossMax ?? boss.maxHealth);
+      boss.curHealth = Math.min(boss.maxHealth, bossCurrent);
+      boss.maxChakra = boss.maxHealth;
+      boss.curChakra = boss.maxHealth;
+      boss.maxStamina = boss.maxHealth;
+      boss.curStamina = boss.maxHealth;
+      cypherBossState = {
+        ...info.cypherBoss,
+        initialBossHp: boss.curHealth,
+      };
+    }
+  }
+  const cypherHuntsByWar =
+    openCypherHunts.length > 0
+      ? Object.fromEntries(openCypherHunts.map((h) => [h.warId, h]))
+      : undefined;
+
   // Starting ground effects
   groundEffects.push(...rollStartingGroundEffects(assets, gridSize, usersState));
 
@@ -3550,6 +3613,8 @@ export const initiateBattle = async (
         rewardScaling,
         startTime,
         activeUserId,
+        cypherBossState,
+        cypherHuntsByWar,
       ),
       insertBattleHistoryForCreateBattle(
         client,

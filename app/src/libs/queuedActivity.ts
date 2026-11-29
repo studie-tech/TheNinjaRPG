@@ -5,6 +5,7 @@ type LobbyType = (typeof MPVP_BATTLE_TYPES)[number];
 export type QueuedActivity =
   | { kind: "RAID"; sector: number | null }
   | { kind: "SHRINE"; lobbyId: string; sector: number | null }
+  | { kind: "CYPHER_HUNT"; lobbyId: string; sector: number | null }
   | { kind: "CLAN" | "TERRITORY"; lobbyId: string }
   | { kind: "RANKED" | "DUNGEON" | "CARAVAN" | "UNKNOWN" };
 
@@ -27,6 +28,8 @@ export const getQueuedActivity = (rows: {
     const { clanBattle, clanBattleId: lobbyId } = rows.seat;
     if (clanBattle?.battleType === "SHRINE_BATTLE")
       return { kind: "SHRINE", lobbyId, sector: clanBattle.sector };
+    if (clanBattle?.battleType === "CYPHER_HUNT")
+      return { kind: "CYPHER_HUNT", lobbyId, sector: clanBattle.sector };
     if (clanBattle?.battleType === "CLAN_BATTLE") return { kind: "CLAN", lobbyId };
     if (clanBattle?.battleType === "TERRITORY_WAR")
       return { kind: "TERRITORY", lobbyId };
@@ -56,6 +59,12 @@ export const describeQueuedActivity = (
         text: `You are queued for a shrine battle${at}.`,
         href: "/shrine",
         linkLabel: "Open shrine",
+      };
+    case "CYPHER_HUNT":
+      return {
+        text: `You are queued for a Cypher Hunt boss${at}.`,
+        href: "/travel",
+        linkLabel: "Open map",
       };
     case "CLAN":
       return {
