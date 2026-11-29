@@ -3,6 +3,7 @@ import { getNewTrackers } from "@/libs/quest";
 import {
   trackerGoal as goal,
   trackerUser as makeUser,
+  trackerBladeObjective,
   trackerChallengeObjective,
   trackerKessenObjective,
   trackerQuest,
@@ -18,6 +19,7 @@ const at = (sector: number, longitude: number, latitude: number) => ({
 describe.each([
   ["win_tower_defense", trackerChallengeObjective],
   ["win_chakra_storm", trackerStormObjective],
+  ["win_silent_blade", trackerBladeObjective],
   ["win_kessen_challenge", trackerKessenObjective],
 ] as const)("%s objectives", (task, challengeObjective) => {
   it("completes only from the verified win naming it", () => {

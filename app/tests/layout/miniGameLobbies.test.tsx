@@ -2,9 +2,11 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ChakraStormLobby } from "@/layout/ChakraStormLobby";
 import { MiniGameDailyDuty } from "@/layout/MiniGameDailyDuty";
+import { SilentBladeLobby } from "@/layout/SilentBladeLobby";
 import { TowerDefenseLanding } from "@/layout/TowerDefenseLanding";
 import { TowerDefenseLobby } from "@/layout/TowerDefenseLobby";
 import { CS_EMPTY_PROGRESS } from "@/libs/chakraStorm/progress";
+import { SB_EMPTY_PROGRESS } from "@/libs/silentBlade/progress";
 
 afterEach(cleanup);
 
@@ -129,4 +131,113 @@ it("shows completion feedback without presenting the reward as still available",
   );
   expect(screen.getByText("Your next duty arrives tomorrow.")).toBeTruthy();
   expect(screen.queryByText(/ryo|prestige|village tokens/)).toBeNull();
+});
+
+it.each([false, true])(
+  "keeps the infiltrator guest benefit below the shared hero and guards starting while loading: %s",
+  (isLoading) => {
+    const onStart = vi.fn();
+    render(
+      <SilentBladeLobby
+        progress={SB_EMPTY_PROGRESS}
+        day="2026-11-29"
+        week="2026-11-23"
+        elusiveTaken={false}
+        bounty={null}
+        standings={[]}
+        isGuest
+        isLoading={isLoading}
+        daily={null}
+        onStart={onStart}
+        onTrain={() => {}}
+      />,
+    );
+    const hero = screen.getByRole("region", { name: "Silent Blade: play for free" });
+    expect(hero.nextElementSibling).toBe(
+      screen.getByRole("region", { name: "Daily Shadow Den report" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Play now, free" }));
+    expect(onStart).toHaveBeenCalledTimes(isLoading ? 0 : 1);
+    if (!isLoading)
+      expect(onStart).toHaveBeenCalledWith({
+        kind: "contract",
+        region: "horizon",
+        index: 0,
+      });
+  },
+);
+
+it("puts a signed-in infiltrator's daily and elusive contracts before the next contract", () => {
+  const onStart = vi.fn();
+  render(
+    <SilentBladeLobby
+      progress={SB_EMPTY_PROGRESS}
+      day="2026-11-29"
+      week="2026-11-23"
+      elusiveTaken={false}
+      bounty={{ ryo: 2000, prestige: 300, villageTokens: 400 }}
+      standings={[
+        {
+          id: "village-a",
+          name: "Akasumi",
+          hexColor: "#8FBC8F",
+          villageLogo: "",
+          points: 12,
+          agents: 3,
+        },
+      ]}
+      villageId="village-a"
+      isGuest={false}
+      daily={{ reward, done: false, hasVillage: true }}
+      onStart={onStart}
+      onTrain={() => {}}
+    />,
+  );
+  const daily = screen.getByRole("region", { name: /^Daily contract/ });
+  const elusive = screen.getByRole("region", { name: /^Elusive contract/ });
+  expect(daily.nextElementSibling).toBe(elusive);
+  expect(elusive.nextElementSibling).toBe(
+    screen.getByRole("region", { name: "Next contract" }),
+  );
+  expect(screen.getByText("200 village tokens")).toBeTruthy();
+  expect(screen.getByText("400 village tokens")).toBeTruthy();
+  expect(screen.getByText("your village")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Play today's contract" }));
+  expect(onStart).toHaveBeenCalledWith({ kind: "daily", day: "2026-11-29" });
+  // The one elusive attempt asks before it starts.
+  fireEvent.click(screen.getByRole("button", { name: "Hunt the target" }));
+  expect(onStart).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Begin the hunt" }));
+  expect(onStart).toHaveBeenLastCalledWith({ kind: "elusive", week: "2026-11-23" });
+});
+
+it("keeps heat levels locked until a region's captain falls, then opens the first", () => {
+  const onStart = vi.fn();
+  const cleared = Object.fromEntries(
+    Array.from({ length: 8 }, (_, index) => [
+      `horizon-${index}`,
+      { stars: ["cleared" as const], seconds: 20 },
+    ]),
+  );
+  render(
+    <SilentBladeLobby
+      progress={{ ...SB_EMPTY_PROGRESS, contracts: cleared }}
+      day="2026-11-29"
+      week="2026-11-23"
+      elusiveTaken
+      bounty={null}
+      standings={undefined}
+      isGuest={false}
+      daily={{ reward, done: true, hasVillage: true }}
+      onStart={onStart}
+      onTrain={() => {}}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Hunt the target" })).toBeNull();
+  expect(screen.getByText(/Heat opens when Mother Hotaru falls/)).toBeTruthy();
+  const heat = screen.getAllByTitle(/^Heat 1:/);
+  const open = heat.find((button) => !(button as HTMLButtonElement).disabled);
+  if (!open) throw new Error("Horizon's first heat level should be open");
+  fireEvent.click(open);
+  expect(onStart).toHaveBeenCalledWith({ kind: "heat", region: "horizon", heat: 1 });
 });

@@ -1,0 +1,55 @@
+CREATE TABLE `SilentBladeClaimReceipt` (
+	`id` varchar(191) NOT NULL,
+	`claimKey` varchar(191) NOT NULL,
+	`userId` varchar(191) NOT NULL,
+	`villageId` varchar(191),
+	`contract` varchar(32) NOT NULL,
+	`won` boolean NOT NULL,
+	`stars` tinyint NOT NULL,
+	`ticks` int NOT NULL,
+	`takedowns` int NOT NULL,
+	`alarms` int NOT NULL,
+	`marksEarned` int NOT NULL,
+	`createdAt` datetime(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP(3)),
+	CONSTRAINT `SilentBladeClaimReceipt_id` PRIMARY KEY(`id`),
+	CONSTRAINT `SilentBladeClaimReceipt_claimKey_key` UNIQUE(`claimKey`)
+);
+
+CREATE TABLE `SilentBladeProgress` (
+	`userId` varchar(191) NOT NULL,
+	`marks` int NOT NULL DEFAULT 0,
+	`training` json NOT NULL,
+	`contracts` json NOT NULL,
+	`elusiveTally` int NOT NULL DEFAULT 0,
+	`activeRun` varchar(21),
+	`updatedAt` datetime(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP(3)),
+	CONSTRAINT `SilentBladeProgress_userId` PRIMARY KEY(`userId`)
+);
+
+CREATE TABLE `SilentBladeVillageWeek` (
+	`week` varchar(10) NOT NULL,
+	`winners` json NOT NULL,
+	`members` int NOT NULL,
+	`createdAt` datetime(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP(3)),
+	CONSTRAINT `SilentBladeVillageWeek_week` PRIMARY KEY(`week`)
+);
+
+ALTER TABLE `UserData` ADD `silentBladeDutyAt` datetime(3);
+ALTER TABLE `UserData` ADD `silentBladeElusiveAt` datetime(3);
+CREATE INDEX `SilentBladeClaimReceipt_userId_idx` ON `SilentBladeClaimReceipt` (`userId`);
+CREATE INDEX `SilentBladeClaimReceipt_contract_idx` ON `SilentBladeClaimReceipt` (`contract`,`won`);
+-- Each village gains a Shadow Den that opens Silent Blade, styled after its own buildings.
+-- (7, 22) keeps four hexes from every building, the shrine at its map anchor (13, 5) and at its
+-- unanchored fallback (10, 5), and the gate roads, and lies inside the current wall, so walls and gates stay put.
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-shadow-den-abb73057e94491fc11daff8c.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-shadow-den-abb73057e94491fc11daff8c.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJeeIcHhyV3OvUJQExAi0bGoIZDF74LqSnHRdp","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJyUTeDZukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ31WomF8pYHJX5rdkUTfOKtvu2eGIELmSWqBx","frame":{"x":0,"y":0,"width":184,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Akikaze' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-shadow-den-f6ea6515b0c94fd4588637c7.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-shadow-den-f6ea6515b0c94fd4588637c7.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJg3BR3ZncU9cpECTimBdjaqbNn7vQsxGR1wLk","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJF73FC2G2iOewJtjGzvNcmEX3TBnoSfMDZPH4","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJXxbN5HqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv","frame":{"x":0,"y":0,"width":185,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Hyorin' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-shadow-den-19a3c7e664f3862fdb0c72ba.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-shadow-den-19a3c7e664f3862fdb0c72ba.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJuqItPmCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ0SBNiHtgrYldRWJcD6vE10SjNsXHeA9pVMfQ","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJah06jjYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk","frame":{"x":0,"y":0,"width":183,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Tsukimori' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-shadow-den-701ea7c62d7b805dc4c27f36.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-shadow-den-701ea7c62d7b805dc4c27f36.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJS0lSzx3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJAhkRwoZUC4muiGcQNzjfEndY5y1w20B8hTWS","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJPkAyMZpKeUGyX2kj6u45AOQiSa1zYH0mqZoc","frame":{"x":0,"y":0,"width":183,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Akasumi' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-shadow-den-c21500eba8b1d6d002dc1669.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-shadow-den-c21500eba8b1d6d002dc1669.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJqDjx8DdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJCJFOv526OYrIJuNP1pvSyz29edFtKbngjRcA","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ6V7cXJDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH","frame":{"x":0,"y":0,"width":185,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Shirohana' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-shadow-den-73928032d937b8385e01e55f.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-shadow-den-73928032d937b8385e01e55f.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJeeYL8IyV3OvUJQExAi0bGoIZDF74LqSnHRdp","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJAiiGHfoZUC4muiGcQNzjfEndY5y1w20B8hTW","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJunMDF96CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8","frame":{"x":0,"y":0,"width":184,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Syndicate' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-shadow-den-013c51352b9ec07efe173db1.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-shadow-den-013c51352b9ec07efe173db1.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJye0V2bukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJCmWzWvW26OYrIJuNP1pvSyz29edFtKbngjRc","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJaVFU0KnYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ","frame":{"x":0,"y":0,"width":184,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Freedom State' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+INSERT INTO `VillageStructure` (`id`, `name`, `route`, `image`, `villageId`, `worldArt`, `longitude`, `latitude`, `hasPage`, `curSp`, `maxSp`, `allyAccess`, `showInVillagePage`, `level`, `maxLevel`) SELECT CONCAT('shadow-den-', v.`id`), 'Shadow Den', '/silentBlade', 'https://ui0arpl8sm.ufs.sh/f/world-native-horizon-shadow-den-4c24745291339e4ee6d4bec9.webp', v.`id`, '{"route":"/silentBlade","sourceImage":"https://ui0arpl8sm.ufs.sh/f/world-native-horizon-shadow-den-4c24745291339e4ee6d4bec9.webp","filepath":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJQ5fHpajhzBPya1rwfCIqOTU0cV5xgsMeo3u2","material":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJcVyKEXSnxBpQqGNDcTHbLmYz8uXAl3oa54ti","surfaces":"https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJOb7D74VHevxIThUauQkGJEBY3D2cPqy8f5sp","frame":{"x":0,"y":0,"width":184,"height":227},"stair":{"x":61,"y":211},"height":3.6,"shadow":0.2,"courtSlope":0.2}', 7, 22, 1, 100, 100, 1, 1, 1, 1 FROM `Village` AS v WHERE v.`name` = 'Horizon' AND NOT EXISTS (SELECT 1 FROM `VillageStructure` AS s WHERE s.`villageId` = v.`id` AND s.`route` = '/silentBlade');
+
+-- Village Dispatch announcement of Silent Blade, off until staff enable it alongside its rewards.
+INSERT IGNORE INTO `SplashAnnouncement` (`id`, `topicKey`, `name`, `description`, `image`, `href`, `linkLabel`, `priority`, `enabled`) VALUES
+('welcome-silent-blade', 'silent-blade', 'Strike unseen', 'Slip into outlaw camps across Seichi in Silent Blade. Stay out of every cone of sight, take down your marked targets and share the daily contract.', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmYFmStHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap', '/silentBlade', 'Play Silent Blade', 15, false);

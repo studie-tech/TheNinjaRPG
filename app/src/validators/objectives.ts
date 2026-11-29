@@ -88,7 +88,10 @@ import {
   QuestTypes,
   RetryQuestDelays,
   SAGE_MASTERY_RANKS,
+  SB_CARD_URL,
+  SB_CONTRACTS_PER_REGION,
   SECTOR_MAP_MAX_DIMENSION,
+  SILENT_BLADE_REGIONS,
   TD_CHALLENGE_MAX_START_WAVE,
   TD_CHALLENGE_MAX_STRENGTH,
   TD_CHALLENGE_MAX_WAVES,
@@ -317,6 +320,7 @@ export const LocationTasks = [
   "defeat_opponents",
   "win_tower_defense",
   "win_chakra_storm",
+  "win_silent_blade",
   "win_kessen_challenge",
 ] as const;
 
@@ -324,6 +328,7 @@ export const LocationTasks = [
 export const QuestChallengeTasks = [
   "win_tower_defense",
   "win_chakra_storm",
+  "win_silent_blade",
   "win_kessen_challenge",
 ] as const;
 export type QuestChallengeTask = (typeof QuestChallengeTasks)[number];
@@ -490,6 +495,7 @@ export const objectiveImageMap: Record<
   defeat_opponents: { image: IMG_BADGE_DEFEAT_OPPONENTS, title: "Defeat" },
   win_tower_defense: { image: IMG_MANUAL_TOWER_UPGRADES, title: "Hold Your Ground" },
   win_chakra_storm: { image: CS_CARD_URL, title: "Survive the Storm" },
+  win_silent_blade: { image: SB_CARD_URL, title: "Silent Infiltration" },
   win_kessen_challenge: { image: IMG_KESSEN_MINIGAME_TILE, title: "Duel at the Table" },
   fail_quest: { image: IMG_BADGE_FAIL_QUEST, title: "Fail Quest" },
   win_quest: { image: IMG_BADGE_WIN_QUEST, title: "Win Quest" },
@@ -777,6 +783,22 @@ export const WinChakraStorm = z.object({
 export type WinChakraStormType = z.infer<typeof WinChakraStorm>;
 
 /**
+ * Clear a Silent Blade contract at the objective's location: `region`'s `contract` (1 to
+ * 8, the eighth being its captain's), optionally without ever raising the alarm. The
+ * player's Shadow Den techniques apply as in any contract, and the contract does not need
+ * to be open yet.
+ */
+export const WinSilentBlade = z.object({
+  ...baseObjectiveFields,
+  task: z.literal("win_silent_blade"),
+  region: z.enum(SILENT_BLADE_REGIONS).prefault("horizon"),
+  contract: z.coerce.number().int().min(1).max(SB_CONTRACTS_PER_REGION).prefault(1),
+  ghost: z.coerce.boolean().prefault(false),
+  ...complexObjectiveFields,
+});
+export type WinSilentBladeType = z.infer<typeof WinSilentBlade>;
+
+/**
  * Win a Kessen match at the objective's location against `npcKey`'s signature deck,
  * played by the AI at `tier`. The player brings any deck they could take to the Circuit,
  * and the opponent does not need to be unlocked there.
@@ -933,6 +955,7 @@ export const AllObjectives = z.discriminatedUnion("task", [
   DefeatOpponents,
   WinTowerDefense,
   WinChakraStorm,
+  WinSilentBlade,
   WinKessenChallenge,
   DialogObjective,
   EncountersAtLocation,

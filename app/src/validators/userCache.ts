@@ -101,6 +101,8 @@ export const userPatchSchema = z.object({
   towerDefenseDutyAt: z.date().nullable().optional(),
   supplyRequestAt: z.date().nullable().optional(),
   chakraStormDutyAt: z.date().nullable().optional(),
+  silentBladeDutyAt: z.date().nullable().optional(),
+  silentBladeElusiveAt: z.date().nullable().optional(),
   isBanned: z.boolean().optional(),
   isSilenced: z.boolean().optional(),
   isTradeBanned: z.boolean().optional(),

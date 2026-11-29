@@ -16,7 +16,9 @@ export const hasSensitiveTrpcInput = (path: string | undefined) =>
  * action log of up to megabytes, past the size of an event Sentry accepts.
  */
 export const hasOversizedTrpcInput = (path: string | undefined) =>
-  path === "towerDefense.claimRun" || path === "chakraStorm.claimRun";
+  path === "towerDefense.claimRun" ||
+  path === "chakraStorm.claimRun" ||
+  path === "silentBlade.claimRun";
 
 /** Whether error telemetry may carry an operation's input. */
 export const canAttachTrpcInput = (path: string | undefined) =>

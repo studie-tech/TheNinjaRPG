@@ -3495,6 +3495,13 @@ export const userData = mysqlTable(
      * Hall duty on falling before the current UTC day.
      */
     chakraStormDutyAt: datetime("chakraStormDutyAt", { mode: "date", fsp: 3 }),
+    /**
+     * When the daily Silent Blade contract last paid its Shadow Den report, guarded like
+     * the Guard Hall duty on falling before the current UTC day.
+     */
+    silentBladeDutyAt: datetime("silentBladeDutyAt", { mode: "date", fsp: 3 }),
+    /** When the player last took the week's elusive Silent Blade contract. */
+    silentBladeElusiveAt: datetime("silentBladeElusiveAt", { mode: "date", fsp: 3 }),
     occupation: mysqlEnum("occupation", consts.OCCUPATIONS),
     occupationSignupAt: datetime("occupationSignupAt", { mode: "date", fsp: 3 }),
     /** Last paid supply request; shared across professions and guarded by the UTC reset. */
@@ -7187,6 +7194,98 @@ export const chakraStormClaimReceiptRelations = relations(
     }),
   }),
 );
+
+/**
+ * A player's Silent Blade progress: marks banked from verified contracts, Shadow Den
+ * techniques bought with them, each contract's best run, the elusive targets taken, and
+ * the nonce of the latest signed run, which is the only one that can be claimed.
+ */
+export const silentBladeProgress = mysqlTable("SilentBladeProgress", {
+  userId: varchar("userId", { length: 191 }).primaryKey().notNull(),
+  marks: int("marks").default(0).notNull(),
+  /** `SbTrainingLevels` keyed by technique. */
+  training: json("training").$type<Partial<Record<string, number>>>().notNull(),
+  /** `SbRecord` keyed by contract key. */
+  contracts: json("contracts")
+    .$type<Partial<Record<string, { stars: string[]; seconds: number }>>>()
+    .notNull(),
+  elusiveTally: int("elusiveTally").default(0).notNull(),
+  activeRun: varchar("activeRun", { length: 21 }),
+  updatedAt: datetime("updatedAt", { mode: "date", fsp: 3 })
+    .default(sql`(CURRENT_TIMESTAMP(3))`)
+    .notNull(),
+});
+export type SilentBladeProgress = InferSelectModel<typeof silentBladeProgress>;
+
+/**
+ * One row per claimed Silent Blade contract. The unique claim key (from the signed run
+ * nonce) makes each run claimable once and answers a claim retried after its response
+ * was lost; cleared daily and elusive contracts rank on their leaderboards and score for
+ * the village the player belonged to when they claimed.
+ */
+export const silentBladeClaimReceipt = mysqlTable(
+  "SilentBladeClaimReceipt",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    claimKey: varchar("claimKey", { length: 191 }).notNull(),
+    userId: varchar("userId", { length: 191 }).notNull(),
+    /** The claimant's village at the time, which the run scores for. */
+    villageId: varchar("villageId", { length: 191 }),
+    /** The contract's key: `horizon-0`, `heat-mei-5`, `daily-2026-11-29`, `elusive-…`. */
+    contract: varchar("contract", { length: 32 }).notNull(),
+    won: boolean("won").notNull(),
+    stars: tinyint("stars").notNull(),
+    /** Run length in ticks, so equal seconds still rank. */
+    ticks: int("ticks").notNull(),
+    takedowns: int("takedowns").notNull(),
+    alarms: int("alarms").notNull(),
+    marksEarned: int("marksEarned").notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+  },
+  (table) => {
+    return {
+      claimKeyKey: uniqueIndex("SilentBladeClaimReceipt_claimKey_key").on(
+        table.claimKey,
+      ),
+      userIdIdx: index("SilentBladeClaimReceipt_userId_idx").on(table.userId),
+      contractIdx: index("SilentBladeClaimReceipt_contract_idx").on(
+        table.contract,
+        table.won,
+      ),
+    };
+  },
+);
+export type SilentBladeClaimReceipt = InferSelectModel<typeof silentBladeClaimReceipt>;
+
+export const silentBladeClaimReceiptRelations = relations(
+  silentBladeClaimReceipt,
+  ({ one }) => ({
+    user: one(userData, {
+      fields: [silentBladeClaimReceipt.userId],
+      references: [userData.userId],
+    }),
+  }),
+);
+
+/**
+ * One row per settled week of Silent Blade village standings: the villages that tied for
+ * the most points and how many of their members were paid. Inserting the row claims the
+ * week's payout, so a week pays at most once.
+ */
+export const silentBladeVillageWeek = mysqlTable("SilentBladeVillageWeek", {
+  /** The week's Monday in UTC, `YYYY-MM-DD`. */
+  week: varchar("week", { length: 10 }).primaryKey().notNull(),
+  winners: json("winners")
+    .$type<{ villageId: string; name: string; points: number }[]>()
+    .notNull(),
+  members: int("members").notNull(),
+  createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+    .default(sql`(CURRENT_TIMESTAMP(3))`)
+    .notNull(),
+});
+export type SilentBladeVillageWeek = InferSelectModel<typeof silentBladeVillageWeek>;
 
 /** A saved Kessen deck: a leader card plus deck cards with copy counts, all Item ids. */
 export const kessenDeck = mysqlTable(

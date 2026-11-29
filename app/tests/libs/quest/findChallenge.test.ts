@@ -3,6 +3,7 @@ import { findQuestChallenge } from "@/libs/quest/challenge";
 import {
   trackerChallengeObjective as challengeObjective,
   trackerUser as makeUser,
+  trackerBladeObjective,
   trackerQuest,
   trackerStormObjective,
 } from "../../setup/quest";
@@ -104,6 +105,17 @@ describe("findQuestChallenge", () => {
       atLocation: true,
     });
     expect(findQuestChallenge(user, request, "win_tower_defense")).toBeNull();
+  });
+
+  it("finds a silent blade contract only under its own task", () => {
+    const quest = trackerQuest("q1", [trackerBladeObjective("sb")], "mission");
+    const user = makeUser([quest], [], at(5, 3, 4));
+    const request = { questId: "q1", objectiveId: "sb" };
+    expect(findQuestChallenge(user, request, "win_silent_blade")).toMatchObject({
+      objective: { region: "akikaze", contract: 3, ghost: true },
+      atLocation: true,
+    });
+    expect(findQuestChallenge(user, request, "win_chakra_storm")).toBeNull();
   });
 
   it("finds nothing for another task or another player's quest", () => {

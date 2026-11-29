@@ -14,7 +14,11 @@ import type React from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { CHAKRA_STORM_STAGE_NAMES, KESSEN_NPC_NAMES } from "@/drizzle/constants";
+import {
+  CHAKRA_STORM_STAGE_NAMES,
+  KESSEN_NPC_NAMES,
+  SILENT_BLADE_REGION_NAMES,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
@@ -41,6 +45,7 @@ import type {
   QuestTrackerType,
   WinChakraStormType,
   WinKessenChallengeType,
+  WinSilentBladeType,
   WinTowerDefenseType,
 } from "@/validators/objectives";
 import { getObjectiveSchema } from "@/validators/objectives";
@@ -331,6 +336,18 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               in {CHAKRA_STORM_STAGE_NAMES[parsed.stage]}.
             </QuestChallengeAction>
           )}
+          {parsed.task === "win_silent_blade" && !done && !props.grayedOut && (
+            <QuestChallengeAction
+              questId={tracker.id}
+              objective={{ ...parsed, ...located }}
+              page="/silentBlade"
+              label="Infiltrate"
+            >
+              Clear contract {parsed.contract} of{" "}
+              {SILENT_BLADE_REGION_NAMES[parsed.region]}
+              {parsed.ghost ? " without anyone raising the alarm" : ""}.
+            </QuestChallengeAction>
+          )}
           {parsed.task === "win_kessen_challenge" && !done && !props.grayedOut && (
             <QuestChallengeAction
               questId={tracker.id}
@@ -371,11 +388,14 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
 const QuestChallengeAction = (props: {
   questId: string;
   objective: Pick<
-    WinTowerDefenseType | WinChakraStormType | WinKessenChallengeType,
+    | WinTowerDefenseType
+    | WinChakraStormType
+    | WinSilentBladeType
+    | WinKessenChallengeType,
     "id" | "sector" | "longitude" | "latitude" | "hideLocation"
   >;
   /** The minigame page the challenge is played on. */
-  page: "/towerDefense" | "/chakraStorm" | "/kessen";
+  page: "/towerDefense" | "/chakraStorm" | "/silentBlade" | "/kessen";
   label: string;
   children: React.ReactNode;
 }) => {

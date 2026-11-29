@@ -13,6 +13,7 @@ import {
   Compass,
   Dumbbell,
   Eye,
+  EyeOff,
   Gift,
   Hammer,
   LockKeyhole,
@@ -22,6 +23,7 @@ import {
   ScrollText,
   ShieldCheck,
   Swords,
+  Target,
   Timer,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -76,6 +78,8 @@ import {
   selectDashboardHighlights,
 } from "@/libs/profileDashboard";
 import { cn } from "@/libs/shadui";
+import { sbElusiveBounty } from "@/libs/silentBlade/content";
+import { sbElusiveTaken } from "@/libs/silentBlade/progress";
 import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
 import { getMasteryTrainingState, masteryTrainingEndsAt } from "@/libs/train";
 import { moveItem } from "@/utils/array";
@@ -289,6 +293,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
       : "Raid rewards";
   const pendingInterestDays = interest.data?.records.length ?? 0;
   const dailyDuty = tdDailyReward(userData.level);
+  const elusiveBounty = sbElusiveBounty(userData.level);
 
   const sections = {
     now: {
@@ -504,6 +509,36 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
                 action={
                   <RowAction href="/chakraStorm" icon={Compass}>
                     Scout
+                  </RowAction>
+                }
+              />
+            )}
+            {!tdDailyDutyDone(
+              userData.silentBladeDutyAt,
+              new Date(Date.now() - timeDiff),
+            ) && (
+              <StatusRow
+                label="Shadow Den"
+                title="Daily infiltration contract"
+                detail={`${dailyDuty.ryo.toLocaleString()} ryo, ${dailyDuty.prestige} prestige${userData.villageId ? `, ${dailyDuty.villageTokens} village tokens` : ""}`}
+                action={
+                  <RowAction href="/silentBlade" icon={EyeOff}>
+                    Infiltrate
+                  </RowAction>
+                }
+              />
+            )}
+            {!sbElusiveTaken(
+              userData.silentBladeElusiveAt,
+              new Date(Date.now() - timeDiff),
+            ) && (
+              <StatusRow
+                label="Shadow Den"
+                title="Elusive target this week"
+                detail={`One attempt: ${elusiveBounty.ryo.toLocaleString()} ryo, ${elusiveBounty.prestige} prestige${userData.villageId ? `, ${elusiveBounty.villageTokens} village tokens` : ""}`}
+                action={
+                  <RowAction href="/silentBlade" icon={Target}>
+                    Hunt
                   </RowAction>
                 }
               />

@@ -75,6 +75,7 @@ export const BOTID_PROTECTED_PROCEDURES = [
   "pvpRank.claimSeasonRewards",
   "towerDefense.claimRun",
   "chakraStorm.claimRun",
+  "silentBlade.claimRun",
   "warehouse.withdraw",
   "caravanOps.claimLoot",
   "kessenCollection.chooseStarter",

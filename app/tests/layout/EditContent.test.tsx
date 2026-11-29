@@ -498,7 +498,9 @@ describe("quest structure drafts", () => {
 });
 
 /** A saved quest holding one minigame challenge objective at sector 5, position [3, 4]. */
-const savedChallengeQuest = (task: "win_tower_defense" | "win_chakra_storm") =>
+const savedChallengeQuest = (
+  task: "win_tower_defense" | "win_chakra_storm" | "win_silent_blade",
+) =>
   ({
     ...savedObjectiveQuest,
     content: {
@@ -516,7 +518,7 @@ const savedChallengeQuest = (task: "win_tower_defense" | "win_chakra_storm") =>
   }) as Quest;
 
 const ChallengeObjectiveForm = (props: {
-  task: "win_tower_defense" | "win_chakra_storm";
+  task: "win_tower_defense" | "win_chakra_storm" | "win_silent_blade";
 }) => {
   const quest = savedChallengeQuest(props.task);
   const { objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
@@ -608,6 +610,36 @@ describe("chakra storm challenge objectives", () => {
               task: "win_chakra_storm",
               stage: "horizon",
               surviveMinutes: 7,
+              sector: 5,
+            },
+          ],
+        },
+      },
+    });
+  });
+});
+
+describe("silent blade challenge objectives", () => {
+  it("lets content staff set the region, contract and whether it must stay unseen", async () => {
+    const view = render(<ChallengeObjectiveForm task="win_silent_blade" />);
+    for (const label of [
+      "Silent Blade region",
+      "Silent Blade contract (1 to 8; 8 is the captain's)",
+      "Must stay unseen (no alarm raised)",
+    ])
+      expect(view.getByText(label)).toBeTruthy();
+    await setField(view, "contract", "8");
+    fireEvent.click(view.getByRole("button", { name: "Save objective" }));
+    await waitFor(() => expect(saveQuest).toHaveBeenCalledTimes(1));
+    expect(saveQuest.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        content: {
+          objectives: [
+            {
+              task: "win_silent_blade",
+              region: "horizon",
+              contract: 8,
+              ghost: false,
               sector: 5,
             },
           ],

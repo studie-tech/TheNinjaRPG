@@ -201,6 +201,40 @@ describe("objective action guide", () => {
     ).toBe("/chakraStorm?quest=quest&objective=goal");
   });
 
+  it("sends a Silent Blade contract to its camp from its position", () => {
+    mockUserContextValue({
+      data: {
+        userId: "scout",
+        role: "USER",
+        status: "AWAKE",
+        sector: 9,
+        longitude: 6,
+        latitude: 7,
+      },
+      timeDiff: 0,
+    } as never);
+    const view = render(
+      <Objective
+        objective={AllObjectives.parse({
+          id: "goal",
+          task: "win_silent_blade",
+          sector: 5,
+          longitude: 3,
+          latitude: 4,
+        })}
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "goal", value: 0, sector: 9, longitude: 6, latitude: 7 }],
+        })}
+        checkRewards={vi.fn()}
+      />,
+    );
+    expect(view.getByText("[6, 7]")).toBeTruthy();
+    expect(view.getByRole("link", { name: /infiltrate/i }).getAttribute("href")).toBe(
+      "/silentBlade?quest=quest&objective=goal",
+    );
+  });
+
   it("seats a Kessen challenge at its position, naming the opponent and tier", () => {
     mockUserContextValue({
       data: {

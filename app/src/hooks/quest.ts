@@ -150,6 +150,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
       } else if (
         objective.task === "win_tower_defense" ||
         objective.task === "win_chakra_storm" ||
+        objective.task === "win_silent_blade" ||
         objective.task === "win_kessen_challenge"
       ) {
         objective.image = objectiveImageMap[objective.task].image;
