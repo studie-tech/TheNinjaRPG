@@ -48,8 +48,35 @@ export const useAdminEndWar = (warId: string) => {
         utils.war.getRaidOptions.invalidate(),
         utils.war.getEndedWars.invalidate(),
         utils.war.getAllyOffers.invalidate(),
+        utils.war.getWorldWarPreview.invalidate(),
       ]);
     },
   });
   return { isPending, showDialog, setShowDialog, endWar: () => mutate({ warId }) };
+};
+
+/** Trigger a World War, cancelling all active wars and refreshing war & alliance caches. */
+export const useTriggerWorldWar = () => {
+  const utils = api.useUtils();
+  const [showDialog, setShowDialog] = useState(false);
+  const { mutate, isPending } = api.war.triggerWorldWar.useMutation({
+    onSuccess: async (data) => {
+      showMutationToast(data);
+      if (!data.success) return;
+      setShowDialog(false);
+      await Promise.all([
+        utils.war.getActiveWars.invalidate(),
+        utils.war.getEndedWars.invalidate(),
+        utils.war.getAllyOffers.invalidate(),
+        utils.war.getWarCampNotices.invalidate(),
+        utils.war.getWarCypherNotices.invalidate(),
+        utils.war.getWorldWarPreview.invalidate(),
+        utils.village.getAlliances.invalidate(),
+      ]);
+    },
+    onError: (error) => {
+      showMutationToast({ success: false, message: error.message });
+    },
+  });
+  return { isPending, showDialog, setShowDialog, triggerWorldWar: () => mutate() };
 };

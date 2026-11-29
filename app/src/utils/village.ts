@@ -18,6 +18,7 @@ import type {
   VillageAlliance,
   VillageStructure,
 } from "@/drizzle/schema";
+import { getWarRelationship } from "@/libs/objectiveWar";
 import type { UserWithRelations } from "@/routers/profile";
 import { findVillageUserRelationship } from "@/utils/alliance";
 import { getUserFederalStatus } from "@/utils/paypal";
@@ -105,7 +106,9 @@ export const getOwnSectorVillage = (
  */
 export const canAccessStructure = (
   userData: Pick<NonNullable<UserWithRelations>, "villageId"> & {
+    userId?: string;
     village?: { sector: number } | null;
+    activeWars?: NonNullable<UserWithRelations>["activeWars"];
   },
   structureRoute?: StructureRoute,
   sectorVillage?: StructureAccessVillage | null,
@@ -116,6 +119,12 @@ export const canAccessStructure = (
   if (!structure) return false;
   const ownVillage = userData.village?.sector === sectorVillage.sector;
   if (ownVillage || sectorVillage.type === "SAFEZONE") return true;
+  const warRelation = getWarRelationship(
+    userData.activeWars ?? [],
+    { userId: userData.userId ?? "", villageId: userData.villageId },
+    { userId: "", villageId: sectorVillage.id },
+  );
+  if (warRelation === "ENEMY") return false;
   const relationship = findVillageUserRelationship(sectorVillage, userData.villageId);
   return relationship?.status === "ALLY" && structure.allyAccess !== 0;
 };
@@ -169,20 +178,27 @@ export type BoostStructure = Pick<
   | "temporaryLevelBonus"
   | "temporaryLevelBonusExpiresAt"
   | "raidBoostExpiresAt"
->;
+> & {
+  temporaryLevelCap?: VillageStructure["temporaryLevelCap"];
+};
 
 /**
- * Calculates the effective level of a structure, including temporary bonuses from war victories.
+ * Calculates the effective level of a structure, including temporary bonuses/caps from war outcomes.
  * @param structure - The village structure.
  * @param now - The current date (optional, defaults to now)
- * @returns The effective level including temporary bonus if not expired.
+ * @returns The effective level including temporary bonus or cap if not expired.
  */
 export const getEffectiveStructureLevel = (
   structure: BoostStructure,
   now: Date = new Date(),
 ): number => {
   const bonusExpiry = structure.temporaryLevelBonusExpiresAt;
-  const bonusActive = bonusExpiry && new Date(bonusExpiry) > now;
+  const bonusActive = Boolean(bonusExpiry && new Date(bonusExpiry) > now);
+  if (bonusActive && structure.temporaryLevelCap != null) {
+    return structure.level > 0
+      ? Math.min(structure.level, structure.temporaryLevelCap)
+      : 0;
+  }
   const level = structure.level + (bonusActive ? structure.temporaryLevelBonus : 0);
   return Math.max(0, level);
 };

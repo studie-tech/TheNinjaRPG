@@ -84,6 +84,22 @@ export type BattleWar = War & {
   mercenaryWarIds?: Record<string, string>;
   warMercenaries?: { userId: string; sideVillageId: string }[];
   warAllies: { villageId: string; supportVillageId: string }[];
+  participants?: {
+    villageId: string;
+    warHealth: number;
+    warHealthMax: number;
+    espionage: number;
+    eliminatedAt: Date | null;
+  }[];
+  warObjectives?: {
+    sector: number;
+    villageId: string;
+    hp: number;
+    maxHp: number;
+    isReserve: boolean;
+    isTemporary?: boolean;
+    destroyed: boolean;
+  }[];
   attackerVillage: { name: string; sector?: number } | null;
   defenderVillage: { name: string; sector?: number } | null;
 };
@@ -549,6 +565,7 @@ export type ExtraState = {
     warId: string;
     sideVillageId: string;
     isAttacker: boolean;
+    isWorldWar?: boolean;
     initialBossHp: number;
   };
   /** Open Cypher Hunts keyed by warId, preloaded at COMBAT initiation for PvP progress & enemy boss healing. */
