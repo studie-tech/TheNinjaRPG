@@ -49,6 +49,7 @@ export const createGenericStructure = (info: {
     raidBoostExpiresAt: null,
     raidProtectedUntil: null,
     temporaryLevelBonus: 0,
+    temporaryLevelCap: null,
     temporaryLevelBonusExpiresAt: null,
   };
 };

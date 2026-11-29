@@ -11,8 +11,10 @@ import {
 } from "@/drizzle/schema";
 import type { CompleteBattle } from "@/libs/combat/types";
 import {
+  getLivingWorldWarParticipants,
   getObjectiveWarDeadline,
   isObjectiveWarActive,
+  isWorldWar,
   selectCypherHuntSectors,
   selectWarCampSector,
 } from "@/libs/objectiveWar";
@@ -49,6 +51,12 @@ import {
 } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import {
+  applyWorldWarAction,
+  applyWorldWarCypherBossBattleResult,
+  settleWorldWarSchedule,
+  spawnWorldWarCypherHunt,
+} from "@/server/utils/worldWar";
 import { getRandomElement } from "@/utils/array";
 import {
   defaultWarRules,
@@ -90,10 +98,12 @@ export const applyObjectiveWarAction = async (
     id: string;
     userId: string;
     sideVillageId: string;
+    targetVillageId?: string;
     damage?: number;
     recovery?: number;
     espionage?: number;
     objectiveIndex?: number;
+    objectiveSector?: number;
     shrineDamage?: number;
     camp?: WarCamp;
     /** Active Cypher Hunt ID preloaded at combat start for PvP progress & enemy boss healing. */
@@ -108,6 +118,9 @@ export const applyObjectiveWarAction = async (
     claim?: (tx: DrizzleClient) => Promise<boolean>;
   },
 ) => {
+  if (isWorldWar(activeWar)) {
+    return applyWorldWarAction(client, activeWar, action);
+  }
   const rules = activeWar.rules;
   if (!rules || !activeWar.objectiveState) return false;
   const isAttacker = action.sideVillageId === activeWar.attackerVillageId;
@@ -225,6 +238,9 @@ export const settleObjectiveWarSchedule = async (
   now = new Date(),
   preloadedCamps?: WarCamp[],
 ) => {
+  if (isWorldWar(activeWar)) {
+    return settleWorldWarSchedule(client, activeWar, now, preloadedCamps);
+  }
   if (!activeWar.rules || !activeWar.combatStartedAt || activeWar.endedAt) return;
   const deadline = getObjectiveWarDeadline(activeWar.combatStartedAt, activeWar.rules);
   const cutoff = Math.min(now.getTime(), deadline);
@@ -284,6 +300,9 @@ export const applyCypherBossBattleResult = async (
 ) => {
   const cypherBoss = battle.extraState.cypherBoss;
   if (!cypherBoss || battle.battleType !== "RAID") return false;
+  if (cypherBoss.isWorldWar) {
+    return applyWorldWarCypherBossBattleResult(client, battle);
+  }
   const boss = battle.usersState.find((u) => u.isAi && !u.isSummon);
   const attackers = battle.usersState.filter((u) => !u.isAi && !u.isSummon);
   if (!boss || attackers.length === 0 || cypherBoss.initialBossHp <= 0) return false;
@@ -364,7 +383,14 @@ export const applyCypherBossBattleResult = async (
  */
 export const syncWarCamps = async (
   client: DrizzleClient,
-  wars: War[],
+  wars: (War & {
+    participants?: {
+      villageId: string;
+      warHealth: number;
+      eliminatedAt: Date | null;
+    }[];
+    warObjectives?: { sector: number; destroyed: boolean }[];
+  })[],
   now = new Date(),
 ) => {
   const warIds = wars.map((w) => w.id);
@@ -440,10 +466,10 @@ export const syncWarCamps = async (
 
         const trySpawnWarCamp = async () => {
           if (!guardians.length) return false;
-          const selectedSector = selectWarCampSector(sectors, homeSectors, [
-            w.attackerVillageId,
-            w.defenderVillageId,
-          ]);
+          const warringIds = isWorldWar(w)
+            ? getLivingWorldWarParticipants(w).map((p) => p.villageId)
+            : [w.attackerVillageId, w.defenderVillageId];
+          const selectedSector = selectWarCampSector(sectors, homeSectors, warringIds);
           const guardianId = getRandomElement(guardians)?.userId;
           if (selectedSector === null || !guardianId) return false;
           const { startsAt, endsAt } = openWindow(rules.campDurationHours);
@@ -464,6 +490,19 @@ export const syncWarCamps = async (
 
         const trySpawnCypherHunt = async () => {
           if (!cypherBosses.length) return false;
+          if (isWorldWar(w)) {
+            const { startsAt, endsAt } = openWindow(rules.cypherHuntDurationHours);
+            return spawnWorldWarCypherHunt(
+              client,
+              w,
+              sectors,
+              homeSectors,
+              cypherBosses,
+              startsAt,
+              endsAt,
+              dueAt,
+            );
+          }
           const pickedSectors = selectCypherHuntSectors(sectors, homeSectors, [
             w.attackerVillageId,
             w.defenderVillageId,

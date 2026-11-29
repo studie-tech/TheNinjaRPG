@@ -96,6 +96,21 @@ export const getUserFactionNotifications = (
     });
   }
 
+  // World War notification
+  const activeWorldWar = user?.activeWars?.find(
+    (w) => w.type === "WORLD_WAR" && !!warSideOf(w),
+  );
+  if (activeWorldWar) {
+    const isFaction =
+      user?.village?.type === "HIDEOUT" || user?.village?.type === "STRONGHOLD";
+    notifications.push({
+      href: isFaction ? "/clanhall" : "/townhall#Wars",
+      name: "World War active",
+      color: "red",
+      alwaysShow: true,
+    });
+  }
+
   // Village war / raid notifications (VILLAGE_WAR and WAR_RAID have sector=0)
   const villageWars =
     user?.activeWars?.filter(

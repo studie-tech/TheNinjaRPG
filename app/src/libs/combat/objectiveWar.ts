@@ -11,9 +11,11 @@ import type {
 import {
   getCypherHuntBossHealPercentForRole,
   getCypherHuntPointsForRole,
+  getWarObjectives,
   getWarSide,
   isObjectiveWarActive,
   isObjectiveWarOpen,
+  isWorldWar,
   type ObjectiveWarRole,
 } from "@/libs/objectiveWar";
 import type { DrizzleClient } from "@/server/db";
@@ -101,15 +103,16 @@ export const settleObjectiveWarCombat = async (
         await applyObjectiveWarAction(client, w, { ...claim, camp });
         return;
       }
-      const objectiveIndex =
-        w.objectiveState?.objectives.findIndex(
-          (o) =>
-            o.sector === user.sector && o.villageId !== sideVillageId && !o.destroyed,
-        ) ?? -1;
+      const objectives = getWarObjectives(w);
+      const objectiveIndex = objectives.findIndex(
+        (o) =>
+          o.sector === user.sector && o.villageId !== sideVillageId && !o.destroyed,
+      );
       if (battle.battleType === "SHRINE_WAR" && objectiveIndex >= 0) {
         await applyObjectiveWarAction(client, w, {
           ...claim,
           objectiveIndex,
+          ...(isWorldWar(w) ? { objectiveSector: user.sector } : {}),
           shrineDamage: rules.guardianDamage,
         });
         return;
@@ -124,6 +127,59 @@ export const settleObjectiveWarCombat = async (
       );
       if (!defeated.length) return;
       const activeCypherHunt = battle.extraState.cypherHunts?.[w.id];
+      if (isWorldWar(w)) {
+        // Group defeated opponents by victim settlement so each rival side gets its own
+        // receipt, townhall damage, and victim-side Cypher Boss heal.
+        const defeatedByVictimSide = new Map<string, BattleUserState[]>();
+        for (const target of defeated) {
+          const victimSide =
+            getWarSide(w, target.villageId, target.userId) ?? target.villageId;
+          if (!victimSide || victimSide === sideVillageId) continue;
+          const group = defeatedByVictimSide.get(victimSide) ?? [];
+          group.push(target);
+          defeatedByVictimSide.set(victimSide, group);
+        }
+        let firstGroup = true;
+        for (const [victimSideVillageId, group] of defeatedByVictimSide.entries()) {
+          await applyObjectiveWarAction(client, w, {
+            ...claim,
+            id: `${battle.id}:${user.userId}:${w.id}:${victimSideVillageId}`,
+            targetVillageId: victimSideVillageId,
+            damage: rules[`${role}Damage`] * group.length,
+            recovery: rules[`${role}Recovery`] * group.length,
+            espionage: WAR_PVP_ESPIONAGE_POINTS * group.length,
+            ...(activeCypherHunt
+              ? {
+                  cypherHuntId: activeCypherHunt.id,
+                  cypherProgress:
+                    getCypherHuntPointsForRole(role, rules) * group.length,
+                  cypherEnemyBossHealPercent:
+                    getCypherHuntBossHealPercentForRole(role, rules) * group.length,
+                }
+              : {}),
+            kills: group.map((target) => ({
+              id: nanoid(),
+              warId: w.id,
+              killerId: user.userId,
+              victimId: target.userId,
+              killerVillageId: sideVillageId,
+              victimVillageId: victimSideVillageId,
+              sector: user.sector,
+              shrineHpChange: 0,
+              townhallHpChange: 0,
+            })),
+            ...(firstGroup && objectiveIndex >= 0
+              ? {
+                  objectiveIndex,
+                  objectiveSector: user.sector,
+                  shrineDamage: rules.guardianDamage,
+                }
+              : {}),
+          });
+          firstGroup = false;
+        }
+        return;
+      }
       // Defeating defenders at a revealed objective damages its shrine, per eligible winner.
       await applyObjectiveWarAction(client, w, {
         ...claim,

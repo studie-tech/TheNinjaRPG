@@ -1,0 +1,589 @@
+import { beforeEach, expect, it } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import {
+  VILLAGE_SYNDICATE_ID,
+  WAR_VICTORY_STRUCTURE_BOOST_LEVELS,
+  WAR_VICTORY_TOKEN_BONUS,
+  WAR_WINNING_BOOST_REGEN_PERC,
+  WAR_WINNING_BOOST_TRAINING_PERC,
+} from "@/drizzle/constants";
+import {
+  gameSetting,
+  notification,
+  sector,
+  userData,
+  userRequest,
+  village,
+  villageAlliance,
+  villageElderVote,
+  villageStructure,
+  war,
+  warActionReceipt,
+  warAlly,
+  warCamp,
+  warCampScore,
+  warContribution,
+  warCypherHunt,
+  warCypherHuntParticipant,
+  warKill,
+  warMercenary,
+  warObjective,
+  warParticipant,
+} from "@/drizzle/schema";
+import { villageRouter } from "@/server/api/routers/village";
+import { warRouter } from "@/server/api/routers/war";
+import {
+  applyWorldWarAction,
+  applyWorldWarCypherBossBattleResult,
+  applyWorldWarDailyReset,
+  fetchWorldWarRules,
+  resolveWorldWarCamp,
+  spawnWorldWarCypherHunt,
+  startWorldWar,
+} from "@/server/utils/worldWar";
+import { defaultWarRules, defaultWorldWarRules } from "@/validators/war";
+import { insertUsers } from "../../setup/factories";
+import {
+  callerForDatabase,
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../../setup/testDatabase";
+
+const seedWorld = async () => {
+  const db = await getTestDatabase();
+  await db.insert(village).values([
+    {
+      id: "v-konoki",
+      name: "Konoki",
+      type: "VILLAGE",
+      sector: 10,
+      kageId: "kage-konoki",
+      allianceSystem: true,
+      pvpDisabled: false,
+      tokens: 1_000_000,
+    },
+    {
+      id: "v-shroud",
+      name: "Shroud",
+      type: "VILLAGE",
+      sector: 20,
+      kageId: "kage-shroud",
+      allianceSystem: true,
+      pvpDisabled: false,
+      tokens: 1_000_000,
+    },
+    {
+      id: "f-hideout",
+      name: "Shadow Hideout",
+      type: "HIDEOUT",
+      sector: 30,
+      kageId: "leader-hideout",
+      allianceSystem: false,
+      pvpDisabled: false,
+      tokens: 500_000,
+    },
+    {
+      id: VILLAGE_SYNDICATE_ID,
+      name: "Syndicate",
+      type: "OUTLAW",
+      sector: 484,
+      kageId: "syn-leader",
+      allianceSystem: false,
+      pvpDisabled: false,
+      tokens: 500_000,
+    },
+    // Excluded settlements
+    {
+      id: "v-horizon",
+      name: "Horizon",
+      type: "VILLAGE",
+      sector: 40,
+      kageId: "kage-horizon",
+      allianceSystem: false,
+      pvpDisabled: false,
+    },
+    {
+      id: "v-freedom",
+      name: "Freedom State",
+      type: "SAFEZONE",
+      sector: 50,
+      kageId: "kage-freedom",
+      allianceSystem: false,
+      pvpDisabled: false,
+    },
+    {
+      id: "v-wake",
+      name: "Wake Island",
+      type: "VILLAGE",
+      sector: 60,
+      kageId: "kage-wake",
+      allianceSystem: true,
+      pvpDisabled: true,
+    },
+  ]);
+
+  await db.insert(villageStructure).values([
+    {
+      id: "s-k-1",
+      villageId: "v-konoki",
+      name: "Town Hall",
+      route: "/townhall",
+      image: "",
+      level: 8,
+    },
+    {
+      id: "s-k-2",
+      villageId: "v-konoki",
+      name: "Unbuilt",
+      route: "/unbuilt",
+      image: "",
+      level: 0,
+    },
+    {
+      id: "s-s-1",
+      villageId: "v-shroud",
+      name: "Town Hall",
+      route: "/townhall",
+      image: "",
+      level: 7,
+    },
+    {
+      id: "s-s-2",
+      villageId: "v-shroud",
+      name: "Unbuilt",
+      route: "/unbuilt",
+      image: "",
+      level: 0,
+    },
+    {
+      id: "s-f-1",
+      villageId: "f-hideout",
+      name: "Faction Hall",
+      route: "/clanhall",
+      image: "",
+      level: 6,
+    },
+    {
+      id: "s-syn-1",
+      villageId: VILLAGE_SYNDICATE_ID,
+      name: "Town Hall",
+      route: "/townhall",
+      image: "",
+      level: 5,
+    },
+  ]);
+
+  await insertUsers([
+    { userId: "owner-1", username: "Owner", role: "OWNER", villageId: "v-konoki" },
+    { userId: "mod-1", username: "Mod", role: "MODERATOR", villageId: "v-konoki" },
+    { userId: "kage-konoki", username: "KageK", villageId: "v-konoki", sector: 10 },
+    { userId: "kage-shroud", username: "KageS", villageId: "v-shroud", sector: 20 },
+    { userId: "leader-hideout", username: "LeadH", villageId: "f-hideout", sector: 30 },
+    {
+      userId: "outlaw-1",
+      username: "Outlaw1",
+      villageId: VILLAGE_SYNDICATE_ID,
+      sector: 484,
+    },
+    {
+      userId: "cypher-boss",
+      username: "CypherBoss",
+      isAi: true,
+      isSummon: false,
+      maxHealth: 1000,
+      curHealth: 1000,
+      villageId: null,
+    },
+  ]);
+
+  // Konoki has 2 owned shrines; Shroud has 1; Hideout has 0; Syndicate has 0 -> target = 2 each
+  await db.insert(sector).values([
+    { sector: 11, villageId: "v-konoki", shrineLevel: 2 },
+    { sector: 12, villageId: "v-konoki", shrineLevel: 1 },
+    { sector: 21, villageId: "v-shroud", shrineLevel: 3 },
+  ]);
+
+  return db;
+};
+
+describeWithDatabase("World War end-to-end SQL lifecycle", () => {
+  beforeEach(async () => {
+    await resetTables(
+      warCypherHuntParticipant,
+      warCypherHunt,
+      warCampScore,
+      warCamp,
+      warObjective,
+      warParticipant,
+      warContribution,
+      warActionReceipt,
+      warKill,
+      warMercenary,
+      warAlly,
+      war,
+      villageElderVote,
+      userRequest,
+      villageAlliance,
+      notification,
+      gameSetting,
+      sector,
+      villageStructure,
+      userData,
+      village,
+    );
+  });
+
+  it("enforces admin/owner trigger gating, freezes Battle Config rules, cancels active wars, equalizes shrines, and blocks alliances/surrender", async () => {
+    const db = await seedWorld();
+    const ownerCaller = callerForDatabase(warRouter, "owner-1", db);
+    const modCaller = callerForDatabase(warRouter, "mod-1", db);
+    const kageCaller = callerForDatabase(warRouter, "kage-konoki", db);
+    const villageKageCaller = callerForDatabase(villageRouter, "kage-konoki", db);
+
+    // Non-admin cannot trigger World War
+    const denied = await modCaller.triggerWorldWar();
+    expect(denied.success).toBe(false);
+
+    // Seed an active village war + contribution + pending alliance request
+    await db.insert(war).values({
+      id: "old-war",
+      type: "VILLAGE_WAR",
+      status: "ACTIVE",
+      attackerVillageId: "v-konoki",
+      defenderVillageId: "v-shroud",
+      rules: { ...defaultWarRules, enabled: true },
+      combatStartedAt: new Date(Date.now() - 3600_000),
+    });
+    await db.insert(warContribution).values({
+      warId: "old-war",
+      userId: "kage-konoki",
+      damage: 250,
+      recovery: 0,
+    });
+
+    // Save custom Battle Config World War rule before trigger
+    const savedRules = await ownerCaller.setWorldWarRules({
+      ...defaultWorldWarRules,
+      townhallHp: 22_000,
+    });
+    expect(savedRules.success).toBe(true);
+    expect((await fetchWorldWarRules(db)).townhallHp).toBe(22_000);
+
+    // Trigger World War
+    const started = await ownerCaller.triggerWorldWar();
+    expect(started.success).toBe(true);
+    expect(started.warId).toBeDefined();
+
+    // Old war is CANCELLED with no settlement pending, and earned contribution remains convertible
+    const oldWarRow = await db.query.war.findFirst({ where: eq(war.id, "old-war") });
+    expect(oldWarRow?.status).toBe("CANCELLED");
+    expect(oldWarRow?.settlementPending).toBe(false);
+    const oldContrib = await db.query.warContribution.findFirst({
+      where: eq(warContribution.warId, "old-war"),
+    });
+    expect(oldContrib?.damage).toBe(250);
+
+    // Verify enrolled participants (4 eligible, 3 excluded)
+    const participants = await db.query.warParticipant.findMany({
+      where: eq(warParticipant.warId, started.warId!),
+    });
+    expect(participants.map((p) => p.villageId).sort()).toEqual(
+      ["f-hideout", VILLAGE_SYNDICATE_ID, "v-konoki", "v-shroud"].sort(),
+    );
+    expect(participants.every((p) => p.warHealth === 22_000)).toBe(true);
+
+    // Verify equalized shrines (2 per participant = 8 total; Konoki's 2 permanent, Syndicate's 2 temporary)
+    const objectives = await db.query.warObjective.findMany({
+      where: eq(warObjective.warId, started.warId!),
+    });
+    expect(objectives).toHaveLength(8);
+    expect(
+      objectives.filter((o) => o.villageId === "v-konoki" && !o.isTemporary),
+    ).toHaveLength(2);
+    expect(
+      objectives.filter((o) => o.villageId === VILLAGE_SYNDICATE_ID && o.isTemporary),
+    ).toHaveLength(2);
+
+    // Surrender, mercenary invites, and new diplomatic alliances are blocked during World War
+    const surrenderRes = await kageCaller.surrender({ warId: started.warId! });
+    expect(surrenderRes.success).toBe(false);
+
+    const allyRes = await villageKageCaller.createRequest({
+      targetId: "v-shroud",
+      type: "ALLIANCE",
+    });
+    expect(allyRes.success).toBe(false);
+  });
+
+  it("applies first-day grace 400 drain, full-day 10-kill quota (400 vs 3000), immediate level-1 elimination, and 2x victory settlement", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    expect(started.success).toBe(true);
+    const warId = started.warId!;
+
+    const ww = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
+
+    // 1) Partial first UTC day: combatStartedAt is 6 hours before resetAt -> everyone takes 400 grace drain
+    const firstReset = new Date(ww.combatStartedAt!.getTime() + 6 * 3600_000);
+    await applyWorldWarDailyReset(db, ww, ww.lastTokenReductionAt, firstReset);
+    const afterFirst = await db.query.warParticipant.findMany({
+      where: eq(warParticipant.warId, warId),
+    });
+    expect(afterFirst.every((p) => p.warHealth === 19_600)).toBe(true);
+
+    // Idempotent replay of the same UTC day does not double-drain
+    await applyWorldWarDailyReset(db, ww, firstReset, firstReset);
+    const afterReplay = await db.query.warParticipant.findMany({
+      where: eq(warParticipant.warId, warId),
+    });
+    expect(afterReplay.every((p) => p.warHealth === 19_600)).toBe(true);
+
+    // 2) Full UTC day: Konoki gets 10 kills -> takes 400; Shroud/Hideout/Syndicate get <10 -> take 3000
+    const secondReset = new Date(firstReset.getTime() + 24 * 3600_000);
+    const killTime = new Date(secondReset.getTime() - 3600_000);
+    await db.insert(warKill).values(
+      Array.from({ length: 10 }, (_, idx) => ({
+        id: `k-${idx}`,
+        warId,
+        killerId: "kage-konoki",
+        victimId: "kage-shroud",
+        killerVillageId: "v-konoki",
+        victimVillageId: "v-shroud",
+        sector: 20,
+        shrineHpChange: 0,
+        townhallHpChange: 0,
+        killedAt: killTime,
+      })),
+    );
+    await applyWorldWarDailyReset(db, ww, firstReset, secondReset);
+    const afterSecond = await db.query.warParticipant.findMany({
+      where: eq(warParticipant.warId, warId),
+    });
+    const byId = new Map(afterSecond.map((p) => [p.villageId, p]));
+    expect(byId.get("v-konoki")?.warHealth).toBe(19_200);
+    expect(byId.get("v-shroud")?.warHealth).toBe(16_600);
+    expect(byId.get("f-hideout")?.warHealth).toBe(16_600);
+    expect(byId.get(VILLAGE_SYNDICATE_ID)?.warHealth).toBe(16_600);
+
+    // 3) Drop Shroud, Hideout, and Konoki to low HP so Syndicate wins and test level-1 cap + 2x rewards!
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 500 })
+      .where(
+        and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, "v-shroud")),
+      );
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 500 })
+      .where(
+        and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, "f-hideout")),
+      );
+    await db
+      .update(warParticipant)
+      .set({ warHealth: 500 })
+      .where(
+        and(eq(warParticipant.warId, warId), eq(warParticipant.villageId, "v-konoki")),
+      );
+
+    const thirdReset = new Date(secondReset.getTime() + 24 * 3600_000);
+    await applyWorldWarDailyReset(db, ww, secondReset, thirdReset);
+
+    // Eliminated villages receive upgrade-proof temporaryLevelCap = 1 on built structures (unbuilt stays unbuilt)
+    const shroudStructures = await db.query.villageStructure.findMany({
+      where: eq(villageStructure.villageId, "v-shroud"),
+    });
+    expect(
+      shroudStructures.find((s) => s.route === "/townhall")?.temporaryLevelCap,
+    ).toBe(1);
+
+    // Syndicate is sole survivor -> war COMPLETED with 2x rewards!
+    const finishedWar = await db.query.war.findFirst({ where: eq(war.id, warId) });
+    expect(finishedWar?.status).toBe("COMPLETED");
+    expect(finishedWar?.winnerVillageId).toBe(VILLAGE_SYNDICATE_ID);
+    expect(finishedWar?.settlementPending).toBe(false);
+
+    const synVillage = await db.query.village.findFirst({
+      where: eq(village.id, VILLAGE_SYNDICATE_ID),
+    });
+    expect(synVillage?.tokens).toBe(500_000 + WAR_VICTORY_TOKEN_BONUS * 2);
+
+    const synStructure = await db.query.villageStructure.findFirst({
+      where: eq(villageStructure.villageId, VILLAGE_SYNDICATE_ID),
+    });
+    expect(synStructure?.temporaryLevelBonus).toBe(
+      WAR_VICTORY_STRUCTURE_BOOST_LEVELS * 2,
+    );
+
+    const regenBoost = await db.query.gameSetting.findFirst({
+      where: eq(gameSetting.name, `war-${VILLAGE_SYNDICATE_ID}-regen`),
+    });
+    const trainBoost = await db.query.gameSetting.findFirst({
+      where: eq(gameSetting.name, `war-${VILLAGE_SYNDICATE_ID}-train`),
+    });
+    expect(regenBoost?.value).toBe(WAR_WINNING_BOOST_REGEN_PERC * 2);
+    expect(trainBoost?.value).toBe(WAR_WINNING_BOOST_TRAINING_PERC * 2);
+  });
+
+  it("handles temporary vs permanent shrine destruction, FFA War Camp, and Cypher Hunt auto-decrypt for Syndicate", async () => {
+    const db = await seedWorld();
+    const started = await startWorldWar(db, "owner-1");
+    expect(started.success).toBe(true);
+    const warId = started.warId!;
+    const ww = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
+
+    // Destroy Shroud's permanent shrine (sector 21) -> deletes Sector row + deals objectiveDamage
+    const permanentApplied = await applyWorldWarAction(db, ww, {
+      id: "shrine-perm-1",
+      userId: "kage-konoki",
+      sideVillageId: "v-konoki",
+      objectiveSector: 21,
+      shrineDamage: 5000,
+    });
+    expect(permanentApplied).toBe(true);
+    const deletedSector = await db.query.sector.findFirst({
+      where: eq(sector.sector, 21),
+    });
+    expect(deletedSector).toBeUndefined();
+    const shroudAfterPerm = await db.query.warParticipant.findFirst({
+      where: and(
+        eq(warParticipant.warId, warId),
+        eq(warParticipant.villageId, "v-shroud"),
+      ),
+    });
+    expect(shroudAfterPerm?.warHealth).toBe(
+      20_000 - defaultWorldWarRules.objectiveDamage,
+    );
+
+    // Destroy Syndicate's temporary shrine -> marks objective destroyed + deals objectiveDamage, touches no Sector row
+    const synObj = (await db.query.warObjective.findFirst({
+      where: and(
+        eq(warObjective.warId, warId),
+        eq(warObjective.villageId, VILLAGE_SYNDICATE_ID),
+      ),
+    }))!;
+    const tempApplied = await applyWorldWarAction(db, ww, {
+      id: "shrine-temp-1",
+      userId: "kage-konoki",
+      sideVillageId: "v-konoki",
+      objectiveSector: synObj.sector,
+      shrineDamage: 5000,
+    });
+    expect(tempApplied).toBe(true);
+    const synAfterTemp = await db.query.warParticipant.findFirst({
+      where: and(
+        eq(warParticipant.warId, warId),
+        eq(warParticipant.villageId, VILLAGE_SYNDICATE_ID),
+      ),
+    });
+    expect(synAfterTemp?.warHealth).toBe(20_000 - defaultWorldWarRules.objectiveDamage);
+
+    // FFA War Camp resolution: unique leader deals campDamage to all other living participants
+    const campId = "camp-ffa-1";
+    const campStartsAt = new Date(Date.now() - 7200_000);
+    const campEndsAt = new Date(Date.now() - 60_000);
+    await db.insert(warCamp).values({
+      id: campId,
+      warId,
+      sector: 300,
+      guardianId: "cypher-boss",
+      startsAt: campStartsAt,
+      endsAt: campEndsAt,
+    });
+    await db.insert(warCampScore).values([
+      { campId, villageId: "v-konoki", score: 25 },
+      { campId, villageId: "v-shroud", score: 15 },
+    ]);
+    const campRow = (await db.query.warCamp.findFirst({
+      where: eq(warCamp.id, campId),
+    }))!;
+    await resolveWorldWarCamp(db, campRow);
+    const hideoutAfterCamp = await db.query.warParticipant.findFirst({
+      where: and(
+        eq(warParticipant.warId, warId),
+        eq(warParticipant.villageId, "f-hideout"),
+      ),
+    });
+    expect(hideoutAfterCamp?.warHealth).toBe(20_000 - defaultWorldWarRules.campDamage);
+
+    // Spawn FFA Cypher Hunt -> Syndicate auto-decrypts when reaching 100% progress, then kills boss
+    const wwLoaded = (await db.query.war.findFirst({
+      where: eq(war.id, warId),
+      with: { participants: true, warObjectives: true },
+    }))!;
+    const now = new Date();
+    await spawnWorldWarCypherHunt(
+      db,
+      wwLoaded,
+      [],
+      [10, 20, 30, 484],
+      [{ userId: "cypher-boss", maxHealth: 1000 }],
+      new Date(now.getTime() - 60_000),
+      new Date(now.getTime() + 3600_000),
+    );
+    const hunt = (await db.query.warCypherHunt.findFirst({
+      where: eq(warCypherHunt.warId, warId),
+      with: { participants: true },
+    }))!;
+    expect(hunt.participants).toHaveLength(4);
+
+    // Syndicate reaches 100% encryption via PvP action -> auto-decrypted!
+    await applyWorldWarAction(db, ww, {
+      id: "syn-cypher-enc",
+      userId: "outlaw-1",
+      sideVillageId: VILLAGE_SYNDICATE_ID,
+      targetVillageId: "v-konoki",
+      cypherHuntId: hunt.id,
+      cypherProgress: defaultWorldWarRules.cypherHuntTarget,
+    });
+    const synHuntPart = await db.query.warCypherHuntParticipant.findFirst({
+      where: and(
+        eq(warCypherHuntParticipant.huntId, hunt.id),
+        eq(warCypherHuntParticipant.villageId, VILLAGE_SYNDICATE_ID),
+      ),
+    });
+    expect(synHuntPart?.decryptedAt).not.toBeNull();
+
+    // Syndicate defeats its Cypher Boss -> heals Syndicate & damages all other living rivals
+    const bossApplied = await applyWorldWarCypherBossBattleResult(db, {
+      id: "cypher-kill-1",
+      battleType: "RAID",
+      usersState: [
+        {
+          userId: "outlaw-1",
+          isAi: false,
+          isSummon: false,
+          curHealth: 500,
+          maxHealth: 500,
+        },
+        {
+          userId: "cypher-boss",
+          isAi: true,
+          isSummon: false,
+          curHealth: 0,
+          maxHealth: 1000,
+        },
+      ],
+      extraState: {
+        cypherBoss: {
+          huntId: hunt.id,
+          warId,
+          sideVillageId: VILLAGE_SYNDICATE_ID,
+          isAttacker: false,
+          isWorldWar: true,
+          initialBossHp: 1000,
+        },
+      },
+    } as never);
+    expect(bossApplied).toBe(true);
+    const konokiAfterCypher = await db.query.warParticipant.findFirst({
+      where: and(
+        eq(warParticipant.warId, warId),
+        eq(warParticipant.villageId, "v-konoki"),
+      ),
+    });
+    expect(konokiAfterCypher?.warHealth).toBe(
+      20_000 - defaultWorldWarRules.cypherHuntDamage,
+    );
+  });
+});

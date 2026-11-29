@@ -5,7 +5,7 @@ import { clampActionLogText } from "@/utils/actionLog";
  * Database access for kage defense; authorization and transaction scopes stay in callers.
  */
 
-import { and, asc, desc, eq, exists, gte, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   KAGE_DEFENSE_GRACE_MINUTES,
@@ -20,6 +20,7 @@ import {
   userData,
   village,
   war,
+  warParticipant,
 } from "@/drizzle/schema";
 import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
@@ -196,6 +197,11 @@ export const executeResultForRequestInstantDefense = (
             AND NOT EXISTS (SELECT 1 FROM ${war}
               WHERE ${war.type} = 'VILLAGE_WAR' AND ${war.status} = 'ACTIVE'
                 AND (${war.attackerVillageId} = ${village.id} OR ${war.defenderVillageId} = ${village.id}))
+            AND NOT EXISTS (SELECT 1 FROM ${warParticipant}
+              INNER JOIN ${war} ON ${war.id} = ${warParticipant.warId}
+              WHERE ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+                AND ${warParticipant.villageId} = ${village.id}
+                AND ${warParticipant.eliminatedAt} IS NULL AND ${warParticipant.warHealth} > 0)
         `);
 
 /** Execute the database statement for `dismissInstantDefense`. */
@@ -735,9 +741,16 @@ export const incrementKageScheduleVersion = (
     .set({ kageScheduleVersion: sql`${village.kageScheduleVersion} + 1` })
     .where(eq(village.id, villageId));
 
-/** A VILLAGE_WAR the village fights on either side; takes a bound id or a joined column. */
+/** A VILLAGE_WAR or active WORLD_WAR the village fights in; takes a bound id or a joined column. */
 const villageWarWhere = (villageId: string | typeof village.id) =>
-  and(
-    eq(war.type, "VILLAGE_WAR"),
-    or(eq(war.attackerVillageId, villageId), eq(war.defenderVillageId, villageId)),
+  or(
+    and(
+      eq(war.type, "VILLAGE_WAR"),
+      or(eq(war.attackerVillageId, villageId), eq(war.defenderVillageId, villageId)),
+    ),
+    and(
+      eq(war.type, "WORLD_WAR"),
+      isNull(war.endedAt),
+      sql`EXISTS (SELECT 1 FROM ${warParticipant} wp WHERE wp.warId = ${war.id} AND wp.villageId = ${villageId} AND wp.eliminatedAt IS NULL AND wp.warHealth > 0)`,
+    ),
   );
