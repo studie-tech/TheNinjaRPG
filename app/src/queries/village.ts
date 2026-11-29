@@ -40,6 +40,7 @@ import {
   villageAlliance,
   villageStructure,
   war,
+  warObjective,
 } from "@/drizzle/schema";
 import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
@@ -58,6 +59,7 @@ export const updateVillageStructureForClearExpiredStructureBonuses = (
     .update(villageStructure)
     .set({
       temporaryLevelBonus: 0,
+      temporaryLevelCap: null,
       temporaryLevelBonusExpiresAt: null,
     })
     .where(
@@ -530,6 +532,15 @@ export const executeReleasedForReleaseSector = (
                 AND JSON_CONTAINS(${war.objectiveState}, JSON_OBJECT(
                   'sector', ${sector.sector}, 'villageId', ${village.id}, 'destroyed', CAST('false' AS JSON)
                 ), '$.objectives')
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM ${warObjective}
+              INNER JOIN ${war} ON ${war.id} = ${warObjective.warId}
+              WHERE ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL
+                AND ${warObjective.sector} = ${sector.sector}
+                AND ${warObjective.villageId} = ${village.id}
+                AND ${warObjective.isTemporary} = FALSE
+                AND ${warObjective.destroyed} = FALSE
             )
         `);
 

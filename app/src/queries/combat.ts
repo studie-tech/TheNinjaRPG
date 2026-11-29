@@ -99,6 +99,7 @@ import {
   war,
   warCypherHunt,
   warKill,
+  warParticipant,
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
@@ -895,6 +896,9 @@ export const findWarCypherHuntForInitiateBattle = (
       defenderDecryptedAt: true,
       resolvedAt: true,
     },
+    with: {
+      participants: true,
+    },
   });
 
 /** Build the open `warCypherHunt` listing for `initiateBattle` so PvP combat preloads active hunts. */
@@ -911,6 +915,9 @@ export const listOpenWarCypherHuntsForInitiateBattle = (
       warId: true,
       startsAt: true,
       endsAt: true,
+    },
+    with: {
+      participants: true,
     },
   });
 
@@ -1743,11 +1750,20 @@ export const updateVillageForInitiateBattle = (
             .from(war)
             .where(
               and(
-                eq(war.type, "VILLAGE_WAR"),
                 eq(war.status, "ACTIVE"),
                 or(
-                  eq(war.attackerVillageId, m.villageId),
-                  eq(war.defenderVillageId, m.villageId),
+                  and(
+                    eq(war.type, "VILLAGE_WAR"),
+                    or(
+                      eq(war.attackerVillageId, m.villageId),
+                      eq(war.defenderVillageId, m.villageId),
+                    ),
+                  ),
+                  and(
+                    eq(war.type, "WORLD_WAR"),
+                    isNull(war.endedAt),
+                    sql`EXISTS (SELECT 1 FROM ${warParticipant} wp WHERE wp.warId = ${war.id} AND wp.villageId = ${m.villageId} AND wp.eliminatedAt IS NULL AND wp.warHealth > 0)`,
+                  ),
                 ),
               ),
             ),

@@ -116,6 +116,10 @@ const makeInfo = (): ObjectiveInfo => ({
     defenderWarHealthMax: 10000,
     warAllies: [],
     warMercenaries: [],
+    participants: [],
+    warObjectives: [],
+    winnerVillage: null,
+    winnerVillageId: null,
     objectiveState: {
       attackerEspionage: WAR_ESPIONAGE_TARGET,
       defenderEspionage: 0,
@@ -151,11 +155,16 @@ const makeInfo = (): ObjectiveInfo => ({
     attackerScore: 10,
     defenderScore: 5,
     resolvedAt: null,
+    scores: [],
   })),
   cypherHunts: [],
   cypherTeams: [],
   canDecrypt: false,
   userCypherTeamId: null,
+  dailyKills: {},
+  isPartialFirstDay: false,
+  nextResetAt: new Date(NOW + 86_400_000),
+  viewerParticipant: null,
   contributions: [],
   combatContributions: [],
   attempt: null,
@@ -469,7 +478,14 @@ describe("war field objectives", () => {
   });
 
   it("keeps caravans accessible without a war and labels war updates in the menu", () => {
-    camps = [{ id: "open", sector: 20, endsAt: new Date(NOW + 60_000) }];
+    camps = [
+      {
+        id: "open",
+        sector: 20,
+        endsAt: new Date(NOW + 60_000),
+        warType: "VILLAGE_WAR",
+      },
+    ];
     const view = mount(<WarFieldActions includeCaravans />);
     expect(view.getByText("1 update · View war objectives")).toBeDefined();
     wars = [];
@@ -528,8 +544,18 @@ describe("war field objectives", () => {
     timeDiff = 5000;
     user.warMission = readyAttempt(new Date(NOW - 3000).toISOString());
     camps = [
-      { id: "expired", sector: 10, endsAt: new Date(NOW - 6000) },
-      { id: "open", sector: 20, endsAt: new Date(NOW + 60_000) },
+      {
+        id: "expired",
+        sector: 10,
+        endsAt: new Date(NOW - 6000),
+        warType: "VILLAGE_WAR",
+      },
+      {
+        id: "open",
+        sector: 20,
+        endsAt: new Date(NOW + 60_000),
+        warType: "VILLAGE_WAR",
+      },
     ];
     const view = mount(<WarFieldActions />);
     expect(view.getByRole("button", { name: "War, 1 update" })).toBeDefined();
@@ -921,7 +947,14 @@ describe("war dashboard updates", () => {
     expect(campRefetch).toHaveBeenCalledTimes(1);
     claimError = null;
     timeDiff = 5000;
-    camps = [{ id: "camp-20", sector: 20, endsAt: new Date(NOW - 3000) }];
+    camps = [
+      {
+        id: "camp-20",
+        sector: 20,
+        endsAt: new Date(NOW - 3000),
+        warType: "VILLAGE_WAR",
+      },
+    ];
     view.rerender(<WarDashboardNotices />);
     expect(
       view.getByRole("link", { name: "Travel to camp" }).getAttribute("href"),

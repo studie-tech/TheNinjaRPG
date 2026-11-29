@@ -581,7 +581,7 @@ export const travelRouter = createTRPCRouter({
           maskWarObjectives(
             w,
             user.villageId,
-            isWarObjectiveLeader(user, user.village),
+            isWarObjectiveLeader(user, user.village, user.clan),
             ctx.userId,
           ),
         ),

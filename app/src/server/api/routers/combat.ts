@@ -181,6 +181,7 @@ import { effectiveMasteries, isWornGear, isWornGearDisabled } from "@/libs/maste
 import {
   areWarObjectivesRevealed,
   findShrineAttackWar,
+  getWarObjectives,
   getWarRelationship,
   getWarSide,
   isObjectiveWarActive,
@@ -1765,22 +1766,36 @@ export const combatRouter = createTRPCRouter({
       if (isHome && !isVillageWarOrRaid) {
         return errorResponse("Cannot attack shrines in village home sectors");
       }
-      if (!sectorData) return errorResponse("Sector data could not be found");
       if (user.sector !== input.sector)
         return errorResponse("Not in the correct sector");
       if (!userWar) return errorResponse("There is no active war for this sector");
 
       // Determine which village's shrine is being attacked
       // For Village Wars: if at defender's sector, attack defender; if at attacker's sector, attack attacker
+      const warObjective = userWar.rules
+        ? getWarObjectives(userWar).find(
+            (o) => o.sector === input.sector && !o.destroyed,
+          )
+        : undefined;
+      if (!sectorData && !(userWar.type === "WORLD_WAR" && warObjective?.isTemporary)) {
+        return errorResponse("Sector data could not be found");
+      }
       const shrineOwnerVillageId = userWar.rules
-        ? userWar.objectiveState?.objectives.find((o) => o.sector === input.sector)
-            ?.villageId
+        ? warObjective?.villageId
         : isVillageWarOrRaid && userWar.attackerVillage?.sector === input.sector
           ? userWar.attackerVillageId
           : userWar.defenderVillageId;
 
       // Determine AIs to defend the shrine
-      const assignedAis = sectorData.village?.shrineSettings?.activeAiIds || [];
+      const ownerParticipantVillage =
+        userWar.type === "WORLD_WAR"
+          ? userWar.participants?.find((p) => p.villageId === shrineOwnerVillageId)
+              ?.village
+          : undefined;
+      const assignedAis =
+        sectorData?.village?.shrineSettings?.activeAiIds ||
+        ownerParticipantVillage?.shrineSettings?.activeAiIds ||
+        [];
       const validAis = shrineAis.filter((ai) => assignedAis.includes(ai.userId));
       const targetIds =
         validAis.length > 0
@@ -2076,6 +2091,7 @@ export const initiateBattle = async (
       warId: string;
       sideVillageId: string;
       isAttacker: boolean;
+      isWorldWar?: boolean;
     };
     /** Guardian lobby's event; preload political identities and guard its live window at admission. */
     territoryWar?: TerritoryWar;
@@ -3333,19 +3349,31 @@ export const initiateBattle = async (
         warId: string;
         sideVillageId: string;
         isAttacker: boolean;
+        isWorldWar?: boolean;
         initialBossHp: number;
       }
     | undefined;
   if (battleType === "RAID" && info.cypherBoss) {
-    const sideDecrypted = info.cypherBoss.isAttacker
-      ? cypherHuntRow?.attackerDecryptedAt
-      : cypherHuntRow?.defenderDecryptedAt;
-    const bossCurrent = info.cypherBoss.isAttacker
-      ? cypherHuntRow?.attackerBossCurrentHealth
-      : cypherHuntRow?.defenderBossCurrentHealth;
-    const bossMax = info.cypherBoss.isAttacker
-      ? cypherHuntRow?.attackerBossMaxHealth
-      : cypherHuntRow?.defenderBossMaxHealth;
+    const worldWarParticipant = info.cypherBoss.isWorldWar
+      ? cypherHuntRow?.participants?.find(
+          (p) => p.villageId === info.cypherBoss?.sideVillageId,
+        )
+      : undefined;
+    const sideDecrypted = info.cypherBoss.isWorldWar
+      ? worldWarParticipant?.decryptedAt
+      : info.cypherBoss.isAttacker
+        ? cypherHuntRow?.attackerDecryptedAt
+        : cypherHuntRow?.defenderDecryptedAt;
+    const bossCurrent = info.cypherBoss.isWorldWar
+      ? worldWarParticipant?.bossCurrentHealth
+      : info.cypherBoss.isAttacker
+        ? cypherHuntRow?.attackerBossCurrentHealth
+        : cypherHuntRow?.defenderBossCurrentHealth;
+    const bossMax = info.cypherBoss.isWorldWar
+      ? worldWarParticipant?.bossMaxHealth
+      : info.cypherBoss.isAttacker
+        ? cypherHuntRow?.attackerBossMaxHealth
+        : cypherHuntRow?.defenderBossMaxHealth;
     if (
       !cypherHuntRow ||
       cypherHuntRow.resolvedAt ||

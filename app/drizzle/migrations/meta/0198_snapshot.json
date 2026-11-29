@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "6c808ec9-8a1f-4ee5-bc14-cb19d776fe55",
+  "id": "92ec7ce3-80e1-4f8e-9af1-bc0a7552886e",
   "prevId": "a5633e85-560a-4375-ae19-972e880664d1",
   "tables": {
     "AbEvent": {
@@ -25477,7 +25477,7 @@
         },
         "warType": {
           "name": "warType",
-          "type": "enum('VILLAGE_WAR','SECTOR_WAR','WAR_RAID')",
+          "type": "enum('VILLAGE_WAR','SECTOR_WAR','WAR_RAID','WORLD_WAR')",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -25912,6 +25912,13 @@
           "autoincrement": false,
           "default": 0
         },
+        "temporaryLevelCap": {
+          "name": "temporaryLevelCap",
+          "type": "tinyint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "temporaryLevelBonusExpiresAt": {
           "name": "temporaryLevelBonusExpiresAt",
           "type": "datetime(3)",
@@ -26106,13 +26113,22 @@
           "type": "varchar(191)",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "''"
         },
         "defenderVillageId": {
           "name": "defenderVillageId",
           "type": "varchar(191)",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "winnerVillageId": {
+          "name": "winnerVillageId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "startedAt": {
@@ -26168,14 +26184,14 @@
         },
         "status": {
           "name": "status",
-          "type": "enum('ACTIVE','ATTACKER_VICTORY','DEFENDER_VICTORY','DRAW')",
+          "type": "enum('ACTIVE','ATTACKER_VICTORY','DEFENDER_VICTORY','DRAW','COMPLETED','CANCELLED')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
         "type": {
           "name": "type",
-          "type": "enum('VILLAGE_WAR','SECTOR_WAR','WAR_RAID')",
+          "type": "enum('VILLAGE_WAR','SECTOR_WAR','WAR_RAID','WORLD_WAR')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -26383,6 +26399,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "actingVillageId": {
+          "name": "actingVillageId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "targetVillageId": {
+          "name": "targetVillageId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "id": {
           "name": "id",
@@ -26612,6 +26642,55 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+    "WarCampScore": {
+      "name": "WarCampScore",
+      "columns": {
+        "campId": {
+          "name": "campId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "villageId": {
+          "name": "villageId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "score": {
+          "name": "score",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "WarCampScore_campId_score_idx": {
+          "name": "WarCampScore_campId_score_idx",
+          "columns": [
+            "campId",
+            "score"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "WarCampScore_campId_villageId_pk": {
+          "name": "WarCampScore_campId_villageId_pk",
+          "columns": [
+            "campId",
+            "villageId"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
     "WarContribution": {
       "name": "WarContribution",
       "columns": {
@@ -26720,56 +26799,64 @@
           "type": "smallint",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": 0
         },
         "defenderSector": {
           "name": "defenderSector",
           "type": "smallint",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": 0
         },
         "attackerBossId": {
           "name": "attackerBossId",
           "type": "varchar(191)",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "''"
         },
         "defenderBossId": {
           "name": "defenderBossId",
           "type": "varchar(191)",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "''"
         },
         "attackerBossMaxHealth": {
           "name": "attackerBossMaxHealth",
           "type": "int",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": 0
         },
         "attackerBossCurrentHealth": {
           "name": "attackerBossCurrentHealth",
           "type": "int",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": 0
         },
         "defenderBossMaxHealth": {
           "name": "defenderBossMaxHealth",
           "type": "int",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": 0
         },
         "defenderBossCurrentHealth": {
           "name": "defenderBossCurrentHealth",
           "type": "int",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": 0
         },
         "attackerProgress": {
           "name": "attackerProgress",
@@ -26839,6 +26926,89 @@
           "name": "WarCypherHunt_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "WarCypherHuntParticipant": {
+      "name": "WarCypherHuntParticipant",
+      "columns": {
+        "huntId": {
+          "name": "huntId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "villageId": {
+          "name": "villageId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sector": {
+          "name": "sector",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bossId": {
+          "name": "bossId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bossMaxHealth": {
+          "name": "bossMaxHealth",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bossCurrentHealth": {
+          "name": "bossCurrentHealth",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "progress": {
+          "name": "progress",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "decryptedAt": {
+          "name": "decryptedAt",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "WarCypherHuntParticipant_huntId_idx": {
+          "name": "WarCypherHuntParticipant_huntId_idx",
+          "columns": [
+            "huntId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "WarCypherHuntParticipant_huntId_villageId_pk": {
+          "name": "WarCypherHuntParticipant_huntId_villageId_pk",
+          "columns": [
+            "huntId",
+            "villageId"
           ]
         }
       },
@@ -26963,6 +27133,15 @@
           "name": "WarKill_killedAt_idx",
           "columns": [
             "killedAt"
+          ],
+          "isUnique": false
+        },
+        "WarKill_warId_killedAt_killerVillageId_idx": {
+          "name": "WarKill_warId_killedAt_killerVillageId_idx",
+          "columns": [
+            "warId",
+            "killedAt",
+            "killerVillageId"
           ],
           "isUnique": false
         }
@@ -27124,6 +27303,205 @@
       "compositePrimaryKeys": {
         "WarMercenary_id": {
           "name": "WarMercenary_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "WarObjective": {
+      "name": "WarObjective",
+      "columns": {
+        "warId": {
+          "name": "warId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sector": {
+          "name": "sector",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "villageId": {
+          "name": "villageId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hp": {
+          "name": "hp",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "maxHp": {
+          "name": "maxHp",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "isReserve": {
+          "name": "isReserve",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "isTemporary": {
+          "name": "isTemporary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "destroyed": {
+          "name": "destroyed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        }
+      },
+      "indexes": {
+        "WarObjective_sector_destroyed_idx": {
+          "name": "WarObjective_sector_destroyed_idx",
+          "columns": [
+            "sector",
+            "destroyed"
+          ],
+          "isUnique": false
+        },
+        "WarObjective_warId_villageId_idx": {
+          "name": "WarObjective_warId_villageId_idx",
+          "columns": [
+            "warId",
+            "villageId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "WarObjective_warId_sector_pk": {
+          "name": "WarObjective_warId_sector_pk",
+          "columns": [
+            "warId",
+            "sector"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "WarParticipant": {
+      "name": "WarParticipant",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "warId": {
+          "name": "warId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "villageId": {
+          "name": "villageId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "warHealth": {
+          "name": "warHealth",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "warHealthMax": {
+          "name": "warHealthMax",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "espionage": {
+          "name": "espionage",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "eliminatedAt": {
+          "name": "eliminatedAt",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "penaltyAppliedAt": {
+          "name": "penaltyAppliedAt",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "placement": {
+          "name": "placement",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "WarParticipant_warId_villageId_key": {
+          "name": "WarParticipant_warId_villageId_key",
+          "columns": [
+            "warId",
+            "villageId"
+          ],
+          "isUnique": true
+        },
+        "WarParticipant_villageId_idx": {
+          "name": "WarParticipant_villageId_idx",
+          "columns": [
+            "villageId"
+          ],
+          "isUnique": false
+        },
+        "WarParticipant_warId_eliminatedAt_idx": {
+          "name": "WarParticipant_warId_eliminatedAt_idx",
+          "columns": [
+            "warId",
+            "eliminatedAt"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "WarParticipant_id": {
+          "name": "WarParticipant_id",
           "columns": [
             "id"
           ]

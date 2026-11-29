@@ -95,6 +95,7 @@ export const WarDashboardNotices = () => {
                 >
                   <div>
                     <h3 className="font-semibold">
+                      {hunt.warType === "WORLD_WAR" ? "World War · " : ""}
                       {hunt.sector !== null
                         ? `Cypher Boss · Sector ${hunt.sector}`
                         : `Cypher Hunt · ${Math.min(100, Math.floor((hunt.ownProgress / Math.max(1, hunt.target)) * 100))}% encrypted`}
@@ -127,7 +128,10 @@ export const WarDashboardNotices = () => {
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-popover p-3"
                 >
                   <div>
-                    <h3 className="font-semibold">War camp · Sector {camp.sector}</h3>
+                    <h3 className="font-semibold">
+                      {camp.warType === "WORLD_WAR" ? "World War · " : ""}War camp ·
+                      Sector {camp.sector}
+                    </h3>
                     <p className="text-muted-foreground text-sm">
                       Closes in{" "}
                       <Countdown

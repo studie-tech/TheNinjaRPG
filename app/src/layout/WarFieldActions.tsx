@@ -18,6 +18,7 @@ import Link from "@/layout/Link";
 import Modal from "@/layout/Modal";
 import { ObjectiveWarPanel } from "@/layout/ObjectiveWarPanel";
 import { mapToolClassName } from "@/layout/travel/styles";
+import { WorldWarPanel } from "@/layout/WorldWarPanel";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Keep Travel focused on the map, fetching detailed war actions only on demand. */
@@ -173,14 +174,18 @@ export const WarFieldActions = ({
                 <SelectContent>
                   {objectiveWars.map((war) => (
                     <SelectItem key={war.id} value={war.id}>
-                      {war.attackerVillage.name} vs {war.defenderVillage.name}
+                      {war.type === "WORLD_WAR"
+                        ? "World War (Free-For-All)"
+                        : `${war.attackerVillage?.name ?? "Unknown"} vs ${war.defenderVillage?.name ?? "Unknown"}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             ) : (
               <p className="font-semibold text-sm">
-                {activeWar.attackerVillage.name} vs {activeWar.defenderVillage.name}
+                {activeWar.type === "WORLD_WAR"
+                  ? "World War (Free-For-All)"
+                  : `${activeWar.attackerVillage?.name ?? "Unknown"} vs ${activeWar.defenderVillage?.name ?? "Unknown"}`}
               </p>
             )}
             <Link
@@ -190,12 +195,21 @@ export const WarFieldActions = ({
             >
               View war overview and contributions
             </Link>
-            <ObjectiveWarPanel
-              key={activeWar.id}
-              warId={activeWar.id}
-              isFieldView
-              onNavigate={() => setIsOpen(false)}
-            />
+            {activeWar.type === "WORLD_WAR" ? (
+              <WorldWarPanel
+                key={activeWar.id}
+                warId={activeWar.id}
+                isFieldView
+                onNavigate={() => setIsOpen(false)}
+              />
+            ) : (
+              <ObjectiveWarPanel
+                key={activeWar.id}
+                warId={activeWar.id}
+                isFieldView
+                onNavigate={() => setIsOpen(false)}
+              />
+            )}
           </Modal>
         )}
       </>
