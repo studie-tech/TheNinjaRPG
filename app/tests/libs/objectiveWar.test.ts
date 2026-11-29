@@ -5,9 +5,15 @@ import {
   findMercenaryWarId,
   findObjectiveWarForSector,
   findShrineAttackWar,
+  getCypherHuntBossHealPercentForRole,
+  getCypherHuntPointsForRole,
   getVillageWarShrineAction,
+  getWarEventTypeForSlot,
   getWarSide,
+  maskCypherHuntForViewer,
   maskWarObjectives,
+  selectCypherHuntSectors,
+  selectWarCampSector,
   selectWarObjectives,
   withMercenaryParticipation,
 } from "@/libs/objectiveWar";
@@ -281,5 +287,136 @@ describe("shrine war lookup", () => {
     expect(findObjectiveWarForSector([baseWar, open], 200)).toBe(open);
     expect(findObjectiveWarForSector([baseWar, open], 300)).toBeUndefined();
     expect(findObjectiveWarForSector([baseWar, open], null)).toBeUndefined();
+  });
+});
+
+describe("cypher hunt helpers", () => {
+  it("alternates war camp and cypher hunt slots deterministically", () => {
+    expect(getWarEventTypeForSlot(0)).toBe("WAR_CAMP");
+    expect(getWarEventTypeForSlot(1)).toBe("CYPHER_HUNT");
+    expect(getWarEventTypeForSlot(2)).toBe("WAR_CAMP");
+    expect(getWarEventTypeForSlot(3)).toBe("CYPHER_HUNT");
+  });
+
+  it("maps killer roles to 1/2/3 encryption points and enemy boss heal percentages", () => {
+    expect(getCypherHuntPointsForRole("regular")).toBe(1);
+    expect(getCypherHuntPointsForRole("anbu")).toBe(2);
+    expect(getCypherHuntPointsForRole("assassin")).toBe(2);
+    expect(getCypherHuntPointsForRole("elder")).toBe(3);
+    expect(getCypherHuntPointsForRole("coleader")).toBe(3);
+    expect(getCypherHuntPointsForRole("leader")).toBe(3);
+
+    expect(getCypherHuntBossHealPercentForRole("regular")).toBe(1);
+    expect(getCypherHuntBossHealPercentForRole("anbu")).toBe(2);
+    expect(getCypherHuntBossHealPercentForRole("assassin")).toBe(2);
+    expect(getCypherHuntBossHealPercentForRole("elder")).toBe(3);
+    expect(getCypherHuntBossHealPercentForRole("coleader")).toBe(3);
+    expect(getCypherHuntBossHealPercentForRole("leader")).toBe(3);
+
+    const customRules = {
+      ...defaultWarRules,
+      cypherHuntPointsRegular: 2,
+      cypherHuntPointsAnbu: 5,
+      cypherHuntPointsLeader: 8,
+      cypherHuntHealPercRegular: 4,
+      cypherHuntHealPercAnbu: 6,
+      cypherHuntHealPercLeader: 9,
+    };
+    expect(getCypherHuntPointsForRole("regular", customRules)).toBe(2);
+    expect(getCypherHuntPointsForRole("assassin", customRules)).toBe(5);
+    expect(getCypherHuntPointsForRole("coleader", customRules)).toBe(8);
+    expect(getCypherHuntBossHealPercentForRole("regular", customRules)).toBe(4);
+    expect(getCypherHuntBossHealPercentForRole("anbu", customRules)).toBe(6);
+    expect(getCypherHuntBossHealPercentForRole("leader", customRules)).toBe(9);
+  });
+
+  it("selects a non-village, non-reserved sector for war camps", () => {
+    const sectors = [
+      { sector: 100, villageId: "a" },
+      { sector: 200, villageId: "b" },
+      { sector: 335, villageId: "a" },
+      { sector: 211, villageId: "a" },
+      { sector: 213, villageId: "other" },
+    ];
+    expect(selectWarCampSector(sectors, [100, 200], ["a", "b"], () => 0)).toBe(211);
+    expect(
+      selectWarCampSector(
+        [
+          { sector: 100, villageId: "a" },
+          { sector: 200, villageId: "b" },
+          { sector: 213, villageId: "other" },
+        ],
+        [100, 200],
+        ["a", "b"],
+        () => 0,
+      ),
+    ).toBe(213);
+    expect(
+      selectWarCampSector(
+        [
+          { sector: 100, villageId: "a" },
+          { sector: 200, villageId: "b" },
+          { sector: 335, villageId: "a" },
+        ],
+        [100, 200],
+        ["a", "b"],
+      ),
+    ).toBeNull();
+  });
+
+  it("selects two distinct non-village, non-reserved sectors", () => {
+    const sectors = [
+      { sector: 100, villageId: "a" },
+      { sector: 200, villageId: "b" },
+      { sector: 335, villageId: "a" },
+      { sector: 211, villageId: "a" },
+      { sector: 212, villageId: "b" },
+      { sector: 213, villageId: "other" },
+    ];
+    const picked = selectCypherHuntSectors(sectors, [100, 200], ["a", "b"], () => 0);
+    expect(picked).not.toBeNull();
+    if (!picked) throw new Error("Expected sectors");
+    expect(picked.attackerSector).not.toBe(picked.defenderSector);
+    expect([211, 212]).toContain(picked.attackerSector);
+    expect([211, 212]).toContain(picked.defenderSector);
+    expect(
+      selectCypherHuntSectors([{ sector: 100, villageId: "a" }], [100], ["a", "b"]),
+    ).toBeNull();
+  });
+
+  it("masks sectors before decryption and never leaks the enemy side's sector", () => {
+    const now = new Date();
+    const hunt = {
+      id: "w:1",
+      warId: "w",
+      startsAt: now,
+      endsAt: new Date(now.getTime() + 3_600_000),
+      attackerSector: 201,
+      defenderSector: 202,
+      attackerBossId: "boss-a",
+      defenderBossId: "boss-b",
+      attackerBossMaxHealth: 10000,
+      attackerBossCurrentHealth: 8000,
+      defenderBossMaxHealth: 12000,
+      defenderBossCurrentHealth: 6000,
+      attackerProgress: 12,
+      defenderProgress: 30,
+      attackerDecryptedAt: null,
+      defenderDecryptedAt: now,
+      winnerVillageId: null,
+      resolvedAt: null,
+    };
+    const attackerView = maskCypherHuntForViewer(hunt, "a", { attackerVillageId: "a" });
+    expect(attackerView.sector).toBeNull();
+    expect(attackerView.ownProgress).toBe(12);
+    expect(attackerView.enemyProgress).toBe(30);
+    expect(attackerView.enemyDecrypted).toBe(true);
+    expect(attackerView.enemyBossCurrentHealth).toBe(6000);
+
+    const defenderView = maskCypherHuntForViewer(hunt, "b", { attackerVillageId: "a" });
+    expect(defenderView.sector).toBe(202);
+    expect(defenderView.ownProgress).toBe(30);
+    expect(defenderView.ownBossCurrentHealth).toBe(6000);
+    expect(defenderView.enemyDecrypted).toBe(false);
   });
 });
