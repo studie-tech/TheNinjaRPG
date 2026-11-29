@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import type { z } from "zod";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { readProgress } from "@/hooks/useSilentBladeRun";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
@@ -41,9 +42,14 @@ const Boards = () => {
     villageId: profile.villageId,
     silentBladeElusiveAt: profile.silentBladeElusiveAt,
   }));
-  // Today is read after hydration, so the prerendered page and the browser agree.
+  // Today and a guest's spent elusive week are read after hydration, so the prerendered
+  // page and the browser agree.
   const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => setNow(new Date()), []);
+  const [guestElusiveWeek, setGuestElusiveWeek] = useState<string | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    setGuestElusiveWeek(readProgress().elusiveWeek);
+  }, []);
   const today = now ? getUtcDayKey(now) : null;
   const week = now ? getUtcWeekKey(now) : null;
   const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
@@ -53,7 +59,10 @@ const Boards = () => {
       { enabled: !!week },
     );
   const plan = day ? sbDailyPlan(day) : null;
-  const canHunt = !(now && sbElusiveTaken(user?.silentBladeElusiveAt, now));
+  const canHunt = !(
+    now &&
+    (user ? sbElusiveTaken(user.silentBladeElusiveAt, now) : guestElusiveWeek === week)
+  );
   const elusive = week ? sbElusivePlan(week) : null;
   return (
     <>

@@ -140,7 +140,7 @@ export const SilentBladeLobby = (props: {
   const busy = !!props.isStarting || !!props.isLoading;
   // The card whose start button was pressed shows that its contract is being prepared.
   const [pressed, setPressed] = useState<StartCard | null>(null);
-  const startFrom = (card: StartCard, level: SbLevelRef) => {
+  const startFrom = (card: StartCard | null, level: SbLevelRef) => {
     setPressed(card);
     props.onStart(level);
   };
@@ -266,7 +266,7 @@ export const SilentBladeLobby = (props: {
               index={index}
               progress={props.progress}
               disabled={busy}
-              onStart={props.onStart}
+              onStart={(level) => startFrom(null, level)}
             />
           ))}
         </div>
@@ -454,7 +454,12 @@ const ElusiveCard = (props: {
                 <Play className="mr-1.5 h-4 w-4" />
                 {props.isStarting ? "Preparing..." : "Begin the hunt"}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={props.disabled}
+                onClick={() => setConfirming(false)}
+              >
                 <X className="mr-1.5 h-4 w-4" />
                 Cancel
               </Button>

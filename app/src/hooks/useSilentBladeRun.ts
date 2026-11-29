@@ -616,7 +616,8 @@ const snapshotRun = (state: SbState, started: boolean): SilentBladeHud => {
 /** The region a contract's camp stands in, for headings. */
 export const silentBladeRegionName = (region: SbRegion) => SB_REGION_INFO[region].name;
 
-const readProgress = (): SbProgress => {
+/** The progress a guest keeps on this device. */
+export const readProgress = (): SbProgress => {
   try {
     return parseSbProgress(window.localStorage.getItem(PROGRESS_STORAGE_KEY));
   } catch {
