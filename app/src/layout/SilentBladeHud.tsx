@@ -421,7 +421,7 @@ export const SilentBladePaused = (props: {
   onGiveUp: () => void;
   onResume: () => void;
 }) => (
-  <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/70 p-2">
+  <div className="absolute inset-0 z-20 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
     <div className="bg-background animate-in fade-in zoom-in-95 w-full max-w-sm space-y-3 rounded-xl border p-5 text-center shadow-xl duration-200">
       <h3 className="text-2xl font-black">Paused</h3>
       <p className="text-base font-semibold text-balance">
@@ -476,7 +476,7 @@ export const SilentBladeResults = (props: {
   const elusive = outcome.level.kind === "elusive";
   const ranked = daily || elusive;
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/70 p-2">
+    <div className="absolute inset-0 z-30 flex items-center-safe justify-center overflow-y-auto bg-black/70 p-2">
       <div className="bg-background animate-in fade-in zoom-in-95 w-full max-w-md space-y-3 rounded-xl border p-5 text-center shadow-xl duration-300">
         <div>
           <p className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">

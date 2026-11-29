@@ -53,6 +53,7 @@ const Boards = () => {
       { enabled: !!week },
     );
   const plan = day ? sbDailyPlan(day) : null;
+  const canHunt = !(now && sbElusiveTaken(user?.silentBladeElusiveAt, now));
   const elusive = week ? sbElusivePlan(week) : null;
   return (
     <>
@@ -91,7 +92,7 @@ const Boards = () => {
             ) : null
           }
         />
-        {day && <Board level={{ kind: "daily", day }} />}
+        {day && <Board level={{ kind: "daily", day }} canPlay={day === today} />}
       </ContentBox>
       <ContentBox
         title="Elusive Contract"
@@ -109,11 +110,7 @@ const Boards = () => {
           icon={<Target className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />}
           text="One attempt each, all week, at the same captain. Most stars first, then the fastest."
           rules={elusive ? <SbModifierChips modifiers={elusive.modifiers} /> : null}
-          playLabel={
-            now && sbElusiveTaken(user?.silentBladeElusiveAt, now)
-              ? undefined
-              : "Hunt the target"
-          }
+          playLabel={canHunt ? "Hunt the target" : undefined}
           countdown={
             <>
               New target in:{" "}
@@ -121,7 +118,7 @@ const Boards = () => {
             </>
           }
         />
-        {week && <Board level={{ kind: "elusive", week }} />}
+        {week && <Board level={{ kind: "elusive", week }} canPlay={canHunt} />}
       </ContentBox>
     </>
   );
@@ -176,7 +173,11 @@ const BoardIntro = (props: {
 );
 
 /** A daily or elusive contract's best verified clears, one per player. */
-const Board = (props: { level: z.infer<typeof sbRankedLevelSchema> }) => {
+const Board = (props: {
+  level: z.infer<typeof sbRankedLevelSchema>;
+  /** Whether the viewer can still play this contract, so the empty board invites them. */
+  canPlay: boolean;
+}) => {
   const { data: runs, isPending } = api.silentBlade.getLeaderboard.useQuery({
     level: props.level,
     limit: 50,
@@ -229,9 +230,11 @@ const Board = (props: { level: z.infer<typeof sbRankedLevelSchema> }) => {
     return (
       <p className="text-muted-foreground p-6 text-center">
         No verified clears yet.{" "}
-        <Link href="/silentBlade" className="font-semibold underline">
-          Be the first.
-        </Link>
+        {props.canPlay && (
+          <Link href="/silentBlade" className="font-semibold underline">
+            Be the first.
+          </Link>
+        )}
       </p>
     );
   return <Table data={tableData} columns={columns} />;

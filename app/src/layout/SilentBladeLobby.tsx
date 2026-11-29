@@ -37,6 +37,7 @@ import {
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { RewardChip } from "@/layout/MiniGameDailyDuty";
 import { MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
 import { SbModifierChips, SbStars } from "@/layout/SilentBladeHud";
 import {
@@ -137,6 +138,13 @@ export const SilentBladeLobby = (props: {
   onTrain: (id: SbTraining) => void;
 }) => {
   const busy = !!props.isStarting || !!props.isLoading;
+  // The card whose start button was pressed shows that its contract is being prepared.
+  const [pressed, setPressed] = useState<StartCard | null>(null);
+  const startFrom = (card: StartCard, level: SbLevelRef) => {
+    setPressed(card);
+    props.onStart(level);
+  };
+  const preparing = (card: StartCard) => !!props.isStarting && pressed === card;
   const next = sbNextContract(props.progress);
   const nextRef: SbLevelRef = { kind: "contract", ...next };
   const dailyRef: SbLevelRef = { kind: "daily", day: props.day };
@@ -148,7 +156,8 @@ export const SilentBladeLobby = (props: {
       bounty={props.bounty}
       hasVillage={!!props.daily?.hasVillage}
       disabled={busy}
-      onStart={() => props.onStart({ kind: "elusive", week: props.week })}
+      isStarting={preparing("elusive")}
+      onStart={() => startFrom("elusive", { kind: "elusive", week: props.week })}
     />
   ) : null;
   return (
@@ -182,14 +191,16 @@ export const SilentBladeLobby = (props: {
             progress={props.progress}
             daily={props.daily}
             disabled={busy}
-            onStart={() => props.onStart(dailyRef)}
+            isStarting={preparing("daily")}
+            onStart={() => startFrom("daily", dailyRef)}
           />
           {elusive}
           <ContinueCard
             progress={props.progress}
             level={nextRef}
             disabled={busy}
-            onStart={() => props.onStart(nextRef)}
+            isStarting={preparing("next")}
+            onStart={() => startFrom("next", nextRef)}
           />
         </>
       )}
@@ -199,7 +210,8 @@ export const SilentBladeLobby = (props: {
           progress={props.progress}
           daily={null}
           disabled={busy}
-          onStart={() => props.onStart(dailyRef)}
+          isStarting={preparing("daily")}
+          onStart={() => startFrom("daily", dailyRef)}
         />
       )}
       {props.isGuest && elusive}
@@ -361,6 +373,7 @@ const ElusiveCard = (props: {
   bounty: { ryo: number; prestige: number; villageTokens: number } | null;
   hasVillage: boolean;
   disabled: boolean;
+  isStarting: boolean;
   onStart: () => void;
 }) => {
   const [confirming, setConfirming] = useState(false);
@@ -407,7 +420,7 @@ const ElusiveCard = (props: {
           New target in{" "}
           <Countdown targetDate={nextUtcWeekAt()} className="font-semibold" />.
         </p>
-        <SbModifierChips modifiers={plan.modifiers} />
+        {!props.taken && <SbModifierChips modifiers={plan.modifiers} />}
         {props.bounty && !props.taken && (
           <span className="flex flex-wrap gap-1.5 text-sm font-bold">
             <span className="rounded-md bg-rose-500/20 px-2 py-0.5 whitespace-nowrap">
@@ -439,7 +452,7 @@ const ElusiveCard = (props: {
                 onClick={props.onStart}
               >
                 <Play className="mr-1.5 h-4 w-4" />
-                Begin the hunt
+                {props.isStarting ? "Preparing..." : "Begin the hunt"}
               </Button>
               <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
                 <X className="mr-1.5 h-4 w-4" />
@@ -466,6 +479,7 @@ const ContinueCard = (props: {
   progress: SbProgress;
   level: SbLevelRef;
   disabled: boolean;
+  isStarting: boolean;
   onStart: () => void;
 }) => {
   const level = props.level;
@@ -506,7 +520,7 @@ const ContinueCard = (props: {
             onClick={props.onStart}
           >
             <Play className="mr-1.5 h-5 w-5" />
-            Infiltrate
+            {props.isStarting ? "Preparing..." : "Infiltrate"}
           </Button>
         </div>
       </div>
@@ -527,6 +541,7 @@ const DailyCard = (props: {
     hasVillage: boolean;
   } | null;
   disabled: boolean;
+  isStarting: boolean;
   onStart: () => void;
 }) => {
   const plan = sbDailyPlan(props.day);
@@ -541,7 +556,9 @@ const DailyCard = (props: {
         "flex flex-wrap items-center gap-3 rounded-xl border-2 p-3",
         waiting
           ? "border-amber-500/70 bg-amber-500/10"
-          : "border-sky-500/60 bg-sky-500/10",
+          : daily?.done
+            ? "border-emerald-500/60 bg-emerald-500/10"
+            : "border-sky-500/60 bg-sky-500/10",
       )}
     >
       <span
@@ -549,7 +566,9 @@ const DailyCard = (props: {
           "hidden h-11 w-11 shrink-0 items-center justify-center rounded-full @[30rem]:flex",
           waiting
             ? "bg-amber-500/20 text-amber-600"
-            : "bg-sky-500/20 text-sky-600 dark:text-sky-400",
+            : daily?.done
+              ? "bg-emerald-500/20 text-emerald-600"
+              : "bg-sky-500/20 text-sky-600 dark:text-sky-400",
         )}
         aria-hidden
       >
@@ -583,17 +602,15 @@ const DailyCard = (props: {
       {record && <SbStars stars={record.stars} className="text-muted-foreground" />}
       <Button size="sm" disabled={props.disabled} onClick={props.onStart}>
         <Play className="mr-1.5 h-4 w-4" />
-        {record ? "Play again" : "Play today's contract"}
+        {props.isStarting
+          ? "Preparing..."
+          : record
+            ? "Play again"
+            : "Play today's contract"}
       </Button>
     </section>
   );
 };
-
-const RewardChip = (props: { children: React.ReactNode }) => (
-  <span className="rounded-md bg-amber-500/20 px-2 py-0.5 whitespace-nowrap">
-    {props.children}
-  </span>
-);
 
 const RegionCard = (props: {
   /** The last of an odd number spans both columns. */
@@ -610,11 +627,12 @@ const RegionCard = (props: {
   return (
     <div
       className={cn(
-        "bg-card overflow-hidden rounded-xl border",
+        "bg-card flex flex-col overflow-hidden rounded-xl border",
         props.wide && "@[50rem]:col-span-2",
       )}
     >
-      <div className="relative h-24 w-full overflow-hidden">
+      {/* The painting fills what a locked region beside an open one leaves free. */}
+      <div className="relative min-h-24 w-full flex-1 overflow-hidden">
         {SB_REGION_IMAGE_URLS[props.region] && (
           <Image
             src={SB_REGION_IMAGE_URLS[props.region]}
@@ -622,7 +640,7 @@ const RegionCard = (props: {
             width={480}
             height={320}
             className={cn(
-              "h-full w-full object-cover",
+              "absolute inset-0 h-full w-full object-cover",
               !open && "brightness-75 grayscale",
             )}
           />
@@ -663,51 +681,54 @@ const RegionCard = (props: {
           </p>
         )}
         {/* Eight contracts in one row from about 360px of card, else two rows of four. */}
-        <div className="grid grid-cols-4 gap-1 @[24rem]:grid-cols-8">
-          {Array.from({ length: SB_CONTRACTS }, (_, index) => {
-            const contractOpen = sbContractOpen(props.progress, props.region, index);
-            const record = props.progress.contracts[sbContractKey(props.region, index)];
-            const captain = index === SB_CONTRACTS - 1;
-            return (
-              <button
-                key={index}
-                type="button"
-                disabled={!contractOpen || props.disabled}
-                onClick={() =>
-                  props.onStart({ kind: "contract", region: props.region, index })
-                }
-                title={
-                  contractOpen
-                    ? `Contract ${index + 1}${captain ? `: ${info.captain}` : ""}`
-                    : "Clear the contract before it first"
-                }
-                className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 py-1 transition focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none",
-                  record
-                    ? "border-amber-500/60 bg-amber-500/10"
-                    : contractOpen
-                      ? "border-sky-500/70 bg-sky-500/10 hover:bg-sky-500/20"
-                      : "border-border text-muted-foreground cursor-not-allowed opacity-60",
-                  captain && "border-dashed",
-                )}
-              >
-                <span className="flex items-center gap-0.5 text-base leading-none font-black">
-                  {!contractOpen ? (
-                    <Lock className="h-4 w-4" />
-                  ) : captain ? (
-                    <Crosshair className="h-4 w-4 text-red-500" />
-                  ) : (
-                    index + 1
+        {open && (
+          <div className="grid grid-cols-4 gap-1 @[24rem]:grid-cols-8">
+            {Array.from({ length: SB_CONTRACTS }, (_, index) => {
+              const contractOpen = sbContractOpen(props.progress, props.region, index);
+              const record =
+                props.progress.contracts[sbContractKey(props.region, index)];
+              const captain = index === SB_CONTRACTS - 1;
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  disabled={!contractOpen || props.disabled}
+                  onClick={() =>
+                    props.onStart({ kind: "contract", region: props.region, index })
+                  }
+                  title={
+                    contractOpen
+                      ? `Contract ${index + 1}${captain ? `: ${info.captain}` : ""}`
+                      : "Clear the contract before it first"
+                  }
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-0.5 rounded-lg border-2 py-1 transition focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none",
+                    record
+                      ? "border-amber-500/60 bg-amber-500/10"
+                      : contractOpen
+                        ? "border-sky-500/70 bg-sky-500/10 hover:bg-sky-500/20"
+                        : "border-border text-muted-foreground cursor-not-allowed opacity-60",
+                    captain && "border-dashed",
                   )}
-                </span>
-                <SbStars
-                  stars={record?.stars ?? []}
-                  className="[&_svg]:h-2.5 [&_svg]:w-2.5"
-                />
-              </button>
-            );
-          })}
-        </div>
+                >
+                  <span className="flex items-center gap-0.5 text-base leading-none font-black">
+                    {!contractOpen ? (
+                      <Lock className="h-4 w-4" />
+                    ) : captain ? (
+                      <Crosshair className="h-4 w-4 text-red-500" />
+                    ) : (
+                      index + 1
+                    )}
+                  </span>
+                  <SbStars
+                    stars={record?.stars ?? []}
+                    className="[&_svg]:h-2.5 [&_svg]:w-2.5"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
         {open && (
           <HeatTrack
             region={props.region}
@@ -879,3 +900,6 @@ const TrainingCard = (props: {
     </div>
   );
 };
+
+/** The lobby cards that start a contract from their own button. */
+type StartCard = "daily" | "elusive" | "next";
