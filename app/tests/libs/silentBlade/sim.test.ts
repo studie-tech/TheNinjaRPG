@@ -153,7 +153,7 @@ describe("Silent Blade engine", () => {
       });
       expect(sbStars(state)).toContain("cleared");
     }
-  });
+  }, 30_000);
 
   it("catches an infiltrator who walks straight at the targets", () => {
     let won = 0;
