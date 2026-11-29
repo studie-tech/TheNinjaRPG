@@ -119,6 +119,26 @@ export const parseSbProgress = (raw: string | null): SbProgress => {
   }
 };
 
+const PROGRESS_STORAGE_KEY = "silentBlade:progress";
+
+/** The progress a guest keeps on this device. */
+export const readSbProgress = (): SbProgress => {
+  try {
+    return parseSbProgress(window.localStorage.getItem(PROGRESS_STORAGE_KEY));
+  } catch {
+    return SB_EMPTY_PROGRESS;
+  }
+};
+
+/** Keep a guest's progress on this device. */
+export const writeSbProgress = (progress: SbProgress) => {
+  try {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Storage can be full or blocked; progress still holds until the page closes.
+  }
+};
+
 /** The key of a region's contract, counting from 0. */
 export const sbContractKey = (region: SbRegion, index: number) => `${region}-${index}`;
 

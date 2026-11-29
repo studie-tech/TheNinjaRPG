@@ -19,11 +19,12 @@ import {
 import { type SbLevelRef, sbLevelKey } from "@/libs/silentBlade/level";
 import {
   buySbTraining,
-  parseSbProgress,
+  readSbProgress,
   SB_EMPTY_PROGRESS,
   type SbProgress,
   type SbRunResult,
   settleSbRun,
+  writeSbProgress,
 } from "@/libs/silentBlade/progress";
 import {
   applySbAction,
@@ -51,7 +52,6 @@ const MAX_TICKS_PER_FRAME = 6;
 const HUD_INTERVAL_MS = 150;
 /** How long a banner stays on screen. */
 const ANNOUNCEMENT_MS = 2200;
-const PROGRESS_STORAGE_KEY = "silentBlade:progress";
 
 export type SilentBladePhase = "lobby" | "playing" | "over";
 
@@ -147,7 +147,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const progress = signedIn ? (progressQuery.data ?? SB_EMPTY_PROGRESS) : localProgress;
 
   useEffect(() => {
-    const stored = readProgress();
+    const stored = readSbProgress();
     localRef.current = stored;
     setLocalProgress(stored);
     return () => {
@@ -158,7 +158,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const saveLocal = useCallback((next: SbProgress) => {
     localRef.current = next;
     setLocalProgress(next);
-    writeProgress(next);
+    writeSbProgress(next);
   }, []);
 
   const announce = useCallback((next: Omit<SilentBladeAnnouncement, "id">) => {
@@ -615,20 +615,3 @@ const snapshotRun = (state: SbState, started: boolean): SilentBladeHud => {
 
 /** The region a contract's camp stands in, for headings. */
 export const silentBladeRegionName = (region: SbRegion) => SB_REGION_INFO[region].name;
-
-/** The progress a guest keeps on this device. */
-export const readProgress = (): SbProgress => {
-  try {
-    return parseSbProgress(window.localStorage.getItem(PROGRESS_STORAGE_KEY));
-  } catch {
-    return SB_EMPTY_PROGRESS;
-  }
-};
-
-const writeProgress = (progress: SbProgress) => {
-  try {
-    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // Storage can be full or blocked; progress still holds until the page closes.
-  }
-};

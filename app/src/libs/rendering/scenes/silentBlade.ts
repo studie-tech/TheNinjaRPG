@@ -770,6 +770,7 @@ export const createSilentBladeScene = async (options: {
       }
     };
 
+    const coneBlocks: SbBlock[] = [];
     /** A cone of sight traced against the camp's blocks and smoke, coloured by alarm. */
     const drawCone = (
       graphics: Graphics,
@@ -792,12 +793,19 @@ export const createSilentBladeScene = async (options: {
       const heading = Math.atan2(guard.fy, guard.fx);
       const ox = view.x,
         oy = view.y + 0.15;
+      // Only blocks within the cone's range can stop one of its rays.
+      coneBlocks.length = 0;
+      for (const block of camp.blocks) {
+        const extent = range + Math.max(block.hw, block.hh);
+        if (Math.abs(block.x - ox) <= extent && Math.abs(block.y - oy) <= extent)
+          coneBlocks.push(block);
+      }
       const points: number[] = [ox, oy];
       for (let ray = 0; ray <= CONE_RAYS; ray++) {
         const angle = heading - half + (2 * half * ray) / CONE_RAYS;
         const dx = Math.cos(angle),
           dy = Math.sin(angle);
-        const reach = rayReach(camp.blocks, state.smokes, ox, oy, dx, dy, range);
+        const reach = rayReach(coneBlocks, state.smokes, ox, oy, dx, dy, range);
         points.push(ox + dx * reach, oy + dy * reach);
       }
       const color = alert
@@ -817,7 +825,6 @@ export const createSilentBladeScene = async (options: {
           color: alert ? 0xff1f1f : color === CONE_CALM ? CONE_CALM_EDGE : color,
           alpha: stunned ? 0.2 : alert ? 0.95 : 0.75,
           width: alert ? 0.06 : 0.045,
-          join: "round",
         });
       // While it stares, a line runs from its eyes to what it is staring at.
       if (!alert && guard.lastSeen === state.tick && guard.suspicion > 0.02)
@@ -1062,6 +1069,7 @@ const rayReach = (
     const t = -b - Math.sqrt(disc);
     if (t >= 0 && t < reach) reach = t;
   };
+  // Slab tests on scalars: this runs for every ray of every cone each frame.
   for (const block of blocks) {
     if (block.round) {
       circle(block.x, block.y, block.hw * 0.9);
@@ -1070,19 +1078,21 @@ const rayReach = (
     let low = 0,
       high = reach;
     let hit = true;
-    for (const [origin, delta, min, max] of [
-      [ox, dx, block.x - block.hw, block.x + block.hw],
-      [oy, dy, block.y - block.hh, block.y + block.hh],
-    ] as const) {
-      if (Math.abs(delta) < 1e-9) {
-        if (origin < min || origin > max) hit = false;
-        continue;
-      }
-      let t1 = (min - origin) / delta,
-        t2 = (max - origin) / delta;
-      if (t1 > t2) [t1, t2] = [t2, t1];
-      low = Math.max(low, t1);
-      high = Math.min(high, t2);
+    if (Math.abs(dx) < 1e-9) {
+      if (ox < block.x - block.hw || ox > block.x + block.hw) hit = false;
+    } else {
+      const t1 = (block.x - block.hw - ox) / dx,
+        t2 = (block.x + block.hw - ox) / dx;
+      low = Math.max(low, Math.min(t1, t2));
+      high = Math.min(high, Math.max(t1, t2));
+    }
+    if (Math.abs(dy) < 1e-9) {
+      if (oy < block.y - block.hh || oy > block.y + block.hh) hit = false;
+    } else {
+      const t1 = (block.y - block.hh - oy) / dy,
+        t2 = (block.y + block.hh - oy) / dy;
+      low = Math.max(low, Math.min(t1, t2));
+      high = Math.min(high, Math.max(t1, t2));
     }
     if (hit && low <= high && low < reach) reach = low;
   }

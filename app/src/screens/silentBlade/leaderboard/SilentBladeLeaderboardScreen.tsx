@@ -6,7 +6,6 @@ import { Suspense, useEffect, useState } from "react";
 import type { z } from "zod";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { readProgress } from "@/hooks/useSilentBladeRun";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
@@ -17,7 +16,7 @@ import { SilentBladeStandings } from "@/layout/SilentBladeStandings";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { SB_REGION_INFO, SB_STARS, SB_TPS } from "@/libs/silentBlade/content";
 import { sbDailyPlan, sbElusivePlan } from "@/libs/silentBlade/level";
-import { sbElusiveTaken } from "@/libs/silentBlade/progress";
+import { readSbProgress, sbElusiveTaken } from "@/libs/silentBlade/progress";
 import { getUtcDayKey, getUtcWeekKey, nextUtcDayAt, nextUtcWeekAt } from "@/utils/time";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -48,7 +47,7 @@ const Boards = () => {
   const [guestElusiveWeek, setGuestElusiveWeek] = useState<string | null>(null);
   useEffect(() => {
     setNow(new Date());
-    setGuestElusiveWeek(readProgress().elusiveWeek);
+    setGuestElusiveWeek(readSbProgress().elusiveWeek);
   }, []);
   const today = now ? getUtcDayKey(now) : null;
   const week = now ? getUtcWeekKey(now) : null;
