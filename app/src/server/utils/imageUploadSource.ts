@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { UploadThingError, UTFile } from "uploadthing/server";
 import { extensionCustomId } from "@/libs/uploadthing";
 import {
@@ -104,6 +103,7 @@ export const prepareImageUpload = async (
   } as const;
   let format: string | undefined;
   try {
+    const { default: sharp } = await import("sharp");
     const metadata = await sharp(bytes, {
       limitInputPixels: 64 * 1024 * 1024,
     }).metadata();
