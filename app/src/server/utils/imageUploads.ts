@@ -171,11 +171,7 @@ export const completeImageUpload = async (
   const moderation = await moderateUploadedImage(file);
   if (moderation.error) return moderation;
   if (route === "tavernUploader") {
-    await insertUserUploadForTavernUploader(
-      database,
-      { userId },
-      { ...file, customId: file.customId ?? null },
-    );
+    await insertUserUploadForTavernUploader(database, { userId }, file);
     return moderation;
   }
   if (

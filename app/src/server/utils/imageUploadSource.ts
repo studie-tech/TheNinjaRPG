@@ -99,13 +99,11 @@ export const prepareImageUpload = async (
       throw new UploadThingError(
         "Image data exceeds the upload limit. Use a public HTTPS URL for images over the inline limit.",
       );
-    if (source.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(source.data))
+    bytes = Buffer.from(source.data, "base64");
+    if (bytes.toString("base64") !== source.data)
       throw new UploadThingError(
         "Provide raw, padded base64 image data without a data-URL prefix.",
       );
-    bytes = Buffer.from(source.data, "base64");
-    if (bytes.toString("base64") !== source.data)
-      throw new UploadThingError("Provide canonical padded base64 image data.");
   } else {
     bytes = await downloadImage(source.url, maxBytes);
   }
