@@ -18,6 +18,7 @@ import Link from "@/layout/Link";
 import Modal from "@/layout/Modal";
 import { ObjectiveWarPanel } from "@/layout/ObjectiveWarPanel";
 import { mapToolClassName } from "@/layout/travel/styles";
+import { WorldWarPanel } from "@/layout/WorldWarPanel";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Keep Travel focused on the map, fetching detailed war actions only on demand. */
@@ -48,19 +49,32 @@ export const WarFieldActions = ({
     refetchInterval: 60000,
     notifyOnChangeProps: ["data"],
   });
+  const cyphers = api.war.getWarCypherNotices.useQuery(undefined, {
+    enabled: objectiveWars.length > 0,
+    refetchInterval: 60000,
+    notifyOnChangeProps: ["data"],
+  });
   const attempt = objectiveWars.some((war) => war.id === user?.warMission?.warId)
     ? user?.warMission
     : null;
   // Refresh the badge on server deadlines without mounting the detailed panel.
   useRefreshAt(
-    [attempt?.endsAt, ...(camps.data?.map((camp) => camp.endsAt) ?? [])],
-    () => void camps.refetch(),
+    [
+      attempt?.endsAt,
+      ...(camps.data?.map((camp) => camp.endsAt) ?? []),
+      ...(cyphers.data?.map((hunt) => hunt.endsAt) ?? []),
+    ],
+    () => {
+      void camps.refetch();
+      void cyphers.refetch();
+    },
     timeDiff,
     objectiveWars.length > 0,
   );
   const now = Date.now() - timeDiff;
   const updates =
     (camps.data?.filter((camp) => camp.endsAt.getTime() > now).length ?? 0) +
+    (cyphers.data?.filter((hunt) => hunt.endsAt.getTime() > now).length ?? 0) +
     (attempt && new Date(attempt.endsAt).getTime() <= now ? 1 : 0);
   const activeWar =
     objectiveWars.find((war) => war.id === selectedWar) ?? objectiveWars[0];
@@ -160,14 +174,18 @@ export const WarFieldActions = ({
                 <SelectContent>
                   {objectiveWars.map((war) => (
                     <SelectItem key={war.id} value={war.id}>
-                      {war.attackerVillage.name} vs {war.defenderVillage.name}
+                      {war.type === "WORLD_WAR"
+                        ? "World War (Free-For-All)"
+                        : `${war.attackerVillage?.name ?? "Unknown"} vs ${war.defenderVillage?.name ?? "Unknown"}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             ) : (
               <p className="font-semibold text-sm">
-                {activeWar.attackerVillage.name} vs {activeWar.defenderVillage.name}
+                {activeWar.type === "WORLD_WAR"
+                  ? "World War (Free-For-All)"
+                  : `${activeWar.attackerVillage?.name ?? "Unknown"} vs ${activeWar.defenderVillage?.name ?? "Unknown"}`}
               </p>
             )}
             <Link
@@ -177,12 +195,21 @@ export const WarFieldActions = ({
             >
               View war overview and contributions
             </Link>
-            <ObjectiveWarPanel
-              key={activeWar.id}
-              warId={activeWar.id}
-              isFieldView
-              onNavigate={() => setIsOpen(false)}
-            />
+            {activeWar.type === "WORLD_WAR" ? (
+              <WorldWarPanel
+                key={activeWar.id}
+                warId={activeWar.id}
+                isFieldView
+                onNavigate={() => setIsOpen(false)}
+              />
+            ) : (
+              <ObjectiveWarPanel
+                key={activeWar.id}
+                warId={activeWar.id}
+                isFieldView
+                onNavigate={() => setIsOpen(false)}
+              />
+            )}
           </Modal>
         )}
       </>

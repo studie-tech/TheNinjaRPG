@@ -38,7 +38,7 @@ export const useActiveWars = (
     () =>
       query.data?.flatMap((war) => [
         war.combatStartedAt,
-        war.combatStartedAt && war.rules
+        war.type !== "WORLD_WAR" && war.combatStartedAt && war.rules
           ? war.combatStartedAt.getTime() + war.rules.durationDays * DAY_S * 1000
           : null,
       ]) ?? [],

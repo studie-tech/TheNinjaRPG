@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { userData, userRequest, village, villageAlliance } from "@/drizzle/schema";
+import { userData, userRequest, village, villageAlliance, war } from "@/drizzle/schema";
 import { villageRouter } from "@/server/api/routers/village";
 import type { DrizzleClient } from "@/server/db";
 import { insertUsers } from "../../../setup/factories";
 import { resetServerModuleStubs, stubProfile } from "../../../setup/serverModules";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeTransaction } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -54,7 +54,7 @@ const requestStatus = async (database: DrizzleClient) =>
 
 describeWithDatabase("village alliance requests", () => {
   beforeEach(async () => {
-    await resetTables(userRequest, villageAlliance, userData, village);
+    await resetTables(war, userRequest, villageAlliance, userData, village);
   });
   afterEach(resetServerModuleStubs);
 
@@ -74,12 +74,11 @@ describeWithDatabase("village alliance requests", () => {
 
   it("leaves diplomacy unchanged when the request is cancelled during acceptance", async () => {
     const database = await seed();
-    const raced = beforeStatements(database, userRequest, [
-      () =>
-        callerForDatabase(villageRouter, senderKage, database).cancelRequest({
-          id: requestId,
-        }),
-    ]);
+    const raced = beforeTransaction(database, () =>
+      callerForDatabase(villageRouter, senderKage, database).cancelRequest({
+        id: requestId,
+      }),
+    );
     const result = await callerForDatabase(
       villageRouter,
       receiverKage,

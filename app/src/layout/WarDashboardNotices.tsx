@@ -27,6 +27,9 @@ export const WarDashboardNotices = () => {
   const camps = api.war.getWarCampNotices.useQuery(undefined, {
     refetchInterval: 60000,
   });
+  const cyphers = api.war.getWarCypherNotices.useQuery(undefined, {
+    refetchInterval: 60000,
+  });
   const convert = api.war.convertWarPoints.useMutation({
     onMutate: () => {
       setFeedback(null);
@@ -42,21 +45,25 @@ export const WarDashboardNotices = () => {
   useRefreshAt(
     [
       ...(camps.data?.map((camp) => camp.endsAt) ?? []),
+      ...(cyphers.data?.map((hunt) => hunt.endsAt) ?? []),
       ...(claims.data?.map((claim) => claim.endedAt && claimDeadline(claim.endedAt)) ??
         []),
     ],
     () => {
       void claims.refetch();
       void camps.refetch();
+      void cyphers.refetch();
     },
     timeDiff,
   );
   const hasUpdates =
     !!claims.data?.length ||
     !!camps.data?.length ||
+    !!cyphers.data?.length ||
     !!feedback ||
     !!claims.error ||
-    !!camps.error;
+    !!camps.error ||
+    !!cyphers.error;
   return (
     <>
       <MercenaryOffers />
@@ -64,7 +71,7 @@ export const WarDashboardNotices = () => {
         <div className="mb-4">
           <ContentBox title="War updates" alreadyHasH1>
             <div className="space-y-3">
-              {(claims.error || camps.error) && (
+              {(claims.error || camps.error || cyphers.error) && (
                 <Alert variant="destructive">
                   <AlertDescription>
                     Unable to refresh war updates.
@@ -73,6 +80,7 @@ export const WarDashboardNotices = () => {
                       onClick={() => {
                         void claims.refetch();
                         void camps.refetch();
+                        void cyphers.refetch();
                       }}
                     >
                       Try again
@@ -80,13 +88,50 @@ export const WarDashboardNotices = () => {
                   </AlertDescription>
                 </Alert>
               )}
+              {cyphers.data?.map((hunt) => (
+                <div
+                  key={hunt.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-popover p-3"
+                >
+                  <div>
+                    <h3 className="font-semibold">
+                      {hunt.warType === "WORLD_WAR" ? "World War · " : ""}
+                      {hunt.sector !== null
+                        ? `Cypher Boss · Sector ${hunt.sector}`
+                        : `Cypher Hunt · ${Math.min(100, Math.floor((hunt.ownProgress / Math.max(1, hunt.target)) * 100))}% encrypted`}
+                    </h3>
+                    <p className="text-muted-foreground text-sm">
+                      Closes in{" "}
+                      <Countdown
+                        targetDate={hunt.endsAt}
+                        timeDiff={timeDiff}
+                        onEndShow="a moment"
+                      />
+                    </p>
+                  </div>
+                  <Button asChild size="sm">
+                    <Link
+                      href={
+                        hunt.sector !== null
+                          ? `/travel?sector=${hunt.sector}`
+                          : "/townhall#Wars"
+                      }
+                    >
+                      {hunt.sector !== null ? "Travel to boss" : "View Cypher Hunt"}
+                    </Link>
+                  </Button>
+                </div>
+              ))}
               {camps.data?.map((camp) => (
                 <div
                   key={camp.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-popover p-3"
                 >
                   <div>
-                    <h3 className="font-semibold">War camp · Sector {camp.sector}</h3>
+                    <h3 className="font-semibold">
+                      {camp.warType === "WORLD_WAR" ? "World War · " : ""}War camp ·
+                      Sector {camp.sector}
+                    </h3>
                     <p className="text-muted-foreground text-sm">
                       Closes in{" "}
                       <Countdown

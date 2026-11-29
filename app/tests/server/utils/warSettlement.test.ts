@@ -31,6 +31,7 @@ import {
   villageStructure,
   war,
   warAlly,
+  warCypherHunt,
 } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { fetchActiveWar, fetchEndedWars } from "@/queries/war";
@@ -193,6 +194,7 @@ describeWithDatabase("guarded war settlement and delivery", () => {
       userRequest,
       villageStructure,
       warAlly,
+      warCypherHunt,
       war,
       village,
     );
@@ -223,7 +225,24 @@ describeWithDatabase("guarded war settlement and delivery", () => {
       image: "",
       villageId: "ally",
     });
+    await db.insert(warCypherHunt).values({
+      id: "open-hunt",
+      warId,
+      startsAt: start,
+      endsAt: new Date(Date.now() + 3600000),
+    });
+    await db.insert(mpvpBattleQueue).values({
+      id: "hunt-q",
+      battleType: "CYPHER_HUNT",
+      attackerEntityId: "open-hunt",
+      defenderEntityId: "attacker",
+      sector: 201,
+    });
     const ended = await handleWarEnd(await snapshot(db), db);
+    expect((await db.query.warCypherHunt.findFirst())?.resolvedAt).toEqual(
+      ended.endedAt,
+    );
+    expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(0);
     expect(ended.status).toBe("ATTACKER_VICTORY");
     expect(ended.endedAt!.getTime()).toBe(start.getTime() + 7 * 86400000);
     expect(ended.attackerWarHealth).toBe(7900);

@@ -87,6 +87,7 @@ import { incrementAnbuPoints } from "@/queries/anbu";
 import { upsertBalanceTurnOrder } from "@/queries/balance";
 import type { DataBattleAction } from "@/queries/combat";
 import {
+  claimClanChallengeLeadership,
   deleteBattleIfVersionMatches,
   deleteMpvpBattleQueueForFinishBattle,
   deleteMpvpBattleUserForFinishBattle,
@@ -106,7 +107,6 @@ import {
   updateBattleForUpdateBattleState,
   updateBattleHistoryForUpdateUser,
   updateBountyForUpdateUser,
-  updateClanForUpdateClanLeaders,
   updateClanForUpdateVillageAnbuClan,
   updateKageDefendedChallengesForCompleteKageDefense,
   updateQuestForUpdateRaidProgress,
@@ -120,7 +120,6 @@ import {
   updateUserItemForUpdateKage,
   updateUserItemForUpdateUser,
   updateUserItemForUpdateUser2,
-  updateVillageForUpdateClanLeaders,
   updateVillageForUpdateKage,
   updateWarForRecoverWarShrine,
   updateWarForRecoverWarShrine2,
@@ -149,6 +148,10 @@ import { rewardClanBattleVictory } from "@/server/utils/clanBattle";
 import { settleDungeonBattle } from "@/server/utils/dungeon";
 import { settleHuntingBattle } from "@/server/utils/hunting";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import {
+  applyCypherBossBattleResult,
+  getCypherBossBattleResult,
+} from "@/server/utils/objectiveWar";
 import { purgeRaidChatMembership } from "@/server/utils/raidChat";
 import { flushSafe, logError } from "@/server/utils/sentry";
 import {
@@ -286,19 +289,29 @@ export const updateBattle = async (
   // Ordinary settlement writes are not atomic with this claim; failures can leave partial settlement.
   // An early Territory War victory is announced once its transaction has committed.
   let territoryWarAnnouncement: number | undefined;
+  let finishCypherHunt: Awaited<ReturnType<typeof applyCypherBossBattleResult>>;
   if (battleOver) {
+    const cypherResult = getCypherBossBattleResult(newBattle);
     const deleteBattle = (database: DrizzleClient) =>
       deleteBattleIfVersionMatches(database, newBattle, fetchedVersion);
     const deleted = await retryOnDeadlock(() =>
       newBattle.extraState.tournamentGameId ||
       newBattle.extraState.kageMatch ||
       newBattle.extraState.caravan ||
+      cypherResult ||
       territoryWarAwards(newBattle).length > 0
         ? client.transaction(async (database) => {
             const deleted = await deleteBattle(database);
             // The version DELETE and match UPDATE must commit together: a single-row CAS
             // cannot prevent recovery treating a deleted battle as an interrupted launch.
             if (deleted.rowsAffected === 1) {
+              // A single DELETE cannot also insert the boss receipt and pay the winners.
+              // Keep the battle retryable if any part of the hunt settlement fails.
+              if (cypherResult)
+                finishCypherHunt = await applyCypherBossBattleResult(
+                  database,
+                  cypherResult,
+                );
               // MySQL cannot DELETE Battle while INSERTing a missing receipt/score and
               // UPDATEing the event/rewards. Only eligible awards need that transaction;
               // scoreless encounters use a single guarded DELETE. A caravan fight's
@@ -384,6 +397,7 @@ export const updateBattle = async (
       const dutyReward = villageDutyVictory(newBattle);
       await Promise.all([
         ...(dutyReward ? [creditVillageDutyVictory(client, dutyReward)] : []),
+        ...(finishCypherHunt ? [finishCypherHunt(client)] : []),
         ...(user && other
           ? [insertLogBattleLengthsForFinishBattle(client, newBattle, user, other)]
           : []),
@@ -813,14 +827,15 @@ export const updateClanLeaders = async (
   if (user.clanId !== leader.clanId) return;
   if (!user.isAggressor) return;
   if (!result.didWin) return;
-  // Apply
-  await Promise.all([
-    updateClanForUpdateClanLeaders(client, {
+  await claimClanChallengeLeadership(
+    client,
+    {
       userId: user.userId,
       clanId: user.clanId,
-    }),
-    updateVillageForUpdateClanLeaders(client, user),
-  ]);
+      villageId: user.villageId,
+    },
+    leader.userId,
+  );
 };
 
 /**

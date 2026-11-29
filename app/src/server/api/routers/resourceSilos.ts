@@ -234,23 +234,29 @@ export const resourceSilosRouter = createTRPCRouter({
         getPvpBoost(user, pvpAverage ? [pvpAverage] : []).totalPercent,
         true,
       );
-      const wars = activeWars.flatMap((war) => {
+      const wars: Parameters<typeof claimResourceSiloWithRewards>[5] = [];
+      for (const war of activeWars) {
         const side = getWarSide(war, user.villageId, user.userId);
-        return side && ["VILLAGE_WAR", "WAR_RAID"].includes(war.type)
-          ? [
-              {
-                id: war.id,
-                type: war.type,
-                attackerWarHealth: war.attackerWarHealth,
-                defenderWarHealth: war.defenderWarHealth,
-                side:
-                  side === war.attackerVillageId
-                    ? ("attacker" as const)
-                    : ("defender" as const),
-              },
-            ]
-          : [];
-      });
+        if (!side) continue;
+        if (war.type === "WORLD_WAR") {
+          wars.push({
+            id: war.id,
+            type: war.type,
+            attackerWarHealth: 0,
+            defenderWarHealth: 0,
+            side: "attacker",
+            sideVillageId: side,
+          });
+        } else if (["VILLAGE_WAR", "WAR_RAID"].includes(war.type)) {
+          wars.push({
+            id: war.id,
+            type: war.type,
+            attackerWarHealth: war.attackerWarHealth,
+            defenderWarHealth: war.defenderWarHealth,
+            side: side === war.attackerVillageId ? "attacker" : "defender",
+          });
+        }
+      }
       const claim = await claimResourceSiloWithRewards(
         ctx.drizzle,
         readiness,

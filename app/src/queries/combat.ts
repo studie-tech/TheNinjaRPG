@@ -108,7 +108,9 @@ import {
   villageDutyShift,
   war,
   warCamp,
+  warCypherHunt,
   warKill,
+  warParticipant,
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
@@ -250,6 +252,27 @@ export const fetchBattleEssentials = async (
       with: {
         warMercenaries: { where: activeWarMercenaryWhere() },
         warAllies: { where: activeWarAllyWhere() },
+        // World War sides and temporary shrines live outside the two-sided war state.
+        participants: {
+          columns: {
+            villageId: true,
+            warHealth: true,
+            warHealthMax: true,
+            espionage: true,
+            eliminatedAt: true,
+          },
+        },
+        warObjectives: {
+          columns: {
+            sector: true,
+            villageId: true,
+            hp: true,
+            maxHp: true,
+            isReserve: true,
+            isTemporary: true,
+            destroyed: true,
+          },
+        },
         attackerVillage: { columns: { name: true, sector: true } },
         defenderVillage: { columns: { name: true, sector: true } },
       },
@@ -996,6 +1019,49 @@ export const listUserItemForInitiateBattle = (
  */
 export const listJutsuForInitiateBattle2 = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({ where: eq(jutsu.injectableInBattle, true) });
+
+/** Build the `warCypherHunt` lookup for `initiateBattle` to preload persistent boss HP. */
+export const findWarCypherHuntForInitiateBattle = (
+  client: Pick<DrizzleClient, "query">,
+  huntId: string,
+) =>
+  client.query.warCypherHunt.findFirst({
+    where: eq(warCypherHunt.id, huntId),
+    columns: {
+      id: true,
+      warId: true,
+      attackerBossCurrentHealth: true,
+      attackerBossMaxHealth: true,
+      defenderBossCurrentHealth: true,
+      defenderBossMaxHealth: true,
+      attackerDecryptedAt: true,
+      defenderDecryptedAt: true,
+      resolvedAt: true,
+    },
+    with: {
+      participants: true,
+    },
+  });
+
+/** Build the open `warCypherHunt` listing for `initiateBattle` so PvP combat preloads active hunts. */
+export const listOpenWarCypherHuntsForInitiateBattle = (
+  client: Pick<DrizzleClient, "query">,
+) =>
+  client.query.warCypherHunt.findMany({
+    where: and(
+      isNull(warCypherHunt.resolvedAt),
+      sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
+    ),
+    columns: {
+      id: true,
+      warId: true,
+      startsAt: true,
+      endsAt: true,
+    },
+    with: {
+      participants: true,
+    },
+  });
 
 /**
  * Build the `quest` lookup for `initiateBattle`, selecting only
@@ -1793,11 +1859,20 @@ export const updateVillageForInitiateBattle = (
             .from(war)
             .where(
               and(
-                eq(war.type, "VILLAGE_WAR"),
                 eq(war.status, "ACTIVE"),
                 or(
-                  eq(war.attackerVillageId, m.villageId),
-                  eq(war.defenderVillageId, m.villageId),
+                  and(
+                    eq(war.type, "VILLAGE_WAR"),
+                    or(
+                      eq(war.attackerVillageId, m.villageId),
+                      eq(war.defenderVillageId, m.villageId),
+                    ),
+                  ),
+                  and(
+                    eq(war.type, "WORLD_WAR"),
+                    isNull(war.endedAt),
+                    sql`EXISTS (SELECT 1 FROM ${warParticipant} wp WHERE wp.warId = ${war.id} AND wp.villageId = ${m.villageId} AND wp.eliminatedAt IS NULL AND wp.warHealth > 0)`,
+                  ),
                 ),
               ),
             ),
@@ -2355,35 +2430,27 @@ export const updateUserItemForUpdateKage = (
     .set({ quantity: ui.quantity })
     .where(and(eq(userItem.id, ui.id), gt(userItem.quantity, 0)));
 
-/** Build the `clan` update for `updateClanLeaders`, using predicates on `id`. */
-export const updateClanForUpdateClanLeaders = (
-  client: Pick<DrizzleClient, "update">,
-  user: { userId: string; clanId: string },
+/** A challenge can finish after the World War trigger locks the village.
+ * Claim both leadership roles together and recheck the freeze at write time. */
+export const claimClanChallengeLeadership = (
+  client: Pick<DrizzleClient, "execute">,
+  user: { userId: string; clanId: string; villageId: string | null },
+  leaderId: string,
 ) =>
-  client
-    .update(clan)
-    .set({
-      leaderId: user.userId,
-      coLeader1: sql`CASE WHEN ${clan.coLeader1} = ${user.userId} THEN NULL ELSE ${clan.coLeader1} END`,
-      coLeader2: sql`CASE WHEN ${clan.coLeader2} = ${user.userId} THEN NULL ELSE ${clan.coLeader2} END`,
-      coLeader3: sql`CASE WHEN ${clan.coLeader3} = ${user.userId} THEN NULL ELSE ${clan.coLeader3} END`,
-    })
-    .where(eq(clan.id, user.clanId));
-
-/** Build the `village` update for `updateClanLeaders`, setting `kageId`, using predicates on `id` and `type`. */
-export const updateVillageForUpdateClanLeaders = (
-  client: Pick<DrizzleClient, "update">,
-  user: { userId: string; villageId: null | string },
-) =>
-  client
-    .update(village)
-    .set({ kageId: user.userId })
-    .where(
-      and(
-        eq(village.id, user.villageId ?? VILLAGE_SYNDICATE_ID),
-        or(eq(village.type, "HIDEOUT"), eq(village.type, "STRONGHOLD")),
-      ),
-    );
+  client.execute(sql`
+  UPDATE ${village}
+  STRAIGHT_JOIN ${clan} ON ${clan.villageId} = ${village.id}
+  LEFT JOIN ${war} ON ${war.type} = 'WORLD_WAR' AND ${war.status} = 'ACTIVE'
+    AND ${war.endedAt} IS NULL
+  SET ${clan.leaderId} = ${user.userId},
+      ${clan.coLeader1} = NULLIF(${clan.coLeader1}, ${user.userId}),
+      ${clan.coLeader2} = NULLIF(${clan.coLeader2}, ${user.userId}),
+      ${clan.coLeader3} = NULLIF(${clan.coLeader3}, ${user.userId}),
+      ${village.kageId} = IF(${village.type} IN ('HIDEOUT', 'STRONGHOLD'), ${user.userId}, ${village.kageId})
+  WHERE ${village.id} = ${user.villageId ?? VILLAGE_SYNDICATE_ID}
+    AND ${clan.id} = ${user.clanId} AND ${clan.leaderId} = ${leaderId}
+    AND (${war.id} IS NULL OR (${village.type} = 'VILLAGE' AND ${village.id} <> ${VILLAGE_SYNDICATE_ID} AND ${clan.hasHideout} = FALSE))
+`);
 
 /** Build the `warKill` insert for `updateWars`. */
 export const insertWarKillForUpdateWars = (

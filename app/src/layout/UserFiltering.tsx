@@ -117,6 +117,19 @@ const USER_FILTERING_SCHEMA = defineFilteringSchema({
         Boolean((ctx as { aiToggles?: boolean } | undefined)?.aiToggles),
     },
     {
+      id: "isCypherBoss",
+      label: "Cypher Boss Status",
+      type: "tri-state",
+      defaultValue: undefined,
+      triStateLabels: {
+        labelActive: "Cypher Boss Only",
+        labelInactive: "Non-Cypher Boss Only",
+        labelAll: "All Cypher Bosses",
+      },
+      visibleIf: (ctx) =>
+        Boolean((ctx as { aiToggles?: boolean } | undefined)?.aiToggles),
+    },
+    {
       id: "isCaravanAi",
       label: "Caravan Status",
       type: "tri-state",

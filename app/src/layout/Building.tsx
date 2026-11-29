@@ -28,6 +28,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
   calcBankInterest,
   calcStructureUpgrade,
+  getAnbuSquadLimit,
   getEffectiveStructureLevel,
   getRaidStructureMultiplier,
   type StructureAttribute,
@@ -332,8 +333,10 @@ export const structureRewardEntries = (structure: VillageStructure) => {
       if (perLvl <= 0) continue;
       const baseValue = computeBonusValue(bonus, perLvl, baseLevel);
       const boostedValue =
-        computeBonusValue(bonus, perLvl, effectiveLevel) *
-        getRaidStructureMultiplier(structure);
+        bonus.key === "anbuSquadsPerLvl"
+          ? getAnbuSquadLimit(structure)
+          : computeBonusValue(bonus, perLvl, effectiveLevel) *
+            getRaidStructureMultiplier(structure);
       const effectiveValue =
         bonus.key === "patrolSlotsPerLvl"
           ? Math.min(VILLAGE_DUTY_MAX_PATROLS, Math.floor(boostedValue))

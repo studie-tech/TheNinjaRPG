@@ -420,6 +420,7 @@ describe("paid sector shrine claims", () => {
             rules: null,
             objectiveState: null,
             combatStartedAt: null,
+            winnerVillageId: null,
           } satisfies FetchActiveWarsReturnType
         }
       />,

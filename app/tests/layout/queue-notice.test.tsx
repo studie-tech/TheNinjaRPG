@@ -15,6 +15,7 @@ const leave = {
   shrine: vi.fn(),
   clan: vi.fn(),
   territory: vi.fn(),
+  cypher: vi.fn(),
   quick: vi.fn(),
   ranked: vi.fn(),
 };
@@ -76,6 +77,7 @@ beforeEach(() => {
     useUtils: () => ({
       pvpRank: { getRankedPvpQueue: { invalidate: refreshRankedQueue } },
       raids: { getQueuedActivity: { invalidate: refreshActivity } },
+      war: { getObjectiveWarInfo: { invalidate: vi.fn() } },
     }),
     raids: {
       getQueuedActivity: { useQuery: read },
@@ -85,6 +87,7 @@ beforeEach(() => {
     shrine: { leaveShrineBattle: mutation(leave.shrine) },
     clan: { leaveClanBattle: mutation(leave.clan) },
     territoryWar: { leaveTeam: mutation(leave.territory) },
+    war: { leaveCypherQueue: mutation(leave.cypher) },
     pvpRank: {
       leaveRankedPvpQueue: {
         useMutation: (options: typeof rankedOptions) => {
@@ -117,6 +120,7 @@ describe("queue notice", () => {
       "/shrine",
       [{ shrineBattleId: "l" }],
     ],
+    [{ kind: "CYPHER_HUNT", lobbyId: "c", sector: 201 }, "cypher", "/travel", []],
     [{ kind: "CLAN", lobbyId: "l" }, "clan", "/clanhall", [{ clanBattleId: "l" }]],
     [
       { kind: "TERRITORY", lobbyId: "l" },

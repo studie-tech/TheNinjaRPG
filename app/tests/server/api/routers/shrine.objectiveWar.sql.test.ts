@@ -204,6 +204,35 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
     },
   );
 
+  it("rejects a queued attack if its objective was destroyed before launch", async () => {
+    const db = await getTestDatabase();
+    const declared = (await db.query.war.findFirst({ where: eq(war.id, warId) }))!;
+    const state = declared.objectiveState!;
+    await db
+      .update(war)
+      .set({
+        combatStartedAt: new Date(Date.now() - 3600000),
+        objectiveState: {
+          ...state,
+          attackerEspionage: WAR_ESPIONAGE_TARGET,
+          objectives: state.objectives.map((objective) =>
+            objective.sector === 101
+              ? { ...objective, destroyed: true, hp: 0 }
+              : objective,
+          ),
+        },
+      })
+      .where(eq(war.id, warId));
+    const result = await callerForDatabase(
+      shrineRouter,
+      "hero",
+      db,
+    ).initiateShrineBattle({ shrineBattleId: lobbyId });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("destroyed");
+    expect(await db.query.battle.findMany()).toHaveLength(0);
+  });
+
   it("reads wars only when the polled lobby lists a battle", async () => {
     const db = await getTestDatabase();
     await db

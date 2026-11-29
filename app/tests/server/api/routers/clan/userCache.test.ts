@@ -14,6 +14,7 @@ import {
   userVote,
   village,
   villageStructure,
+  war,
 } from "@/drizzle/schema";
 import { clanRouter } from "@/server/api/routers/clan";
 import * as profileApi from "@/server/api/routers/profile";
@@ -29,7 +30,7 @@ import {
   insertUserVotes,
 } from "../../../../setup/factories";
 import { comparableTrackers } from "../../../../setup/quest";
-import { beforeStatements } from "../../../../setup/statements";
+import { beforeTransaction } from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -61,6 +62,7 @@ describeWithDatabase("clan village membership progression", () => {
       sector,
       villageStructure,
       clan,
+      war,
       userData,
       village,
     );
@@ -245,14 +247,12 @@ describeWithDatabase("clan village membership progression", () => {
       .set({ status: "ASLEEP", autoWakeUp: true })
       .where(eq(userData.userId, userId));
     await db.update(clan).set({ leaderId: userId }).where(eq(clan.id, clanId));
-    const raced = beforeStatements(db, userData, [
-      async () => {
-        await db
-          .update(userData)
-          .set({ autoWakeUp: false })
-          .where(eq(userData.userId, userId));
-      },
-    ]);
+    const raced = beforeTransaction(db, async () => {
+      await db
+        .update(userData)
+        .set({ autoWakeUp: false })
+        .where(eq(userData.userId, userId));
+    });
     const result = await callerForDatabase(clanRouter, userId, raced).leaveClan({
       clanId,
     });
