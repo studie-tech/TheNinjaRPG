@@ -303,6 +303,11 @@ describeWithDatabase("silent blade contracts", () => {
       .from(userData)
       .where(eq(userData.userId, userId));
     expect(user?.money).toBe(bounty.ryo);
+    const [home] = await database
+      .select({ tokens: village.tokens })
+      .from(village)
+      .where(eq(village.id, "v-akasumi"));
+    expect(home?.tokens).toBe(bounty.villageTokens);
     expect(await api.getLeaderboard({ level: elusive, limit: 10 })).toHaveLength(1);
     const { villages: standings, previous } = await api.getVillageStandings({ week });
     expect(previous).toBeNull();

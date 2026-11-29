@@ -36,7 +36,7 @@ CREATE TABLE `SilentBladeVillageWeek` (
 
 ALTER TABLE `UserData` ADD `silentBladeDutyAt` datetime(3);
 ALTER TABLE `UserData` ADD `silentBladeElusiveAt` datetime(3);
-CREATE INDEX `SilentBladeClaimReceipt_userId_idx` ON `SilentBladeClaimReceipt` (`userId`);
+CREATE INDEX `SilentBladeClaimReceipt_userId_idx` ON `SilentBladeClaimReceipt` (`userId`,`contract`);
 CREATE INDEX `SilentBladeClaimReceipt_contract_idx` ON `SilentBladeClaimReceipt` (`contract`,`won`);
 -- Each village gains a Shadow Den that opens Silent Blade, styled after its own buildings.
 -- (7, 22) keeps four hexes from every building, the shrine at its map anchor (13, 5) and at its

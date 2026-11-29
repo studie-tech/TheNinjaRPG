@@ -132,13 +132,31 @@ export const silentBladeRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const [row, questUser] = await Promise.all([
+      // A challenge's contract is never elusive. Every refusal of an elusive start needs
+      // only the request, so it runs first and the week's attempt joins the reads below.
+      const elusive =
+        !input.challenge && input.level.kind === "elusive" ? input.level : null;
+      if (elusive) {
+        if (elusive.week !== getUtcWeekKey())
+          return errorResponse("A new elusive contract is out. Reload to take it.");
+        // The week's one attempt is not spent on a run whose claim would be refused.
+        if (!areSilentBladeClaimsEnabled())
+          return errorResponse(SILENT_BLADE_CLAIMS_PAUSED_MESSAGE);
+      }
+      const attemptAt = new Date();
+      const [row, questUser, elusiveAttempt] = await Promise.all([
         findSilentBladeProgress(ctx.drizzle, ctx),
         input.challenge
           ? fetchUpdatedUser({
               client: ctx.drizzle,
               userId: ctx.userId,
               rejectIsolatedPyramid: true,
+            })
+          : undefined,
+        elusive
+          ? updateUserDataForSilentBladeElusive(ctx.drizzle, ctx, {
+              at: attemptAt,
+              weekStart: periodStart("weekly", attemptAt),
             })
           : undefined,
       ]);
@@ -158,24 +176,12 @@ export const silentBladeRouter = createTRPCRouter({
           return errorResponse("That contract is not open yet.");
         if (level.kind === "heat" && !sbHeatOpen(progress, level.region, level.heat))
           return errorResponse("That heat level is not open yet.");
-        if (level.kind === "elusive" && level.week !== getUtcWeekKey())
-          return errorResponse("A new elusive contract is out. Reload to take it.");
       }
+      if (elusiveAttempt?.rowsAffected === 0)
+        return errorResponse(
+          "You already took this week's elusive contract. A new target arrives on Monday.",
+        );
       const nonce = nanoid();
-      const attemptAt = new Date();
-      if (level.kind === "elusive") {
-        // The week's one attempt is not spent on a run whose claim would be refused.
-        if (!areSilentBladeClaimsEnabled())
-          return errorResponse(SILENT_BLADE_CLAIMS_PAUSED_MESSAGE);
-        const taken = await updateUserDataForSilentBladeElusive(ctx.drizzle, ctx, {
-          at: attemptAt,
-          weekStart: periodStart("weekly", attemptAt),
-        });
-        if (taken.rowsAffected === 0)
-          return errorResponse(
-            "You already took this week's elusive contract. A new target arrives on Monday.",
-          );
-      }
       // Only the latest run can be claimed, so runs are never played side by side.
       await upsertSilentBladeProgressForStartRun(ctx.drizzle, ctx, nonce);
       const payload: SilentBladeRunToken = {
@@ -350,13 +356,23 @@ export const silentBladeRouter = createTRPCRouter({
         bounty
           ? updateUserDataForSilentBladeBounty(ctx.drizzle, ctx, bounty)
           : undefined,
+        bounty && bounty.villageTokens > 0 && claimant.villageId
+          ? incrementVillageTokens(
+              ctx.drizzle,
+              bounty.villageTokens,
+              claimant.villageId,
+            )
+          : undefined,
         insertSilentBladeClaimReceipt(ctx.drizzle, ctx, receiptOf(settled.marks)),
       ]);
       // The report pays only when no payout has happened yet this UTC day.
       const reward = duty && duty.rowsAffected > 0 ? dutyReward : null;
-      const villageTokens = (reward?.villageTokens ?? 0) + (bounty?.villageTokens ?? 0);
-      if (villageTokens > 0 && claimant.villageId)
-        await incrementVillageTokens(ctx.drizzle, villageTokens, claimant.villageId);
+      if (reward && reward.villageTokens > 0 && claimant.villageId)
+        await incrementVillageTokens(
+          ctx.drizzle,
+          reward.villageTokens,
+          claimant.villageId,
+        );
       const summary = result.won
         ? `Contract cleared: +${settled.marks.toLocaleString()} marks.`
         : token.level.kind === "elusive"

@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "3f9a914f-1b3a-4bc8-8dd1-711edaba9fc0",
+  "id": "133c3984-5e84-450e-a7f5-c75226c23acc",
   "prevId": "a5633e85-560a-4375-ae19-972e880664d1",
   "tables": {
     "AbEvent": {
@@ -16511,7 +16511,8 @@
         "SilentBladeClaimReceipt_userId_idx": {
           "name": "SilentBladeClaimReceipt_userId_idx",
           "columns": [
-            "userId"
+            "userId",
+            "contract"
           ],
           "isUnique": false
         },

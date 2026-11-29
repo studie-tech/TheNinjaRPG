@@ -7249,7 +7249,10 @@ export const silentBladeClaimReceipt = mysqlTable(
       claimKeyKey: uniqueIndex("SilentBladeClaimReceipt_claimKey_key").on(
         table.claimKey,
       ),
-      userIdIdx: index("SilentBladeClaimReceipt_userId_idx").on(table.userId),
+      userIdIdx: index("SilentBladeClaimReceipt_userId_idx").on(
+        table.userId,
+        table.contract,
+      ),
       contractIdx: index("SilentBladeClaimReceipt_contract_idx").on(
         table.contract,
         table.won,
