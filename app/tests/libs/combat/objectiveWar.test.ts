@@ -81,9 +81,26 @@ it("records a kill and victim loss with the objective war PvP settlement", async
     ],
   });
   settlement.mockClear();
+  foe.curHealth = 100;
   foe.fledBattle = true;
   await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
-  expect(settlement).not.toHaveBeenCalled();
+  expect(settlement).toHaveBeenCalledTimes(1);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    id: "battle:hero:w",
+    userId: "hero",
+    damage: defaultWarRules.regularDamage,
+    recovery: defaultWarRules.regularRecovery,
+    kills: [
+      {
+        warId: "w",
+        killerId: "hero",
+        victimId: "foe",
+        killerVillageId: "a",
+        victimVillageId: "b",
+        sector: 100,
+      },
+    ],
+  });
 });
 
 it.each(["ARENA", "QUEST", "OVERWORLD", "SPARRING", "SHRINE_WAR"] as const)(
@@ -96,7 +113,7 @@ it.each(["ARENA", "QUEST", "OVERWORLD", "SPARRING", "SHRINE_WAR"] as const)(
   },
 );
 
-it.each(["isAi", "isSummon", "fledBattle"] as const)(
+it.each(["isAi", "isSummon"] as const)(
   "excludes PvP opponents marked %s",
   async (flag) => {
     const { hero, foe, battle, client } = fixture();
@@ -106,8 +123,11 @@ it.each(["isAi", "isSummon", "fledBattle"] as const)(
   },
 );
 
-it("does not record an extra death when the losing player settles", async () => {
+it("does not record an extra death when the losing or fleeing player settles", async () => {
   const { foe, battle, client } = fixture();
+  await settleObjectiveWarCombat(client, battle, { didWin: 0 } as CombatResult, foe);
+  foe.curHealth = 100;
+  foe.fledBattle = true;
   await settleObjectiveWarCombat(client, battle, { didWin: 0 } as CombatResult, foe);
   expect(settlement).not.toHaveBeenCalled();
 });
