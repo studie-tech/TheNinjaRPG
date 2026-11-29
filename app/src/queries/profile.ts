@@ -175,7 +175,7 @@ export const findUserDataForGET = (client: Pick<DrizzleClient, "query">) =>
 export const insertUserUploadForTavernUploader = (
   client: Pick<DrizzleClient, "insert">,
   metadata: { userId: string },
-  file: UploadedFileData,
+  file: Pick<UploadedFileData, "ufsUrl" | "customId">,
 ) =>
   client.insert(userUpload).values({
     id: nanoid(),

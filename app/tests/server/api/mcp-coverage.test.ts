@@ -8,11 +8,17 @@ describe("main-game MCP registry", () => {
     expect(tools.map((tool) => tool.pathInRouter.join(".")).sort()).toEqual(
       Object.keys(appRouter._def.procedures).sort(),
     );
+    expect(
+      tools.find((tool) => tool.pathInRouter.join(".") === "upload.image")?.inputSchema
+        ?.properties,
+    ).toHaveProperty("source");
     expect(tools.every((tool) => tool.inputSchema !== undefined)).toBe(true);
     for (const path of [
       "towerDefense.getRunHistory",
       "gameAsset.getAllGameAssetContentTagNames",
       "paypal.resolveOrder",
+      "upload.image",
+      "upload.getImageUploadOptions",
     ]) {
       expect(tools.some((tool) => tool.pathInRouter.join(".") === path)).toBe(true);
     }

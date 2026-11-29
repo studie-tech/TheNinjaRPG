@@ -84,6 +84,7 @@ import { towerDefenseRouter } from "./routers/towerDefense";
 import { tradeRouteRouter } from "./routers/tradeRoute";
 import { trainRouter } from "./routers/train";
 import { travelRouter } from "./routers/travel";
+import { uploadRouter } from "./routers/upload";
 import { villageRouter } from "./routers/village";
 import { villageDutyRouter } from "./routers/villageDuty";
 import { villageMissionRouter } from "./routers/villageMission";
@@ -102,6 +103,7 @@ export const appRouter = createTRPCRouter({
   cosmetic: cosmeticRouter,
   splash: splashRouter,
   accountDeletion: accountDeletionRouter,
+  upload: uploadRouter,
   activityStreak: activityStreakRouter,
   ai: aiRouter,
   spriteAnimation: spriteAnimationRouter,

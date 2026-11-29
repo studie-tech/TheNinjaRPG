@@ -1,27 +1,18 @@
 import { auth } from "@clerk/nextjs/server";
 import { createUploadthing, type FileRouter } from "uploadthing/next";
 
-import { UploadThingError, UTApi, UTFiles } from "uploadthing/server";
+import { UploadThingError, UTFiles } from "uploadthing/server";
 import { z } from "zod";
-import {
-  AVATAR_UPLOAD_DAILY_LIMIT,
-  type FederalStatuses,
-  TAVERN_IMAGE_MAX_SIZE_MB,
-  TAVERN_IMAGE_UPLOAD_DAILY_LIMIT,
-} from "@/drizzle/constants";
-import { classifyNsfwImage } from "@/libs/moderator";
-import { createThumbnail } from "@/libs/replicate";
 import { extensionCustomId, servedUfsUrl } from "@/libs/uploadthing";
 import { insertHistoricalSoundEffect } from "@/queries/audio";
-import {
-  insertHistoricalAvatarForUploadHistoricalAvatar,
-  selectHistoricalAvatarForAvatarMiddleware,
-  updateUserAvatar,
-} from "@/queries/avatar";
-import { findUserById, insertUserUploadForTavernUploader } from "@/queries/profile";
+import { findUserById } from "@/queries/profile";
 import { drizzleDB } from "@/server/db";
-import { claimTavernImageUpload } from "@/server/utils/tavernUploads";
-import { getUserFederalStatus } from "@/utils/paypal";
+import {
+  authorizeImageUpload,
+  completeImageUpload,
+  type ImageUploadRoute,
+  imageUploadRoutes,
+} from "@/server/utils/imageUploads";
 import { canChangeContent } from "@/utils/permissions";
 
 const f = createUploadthing({
@@ -34,9 +25,6 @@ const f = createUploadthing({
   },
 });
 
-type ImageUploadResult = { fileUrl: string; error?: string };
-type UploadedImage = { key: string; ufsUrl: string; customId?: string | null };
-
 /**
  * Give every incoming file a customId that carries its extension, so the
  * served URL path has one and the Bunny CDN optimizer can engage on it.
@@ -47,26 +35,6 @@ const withExtensionIds = (files: readonly { name: string; type?: string }[]) => 
     customId: extensionCustomId(file.name, file.type),
   })),
 });
-
-const moderateUploadedImage = async (
-  file: UploadedImage,
-): Promise<ImageUploadResult> => {
-  const utapi = new UTApi();
-  try {
-    const moderation = await classifyNsfwImage(file.ufsUrl);
-    if (moderation.isNsfw) {
-      await utapi.deleteFiles(file.key);
-      return { fileUrl: "", error: moderation.reason };
-    }
-  } catch {
-    await utapi.deleteFiles(file.key);
-    return {
-      fileUrl: "",
-      error: "Unable to validate uploaded image. Please try another image.",
-    };
-  }
-  return { fileUrl: servedUfsUrl(file) };
-};
 
 /** Require a signed-in, unbanned user who may change game content. */
 const adminMiddleware = async () => {
@@ -79,36 +47,20 @@ const adminMiddleware = async () => {
   return { userId: user.userId };
 };
 
-/** Avatar image for a federal tier, saved to the uploader's profile once moderated. */
-const avatarUploader = (
-  maxFileSize: "512KB" | "1MB" | "2MB",
-  tier: (typeof FederalStatuses)[number],
-) =>
-  f({ image: { maxFileSize } })
-    .middleware(async ({ files }) => ({
-      ...(await avatarMiddleware(tier)),
-      ...withExtensionIds(files),
-    }))
-    .onUploadComplete(async ({ metadata, file }) => {
-      const moderation = await moderateUploadedImage(file);
-      if (moderation.error) return moderation;
-      const userPatch = await uploadHistoricalAvatar(file, metadata.userId, true);
-      return { ...moderation, userPatch };
-    });
-
-/** Moderated group image, filed in the avatar history under a synthetic owner. */
-const contentImageUploader = (historyUserId: string) =>
-  f({ image: { maxFileSize: "512KB" } })
-    .middleware(async ({ files }) => ({
-      ...(await avatarMiddleware()),
-      ...withExtensionIds(files),
-    }))
-    .onUploadComplete(async ({ file }) => {
-      const moderation = await moderateUploadedImage(file);
-      if (moderation.error) return moderation;
-      await uploadHistoricalAvatar(file, historyUserId, true);
-      return moderation;
-    });
+/** Apply the shared image destination policy using the browser's authenticated account. */
+const imageUploader = (route: ImageUploadRoute) =>
+  f({ image: { maxFileSize: imageUploadRoutes[route].maxFileSize } })
+    .middleware(async ({ files }) => {
+      const { userId } = await auth();
+      if (!userId) throw new UploadThingError("Unauthorized");
+      return {
+        ...(await authorizeImageUpload(drizzleDB, userId, route)),
+        ...(route === "lpcSheetUploader" ? {} : withExtensionIds(files)),
+      };
+    })
+    .onUploadComplete(({ metadata, file }) =>
+      completeImageUpload(drizzleDB, route, metadata.userId, file),
+    );
 
 /** Staff-only audio recorded as a sound effect of the given relation. */
 const audioUploader = (maxFileSize: "64KB" | "4MB") =>
@@ -134,52 +86,18 @@ const audioUploader = (maxFileSize: "64KB" | "4MB") =>
     });
 
 export const ourFileRouter = {
-  lpcSheetUploader: f({ image: { maxFileSize: "8MB" } })
-    .middleware(async () => adminMiddleware())
-    // Raw keys preserve image pixels and coordinates when the file passes through the CDN.
-    .onUploadComplete(({ file }) => ({ fileUrl: file.ufsUrl })),
-  /** Full sprite atlases need a larger limit than avatars, with the same staff/moderation guards. */
-  spriteAnimationUploader: f({ image: { maxFileSize: "8MB" } })
-    .middleware(async ({ files }) => ({
-      ...(await adminMiddleware()),
-      ...withExtensionIds(files),
-    }))
-    .onUploadComplete(async ({ file }) => moderateUploadedImage(file)),
-  imageUploader: f({ image: { maxFileSize: "512KB" } })
-    .middleware(async ({ files }) => ({
-      ...(await avatarMiddleware()),
-      ...withExtensionIds(files),
-    }))
-    .onUploadComplete(async ({ file }) => moderateUploadedImage(file)),
-  conceptArtFrameUploader: f({ image: { maxFileSize: "256KB" } })
-    .middleware(async ({ files }) => ({
-      ...(await avatarMiddleware()),
-      ...withExtensionIds(files),
-    }))
-    .onUploadComplete(async ({ file }) => moderateUploadedImage(file)),
-  tavernUploader: f({ image: { maxFileSize: `${TAVERN_IMAGE_MAX_SIZE_MB}MB` } })
-    .middleware(async ({ files }) => {
-      const user = await fetchUploadUser();
-      if (!(await claimTavernImageUpload(user.userId))) {
-        throw new UploadThingError(
-          `Can only make ${TAVERN_IMAGE_UPLOAD_DAILY_LIMIT} tavern image upload attempts per day`,
-        );
-      }
-      return { userId: user.userId, ...withExtensionIds(files) };
-    })
-    .onUploadComplete(async ({ metadata, file }) => {
-      const moderation = await moderateUploadedImage(file);
-      if (moderation.error) return moderation;
-      await insertUserUploadForTavernUploader(drizzleDB, metadata, file);
-      return moderation;
-    }),
-  anbuUploader: contentImageUploader("anbu-image"),
-  clanUploader: contentImageUploader("clan-image"),
-  tournamentUploader: contentImageUploader("tournament-image"),
-  avatarNormalUploader: avatarUploader("512KB", "NORMAL"),
-  avatarSilverUploader: avatarUploader("1MB", "SILVER"),
-  avatarGoldUploader: avatarUploader("2MB", "GOLD"),
-  avatarDiamondUploader: avatarUploader("2MB", "DIAMOND"),
+  lpcSheetUploader: imageUploader("lpcSheetUploader"),
+  spriteAnimationUploader: imageUploader("spriteAnimationUploader"),
+  imageUploader: imageUploader("imageUploader"),
+  conceptArtFrameUploader: imageUploader("conceptArtFrameUploader"),
+  tavernUploader: imageUploader("tavernUploader"),
+  anbuUploader: imageUploader("anbuUploader"),
+  clanUploader: imageUploader("clanUploader"),
+  tournamentUploader: imageUploader("tournamentUploader"),
+  avatarNormalUploader: imageUploader("avatarNormalUploader"),
+  avatarSilverUploader: imageUploader("avatarSilverUploader"),
+  avatarGoldUploader: imageUploader("avatarGoldUploader"),
+  avatarDiamondUploader: imageUploader("avatarDiamondUploader"),
   // SFX audio (small files)
   audioSfxUploader: audioUploader("64KB"),
   // MUSIC audio (larger files)
@@ -197,51 +115,4 @@ const fetchUploadUser = async () => {
   if (!user) throw new UploadThingError("User not found");
   if (user.isBanned) throw new UploadThingError("You are banned");
   return user;
-};
-
-/** Checks the avatar creation allowance and optional federal requirement. */
-const avatarMiddleware = async (fedRequirement?: (typeof FederalStatuses)[number]) => {
-  const user = await fetchUploadUser();
-  // Limit
-  const avatars = await selectHistoricalAvatarForAvatarMiddleware(drizzleDB, user);
-  const nRecentAvatars = avatars?.[0]?.count || 0;
-  if (nRecentAvatars > AVATAR_UPLOAD_DAILY_LIMIT) {
-    throw new UploadThingError(
-      `Can only upload ${AVATAR_UPLOAD_DAILY_LIMIT} files per day`,
-    );
-  }
-  // Federal check
-  if (fedRequirement) {
-    const userstatus = getUserFederalStatus(user);
-    if (userstatus !== fedRequirement) {
-      throw new UploadThingError(`You must be ${fedRequirement} to upload this avatar`);
-    }
-  }
-  return { userId: user.userId };
-};
-
-/**
- * Update the historical avatars database
- * @param file
- * @param userId
- */
-const uploadHistoricalAvatar = async (
-  file: { ufsUrl: string; customId?: string | null },
-  userId: string,
-  updateUser?: boolean,
-) => {
-  const fileUrl = servedUfsUrl(file);
-  const thumbnailUrl = await createThumbnail(fileUrl);
-  const userPatch = { avatar: fileUrl, avatarLight: thumbnailUrl };
-  const promises = [
-    insertHistoricalAvatarForUploadHistoricalAvatar(
-      drizzleDB,
-      fileUrl,
-      thumbnailUrl,
-      userId,
-    ),
-    ...(updateUser ? [updateUserAvatar(drizzleDB, userPatch, userId)] : []),
-  ];
-  const [, userUpdate] = await Promise.all(promises);
-  return userUpdate?.rowsAffected === 1 ? userPatch : undefined;
 };

@@ -1,0 +1,128 @@
+import sharp from "sharp";
+import { UploadThingError, UTFile } from "uploadthing/server";
+import { extensionCustomId } from "@/libs/uploadthing";
+import {
+  type ImageUploadRoute,
+  imageUploadMaxBytes,
+} from "@/server/utils/imageUploads";
+import { validateUrlForSsrf } from "@/server/utils/ssrf";
+
+// Base64 expands by 4/3; reserve envelope space below MCP's 4 MiB request limit.
+export const MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024 - 16 * 1024;
+
+type ImageSource = { type: "base64"; data: string } | { type: "url"; url: string };
+
+/** Download public HTTPS images with no redirects and bounded bytes and elapsed time. */
+const downloadImage = async (url: string, maxBytes: number) => {
+  const parsed = new URL(url);
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username ||
+    parsed.password ||
+    (parsed.port && parsed.port !== "443") ||
+    !(await validateUrlForSsrf(url))
+  )
+    throw new UploadThingError("Choose a public HTTPS image URL without credentials.");
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    throw new UploadThingError(
+      "Could not download the image. Use a direct public HTTPS URL or base64 data.",
+    );
+  }
+  if (!response.ok || !response.body)
+    throw new UploadThingError(
+      "Could not download the image. Check that the URL is public.",
+    );
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    if (Number(response.headers.get("content-length")) > maxBytes)
+      throw new UploadThingError(
+        `Image must be at most ${maxBytes} bytes for this destination.`,
+      );
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > maxBytes)
+        throw new UploadThingError(
+          `Image must be at most ${maxBytes} bytes for this destination.`,
+        );
+      chunks.push(part.value);
+    }
+  } catch (error) {
+    if (error instanceof UploadThingError) throw error;
+    throw new UploadThingError("Image download failed. Please try again.");
+  } finally {
+    await reader.cancel();
+  }
+  return Buffer.concat(chunks);
+};
+
+/** Validate image bytes, infer their MIME type and preserve the original file contents. */
+export const prepareImageUpload = async (
+  route: ImageUploadRoute,
+  fileName: string,
+  source: ImageSource,
+) => {
+  const maxBytes = imageUploadMaxBytes(route);
+  let bytes: Buffer;
+  if (source.type === "base64") {
+    if (
+      source.data.length >
+      4 * Math.ceil(Math.min(maxBytes, MAX_INLINE_IMAGE_BYTES) / 3)
+    )
+      throw new UploadThingError(
+        "Image data exceeds the upload limit. Use a public HTTPS URL for images over the inline limit.",
+      );
+    if (source.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(source.data))
+      throw new UploadThingError(
+        "Provide raw, padded base64 image data without a data-URL prefix.",
+      );
+    bytes = Buffer.from(source.data, "base64");
+    if (bytes.toString("base64") !== source.data)
+      throw new UploadThingError("Provide canonical padded base64 image data.");
+  } else {
+    bytes = await downloadImage(source.url, maxBytes);
+  }
+  if (!bytes.length || bytes.length > maxBytes)
+    throw new UploadThingError(`Image must contain between 1 and ${maxBytes} bytes.`);
+  const formats = {
+    png: ["image/png", "png"],
+    jpeg: ["image/jpeg", "jpg"],
+    webp: ["image/webp", "webp"],
+    gif: ["image/gif", "gif"],
+    avif: ["image/avif", "avif"],
+    tiff: ["image/tiff", "tiff"],
+    svg: ["image/svg+xml", "svg"],
+  } as const;
+  let format: string | undefined;
+  try {
+    const metadata = await sharp(bytes, {
+      limitInputPixels: 64 * 1024 * 1024,
+    }).metadata();
+    format =
+      metadata.format === "heif" && metadata.compression === "av1"
+        ? "avif"
+        : metadata.format;
+  } catch {
+    throw new UploadThingError("The file is not a supported image.");
+  }
+  const detected = formats[format as keyof typeof formats];
+  if (!detected)
+    throw new UploadThingError("Use a PNG, JPEG, WebP, GIF, AVIF, TIFF or SVG image.");
+  const [type, extension] = detected;
+  const name = `${fileName.replace(/\.[^.]+$/, "")}.${extension}`;
+  return new UTFile([new Uint8Array(bytes)], name, {
+    type,
+    ...(route === "lpcSheetUploader"
+      ? {}
+      : { customId: extensionCustomId(name, type) }),
+  });
+};
