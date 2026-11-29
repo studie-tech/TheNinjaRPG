@@ -121,6 +121,8 @@ export const useSilentBladeRun = (userId: string | undefined) => {
     null,
   );
   const pausedRef = useRef(false);
+  /** Whether a claim is in flight; leaving then would let a new start replace its run. */
+  const claiming = useRef(false);
   const localRef = useRef(localProgress);
   const announcementTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -184,12 +186,14 @@ export const useSilentBladeRun = (userId: string | undefined) => {
     );
     const snapshot = prepareUpdate();
     const revision = prepareUserUpdate();
+    claiming.current = true;
     const result = await claimSigned({
       token: current.token,
       actions: encodeSbActions(current.log),
       endTick: state.tick,
       simVersion: SB_SIM_VERSION,
     }).catch(() => null);
+    claiming.current = false;
     if (!result) {
       setOutcome((previous) =>
         previous
@@ -407,6 +411,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
    * up would cost before choosing to; leaving from the results returns to the lobby.
    */
   const leave = useCallback(() => {
+    if (claiming.current) return;
     const current = session.current;
     if (current && !current.state.over) {
       pausedRef.current = true;
