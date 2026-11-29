@@ -97,7 +97,7 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
     const camps = await db.query.warCamp.findMany();
     expect(camps).toHaveLength(1);
     const camp = camps[0]!;
-    expect(camp.id).toBe("minute-war:0");
+    expect(camp.id).toBe(`minute-war:${camp.startsAt.getTime()}`);
     expect(camp.guardianId).toBe("camp-guardian");
     expect(camp.startsAt.getUTCMinutes()).toBe(7);
     expect(camp.endsAt.getTime() - camp.startsAt.getTime()).toBe(

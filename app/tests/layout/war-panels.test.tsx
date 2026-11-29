@@ -745,6 +745,7 @@ describe("war field objectives", () => {
       "battle-1",
     );
     openTab(view, /^Camps/);
+    expect(view.getByText(/A camp opens every 4 hours for 1 hour\./)).toBeDefined();
     const localCamp = within(
       view.getByRole("heading", { name: "War camp · Sector 20" }).parentElement!
         .parentElement!,

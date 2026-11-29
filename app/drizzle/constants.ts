@@ -5254,7 +5254,7 @@ export const OBJECTIVE_WAR_DEFAULTS = {
 export const WAR_ESPIONAGE_TARGET = 100;
 export const WAR_PVP_ESPIONAGE_POINTS = 3;
 export const WAR_OBJECTIVES_PER_SIDE = 2;
-export const WAR_CAMP_INTERVAL_HOURS = 3;
+export const WAR_CAMP_INTERVAL_HOURS = 4;
 export const WAR_CAMP_DURATION_HOURS = 1;
 /** Camp score belongs to the village; personal points count only actual townhall damage. */
 export const WAR_CAMP_SCORE_PER_WIN = 10;
