@@ -257,7 +257,7 @@ For content artwork, an example `callEndpoint` request is:
 
 To send bytes instead, use `"source": {"type": "base64", "data": "<raw padded base64>"}` without a `data:` prefix. Check `success` before using the returned `fileUrl`. Content uploads return a URL; apply it using the entity's ordinary update endpoint, which enforces staff permissions, records the edit and updates content-review proposals. ANBU, clan and tournament uploads also require a separate update to apply the image. Avatar destinations immediately change the signed-in account's avatar and return its confirmed `userPatch`. Post images are recorded in the account's image library. LPC sheets use `lpcSheetUploader` and return a raw URL for `gameAsset.prepareLpcSheet`. Staff animation atlases use `spriteAnimationUploader`; Diamond avatars use `avatarDiamondUploader`.
 
-Every destination uses the website's account checks, federal requirements, daily allowances, moderation and history handling. A rejected upload returns `success: false` with a message and no usable file URL. SVG, PNG, JPEG, WebP, GIF, AVIF and TIFF bytes are recognized without trusting a supplied filename or MIME type. Audio uploads use their existing website upload flows.
+Every destination uses the website's account checks, federal requirements, daily allowances and history handling. Images are moderated except staff-only LPC sprite sheets, which return raw pixel-preserving URLs without moderation. A rejected upload returns `success: false` with a message and no usable file URL. SVG, PNG, JPEG, WebP, GIF, AVIF and TIFF bytes are recognized without trusting a supplied filename or MIME type. Audio uploads use their existing website upload flows.
 
 ## Main-game deployment configuration
 

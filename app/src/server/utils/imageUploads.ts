@@ -22,7 +22,8 @@ import { canChangeContent } from "@/utils/permissions";
 export const imageUploadRoutes = {
   lpcSheetUploader: {
     maxFileSize: "8MB",
-    description: "Staff LPC sprite sheet; returns the raw pixel-preserving URL.",
+    description:
+      "Staff LPC sprite sheet; returns the raw pixel-preserving URL without moderation.",
   },
   spriteAnimationUploader: {
     maxFileSize: "8MB",
@@ -109,7 +110,7 @@ export const authorizeImageUpload = async (
       `You do not have permission to upload content files. Your role: ${user.role}`,
     );
   }
-  if ((avatars?.[0]?.count ?? 0) > AVATAR_UPLOAD_DAILY_LIMIT)
+  if ((avatars?.[0]?.count ?? 0) >= AVATAR_UPLOAD_DAILY_LIMIT)
     throw new UploadThingError(
       `Can only upload ${AVATAR_UPLOAD_DAILY_LIMIT} files per day`,
     );
@@ -139,7 +140,7 @@ const moderateUploadedImage = async (file: UploadedImage) => {
   const { UTApi } = await import("uploadthing/server");
   const utapi = new UTApi();
   try {
-    const moderation = await classifyNsfwImage(file.ufsUrl);
+    const moderation = await classifyNsfwImage(file.ufsUrl, true);
     if (moderation.isNsfw) {
       await utapi.deleteFiles(file.key);
       return { fileUrl: "", error: moderation.reason };

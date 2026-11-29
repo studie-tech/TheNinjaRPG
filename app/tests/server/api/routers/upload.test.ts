@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import dns from "node:dns";
+import type { IncomingMessage } from "node:http";
+import https from "node:https";
+import { PassThrough } from "node:stream";
+import { Moderations } from "openai/resources/moderations";
 import sharp from "sharp";
 import { extractRouterConfig, UTApi, UTFile } from "uploadthing/server";
 import { ourFileRouter } from "@/app/api/uploadthing/core";
@@ -12,7 +17,6 @@ import {
   prepareImageUpload,
 } from "@/server/utils/imageUploadSource";
 import { imageUploadMaxBytes } from "@/server/utils/imageUploads";
-import * as ssrf from "@/server/utils/ssrf";
 import * as tavernUploads from "@/server/utils/tavernUploads";
 import { resetServerModuleStubs } from "../../../setup/serverModules";
 import { callerForDatabase } from "../../../setup/testDatabase";
@@ -47,6 +51,51 @@ let affected = 1;
 let writes: { table: unknown; values: unknown }[];
 let savedWindow: PropertyDescriptor | undefined;
 let savedToken: string | undefined;
+let remoteResponse: PassThrough & {
+  statusCode: number;
+  headers: Record<string, string>;
+};
+let remoteRequest: PassThrough;
+let sendBody: () => void;
+let lookupOptions: { all?: boolean; family?: number };
+let connectedAddress: string | dns.LookupAddress[] | undefined;
+let connectedFamily: number | undefined;
+
+/** Exercise the downloader's connection lookup and body handling with controlled network events. */
+const mockDownload = () => {
+  remoteResponse = Object.assign(new PassThrough(), { statusCode: 200, headers: {} });
+  remoteRequest = new PassThrough();
+  sendBody = () => {
+    remoteResponse.end(png);
+  };
+  lookupOptions = { all: true };
+  connectedAddress = undefined;
+  connectedFamily = undefined;
+  vi.spyOn(dns, "lookup").mockImplementation(((
+    _host: string,
+    _options: dns.LookupAllOptions,
+    callback: (
+      error: NodeJS.ErrnoException | null,
+      addresses: dns.LookupAddress[],
+    ) => void,
+  ) => {
+    queueMicrotask(() => callback(null, [{ address: "93.184.216.34", family: 4 }]));
+  }) as never);
+  vi.spyOn(https, "get").mockImplementation(((
+    url: URL,
+    options: https.RequestOptions,
+    onResponse: (response: IncomingMessage) => void,
+  ) => {
+    options.lookup?.(url.hostname, lookupOptions, (error, address, family) => {
+      if (error) return void remoteRequest.destroy(error);
+      connectedAddress = address;
+      connectedFamily = family;
+      onResponse(remoteResponse as unknown as IncomingMessage);
+      queueMicrotask(sendBody);
+    });
+    return remoteRequest;
+  }) as never);
+};
 
 const database = () => ({
   query: { userData: { findFirst: async () => account } },
@@ -106,7 +155,7 @@ beforeEach(() => {
     "https://example.com/thumb.png",
   );
   vi.spyOn(tavernUploads, "claimTavernImageUpload").mockResolvedValue(true);
-  vi.spyOn(ssrf, "validateUrlForSsrf").mockResolvedValue(true);
+  mockDownload();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (request) => {
     const url = request instanceof Request ? request.url : String(request);
     if (url.endsWith("/v6/deleteFiles"))
@@ -158,7 +207,7 @@ describe("authenticated image uploads", () => {
     expect(file.type).toBe("image/png");
     expect(file.customId).toMatch(/\.png$/);
     expect(Buffer.from(await file.arrayBuffer())).toEqual(png);
-    expect(moderator.classifyNsfwImage).toHaveBeenCalledWith(stored.ufsUrl);
+    expect(moderator.classifyNsfwImage).toHaveBeenCalledWith(stored.ufsUrl, true);
     expect(writes).toEqual([]);
   });
 
@@ -183,7 +232,7 @@ describe("authenticated image uploads", () => {
       account.role = "USER";
       destination = "spriteAnimationUploader";
     }
-    if (reason === "allowance") count = AVATAR_UPLOAD_DAILY_LIMIT + 1;
+    if (reason === "allowance") count = AVATAR_UPLOAD_DAILY_LIMIT;
     if (reason === "federal") destination = "avatarGoldUploader";
     if (reason === "tavern") {
       destination = "tavernUploader";
@@ -199,6 +248,14 @@ describe("authenticated image uploads", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(UTApi.prototype.uploadFiles).not.toHaveBeenCalled();
     expect(writes).toEqual([]);
+  });
+
+  it("allows the last daily upload before the avatar limit", async () => {
+    count = AVATAR_UPLOAD_DAILY_LIMIT - 1;
+    expect(
+      (await api().image({ ...input, destination: "avatarNormalUploader" })).success,
+    ).toBe(true);
+    expect(writes).toHaveLength(2);
   });
 
   it.each([
@@ -261,7 +318,7 @@ describe("authenticated image uploads", () => {
       destination: "spriteAnimationUploader",
     });
     expect(result.fileUrl).toBe(servedUfsUrl(stored));
-    expect(moderator.classifyNsfwImage).toHaveBeenCalledWith(stored.ufsUrl);
+    expect(moderator.classifyNsfwImage).toHaveBeenCalledWith(stored.ufsUrl, true);
     expect(writes).toEqual([]);
   });
 
@@ -273,7 +330,7 @@ describe("authenticated image uploads", () => {
     expect(moderator.classifyNsfwImage).not.toHaveBeenCalled();
   });
 
-  it.each(["unsafe", "unavailable"])(
+  it.each(["unsafe", "unavailable", "missing"])(
     "deletes the stored file and returns no URL when moderation is %s",
     async (reason) => {
       if (reason === "unsafe")
@@ -281,7 +338,13 @@ describe("authenticated image uploads", () => {
           isNsfw: true,
           reason: "Unsafe image",
         });
-      else
+      else if (reason === "missing") {
+        // Keep the real classifier: an empty provider response must fail closed.
+        vi.spyOn(moderator, "classifyNsfwImage").mockRestore();
+        vi.spyOn(Moderations.prototype, "create").mockResolvedValue({
+          results: [],
+        } as never);
+      } else
         vi.spyOn(moderator, "classifyNsfwImage").mockRejectedValue(
           new Error("Unavailable"),
         );
@@ -346,9 +409,9 @@ describe("image input transport", () => {
       .png({ compressionLevel: 0 })
       .toBuffer();
     expect(largePng.length).toBeGreaterThan(MAX_INLINE_IMAGE_BYTES);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(new Uint8Array(largePng)),
-    );
+    sendBody = () => {
+      remoteResponse.end(largePng);
+    };
     const file = await prepareImageUpload("lpcSheetUploader", "sheet.png", {
       type: "url",
       url: "https://example.com/sheet.png",
@@ -396,44 +459,134 @@ describe("image input transport", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("honors shared SSRF validation before fetching", async () => {
-    vi.spyOn(ssrf, "validateUrlForSsrf").mockResolvedValue(false);
+  it.each([
+    "https://127.0.0.1/image.png",
+    "https://2130706433/image.png",
+    "https://[::1]/image.png",
+    "https://[::ffff:127.0.0.1]/image.png",
+  ])("blocks private literals without a connection: %s", async (url) => {
     expect(
-      (
-        await api().image({
-          ...input,
-          source: { type: "url", url: "https://127.0.0.1/image.png" },
-        })
-      ).success,
+      (await api().image({ ...input, source: { type: "url", url } })).success,
     ).toBe(false);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(https.get).not.toHaveBeenCalled();
   });
 
-  it("fetches direct URLs without following redirects and preserves image bytes", async () => {
-    expect(
-      (
+  it.each([true, false])(
+    "passes validated public addresses to the connection (all: %s)",
+    async (all) => {
+      lookupOptions = { all, family: 4 };
+      expect(
+        (
+          await api().image({
+            ...input,
+            source: { type: "url", url: "https://example.com/image.png" },
+          })
+        ).success,
+      ).toBe(true);
+      expect(dns.lookup).toHaveBeenCalledWith(
+        "example.com",
+        { all: true, family: 4 },
+        expect.any(Function),
+      );
+      const [url, options] = vi.spyOn(https, "get").mock.calls[0] as unknown as [
+        URL,
+        https.RequestOptions,
+      ];
+      expect(url.href).toBe("https://example.com/image.png");
+      expect(options.agent).toBe(false);
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+      expect(options.rejectUnauthorized).toBe(true);
+      expect(connectedAddress).toEqual(
+        all ? [{ address: "93.184.216.34", family: 4 }] : "93.184.216.34",
+      );
+      expect(connectedFamily).toBe(all ? undefined : 4);
+      expect(Buffer.from(await uploadedFile().arrayBuffer())).toEqual(png);
+      expect(remoteResponse.destroyed).toBe(true);
+      expect(remoteRequest.destroyed).toBe(true);
+    },
+  );
+
+  it.each(["127.0.0.1", "::1", "::ffff:127.0.0.1"])(
+    "rejects a private connection lookup address: %s",
+    async (address) => {
+      vi.spyOn(dns, "lookup").mockImplementation(((
+        _host: string,
+        _options: dns.LookupAllOptions,
+        callback: (
+          error: NodeJS.ErrnoException | null,
+          addresses: dns.LookupAddress[],
+        ) => void,
+      ) => {
+        queueMicrotask(() =>
+          callback(null, [
+            { address: "93.184.216.34", family: 4 },
+            { address, family: address.includes(":") ? 6 : 4 },
+          ]),
+        );
+      }) as never);
+      const result = await api().image({
+        ...input,
+        source: { type: "url", url: "https://rebind.test/image.png" },
+      });
+      expect(result).toMatchObject({
+        success: false,
+        message: "Image download failed. Please try again.",
+      });
+      expect(UTApi.prototype.uploadFiles).not.toHaveBeenCalled();
+      expect(remoteRequest.destroyed).toBe(true);
+    },
+  );
+
+  it.each([302, 503])(
+    "closes a rejected status %s without following redirects",
+    async (status) => {
+      remoteResponse.statusCode = status;
+      sendBody = () => {};
+      expect(
+        (
+          await api().image({
+            ...input,
+            source: { type: "url", url: "https://example.com/image.png" },
+          })
+        ).success,
+      ).toBe(false);
+      expect(https.get).toHaveBeenCalledTimes(1);
+      expect(remoteResponse.destroyed).toBe(true);
+      expect(remoteRequest.destroyed).toBe(true);
+    },
+  );
+
+  it.each(["socket closed", "aborted"])(
+    "keeps body failures recoverable: %s",
+    async (message) => {
+      sendBody = () => {
+        remoteResponse.destroy(new Error(message));
+      };
+      expect(
         await api().image({
           ...input,
           source: { type: "url", url: "https://example.com/image.png" },
-        })
-      ).success,
-    ).toBe(true);
-    expect(fetch).toHaveBeenCalledWith("https://example.com/image.png", {
-      redirect: "error",
-      signal: expect.any(AbortSignal),
-    });
-  });
+        }),
+      ).toMatchObject({
+        success: false,
+        message: "Image download failed. Please try again.",
+      });
+      expect(UTApi.prototype.uploadFiles).not.toHaveBeenCalled();
+      expect(remoteResponse.destroyed).toBe(true);
+      expect(remoteRequest.destroyed).toBe(true);
+    },
+  );
 
   it.each([true, false])(
     "bounds remote bytes even without a truthful content-length (declared: %s)",
     async (declared) => {
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(new Uint8Array(imageUploadMaxBytes("imageUploader") + 1), {
-          headers: declared
-            ? { "content-length": String(imageUploadMaxBytes("imageUploader") + 1) }
-            : {},
-        }),
-      );
+      if (declared)
+        remoteResponse.headers["content-length"] = String(
+          imageUploadMaxBytes("imageUploader") + 1,
+        );
+      sendBody = () => {
+        remoteResponse.end(Buffer.alloc(imageUploadMaxBytes("imageUploader") + 1));
+      };
       expect(
         (
           await api().image({
@@ -443,11 +596,16 @@ describe("image input transport", () => {
         ).success,
       ).toBe(false);
       expect(UTApi.prototype.uploadFiles).not.toHaveBeenCalled();
+      expect(remoteResponse.destroyed).toBe(true);
+      expect(remoteRequest.destroyed).toBe(true);
     },
   );
 
   it("returns a recoverable failure for an unavailable URL", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Fetch failed"));
+    vi.spyOn(https, "get").mockImplementation((() => {
+      queueMicrotask(() => remoteRequest.destroy(new Error("Connection failed")));
+      return remoteRequest;
+    }) as never);
     expect(
       (
         await api().image({

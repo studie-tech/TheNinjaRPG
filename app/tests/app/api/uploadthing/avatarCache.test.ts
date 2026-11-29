@@ -105,6 +105,28 @@ describeWithDatabase("uploaded avatar cache responses", () => {
     },
   );
 
+  it.each([AVATAR_UPLOAD_DAILY_LIMIT - 1, AVATAR_UPLOAD_DAILY_LIMIT])(
+    "enforces the avatar upload boundary at %s historical files",
+    async (count) => {
+      const database = await getTestDatabase();
+      stubDatabase(database);
+      await database.insert(historicalAvatar).values(
+        Array.from({ length: count }, (_, index) => ({
+          userId,
+          avatar: `https://example.com/avatar-${index}.png`,
+          done: true,
+          status: "succeeded",
+        })),
+      );
+      if (count < AVATAR_UPLOAD_DAILY_LIMIT)
+        expect(await runMiddleware("avatarNormalUploader")).toMatchObject({ userId });
+      else
+        await expect(runMiddleware("avatarNormalUploader")).rejects.toThrow(
+          `Can only upload ${AVATAR_UPLOAD_DAILY_LIMIT} files per day`,
+        );
+    },
+  );
+
   it("does not charge tavern uploads against the avatar allowance", async () => {
     const database = await getTestDatabase();
     stubDatabase(database);

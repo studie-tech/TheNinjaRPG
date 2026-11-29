@@ -1,9 +1,12 @@
+import dns from "node:dns";
+import type { ClientRequest, IncomingMessage } from "node:http";
+import https from "node:https";
 import { extensionCustomId } from "@/libs/uploadthing";
 import {
   type ImageUploadRoute,
   imageUploadMaxBytes,
 } from "@/server/utils/imageUploads";
-import { validateUrlForSsrf } from "@/server/utils/ssrf";
+import { isPrivateIp } from "@/server/utils/ssrf";
 
 // Base64 expands by 4/3; reserve envelope space below MCP's 4 MiB request limit.
 export const MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024 - 16 * 1024;
@@ -19,49 +22,64 @@ const downloadImage = async (url: string, maxBytes: number) => {
     parsed.username ||
     parsed.password ||
     (parsed.port && parsed.port !== "443") ||
-    !(await validateUrlForSsrf(url))
+    isPrivateIp(parsed.hostname.replace(/^\[|\]$/g, ""))
   )
     throw new UploadThingError("Choose a public HTTPS image URL without credentials.");
-  let response: Response;
+  let request: ClientRequest | undefined;
+  let response: IncomingMessage | undefined;
   try {
-    response = await fetch(url, {
-      redirect: "error",
-      signal: AbortSignal.timeout(30000),
+    response = await new Promise<IncomingMessage>((resolve, reject) => {
+      request = https.get(
+        parsed,
+        {
+          agent: false,
+          rejectUnauthorized: true,
+          signal: AbortSignal.timeout(30000),
+          // Validate the addresses passed to the socket, without resolving again at connect time.
+          lookup: (hostname, options, callback) => {
+            dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+              if (error) return callback(error, []);
+              const first = addresses[0];
+              if (!first || addresses.some(({ address }) => isPrivateIp(address)))
+                return callback(
+                  new Error("Image URL must resolve to public addresses"),
+                  [],
+                );
+              if (options.all) callback(null, addresses);
+              else callback(null, first.address, first.family);
+            });
+          },
+        },
+        resolve,
+      );
+      request.on("error", reject);
     });
-  } catch {
-    throw new UploadThingError(
-      "Could not download the image. Use a direct public HTTPS URL or base64 data.",
-    );
-  }
-  if (!response.ok || !response.body)
-    throw new UploadThingError(
-      "Could not download the image. Check that the URL is public.",
-    );
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    if (Number(response.headers.get("content-length")) > maxBytes)
+    if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300)
+      throw new UploadThingError(
+        "Could not download the image. Check that the URL is public.",
+      );
+    const chunks: Buffer[] = [];
+    let size = 0;
+    if (Number(response.headers["content-length"]) > maxBytes)
       throw new UploadThingError(
         `Image must be at most ${maxBytes} bytes for this destination.`,
       );
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
+    for await (const chunk of response) {
+      size += chunk.length;
       if (size > maxBytes)
         throw new UploadThingError(
           `Image must be at most ${maxBytes} bytes for this destination.`,
         );
-      chunks.push(part.value);
+      chunks.push(chunk);
     }
+    return Buffer.concat(chunks);
   } catch (error) {
     if (error instanceof UploadThingError) throw error;
     throw new UploadThingError("Image download failed. Please try again.");
   } finally {
-    await reader.cancel();
+    response?.destroy();
+    request?.destroy();
   }
-  return Buffer.concat(chunks);
 };
 
 /** Validate image bytes, infer their MIME type and preserve the original file contents. */

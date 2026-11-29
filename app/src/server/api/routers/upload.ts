@@ -22,7 +22,7 @@ export const uploadRouter = createTRPCRouter({
     .meta({
       mcp: {
         description:
-          "List image upload destinations, byte limits and side effects. All uploads enforce the website's account permissions and moderation.",
+          "List image upload destinations, byte limits and side effects. All uploads enforce the website's account permissions. Images are moderated except staff-only LPC sprite sheets, which return raw pixel-preserving URLs.",
       },
     })
     .query(() => ({
