@@ -634,7 +634,7 @@ export const SilentBladeResults = (props: {
           <Link
             href={
               outcome.level.kind === "daily"
-                ? `/silentBlade/leaderboard?day=${outcome.level.day}`
+                ? `/silentBlade/leaderboard?day=${outcome.level.day}#sb-daily-board`
                 : "/silentBlade/leaderboard#sb-elusive-board"
             }
             className="text-muted-foreground inline-flex items-center gap-1 text-sm font-semibold hover:underline"

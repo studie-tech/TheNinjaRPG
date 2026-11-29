@@ -146,6 +146,7 @@ export const SilentBladeLobby = (props: {
       progress={props.progress}
       taken={props.elusiveTaken}
       bounty={props.bounty}
+      hasVillage={!!props.daily?.hasVillage}
       disabled={busy}
       onStart={() => props.onStart({ kind: "elusive", week: props.week })}
     />
@@ -221,6 +222,7 @@ export const SilentBladeLobby = (props: {
           isLoading={props.isLoadingStandings}
           villageId={props.villageId}
           previous={props.previousStandings}
+          brief
         />
       </section>
 
@@ -357,6 +359,7 @@ const ElusiveCard = (props: {
   progress: SbProgress;
   taken: boolean;
   bounty: { ryo: number; prestige: number; villageTokens: number } | null;
+  hasVillage: boolean;
   disabled: boolean;
   onStart: () => void;
 }) => {
@@ -400,7 +403,7 @@ const ElusiveCard = (props: {
             ? `Target eliminated this week. ${props.progress.elusiveTally} elusive ${props.progress.elusiveTally === 1 ? "target" : "targets"} taken in all.`
             : props.taken
               ? "The target escaped this week."
-              : `One attempt this week at the camp's captain, who flees the moment anyone raises the alarm. Stars pay ${SB_ELUSIVE_STAR_SHARE}× marks and score ${SB_VILLAGE_POINTS.elusive} each for your village.`}{" "}
+              : `One attempt this week at the camp's captain, who flees the moment anyone raises the alarm. Stars pay ${SB_ELUSIVE_STAR_SHARE}× marks${props.bounty && props.hasVillage ? ` and score ${SB_VILLAGE_POINTS.elusive} each for your village` : ""}.`}{" "}
           New target in{" "}
           <Countdown targetDate={nextUtcWeekAt()} className="font-semibold" />.
         </p>
@@ -413,9 +416,11 @@ const ElusiveCard = (props: {
             <span className="rounded-md bg-rose-500/20 px-2 py-0.5 whitespace-nowrap">
               {props.bounty.prestige} prestige
             </span>
-            <span className="rounded-md bg-rose-500/20 px-2 py-0.5 whitespace-nowrap">
-              {props.bounty.villageTokens} village tokens
-            </span>
+            {props.hasVillage && (
+              <span className="rounded-md bg-rose-500/20 px-2 py-0.5 whitespace-nowrap">
+                {props.bounty.villageTokens} village tokens
+              </span>
+            )}
           </span>
         )}
       </div>

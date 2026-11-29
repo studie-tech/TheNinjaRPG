@@ -175,9 +175,12 @@ export const SilentBladePlayfield = (props: {
             />
           )}
           {playing && !hud.started && !run.paused && <SilentBladeBriefing hud={hud} />}
-          {playing && hud.started && !run.paused && (
-            <SmokeButton count={hud.smokes} onSmoke={onSmoke} />
-          )}
+          {playing &&
+            hud.started &&
+            !run.paused &&
+            !hud.modifiers.includes("emptyPouch") && (
+              <SmokeButton count={hud.smokes} onSmoke={onSmoke} />
+            )}
           {playing && run.paused && (
             <SilentBladePaused
               hud={hud}
@@ -323,14 +326,16 @@ const SilentBladeIntel = (props: {
               <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
               Stand still in a bush and only an outlaw beside you can see you.
             </li>
-            <li className="flex items-start gap-1.5">
-              <Wind className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Smoke
-                <span className="[@media(pointer:coarse)]:hidden"> (Space)</span> blinds
-                and dazes everyone in its cloud.
-              </span>
-            </li>
+            {!hud.modifiers.includes("emptyPouch") && (
+              <li className="flex items-start gap-1.5">
+                <Wind className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Smoke
+                  <span className="[@media(pointer:coarse)]:hidden"> (Space)</span>{" "}
+                  blinds and dazes everyone in its cloud.
+                </span>
+              </li>
+            )}
             <li className="flex items-start gap-1.5">
               <Navigation className="mt-0.5 h-4 w-4 shrink-0 rotate-90 text-red-500" />
               Red arrows at the edge point to targets out of view, gold ones to coin

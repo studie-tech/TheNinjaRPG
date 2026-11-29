@@ -156,6 +156,7 @@ it.each([false, true])(
     expect(hero.nextElementSibling).toBe(
       screen.getByRole("region", { name: "Daily Shadow Den report" }),
     );
+    expect(screen.queryByText(/for your village/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Play now, free" }));
     expect(onStart).toHaveBeenCalledTimes(isLoading ? 0 : 1);
     if (!isLoading)

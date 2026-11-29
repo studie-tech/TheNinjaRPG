@@ -16,6 +16,7 @@ import { SilentBladeStandings } from "@/layout/SilentBladeStandings";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { SB_REGION_INFO, SB_STARS, SB_TPS } from "@/libs/silentBlade/content";
 import { sbDailyPlan, sbElusivePlan } from "@/libs/silentBlade/level";
+import { sbElusiveTaken } from "@/libs/silentBlade/progress";
 import { getUtcDayKey, getUtcWeekKey, nextUtcDayAt, nextUtcWeekAt } from "@/utils/time";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -38,6 +39,7 @@ const Boards = () => {
   const asked = searchParams.get("day");
   const { data: user } = useUserDataSelector((profile) => ({
     villageId: profile.villageId,
+    silentBladeElusiveAt: profile.silentBladeElusiveAt,
   }));
   // Today is read after hydration, so the prerendered page and the browser agree.
   const [now, setNow] = useState<Date | null>(null);
@@ -107,7 +109,11 @@ const Boards = () => {
           icon={<Target className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />}
           text="One attempt each, all week, at the same captain. Most stars first, then the fastest."
           rules={elusive ? <SbModifierChips modifiers={elusive.modifiers} /> : null}
-          playLabel="Hunt the target"
+          playLabel={
+            now && sbElusiveTaken(user?.silentBladeElusiveAt, now)
+              ? undefined
+              : "Hunt the target"
+          }
           countdown={
             <>
               New target in:{" "}
@@ -128,7 +134,7 @@ const BoardIntro = (props: {
   icon: React.ReactNode;
   text: string;
   rules?: React.ReactNode;
-  playLabel: string;
+  playLabel?: string;
   countdown: React.ReactNode;
 }) => (
   <div id={props.id} className="scroll-mt-16 border-b p-4">
@@ -152,12 +158,14 @@ const BoardIntro = (props: {
         </p>
         {props.rules}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <Button asChild size="sm">
-            <Link href="/silentBlade">
-              <Play className="mr-1.5 h-4 w-4" />
-              {props.playLabel}
-            </Link>
-          </Button>
+          {props.playLabel && (
+            <Button asChild size="sm">
+              <Link href="/silentBlade">
+                <Play className="mr-1.5 h-4 w-4" />
+                {props.playLabel}
+              </Link>
+            </Button>
+          )}
           {props.countdown && (
             <span className="text-muted-foreground text-sm">{props.countdown}</span>
           )}
@@ -211,8 +219,10 @@ const Board = (props: { level: z.infer<typeof sbRankedLevelSchema> }) => {
     { key: "rank", header: "Rank", type: "number" },
     { key: "user", header: "Player", type: "jsx" },
     { key: "result", header: "Stars and time", type: "jsx" },
-    { key: "alarms", header: "Alarms", type: "number" },
   ];
+  // Any alarm loses an elusive contract, so only the daily board has alarms to show.
+  if (props.level.kind === "daily")
+    columns.push({ key: "alarms", header: "Alarms", type: "number" });
 
   if (isPending) return <Loader explanation="Loading leaderboard..." />;
   if (!tableData || tableData.length === 0)
