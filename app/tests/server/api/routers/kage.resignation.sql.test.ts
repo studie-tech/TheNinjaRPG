@@ -1,10 +1,10 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { KAGE_PRESTIGE_REQUIREMENT } from "@/drizzle/constants";
-import { userData, village } from "@/drizzle/schema";
+import { userData, village, war } from "@/drizzle/schema";
 import { kageRouter } from "@/server/api/routers/kage";
 import { insertUsers } from "../../../setup/factories";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeTransaction } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -18,7 +18,7 @@ const villageId = "resignation-village";
 
 describeWithDatabase("Kage resignation succession", () => {
   beforeEach(async () => {
-    await resetTables(userData, village);
+    await resetTables(war, userData, village);
     const db = await getTestDatabase();
     await db
       .insert(village)
@@ -76,14 +76,12 @@ describeWithDatabase("Kage resignation succession", () => {
 
   it("rejects a replacement who left the village after selection", async () => {
     const db = await getTestDatabase();
-    const raced = beforeStatements(db, village, [
-      async () => {
-        await db
-          .update(userData)
-          .set({ villageId: "elsewhere" })
-          .where(eq(userData.userId, "replacement"));
-      },
-    ]);
+    const raced = beforeTransaction(db, async () => {
+      await db
+        .update(userData)
+        .set({ villageId: "elsewhere" })
+        .where(eq(userData.userId, "replacement"));
+    });
     expect(
       (await callerForDatabase(kageRouter, "outgoing", raced).resignKage({ villageId }))
         .success,

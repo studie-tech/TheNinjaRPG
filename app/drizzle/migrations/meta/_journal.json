@@ -1625,6 +1625,13 @@
       "when": 1797750354854,
       "tag": "0232_uneven_silver_fox",
       "breakpoints": false
+    },
+    {
+      "idx": 233,
+      "version": "5",
+      "when": 1797815182992,
+      "tag": "0233_exotic_hedge_knight",
+      "breakpoints": false
     }
   ]
 }

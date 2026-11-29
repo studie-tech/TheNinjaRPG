@@ -121,4 +121,33 @@ describe("village war settings", () => {
     fireEvent.click(enabled);
     expect(button.disabled).toBe(true);
   });
+
+  it("renders and saves war camp timer and Cypher Hunt configuration fields", async () => {
+    rules = { ...defaultWarRules, enabled: true };
+    isPending = false;
+    const view = render(<WarRulesForm />);
+
+    const campInterval = view.getByRole("spinbutton", {
+      name: "Event rotation interval (hours)",
+    }) as HTMLInputElement;
+    const cypherTarget = view.getByRole("spinbutton", {
+      name: "Encryption target (points)",
+    }) as HTMLInputElement;
+    const cypherDamage = view.getByRole("spinbutton", {
+      name: "Boss kill town hall damage",
+    }) as HTMLInputElement;
+
+    fireEvent.input(campInterval, { target: { value: "6" } });
+    fireEvent.input(cypherTarget, { target: { value: "45" } });
+    fireEvent.input(cypherDamage, { target: { value: "500" } });
+
+    fireEvent.click(view.getByRole("button", { name: "Save war settings" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith({
+      ...rules,
+      campIntervalHours: 6,
+      cypherHuntTarget: 45,
+      cypherHuntDamage: 500,
+    });
+  });
 });

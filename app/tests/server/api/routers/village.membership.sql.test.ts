@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { eq, sql } from "drizzle-orm";
-import { userData, userRequest, village } from "@/drizzle/schema";
+import { userData, userRequest, village, war } from "@/drizzle/schema";
 import { villageRouter } from "@/server/api/routers/village";
 import { insertUsers } from "../../../setup/factories";
 import { resetServerModuleStubs, stubProfile } from "../../../setup/serverModules";
-import { beforeStatements } from "../../../setup/statements";
+import { beforeStatements, beforeTransaction } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -17,7 +17,7 @@ const MEMBER = "moving-member";
 
 describeWithDatabase("village membership changes", () => {
   beforeEach(async () => {
-    await resetTables(userData, userRequest, village);
+    await resetTables(war, userData, userRequest, village);
     const db = await getTestDatabase();
     await db.insert(village).values(
       ["home", "destination"].map((id, index) => ({
@@ -128,14 +128,12 @@ describeWithDatabase("village membership changes", () => {
       },
     ]);
     const db = await getTestDatabase();
-    const raced = beforeStatements(db, userData, [
-      async () => {
-        await db
-          .update(userData)
-          .set({ autoWakeUp: false })
-          .where(eq(userData.userId, MEMBER));
-      },
-    ]);
+    const raced = beforeTransaction(db, async () => {
+      await db
+        .update(userData)
+        .set({ autoWakeUp: false })
+        .where(eq(userData.userId, MEMBER));
+    });
     const result = await callerForDatabase(villageRouter, MEMBER, raced).joinVillage({
       villageId: "destination",
     });
@@ -203,14 +201,12 @@ describeWithDatabase("village membership changes", () => {
       status: "PENDING",
       type: "SENSEI",
     });
-    const raced = beforeStatements(db, userData, [
-      async () => {
-        await db
-          .update(userData)
-          .set({ status: "BATTLE" })
-          .where(eq(userData.userId, MEMBER));
-      },
-    ]);
+    const raced = beforeTransaction(db, async () => {
+      await db
+        .update(userData)
+        .set({ status: "BATTLE" })
+        .where(eq(userData.userId, MEMBER));
+    });
     const result = await callerForDatabase(villageRouter, MEMBER, raced).joinVillage({
       villageId: "destination",
     });

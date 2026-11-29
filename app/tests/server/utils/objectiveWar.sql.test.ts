@@ -2,6 +2,9 @@ import { beforeEach, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import {
+  battle,
+  mpvpBattleQueue,
+  mpvpBattleUser,
   questHistory,
   sector,
   userData,
@@ -11,19 +14,25 @@ import {
   warAlly,
   warCamp,
   warContribution,
+  warCypherHunt,
   warKill,
 } from "@/drizzle/schema";
+import { updateBattle } from "@/libs/combat/database";
+import type { CombatResult } from "@/libs/combat/types";
 import { expireWarPoints } from "@/queries/war";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { warRouter } from "@/server/api/routers/war";
 import {
   applyObjectiveWarAction,
   applyObjectiveWarDecay,
+  cleanupCypherHuntQueues,
   resumeBracketImmunitySql,
   syncWarCamps,
 } from "@/server/utils/objectiveWar";
 import { defaultWarRules } from "@/validators/war";
+import { cypherRaid } from "../../setup/cypherBoss";
 import { insertUsers } from "../../setup/factories";
+import { failStatements, inTransactions } from "../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -86,9 +95,13 @@ const readWar = async () =>
 describeWithDatabase("objective war atomic strategic actions", () => {
   beforeEach(async () => {
     await resetTables(
+      battle,
+      mpvpBattleUser,
+      mpvpBattleQueue,
       warKill,
       questHistory,
       warActionReceipt,
+      warCypherHunt,
       warCamp,
       warContribution,
       warAlly,
@@ -685,5 +698,253 @@ describeWithDatabase("objective war atomic strategic actions", () => {
     const after = await readWar();
     expect(after.attackerWarHealth).toBe(0);
     expect(after.defenderWarHealth).toBe(100);
+  });
+  it("alternates War Camp and Cypher Hunt 4 hours after close, applies PvP progress/enemy boss healing, and resolves first-to-claim boss kills", async () => {
+    const db = await getTestDatabase();
+    const start = new Date(Date.now() - 20 * 3600000);
+    await db
+      .update(war)
+      .set({ combatStartedAt: start, lastTokenReductionAt: start })
+      .where(eq(war.id, "w"));
+    await db.insert(sector).values([
+      { sector: 211, villageId: "a" },
+      { sector: 212, villageId: "b" },
+    ]);
+    await insertUsers([
+      { userId: "camp-ai", username: "camp-guardian", isAi: true, isWarCamp: true },
+      {
+        userId: "cypher-ai",
+        username: "cypher-boss",
+        isAi: true,
+        isCypherBoss: true,
+        maxHealth: 1000,
+      },
+    ]);
+    await db.insert(warCamp).values([
+      {
+        id: "w:0",
+        warId: "w",
+        sector: 201,
+        guardianId: "camp-ai",
+        startsAt: start,
+        endsAt: new Date(start.getTime() + 3600000),
+      },
+      {
+        id: "w:2",
+        warId: "w",
+        sector: 201,
+        guardianId: "camp-ai",
+        startsAt: new Date(start.getTime() + 6 * 3600000),
+        endsAt: new Date(start.getTime() + 7 * 3600000),
+        resolvedAt: new Date(start.getTime() + 7 * 3600000),
+      },
+    ]);
+
+    const activeWar = await readWar();
+    // Before 4 hours after the latest camp closed (7h + 4h = 11h), no new event opens.
+    await syncWarCamps(
+      db,
+      [activeWar],
+      new Date(start.getTime() + 10 * 3600000 + 30 * 60000),
+    );
+    expect(await db.query.warCamp.findMany()).toHaveLength(2);
+    expect(await db.query.warCypherHunt.findMany()).toHaveLength(0);
+
+    // 4 hours after the latest camp closed (11h), rotates to a Cypher Hunt with distinct non-village sectors.
+    await syncWarCamps(
+      db,
+      [activeWar],
+      new Date(start.getTime() + 11 * 3600000 + 15 * 60000),
+    );
+    const hunts = await db.query.warCypherHunt.findMany();
+    expect(hunts).toHaveLength(1);
+    const hunt = hunts[0]!;
+    expect(hunt.id).toBe(`w:${start.getTime() + 11 * 3600000}`);
+    expect(hunt.startsAt.getTime()).toBe(start.getTime() + 11 * 3600000);
+    expect(hunt.endsAt.getTime()).toBe(start.getTime() + 12 * 3600000);
+    expect(hunt.attackerSector).not.toBe(hunt.defenderSector);
+    expect([100, 200]).not.toContain(hunt.attackerSector);
+    expect([100, 200]).not.toContain(hunt.defenderSector);
+
+    // 4 hours after the Cypher Hunt closed (12h + 4h = 16h), rotates back to a War Camp without colliding with prior "w:2".
+    await syncWarCamps(
+      db,
+      [activeWar],
+      new Date(start.getTime() + 16 * 3600000 + 15 * 60000),
+    );
+    const camps = await db.query.warCamp.findMany();
+    expect(camps).toHaveLength(3);
+    const nextCamp = camps.find((c) => c.id === `w:${start.getTime() + 16 * 3600000}`);
+    expect(nextCamp).toBeDefined();
+    expect([100, 200]).not.toContain(nextCamp!.sector);
+
+    // Open a live Cypher Hunt window centered on now to test PvP encryption, enemy boss healing, and boss HP persistence.
+    const liveStart = new Date(Date.now() - 60_000);
+    const liveEnd = new Date(Date.now() + 3_540_000);
+    await db.insert(warCypherHunt).values({
+      id: "live-hunt",
+      warId: "w",
+      startsAt: liveStart,
+      endsAt: liveEnd,
+      attackerSector: 201,
+      defenderSector: 202,
+      attackerBossId: "cypher-ai",
+      defenderBossId: "cypher-ai",
+      attackerBossMaxHealth: 1000,
+      attackerBossCurrentHealth: 1000,
+      defenderBossMaxHealth: 1000,
+      defenderBossCurrentHealth: 500,
+      attackerProgress: 28,
+      defenderProgress: 30,
+      attackerDecryptedAt: null,
+      defenderDecryptedAt: liveStart,
+    });
+
+    // Attacker PvP kill advances attacker encryption (28 -> 30) and heals defender's unveiled boss (+2% = +20 HP).
+    await applyObjectiveWarAction(db, await readWar(), {
+      id: "cypher-pvp-1",
+      userId: "hero",
+      sideVillageId: "a",
+      damage: 10,
+      cypherHuntId: "live-hunt",
+      cypherProgress: 3,
+      cypherEnemyBossHealPercent: 2,
+    });
+    const afterPvp = (await db.query.warCypherHunt.findFirst({
+      where: eq(warCypherHunt.id, "live-hunt"),
+    }))!;
+    expect(afterPvp.attackerProgress).toBe(30);
+    expect(afterPvp.defenderBossCurrentHealth).toBe(520);
+
+    // Partial boss battle damage persists to defenderBossCurrentHealth without closing the hunt.
+    const makeBossBattle = (id: string, initialBossHp: number, dealt: number) =>
+      cypherRaid(
+        id,
+        "foe",
+        {
+          huntId: "live-hunt",
+          warId: "w",
+          sideVillageId: "b",
+          isAttacker: false,
+          initialBossHp,
+        },
+        dealt,
+      );
+    const partial = makeBossBattle("raid-1", 520, 200);
+    await db.insert(battle).values(partial);
+    const loss = { didWin: 0, friendsLeft: 0, targetsLeft: 1 } as CombatResult;
+    expect((await updateBattle(db, loss, "foe", partial, 0))?.battleOver).toBe(true);
+    const afterPartial = (await db.query.warCypherHunt.findFirst({
+      where: eq(warCypherHunt.id, "live-hunt"),
+    }))!;
+    expect(afterPartial.defenderBossCurrentHealth).toBe(320);
+    expect(afterPartial.resolvedAt).toBeNull();
+
+    // Finishing blow drops boss to 0 HP, claims 300 damage + 150 healing, and closes the hunt.
+    await db
+      .update(war)
+      .set({ attackerWarHealth: 9000, defenderWarHealth: 9000 })
+      .where(eq(war.id, "w"));
+    const kill = makeBossBattle("raid-2", 320, 320);
+    await db.insert(battle).values(kill);
+    const win = { didWin: 1, friendsLeft: 0, targetsLeft: 0 } as CombatResult;
+    const failing = inTransactions(db, (tx) => failStatements(tx, warContribution));
+    await expect(updateBattle(failing, win, "foe", kill, 0)).rejects.toThrow(
+      "Statement failed on purpose",
+    );
+    expect(
+      await db.query.battle.findFirst({ where: eq(battle.id, kill.id) }),
+    ).toBeDefined();
+    expect(
+      await db.query.warActionReceipt.findFirst({
+        where: eq(warActionReceipt.id, `cypher-boss:${kill.id}`),
+      }),
+    ).toBeUndefined();
+    expect(
+      await db.query.warCypherHunt.findFirst({
+        where: eq(warCypherHunt.id, "live-hunt"),
+      }),
+    ).toMatchObject({ defenderBossCurrentHealth: 320, resolvedAt: null });
+    expect((await updateBattle(db, win, "foe", kill, 0))?.battleOver).toBe(true);
+    expect(await updateBattle(db, win, "foe", kill, 0)).toBeNull();
+    const afterKill = (await db.query.warCypherHunt.findFirst({
+      where: eq(warCypherHunt.id, "live-hunt"),
+    }))!;
+    expect(afterKill.defenderBossCurrentHealth).toBe(0);
+    expect(afterKill.winnerVillageId).toBe("b");
+    expect(afterKill.resolvedAt).not.toBeNull();
+    const afterWar = await readWar();
+    expect(afterWar.attackerWarHealth).toBe(8700);
+    expect(afterWar.defenderWarHealth).toBe(9150);
+  });
+
+  it("commits Cypher queue wake and deletions together while preserving claimed battles", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ status: "QUEUED", battleId: null })
+      .where(eq(userData.userId, "hero"));
+    await db
+      .update(userData)
+      .set({ status: "BATTLE", battleId: "claimed-battle" })
+      .where(eq(userData.userId, "hero2"));
+    await db.insert(mpvpBattleQueue).values([
+      {
+        id: "unclaimed-q",
+        battleType: "CYPHER_HUNT",
+        attackerEntityId: "hunt-1",
+        defenderEntityId: "a",
+        sector: 201,
+        battleId: null,
+      },
+      {
+        id: "claimed-q",
+        battleType: "CYPHER_HUNT",
+        attackerEntityId: "hunt-1",
+        defenderEntityId: "a",
+        sector: 201,
+        battleId: "claimed-battle",
+      },
+    ]);
+    await db.insert(mpvpBattleUser).values([
+      {
+        id: "seat-1",
+        clanBattleId: "unclaimed-q",
+        userId: "hero",
+        side: "ATTACKER",
+        slot: 0,
+      },
+      {
+        id: "seat-2",
+        clanBattleId: "claimed-q",
+        userId: "hero2",
+        side: "ATTACKER",
+        slot: 0,
+      },
+    ]);
+
+    const failing = inTransactions(db, (tx) => failStatements(tx, mpvpBattleQueue));
+    await expect(cleanupCypherHuntQueues(failing, "hunt-1")).rejects.toThrow(
+      "Statement failed on purpose",
+    );
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
+    ).toMatchObject({ status: "QUEUED" });
+    expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(2);
+    expect(await db.query.mpvpBattleUser.findMany()).toHaveLength(2);
+
+    await cleanupCypherHuntQueues(db, "hunt-1");
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
+    ).toMatchObject({ status: "AWAKE" });
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "hero2") }),
+    ).toMatchObject({ status: "BATTLE", battleId: "claimed-battle" });
+    expect((await db.query.mpvpBattleQueue.findMany()).map((q) => q.id)).toEqual([
+      "claimed-q",
+    ]);
+    expect((await db.query.mpvpBattleUser.findMany()).map((m) => m.id)).toEqual([
+      "seat-2",
+    ]);
   });
 });
