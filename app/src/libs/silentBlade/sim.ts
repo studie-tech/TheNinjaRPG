@@ -285,6 +285,13 @@ export const sbStars = (state: SbState): SbStar[] => {
   return stars;
 };
 
+/** Whether a run meets its quest challenge: a ghost challenge fails on any alarm. */
+export const sbChallengeWon = (
+  won: boolean,
+  alarms: number,
+  challenge?: { ghost: boolean },
+) => won && !(challenge?.ghost && alarms > 0);
+
 /**
  * Apply an action at the current tick, before the tick advances. Returns false when the
  * action does not apply, which a replay treats as a forged log.

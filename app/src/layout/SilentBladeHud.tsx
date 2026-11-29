@@ -497,7 +497,9 @@ export const SilentBladeResults = (props: {
                     ? "Out of time"
                     : outcome.cause === "dawn"
                       ? "Dawn broke"
-                      : "Caught!"}
+                      : outcome.cause === "seen"
+                        ? "The camp saw you"
+                        : "Caught!"}
           </h3>
           {!outcome.won && (
             <p className="text-muted-foreground text-sm text-balance">
@@ -511,9 +513,11 @@ export const SilentBladeResults = (props: {
                     ? "The camp's guard changed before you were done. Strike sooner."
                     : outcome.cause === "dawn"
                       ? "The camp woke before you were done. Pick the shortest way to the targets."
-                      : outcome.alarms > 0
-                        ? "Raised alarms send the whole camp searching. Wait in a bush until they give up."
-                        : "Watch each cone's sweep, and move when its back is turned."}
+                      : outcome.cause === "seen"
+                        ? "This objective allows no alarm. Strike only where no cone can see you."
+                        : outcome.alarms > 0
+                          ? "Raised alarms send the whole camp searching. Wait in a bush until they give up."
+                          : "Watch each cone's sweep, and move when its back is turned."}
             </p>
           )}
         </div>

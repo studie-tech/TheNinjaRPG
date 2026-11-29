@@ -34,6 +34,7 @@ import {
   type SbRunConfig,
   type SbState,
   sbBushesHide,
+  sbChallengeWon,
   sbEndTick,
   sbSeconds,
   sbStars,
@@ -74,8 +75,8 @@ export interface SilentBladeOutcome extends SbRunResult {
   bounty?: { ryo: number; prestige: number; villageTokens: number };
   /** The quest objective this contract was a challenge for. */
   challenge?: QuestChallengeRequest;
-  /** Why a failed contract ended: caught, given up, out of time, or at dawn. */
-  cause?: "caught" | "abandoned" | "timeout" | "dawn";
+  /** Why a failed contract ended: caught, given up, out of time, at dawn, or seen. */
+  cause?: "caught" | "abandoned" | "timeout" | "dawn" | "seen";
 }
 
 /** A moment worth a banner across the camp. */
@@ -240,11 +241,12 @@ export const useSilentBladeRun = (userId: string | undefined) => {
 
   const finish = useCallback(
     (state: SbState) => {
+      const won = sbChallengeWon(state.won, state.alarms, state.config.challenge);
       const run: SbRunResult = {
         key: sbLevelKey(state.config.level),
         starMarks: state.level.starMarks,
-        won: state.won,
-        stars: sbStars(state),
+        won,
+        stars: won ? sbStars(state) : [],
         seconds: Math.floor(sbSeconds(state)),
         takedowns: state.takedowns,
         alarms: state.alarms,
@@ -252,15 +254,17 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       };
       const challenge = session.current?.challenge;
       setPhase("over");
-      const cause = state.won
+      const cause = won
         ? undefined
-        : state.hero.hearts <= 0
-          ? ("caught" as const)
-          : state.tick >= sbEndTick(state)
-            ? state.level.deadline === null
-              ? ("timeout" as const)
-              : ("dawn" as const)
-            : ("abandoned" as const);
+        : state.won
+          ? ("seen" as const)
+          : state.hero.hearts <= 0
+            ? ("caught" as const)
+            : state.tick >= sbEndTick(state)
+              ? state.level.deadline === null
+                ? ("timeout" as const)
+                : ("dawn" as const)
+              : ("abandoned" as const);
       const base = {
         ...run,
         level: state.config.level,

@@ -27,7 +27,7 @@ import {
   sbHeatOpen,
   settleSbRun,
 } from "@/libs/silentBlade/progress";
-import { SB_SIM_VERSION } from "@/libs/silentBlade/sim";
+import { SB_SIM_VERSION, sbChallengeWon } from "@/libs/silentBlade/sim";
 import { tdDailyReward } from "@/libs/towerDefense/balance";
 import {
   findSilentBladeClaimant,
@@ -313,7 +313,7 @@ export const silentBladeRouter = createTRPCRouter({
         return await settleBladeChallenge(ctx, {
           nonce: token.nonce,
           challenge: token.challenge,
-          won: result.won && (!token.challenge.ghost || result.alarms === 0),
+          won: sbChallengeWon(result.won, result.alarms, token.challenge),
           receipt: receiptOf(0),
           contracts: progressFrom(row).contracts,
         });
