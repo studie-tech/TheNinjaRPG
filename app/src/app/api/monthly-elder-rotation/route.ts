@@ -29,10 +29,12 @@ export async function GET(request: Request) {
   const dayOfMonth = now.getUTCDate();
 
   // Route to appropriate handler based on day of month
-  // Cron fires on ELDER_NOMINATION_CUTOFF_DAY (25th) and ELDER_NOMINATION_DEADLINE_DAY (28th)
+  // Cron fires on ELDER_NOMINATION_CUTOFF_DAY (25th) and ELDER_NOMINATION_DEADLINE_DAY (28th).
+  // A rotation that failed on the 28th can still be run later in the month: the monthly
+  // timer lets it happen once, and nominations are closed after the deadline day.
   if (dayOfMonth === ELDER_NOMINATION_CUTOFF_DAY) {
     return handleCutoff();
-  } else if (dayOfMonth === ELDER_NOMINATION_DEADLINE_DAY) {
+  } else if (dayOfMonth >= ELDER_NOMINATION_DEADLINE_DAY) {
     return handleRotation();
   } else {
     return Response.json(
@@ -169,16 +171,12 @@ async function handleRotation() {
           nominees,
         );
 
-        // Batch promote all valid nominees, reset clan fields and log the outcome
-        await Promise.all([
-          toPromote.length > 0
-            ? updateUserDataForHandleRotation2(tx, toPromote)
-            : Promise.resolve(),
-          updateClanForHandleRotation(tx, villageIds),
-          logs.length > 0
-            ? insertActionLogForHandleRotation(tx, logs)
-            : Promise.resolve(),
-        ]);
+        // Promote all valid nominees, reset clan fields and log the outcome. One
+        // statement at a time: a PlanetScale transaction session rejects overlapping
+        // statements ("transaction in use"), which rolled back the whole rotation.
+        if (toPromote.length > 0) await updateUserDataForHandleRotation2(tx, toPromote);
+        await updateClanForHandleRotation(tx, villageIds);
+        if (logs.length > 0) await insertActionLogForHandleRotation(tx, logs);
       }),
     );
 
