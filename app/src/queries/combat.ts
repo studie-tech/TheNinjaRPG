@@ -97,7 +97,9 @@ import {
   villageAlliance,
   villageDutyShift,
   war,
+  warCypherHunt,
   warKill,
+  warParticipant,
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
@@ -876,6 +878,49 @@ export const listUserItemForInitiateBattle = (
 export const listJutsuForInitiateBattle2 = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({ where: eq(jutsu.injectableInBattle, true) });
 
+/** Build the `warCypherHunt` lookup for `initiateBattle` to preload persistent boss HP. */
+export const findWarCypherHuntForInitiateBattle = (
+  client: Pick<DrizzleClient, "query">,
+  huntId: string,
+) =>
+  client.query.warCypherHunt.findFirst({
+    where: eq(warCypherHunt.id, huntId),
+    columns: {
+      id: true,
+      warId: true,
+      attackerBossCurrentHealth: true,
+      attackerBossMaxHealth: true,
+      defenderBossCurrentHealth: true,
+      defenderBossMaxHealth: true,
+      attackerDecryptedAt: true,
+      defenderDecryptedAt: true,
+      resolvedAt: true,
+    },
+    with: {
+      participants: true,
+    },
+  });
+
+/** Build the open `warCypherHunt` listing for `initiateBattle` so PvP combat preloads active hunts. */
+export const listOpenWarCypherHuntsForInitiateBattle = (
+  client: Pick<DrizzleClient, "query">,
+) =>
+  client.query.warCypherHunt.findMany({
+    where: and(
+      isNull(warCypherHunt.resolvedAt),
+      sql`${warCypherHunt.startsAt} <= SYSDATE(3) AND ${warCypherHunt.endsAt} > SYSDATE(3)`,
+    ),
+    columns: {
+      id: true,
+      warId: true,
+      startsAt: true,
+      endsAt: true,
+    },
+    with: {
+      participants: true,
+    },
+  });
+
 /**
  * Build the `quest` lookup for `initiateBattle`, selecting only
  * `raidBossCurrentHealth` and `raidBossMaxHealth`, using predicates on `id`.
@@ -983,6 +1028,14 @@ export const insertBattleForCreateBattle = (
     hunting?: undefined | import("@/validators/hunting").HuntingBattleState;
     questBattleSource?: undefined | { questId: string; objectiveId: string };
     warCamp?: undefined | import("@/drizzle/schema").WarCamp;
+    cypherBoss?:
+      | undefined
+      | {
+          huntId: string;
+          warId: string;
+          sideVillageId: string;
+          isAttacker: boolean;
+        };
     raidQuestId?: undefined | string;
     forceKeepPools?: undefined | false | true;
   },
@@ -1001,6 +1054,18 @@ export const insertBattleForCreateBattle = (
   rewardScaling: number,
   startTime: Date,
   activeUserId: undefined | string,
+  cypherBossState?:
+    | undefined
+    | {
+        huntId: string;
+        warId: string;
+        sideVillageId: string;
+        isAttacker: boolean;
+        initialBossHp: number;
+      },
+  cypherHunts?:
+    | undefined
+    | Record<string, { id: string; warId: string; startsAt: Date; endsAt: Date }>,
 ) =>
   client.insert(battle).values({
     id: battleId,
@@ -1032,6 +1097,8 @@ export const insertBattleForCreateBattle = (
         hunting: info.hunting,
         questBattleSource: info.questBattleSource,
         warCamp: info.warCamp,
+        cypherBoss: cypherBossState,
+        cypherHunts: cypherHunts,
         territoryWar: territoryWarEvent
           ? {
               id: territoryWarEvent.id,
@@ -1683,11 +1750,20 @@ export const updateVillageForInitiateBattle = (
             .from(war)
             .where(
               and(
-                eq(war.type, "VILLAGE_WAR"),
                 eq(war.status, "ACTIVE"),
                 or(
-                  eq(war.attackerVillageId, m.villageId),
-                  eq(war.defenderVillageId, m.villageId),
+                  and(
+                    eq(war.type, "VILLAGE_WAR"),
+                    or(
+                      eq(war.attackerVillageId, m.villageId),
+                      eq(war.defenderVillageId, m.villageId),
+                    ),
+                  ),
+                  and(
+                    eq(war.type, "WORLD_WAR"),
+                    isNull(war.endedAt),
+                    sql`EXISTS (SELECT 1 FROM ${warParticipant} wp WHERE wp.warId = ${war.id} AND wp.villageId = ${m.villageId} AND wp.eliminatedAt IS NULL AND wp.warHealth > 0)`,
+                  ),
                 ),
               ),
             ),

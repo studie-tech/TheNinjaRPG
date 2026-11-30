@@ -61,7 +61,16 @@ export const findUserDataForGetSectorShrine = (
   client.query.userData.findFirst({
     columns: { userId: true, villageId: true, sector: true, status: true, rank: true },
     where: eq(userData.userId, userId),
-    with: { village: { columns: { kageId: true } } },
+    with: {
+      village: { columns: { id: true, kageId: true, type: true } },
+      clan: {
+        columns: {
+          coLeader1: true,
+          coLeader2: true,
+          coLeader3: true,
+        },
+      },
+    },
   });
 
 /** Build the home-village lookup for `getSectorShrine`, selecting only whether one exists. */

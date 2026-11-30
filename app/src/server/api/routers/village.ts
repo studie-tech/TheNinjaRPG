@@ -39,6 +39,7 @@ import {
   updateVillageForDeclareEnemy,
   updateVillageStructureForRestoreStructurePoints,
 } from "@/queries/village";
+import { findActiveWorldWar } from "@/queries/worldWar";
 import { createConvo } from "@/routers/comments";
 import { fetchUpdatedUser } from "@/routers/profile";
 import { updateRequestState } from "@/routers/sparring";
@@ -440,6 +441,9 @@ export const villageRouter = createTRPCRouter({
 
       // Check if alliance is possible
       if (input.type === "ALLIANCE") {
+        if (await findActiveWorldWar(ctx.drizzle)) {
+          return errorResponse("Alliances cannot be formed during a World War");
+        }
         const check = canAlly(relationships, villages, villageId, targetId);
         if (!check.success) return check;
       } else if (input.type === "SURRENDER") {
@@ -499,6 +503,9 @@ export const villageRouter = createTRPCRouter({
 
       // Check if alliance is possible
       if (request.type === "ALLIANCE") {
+        if (await findActiveWorldWar(ctx.drizzle)) {
+          return errorResponse("Alliances cannot be formed during a World War");
+        }
         const check = canAlly(relationships, villages, senderId, receiverId);
         if (!check.success) return check;
       } else if (request.type === "SURRENDER") {

@@ -3284,6 +3284,8 @@ export const userData = mysqlTable(
     isEvent: boolean("isEvent").default(false).notNull(),
     /** AI templates eligible for timed camp encounters; independent of Event and shrine flags. */
     isWarCamp: boolean("isWarCamp").default(false).notNull(),
+    /** AI templates eligible as persistent Cypher Hunt bosses; independent of Event and camp flags. */
+    isCypherBoss: boolean("isCypherBoss").default(false).notNull(),
     /** AI templates drawn at random as caravan bandits, caravan guards and marker guards. */
     isCaravanAi: boolean("isCaravanAi").default(false).notNull(),
     /** One concurrent war attempt, separate from the character's ordinary quest run. */
@@ -4852,6 +4854,7 @@ export const villageStructure = mysqlTable(
     raidBoostExpiresAt: datetime("raidBoostExpiresAt", { mode: "date", fsp: 3 }),
     raidProtectedUntil: datetime("raidProtectedUntil", { mode: "date", fsp: 3 }),
     temporaryLevelBonus: int("temporaryLevelBonus").default(0).notNull(),
+    temporaryLevelCap: tinyint("temporaryLevelCap"),
     temporaryLevelBonusExpiresAt: datetime("temporaryLevelBonusExpiresAt", {
       mode: "date",
       fsp: 3,
@@ -6000,8 +6003,13 @@ export const war = mysqlTable(
   "War",
   {
     id: varchar("id", { length: 191 }).primaryKey().notNull(),
-    attackerVillageId: varchar("attackerVillageId", { length: 191 }).notNull(),
-    defenderVillageId: varchar("defenderVillageId", { length: 191 }).notNull(),
+    attackerVillageId: varchar("attackerVillageId", { length: 191 })
+      .default("")
+      .notNull(),
+    defenderVillageId: varchar("defenderVillageId", { length: 191 })
+      .default("")
+      .notNull(),
+    winnerVillageId: varchar("winnerVillageId", { length: 191 }),
     startedAt: datetime("startedAt", { mode: "date", fsp: 3 })
       .default(sql`(CURRENT_TIMESTAMP(3))`)
       .notNull(),
@@ -6087,8 +6095,17 @@ export const warRelations = relations(war, ({ one, many }) => ({
     references: [village.id],
     relationName: "defenderVillage",
   }),
+  winnerVillage: one(village, {
+    fields: [war.winnerVillageId],
+    references: [village.id],
+    relationName: "winnerVillage",
+  }),
   warAllies: many(warAlly),
   warMercenaries: many(warMercenary),
+  participants: many(warParticipant),
+  warObjectives: many(warObjective),
+  warCamps: many(warCamp),
+  warCypherHunts: many(warCypherHunt),
   sector: one(sector, {
     fields: [war.sector],
     references: [sector.sector],
@@ -6320,6 +6337,11 @@ export const warKill = mysqlTable(
         table.victimVillageId,
       ),
       killedAtIdx: index("WarKill_killedAt_idx").on(table.killedAt),
+      warKilledAtVillageIdx: index("WarKill_warId_killedAt_killerVillageId_idx").on(
+        table.warId,
+        table.killedAt,
+        table.killerVillageId,
+      ),
     };
   },
 );
@@ -8438,6 +8460,8 @@ export const warActionReceipt = mysqlTable("WarActionReceipt", {
   recovery: int("recovery").default(0).notNull(),
   shrineDamage: int("shrineDamage").default(0).notNull(),
   captured: boolean("captured").default(false).notNull(),
+  actingVillageId: varchar("actingVillageId", { length: 191 }),
+  targetVillageId: varchar("targetVillageId", { length: 191 }),
   id: varchar("id", { length: 191 }).primaryKey().notNull(),
   warId: varchar("warId", { length: 191 }).notNull(),
 });
@@ -8461,6 +8485,176 @@ export const warCamp = mysqlTable(
   }),
 );
 export type WarCamp = InferSelectModel<typeof warCamp>;
+
+export const warCampRelations = relations(warCamp, ({ one, many }) => ({
+  war: one(war, { fields: [warCamp.warId], references: [war.id] }),
+  scores: many(warCampScore),
+}));
+
+/** Per-settlement War Camp score rows for N-sided World Wars. */
+export const warCampScore = mysqlTable(
+  "WarCampScore",
+  {
+    campId: varchar("campId", { length: 191 }).notNull(),
+    villageId: varchar("villageId", { length: 191 }).notNull(),
+    score: int("score").default(0).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.campId, table.villageId] }),
+    campScoreIdx: index("WarCampScore_campId_score_idx").on(table.campId, table.score),
+  }),
+);
+export type WarCampScore = InferSelectModel<typeof warCampScore>;
+
+export const warCampScoreRelations = relations(warCampScore, ({ one }) => ({
+  camp: one(warCamp, { fields: [warCampScore.campId], references: [warCamp.id] }),
+  village: one(village, { fields: [warCampScore.villageId], references: [village.id] }),
+}));
+
+/** One uniquely keyed rotating Cypher Hunt window per war; each side races to decrypt and defeat its persistent boss. */
+export const warCypherHunt = mysqlTable(
+  "WarCypherHunt",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    warId: varchar("warId", { length: 191 }).notNull(),
+    startsAt: datetime("startsAt", { mode: "date", fsp: 3 }).notNull(),
+    endsAt: datetime("endsAt", { mode: "date", fsp: 3 }).notNull(),
+    attackerSector: smallint("attackerSector").default(0).notNull(),
+    defenderSector: smallint("defenderSector").default(0).notNull(),
+    attackerBossId: varchar("attackerBossId", { length: 191 }).default("").notNull(),
+    defenderBossId: varchar("defenderBossId", { length: 191 }).default("").notNull(),
+    attackerBossMaxHealth: int("attackerBossMaxHealth").default(0).notNull(),
+    attackerBossCurrentHealth: int("attackerBossCurrentHealth").default(0).notNull(),
+    defenderBossMaxHealth: int("defenderBossMaxHealth").default(0).notNull(),
+    defenderBossCurrentHealth: int("defenderBossCurrentHealth").default(0).notNull(),
+    attackerProgress: int("attackerProgress").default(0).notNull(),
+    defenderProgress: int("defenderProgress").default(0).notNull(),
+    attackerDecryptedAt: datetime("attackerDecryptedAt", { mode: "date", fsp: 3 }),
+    defenderDecryptedAt: datetime("defenderDecryptedAt", { mode: "date", fsp: 3 }),
+    winnerVillageId: varchar("winnerVillageId", { length: 191 }),
+    resolvedAt: datetime("resolvedAt", { mode: "date", fsp: 3 }),
+  },
+  (table) => ({
+    warIdx: index("WarCypherHunt_warId_idx").on(table.warId),
+    unresolvedIdx: index("WarCypherHunt_unresolved_idx").on(
+      table.resolvedAt,
+      table.endsAt,
+    ),
+  }),
+);
+export type WarCypherHunt = InferSelectModel<typeof warCypherHunt>;
+
+export const warCypherHuntRelations = relations(warCypherHunt, ({ one, many }) => ({
+  war: one(war, { fields: [warCypherHunt.warId], references: [war.id] }),
+  participants: many(warCypherHuntParticipant),
+}));
+
+/** Per-settlement boss & encryption progress for N-sided World War Cypher Hunts. */
+export const warCypherHuntParticipant = mysqlTable(
+  "WarCypherHuntParticipant",
+  {
+    huntId: varchar("huntId", { length: 191 }).notNull(),
+    villageId: varchar("villageId", { length: 191 }).notNull(),
+    sector: smallint("sector").notNull(),
+    bossId: varchar("bossId", { length: 191 }).notNull(),
+    bossMaxHealth: int("bossMaxHealth").notNull(),
+    bossCurrentHealth: int("bossCurrentHealth").notNull(),
+    progress: int("progress").default(0).notNull(),
+    decryptedAt: datetime("decryptedAt", { mode: "date", fsp: 3 }),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.huntId, table.villageId] }),
+    huntIdx: index("WarCypherHuntParticipant_huntId_idx").on(table.huntId),
+  }),
+);
+export type WarCypherHuntParticipant = InferSelectModel<
+  typeof warCypherHuntParticipant
+>;
+
+export const warCypherHuntParticipantRelations = relations(
+  warCypherHuntParticipant,
+  ({ one }) => ({
+    hunt: one(warCypherHunt, {
+      fields: [warCypherHuntParticipant.huntId],
+      references: [warCypherHunt.id],
+    }),
+    village: one(village, {
+      fields: [warCypherHuntParticipant.villageId],
+      references: [village.id],
+    }),
+  }),
+);
+
+/** One row per participating settlement in an N-sided World War. */
+export const warParticipant = mysqlTable(
+  "WarParticipant",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    warId: varchar("warId", { length: 191 }).notNull(),
+    villageId: varchar("villageId", { length: 191 }).notNull(),
+    warHealth: int("warHealth").notNull(),
+    warHealthMax: int("warHealthMax").notNull(),
+    espionage: int("espionage").default(0).notNull(),
+    eliminatedAt: datetime("eliminatedAt", { mode: "date", fsp: 3 }),
+    penaltyAppliedAt: datetime("penaltyAppliedAt", { mode: "date", fsp: 3 }),
+    placement: smallint("placement"),
+  },
+  (table) => ({
+    warVillageUnique: uniqueIndex("WarParticipant_warId_villageId_key").on(
+      table.warId,
+      table.villageId,
+    ),
+    villageIdx: index("WarParticipant_villageId_idx").on(table.villageId),
+    warEliminatedIdx: index("WarParticipant_warId_eliminatedAt_idx").on(
+      table.warId,
+      table.eliminatedAt,
+    ),
+  }),
+);
+export type WarParticipant = InferSelectModel<typeof warParticipant>;
+
+export const warParticipantRelations = relations(warParticipant, ({ one }) => ({
+  war: one(war, { fields: [warParticipant.warId], references: [war.id] }),
+  village: one(village, {
+    fields: [warParticipant.villageId],
+    references: [village.id],
+  }),
+}));
+
+/** Normalized shrine objectives for N-sided World Wars (owned and temporary war-only sectors). */
+export const warObjective = mysqlTable(
+  "WarObjective",
+  {
+    warId: varchar("warId", { length: 191 }).notNull(),
+    sector: smallint("sector").notNull(),
+    villageId: varchar("villageId", { length: 191 }).notNull(),
+    hp: int("hp").notNull(),
+    maxHp: int("maxHp").notNull(),
+    isReserve: boolean("isReserve").default(false).notNull(),
+    isTemporary: boolean("isTemporary").default(false).notNull(),
+    destroyed: boolean("destroyed").default(false).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.warId, table.sector] }),
+    sectorDestroyedIdx: index("WarObjective_sector_destroyed_idx").on(
+      table.sector,
+      table.destroyed,
+    ),
+    warVillageIdx: index("WarObjective_warId_villageId_idx").on(
+      table.warId,
+      table.villageId,
+    ),
+  }),
+);
+export type WarObjective = InferSelectModel<typeof warObjective>;
+
+export const warObjectiveRelations = relations(warObjective, ({ one }) => ({
+  war: one(war, { fields: [warObjective.warId], references: [war.id] }),
+  village: one(village, {
+    fields: [warObjective.villageId],
+    references: [village.id],
+  }),
+}));
 
 /** Published web store offers. Orders copy their payload so later edits cannot alter delivery. */
 export const webStoreBundle = mysqlTable("WebStoreBundle", {

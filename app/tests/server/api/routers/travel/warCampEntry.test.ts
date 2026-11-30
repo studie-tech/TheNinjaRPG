@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { IMG_AVATAR_DEFAULT, SECTOR_HEIGHT, SECTOR_WIDTH } from "@/drizzle/constants";
-import { warCamp } from "@/drizzle/schema";
+import { warCamp, warCypherHunt } from "@/drizzle/schema";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { travelRouter } from "@/server/api/routers/travel";
 import type { DrizzleClient } from "@/server/db";
@@ -112,14 +112,16 @@ const fixture = ({
                 return {};
               },
             }
-          : {
-              innerJoin: () => ({
-                where: async () => {
-                  reads.push("mercenary");
-                  return [];
-                },
-              }),
-            },
+          : table === warCypherHunt
+            ? { where: () => ({}) }
+            : {
+                innerJoin: () => ({
+                  where: async () => {
+                    reads.push("mercenary");
+                    return [];
+                  },
+                }),
+              },
     }),
     update: () => ({
       set: () => ({

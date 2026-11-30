@@ -3842,8 +3842,14 @@ export type UserWithRelations =
         attackerVillageId: string;
         defenderVillageId: string;
         sector: number;
-        attackerVillage: { id: string; name: string; sector: number };
-        defenderVillage: { id: string; name: string; sector: number };
+        attackerVillage: { id: string; name: string; sector: number } | null;
+        defenderVillage: { id: string; name: string; sector: number } | null;
+        participants?: {
+          villageId: string;
+          warHealth: number;
+          eliminatedAt: Date | null;
+          village?: { sector: number } | null;
+        }[];
         warAllies?: { villageId: string; supportVillageId: string }[];
       }[];
       shrineBattles?: {

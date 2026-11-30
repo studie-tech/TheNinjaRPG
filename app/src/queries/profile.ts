@@ -330,6 +330,10 @@ export const fetchAllActiveWars = (client: DrizzleClient) =>
       with: {
         attackerVillage: { columns: { id: true, name: true, sector: true } },
         defenderVillage: { columns: { id: true, name: true, sector: true } },
+        participants: {
+          columns: { villageId: true, warHealth: true, eliminatedAt: true },
+          with: { village: { columns: { sector: true } } },
+        },
         warAllies: { where: activeWarAllyWhere() },
         warMercenaries: {
           columns: { userId: true, sideVillageId: true },
@@ -452,6 +456,9 @@ export const listPublicUserRows = (
       ...(input.isWarCamp !== undefined
         ? [eq(userData.isWarCamp, !!input.isWarCamp)]
         : []),
+      ...(input.isCypherBoss !== undefined
+        ? [eq(userData.isCypherBoss, !!input.isCypherBoss)]
+        : []),
       ...(input.isCaravanAi !== undefined
         ? [eq(userData.isCaravanAi, !!input.isCaravanAi)]
         : []),
@@ -477,6 +484,7 @@ export const listPublicUserRows = (
       isAi: true,
       isEvent: true,
       isWarCamp: true,
+      isCypherBoss: true,
       isCaravanAi: true,
       isOutlaw: true,
       isSummon: true,

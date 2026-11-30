@@ -39,6 +39,7 @@ import {
 } from "@/queries/quests";
 import { deleteRequests } from "@/queries/sparring";
 import { incrementVillageTokens } from "@/queries/village";
+import { healWorldWarParticipantHealth } from "@/queries/worldWar";
 import type { UserWithRelations } from "@/routers/profile";
 import { fetchActiveWars } from "@/routers/war";
 import type { DrizzleClient } from "@/server/db";
@@ -340,10 +341,24 @@ export const updateRewards = async (info: {
       if (!activeWars || activeWars.length === 0) return [];
       const warUpdates: Promise<unknown>[] = [];
 
-      // Process each war the user is involved in (VILLAGE_WAR or WAR_RAID)
+      // Process each war the user is involved in (VILLAGE_WAR, WAR_RAID, or WORLD_WAR)
       for (const activeWar of activeWars) {
         const warSide = getWarSide(activeWar, user.villageId, user.userId);
-        if (!warSide || !VILLAGE_WAR_TYPES.includes(activeWar.type)) continue;
+        if (!warSide) continue;
+        if (activeWar.type === "WORLD_WAR") {
+          if (rewards.reward_war_healing > 0) {
+            warUpdates.push(
+              healWorldWarParticipantHealth(
+                client,
+                activeWar.id,
+                warSide,
+                rewards.reward_war_healing,
+              ),
+            );
+          }
+          continue;
+        }
+        if (!VILLAGE_WAR_TYPES.includes(activeWar.type)) continue;
         const onAttackerSide = warSide === activeWar.attackerVillageId;
 
         // War damage hits the opponent's war health
