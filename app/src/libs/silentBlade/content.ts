@@ -15,10 +15,14 @@ import { geometricCost } from "@/libs/towerDefense/rng";
 
 /** Simulation ticks per second. */
 export const SB_TPS = 20;
+/** Seconds one simulation tick lasts. */
 export const SB_TICK_SECONDS = 1 / SB_TPS;
 
+/** The regions of the campaign, in the order they open. */
 export const SB_REGIONS = SILENT_BLADE_REGIONS;
+/** One of the campaign's regions. */
 export type SbRegion = (typeof SB_REGIONS)[number];
+/** Contracts in each region; the last belongs to its captain. */
 export const SB_CONTRACTS = SB_CONTRACTS_PER_REGION;
 
 /** The infiltrator. */
@@ -41,6 +45,7 @@ export const SB_HERO = {
 export const SB_WADE_SPEED = 0.6;
 /** Wading splashes this often, and outlaws this close hear it. */
 export const SB_SPLASH_SECONDS = 0.6;
+/** How far a splash is heard, in units. */
 export const SB_SPLASH_RADIUS = 3.2;
 /** A takedown is heard this far away. */
 export const SB_TAKEDOWN_NOISE = 3;
@@ -63,9 +68,12 @@ export const SB_KUNAI = {
   lifeSeconds: 1.2,
 } as const;
 
+/** The kinds of outlaw a camp holds. */
 export const SB_GUARD_KINDS = ["watchman", "sentry", "hound", "captain"] as const;
+/** One kind of outlaw. */
 export type SbGuardKind = (typeof SB_GUARD_KINDS)[number];
 
+/** How an outlaw of one kind sees, moves and fights. */
 export interface SbGuardInfo {
   name: string;
   plural: string;
@@ -171,6 +179,7 @@ export const SB_SEARCH = {
 
 // Shadow Den techniques
 
+/** The Shadow Den's techniques, bought with marks. */
 export const SB_TRAINING = [
   "swiftness",
   "blend",
@@ -179,9 +188,12 @@ export const SB_TRAINING = [
   "reach",
   "substitution",
 ] as const;
+/** One Shadow Den technique. */
 export type SbTraining = (typeof SB_TRAINING)[number];
+/** A player's level in every Shadow Den technique. */
 export type SbTrainingLevels = Record<SbTraining, number>;
 
+/** A Shadow Den technique as the Den teaches it. */
 export interface SbTrainingInfo {
   name: string;
   summary: string;
@@ -193,6 +205,7 @@ export interface SbTrainingInfo {
   growth: number;
 }
 
+/** Every Shadow Den technique: its name, what each level adds, its cap and its cost. */
 export const SB_TRAINING_INFO: Record<SbTraining, SbTrainingInfo> = {
   swiftness: {
     name: "Light Feet",
@@ -255,6 +268,7 @@ export const SB_TRAINING_EFFECT = {
   substitution: 1,
 } as const;
 
+/** A player with no Shadow Den technique learned yet. */
 export const sbNoTraining = (): SbTrainingLevels => ({
   swiftness: 0,
   blend: 0,
@@ -274,6 +288,7 @@ export const sbTrainingCost = (id: SbTraining, levels: SbTrainingLevels) => {
 
 // Regions
 
+/** A region of the campaign: its camps, their band and captain, and how they look. */
 export interface SbRegionInfo {
   name: string;
   summary: string;
@@ -307,6 +322,7 @@ export interface SbCampPlan {
   sentries: number;
 }
 
+/** Every region of the campaign. */
 export const SB_REGION_INFO: Record<SbRegion, SbRegionInfo> = {
   horizon: {
     name: SILENT_BLADE_REGION_NAMES.horizon,
@@ -428,6 +444,7 @@ export const sbDifficultyScale = (difficulty: number) => ({
 
 /** Stars a contract can earn: cleared, never raising the alarm, and beating its par time. */
 export const SB_STARS = ["cleared", "ghost", "swift"] as const;
+/** One of a contract's three stars. */
 export type SbStar = (typeof SB_STARS)[number];
 
 /** Marks one star of a contract at `difficulty` is worth the first time it is earned. */
@@ -453,8 +470,10 @@ export const SB_MODIFIERS = [
   "thinBrush",
   "dawn",
 ] as const;
+/** One rule of a heat level or an elusive contract. */
 export type SbModifier = (typeof SB_MODIFIERS)[number];
 
+/** Each rule's name and what it does, for the lobby, briefing and rules list. */
 export const SB_MODIFIER_INFO: Record<SbModifier, { name: string; summary: string }> = {
   keen: { name: "Keen Eyes", summary: "Outlaws see 20% further." },
   jumpy: { name: "Light Sleepers", summary: "Suspicion fills 35% faster." },

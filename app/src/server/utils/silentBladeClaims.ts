@@ -22,8 +22,10 @@ import {
 import { strictRateLimit } from "@/server/utils/rateLimit";
 import type { SilentBladeRunToken } from "@/validators/silentBlade";
 
+/** Shown when claims are switched off. */
 export const SILENT_BLADE_CLAIMS_PAUSED_MESSAGE =
   "Silent Blade rewards are temporarily paused.";
+/** Shown when a player has replayed too many claims recently. */
 export const SILENT_BLADE_REPLAY_LIMIT_MESSAGE =
   "Too many contracts verified recently. Claim this one again in a few minutes.";
 
@@ -80,6 +82,7 @@ export const checkSilentBladeClaimTiming = (input: {
   return null;
 };
 
+/** What a verified replay earned, or why the claim is refused. */
 export type SilentBladeClaimResult =
   | { ok: true; ticks: number; run: SbRunResult }
   | { ok: false; message: string };

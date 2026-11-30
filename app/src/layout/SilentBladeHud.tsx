@@ -727,6 +727,7 @@ const shareResult = async (text: string): Promise<"shared" | "copied" | "failed"
   }
 };
 
+/** Link to the Silent Blade leaderboards and village standings. */
 export const LeaderboardButton = (props: {
   size?: "sm" | "default";
   variant?: "default" | "outline";

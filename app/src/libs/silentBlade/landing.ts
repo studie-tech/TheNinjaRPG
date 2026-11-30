@@ -10,6 +10,7 @@ import {
   SB_TRAINING,
 } from "@/libs/silentBlade/content";
 
+/** The public page's title for search results and the browser tab. */
 export const SB_LANDING_TITLE = "Silent Blade: Free Ninja Stealth Game";
 
 /** The search snippet: what the game is and that it is free, within about 155 characters. */

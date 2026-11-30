@@ -20,6 +20,7 @@ export interface SbBlock {
   round: boolean;
 }
 
+/** A round area: a pond, a bush or a smoke cloud. */
 export interface SbCircle {
   x: number;
   y: number;
@@ -195,6 +196,7 @@ export const resolveBlocks = (
 
 // Walking grid
 
+/** The walkable grid of a camp: cells blocked by huts, crates, trees, rocks and ponds. */
 export const buildNav = (
   half: number,
   blocks: readonly SbBlock[],
@@ -217,6 +219,7 @@ export const buildNav = (
   return { half, cols, rows, blocked };
 };
 
+/** The centre of a grid cell, in units. */
 export const cellCentre = (nav: SbNav, col: number, row: number) => ({
   x: -nav.half + (col + 0.5) * SB_NAV_CELL,
   y: -nav.half + (row + 0.5) * SB_NAV_CELL,
@@ -230,6 +233,7 @@ export const cellAt = (nav: SbNav, x: number, y: number) => {
   return row * nav.cols + col;
 };
 
+/** Whether a cell is inside the grid and walkable. */
 export const isFree = (nav: SbNav, cell: number) =>
   cell >= 0 && nav.blocked[cell] === 0;
 

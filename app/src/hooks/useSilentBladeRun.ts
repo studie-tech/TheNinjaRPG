@@ -52,6 +52,7 @@ const HUD_INTERVAL_MS = 150;
 /** How long a banner stays on screen. */
 const ANNOUNCEMENT_MS = 2200;
 
+/** Where the Silent Blade screen stands: between contracts, in a camp, or on its results. */
 export type SilentBladePhase = "lobby" | "playing" | "over";
 
 /** A finished contract as the results screen shows it. */
@@ -543,6 +544,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   };
 };
 
+/** The run hook's API, passed to the playfield and its overlays. */
 export type SilentBladeRun = ReturnType<typeof useSilentBladeRun>;
 
 /** Everything the HUD reads, copied so a render never observes the live run. */

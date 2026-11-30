@@ -37,6 +37,7 @@ export interface SbProgress {
   elusiveWeek: string | null;
 }
 
+/** The best run of one contract. */
 export interface SbRecord {
   stars: SbStar[];
   /** Seconds the best clear took. */
@@ -56,6 +57,7 @@ export interface SbRunResult {
   pouchMarks: number;
 }
 
+/** A new player's progress: no marks, techniques or records. */
 export const SB_EMPTY_PROGRESS: SbProgress = {
   marks: 0,
   training: sbNoTraining(),

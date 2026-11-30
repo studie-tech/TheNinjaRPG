@@ -55,6 +55,7 @@ export const MiniGameDailyDuty = (props: {
   </section>
 );
 
+/** One reward of a minigame's daily duty or bounty, as a small tinted chip. */
 export const RewardChip = (props: { children: ReactNode; className?: string }) => (
   <span
     className={cn(

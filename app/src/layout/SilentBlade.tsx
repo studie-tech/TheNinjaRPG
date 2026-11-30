@@ -44,6 +44,7 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
   );
 };
 
+/** The Silent Blade renderer, memoized so HUD updates never remount the scene. */
 export const SilentBladeArena = memo(SilentBladeArenaInner);
 
 interface SilentBladeArenaProps {

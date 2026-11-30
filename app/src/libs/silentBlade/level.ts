@@ -68,6 +68,7 @@ export interface SbWaypoint {
   look: number;
 }
 
+/** An outlaw as the camp places it: kind, post, patrol and senses. */
 export interface SbGuardSpec {
   kind: SbGuardKind;
   /** Whether the contract asks for this outlaw's takedown. */
@@ -87,6 +88,7 @@ export interface SbGuardSpec {
   chase: number;
 }
 
+/** A built camp: its ground, cover, outlaws, pouches, rules and par. */
 export interface SbLevel {
   key: string;
   region: SbRegion;

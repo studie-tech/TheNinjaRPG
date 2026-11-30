@@ -61,6 +61,7 @@ export interface SbRunConfig {
   training: SbTrainingLevels;
 }
 
+/** What a player can do at a tick; the action log records these. */
 export type SbAction =
   /** Walk in one of the sixteen directions, or stand still with -1. */
   | ["move", number]
@@ -69,6 +70,7 @@ export type SbAction =
   /** Give up the contract. */
   | ["quit"];
 
+/** What an outlaw is doing: at its post, wary, searching, hunting, heading back, held or down. */
 export type SbGuardState =
   | "calm"
   | "suspicious"
@@ -78,6 +80,7 @@ export type SbGuardState =
   | "grabbed"
   | "down";
 
+/** An outlaw during a run. */
 export interface SbGuard {
   id: number;
   kind: SbGuardKind;
@@ -115,6 +118,7 @@ export interface SbGuard {
   found: number[];
 }
 
+/** A thrown kunai in flight. */
 export interface SbKunai {
   id: number;
   x: number;
@@ -124,6 +128,7 @@ export interface SbKunai {
   until: number;
 }
 
+/** A smoke bomb's cloud, which blocks sight until it clears. */
 export interface SbSmokeCloud {
   id: number;
   x: number;
@@ -132,6 +137,7 @@ export interface SbSmokeCloud {
   until: number;
 }
 
+/** Something that happened during a tick, for the renderer's effects and sounds and the HUD's banners. */
 export type SbEvent =
   | { type: "strike" }
   | { type: "takedown"; id: number; x: number; y: number; target: boolean }
@@ -149,6 +155,7 @@ export type SbEvent =
   | { type: "bush" }
   | { type: "over"; won: boolean };
 
+/** A run in progress: the infiltrator, the outlaws and everything in flight. */
 export interface SbState {
   config: SbRunConfig;
   level: SbLevel;
@@ -955,6 +962,7 @@ export interface SbReplay {
   invalid: string | null;
 }
 
+/** Start replaying a run's action log from its first tick. */
 export const createSbReplay = (
   config: SbRunConfig,
   actions: readonly [tick: number, action: SbAction][],

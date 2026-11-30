@@ -94,6 +94,7 @@ const rewardSchema = z.object({
   villageTokens: z.number(),
 });
 
+/** Silent Blade: progress, signed runs and their verified claims, the Shadow Den, leaderboards and village standings. */
 export const silentBladeRouter = createTRPCRouter({
   /** The caller's marks, Shadow Den techniques and contract records. */
   getProgress: protectedProcedure

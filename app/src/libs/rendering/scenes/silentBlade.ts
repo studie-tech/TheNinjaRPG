@@ -54,6 +54,7 @@ import type {
   SpriteLayer,
 } from "@/validators/lpc";
 
+/** What the scene reads from the live run every frame, without re-rendering React. */
 export interface SilentBladeSceneView {
   state: SbState | null;
   /** Real seconds simulated past `state.tick`, for smooth motion between ticks. */
