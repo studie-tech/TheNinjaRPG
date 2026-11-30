@@ -9,6 +9,7 @@ import {
   WORLD_DAY_BRIGHTNESS,
 } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
+import { characterFacing } from "@/libs/characterSprites/catalog";
 import type { AggroDisplay } from "@/libs/combat/aggroDisplay";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import type { HitSeverity } from "@/libs/combat/playback";
@@ -21,7 +22,6 @@ import {
   getVillage,
 } from "@/libs/combat/util";
 import { PathCalculator, type TerrainHex } from "@/libs/hexgrid";
-import { lpcFacing } from "@/libs/lpc/catalog";
 import { walkDuration, walkProgress } from "@/libs/rendering/animation";
 import { clearUnusedAnimationTextures } from "@/libs/rendering/animationTextures";
 import { spriteGroundContact } from "@/libs/rendering/assets";
@@ -35,9 +35,13 @@ import { createRenderScope } from "@/libs/rendering/scope";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { isObjectChainVisible } from "@/libs/rendering/visibility";
 import type { WorldShadows } from "@/libs/rendering/worldShadows";
-import type { LpcAnimation, LpcDirection, SpriteAction } from "@/validators/lpc";
+import type {
+  CharacterAnimationName,
+  CharacterDirection,
+  SpriteAction,
+} from "@/validators/characterSprites";
 
-const LPC_COMBAT_SCALE = 0.75;
+const CHARACTER_COMBAT_SCALE = 0.75;
 /** Strides keep up with the battlefield's faster traversal without changing map walking. */
 const WALK_CYCLE_RATE = 2.4;
 /** A struck fighter is thrown back and blinks; harder hits throw further and hold longer. */
@@ -50,7 +54,7 @@ const HIT_FLASH_TINT = 0xff4a3a;
 /** A slow atlas must not leave a transforming fighter's tile empty for long. */
 const ARRIVAL_WAIT_MS = 1500;
 /** Fallback lengths for cues whose outfit has no authored clip. */
-const CUE_DURATIONS: Record<LpcAnimation, number> = {
+const CUE_DURATIONS: Record<CharacterAnimationName, number> = {
   stand: 0,
   idle: 0,
   combat: 0,
@@ -60,6 +64,11 @@ const CUE_DURATIONS: Record<LpcAnimation, number> = {
   spellcast: 560,
   shoot: 1040,
   hurt: 480,
+  punch: 1000,
+  throw: 867,
+  crossbow: 633,
+  block: 467,
+  die: 1467,
 };
 
 /** Scene-owned fighters keep art, interpolation and display values outside battle state. */
@@ -131,8 +140,8 @@ export const createCombatActors = (
           artRoot = new Container();
         const character = parts.find((part) => part.character);
         const figure = parts.find((part) => part.shadowCaster === "character");
-        const figureScale = character ? LPC_COMBAT_SCALE : 1;
-        // LPC feet sit near row 60 of the 64px frame; ground cues share that contact point.
+        const figureScale = character ? CHARACTER_COMBAT_SCALE : 1;
+        // character feet sit near row 60 of the 64px frame; ground cues share that contact point.
         const groundY = character
           ? character.y - character.size * (0.5 - 4 / 64)
           : figure
@@ -148,7 +157,7 @@ export const createCombatActors = (
         const selection = groundSelection(tile, true, groundY),
           hover = groundSelection(tile, false, groundY);
         artRoot.label = "combat-art";
-        // Ground cues stay below artwork; the compact HUD clears both LPC heads and NPC portraits.
+        // Ground cues stay below artwork; the compact HUD clears both character heads and NPC portraits.
         root.addChild(shadowSprite, selection, hover, artRoot);
         layers?.ground.attach(shadowSprite, selection, hover);
         layers?.world.attach(artRoot);
@@ -161,7 +170,7 @@ export const createCombatActors = (
         const hudTop =
           tile.height * (showsAiPortrait(user) ? 1.71 : 1.07) +
           hudClearance +
-          // Keep the same head clearance when the LPC frame is raised within its hex.
+          // Keep the same head clearance when the character frame is raised within its hex.
           (character ? character.y - character.size / 2 : 0);
         const meter = (color: number, index: number) =>
           createStatusMeter({
@@ -302,7 +311,7 @@ export const createCombatActors = (
                 if (entry.description.mask || entry.description.unlit)
                   layers?.ui.attach(entry.sprite);
               // Portrait and badge bounds keep HUD rows above art and ground cues below it.
-              // Headgear can fill the LPC frame; ordinary frames retain their compact HUD.
+              // Headgear can fill the character frame; ordinary frames retain their compact HUD.
               if (!showsAiPortrait(current.user)) {
                 const { hp, sp, cp, threat } = current;
                 const { selection, hover } = current;
@@ -445,7 +454,7 @@ export const createCombatActors = (
       const tx = -waypoint.center.x,
         ty = -waypoint.center.y;
       if (Math.hypot(tx - root.x, ty - root.y) > 0.01)
-        record.facing = lpcFacing(tx - root.x, ty - root.y, record.facing);
+        record.facing = characterFacing(tx - root.x, ty - root.y, record.facing);
       const cue = record.action;
       // Begin the cue clock only after movement and asynchronous artwork loading both finish.
       const startsAction = !!(
@@ -458,7 +467,7 @@ export const createCombatActors = (
         record.actionAt = frame.now;
         const targetTile = grid.getHex({ col: cue.longitude, row: cue.latitude });
         if (targetTile)
-          record.facing = lpcFacing(
+          record.facing = characterFacing(
             -targetTile.center.x - root.x,
             -targetTile.center.y - root.y,
             record.facing,
@@ -514,15 +523,17 @@ export const createCombatActors = (
           }
         }
         if (!entry.character) continue;
+        const death = entry.character.durations.die ? "die" : "hurt";
         const falling =
           record.deathAt !== undefined &&
           !frame.reducedMotion &&
-          frame.now - record.deathAt < 480;
+          frame.now - record.deathAt <
+            (entry.character.durations[death] ?? CUE_DURATIONS[death]);
         if (falling) animating = true;
         entry.sprite.visible = record.alive || falling;
         entry.character.render(
           frame,
-          falling ? "hurt" : walk ? "walk" : active ? cue.animation : "combat",
+          falling ? death : walk ? "walk" : active ? cue.animation : "combat",
           record.facing ?? (user.direction === "left" ? 3 : 1),
           startsAction,
           walk ? WALK_CYCLE_RATE : 1,
@@ -780,8 +791,8 @@ export const combatActorParts = (
         part(
           "avatar",
           user.avatar || IMG_AVATAR_DEFAULT,
-          h * 1.8 * LPC_COMBAT_SCALE,
-          h * (0.9 * LPC_COMBAT_SCALE + 0.15),
+          h * 1.8 * CHARACTER_COMBAT_SCALE,
+          h * (0.9 * CHARACTER_COMBAT_SCALE + 0.15),
           {
             character: user.spriteAppearance,
             shadowCaster: "character",
@@ -901,7 +912,7 @@ type Fighter = {
   deathAt?: number;
   /** Arriving by transformation: art stays hidden until its clip has started. */
   arrival?: { fromId: string; actionKey: string; at?: number };
-  facing?: LpcDirection;
+  facing?: CharacterDirection;
   scope: GameRenderer;
   root: Container;
   artRoot: Container;

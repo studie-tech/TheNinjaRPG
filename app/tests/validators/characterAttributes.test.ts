@@ -11,9 +11,12 @@ const registration = {
   hair_color: "Black",
   eye_color: "Brown",
   skin_color: "Light",
-  attribute_1: "Soft features",
-  attribute_2: "Glasses",
-  attribute_3: "Short Hair",
+  face: "Soft features",
+  hairstyle: "Short Hair",
+  facialHair: "None",
+  scar: false,
+  tattoo: false,
+  starterClothing: { top: "blue", trousers: "black", footwear: "brown" },
   read_tos: true,
   read_privacy: true,
   read_earlyaccess: true,
@@ -88,37 +91,32 @@ describe("character attribute choices", () => {
     });
   });
 
-  it.each([
-    ["Bald", "Long Hair"],
-    ["Long Hair", "Short Hair"],
-    ["Soft features", "Hard features"],
-    ["Sharp features", "Hard features"],
-    ["Long Beard", "Stubble"],
-    ["Full Beard", "Long Beard"],
-    ["Glasses", "Glasses"],
-  ])("rejects incompatible registration traits %s and %s", (first, second) => {
-    const parsed = registrationSchema.safeParse({
-      ...registration,
-      attribute_1: first,
-      attribute_2: second,
-      attribute_3: "Scar",
-    });
-    expect(parsed.success).toBe(false);
-    if (!parsed.success)
-      expect(parsed.error.issues.map((issue) => issue.path[0])).toEqual([
-        "attribute_1",
-        "attribute_2",
-      ]);
-  });
-
-  it("accepts independent face, hair and beard choices at registration", () => {
+  it("requires named features, allows independent natural marks and rejects wearable traits", () => {
+    expect(registrationSchema.safeParse(registration).success).toBe(true);
+    expect(registrationSchema.safeParse({ ...registration, face: "Hat" }).success).toBe(
+      false,
+    );
+    expect(
+      registrationSchema.safeParse({ ...registration, hairstyle: "Glasses" }).success,
+    ).toBe(false);
+    expect(
+      registrationSchema.safeParse({ ...registration, attribute_1: "Hat" }).success,
+    ).toBe(false);
     expect(
       registrationSchema.safeParse({
         ...registration,
-        attribute_1: "Hard features",
-        attribute_2: "Long Hair",
-        attribute_3: "Full Beard",
+        facialHair: "Full Beard",
+        scar: true,
+        tattoo: true,
       }).success,
     ).toBe(true);
+    expect(
+      registrationSchema.safeParse({ ...registration, eye_color: "Blonde" }).success,
+    ).toBe(false);
+    expect(
+      registrationSchema.safeParse({ ...registration, eye_color: "Green" }).success,
+    ).toBe(true);
+    expect(getCharacterAttributes(["Blonde eyes"]).Eyes).toBe("Amber");
+    expect(getAttributeGroup("Amber eyes")).toContain("Blonde Eyes");
   });
 });

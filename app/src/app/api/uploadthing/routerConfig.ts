@@ -7,7 +7,7 @@ import { TAVERN_IMAGE_MAX_SIZE_MB } from "@/drizzle/constants";
  * render; tests/app/api/uploadthing/routerConfig.test.ts keeps the two in step.
  */
 export const UPLOAD_ROUTER_CONFIG = [
-  uploadRoute("lpcSheetUploader", "image", "8MB"),
+  uploadRoute("characterSheetUploader", "image", "8MB"),
   uploadRoute("spriteAnimationUploader", "image", "8MB"),
   uploadRoute("imageUploader", "image", "512KB"),
   uploadRoute("conceptArtFrameUploader", "image", "256KB"),

@@ -83,6 +83,12 @@ const Carousel = ({
 
   const handleKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (
+        (event.target as HTMLElement).closest(
+          "input, textarea, select, button, [role=combobox], [role=checkbox], [role=listbox], [role=option], summary, a, [contenteditable=true]",
+        )
+      )
+        return;
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         scrollPrev();
@@ -90,8 +96,7 @@ const Carousel = ({
         event.preventDefault();
         scrollNext();
       } else if (event.key === "Enter") {
-        // Unlike upstream Shadcn, Enter advances the slide and is swallowed for every
-        // descendant, so Enter inside the registration steps never submits the form.
+        // Enter on the carousel surface advances without submitting its surrounding form.
         event.preventDefault();
         scrollNext();
       }

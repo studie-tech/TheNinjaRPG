@@ -1,11 +1,28 @@
-import type { LpcCatalog } from "@/libs/lpc/catalog";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
-  createLpcCharacter,
-  type LpcCharacter,
+  characterFrameDuration,
+  spriteLayerSheets,
+  visibleSpriteLayers,
+} from "@/libs/characterSprites/catalog";
+import { loadCharacterPreviewCatalog } from "@/libs/characterSprites/previewAssets";
+import {
+  CHARACTER_PREVIEW_HEIGHT,
+  CHARACTER_PREVIEW_WIDTH,
+  characterPreviewFraming,
+} from "@/libs/characterSprites/previewFraming";
+import {
+  createLayeredCharacter,
+  type LayeredCharacter,
 } from "@/libs/rendering/primitives/character";
 import { createGameRenderer } from "@/libs/rendering/runtime";
 import { createRenderScope } from "@/libs/rendering/scope";
-import type { LpcAnimation, LpcDirection, SpriteAppearance } from "@/validators/lpc";
+import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
+import type {
+  CharacterAnimationName,
+  CharacterDirection,
+  SpriteAppearance,
+} from "@/validators/characterSprites";
 
 /**
  * One renderer previews every appearance shown during its lifetime. Each appearance loads
@@ -16,24 +33,48 @@ export const createCharacterPreviewScene = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
   onError: (error: unknown) => void;
+  characterResolution?: "gameplay" | "preview";
 }) => {
   const game = await createGameRenderer({
     ...options,
     surface: "character-preview",
-    width: 256,
-    height: () => 256,
+    characterResolution: options.characterResolution ?? "preview",
+    width: CHARACTER_PREVIEW_WIDTH,
+    height: () => CHARACTER_PREVIEW_HEIGHT,
   });
-  // Preserve the square aspect when the rem-sized mount follows the player's font scale.
+  // Preserve portrait proportions when the mount follows the player's font scale.
   game.canvas.style.height = "auto";
   let shown: {
     scope: ReturnType<typeof createRenderScope>;
-    actor: LpcCharacter;
-    animation: LpcAnimation;
+    actor: LayeredCharacter;
+    animation: CharacterAnimationName;
+    duration: number;
+    frameMs: number;
   } | null = null;
-  let direction: LpcDirection = 2;
+  let direction: CharacterDirection = 2;
+  let loading: ReturnType<typeof createRenderScope> | null = null;
   let request = 0;
+  let inspection: CharacterPreviewInspection | undefined;
   game.setUpdate((frame) => {
     if (!shown) return false;
+    if (inspection) {
+      const still =
+        !inspection.playing ||
+        frame.reducedMotion ||
+        !game.visualEffects.spriteAnimations;
+      const elapsed = still
+        ? inspection.frame * shown.frameMs
+        : Math.max(0, frame.now - (inspection.origin ?? 0)) % shown.duration;
+      game.setAnimating(!still);
+      return shown.actor.render(
+        { ...frame, reducedMotion: false },
+        shown.animation,
+        inspection.direction,
+        false,
+        1,
+        elapsed,
+      );
+    }
     const still = frame.reducedMotion || !game.visualEffects.spriteAnimations;
     // A frozen figure changes only on invalidation: a turn, a new appearance or a setting.
     game.setAnimating(!still);
@@ -46,41 +87,101 @@ export const createCharacterPreviewScene = async (options: {
   return {
     dispose: game.dispose,
     /**
-     * Shows an appearance facing front. Resolves once it is on screen, or when a later
+     * Shows an appearance at the selected facing. Resolves once it is on screen, or when a later
      * request supersedes it; rejects when its artwork cannot load.
      */
     show: async (
       appearance: SpriteAppearance,
-      animation: LpcAnimation,
-      catalog: LpcCatalog | Promise<LpcCatalog>,
+      animation: CharacterAnimationName,
+      catalog: CharacterCatalog | Promise<CharacterCatalog>,
+      focus: "body" | "head" = "body",
     ) => {
       const id = ++request;
-      const scope = createRenderScope(game);
+      loading?.dispose();
+      let scope = createRenderScope(game);
+      loading = scope;
       try {
         // The appearance owns its catalog load and failure, independently of renderer readiness.
-        scope.lpcCatalog = await catalog;
+        const base = await catalog;
         if (id !== request || scope.isDisposed()) {
           scope.dispose();
           return;
         }
-        const actor = await createLpcCharacter(
-          scope,
-          appearance,
+        // A failed detailed-media request leaves the complete gameplay artwork available.
+        scope.characterCatalog =
+          options.characterResolution === "gameplay"
+            ? base
+            : await loadCharacterPreviewCatalog(
+                base,
+                appearance,
+                animation,
+                scope.signal,
+              ).catch((cause: unknown) => {
+                if (scope.signal.aborted) throw cause;
+                reportRendererFailure(cause, {
+                  surface: "character-preview",
+                  phase: "init",
+                });
+                return base;
+              });
+        if (id !== request || scope.isDisposed()) {
+          scope.dispose();
+          return;
+        }
+        const mode =
           animation === "stand" || animation === "idle" || animation === "walk"
             ? "travel"
-            : "all",
+            : "all";
+        const actor = await createLayeredCharacter(scope, appearance, mode).catch(
+          async (cause: unknown) => {
+            if (scope.isDisposed() || id !== request || scope.characterCatalog === base)
+              throw cause;
+            // Detailed textures can fail independently of their manifest; preserve the usable figure.
+            reportRendererFailure(cause, {
+              surface: "character-preview",
+              phase: "init",
+            });
+            scope.dispose();
+            scope = createRenderScope(game);
+            loading = scope;
+            scope.characterCatalog = base;
+            return createLayeredCharacter(scope, appearance, mode);
+          },
         );
         if (id !== request || scope.isDisposed()) {
           scope.dispose();
           return;
         }
-        actor.sprite.position.set(128, 125);
-        // Enlarge facial details within the compact preview without expanding the form.
-        actor.sprite.scale.set(160);
+        const framing = characterPreviewFraming(
+          scope.characterCatalog,
+          appearance,
+          animation,
+          focus,
+        );
+        actor.sprite.position.set(framing.x, framing.y);
+        actor.sprite.scale.set(framing.scale);
         game.stage.addChild(actor.sprite);
         shown?.scope.dispose();
-        shown = { scope, actor, animation };
-        direction = 2;
+        const layouts = visibleSpriteLayers(scope.characterCatalog, appearance)
+          .flatMap((layer) =>
+            spriteLayerSheets(scope.characterCatalog!, appearance, layer, mode).map(
+              (sheet) => scope.characterCatalog!.layouts[sheet.layout]!,
+            ),
+          )
+          .filter((layout) => layout.clips[animation]);
+        const frameMs = Math.min(
+          ...layouts.map((layout) => characterFrameDuration(animation, layout)),
+          2000,
+        );
+        const duration = Math.max(
+          frameMs,
+          ...layouts.map(
+            (layout) =>
+              Math.max(...layout.clips[animation]!.map((row) => row.length)) * frameMs,
+          ),
+        );
+        shown = { scope, actor, animation, duration, frameMs };
+        if (focus === "head") direction = 2;
         game.invalidate();
       } catch (error) {
         scope.dispose();
@@ -90,11 +191,19 @@ export const createCharacterPreviewScene = async (options: {
         shown = null;
         game.invalidate();
         throw error;
+      } finally {
+        if (loading === scope) loading = null;
       }
     },
-    /** Turns the figure a quarter to the right without reloading it. */
+    /** Staff inspection uses one shared pose clock across clothing, weapons and both resolution tiers. */
+    setInspection: (next?: CharacterPreviewInspection) => {
+      inspection = next;
+      game.invalidate();
+    },
+    /** Turn through the six hex facings without reloading the appearance. */
     rotate: () => {
-      direction = ((direction + 1) % 4) as LpcDirection;
+      const order = [2, 3, 5, 0, 4, 1] as const;
+      direction = order[(order.indexOf(direction) + 1) % order.length] ?? 2;
       game.invalidate();
     },
   };

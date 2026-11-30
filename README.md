@@ -27,9 +27,9 @@ For parallel Git worktrees, use `make dev-up` to allocate a port and start or re
 background server. `make dev-status` prints its URL and live log path; `make dev-down`
 stops only that worktree's server. Startup installs dependencies and reuses shared Docker
 services without recreating them or deleting `.next`. Before Next starts, preparation
-backfills missing bundled LPC designs on local database proxies, preserving existing
+backfills missing bundled character designs on local database proxies, preserving existing
 artwork and using its CDN references. Remote/deployed databases are skipped; schema
-migrations remain explicit. `make dev-doctor` checks LPC readiness without writes and
+migrations remain explicit. `make dev-doctor` checks character readiness without writes and
 shows the database target and broker configuration without exposing credentials.
 Worktrees still share the database in `app/.env`.
 

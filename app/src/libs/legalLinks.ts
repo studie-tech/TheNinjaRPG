@@ -30,7 +30,6 @@ export const LEGAL_LINKS: LegalLink[] = [
 ];
 
 export const SITE_FOOTER_LINKS: LegalLink[] = [
-  { href: "/credits", label: "Artwork" },
   ...LEGAL_LINKS,
   { href: "/guide", label: "Guide" },
   { href: "/rules", label: "Rules" },

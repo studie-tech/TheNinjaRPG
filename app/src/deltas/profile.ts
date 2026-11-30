@@ -35,6 +35,7 @@ import type {
 import { mergeQueryChanges, type QueryPatch } from "@/utils/queryCache";
 import { countBoostingShrines, getShrineBoost } from "@/utils/village";
 import type { UserRecovery } from "@/validators/base";
+import type { SpriteWardrobe } from "@/validators/spriteWardrobe";
 import type {
   TavernColorChangeSchema,
   UpdateUserPreferencesSchema,
@@ -476,15 +477,6 @@ export const getActionPreferenceUserUpdate = (
     ? { autoWakeUp }
     : undefined;
 
-/** Project the saved cosmetic sprite body style. */
-export const getUpdateSpriteBodyUserUpdate = ({
-  inputBody,
-}: {
-  inputBody: "male" | "female" | null;
-}) => ({
-  userPatch: { spriteBodyStyle: inputBody },
-});
-
 /** Project the saved username and the reputation balance remaining after its change fee. */
 export const getUpdateUsernameUserUpdate = ({
   inputUsername,
@@ -657,3 +649,8 @@ export const getTavernColorPatch = (
 
 /** Loaded energy queue pointers used to decide whether a profile delta needs reconciliation. */
 export type UserQueueState = Pick<UserData, "energyQueueHead" | "energyQueueTail">;
+
+/** Project the confirmed wardrobe as an absolute patch without refetching the profile. */
+export const getUpdateSpriteWardrobeUserUpdate = (spriteWardrobe: SpriteWardrobe) => ({
+  userPatch: { spriteWardrobe },
+});

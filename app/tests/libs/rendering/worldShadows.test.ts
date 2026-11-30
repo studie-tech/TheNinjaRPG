@@ -753,13 +753,59 @@ describe("physical world lighting", () => {
     }
   });
 
+  it("leases a hidden character layer's decoded atlas before its first visible pose", async () => {
+    const f = fixture(),
+      root = new Container(),
+      sprite = new Sprite(Texture.EMPTY),
+      atlas = new Texture({
+        source: new BufferImageSource({
+          resource: new Uint8Array([100, 100, 100, 255]),
+          width: 1,
+          height: 1,
+          format: "rgba8unorm",
+        }),
+      });
+    root.addChild(sprite);
+    f.parent.addChild(root);
+    const load = vi.spyOn(Assets, "load");
+    const lease = f.shadows.register(
+      sprite,
+      {
+        id: "hidden-character-layer",
+        kind: "avatar",
+        image: `https://uploadthing.b-cdn.net/f/hidden-${crypto.randomUUID()}.bin`,
+        x: 40,
+        y: 70,
+        groundY: 42,
+        size: 64,
+        shadowCaster: "character",
+      },
+      [],
+      root,
+      undefined,
+      atlas,
+    );
+    try {
+      await lease.ready;
+      expect(load).not.toHaveBeenCalled();
+      sprite.texture = atlas;
+      f.shadows.update(worldSunlight(), viewport);
+      expect(atlas.destroyed).toBe(false);
+    } finally {
+      lease();
+      f.dispose();
+      load.mockRestore();
+      atlas.destroy(true);
+    }
+  });
+
   it.each([
     [64, false],
     [64, true],
     [192, false],
     [192, true],
   ] as const)(
-    "preserves packed %ipx LPC layers and their shared moving foot light (instanced: %s)",
+    "preserves packed %ipx character layers and their shared moving foot light (instanced: %s)",
     async (logicalSize, instanced) => {
       const createField = worldFields.createWorldOcclusion;
       let occluders: readonly worldFields.Occluder[] = [];
@@ -800,9 +846,9 @@ describe("physical world lighting", () => {
         f.shadows.register(
           child,
           {
-            id: `lpc-layer-${index}`,
+            id: `character-layer-${index}`,
             kind: "avatar",
-            image: `native-lpc-layer-${index}.png`,
+            image: `native-character-layer-${index}.png`,
             x: 40,
             y: 70,
             groundY: 42,

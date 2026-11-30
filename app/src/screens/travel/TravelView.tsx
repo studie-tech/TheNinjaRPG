@@ -136,7 +136,7 @@ export function TravelView({
     admissionRecovery,
     travelState,
     retryAdmission,
-    loadLpcCatalog,
+    loadCharacterCatalog,
     setScenePosition,
     pins,
     savePins,
@@ -235,7 +235,7 @@ export function TravelView({
       sectorWindow &&
       currentSectorMap && (
         <Sector
-          loadLpcCatalog={loadLpcCatalog}
+          loadCharacterCatalog={loadCharacterCatalog}
           tile={currentTile}
           sector={currentSector}
           sectorWindow={sectorWindow}
@@ -258,7 +258,7 @@ export function TravelView({
       )
     );
   }, [
-    loadLpcCatalog,
+    loadCharacterCatalog,
     currentTile,
     currentSector,
     currentSectorMap,

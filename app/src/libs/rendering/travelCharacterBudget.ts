@@ -1,8 +1,14 @@
 import { WORLD_DETAIL } from "@/libs/rendering/worldDetail";
 
 /** Adapt the character body budget over two seconds of measured frame time; recover after four healthy windows. */
-export const createTravelCharacterBudget = () => {
-  let limit = WORLD_DETAIL.travelCharacters;
+export const createTravelCharacterBudget = (
+  initialLimit = WORLD_DETAIL.travelCharacters,
+) => {
+  // Native depth poses have a cold composition cost; earn a larger crowd through sustained frame headroom.
+  let limit = Math.max(
+    WORLD_DETAIL.travelCharactersMin,
+    Math.min(initialLimit, WORLD_DETAIL.travelCharactersMax),
+  );
   let previous: number | undefined;
   let elapsed = 0,
     frames = 0,

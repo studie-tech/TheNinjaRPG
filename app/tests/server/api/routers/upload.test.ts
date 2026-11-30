@@ -184,8 +184,9 @@ describe("authenticated image uploads", () => {
     );
     expect(options.maxInlineBytes).toBe(MAX_INLINE_IMAGE_BYTES);
     expect(
-      options.destinations.find((route) => route.destination === "lpcSheetUploader")
-        ?.maxBytes,
+      options.destinations.find(
+        (route) => route.destination === "characterSheetUploader",
+      )?.maxBytes,
     ).toBe(8 * 1024 * 1024);
   });
 
@@ -226,7 +227,7 @@ describe("authenticated image uploads", () => {
     if (reason === "banned" && account) account.isBanned = true;
     if (reason === "role" && account) {
       account.role = "USER";
-      destination = "lpcSheetUploader";
+      destination = "characterSheetUploader";
     }
     if (reason === "spriteRole" && account) {
       account.role = "USER";
@@ -323,7 +324,10 @@ describe("authenticated image uploads", () => {
   });
 
   it("returns raw sprite URLs without moderation or custom IDs for authorized staff", async () => {
-    const result = await api().image({ ...input, destination: "lpcSheetUploader" });
+    const result = await api().image({
+      ...input,
+      destination: "characterSheetUploader",
+    });
     expect(result.fileUrl).toBe(stored.ufsUrl);
     const file = uploadedFile();
     expect(file.customId).toBeUndefined();
@@ -402,7 +406,7 @@ describe("image input transport", () => {
     expect(Buffer.byteLength(JSON.stringify(request))).toBeLessThan(4 * 1024 * 1024);
   });
 
-  it("accepts large LPC sheets by URL above the inline request limit", async () => {
+  it("accepts large character sheets by URL above the inline request limit", async () => {
     const largePng = await sharp({
       create: { width: 1024, height: 1024, channels: 4, background: "red" },
     })
@@ -412,7 +416,7 @@ describe("image input transport", () => {
     sendBody = () => {
       remoteResponse.end(largePng);
     };
-    const file = await prepareImageUpload("lpcSheetUploader", "sheet.png", {
+    const file = await prepareImageUpload("characterSheetUploader", "sheet.png", {
       type: "url",
       url: "https://example.com/sheet.png",
     });
@@ -441,7 +445,7 @@ describe("image input transport", () => {
       }),
     ).rejects.toThrow("upload limit");
     await expect(
-      prepareImageUpload("lpcSheetUploader", "large.png", {
+      prepareImageUpload("characterSheetUploader", "large.png", {
         type: "base64",
         data: "A".repeat(4 * Math.ceil(MAX_INLINE_IMAGE_BYTES / 3) + 4),
       }),

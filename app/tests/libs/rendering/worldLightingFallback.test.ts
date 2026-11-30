@@ -14,8 +14,8 @@ import {
   WORLD_DAY_SECONDS,
   WORLD_NIGHT_BRIGHTNESS,
 } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle } from "@/libs/combat/types";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
 import * as sceneAssets from "@/libs/rendering/assets";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
 import * as runtime from "@/libs/rendering/runtime";
@@ -38,7 +38,7 @@ import type { SectorUser } from "@/libs/sector-map/world-types";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import type { UserWithRelations } from "@/routers/profile";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
-import { lpcCatalog } from "../../setup/lpc";
+import { customCharacterCatalog as characterCatalog } from "../../setup/customCharacters";
 
 const cleanups: (() => void)[] = [];
 const map: NormalizedSectorMap = {
@@ -131,7 +131,7 @@ const rendererFixture = () => {
   let update: (frame: runtime.GameFrame) => void = () => {};
   let disposed = false;
   const game = {
-    lpcCatalog,
+    characterCatalog,
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
     stage,
     canvas,

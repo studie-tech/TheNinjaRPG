@@ -14,8 +14,8 @@ import { worldLighting } from "@/libs/rendering/color";
 import { acquireMaskedTexture } from "@/libs/rendering/maskedTextures";
 import { createClipTextures } from "@/libs/rendering/primitives/animation";
 import {
-  createLpcCharacter,
-  type LpcCharacter,
+  createLayeredCharacter,
+  type LayeredCharacter,
 } from "@/libs/rendering/primitives/character";
 import {
   acquirePixelLightTexture,
@@ -114,8 +114,8 @@ export const createWorldSprites = async (
     shadowLease: ReturnType<typeof acquireSoftShadowTexture> | null = null;
   const container = new Container();
   const entries: {
-    sprite: Sprite | LpcCharacter["sprite"];
-    character?: LpcCharacter;
+    sprite: Sprite | LayeredCharacter["sprite"];
+    character?: LayeredCharacter;
     shadow?: Sprite;
     light?: Sprite;
     description: WorldSpriteDescription;
@@ -157,10 +157,11 @@ export const createWorldSprites = async (
     descriptions.map(async (description) => {
       if (description.character) {
         try {
-          const character = await createLpcCharacter(
+          const character = await createLayeredCharacter(
             game,
             description.character,
             description.characterMode,
+            description.characterDetail,
           );
           return {
             texture: null,
@@ -406,20 +407,25 @@ export const createWorldSprites = async (
       }
       let shadow: Sprite | undefined;
       if (worldShadows && character) {
-        for (const [index, layer] of character.layers.entries())
+        for (const [index, layer] of character.layers.entries()) {
+          const args = [
+            layer.sprite,
+            {
+              ...description,
+              id: `${description.id}:${index}`,
+              image: layer.image,
+              shadowCaster: "character" as const,
+            },
+            [],
+            character.sprite,
+          ] as const;
+          // Hidden poses start with an empty frame; materials still borrow their full leased atlas.
           materials.push(
-            worldShadows.register(
-              layer.sprite,
-              {
-                ...description,
-                id: `${description.id}:${index}`,
-                image: layer.image,
-                shadowCaster: "character",
-              },
-              [],
-              character.sprite,
-            ),
+            worldShadows.kind === "physical"
+              ? worldShadows.register(...args, undefined, layer.texture)
+              : worldShadows.register(...args),
           );
+        }
       } else if (
         worldShadows &&
         sprite instanceof Sprite &&

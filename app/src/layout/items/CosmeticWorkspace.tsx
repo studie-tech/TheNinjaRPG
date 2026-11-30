@@ -1,22 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { ItemSlot } from "@/drizzle/constants";
 import { IMG_EQUIP_SILHOUETTE } from "@/drizzle/constants";
 import { useCosmetics } from "@/hooks/useCosmetics";
+import { useSpriteWardrobe } from "@/hooks/useSpriteWardrobe";
 import ContentImage from "@/layout/ContentImage";
 import { EquipmentPreview } from "@/layout/EquipmentPreview";
 import Image from "@/layout/Image";
 import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
 import Loader from "@/layout/Loader";
+import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import { cosmeticSlotsForItem } from "@/libs/item";
 import { slotName } from "@/libs/itemsPage";
-import type { SpriteUser } from "@/libs/lpc/appearance";
 import { cn } from "@/libs/shadui";
 
 /** Choose and remove independent visual overrides using the equipment slot layout. */
 export function CosmeticWorkspace({ user }: { user: SpriteUser }) {
+  const id = useId();
+  const {
+    wardrobe: baseWardrobe,
+    save: saveBaseWardrobe,
+    error: baseError,
+  } = useSpriteWardrobe();
   const [slot, setSlot] = useState<ItemSlot>("HEAD");
   const { wardrobe, select, error } = useCosmetics();
   if (wardrobe.isPending) return <Loader explanation="Loading cosmetics" />;
@@ -41,7 +49,7 @@ export function CosmeticWorkspace({ user }: { user: SpriteUser }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <EquipmentPreview
-              user={{ ...user, cosmeticSlots: slots }}
+              user={{ ...user, spriteWardrobe: baseWardrobe, cosmeticSlots: slots }}
               items={user.items}
             />
             <label className="flex min-w-0 flex-1 items-center gap-2 text-sm @min-[600px]:hidden">
@@ -104,6 +112,56 @@ export function CosmeticWorkspace({ user }: { user: SpriteUser }) {
           aria-busy={select.isPending}
           className="flex max-h-[600px] min-w-0 flex-col gap-3 overflow-y-auto p-1"
         >
+          <fieldset
+            className="space-y-2 border-b pb-3"
+            disabled={saveBaseWardrobe.isPending}
+            aria-busy={saveBaseWardrobe.isPending}
+          >
+            <legend className="mb-2 font-semibold text-sm">Base accessories</legend>
+            <p className="text-muted-foreground text-xs">
+              Removable accessories appear wherever equipped gear leaves them visible.
+            </p>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {(
+                [
+                  ["eyeWrap", "Eye wrap"],
+                  ["glasses", "Glasses"],
+                  ["piercing", "Piercing"],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  htmlFor={`${id}-${key}`}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <Checkbox
+                    id={`${id}-${key}`}
+                    checked={baseWardrobe.accessories[key]}
+                    disabled={saveBaseWardrobe.isPending}
+                    onCheckedChange={(checked) =>
+                      saveBaseWardrobe.mutate({
+                        accessories: {
+                          ...baseWardrobe.accessories,
+                          [key]: checked === true,
+                        },
+                      })
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            {saveBaseWardrobe.isPending && (
+              <p role="status" className="text-xs">
+                Saving accessories…
+              </p>
+            )}
+            {baseError && (
+              <p role="alert" className="text-destructive text-sm">
+                {baseError}
+              </p>
+            )}
+          </fieldset>
           <h2 className="font-bold text-xl">{slotName(slot)}</h2>
           {current && (
             <div className="rounded-lg border p-3">

@@ -6,7 +6,7 @@ import * as navigation from "next/navigation";
 import { type ReactNode, useMemo, useState } from "react";
 import * as client from "@/app/_trpc/client";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
-import * as lpc from "@/hooks/lpc";
+import * as character from "@/hooks/characterSprites";
 import * as map from "@/hooks/map";
 import * as tutorial from "@/hooks/tutorial";
 import { useGameMenu } from "@/hooks/useGameMenu";
@@ -133,7 +133,7 @@ beforeEach(() => {
     globe: { tiles: {} },
     mapError: undefined,
   } as never);
-  vi.spyOn(lpc, "useLpcCatalogLoader").mockReturnValue(vi.fn() as never);
+  vi.spyOn(character, "useCharacterCatalogLoader").mockReturnValue(vi.fn() as never);
   vi.spyOn(assetLibrary, "useMapAssetLibrary").mockReturnValue(query as never);
   vi.spyOn(sectorCache, "useSectorCacheUpdate").mockReturnValue({
     prepareSectorUpdate: () => 1,

@@ -6,9 +6,9 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { type CombatLayoutComponentId, useCombatPreferences } from "@/hooks/combat";
 import { loadCombat } from "@/hooks/combatEntry";
-import { useLpcCatalogLoader } from "@/hooks/lpc";
 import ActionTimer from "@/layout/ActionTimer";
 import { BattleResultSummary } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
@@ -30,7 +30,7 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
   const setBattleAtom = useSetAtom(userBattleAtom);
   // The battlefield reuses a held catalog, refreshing it for later scenes; a cold cache
   // loads it alongside the battle rather than after it.
-  const loadLpcCatalog = useLpcCatalogLoader({
+  const loadCharacterCatalog = useCharacterCatalogLoader({
     revalidateInBackground: true,
     preload: true,
   });
@@ -98,7 +98,7 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
           userId={userId}
           setBattleState={setBattleState}
           config={config}
-          loadLpcCatalog={loadLpcCatalog}
+          loadCharacterCatalog={loadCharacterCatalog}
         />
       )
     );
@@ -109,7 +109,7 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
     config.showHexOutlines,
     config.showAggro,
     config.resourceBarsVisibility,
-    loadLpcCatalog,
+    loadCharacterCatalog,
   ]);
 
   // Render functions for layout components

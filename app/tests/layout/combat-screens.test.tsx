@@ -280,7 +280,7 @@ const mount = (battleState: BattleState, extra: { arenaActions?: ReactNode } = {
         }
         endTurnKey="w"
         arenaActions={extra.arenaActions}
-        loadLpcCatalog={async () => ({}) as never}
+        loadCharacterCatalog={async () => ({}) as never}
       />
     </QueryClientProvider>
   );

@@ -23,7 +23,7 @@ import { ChunkErrorBoundary } from "@/layout/ChunkErrorBoundary";
 import Loader from "@/layout/Loader";
 import { TowerDefenseLobby } from "@/layout/TowerDefenseLobby";
 import { TowerDefensePlayfield } from "@/layout/TowerDefensePlayfield";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { cn } from "@/libs/shadui";
 import { buildData, readBuild } from "@/standalone/shurikenSiege/build";
 import { createPortal } from "@/standalone/shurikenSiege/portal";

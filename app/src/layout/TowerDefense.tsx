@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef } from "react";
 import type { TdSfx } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
+import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useGameScene } from "@/hooks/game-scene";
-import { useLpcCatalogLoader } from "@/hooks/lpc";
 import WebGlError from "@/layout/WebGLError";
 import {
   createTowerDefenseScene,
@@ -10,7 +10,7 @@ import {
   type TowerDefenseSceneView,
 } from "@/libs/rendering/scenes/towerDefense";
 import { cn } from "@/libs/shadui";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** The arena canvas; live run data reaches the renderer through refs, not renders. */
 const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
@@ -19,7 +19,7 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
-  const loadLpcCatalog = useLpcCatalogLoader();
+  const loadCharacterCatalog = useCharacterCatalogLoader();
   const { error } = useGameScene(
     "tower-defense",
     mount,
@@ -29,7 +29,7 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
         signal,
         onError,
         seed: props.runId,
-        lpcCatalog: await loadLpcCatalog().catch(() => undefined),
+        characterCatalog: await loadCharacterCatalog().catch(() => undefined),
         appearance: props.appearance,
         roster: props.roster,
         hitAsset: props.hitAsset,

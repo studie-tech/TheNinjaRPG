@@ -27,6 +27,7 @@ import { QuestUpdateModal } from "@/layout/Logbook";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import WebGlError from "@/layout/WebGLError";
 import { getAudioPreference } from "@/libs/audioPreferences";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { availableUserActions, calcActiveUser } from "@/libs/combat/actions";
 import { getAggroDisplay } from "@/libs/combat/aggroDisplay";
 import { shouldInvalidateEndedBattleCaches } from "@/libs/combat/battleMaps";
@@ -51,7 +52,6 @@ import type { BattleState, CombatAction, ReturnedBattle } from "@/libs/combat/ty
 import { isBattleInLobby } from "@/libs/combat/util";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
 import { haptics } from "@/libs/native";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
@@ -94,7 +94,7 @@ interface CombatProps {
   /** Arena retries are owned by the page so layout remounts retain paid actions. */
   arenaActions?: React.ReactNode;
   /** Pages start the artwork catalog request alongside their battle query. */
-  loadLpcCatalog: () => Promise<LpcCatalog>;
+  loadCharacterCatalog: () => Promise<CharacterCatalog>;
 }
 
 /** Coordinate battle controls and snapshots with the owned battlefield renderer. */
@@ -349,7 +349,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     async (mount, signal, onError) =>
       createCombatScene({
         // Keep one artwork snapshot for this scene; later scene loads pick up saved edits.
-        lpcCatalog: await props.loadLpcCatalog(),
+        characterCatalog: await props.loadCharacterCatalog(),
         mount,
         signal,
         onError,

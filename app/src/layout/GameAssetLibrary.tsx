@@ -29,7 +29,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { type GameAssetType, GameAssetTypes } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
-import { useLpcCatalogInvalidation } from "@/hooks/lpc";
+import { useGameAssetPages } from "@/hooks/asset";
+import { useCharacterCatalogInvalidation } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import Confirm from "@/layout/Confirm";
@@ -47,14 +48,14 @@ import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent, canSuggestContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
-import { gameAssetValidator } from "@/validators/asset";
+import { gameAssetCreationValidator, gameAssetValidator } from "@/validators/asset";
 
 /** Search and browse assets with URL-backed filters and permission-gated editing. */
 export function GameAssetLibrary() {
   const params = useSearchParams();
   const router = useNavigationRouter();
   const utils = api.useUtils();
-  const invalidateLpcCatalog = useLpcCatalogInvalidation();
+  const invalidateCharacterCatalog = useCharacterCatalogInvalidation();
   const { data: user } = useUserDataSelector((u) => ({ role: u.role }));
   const canEdit = !!user && canChangeContent(user.role);
   const canSuggest = canSuggestContent(user?.role);
@@ -151,18 +152,15 @@ export function GameAssetLibrary() {
     }
   };
 
-  const listing = api.gameAsset.getAll.useInfiniteQuery(
-    {
-      limit: 48,
-      name: name || undefined,
-      type: type === "ALL" ? undefined : type,
-      includeAnimations: true,
-      exactFolder: folder,
-      sort,
-      nameTokens: hasKeywords && keywords.length ? keywords : undefined,
-    },
-    { getNextPageParam: (page) => page.nextCursor },
-  );
+  const listing = useGameAssetPages({
+    limit: 48,
+    name: name || undefined,
+    type: type === "ALL" ? undefined : type,
+    includeAnimations: true,
+    exactFolder: folder,
+    sort,
+    nameTokens: hasKeywords && keywords.length ? keywords : undefined,
+  });
   const folders = api.gameAsset.getAllFolders.useQuery({
     type: type === "ALL" ? undefined : type,
   });
@@ -230,7 +228,7 @@ export function GameAssetLibrary() {
     await Promise.all([
       utils.gameAsset.getAll.invalidate(),
       utils.gameAsset.getAllFolders.invalidate(),
-      invalidateLpcCatalog(),
+      invalidateCharacterCatalog(),
       utils.gameAsset.getAllNames.invalidate(),
       utils.misc.getAllGameAssetNames.invalidate(),
       utils.gameAsset.getNameTags.invalidate(),
@@ -1199,9 +1197,7 @@ function CreateAssetDialog({
   const handleCreate = () => {
     if (createInFlight.current) return;
     const data = { name: name.trim(), type: assetType, folder: assetFolder.trim() };
-    const parsed = gameAssetValidator
-      .pick({ name: true, type: true, folder: true })
-      .safeParse(data);
+    const parsed = gameAssetCreationValidator.safeParse(data);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Check the asset details.");
       return;

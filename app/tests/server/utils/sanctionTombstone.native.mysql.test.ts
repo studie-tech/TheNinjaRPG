@@ -64,9 +64,12 @@ const addReport = (
   end: Date,
 ) => insertSanctionReports([{ id, reportedUserId: NATIVE_USER, status, banEnd: end }]);
 
+// Queue fixtures are already due even when MySQL’s clock leads the worker’s host clock.
 const startDeletion = async () => {
   const database = await getTestDatabase();
-  await database.insert(accountDeletion).values({ userId: NATIVE_USER });
+  await database
+    .insert(accountDeletion)
+    .values({ userId: NATIVE_USER, nextAttemptAt: new Date(Date.now() - 1000) });
   expect(await processAccountDeletions(NATIVE_USER)).toEqual({
     processed: 1,
     failed: 0,
@@ -154,7 +157,7 @@ const stubSingleIdentity = (afterDelete?: () => Promise<void>) => {
 const deleteReplacement = async () => {
   await (await getTestDatabase())
     .insert(accountDeletion)
-    .values({ userId: "DuringDelay" });
+    .values({ userId: "DuringDelay", nextAttemptAt: new Date(Date.now() - 1000) });
   expect(await processAccountDeletions("DuringDelay")).toEqual({
     processed: 1,
     failed: 0,
@@ -241,7 +244,9 @@ describeWithDatabase("original sanctions during native deletion", () => {
           },
         },
       );
-      await database.insert(accountDeletion).values({ userId: NATIVE_USER });
+      await database
+        .insert(accountDeletion)
+        .values({ userId: NATIVE_USER, nextAttemptAt: new Date(Date.now() - 1000) });
       expect(await processAccountDeletions(NATIVE_USER)).toEqual({
         processed: 0,
         failed: 1,
@@ -1284,7 +1289,9 @@ describeWithDatabase("original sanctions during native deletion", () => {
     });
     const database = await getTestDatabase();
     await addReport("original", "BAN_ACTIVATED", new Date(Date.now() + 10 * DAY));
-    await database.insert(accountDeletion).values({ userId: NATIVE_USER });
+    await database
+      .insert(accountDeletion)
+      .values({ userId: NATIVE_USER, nextAttemptAt: new Date(Date.now() - 1000) });
     const deletion = processAccountDeletions(NATIVE_USER);
     await entered;
     try {
@@ -1335,7 +1342,9 @@ describeWithDatabase("original sanctions during native deletion", () => {
           banTime: hasOwnSource ? 1 : 0.00002,
         }),
       ).toMatchObject({ success: true });
-      await database.insert(accountDeletion).values({ userId: "DuringDelay" });
+      await database
+        .insert(accountDeletion)
+        .values({ userId: "DuringDelay", nextAttemptAt: new Date(Date.now() - 1000) });
       expect(await processAccountDeletions("DuringDelay")).toEqual({
         processed: 1,
         failed: 0,

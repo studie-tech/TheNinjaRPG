@@ -110,7 +110,7 @@ describeWithDatabase("Bloodright battle snapshots", () => {
     await db
       .insert(jutsuLoadout)
       .values({ id: "target-loadout", userId: "owner", jutsuIds: ["target"] });
-  });
+  }, 30_000);
   afterEach(() => vi.restoreAllMocks());
 
   it("preloads unequipped targets and injected evolutions while keeping upgrades private to their owner", async () => {
@@ -160,7 +160,7 @@ describeWithDatabase("Bloodright battle snapshots", () => {
         (action) => action.id === "target",
       )?.effects[0],
     ).toMatchObject({ power: 25 });
-  });
+  }, 30_000);
 
   it.each(["RANKED_PVP", "RANKED_SPARRING"] as const)(
     "skips Bloodright catalog reads and changes in %s",

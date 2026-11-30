@@ -1,5 +1,42 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { fetchWithRetry } from "@/utils/http";
+import { fetchWithRetry, withAbortTimeout } from "@/utils/http";
+
+it("bounds streamed operations and releases timeout and caller-abort listeners on settlement", async () => {
+  const caller = new AbortController();
+  const remove = vi.spyOn(caller.signal, "removeEventListener");
+  let requestSignal!: AbortSignal;
+  const success = await withAbortTimeout(
+    async (signal) => {
+      requestSignal = signal;
+      return "complete";
+    },
+    5,
+    caller.signal,
+  );
+  expect(success).toBe("complete");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(requestSignal.aborted).toBe(false);
+  expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  remove.mockRestore();
+  const pending = withAbortTimeout(
+    (signal) =>
+      new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }),
+    5,
+  );
+  await expect(pending).rejects.toMatchObject({ name: "TimeoutError" });
+  const cancelled = withAbortTimeout(
+    (signal) =>
+      new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }),
+    1_000,
+    caller.signal,
+  );
+  caller.abort(new DOMException("Scene cancelled", "AbortError"));
+  await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+});
 
 // Tiny backoff so retry tests run in milliseconds with real timers
 const FAST = { maxRetries: 3, baseDelayMs: 1, deadlineMs: 5_000 };

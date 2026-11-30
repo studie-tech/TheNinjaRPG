@@ -8,9 +8,12 @@ const registration = {
   hair_color: "Black",
   eye_color: "Brown",
   skin_color: "Light",
-  attribute_1: "Soft features",
-  attribute_2: "Glasses",
-  attribute_3: "Short Hair",
+  face: "Soft features",
+  hairstyle: "Short Hair",
+  facialHair: "None",
+  scar: false,
+  tattoo: false,
+  starterClothing: { top: "blue", trousers: "black", footwear: "brown" },
   read_tos: true,
   read_privacy: true,
   read_earlyaccess: true,
@@ -26,13 +29,19 @@ describe("registration input compatibility", () => {
     },
   );
 
+  it("rejects an independent body override in a registration request", () => {
+    expect(() =>
+      input.parse({ ...registration, gender: "Female", spriteBodyStyle: "male" }),
+    ).toThrow();
+  });
+
   it("keeps unrelated keys and incompatible character traits invalid", () => {
     expect(() => input.parse({ ...registration, isAi: true })).toThrow();
     expect(() =>
       input.parse({
         ...registration,
         utm_source: "reddit",
-        attribute_2: "Hard features",
+        hairstyle: "Hard features",
       }),
     ).toThrow();
   });

@@ -21,7 +21,7 @@ import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge
 import { TowerDefenseChallenge } from "@/layout/TowerDefenseChallenge";
 import { TowerDefenseLobby } from "@/layout/TowerDefenseLobby";
 import { TowerDefensePlayfield } from "@/layout/TowerDefensePlayfield";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
 import { TD_GAME_NAME } from "@/libs/towerDefense/landing";
@@ -40,7 +40,7 @@ export function TowerDefenseScreen() {
     userId: profile.userId,
     level: profile.level,
     gender: profile.gender,
-    spriteBodyStyle: profile.spriteBodyStyle,
+    spriteWardrobe: profile.spriteWardrobe,
     attributes: profile.attributes,
     items: profile.items,
     // Sound follows the same "Combat sounds" preference and volume as battles.
@@ -92,7 +92,7 @@ export function TowerDefenseScreen() {
         user
           ? {
               gender: user.gender,
-              spriteBodyStyle: user.spriteBodyStyle,
+              spriteWardrobe: user.spriteWardrobe,
               attributes: user.attributes,
               items: user.items,
             }

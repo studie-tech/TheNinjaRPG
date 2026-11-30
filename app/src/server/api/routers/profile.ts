@@ -10,7 +10,7 @@ import {
   getTavernColorPatch,
   getToggleDeletionTimerUserUpdate,
   getUpdatePreferencesUserUpdate,
-  getUpdateSpriteBodyUserUpdate,
+  getUpdateSpriteWardrobeUserUpdate,
   getUpdateTavernColorUserUpdate,
   getUpdateTutorialStepUserUpdate,
   getUpdateUsernameUserUpdate,
@@ -66,6 +66,8 @@ import {
   type VillageStructure,
 } from "@/drizzle/schema";
 import { getReskinnedBloodline } from "@/libs/bloodline";
+import type { SpriteUser } from "@/libs/characterSprites/appearance";
+import { characterFeatureProfile } from "@/libs/characterSprites/features";
 import {
   deletedReason,
   editedReason,
@@ -81,7 +83,6 @@ import {
   getGlobalGameSettingNotifications,
 } from "@/libs/gameSettingBoost";
 import { getGameSetting, updateGameSetting } from "@/libs/gamesettings";
-import type { SpriteUser } from "@/libs/lpc/appearance";
 import {
   effectiveMasteries,
   type MasterySources,
@@ -156,13 +157,14 @@ import {
   getUserFactionNotifications,
 } from "@/libs/userNotifications";
 import { fetchSquad } from "@/queries/anbu";
+import { selectCharacterLibrary } from "@/queries/asset";
 import { incrementUserBank } from "@/queries/bank";
+import { updateSpriteWardrobe } from "@/queries/characterSprites";
 import { fetchClan } from "@/queries/clan";
 import { claimDungeonQueue, findActiveDungeonRun } from "@/queries/dungeon";
 import { listHuntingHabitats } from "@/queries/hunting";
 import { fetchJutsu } from "@/queries/jutsu";
 import { fetchKageReplacement } from "@/queries/kage";
-import { updateSpriteBodyStyle } from "@/queries/lpc";
 import {
   BOOTSTRAP_QUEST_TYPES,
   countUsersActiveInLastDay,
@@ -398,6 +400,7 @@ import { experienceAwardSchema, idSchema } from "@/validators/misc";
 import {
   attributes,
   colors,
+  eyeColors,
   getAttributeGroup,
   getCharacterAttributes,
   skin_colors,
@@ -407,6 +410,11 @@ import {
   isReservedCustomTitle,
   RESERVED_CUSTOM_TITLE_MESSAGE,
 } from "@/validators/reservedName";
+import {
+  defaultSpriteWardrobe,
+  spriteAccessoriesValidator,
+  starterClothingValidator,
+} from "@/validators/spriteWardrobe";
 import {
   assignableMasteryNames,
   createAssignedExperienceSchema,
@@ -1683,23 +1691,38 @@ export const profileRouter = createTRPCRouter({
       await callDiscordContent(user.username, ai.username, diff, ai.avatar);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
-  /** Save a cosmetic choice as an absolute user patch; stale guards return recoverable responses. */
-  updateSpriteBody: protectedProcedure
-    .input(z.object({ body: z.enum(["male", "female"]).nullable() }))
+  /** Base clothes and accessories are cosmetic and remain fixed throughout a battle. */
+  updateSpriteWardrobe: protectedProcedure
+    .input(
+      z
+        .strictObject({
+          clothing: starterClothingValidator.optional(),
+          accessories: spriteAccessoriesValidator.optional(),
+        })
+        .refine(
+          (input) => input.clothing || input.accessories,
+          "Choose clothing or accessories",
+        ),
+    )
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (user.isBanned) return errorResponse("You are banned");
       if (user.status === "BATTLE")
-        return errorResponse("Change body style outside combat");
-      const result = await updateSpriteBodyStyle(ctx.drizzle, ctx.userId, input.body);
-      // An unchanged MySQL value can report zero rows; reject a guarded race only for an actual change.
-      if (!result.rowsAffected && user.spriteBodyStyle !== input.body)
-        return errorResponse("Your character changed. Refresh and try again.");
+        return errorResponse("Change clothing outside combat");
+      const wardrobe = { ...(user.spriteWardrobe ?? defaultSpriteWardrobe), ...input };
+      const result = await updateSpriteWardrobe(
+        ctx.drizzle,
+        ctx.userId,
+        user.spriteWardrobe,
+        wardrobe,
+      );
+      if (!result.rowsAffected)
+        return errorResponse("Your appearance changed. Refresh and try again.");
       return {
         success: true,
-        message: "Body style updated",
-        ...getUpdateSpriteBodyUserUpdate({ inputBody: input.body }),
+        message: "Appearance updated",
+        ...getUpdateSpriteWardrobeUserUpdate(wardrobe),
       };
     }),
   // Get user attributes
@@ -1987,14 +2010,18 @@ export const profileRouter = createTRPCRouter({
     .input(
       z.object({
         attribute: z.enum([...attributes, "Hair", "Skin", "Eyes"]),
-        color: z.enum([...colors, ...skin_colors]).optional(),
+        color: z.enum([...colors, ...eyeColors, ...skin_colors]).optional(),
       }),
     )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const isColor = ["Hair", "Skin", "Eyes"].includes(input.attribute);
       const palette: readonly string[] =
-        input.attribute === "Skin" ? skin_colors : colors;
+        input.attribute === "Skin"
+          ? skin_colors
+          : input.attribute === "Eyes"
+            ? eyeColors
+            : colors;
       if (isColor && (!input.color || !palette.includes(input.color)))
         return errorResponse(
           `Choose a valid ${input.attribute === "Eyes" ? "eye" : input.attribute.toLowerCase()} color`,
@@ -2002,7 +2029,20 @@ export const profileRouter = createTRPCRouter({
       if (!isColor && input.color)
         return errorResponse("Colors must be selected separately from traits");
 
-      const existingAttributes = await fetchAttributes(ctx.drizzle, ctx.userId);
+      const featureProfile = characterFeatureProfile(input.attribute);
+      const [existingAttributes, publishedFeatures] = await Promise.all([
+        fetchAttributes(ctx.drizzle, ctx.userId),
+        featureProfile ? selectCharacterLibrary(ctx.drizzle, [featureProfile]) : [],
+      ]);
+      if (
+        featureProfile &&
+        !publishedFeatures.some(
+          (design) => design.id === featureProfile && !design.hidden,
+        )
+      )
+        return errorResponse(
+          `Character feature unavailable: ${input.attribute}. Choose another appearance.`,
+        );
       const name = isColor ? `${input.color} ${input.attribute}` : input.attribute;
       const group = getAttributeGroup(name).map((choice) => choice.toLowerCase());
       const remainingTraits = getCharacterAttributes(
@@ -3812,7 +3852,9 @@ export type UserWithRelations =
       cosmeticSlots?: SpriteUser["cosmeticSlots"];
       clan?: Clan | null;
       items: (UserItem & {
-        activeVariant?: import("@/libs/lpc/appearance").SpriteVariant | null;
+        activeVariant?:
+          | import("@/libs/characterSprites/appearance").SpriteVariant
+          | null;
         item: Pick<Item, "id" | "itemType" | "maxDurability"> & Partial<Item>;
       })[];
       village?:

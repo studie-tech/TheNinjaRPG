@@ -31,6 +31,8 @@ import {
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
 import { applyBloodrightChanges } from "@/libs/bloodrightEffects";
+import { spriteActionAnimation } from "@/libs/characterSprites/actions";
+import { withSpriteEquipment } from "@/libs/characterSprites/appearance";
 import type { BattleJutsu } from "@/libs/combat/catalog";
 import {
   BARRIER_DAMAGE_TAG_TYPES,
@@ -85,8 +87,6 @@ import { getPossibleActionTiles, PathCalculator } from "@/libs/hexgrid";
 import { calcCombatHealPercentage } from "@/libs/hospital";
 import { applyLinkedJutsuReskin } from "@/libs/jutsu/reskins";
 import { jutsuMasteryTypes } from "@/libs/jutsuMastery";
-import { spriteActionAnimation } from "@/libs/lpc/actions";
-import { withSpriteEquipment } from "@/libs/lpc/appearance";
 import { hasMasteryRequirements, hasUsableDurability } from "@/libs/mastery";
 import { getSageDailyCap, getSageModeActivationCost } from "@/libs/sageMode";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
@@ -1457,7 +1457,12 @@ export const performBattleAction = (props: {
     }
   }
   const animated = newBattle.usersState.find((entry) => entry.userId === actorId);
-  const animation = spriteActionAnimation(action);
+  const animation = spriteActionAnimation(
+    action,
+    "userItemId" in action && typeof action.userItemId === "string"
+      ? animated?.spriteEquipment?.[action.userItemId]?.profile
+      : undefined,
+  );
   // Batched auto turns can end with wait/stance bookkeeping after the visible attack.
   if (animated && animation !== "idle")
     animated.spriteAction = {

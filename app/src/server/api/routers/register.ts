@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { AdClickConsents, IMG_DEFAULT_PROFILE_PICTURE } from "@/drizzle/constants";
 import type { userData } from "@/drizzle/schema";
+import { characterFeatureProfile } from "@/libs/characterSprites/features";
 import {
   findLatestUnlinkedAdClickByIp,
   findUnlinkedAdClickByClickId,
   linkAdClickToUser,
 } from "@/queries/adConversions";
+import { selectCharacterLibrary } from "@/queries/asset";
 import { fetchBloodline } from "@/queries/bloodline";
 import { findUserEmailReminder } from "@/queries/emailReminder";
 import {
@@ -59,6 +61,7 @@ import { checkForBadWords } from "@/utils/profanity";
 import { secondsFromNow } from "@/utils/time";
 import { metaTrackingSchema } from "@/validators/metaTracking";
 import { registrationSchema, utmSourceSchema } from "@/validators/register";
+import { defaultSpriteAccessories } from "@/validators/spriteWardrobe";
 
 export const registerRouter = createTRPCRouter({
   // Set referral source on sign-in (before character creation)
@@ -114,6 +117,16 @@ export const registerRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const naturalTraits = [
+        input.face,
+        input.hairstyle,
+        input.facialHair,
+        ...(input.scar ? ["Scar"] : []),
+        ...(input.tattoo ? ["Tattoo"] : []),
+      ];
+      const requiredProfiles = naturalTraits.flatMap(
+        (trait) => characterFeatureProfile(trait) ?? [],
+      );
       const adClickConsent = adClickConsentFor(
         input.marketingConsent ?? "declined",
         ctx.userCountry,
@@ -135,6 +148,7 @@ export const registerRouter = createTRPCRouter({
         carryoverReports,
         storedAdClick,
         ipAdClick,
+        publishedFeatures,
       ] = await Promise.all([
         findVillageForCreateCharacter(ctx.drizzle),
         findUserById(ctx.drizzle, ctx.userId),
@@ -162,6 +176,7 @@ export const registerRouter = createTRPCRouter({
         adClickConsent && isKnownIp(ctx.userIp)
           ? findLatestUnlinkedAdClickByIp(ctx.drizzle, ctx.userIp)
           : null,
+        selectCharacterLibrary(ctx.drizzle, requiredProfiles),
       ]);
       // The click stored on the device is the registrant's own; the IP match is a fallback.
       const adClick = storedAdClick ?? ipAdClick;
@@ -194,14 +209,27 @@ export const registerRouter = createTRPCRouter({
         return errorResponse("Only D-ranked bloodlines are allowed for new users");
       if (selectedBloodline.hidden)
         return errorResponse("Hidden bloodlines are not allowed for new users");
+      const publishedProfiles = new Set(
+        publishedFeatures.filter((design) => !design.hidden).map((design) => design.id),
+      );
+      const unavailableTrait = naturalTraits.find((trait) => {
+        const profile = characterFeatureProfile(trait);
+        return profile && !publishedProfiles.has(profile);
+      });
+      if (unavailableTrait)
+        return errorResponse(
+          `Character feature unavailable: ${unavailableTrait}. Choose another appearance.`,
+        );
 
       // Mutate. Sorted so concurrent inserts for the same account take the
       // UserAttribute unique-index locks in the same order and cannot deadlock.
       const unique_attributes = [
         ...new Set([
-          input.attribute_1,
-          input.attribute_2,
-          input.attribute_3,
+          input.face,
+          input.hairstyle,
+          ...(input.facialHair === "None" ? [] : [input.facialHair]),
+          ...(input.scar ? ["Scar"] : []),
+          ...(input.tattoo ? ["Tattoo"] : []),
           `${input.hair_color} hair`,
           `${input.eye_color} eyes`,
           `${input.skin_color} skin`,
@@ -254,7 +282,10 @@ export const registerRouter = createTRPCRouter({
         recruiterId: input.recruiter_userid,
         username: input.username,
         gender: input.gender,
-        spriteBodyStyle: input.spriteBodyStyle,
+        spriteWardrobe: {
+          clothing: input.starterClothing,
+          accessories: defaultSpriteAccessories,
+        },
         avatar: IMG_DEFAULT_PROFILE_PICTURE,
         villageId: villageData.id,
         // New characters start at day zero rather than inheriting the backdated schema default.

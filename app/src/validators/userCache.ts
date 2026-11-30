@@ -20,6 +20,7 @@ import { baseServerResponse } from "@/validators/base";
 import { changeSettingSchema } from "@/validators/misc";
 import { QuestTracker } from "@/validators/objectives";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { spriteWardrobeValidator } from "@/validators/spriteWardrobe";
 
 export const userDeltaSchema = z.object({
   clan: z
@@ -135,7 +136,7 @@ export const userPatchSchema = z.object({
       }),
     )
     .optional(),
-  spriteBodyStyle: z.enum(["male", "female"]).nullable().optional(),
+  spriteWardrobe: spriteWardrobeValidator.nullable().optional(),
   attributes: z.array(z.object({ attribute: z.string() })).optional(),
   elementalMastery: z.partialRecord(z.enum(BasicElementName), z.number()).optional(),
   activeTrainedElement: z.enum(BasicElementName).nullable().optional(),

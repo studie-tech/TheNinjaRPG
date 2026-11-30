@@ -7,17 +7,17 @@ import {
   type Sprite,
   Texture,
 } from "pixi.js";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
 import { acquireAnimationTexture } from "@/libs/rendering/animationTextures";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
 import * as characters from "@/libs/rendering/primitives/character";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import { createCombatActors } from "@/libs/rendering/scenes/combatActors";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
-import { lpcCatalog } from "../../setup/lpc";
+import { customCharacterCatalog as characterCatalog } from "../../setup/customCharacters";
 
 const cleanups: (() => void)[] = [];
 let sequence = 0;
@@ -47,7 +47,7 @@ const setup = async (isAi = true, spriteAppearance?: SpriteAppearance) => {
   const owned = new Set<() => void>(),
     stage = new Container();
   const game = {
-    lpcCatalog,
+    characterCatalog,
     own: (cleanup: () => void) => owned.add(cleanup),
     disown: (cleanup: () => void) => owned.delete(cleanup),
     isDisposed: () => false,
@@ -462,10 +462,10 @@ describe("combat actor reconciliation", () => {
     },
   );
   it.each([false, true])(
-    "keeps HUD and ground cues clear of portrait artwork, including failed LPC atlases=%s",
+    "keeps HUD and ground cues clear of portrait artwork, including failed character atlases=%s",
     async (failedAtlas) => {
       if (failedAtlas) {
-        vi.spyOn(characters, "createLpcCharacter").mockRejectedValue(
+        vi.spyOn(characters, "createLayeredCharacter").mockRejectedValue(
           new Error("Atlas unavailable"),
         );
         vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -515,7 +515,7 @@ describe("combat actor reconciliation", () => {
       expect(markers.map((marker) => marker.y)).toEqual(groundPositions);
     },
   );
-  it("retains the compact HUD position when LPC artwork loads successfully", async () => {
+  it("retains the compact HUD position when character artwork loads successfully", async () => {
     const { root, user, grid } = await setup(false, resolveSpriteAppearance({}));
     const tile = grid.getHex({ col: user.longitude, row: user.latitude })!;
     expect(root.getChildByLabel("combat-health")?.y).toBeCloseTo(tile.height * 1.5);
@@ -576,7 +576,7 @@ describe("combat actor reconciliation", () => {
       );
     for (const gap of gaps) expect(gap).toBeCloseTo(0);
   });
-  it("centers LPC ground rings and shadows on the authored foot contact point", async () => {
+  it("centers character ground rings and shadows on the authored foot contact point", async () => {
     const { root, selection, hover, user, grid } = await setup(
       false,
       resolveSpriteAppearance({}),

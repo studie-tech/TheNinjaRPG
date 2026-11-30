@@ -46,6 +46,7 @@ import type {
   WarCamp,
 } from "@/drizzle/schema";
 import type { CaravanBattleState } from "@/libs/caravan";
+import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import type { BattleItem, BattleJutsu, BattleVillage } from "@/libs/combat/catalog";
 import type {
   GenNames,
@@ -58,7 +59,6 @@ import type { EncounterWaveState } from "@/libs/combat/encounters";
 import type { DungeonBattleState } from "@/libs/dungeon";
 import type { Fortification } from "@/libs/fortify";
 import type { TerrainHex } from "@/libs/hexgrid";
-import type { SpriteUser } from "@/libs/lpc/appearance";
 import type {
   CharacterAnimations,
   SpriteAnimationEvent,
@@ -67,11 +67,15 @@ import type { TerritoryBattleState } from "@/libs/territoryWar";
 import type { RegenerationPeriod } from "@/libs/timedBuffs";
 import type { ActivityCompletions } from "@/server/utils/achievementObjectives";
 import type { BloodrightAppliedChange } from "@/validators/bloodright";
+import type {
+  SpriteAction,
+  SpriteAppearance,
+  SpriteLayer,
+} from "@/validators/characterSprites";
 import type { EffectType, ZodAllTags } from "@/validators/combat";
 import type { BossArrival } from "@/validators/coop";
 import type { CoordinateTargeting } from "@/validators/coordinateTargeting";
 import type { HuntingBattleState, HuntingReceipt } from "@/validators/hunting";
-import type { SpriteAction, SpriteAppearance, SpriteLayer } from "@/validators/lpc";
 import type { MethodSize } from "@/validators/methodSize";
 import type { QuestTrackerType } from "@/validators/objectives";
 import type { DmgConfig } from "./constants";

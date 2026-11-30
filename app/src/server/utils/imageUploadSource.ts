@@ -138,7 +138,7 @@ export const prepareImageUpload = async (
   const name = `${fileName.replace(/\.[^.]+$/, "")}.${extension}`;
   return new UTFile([new Uint8Array(bytes)], name, {
     type,
-    ...(route === "lpcSheetUploader"
+    ...(route === "characterSheetUploader"
       ? {}
       : { customId: extensionCustomId(name, type) }),
   });

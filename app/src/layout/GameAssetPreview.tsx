@@ -4,9 +4,15 @@ import { ImageOff, Music2, Volume2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { GameAsset } from "@/drizzle/schema";
+import { CharacterDepthThumbnail } from "@/layout/CharacterDepthThumbnail";
 import ContentImage from "@/layout/ContentImage";
 import Image from "@/layout/Image";
-import { buildLpcCatalog, lpcFrame, spriteLayerSheets } from "@/libs/lpc/catalog";
+import { characterAtlasResources } from "@/libs/characterSprites/atlases";
+import {
+  buildCharacterCatalog,
+  characterFrame,
+  spriteLayerSheets,
+} from "@/libs/characterSprites/catalog";
 import { cn } from "@/libs/shadui";
 import { bunnyImageUrl, textureImageUrl } from "@/utils/image";
 
@@ -19,7 +25,7 @@ export function GameAssetPreview({
   renditionWidth = 320,
 }: {
   asset: Pick<GameAsset, "name" | "image" | "type" | "frames" | "speed"> &
-    Partial<Pick<GameAsset, "id" | "lpcConfig">>;
+    Partial<Pick<GameAsset, "id" | "characterConfig">>;
   className?: string;
   play?: boolean;
   background?: PreviewBackground;
@@ -30,6 +36,19 @@ export function GameAssetPreview({
   const isAudio = asset.type === "SFX" || asset.type === "MUSIC";
   const handleError = useCallback(() => setFailedImage(asset.image), [asset.image]);
   const Icon = asset.type === "MUSIC" ? Music2 : Volume2;
+  const hasDepth =
+    asset.type === "CHARACTER" &&
+    !!asset.characterConfig &&
+    Object.values(asset.characterConfig.variants).some((sheets) =>
+      sheets.some((sheet) => !!sheet.depth),
+    );
+  const hasPoster =
+    hasDepth &&
+    !!asset.characterConfig &&
+    !characterAtlasResources(asset.characterConfig).some(
+      (resource) =>
+        textureImageUrl(resource.image, 0) === textureImageUrl(asset.image, 0),
+    );
 
   return (
     <div
@@ -45,8 +64,16 @@ export function GameAssetPreview({
         className,
       )}
     >
-      {asset.type === "LPC" && asset.lpcConfig ? (
-        <LpcThumbnail name={asset.name} config={asset.lpcConfig} />
+      {asset.type === "CHARACTER" && asset.characterConfig && !hasPoster ? (
+        hasDepth ? (
+          <CharacterDepthThumbnail
+            label={asset.name}
+            config={asset.characterConfig}
+            className="absolute inset-2 m-auto h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
+          />
+        ) : (
+          <CharacterThumbnail name={asset.name} config={asset.characterConfig} />
+        )
       ) : isAudio ? (
         <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
           <Icon className="size-8" strokeWidth={1.5} />
@@ -80,11 +107,19 @@ export function GameAssetPreview({
         </div>
       ) : (
         <Image
-          src={bunnyImageUrl(asset.image, renditionWidth)}
+          src={
+            asset.type === "CHARACTER"
+              ? textureImageUrl(asset.image, 0)
+              : bunnyImageUrl(asset.image, renditionWidth)
+          }
           alt={asset.name}
           fill
+          unoptimized={asset.type === "CHARACTER"}
           sizes="(max-width: 640px) 45vw, 240px"
-          className="object-contain p-2"
+          className={cn(
+            "object-contain p-2",
+            asset.type === "CHARACTER" && "[image-rendering:pixelated]",
+          )}
           onError={handleError}
         />
       )}
@@ -93,14 +128,14 @@ export function GameAssetPreview({
 }
 
 /** Fit layered neutral poses to each card while preserving native atlas crops and logical offsets. */
-function LpcThumbnail({
+function CharacterThumbnail({
   name,
   config,
 }: {
   name: string;
-  config: NonNullable<GameAsset["lpcConfig"]>;
+  config: NonNullable<GameAsset["characterConfig"]>;
 }) {
-  const catalog = buildLpcCatalog([{ id: "preview", lpcConfig: config }]);
+  const catalog = buildCharacterCatalog([{ id: "preview", characterConfig: config }]);
   const appearance = { version: 1 as const, body: "male" as const, layers: [] };
   const sheets = spriteLayerSheets(catalog, appearance, {
     profile: "preview",
@@ -110,7 +145,7 @@ function LpcThumbnail({
   const hasStand = sheets.some((sheet) => catalog.layouts[sheet.layout]?.clips.stand);
   const layers = sheets.flatMap((sheet, index) => {
     if (hasStand && !catalog.layouts[sheet.layout]?.clips.stand) return [];
-    const sample = lpcFrame(catalog, sheet, "stand", 2, 0);
+    const sample = characterFrame(catalog, sheet, "stand", 2, 0);
     return sample ? [{ sheet, sample, index }] : [];
   });
   const size = Math.max(1, ...layers.map(({ sample }) => sample.size));

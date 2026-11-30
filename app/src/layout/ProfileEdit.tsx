@@ -41,7 +41,6 @@ import {
   COST_SWAP_VILLAGE,
   COST_TAVERN_COLOR_CHANGE,
   DIAMOND_BLOODLINE_RANKS,
-  MAX_ATTRIBUTES,
 } from "@/drizzle/constants";
 import { ActionSettings } from "@/layout/ActionSettings";
 import ActivityStreakPanel from "@/layout/ActivityStreakPanel";
@@ -156,11 +155,12 @@ export function ProfileEdit() {
         },
         {
           id: "attributes",
-          title: "Character attributes",
+          title: "Character appearance",
           description: "Customize your appearance and in-game character",
           keywords: "hair skin eyes beard sprite body clothing outfit",
           icon: SlidersHorizontal,
-          notice: `Choose up to ${MAX_ATTRIBUTES} traits. Colors are separate.`,
+          notice:
+            "Choose natural features and starter clothing. Body shape follows your gender. Removable accessories are in your inventory’s Cosmetic tab.",
           content: <AttributeChange />,
         },
       ],

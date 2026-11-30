@@ -42,13 +42,14 @@ import {
   TD_SHURIKEN_IMAGE_URL,
   TD_STAGE_IMAGE_URLS,
 } from "@/drizzle/constants";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
 import bakedWorldSources from "@/libs/rendering/bakedWorldSources.json";
-import { type LpcCatalog, spriteLayerSheets } from "@/libs/lpc/catalog";
+import { packCharacterCatalog } from "@/libs/characterSprites/transport";
+import { loadCharacterSceneSources, type CharacterSceneSources } from "@/libs/characterSprites/manifest";
 import { prepareTowerDefenseTerrain } from "@/libs/rendering/scenes/towerDefenseTerrain";
 import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
 import {
   SHURIKEN_SIEGE_TARGETS,
+  prepareCharacterCatalog,
   type ShurikenSiegeBuild,
   type ShurikenSiegeData,
   type ShurikenSiegeTarget,
@@ -118,13 +119,16 @@ console.log(`Shuriken Siege ${version}: ${targets.join(", ")} from ${api}`);
 mkdirSync(cache, { recursive: true });
 
 // 1. Game data, as the live game serves it
-const [roster, assets, lpcCatalog] = await Promise.all([
+const [roster, assets, packedCatalog] = await Promise.all([
   trpcQuery<ShurikenSiegeData["roster"]>("towerDefense.getRoster", null),
   trpcQuery<ShurikenSiegeData["assets"]>("misc.getAllGameAssetNames", {
     ids: [ID_ANIMATION_HIT, ID_ANIMATION_SMOKE, ...Object.values(TD_SFX)],
   }),
-  trpcQuery<LpcCatalog>("gameAsset.getLpcSceneCatalog", null),
+  trpcQuery<CharacterSceneSources>("gameAsset.getCharacterSceneCatalog", undefined),
 ]);
+const { characterCatalog, media: characterMedia } = prepareCharacterCatalog(
+  packCharacterCatalog(await loadCharacterSceneSources(packedCatalog)),
+);
 console.log(`Data: ${roster.length} enemies, ${assets.length} assets`);
 
 // 2. Every media file the game can request
@@ -156,10 +160,7 @@ for (const enemy of roster) {
     addMedia(animation.smallUrl ?? animation.url);
   }
 }
-const appearance = resolveSpriteAppearance({ gender: "Male" });
-for (const layer of appearance.layers)
-  for (const sheet of spriteLayerSheets(lpcCatalog, appearance, layer, "all"))
-    addMedia(sheet.image);
+for (const url of characterMedia) addMedia(url);
 const worldPaths = new Set<string>();
 for (let seed = 0; seed < TERRAIN_SEEDS; seed++)
   collectStrings(prepareTowerDefenseTerrain(`shuriken-siege-${seed}`, TERRAIN_SIZE), (value) => {
@@ -218,11 +219,11 @@ const bundle = await bun.build({
           "@/layout/Link": "Link.tsx",
           "@/layout/Image": "Image.tsx",
           "@/libs/toast": "toast.tsx",
-          "@/hooks/lpc": "lpc.ts",
+          "@/hooks/characterSprites": "characterSprites.ts",
           "@sentry/nextjs": "sentry.ts",
         };
         builder.onResolve(
-          { filter: /^(@\/layout\/(Link|Image)|@\/libs\/toast|@\/hooks\/lpc|@sentry\/nextjs)$/ },
+          { filter: /^(@\/layout\/(Link|Image)|@\/libs\/toast|@\/hooks\/character|@sentry\/nextjs)$/ },
           (resolved: { path: string }) => ({ path: join(SHIMS, shims[resolved.path] ?? "") }),
         );
         // Anything Next.js-specific left in the game's imports is a mistake to surface.
@@ -264,7 +265,7 @@ for (const target of targets) {
     copyFileSync(join(cache, name), join(dir, "assets", name));
     mediaMap[url] = `assets/${name}`;
   }
-  const data: ShurikenSiegeData = { roster, assets, lpcCatalog, media: mediaMap };
+  const data: ShurikenSiegeData = { roster, assets, characterCatalog, media: mediaMap };
   writeFileSync(join(dir, "data.json"), JSON.stringify(data));
   const build: ShurikenSiegeBuild = {
     target,
@@ -358,7 +359,8 @@ function checkPlayablesNames(target: ShurikenSiegeTarget, dir: string) {
 
 /** Query a public tRPC procedure of the live game. */
 async function trpcQuery<T>(path: string, input: unknown): Promise<T> {
-  const url = `${api}/api/trpc/${path}?input=${encodeURIComponent(JSON.stringify({ json: input }))}`;
+  const query = input === undefined ? "" : `?input=${encodeURIComponent(JSON.stringify({ json: input }))}`;
+  const url = `${api}/api/trpc/${path}${query}`;
   const response = await fetch(url, { headers: { "user-agent": "shuriken-siege-build" } });
   if (!response.ok) throw new Error(`${response.status} from ${path}`);
   const body = (await response.json()) as { result?: { data?: { json?: T } } };

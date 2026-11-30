@@ -20,7 +20,7 @@ import {
   villageDutyShift,
 } from "@/drizzle/schema";
 import type { VillageDutyPatrol } from "@/libs/villageDuty";
-import { spriteUserRelations } from "@/queries/lpc";
+import { spriteUserRelations } from "@/queries/characterSprites";
 import type { DrizzleClient } from "@/server/db";
 import { getUtcHourStart, periodStart } from "@/utils/time";
 
@@ -165,7 +165,7 @@ export const listVillageDutyPatrols = (
       avatar: true,
       avatarLight: true,
       gender: true,
-      spriteBodyStyle: true,
+      spriteWardrobe: true,
       maxHealth: true,
       level: true,
       experience: true,

@@ -85,9 +85,12 @@ const reportsOf = async (userId: string) =>
     where: eq(userReport.reportedUserId, userId),
   });
 
+// Queue fixtures are already due even when MySQL’s clock leads the worker’s host clock.
 const deleteAccount = async (userId: string) => {
   const database = await getTestDatabase();
-  await database.insert(accountDeletion).values({ userId });
+  await database
+    .insert(accountDeletion)
+    .values({ userId, nextAttemptAt: new Date(Date.now() - 1000) });
   expect(await processAccountDeletions(userId)).toEqual({ processed: 1, failed: 0 });
   expect(owners.has(userId)).toBe(false);
   await database

@@ -7,20 +7,27 @@ import {
   aiSpriteAnimation,
   battle,
   battleAction,
+  item,
   jutsu,
   spriteAnimation,
+  userAttribute,
   userData,
+  userItem,
   userJutsu,
 } from "@/drizzle/schema";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
+import { blackMarketRouter } from "@/server/api/routers/blackmarket";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import { spriteAnimationRouter } from "@/server/api/routers/spriteAnimation";
 import { ActionEndTurn, ActionUseSpecificJutsu } from "@/validators/ai";
+import { hairStyleProfiles } from "@/validators/register";
 import { makeTag } from "../../setup/combat";
 import {
   insertDefaultAiProfile,
+  insertItems,
   insertJutsus,
+  insertUserItems,
   insertUsers,
 } from "../../setup/factories";
 import { stubRateLimitTransport } from "../../setup/rateLimit";
@@ -37,6 +44,9 @@ describeWithDatabase("combat sprite animation delivery", () => {
     vi.spyOn(nextServer, "after").mockImplementation(() => {});
     stubRateLimitTransport({ answerOtherRequests: true });
     await resetTables(
+      userItem,
+      userAttribute,
+      item,
       aiSpriteAnimation,
       spriteAnimation,
       battleAction,
@@ -51,6 +61,48 @@ describeWithDatabase("combat sprite animation delivery", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  it.each(["Male", "Female"] as const)(
+    "captures the %s outfit at battle initiation and keeps it fixed during combat",
+    async (gender) => {
+      const { db, player, api, saved } = await startBattle({
+        gender,
+        withOutfit: true,
+        animated: false,
+        firstActor: "player",
+      });
+      expect(player.spriteAppearance?.body).toBe(
+        gender === "Female" ? "female" : "male",
+      );
+      expect(player.spriteAppearance?.layers).toContainEqual({
+        slot: "hair",
+        profile: hairStyleProfiles["Long Braids"],
+        color: "red",
+      });
+      expect(
+        player.spriteAppearance?.layers.find((layer) => layer.slot === "CHEST"),
+      ).toMatchObject({
+        profile: "plate",
+        color: "blue",
+        materialColors: { cloth: "red", metal: "gold" },
+      });
+      expect(
+        player.spriteAppearance?.layers.find((layer) => layer.slot === "HAND_2"),
+      ).toMatchObject({ profile: "katana", mirror: true });
+      const before = structuredClone(player.spriteAppearance);
+      const response = await callerForDatabase(
+        blackMarketRouter,
+        "player",
+        db,
+      ).changeUserGender({ gender: gender === "Female" ? "Male" : "Female" });
+      expect(response.success).toBe(false);
+      const battle = await api.getBattle({ battleId: saved.id });
+      expect(
+        battle.battle?.usersState.find((user) => user.userId === "player")
+          ?.spriteAppearance,
+      ).toEqual(before);
+    },
+  );
 
   it.each(["ARENA", "QUEST"] as const)(
     "replays an assigned jutsu before the following wait in manual %s combat",
@@ -345,16 +397,27 @@ const startBattle = async ({
   animated = true,
   firstActor = "ai",
   withMovement = false,
+  gender = "Male",
+  withOutfit = false,
 }: {
   battleType?: "ARENA" | "QUEST";
   animated?: boolean;
   firstActor?: "ai" | "player";
   withMovement?: boolean;
+  gender?: "Male" | "Female";
+  withOutfit?: boolean;
 } = {}) => {
   const db = await getTestDatabase();
   await insertUsers([
     { userId: "editor", username: "Editor", role: "CONTENT", rank: "JONIN", level: 50 },
-    { userId: "player", username: "Player", rank: "JONIN", level: 50 },
+    {
+      userId: "player",
+      username: "Player",
+      rank: "JONIN",
+      level: 50,
+      gender,
+      reputationPoints: 100,
+    },
     {
       userId: "ai",
       username: "AI",
@@ -364,6 +427,43 @@ const startBattle = async ({
       level: 50,
     },
   ]);
+  if (withOutfit) {
+    await insertItems([
+      {
+        id: "gender-coat",
+        slot: "CHEST",
+        itemType: "ARMOR",
+        characterProfile: "plate",
+        characterColor: "blue",
+        characterMaterialColors: { cloth: "red", metal: "gold" },
+      },
+      {
+        id: "gender-blade",
+        slot: "HAND",
+        itemType: "WEAPON",
+        characterProfile: "katana",
+        characterColor: "silver",
+      },
+    ]);
+    await insertUserItems([
+      {
+        id: "gender-worn-coat",
+        userId: "player",
+        itemId: "gender-coat",
+        equipped: "CHEST",
+      },
+      {
+        id: "gender-worn-blade",
+        userId: "player",
+        itemId: "gender-blade",
+        equipped: "HAND_2",
+      },
+    ]);
+    await db.insert(userAttribute).values([
+      { id: "gender-hair", userId: "player", attribute: "Long Braids" },
+      { id: "gender-color", userId: "player", attribute: "Red hair" },
+    ]);
+  }
   await insertDefaultAiProfile({
     userId: "ai",
     includeDefaultRules: false,

@@ -40,14 +40,17 @@ import {
   IMG_REGISTRATIN_STEP8,
   IMG_REGISTRATIN_STEP9,
 } from "@/drizzle/constants";
+import { useCharacterFeatureOptions } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { CharacterFeatureFields } from "@/layout/CharacterFeatureFields";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import { ActionSelector } from "@/layout/CombatActions";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { StarterClothingFields } from "@/layout/StarterClothingFields";
 import {
   markAdClickLinked,
   readMarketingConsent,
@@ -61,20 +64,23 @@ import {
 } from "@/libs/registration";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
-import { getRandomElement, shuffle } from "@/utils/array";
+import { getRandomElement } from "@/utils/array";
 import { isRetryableTrpcError } from "@/utils/error";
 import { secureRandomInt } from "@/utils/math";
 import { safeLocalStorageGetItem } from "@/utils/storage";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 import {
-  attributes,
   colors,
+  eyeColors,
   genders,
-  getAttributeGroup,
   type RegistrationSchema,
   registrationSchema,
   skin_colors,
 } from "@/validators/register";
+import {
+  defaultSpriteAccessories,
+  starterClothingPalettes,
+} from "@/validators/spriteWardrobe";
 
 /**
  * Wrapper component that handles the loading state and authenticated user redirect.
@@ -186,7 +192,8 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
   // Using useState with lazy initialization to ensure values are computed only once
   // Note: the prerendered HTML is always the loading state, which shows no field, so
   // randomizing here causes no hydration mismatch
-  const [initialFormValues] = useState(() => getRandomizedFormValues());
+  const { options: featureOptions } = useCharacterFeatureOptions();
+  const [initialFormValues] = useState(() => getRandomizedFormValues(featureOptions));
 
   // Form handling
   const form = useForm({
@@ -197,13 +204,15 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
     defaultValues: {
       username: "",
       gender: initialFormValues.gender,
-      spriteBodyStyle: undefined,
       hair_color: initialFormValues.hair_color,
       eye_color: initialFormValues.eye_color,
       skin_color: initialFormValues.skin_color,
-      attribute_1: initialFormValues.attribute_1,
-      attribute_2: initialFormValues.attribute_2,
-      attribute_3: initialFormValues.attribute_3,
+      face: initialFormValues.face,
+      hairstyle: initialFormValues.hairstyle,
+      facialHair: "None",
+      scar: false,
+      tattoo: false,
+      starterClothing: initialFormValues.starterClothing,
       bloodlineId: undefined,
       musicOn: true,
       sfxOn: true,
@@ -252,6 +261,22 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
     },
   );
 
+  /** Enter advances the current step; only the agreement step submits the whole form. */
+  const handleStepSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!cApi || isLoading || isPending) return;
+    const step = cApi.selectedScrollSnap();
+    if (step === cApi.scrollSnapList().length - 1) {
+      void handleCreateCharacter(event);
+      return;
+    }
+    const values = form.getValues();
+    const invalidFields = (Object.keys(values) as (keyof typeof values)[]).filter(
+      (field) => form.getFieldState(field).error,
+    );
+    if (registrationStepReadiness(values, invalidFields)[step]) cApi.scrollNext();
+  };
+
   // The steps stay mounted while creating, only hidden, because the carousel holds the
   // current step: a rejected submission has to come back to the step it was sent from.
   return (
@@ -259,7 +284,7 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
       <div className="relative">
         <Form {...form}>
           <form
-            onSubmit={handleCreateCharacter}
+            onSubmit={handleStepSubmit}
             className={cn("relative", isPending && "invisible")}
           >
             <RegisterSteps
@@ -458,128 +483,57 @@ const IdentityStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
   );
 };
 
-/** Preview unsaved body, colour and trait choices through the same resolver as saved characters. */
+/** Preview unsaved gender, colour and trait choices through the same resolver as saved characters. */
 const AppearanceStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
-  const [gender, hair, eyes, skin, body] = useWatch({
+  const [gender, hair, eyes, skin] = useWatch({
     control: form.control,
-    name: ["gender", "hair_color", "eye_color", "skin_color", "spriteBodyStyle"],
+    name: ["gender", "hair_color", "eye_color", "skin_color"],
   });
-  const [watchAttr1, watchAttr2, watchAttr3] = useWatch({
+  const [face, hairstyle, facialHair, scar, tattoo, starterClothing] = useWatch({
     control: form.control,
-    name: ["attribute_1", "attribute_2", "attribute_3"],
+    name: ["face", "hairstyle", "facialHair", "scar", "tattoo", "starterClothing"],
   });
-
-  // Options used for select fields
-  const option_colors = React.useMemo(
-    () =>
-      colors.map((color, i) => (
-        <SelectItem key={`${color}-${i}`} value={color}>
-          {color}
-        </SelectItem>
-      )),
-    [],
-  );
-  const option_skins = React.useMemo(
-    () =>
-      skin_colors.map((color, i) => (
-        <SelectItem key={`${color}-${i}`} value={color}>
-          {color}
-        </SelectItem>
-      )),
-    [],
-  );
 
   return (
-    <div className="grid grid-cols-1 items-start gap-3 px-3 sm:grid-cols-[min(9rem,30%)_minmax(0,1fr)]">
-      <CharacterPreview
-        className="w-40 sm:row-span-2 sm:w-full"
-        user={{
-          gender,
-          spriteBodyStyle: body,
-          attributes: [
-            watchAttr1,
-            watchAttr2,
-            watchAttr3,
-            `${hair} hair`,
-            `${eyes} eyes`,
-            `${skin} skin`,
-          ].filter((value): value is string => !!value),
-        }}
-      />
-      <FormField
-        control={form.control}
-        name="spriteBodyStyle"
-        render={({ field }) => (
-          <FormItem className="min-w-0 gap-1 self-center">
-            <FormLabel>Body style</FormLabel>
-            <Select
-              value={field.value ?? "AUTO"}
-              onValueChange={(value) =>
-                field.onChange(value === "AUTO" ? undefined : value)
-              }
-            >
-              <FormControl>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-              </FormControl>
-              <SelectContent>
-                <SelectItem value="AUTO">
-                  Follow gender ({gender === "Female" ? "slender" : "broad"})
-                </SelectItem>
-                <SelectItem value="male">Broad build</SelectItem>
-                <SelectItem value="female">Slender build</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-muted-foreground text-xs">
-              Gender sets the default build. Choosing broad or slender keeps that build
-              when gender changes.
-            </p>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
-      <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
-        {(
-          [
-            ["hair_color", "Hair color", option_colors],
-            ["eye_color", "Eye color", option_colors],
-            ["skin_color", "Skin color", option_skins],
-          ] as const
-        ).map(([name, label, options]) => (
-          <FormField
-            key={name}
-            control={form.control}
-            name={name}
-            render={({ field }) => (
-              <FormItem className="min-w-0 gap-1">
-                <FormLabel>{label}</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                  <FormControl>
-                    <SelectTrigger>
-                      <SelectValue placeholder={`None`} />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>{options}</SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        ))}
-
-        {(["attribute_1", "attribute_2", "attribute_3"] as const).map((name, slot) => {
-          const otherChoices = [watchAttr1, watchAttr2, watchAttr3].filter(
-            (_, other) => other !== slot,
-          );
-          return (
+    <div className="@container px-3">
+      {/* At the default font scale, 336px fits a 132px portrait; 432px fits a 168px one. */}
+      <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-[11rem_minmax(0,1fr)] @xl:grid-cols-[14rem_minmax(0,1fr)]">
+        <CharacterPreview
+          className="w-48 @md:w-full @xl:row-span-2"
+          allowHeadZoom
+          user={{
+            gender,
+            spriteWardrobe: {
+              clothing: starterClothing,
+              accessories: defaultSpriteAccessories,
+            },
+            attributes: [
+              face,
+              hairstyle,
+              ...(facialHair === "None" ? [] : [facialHair]),
+              ...(scar ? ["Scar"] : []),
+              ...(tattoo ? ["Tattoo"] : []),
+              `${hair} hair`,
+              `${eyes} eyes`,
+              `${skin} skin`,
+            ].filter((value): value is string => !!value),
+          }}
+        />
+        <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 @xl:grid-cols-3">
+          {(
+            [
+              ["hair_color", "Hair color", colors],
+              ["eye_color", "Eye color", eyeColors],
+              ["skin_color", "Skin color", skin_colors],
+            ] as const
+          ).map(([name, label, options]) => (
             <FormField
               key={name}
               control={form.control}
               name={name}
               render={({ field }) => (
                 <FormItem className="min-w-0 gap-1">
-                  <FormLabel>Trait {slot + 1}</FormLabel>
+                  <FormLabel>{label}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <FormControl>
                       <SelectTrigger>
@@ -587,32 +541,43 @@ const AppearanceStep: React.FC<{ form: RegisterFormApi }> = ({ form }) => {
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {attributes
-                        .filter(
-                          (e) =>
-                            !otherChoices.some(
-                              (chosen) =>
-                                chosen && getAttributeGroup(e).includes(chosen),
-                            ),
-                        )
-                        .map((attribute, i) => (
-                          <SelectItem key={`${attribute}-${i}`} value={attribute}>
-                            {attribute}
-                          </SelectItem>
-                        ))}
+                      {options.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {option}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   <FormMessage />
                 </FormItem>
               )}
             />
-          );
-        })}
-        {[watchAttr1, watchAttr2, watchAttr3].includes("Bald") && (
-          <p className="text-muted-foreground col-span-2 text-sm sm:col-span-3">
-            Bald hides scalp hair; hair color still applies to beards.
-          </p>
-        )}
+          ))}
+
+          <div className="col-span-2 @xl:col-span-3">
+            <CharacterFeatureFields
+              value={{ face, hairstyle, facialHair, scar, tattoo }}
+              onChange={(patch) => {
+                for (const [name, value] of Object.entries(patch))
+                  form.setValue(name as keyof typeof patch, value, {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  });
+              }}
+            />
+          </div>
+        </div>
+        <div className="min-w-0 border-t pt-3 @md:col-span-2 @xl:col-span-1">
+          <StarterClothingFields
+            value={starterClothing}
+            onChange={(value) =>
+              form.setValue("starterClothing", value, {
+                shouldValidate: true,
+                shouldDirty: true,
+              })
+            }
+          />
+        </div>
       </div>
     </div>
   );
@@ -812,45 +777,9 @@ const NextStepButton: React.FC<{
 
 /** Whether the one-based current step's fields are filled and valid */
 const useIsStepReady = (form: RegisterFormApi, current: number) => {
-  const [
-    watchUsername,
-    watchGender,
-    watchHairColor,
-    watchEyeColor,
-    watchSkinColor,
-    watchAttr1,
-    watchAttr2,
-    watchAttr3,
-    watchBloodlineId,
-  ] = useWatch({
-    control: form.control,
-    name: [
-      "username",
-      "gender",
-      "hair_color",
-      "eye_color",
-      "skin_color",
-      "attribute_1",
-      "attribute_2",
-      "attribute_3",
-      "bloodlineId",
-    ],
-  });
+  const values = useWatch({ control: form.control });
   const { errors } = useFormState({ control: form.control });
-  const readiness = registrationStepReadiness(
-    {
-      username: watchUsername,
-      gender: watchGender,
-      hair_color: watchHairColor,
-      eye_color: watchEyeColor,
-      skin_color: watchSkinColor,
-      attribute_1: watchAttr1,
-      attribute_2: watchAttr2,
-      attribute_3: watchAttr3,
-      bloodlineId: watchBloodlineId,
-    },
-    Object.keys(errors),
-  );
+  const readiness = registrationStepReadiness(values, Object.keys(errors));
   return readiness[current - 1] ?? false;
 };
 
@@ -875,23 +804,17 @@ const getLocalStorageBoolean = (key: string, defaultValue: boolean): boolean => 
 };
 
 /** Helper to get randomized initial form values */
-const getRandomizedFormValues = () => {
-  const shuffledAttributes = shuffle(attributes);
-  const [attr1, attr2, attr3] = shuffledAttributes
-    .filter(
-      (attribute, index, all) =>
-        !all
-          .slice(0, index)
-          .some((previous) => getAttributeGroup(attribute).includes(previous)),
-    )
-    .slice(0, 3);
-
+const getRandomizedFormValues = (
+  options: ReturnType<typeof useCharacterFeatureOptions>["options"],
+) => {
   return {
-    attribute_1: attr1 ?? attributes[0],
-    attribute_2: attr2 ?? attributes[1],
-    attribute_3: attr3 ?? attributes[2],
+    face: getRandomElement(options.face) ?? "Hard features",
+    hairstyle: getRandomElement(options.hairstyle) ?? "Bald",
+    starterClothing: (
+      getRandomElement(starterClothingPalettes) ?? starterClothingPalettes[0]
+    ).clothing,
     hair_color: getRandomElement(colors) ?? colors[0],
-    eye_color: getRandomElement(colors) ?? colors[0],
+    eye_color: getRandomElement(eyeColors) ?? eyeColors[0],
     skin_color: getRandomElement(skin_colors) ?? skin_colors[0],
     gender: genders[secureRandomInt(genders.length)] ?? genders[0],
   };

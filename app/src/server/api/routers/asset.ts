@@ -4,27 +4,35 @@ import { z } from "zod";
 import { GameAssetTypes } from "@/drizzle/constants";
 import { gameAsset } from "@/drizzle/schema";
 import {
+  prepareCharacterSheet,
+  validateCharacterImages,
+} from "@/libs/characterSprites/import";
+import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
+import { resolveCharacterAsset } from "@/libs/characterSprites/manifest";
+import { packCharacterDesigns } from "@/libs/characterSprites/transport";
+import {
   deletedReason,
   editedReason,
   outdateProposalsFor,
 } from "@/libs/contentReview/outdate";
-import { prepareLpcSheet, validateLpcImages } from "@/libs/lpc/import";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { callDiscordContent } from "@/libs/socials";
 import {
   deleteGameAssetForDelete,
-  deleteUnreferencedLpcAsset,
+  deleteUnreferencedCharacterAsset,
   fetchGameAsset,
   insertActionLogForDelete,
   insertActionLogForUpdate,
   insertGameAssetForCreate,
+  listCharacterAssets,
   listGameAssetForGetAllNames,
   listGameAssetForGetNameTags,
   listGameAssetForGetSceneAssets,
-  listLpcAssets,
+  selectCharacterLibrary,
   selectDistinctGameAssetTagForGetAllGameAssetContentTagNames,
-  selectGameAssetForGetAll,
   selectGameAssetForGetAllFolders,
+  selectGameAssetIdsForGetAll,
+  selectGameAssetPageRows,
   updateGameAssetForUpdate,
 } from "@/queries/asset";
 import { fetchUser } from "@/queries/profile";
@@ -38,47 +46,69 @@ import {
 } from "@/server/api/trpc";
 import { invalidateBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
 import {
-  fetchLpcSceneCatalog,
-  invalidateLpcSceneCatalog,
-} from "@/server/utils/caches/lpcSceneCatalog";
+  fetchCharacterSceneSources,
+  invalidateCharacterSceneCatalog,
+} from "@/server/utils/caches/characterSceneCatalog";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent } from "@/utils/permissions";
-import { gameAssetValidator } from "@/validators/asset";
-import { lpcLayoutValidator, lpcSheetValidator } from "@/validators/lpcAsset";
+import { gameAssetCreationValidator, gameAssetValidator } from "@/validators/asset";
+import {
+  characterLayoutValidator,
+  characterSheetValidator,
+} from "@/validators/characterAsset";
 import { idSchema } from "@/validators/misc";
 
 /** Public asset discovery and authenticated staff mutations through asset query helpers. */
 export const gameAssetRouter = createTRPCRouter({
+  /** A small discovery index lets staff request bounded groups of full design definitions. */
+  getCharacterLibrary: publicProcedure
+    .meta({ mcp: { description: "List character design IDs, names and visibility" } })
+    .input(z.object({ profiles: z.array(idSchema.shape.id).min(1).max(128) }).nullish())
+    .query(({ ctx, input }) => selectCharacterLibrary(ctx.drizzle, input?.profiles)),
   /** Publish referenceable artwork, including hidden designs still worn by existing characters. */
-  getLpcCatalog: publicProcedure
+  getCharacterCatalog: publicProcedure
     .meta({
-      mcp: { description: "Get LPC character designs, variants and attribution" },
+      mcp: { description: "Get character designs and variants" },
     })
-    .query(({ ctx }) => listLpcAssets(ctx.drizzle)),
+    .input(z.object({ profiles: z.array(idSchema.shape.id).min(1).max(32) }))
+    .query(async ({ ctx, input }) =>
+      packCharacterDesigns(
+        await Promise.all(
+          (await listCharacterAssets(ctx.drizzle, input.profiles)).map(
+            resolveCharacterAsset,
+          ),
+        ),
+      ),
+    ),
   /** Renderers share frame layouts and omit design-editor metadata from their network snapshot. */
-  getLpcSceneCatalog: publicProcedure
-    .meta({ mcp: { description: "Get the compiled LPC scene artwork catalog" } })
-    .query(({ ctx }) => fetchLpcSceneCatalog(ctx.drizzle)),
+  getCharacterSceneCatalog: publicProcedure
+    .meta({ mcp: { description: "Get the compiled character scene artwork catalog" } })
+    .input(z.object({ profiles: z.array(idSchema.shape.id).min(1).max(16) }).nullish())
+    .query(({ ctx, input }) =>
+      fetchCharacterSceneSources(
+        ctx.drizzle,
+        input?.profiles ?? CHARACTER_CORE_PROFILES,
+      ),
+    ),
   /** Prepare immutable image files; only the separate asset save persists their design settings. */
-  prepareLpcSheet: protectedProcedure
+  prepareCharacterSheet: protectedProcedure
     .input(
       z.object({
         image: z.url(),
-        format: z.enum(["standard", "packed"]),
-        layout: lpcLayoutValidator.optional(),
+        layout: characterLayoutValidator,
         z: z.number().int().min(-1000).max(1000),
       }),
     )
-    .output(baseServerResponse.extend({ sheet: lpcSheetValidator.optional() }))
+    .output(baseServerResponse.extend({ sheet: characterSheetValidator.optional() }))
     .mutation(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (user.isBanned || !canChangeContent(user.role))
-        return errorResponse("Not allowed to upload LPC sheets.");
+        return errorResponse("Not allowed to upload character sheets.");
       try {
         return {
           success: true,
           message: "Sheet prepared. Save the design to apply it.",
-          sheet: await prepareLpcSheet(input),
+          sheet: await prepareCharacterSheet(input),
         };
       } catch (error) {
         return errorResponse(
@@ -177,19 +207,38 @@ export const gameAssetRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const currentCursor = input.cursor ?? 0;
-      const { limit } = input;
+      // Character definitions need bounded pages to leave room in function responses.
+      const limit =
+        !input.type || input.type === "CHARACTER"
+          ? Math.min(input.limit, 64)
+          : input.limit;
       const skip = currentCursor * limit;
       // Look ahead one row to avoid an empty final page or a separate count query.
-      const results = await selectGameAssetForGetAll(
+      const ids = await selectGameAssetIdsForGetAll(
         ctx.drizzle,
         input,
         limit + 1,
         skip,
       );
 
-      const nextCursor = results.length > limit ? currentCursor + 1 : null;
+      // The second read depends on the page selection: sorting full character JSON can exhaust MySQL memory.
+      const page = ids.slice(0, limit);
+      const rows = page.length
+        ? await selectGameAssetPageRows(
+            ctx.drizzle,
+            page.map(({ id }) => id),
+          )
+        : [];
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const results = page.flatMap(({ id }) => {
+        const row = byId.get(id);
+        return row ? [row] : [];
+      });
+      const nextCursor = ids.length > limit ? currentCursor + 1 : null;
       return {
-        data: results.slice(0, limit),
+        data: packCharacterDesigns(
+          await Promise.all(results.map(resolveCharacterAsset)),
+        ),
         nextCursor: nextCursor,
       };
     }),
@@ -207,32 +256,38 @@ export const gameAssetRouter = createTRPCRouter({
       if (!result) {
         throw serverError("NOT_FOUND", "gameAsset not found");
       }
-      return result;
+      return resolveCharacterAsset(result);
     }),
   update: protectedProcedure
     .input(z.object({ id: z.string(), data: gameAssetValidator }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const [user, entry] = await Promise.all([
+      const [user, storedEntry] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchGameAsset(ctx.drizzle, input.id),
       ]);
-      if (!entry || !canChangeContent(user.role) || user.isBanned) {
+      if (!storedEntry || !canChangeContent(user.role) || user.isBanned) {
         return errorResponse(`Not allowed to edit gameAsset`);
       }
-      if (entry.type === "LPC" && input.data.type !== "LPC")
-        return errorResponse("LPC designs must remain LPC assets.");
-      if (input.data.type === "LPC" && entry.id.length > 32)
+      const entry = await resolveCharacterAsset(storedEntry);
+      if (entry.type === "CHARACTER" && input.data.type !== "CHARACTER")
+        return errorResponse("Character designs must remain character assets.");
+      if (input.data.type === "CHARACTER" && entry.id.length > 32)
         return errorResponse(
-          "LPC design IDs must be at most 32 characters. Create a new LPC asset instead.",
+          "Character design IDs must be at most 32 characters. Create a new character asset instead.",
         );
-      if (input.data.type === "LPC" && !input.data.lpcConfig)
+      if (input.data.type === "CHARACTER" && !input.data.characterConfig)
         return errorResponse("Configure both body styles before saving this design.");
-      if (input.data.type !== "LPC" && input.data.lpcConfig)
-        return errorResponse("LPC settings require an LPC asset.");
-      if (input.data.lpcConfig) {
+      if (input.data.type !== "CHARACTER" && input.data.characterConfig)
+        return errorResponse("Character settings require a character asset.");
+      if (input.data.characterConfig) {
+        input.data.licenseDetails = "";
+        input.data.url = "";
         try {
-          await validateLpcImages(input.data.lpcConfig, entry.lpcConfig);
+          await validateCharacterImages(
+            input.data.characterConfig,
+            entry.characterConfig,
+          );
         } catch (error) {
           return errorResponse(
             error instanceof Error
@@ -241,10 +296,10 @@ export const gameAssetRouter = createTRPCRouter({
           );
         }
       }
-      if (input.data.lpcConfig)
+      if (input.data.characterConfig)
         input.data.image =
-          input.data.lpcConfig.variants[
-            `male/${input.data.lpcConfig.defaultColor}/${input.data.lpcConfig.defaultEyes}`
+          input.data.characterConfig.variants[
+            `male/${input.data.characterConfig.defaultColor}/${input.data.characterConfig.defaultEyes}`
           ]![0]!.image;
       // Calculate diff
       const diff = calculateContentDiff(entry, {
@@ -257,8 +312,8 @@ export const gameAssetRouter = createTRPCRouter({
         updateGameAssetForUpdate(ctx.drizzle, input, entry).then(async () => {
           // Earlier snapshots cannot prove eligibility after overlapping staff writes.
           const caches = await Promise.allSettled([
-            entry.type === "LPC" || input.data.type === "LPC"
-              ? invalidateLpcSceneCatalog()
+            entry.type === "CHARACTER" || input.data.type === "CHARACTER"
+              ? invalidateCharacterSceneCatalog()
               : null,
             invalidateBattlefieldAssets(),
           ]);
@@ -280,7 +335,7 @@ export const gameAssetRouter = createTRPCRouter({
     }),
   create: protectedProcedure
     // Preserve no-input placeholder creation alongside named library creation.
-    .input(gameAssetValidator.pick({ name: true, type: true, folder: true }).nullish())
+    .input(gameAssetCreationValidator.nullish())
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
@@ -289,7 +344,7 @@ export const gameAssetRouter = createTRPCRouter({
       }
       const id = nanoid();
       await insertGameAssetForCreate(ctx.drizzle, id, ctx, input ?? undefined);
-      if (input?.type === "LPC") await invalidateLpcSceneCatalog();
+      if (input?.type === "CHARACTER") await invalidateCharacterSceneCatalog();
       return { success: true, message: id };
     }),
   delete: protectedProcedure
@@ -310,15 +365,15 @@ export const gameAssetRouter = createTRPCRouter({
       }
       const reservedError = reservedContentDeletionError("asset", entry.id);
       if (reservedError) return errorResponse(reservedError);
-      if (entry.type === "LPC") {
-        const deleted = await deleteUnreferencedLpcAsset(ctx.drizzle, entry.id);
+      if (entry.type === "CHARACTER") {
+        const deleted = await deleteUnreferencedCharacterAsset(ctx.drizzle, entry.id);
         if (!deleted.rowsAffected)
           return errorResponse(
             "This design is used by an item or variant. Reassign its appearances before deleting it.",
           );
         // Finish shared invalidation before returning an independent log failure.
         const writes = await Promise.allSettled([
-          invalidateLpcSceneCatalog(),
+          invalidateCharacterSceneCatalog(),
           invalidateBattlefieldAssets(),
           insertActionLogForDelete(ctx.drizzle, ctx, entry),
         ]);

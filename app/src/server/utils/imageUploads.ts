@@ -20,10 +20,10 @@ import { canChangeContent } from "@/utils/permissions";
 
 /** Image destinations shared by browser uploads and authenticated API clients. */
 export const imageUploadRoutes = {
-  lpcSheetUploader: {
+  characterSheetUploader: {
     maxFileSize: "8MB",
     description:
-      "Staff LPC sprite sheet; returns the raw pixel-preserving URL without moderation.",
+      "Staff character sprite sheet; returns the raw pixel-preserving URL without moderation.",
   },
   spriteAnimationUploader: {
     maxFileSize: "8MB",
@@ -91,7 +91,7 @@ export const authorizeImageUpload = async (
 ) => {
   const { UploadThingError } = await import("uploadthing/server");
   const needsAvatarAllowance =
-    route !== "lpcSheetUploader" &&
+    route !== "characterSheetUploader" &&
     route !== "spriteAnimationUploader" &&
     route !== "tavernUploader";
   const [user, avatars] = await Promise.all([
@@ -103,7 +103,7 @@ export const authorizeImageUpload = async (
   if (!user) throw new UploadThingError("User not found");
   if (user.isBanned) throw new UploadThingError("You are banned");
   if (
-    (route === "lpcSheetUploader" || route === "spriteAnimationUploader") &&
+    (route === "characterSheetUploader" || route === "spriteAnimationUploader") &&
     !canChangeContent(user.role)
   ) {
     throw new UploadThingError(
@@ -167,7 +167,7 @@ export const completeImageUpload = async (
   userPatch?: { avatar: string; avatarLight: string | null };
 }> => {
   // Staff sprite sheets must retain their original pixel coordinates and raw file URL.
-  if (route === "lpcSheetUploader") return { fileUrl: file.ufsUrl };
+  if (route === "characterSheetUploader") return { fileUrl: file.ufsUrl };
   const moderation = await moderateUploadedImage(file);
   if (moderation.error) return moderation;
   if (route === "tavernUploader") {

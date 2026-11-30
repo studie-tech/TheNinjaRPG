@@ -80,6 +80,12 @@ import { getReskinnedBloodline } from "@/libs/bloodline";
 import { buildBloodrightChanges } from "@/libs/bloodrightEffects";
 import type { CaravanBattleState } from "@/libs/caravan";
 import {
+  anonymousSpriteAppearance,
+  resolveSpriteAppearance,
+  resolveSpriteEquipment,
+  withSpriteEquipment,
+} from "@/libs/characterSprites/appearance";
+import {
   availableUserActions,
   getDefaultBasicActions,
   performBattleAction,
@@ -171,12 +177,6 @@ import {
 } from "@/libs/jutsu";
 import { battleJutsuGateFailure, calcJutsuEquipLimit } from "@/libs/jutsuRequirements";
 import { resolveSelectableLoadout } from "@/libs/loadout";
-import {
-  anonymousSpriteAppearance,
-  resolveSpriteAppearance,
-  resolveSpriteEquipment,
-  withSpriteEquipment,
-} from "@/libs/lpc/appearance";
 import { effectiveMasteries, isWornGear, isWornGearDisabled } from "@/libs/mastery";
 import {
   areWarObjectivesRevealed,

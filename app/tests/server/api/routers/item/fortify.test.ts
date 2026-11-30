@@ -4,6 +4,8 @@ import {
   craftingServicePrice,
   craftingServiceRequest,
   item,
+  quest,
+  questHistory,
   userData,
   userItem,
   userItemImbuement,
@@ -38,7 +40,10 @@ const input = {
 };
 describeWithDatabase("Fortify guarded economy and ownership", () => {
   beforeEach(async () => {
+    // Keep participant hydration free of another suite's automatically started tier quests.
     await resetTables(
+      questHistory,
+      quest,
       userVote,
       userItemImbuement,
       userItem,

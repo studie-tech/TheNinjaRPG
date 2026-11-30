@@ -1,0 +1,51 @@
+import {
+  faceShapeProfiles,
+  faceShapes,
+  facialHairStyleProfiles,
+  facialHairStyles,
+  hairStyleProfiles,
+  hairstyles,
+} from "@/validators/register";
+
+const featureProfiles: Record<string, string> = {
+  ...faceShapeProfiles,
+  ...hairStyleProfiles,
+  ...facialHairStyleProfiles,
+  Scar: "scar",
+  Tattoo: "tattoo",
+};
+const hairProfiles = new Set<string>(Object.values(hairStyleProfiles));
+const headProfiles = new Set<string>(Object.values(faceShapeProfiles));
+const beardProfiles = new Set<string>(Object.values(facialHairStyleProfiles));
+
+/** Natural traits are selectable only when their authored design is published. */
+export const characterFeatureProfiles = Object.values(featureProfiles);
+
+/** Resolve trait artwork independently of colour attributes and choices without artwork. */
+export const characterFeatureProfile = (trait: string) => featureProfiles[trait];
+
+/** Keep core choices usable while discovery loads; a completed discovery uses its exact published IDs. */
+export const characterFeatureOptions = (
+  profiles: readonly string[] = ["head-hard", "head-soft", "hair-short"],
+) => {
+  const published = new Set(profiles);
+  const available = (trait: string) => {
+    const profile = characterFeatureProfile(trait);
+    return !profile || published.has(profile);
+  };
+  return {
+    face: faceShapes.filter(available),
+    hairstyle: hairstyles.filter(available),
+    facialHair: facialHairStyles.filter(available),
+    scar: published.has("scar"),
+    tattoo: published.has("tattoo"),
+  };
+};
+
+/** Missing optional natural artwork in saved recipes must not prevent the rest of a character rendering. */
+export const missingCharacterFeatureFallback = (profile: string) => {
+  if (profile !== "hair-short" && hairProfiles.has(profile)) return "hair-short";
+  if (profile !== "head-hard" && headProfiles.has(profile)) return "head-hard";
+  if (beardProfiles.has(profile) || ["scar", "tattoo"].includes(profile)) return null;
+  return undefined;
+};

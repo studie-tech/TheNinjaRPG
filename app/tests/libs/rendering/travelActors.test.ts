@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CREATOR_USERNAME, IMG_SECTOR_VS_ICON } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import {
   isAloneOnTile,
   type TravelActorsSnapshot,
@@ -241,6 +242,44 @@ describe("travel actor snapshots", () => {
     const result = recipes([creator, challenger]);
     expect(result.map((recipe) => recipe.key)).toEqual(["user:creator"]);
     expect(result[0]?.parts.some((part) => part.kind === "attack")).toBe(true);
+  });
+  it("refreshes the viewer's complete outfit from the profile while leaving masked and other actors authoritative", () => {
+    const before = resolveSpriteAppearance({ gender: "Male" });
+    const current = {
+      ...viewer,
+      gender: "Female",
+      attributes: [{ attribute: "Ponytail" }],
+      spriteWardrobe: {
+        clothing: { top: "green", trousers: "blue", footwear: "brown" },
+        accessories: { eyeWrap: false, glasses: false, piercing: false },
+      },
+      items: [
+        {
+          id: "knife",
+          equipped: "HAND_2",
+          quantity: 1,
+          item: {
+            id: "blade",
+            slot: "HAND",
+            characterProfile: "dagger",
+            characterColor: "silver",
+          },
+        },
+      ],
+    } as unknown as NonNullable<UserWithRelations>;
+    const [self] = recipes([player({ userId: "self", spriteAppearance: before })], {
+      viewer: current,
+    });
+    expect(self?.user?.spriteAppearance).toEqual(resolveSpriteAppearance(current));
+    expect(self?.user?.spriteAppearance?.body).toBe("female");
+    for (const actor of [
+      player({ userId: "self", isMasked: true, spriteAppearance: before }),
+      player({ spriteAppearance: before }),
+    ]) {
+      expect(recipes([actor], { viewer: current })[0]?.user?.spriteAppearance).toBe(
+        before,
+      );
+    }
   });
   it("draws full-body art in place of the layered character, for the viewer too", () => {
     const appearance = { bodyStyle: "male" } as never;

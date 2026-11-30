@@ -6,7 +6,7 @@ import {
   Texture,
   UniformGroup,
 } from "pixi.js";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import * as animationTextures from "@/libs/rendering/animationTextures";
 import * as character from "@/libs/rendering/primitives/character";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
@@ -19,7 +19,7 @@ import {
 import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import { createRun, stepRun, type TdState } from "@/libs/towerDefense/sim";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
 const cleanups: (() => void)[] = [];
@@ -102,10 +102,10 @@ describe("tower defense scene", () => {
 
 describe("tower defense clones", () => {
   it("builds the six clones once, however many frames wait on the first", async () => {
-    const { game, frame } = fakeRenderer({ lpcCatalog: {} as LpcCatalog });
-    const pending: ((value: character.LpcCharacter) => void)[] = [];
+    const { game, frame } = fakeRenderer({ characterCatalog: {} as CharacterCatalog });
+    const pending: ((value: character.LayeredCharacter) => void)[] = [];
     const build = vi
-      .spyOn(character, "createLpcCharacter")
+      .spyOn(character, "createLayeredCharacter")
       .mockImplementation((_game, _appearance, mode) =>
         mode === "travel"
           ? new Promise((resolve) => pending.push(resolve))
@@ -144,10 +144,10 @@ describe("tower defense clones", () => {
   });
 
   it("stops building clones once the scene is gone", async () => {
-    const { game, frame } = fakeRenderer({ lpcCatalog: {} as LpcCatalog });
-    const pending: ((value: character.LpcCharacter) => void)[] = [];
+    const { game, frame } = fakeRenderer({ characterCatalog: {} as CharacterCatalog });
+    const pending: ((value: character.LayeredCharacter) => void)[] = [];
     const build = vi
-      .spyOn(character, "createLpcCharacter")
+      .spyOn(character, "createLayeredCharacter")
       .mockImplementation((_game, _appearance, mode) =>
         mode === "travel"
           ? new Promise((resolve) => pending.push(resolve))
@@ -285,14 +285,14 @@ const viewOf = (state: TdState): TowerDefenseSceneView => ({
   mode: "aim",
 });
 
-const fakeCharacter = (): character.LpcCharacter =>
+const fakeCharacter = (): character.LayeredCharacter =>
   ({
     sprite: new PixiContainer(),
     render: () => {},
     durations: {},
     hasHeadgear: false,
     layers: [],
-  }) as unknown as character.LpcCharacter;
+  }) as unknown as character.LayeredCharacter;
 
 const sheet = (url: string): CharacterAnimation => ({
   id: url,
@@ -330,7 +330,7 @@ const actorLayer = (stage: Container) => {
   return layer;
 };
 
-const fakeRenderer = (options: { lpcCatalog?: LpcCatalog } = {}) => {
+const fakeRenderer = (options: { characterCatalog?: CharacterCatalog } = {}) => {
   let update: (frame: GameFrame) => void = () => {};
   let now = 1_000;
   const owned = new Set<() => void>();
@@ -338,7 +338,7 @@ const fakeRenderer = (options: { lpcCatalog?: LpcCatalog } = {}) => {
   const canvas = document.createElement("canvas");
   const game = {
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
-    lpcCatalog: options.lpcCatalog,
+    characterCatalog: options.characterCatalog,
     stage: new PixiContainer(),
     canvas,
     animation: new UniformGroup({ uTime: { value: 0, type: "f32" } }),

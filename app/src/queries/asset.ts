@@ -11,9 +11,11 @@ import {
   exists,
   getTableColumns,
   inArray,
+  isNotNull,
   like,
   ne,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -29,6 +31,8 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { ZodGameAssetType } from "@/validators/asset";
+import type { CharacterConfig } from "@/validators/characterAsset";
+import type { CharacterManifestReference } from "@/validators/characterManifest";
 
 /** Build the listing of released assets placed on new battlefields. */
 export const selectBattlefieldAssets = (client: Pick<DrizzleClient, "query">) =>
@@ -44,15 +48,98 @@ export const fetchGameAsset = async (client: DrizzleClient, id: string) => {
   });
 };
 
-/** Load complete LPC designs once for a scene; hidden designs still resolve saved references. */
-export const listLpcAssets = (client: Pick<DrizzleClient, "query">) =>
+/** Load complete character designs once for a scene; hidden designs still resolve saved references. */
+export const listCharacterAssets = (
+  client: Pick<DrizzleClient, "query">,
+  profiles?: readonly string[],
+) =>
   client.query.gameAsset.findMany({
-    columns: { id: true, name: true, hidden: true, lpcConfig: true },
-    where: eq(gameAsset.type, "LPC"),
+    columns: {
+      id: true,
+      name: true,
+      hidden: true,
+      characterConfig: true,
+      characterManifest: true,
+    },
+    where: and(
+      eq(gameAsset.type, "CHARACTER"),
+      profiles ? inArray(gameAsset.id, [...profiles]) : undefined,
+    ),
   });
 
+/** Discover the character library without transferring its variant and atlas definitions. */
+export const selectCharacterLibrary = (
+  client: Pick<DrizzleClient, "select">,
+  profiles?: readonly string[],
+) =>
+  client
+    .select({ id: gameAsset.id, name: gameAsset.name, hidden: gameAsset.hidden })
+    .from(gameAsset)
+    .where(
+      and(
+        eq(gameAsset.type, "CHARACTER"),
+        or(
+          isNotNull(gameAsset.characterConfig),
+          isNotNull(gameAsset.characterManifest),
+        ),
+        profiles ? inArray(gameAsset.id, [...profiles]) : undefined,
+      ),
+    )
+    .orderBy(asc(gameAsset.id));
+
+/** Hash the scene definition itself so every write path changes its immutable cache key. */
+const characterSceneRevision = sql<string>`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${gameAsset.characterManifest}, '$.sha256')), SHA2(COALESCE(CAST(${gameAsset.characterConfig} AS CHAR), 'null'), 256))`;
+
+/** Read current design revisions without transferring the complete character library. */
+export const selectCharacterSceneRevisions = (
+  client: Pick<DrizzleClient, "select">,
+  profiles?: readonly string[],
+) =>
+  client
+    .select({
+      id: gameAsset.id,
+      revision: characterSceneRevision,
+      characterManifest: gameAsset.characterManifest,
+    })
+    .from(gameAsset)
+    .where(
+      and(
+        eq(gameAsset.type, "CHARACTER"),
+        or(
+          isNotNull(gameAsset.characterConfig),
+          isNotNull(gameAsset.characterManifest),
+        ),
+        profiles ? inArray(gameAsset.id, [...profiles]) : undefined,
+      ),
+    )
+    .orderBy(asc(gameAsset.id));
+
+/** Load missing immutable scene definitions together, retaining their exact content revisions. */
+export const selectCharacterSceneDefinitions = (
+  client: Pick<DrizzleClient, "select">,
+  ids: string[],
+) =>
+  client
+    .select({
+      id: gameAsset.id,
+      revision: characterSceneRevision,
+      characterConfig: gameAsset.characterConfig,
+      characterManifest: gameAsset.characterManifest,
+    })
+    .from(gameAsset)
+    .where(
+      and(
+        eq(gameAsset.type, "CHARACTER"),
+        or(
+          isNotNull(gameAsset.characterConfig),
+          isNotNull(gameAsset.characterManifest),
+        ),
+        inArray(gameAsset.id, ids),
+      ),
+    );
+
 /** Insert immutable catalog seeds without overwriting staff-authored changes. */
-export const insertLpcSeedAsset = (
+export const insertCharacterSeedAsset = (
   client: Pick<DrizzleClient, "insert">,
   asset: typeof gameAsset.$inferInsert,
 ) =>
@@ -65,20 +152,23 @@ export const insertLpcSeedAsset = (
  * Check item and variant assignments within the deletion statement.
  * Callers require rowsAffected before recording a successful deletion.
  */
-export const deleteUnreferencedLpcAsset = (client: DrizzleClient, id: string) =>
+export const deleteUnreferencedCharacterAsset = (client: DrizzleClient, id: string) =>
   client
     .delete(gameAsset)
     .where(
       and(
         eq(gameAsset.id, id),
         notExists(
-          client.select({ id: item.id }).from(item).where(eq(item.lpcProfile, id)),
+          client
+            .select({ id: item.id })
+            .from(item)
+            .where(eq(item.characterProfile, id)),
         ),
         notExists(
           client
             .select({ id: itemVariant.id })
             .from(itemVariant)
-            .where(eq(itemVariant.lpcProfile, id)),
+            .where(eq(itemVariant.characterProfile, id)),
         ),
       ),
     );
@@ -102,7 +192,9 @@ export const listGameAssetForGetAllNames = (
 ) =>
   client.query.gameAsset.findMany({
     columns: { id: true, name: true, image: true, folder: true },
-    where: input.type ? eq(gameAsset.type, input.type) : ne(gameAsset.type, "LPC"),
+    where: input.type
+      ? eq(gameAsset.type, input.type)
+      : ne(gameAsset.type, "CHARACTER"),
   });
 
 /** List content tags assigned to assets for public tag discovery. */
@@ -135,11 +227,11 @@ export const selectGameAssetForGetAllFolders = (
     .orderBy(gameAsset.folder);
 
 /**
- * Build a deterministically ordered listing, retaining animation-free picker defaults.
+ * Page small asset IDs without putting large character definitions in MySQL's sort buffer.
  * `folder` matches substrings; `exactFolder` also accepts an empty Unfiled folder.
  * Callers can opt into animations and request an extra row for pagination lookahead.
  */
-export const selectGameAssetForGetAll = (
+export const selectGameAssetIdsForGetAll = (
   client: Pick<DrizzleClient, "select">,
   input: {
     name?: undefined | string;
@@ -155,7 +247,7 @@ export const selectGameAssetForGetAll = (
   skip: number,
 ) =>
   client
-    .select({ ...getTableColumns(gameAsset) })
+    .select({ id: gameAsset.id })
     .from(gameAsset)
     .where(
       and(
@@ -164,7 +256,7 @@ export const selectGameAssetForGetAll = (
           ? [eq(gameAsset.type, input.type)]
           : input.includeAnimations
             ? []
-            : [ne(gameAsset.type, "ANIMATION"), ne(gameAsset.type, "LPC")]),
+            : [ne(gameAsset.type, "ANIMATION"), ne(gameAsset.type, "CHARACTER")]),
         // A matching tag qualifies an asset once, even when several selected tags match.
         input.tags
           ? exists(
@@ -202,6 +294,12 @@ export const selectGameAssetForGetAll = (
     .limit(limit)
     .offset(skip);
 
+/** Load a selected page without sorting JSON payloads; callers restore the ID page's order. */
+export const selectGameAssetPageRows = (
+  client: Pick<DrizzleClient, "select">,
+  ids: string[],
+) => client.select().from(gameAsset).where(inArray(gameAsset.id, ids));
+
 /** Build the `gameAsset` listing for `getSceneAssets`, using predicates on `id`. */
 export const listGameAssetForGetSceneAssets = (
   client: Pick<DrizzleClient, "query">,
@@ -219,8 +317,41 @@ export const updateGameAssetForUpdate = (
 ) =>
   client
     .update(gameAsset)
-    .set({ ...input.data, updatedAt: new Date() })
+    .set({ ...input.data, characterManifest: null, updatedAt: new Date() })
     .where(eq(gameAsset.id, entry.id));
+
+/** Check bundled identities without reading expanded design configurations during startup. */
+export const selectCharacterSeedIdentities = (
+  client: Pick<DrizzleClient, "select">,
+  ids: string[],
+) =>
+  client
+    .select({ id: gameAsset.id, type: gameAsset.type })
+    .from(gameAsset)
+    .where(inArray(gameAsset.id, ids));
+
+/** Compact only an exact published design; concurrent or staff-authored changes remain inline. */
+export const compactCharacterAsset = (
+  client: Pick<DrizzleClient, "update">,
+  id: string,
+  configuration: CharacterConfig,
+  manifest: CharacterManifestReference,
+) =>
+  client
+    .update(gameAsset)
+    .set({
+      characterConfig: null,
+      characterManifest: manifest,
+      licenseDetails: "",
+      url: "",
+    })
+    .where(
+      and(
+        eq(gameAsset.id, id),
+        eq(gameAsset.type, "CHARACTER"),
+        sql`JSON_REMOVE(${gameAsset.characterConfig}, '$.attributions', '$.sourceUrl', '$.upstream') = CAST(${JSON.stringify(configuration)} AS JSON)`,
+      ),
+    );
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (
@@ -252,7 +383,8 @@ export const insertGameAssetForCreate = (
     type: input?.type ?? "STATIC",
     folder: input?.folder ?? "",
     image: IMG_AVATAR_DEFAULT,
-    url: IMG_AVATAR_DEFAULT,
+    url: input?.type === "CHARACTER" ? "" : IMG_AVATAR_DEFAULT,
+    ...(input?.type === "CHARACTER" ? { licenseDetails: "" } : {}),
     createdByUserId: ctx.userId,
   });
 

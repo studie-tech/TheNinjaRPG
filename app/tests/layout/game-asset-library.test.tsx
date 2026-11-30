@@ -22,6 +22,7 @@ import { GameAssetLibrary } from "@/layout/GameAssetLibrary";
 import * as preview from "@/layout/GameAssetPreview";
 import * as Link from "@/layout/Link";
 import * as Modal from "@/layout/Modal";
+import { packCharacterDesigns } from "@/libs/characterSprites/transport";
 import * as toast from "@/libs/toast";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -29,7 +30,8 @@ type Page = { data: GameAsset[]; nextCursor: number | null };
 type Result = { success: boolean; message: string };
 type CreateInput = Pick<GameAsset, "name" | "type" | "folder">;
 const asset: GameAsset = {
-  lpcConfig: null,
+  characterConfig: null,
+  characterManifest: null,
   id: "forest",
   name: "Forest",
   type: "STATIC",
@@ -123,12 +125,13 @@ beforeEach(() => {
   // Keep the real query and mutation lifecycle; isolate only transport and unrelated UI.
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
-      client: { gameAsset: { getLpcSceneCatalog: { query: noOp } } },
+      client: { gameAsset: { getCharacterSceneCatalog: { query: noOp } } },
       gameAsset: {
         getAll: { invalidate: () => cache.invalidateQueries({ queryKey: ["assets"] }) },
         getAllFolders: { invalidate: noOp },
-        getLpcCatalog: { invalidate: noOp },
-        getLpcSceneCatalog: { cancel: noOp, invalidate: noOp, setData: noOp },
+        getCharacterLibrary: { invalidate: async () => {} },
+        getCharacterCatalog: { invalidate: noOp },
+        getCharacterSceneCatalog: { cancel: noOp, invalidate: noOp, setData: noOp },
         getAllNames: { invalidate: noOp },
         getNameTags: { invalidate: noOp },
       },
@@ -138,11 +141,16 @@ beforeEach(() => {
       getAll: {
         useInfiniteQuery: (
           _input: unknown,
-          options: { getNextPageParam: (page: Page) => number | null },
+          options: {
+            getNextPageParam: (page: { nextCursor: number | null }) => number | null;
+          },
         ) =>
           useInfiniteQuery({
             queryKey: ["assets"],
-            queryFn: ({ pageParam }) => read(pageParam),
+            queryFn: async ({ pageParam }) => {
+              const page = await read(pageParam);
+              return { ...page, data: packCharacterDesigns(page.data) };
+            },
             initialPageParam: null as number | null,
             ...options,
           }),

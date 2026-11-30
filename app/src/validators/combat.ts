@@ -63,6 +63,7 @@ import {
 } from "@/libs/weightedCache";
 import { DateTimeRegExp } from "@/utils/regex";
 import { literalType } from "@/validators/base";
+import { characterItemFields } from "@/validators/characterSprites";
 import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
 import {
   type CoordinateTargeting,
@@ -74,7 +75,6 @@ import {
   FURNITURE_ITEM_DEFAULTS,
   furnitureItemSchema,
 } from "@/validators/itemFurniture";
-import { lpcItemFields } from "@/validators/lpc";
 import {
   generalRequirementFields,
   masteryRequirementFields,
@@ -2111,7 +2111,7 @@ export type ZodSkillTreeInput = z.input<typeof SkillTreeValidator>;
  * Item Type. Used for validating a item object is set up properly
  */
 export const ItemValidatorRawSchema = z.object({
-  ...lpcItemFields.shape,
+  ...characterItemFields.shape,
   ...itemEconomySchema.shape,
   ...furnitureItemSchema.shape,
   ...cardItemSchema.shape,

@@ -896,6 +896,7 @@ describe("world sprite atlas ownership", () => {
       "conifer",
       128,
       undefined,
+      undefined,
     );
     expect(provider.register).not.toHaveBeenCalled();
     releaseArt(original);

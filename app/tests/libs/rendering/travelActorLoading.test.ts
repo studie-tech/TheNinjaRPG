@@ -9,11 +9,11 @@ import {
   Sprite,
   Texture,
 } from "pixi.js";
-import { getBattleGrid } from "@/libs/combat/util";
 import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
-} from "@/libs/lpc/appearance";
+} from "@/libs/characterSprites/appearance";
+import { getBattleGrid } from "@/libs/combat/util";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
 import * as characters from "@/libs/rendering/primitives/character";
 import { CONTACT_RING } from "@/libs/rendering/primitives/shadow";
@@ -29,11 +29,11 @@ import type { WorldBounds } from "@/libs/rendering/visibility";
 import { WORLD_DETAIL } from "@/libs/rendering/worldDetail";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
+import { customCharacterCatalog as characterCatalog } from "../../setup/customCharacters";
 import { deferred } from "../../setup/deferred";
-import { lpcCatalog } from "../../setup/lpc";
 
 const cleanups: (() => void)[] = [];
-const originalCreate = characters.createLpcCharacter;
+const originalCreate = characters.createLayeredCharacter;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const frame = { now: 1000, delta: 1 / 60, reducedMotion: true };
 const viewer = {
@@ -66,7 +66,7 @@ const fixture = (sceneryBounds?: WeakMap<Container, WorldBounds>) => {
     overlay = new RenderLayer(),
     ground = new RenderLayer();
   const game = {
-    lpcCatalog,
+    characterCatalog,
     invalidate: vi.fn(),
     signal: controller.signal,
     isDisposed: () => controller.signal.aborted,
@@ -107,12 +107,29 @@ const holdCharacters = () => {
   const { promise: gate, resolve: release } = deferred<void>();
   cleanups.push(release);
   const create = vi
-    .spyOn(characters, "createLpcCharacter")
+    .spyOn(characters, "createLayeredCharacter")
     .mockImplementation(async (...args) => {
       await gate;
       return originalCreate(...args);
     });
   return { release, create };
+};
+/** Observe the real character renderer without replacing its artwork or scene ownership. */
+const trackCharacterPoses = () => {
+  const poses: { facing: number; animation: string }[] = [];
+  vi.spyOn(characters, "createLayeredCharacter").mockImplementation(async (...args) => {
+    const character = await originalCreate(...args);
+    const pose = { facing: 2, animation: "idle" };
+    poses.push(pose);
+    const render = character.render;
+    vi.spyOn(character, "render").mockImplementation((...inputs) => {
+      pose.facing = inputs[2] ?? pose.facing;
+      pose.animation = inputs[1] ?? "idle";
+      return render(...inputs);
+    });
+    return character;
+  });
+  return poses;
 };
 const bodyPoint = (root: Container, tile: { width: number; height: number }) =>
   root.toGlobal({ x: tile.width / 2, y: tile.height * (0.1 + (1.8 * 0.7) / 2) });
@@ -151,6 +168,118 @@ const ringExtent = (ring: Sprite) => ({
 });
 
 describe("travel actor artwork loading", () => {
+  it.each([
+    { random: 0, interval: 3000, turns: [1, 4, 0, 5, 3, 2] },
+    { random: 0.99, interval: 6960, turns: [3, 5, 0, 4, 1, 2] },
+  ])(
+    "turns idle figures through adjacent facings with $interval ms pauses",
+    async ({ random, interval, turns }) => {
+      const poses = trackCharacterPoses();
+      const { actors, snapshot } = fixture();
+      const user = player();
+      actors.sync(snapshot([user]));
+      await settle();
+      vi.spyOn(Math, "random").mockReturnValue(random);
+      const load = vi.spyOn(Assets, "load");
+      const loads = load.mock.calls.length;
+      const feet = actors.feet(user.userId);
+      const tick = (now: number) =>
+        actors.animate({ now, delta: 0, reducedMotion: false });
+      tick(1000);
+      expect(poses[0]).toEqual({ facing: 2, animation: "idle" });
+      for (const [index, facing] of turns.entries()) {
+        const now = 1000 + (index + 1) * interval;
+        const previous = poses[0]!.facing;
+        tick(now - 1);
+        expect(poses[0]!.facing).toBe(previous);
+        tick(now);
+        expect(poses[0]).toEqual({ facing, animation: "idle" });
+        actors.sync(snapshot([{ ...user, curHealth: index + 1 }]));
+      }
+      // Turning samples already-loaded facings and keeps feet planted.
+      expect(load).toHaveBeenCalledTimes(loads);
+      expect(actors.feet(user.userId)).toEqual(feet);
+    },
+  );
+
+  it("staggers idle turns independently and never catches up multiple missed turns", async () => {
+    const poses = trackCharacterPoses();
+    const { actors, snapshot } = fixture();
+    actors.sync(snapshot([player(0), player(1)]));
+    await settle();
+    vi.spyOn(Math, "random")
+      .mockReturnValue(0.5)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.75);
+    const tick = (now: number) =>
+      actors.animate({ now, delta: 0, reducedMotion: false });
+    tick(1000);
+    tick(3999);
+    expect(poses.map((pose) => pose.facing)).toEqual([2, 2]);
+    tick(4000);
+    expect(poses.map((pose) => pose.facing)).toEqual([3, 2]);
+    tick(6999);
+    expect(poses.map((pose) => pose.facing)).toEqual([3, 2]);
+    tick(7000);
+    expect(poses.map((pose) => pose.facing)).toEqual([3, 3]);
+    tick(100_000);
+    expect(poses.map((pose) => pose.facing)).toEqual([5, 5]);
+    tick(100_001);
+    expect(poses.map((pose) => pose.facing)).toEqual([5, 5]);
+  });
+
+  it("lets walking own the facing and restarts the idle pause after movement or reduced motion", async () => {
+    const poses = trackCharacterPoses();
+    const { actors, snapshot } = fixture();
+    const user = player();
+    actors.sync(snapshot([user]));
+    await settle();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const root = actors.container.children.find(
+      (child) => child.label === `user:${user.userId}`,
+    )!;
+    const movement = {
+      x: root.x + 10,
+      y: root.y,
+      direction: "horizontal" as const,
+      facing: 1,
+    };
+    const tick = (
+      now: number,
+      reducedMotion = false,
+      continuous = true,
+      moving = false,
+    ) =>
+      actors.animate(
+        { now, delta: 0, reducedMotion },
+        new Map([
+          [user.userId, { ...movement, direction: moving ? movement.direction : null }],
+        ]),
+        continuous,
+      );
+    tick(1000, false, true, true);
+    expect(poses[0]).toEqual({ facing: 3, animation: "walk" });
+    tick(10_000, false, true, true);
+    expect(poses[0]!.facing).toBe(3);
+    tick(10_001);
+    tick(13_000);
+    expect(poses[0]).toEqual({ facing: 3, animation: "idle" });
+    tick(13_001);
+    expect(poses[0]!.facing).toBe(2);
+    tick(20_000, true);
+    tick(20_001);
+    tick(23_000);
+    expect(poses[0]!.facing).toBe(2);
+    tick(23_001);
+    expect(poses[0]!.facing).toBe(1);
+    tick(30_000, false, false);
+    tick(30_001);
+    tick(33_000);
+    expect(poses[0]!.facing).toBe(1);
+    tick(33_001);
+    expect(poses[0]!.facing).toBe(4);
+  });
+
   it("culls pursuing protectors at their live position and refreshes a stationary viewport as they cross it", () => {
     holdCharacters();
     const { actors, snapshot } = fixture();
@@ -357,7 +486,7 @@ describe("travel actor artwork loading", () => {
   });
 
   it("budgets crowded patrol artwork at two frames per second while retaining the viewer and live players", () => {
-    WORLD_DETAIL.travelCharacters = bodyBudget;
+    WORLD_DETAIL.travelCharacters = WORLD_DETAIL.travelCharactersMax;
     const { actors, snapshot } = fixture();
     const patrols = Array.from({ length: 100 }, (_, i) =>
       player(i, { userId: `duty:${i}`, isVillageDuty: true }),
@@ -511,11 +640,12 @@ describe("travel actor artwork loading", () => {
       const ring = near(feet);
       expect(ring.getGlobalPosition().x).toBeCloseTo(feet.x);
       expect(ring.getGlobalPosition().y).toBeCloseTo(feet.y);
-      const lpcRing = near(actors.container.toGlobal(actors.feet("loading-1")!));
+      const characterRing = near(actors.container.toGlobal(actors.feet("loading-1")!));
       const figureWidth = 32 * Math.abs(avatar.scale.x),
-        lpcWidth = (grid.getHex({ col: 0, row: 0 })!.height * 1.8 * 0.7 * 24) / 64;
-      expect(ring.scale.x / lpcRing.scale.x).toBeCloseTo(
-        Math.min(2.5, Math.max(0.6, figureWidth / lpcWidth)),
+        characterWidth =
+          (grid.getHex({ col: 0, row: 0 })!.height * 1.8 * 0.7 * 24) / 64;
+      expect(ring.scale.x / characterRing.scale.x).toBeCloseTo(
+        Math.min(2.5, Math.max(0.6, figureWidth / characterWidth)),
       );
     },
   );
@@ -1280,7 +1410,7 @@ describe("travel actor artwork loading", () => {
   });
 
   it("keeps the neutral body when both character atlases and the portrait fail", async () => {
-    vi.spyOn(characters, "createLpcCharacter").mockRejectedValue(
+    vi.spyOn(characters, "createLayeredCharacter").mockRejectedValue(
       new Error("atlas failed"),
     );
     vi.spyOn(Assets, "load").mockRejectedValue(new Error("portrait failed"));
@@ -1304,18 +1434,20 @@ describe("travel actor artwork loading", () => {
     expect(actors.hit(point.x, point.y)).toBeNull();
   });
 
-  it.each(["remove", "replace", "dispose"] as const)(
+  it.each(["remove", "replace", "gender change", "dispose"] as const)(
     "ignores late artwork after actor %s",
     async (action) => {
       const { promise: gate, resolve: release } = deferred<void>();
       cleanups.push(release);
       const loaded: Container[] = [];
-      vi.spyOn(characters, "createLpcCharacter").mockImplementation(async (...args) => {
-        const character = await originalCreate(...args);
-        loaded.push(character.sprite);
-        await gate;
-        return character;
-      });
+      vi.spyOn(characters, "createLayeredCharacter").mockImplementation(
+        async (...args) => {
+          const character = await originalCreate(...args);
+          loaded.push(character.sprite);
+          await gate;
+          return character;
+        },
+      );
       const { actors, overlay, snapshot, dispose } = fixture();
       actors.sync(snapshot([player(0)]));
       await settle();
@@ -1325,7 +1457,22 @@ describe("travel actor artwork loading", () => {
       if (action === "dispose") dispose();
       else
         actors.sync(
-          snapshot(action === "remove" ? [] : [player(0, { allianceStatus: "ENEMY" })]),
+          snapshot(
+            action === "remove"
+              ? []
+              : [
+                  player(
+                    0,
+                    action === "gender change"
+                      ? {
+                          spriteAppearance: resolveSpriteAppearance({
+                            gender: "Female",
+                          }),
+                        }
+                      : { allianceStatus: "ENEMY" },
+                  ),
+                ],
+          ),
         );
       expect(root.destroyed).toBe(true);
       expect(fallback.destroyed).toBe(true);
@@ -1336,7 +1483,7 @@ describe("travel actor artwork loading", () => {
         overlay.renderLayerChildren.every((control) => control.parent?.parent !== root),
       ).toBe(true);
       if (action === "remove") expect(actors.container.children).toHaveLength(0);
-      if (action === "replace") {
+      if (action === "replace" || action === "gender change") {
         expect(actors.container.children).toHaveLength(1);
         expect(actors.container.children[0]).not.toBe(root);
       }
@@ -1374,7 +1521,7 @@ describe("travel actor artwork loading", () => {
   );
 
   it("prioritizes visible overlay controls over retained fallback bodies", async () => {
-    vi.spyOn(characters, "createLpcCharacter").mockRejectedValue(
+    vi.spyOn(characters, "createLayeredCharacter").mockRejectedValue(
       new Error("atlas failed"),
     );
     vi.spyOn(Assets, "load").mockImplementation(async (input) => {

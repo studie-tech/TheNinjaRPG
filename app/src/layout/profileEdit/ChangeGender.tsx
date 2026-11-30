@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import { COST_CHANGE_GENDER } from "@/drizzle/constants";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
+import { CharacterPreview } from "@/layout/CharacterPreview";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { showMutationToast } from "@/libs/toast";
@@ -43,6 +44,10 @@ export const ChangeGender: React.FC = () => {
   } = useRequiredUserDataSelector((u) => ({
     gender: u.gender,
     reputationPoints: u.reputationPoints,
+    attributes: u.attributes,
+    spriteWardrobe: u.spriteWardrobe,
+    items: u.items,
+    cosmeticSlots: u.cosmeticSlots,
   }));
   const [showGenderConfirmation, setShowGenderConfirmation] = useState(false);
   const genderChangeFlight = useSingleFlight();
@@ -121,11 +126,17 @@ export const ChangeGender: React.FC = () => {
 
   // Derived data
   const canBuyGender = userData.reputationPoints >= COST_CHANGE_GENDER;
+  const isUnchanged = watchGender === userData.gender;
 
   return (
     <div className="grid grid-cols-1">
       <Form {...form}>
         <form onSubmit={onSubmit} aria-busy={isChangingGender}>
+          <CharacterPreview
+            user={{ ...userData, gender: watchGender }}
+            label="Outfit preview"
+            allowHeadZoom
+          />
           <FormField
             control={form.control}
             name="gender"
@@ -154,7 +165,7 @@ export const ChangeGender: React.FC = () => {
                   </Select>
                   <div className="flex flex-row">
                     <FormDescription className="grow">
-                      Gender of your ninja
+                      Your clothing, dyes, hair and equipment adapt to this gender.
                     </FormDescription>
                     <FormMessage />
                   </div>
@@ -173,7 +184,7 @@ export const ChangeGender: React.FC = () => {
             id="change-gender"
             type="submit"
             className="my-3 w-full"
-            disabled={!canBuyGender || isChangingGender}
+            disabled={!canBuyGender || isChangingGender || isUnchanged}
           >
             {canBuyGender ? "Set new gender" : "Not enough points"}
           </Button>

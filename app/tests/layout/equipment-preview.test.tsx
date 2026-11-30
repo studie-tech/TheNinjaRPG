@@ -2,8 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as characterPreview from "@/layout/CharacterPreview";
 import { EquipmentPreview } from "@/layout/EquipmentPreview";
-import { resolveSpriteAppearance, type SpriteUser } from "@/libs/lpc/appearance";
-import type { SpriteAppearance } from "@/validators/lpc";
+import {
+  resolveSpriteAppearance,
+  type SpriteUser,
+} from "@/libs/characterSprites/appearance";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
 beforeEach(() => {
@@ -23,15 +26,16 @@ afterEach(() => {
 it("loads the preview only when opened and follows inventory changes instead of stale profile equipment", async () => {
   const user: SpriteUser = {
     gender: "Female",
-    spriteBodyStyle: "female",
     attributes: ["Long Hair"],
-    items: [{ equipped: "CHEST", item: { lpcProfile: "robe", lpcColor: "red" } }],
+    items: [
+      { equipped: "CHEST", item: { characterProfile: "robe", characterColor: "red" } },
+    ],
   };
   const item = {
     id: "armour",
     slot: "CHEST",
-    lpcProfile: "plate",
-    variants: [{ id: "jade", lpcColor: "green" as const }],
+    characterProfile: "plate",
+    variants: [{ id: "jade", characterColor: "green" as const }],
   };
   const items = [
     { id: "worn", equipped: "NONE", quantity: 1, item, activeVariantId: "jade" },

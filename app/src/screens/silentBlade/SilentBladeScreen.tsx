@@ -14,7 +14,7 @@ import { SilentBladeChallenge } from "@/layout/SilentBladeChallenge";
 import { LeaderboardButton, sbContractName } from "@/layout/SilentBladeHud";
 import { SilentBladeLobby } from "@/layout/SilentBladeLobby";
 import { SilentBladePlayfield } from "@/layout/SilentBladePlayfield";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { sbElusiveBounty } from "@/libs/silentBlade/content";
 import { sbElusiveTaken } from "@/libs/silentBlade/progress";
@@ -22,7 +22,7 @@ import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { getUtcDayKey, getUtcWeekKey, nextUtcDayAt } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** Render the Silent Blade screen independently of its route adapter. */
 export function SilentBladeScreen() {
@@ -39,7 +39,8 @@ export function SilentBladeScreen() {
     silentBladeDutyAt: profile.silentBladeDutyAt,
     silentBladeElusiveAt: profile.silentBladeElusiveAt,
     gender: profile.gender,
-    spriteBodyStyle: profile.spriteBodyStyle,
+    spriteWardrobe: profile.spriteWardrobe,
+    cosmeticSlots: profile.cosmeticSlots,
     attributes: profile.attributes,
     items: profile.items,
     musicOn: profile.musicOn,
@@ -79,7 +80,8 @@ export function SilentBladeScreen() {
       user
         ? resolveSpriteAppearance({
             gender: user.gender,
-            spriteBodyStyle: user.spriteBodyStyle,
+            spriteWardrobe: user.spriteWardrobe,
+            cosmeticSlots: user.cosmeticSlots,
             attributes: user.attributes,
             items: user.items,
           })

@@ -93,7 +93,7 @@ export const GameAssetTypes = [
   "SCENE_CHARACTER",
   "SFX",
   "MUSIC",
-  "LPC",
+  "CHARACTER",
 ] as const;
 export type GameAssetType = (typeof GameAssetTypes)[number];
 
@@ -3558,6 +3558,9 @@ export const IMG_MANUAL_BADGE =
 export const IMG_MANUAL_TITLE = "https://ui0arpl8sm.ufs.sh/f/manual-titles-1925.webp";
 export const IMG_MANUAL_ASSET =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaGvHErYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk.webp";
+/** Animation workbench for the staff sprite-authoring studio. */
+export const IMG_MANUAL_SPRITE_STUDIO =
+  "https://uploadthing.b-cdn.net/f/manual-sprite-studio-cc53b598-c008-44cc-a5e2-c45973ffc6dc-0.webp";
 export const IMG_MANUAL_OPINION =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0dX0Z3grYldRWJcD6vE10SjNsXHeA9pVMfQi.webp";
 export const IMG_MANUAL_RECRUITMENT =

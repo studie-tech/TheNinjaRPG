@@ -17,6 +17,7 @@ import {
 } from "pixi.js";
 import { NEAREST_TEXTURE_UV_BIAS, spriteGroundContact } from "@/libs/rendering/assets";
 import type { BakedVillageLighting } from "@/libs/rendering/bakedVillageLighting";
+import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
 import type { ProjectedWorldLighting } from "@/libs/rendering/projectedWorldLighting";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
@@ -308,7 +309,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
     sun.invalidate();
   };
   game.canvas.addEventListener("webglcontextrestored", invalidate);
-  /** Parent matrices exclude the common camera transform and preserve nested LPC layer scales. */
+  /** Parent matrices exclude the common camera transform and preserve nested character layer scales. */
   const origin = (
     parent: Container | null,
   ): {
@@ -385,9 +386,14 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
       motionTextures: readonly Texture[] = [],
       character?: Container,
       sceneryOwner?: Container,
+      materialTexture?: Texture,
     ) => {
       const id = String(++serial);
-      const leases = acquireCasterMaterials(description, !!character);
+      const leases = acquireCasterMaterials(
+        description,
+        !!character,
+        materialTexture ?? sprite.texture,
+      );
       const surfaces = character
         ? undefined
         : acquireCasterSurfaces(description, sprite.texture);
@@ -873,7 +879,7 @@ export const createWorldShadows = (game: GameRenderer, world: Container) => {
         const contact =
           dynamic && !record.character ? spriteGroundContact(sprite) : undefined;
         const characterFoot = characterRoot
-          ? characterRoot.matrix.apply({ x: 0, y: 28 / 64 })
+          ? characterRoot.matrix.apply({ x: 0, y: CHARACTER_FOOT_Y })
           : contact
             ? m.apply({
                 x: contact.x - w * sprite.anchor.x,
@@ -1877,6 +1883,7 @@ export type WorldShadowShape =
 export const acquireCasterMaterials = (
   description: WorldSpriteDescription,
   character = false,
+  texture?: Texture,
 ) =>
   [description.image, ...(description.motion?.clip.images ?? [])].map((image) =>
     acquireWorldMaterial(
@@ -1884,6 +1891,7 @@ export const acquireCasterMaterials = (
       description.shadowCaster ?? "column",
       character ? 0 : 128,
       description.worldMaterial,
+      character && texture?.source.resource instanceof Uint8Array ? texture : undefined,
     ),
   );
 /**

@@ -33,6 +33,7 @@ import { useKessenCatalog } from "@/hooks/kessen/useKessenHub";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { CardDataEditor } from "@/layout/CardDataEditor";
+import { CharacterEquipmentFields } from "@/layout/CharacterEquipmentFields";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { ItemHelper } from "@/layout/ContentHelp";
@@ -50,7 +51,6 @@ import {
 } from "@/layout/kessen/balance/CardBalancePanel";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { LpcEquipmentFields } from "@/layout/LpcEquipmentFields";
 import { QueryError } from "@/layout/QueryError";
 import { SuggestChange } from "@/layout/SuggestChange";
 import { isKessenPackId } from "@/libs/kessen/packs";
@@ -143,7 +143,10 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
   const itemDescription = useWatch({ control: form.control, name: "description" });
   const itemSlot = useWatch({ control: form.control, name: "slot" });
   const itemWeaponType = useWatch({ control: form.control, name: "weaponType" });
-  const itemLpcProfile = useWatch({ control: form.control, name: "lpcProfile" });
+  const itemCharacterProfile = useWatch({
+    control: form.control,
+    name: "characterProfile",
+  });
   const itemRarity = useWatch({ control: form.control, name: "rarity" });
   const itemCardData = useWatch({ control: form.control, name: "cardData" });
   // Card packs are consumables that never enter combat: only their pack fields show.
@@ -216,14 +219,14 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
           submitLoading={isUpdating || isFurnitureMeasuring}
           submitLoadingText={isFurnitureMeasuring ? "Measuring furniture" : "Saving"}
         >
-          {(isWornItem(itemType, itemSlot) || !!itemLpcProfile) && (
+          {(isWornItem(itemType, itemSlot) || !!itemCharacterProfile) && (
             <details className="col-span-full mt-3 rounded-md border p-2">
               <summary className="cursor-pointer font-semibold text-lg">
                 Character appearance
               </summary>
-              <LpcEquipmentFields
+              <CharacterEquipmentFields
                 control={form.control}
-                className="mt-2 grid-cols-1 gap-1 md:grid-cols-2 [&>div]:p-2"
+                className="mt-3"
                 item={{
                   ...item,
                   name: itemName,
@@ -564,9 +567,9 @@ type VariantFormInput = {
   description?: string;
   battleDescription?: string;
   furnitureData?: FurnitureVariantData | null;
-  lpcProfile?: ZodItemVariantType["lpcProfile"];
-  lpcColor?: ZodItemVariantType["lpcColor"];
-  lpcMaterialColors?: ZodItemVariantType["lpcMaterialColors"];
+  characterProfile?: ZodItemVariantType["characterProfile"];
+  characterColor?: ZodItemVariantType["characterColor"];
+  characterMaterialColors?: ZodItemVariantType["characterMaterialColors"];
 };
 
 const ItemVariantsEditor: React.FC<ItemVariantsEditorProps> = ({
@@ -814,7 +817,7 @@ const ItemVariantsEditor: React.FC<ItemVariantsEditorProps> = ({
             <h3 className="font-medium">
               {editingVariant ? "Edit Variant" : "New Variant"}
             </h3>
-            <LpcEquipmentFields
+            <CharacterEquipmentFields
               control={form.control}
               item={item}
               variant={{ name: variantName }}

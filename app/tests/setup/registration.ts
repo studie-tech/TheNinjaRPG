@@ -1,7 +1,18 @@
-import { bloodline, village } from "@/drizzle/schema";
+import { sql } from "drizzle-orm";
+import { bloodline, gameAsset, village } from "@/drizzle/schema";
 import { registerRouter } from "@/server/api/routers/register";
 import type { DrizzleClient } from "@/server/db";
+import { characterAssets } from "./characterSprites";
 import { getTestDatabase } from "./testDatabase";
+
+/** Publish only the natural designs a scenario permits players to select. */
+export const insertCharacterFeatureDesigns = async (profiles: readonly string[]) => {
+  const database = await getTestDatabase();
+  await database
+    .insert(gameAsset)
+    .values(characterAssets.filter((asset) => profiles.includes(asset.id)))
+    .onDuplicateKeyUpdate({ set: { id: sql`${gameAsset.id}` } });
+};
 
 type CharacterInput = Parameters<
   ReturnType<typeof registerRouter.createCaller>["createCharacter"]
@@ -15,9 +26,12 @@ export const characterInput = (character: NamedCharacter): CharacterInput => ({
   hair_color: "Black",
   eye_color: "Blue",
   skin_color: "Light",
-  attribute_1: "Soft features",
-  attribute_2: "Glasses",
-  attribute_3: "Short Hair",
+  face: "Soft features",
+  hairstyle: "Short Hair",
+  facialHair: "None",
+  scar: false,
+  tattoo: false,
+  starterClothing: { top: "blue", trousers: "black", footwear: "brown" },
   read_tos: true,
   read_privacy: true,
   read_earlyaccess: true,
@@ -42,6 +56,7 @@ export const registerCharacter = async (
 export const insertRegistrationContent = async (prefix: string, kageId = "kage") => {
   const database = await getTestDatabase();
   await Promise.all([
+    insertCharacterFeatureDesigns(["head-soft", "hair-short"]),
     database
       .insert(village)
       .values({ id: `${prefix}-horizon`, name: "Horizon", sector: 1, kageId }),

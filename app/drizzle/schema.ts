@@ -36,6 +36,12 @@ import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { VillageDutyPatrol } from "@/libs/villageDuty";
 import type { AiRuleType } from "@/validators/ai";
 import type { BloodrightChange } from "@/validators/bloodright";
+import type { CharacterManifestReference } from "@/validators/characterManifest";
+import type {
+  CharacterColor,
+  CharacterEquipmentProfile,
+  CharacterMaterialColors,
+} from "@/validators/characterSprites";
 import type { ZodAllTags } from "@/validators/combat";
 import type { ChallengeMatch } from "@/validators/comments";
 import type { CoordinateTargeting } from "@/validators/coordinateTargeting";
@@ -55,11 +61,6 @@ import type {
 } from "@/validators/hunting";
 import type { CardData, KessenFaction } from "@/validators/itemCard";
 import type { FurnitureData, FurnitureVariantData } from "@/validators/itemFurniture";
-import type {
-  LpcColor,
-  LpcEquipmentProfile,
-  LpcMaterialColors,
-} from "@/validators/lpc";
 import type { MethodSize } from "@/validators/methodSize";
 import type { QuestContentType, QuestTrackerType } from "@/validators/objectives";
 import type { ZodPetSpeciesEffect } from "@/validators/petSpecies";
@@ -75,6 +76,7 @@ import type {
   ResourceSiloProgress,
 } from "@/validators/resourceSilos";
 import type { ObjectiveRewardType, PendingRewardChoice } from "@/validators/rewards";
+import type { SpriteWardrobe } from "@/validators/spriteWardrobe";
 import type { TitleEffect } from "@/validators/title";
 import type { EventTournamentState } from "@/validators/tournament";
 import type { CraftingQueueMaterial } from "@/validators/train";
@@ -84,7 +86,7 @@ import type {
   WarRules,
   WarSettlement,
 } from "@/validators/war";
-import type { LpcConfig } from "../src/validators/lpcAsset";
+import type { CharacterConfig } from "../src/validators/characterAsset";
 
 /** Per-category jutsu caps; NULL means unlimited in that mode. */
 export const jutsuEquipLimit = mysqlTable("JutsuEquipLimit", {
@@ -255,7 +257,12 @@ export const gameAsset = mysqlTable(
     licenseDetails: text("licenseDetails").default("TNR").notNull(),
     createdByUserId: varchar("createdByUserId", { length: 191 }),
     onInitialBattleField: boolean("onInitialBattleField").default(false).notNull(),
-    lpcConfig: json("lpcConfig").$type<LpcConfig | null>().default(null),
+    characterConfig: json("characterConfig")
+      .$type<CharacterConfig | null>()
+      .default(null),
+    characterManifest: json(
+      "characterManifest",
+    ).$type<CharacterManifestReference | null>(),
   },
   (table) => {
     return {
@@ -1975,9 +1982,13 @@ export const item = mysqlTable(
     stackSize: int("stackSize").default(1).notNull(),
     image: varchar("image", { length: 191 }).notNull(),
     destroyOnUse: boolean("destroyOnUse").default(false).notNull(),
-    lpcProfile: varchar("lpcProfile", { length: 32 }).$type<LpcEquipmentProfile>(),
-    lpcColor: varchar("lpcColor", { length: 32 }).$type<LpcColor>(),
-    lpcMaterialColors: json("lpcMaterialColors").$type<LpcMaterialColors>(),
+    characterProfile: varchar("characterProfile", {
+      length: 32,
+    }).$type<CharacterEquipmentProfile>(),
+    characterColor: varchar("characterColor", { length: 32 }).$type<CharacterColor>(),
+    characterMaterialColors: json(
+      "characterMaterialColors",
+    ).$type<CharacterMaterialColors>(),
     range: int("range").default(0).notNull(),
     chakraCost: double("chakraCost").default(0).notNull(),
     staminaCost: double("staminaCost").default(0).notNull(),
@@ -2144,9 +2155,13 @@ export const itemVariant = mysqlTable(
     image: varchar("image", { length: 512 }).notNull(),
     requiredItemId: varchar("requiredItemId", { length: 191 }),
     costType: mysqlEnum("costType", consts.VARIANT_COST_TYPES).notNull(),
-    lpcProfile: varchar("lpcProfile", { length: 32 }).$type<LpcEquipmentProfile>(),
-    lpcColor: varchar("lpcColor", { length: 32 }).$type<LpcColor>(),
-    lpcMaterialColors: json("lpcMaterialColors").$type<LpcMaterialColors>(),
+    characterProfile: varchar("characterProfile", {
+      length: 32,
+    }).$type<CharacterEquipmentProfile>(),
+    characterColor: varchar("characterColor", { length: 32 }).$type<CharacterColor>(),
+    characterMaterialColors: json(
+      "characterMaterialColors",
+    ).$type<CharacterMaterialColors>(),
     cost: int("cost").default(0).notNull(),
     order: smallint("order", { unsigned: true }).default(1).notNull(),
     description: text("description"),
@@ -3147,7 +3162,7 @@ export const userData = mysqlTable(
     lastIp: varchar("lastIp", { length: 191 }),
     username: varchar("username", { length: 191 }).notNull(),
     gender: varchar("gender", { length: 191 }).notNull(),
-    spriteBodyStyle: mysqlEnum("spriteBodyStyle", ["male", "female"]),
+    spriteWardrobe: json("spriteWardrobe").$type<SpriteWardrobe>(),
     curHealth: int("curHealth", { unsigned: true }).default(100).notNull(),
     maxHealth: int("maxHealth", { unsigned: true }).default(100).notNull(),
     curChakra: int("curChakra", { unsigned: true }).default(100).notNull(),
