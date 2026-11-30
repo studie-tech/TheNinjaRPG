@@ -4409,14 +4409,13 @@ export const SILENT_BLADE_REGION_NAMES: Record<
 export const SB_CONTRACTS_PER_REGION = 8;
 
 /**
- * Game sound effects Silent Blade plays, by cue: blades, thrown kunai and smoke from the
- * shared library, with chimes for cleared contracts and stars.
+ * Game sound effects Silent Blade plays, by cue: blades, thrown kunai, smoke and alarms
+ * from the shared library, with a chime for a cleared contract.
  */
 export const SB_SFX = {
   slash: CS_SFX.slash,
   thud: CS_SFX.heavy,
   throw: TD_SFX.throw,
-  impact: TD_SFX.impact,
   hurt: TD_SFX.hurt,
   clash: TD_SFX.clash,
   smoke: TD_SFX.smoke,
@@ -4428,32 +4427,12 @@ export const SB_SFX = {
   growl: TD_SFX.roar,
   coin: TD_SFX.coin,
   chime: TD_SFX.chime,
-  sparkle: CS_SFX.sparkle,
   dash: CS_SFX.dash,
   whoosh: TD_SFX.whoosh,
   seal: TD_SFX.seal,
 } as const;
 export type SbSfx = keyof typeof SB_SFX;
 
-/** Silent Blade's camp scenery and pickups, by name. */
-export type SbPropArtName =
-  | "hut-ground-wide"
-  | "hut-ground-tall"
-  | "hut-desert-wide"
-  | "hut-desert-tall"
-  | "hut-snow-wide"
-  | "hut-snow-tall"
-  | "crate"
-  | "crates-wide"
-  | "bush-ground"
-  | "bush-snow"
-  | "bush-desert"
-  | "pouch"
-  | "campfire"
-  | "lantern-post"
-  | "hound-stand"
-  | "hound-run1"
-  | "hound-run2";
 /** Silent Blade artwork: title logo, key art, the share card and the hub's square card. */
 export const SB_LOGO_URL =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOH7eAVHevxIThUauQkGJEBY3D2cPqy8f5spz";
@@ -4495,10 +4474,7 @@ export const SB_ICON_URLS = {
 } as const;
 
 /** Camp scenery artwork with its pixel size, which sets each sprite's aspect. */
-export const SB_PROP_ART: Record<
-  SbPropArtName,
-  { url: string; width: number; height: number }
-> = {
+export const SB_PROP_ART = {
   "hut-ground-wide": {
     url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVt36oHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
     width: 256,
@@ -4584,7 +4560,9 @@ export const SB_PROP_ART: Record<
     width: 160,
     height: 121,
   },
-};
+} satisfies Record<string, { url: string; width: number; height: number }>;
+/** Silent Blade's camp scenery and pickups, by name. */
+export type SbPropArtName = keyof typeof SB_PROP_ART;
 
 /** Painted backdrop of each tower defense stage, keyed by stage name. */
 export const TD_STAGE_IMAGE_URLS = {
