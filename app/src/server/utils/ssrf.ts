@@ -112,9 +112,7 @@ function parseIPv6(ip: string): number[] | null {
  * - Resolves the hostname and ensures none of its addresses is private
  * - Protection against DNS rebinding via a second, independent resolution
  *
- * The two resolutions are not required to match: CDN hosts such as discord.gg rotate
- * their address order on every query, and requiring the same first address rejected
- * them at random. Every address of both answers must be public instead.
+ * CDN DNS answers may rotate. Every address returned by both lookups must be public.
  */
 export async function validateUrlForSsrf(
   urlStr: string,
