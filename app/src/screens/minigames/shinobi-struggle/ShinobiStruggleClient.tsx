@@ -13,6 +13,8 @@ import {
   useState,
 } from "react";
 import { useNavigationRouter } from "@/hooks/navigation";
+import ContentBox from "@/layout/ContentBox";
+import { useUserDataSelector } from "@/utils/UserContext";
 
 const NinjaMiniGame = dynamic(
   () => import("@blockstruggle/game-ui").then((module) => module.NinjaMiniGame),
@@ -25,7 +27,19 @@ export default function ShinobiStruggleClient({
   initialMatchId?: string;
 }) {
   const { getToken, isLoaded, sessionId } = useAuth();
-  if (!isLoaded) return <p role="status">Connecting to TheNinjaRPG…</p>;
+  const {
+    data: username,
+    isSignedIn,
+    status,
+  } = useUserDataSelector((profile) => profile.username);
+  if (!isLoaded || (isSignedIn && !username && status === "pending"))
+    return <p role="status">Connecting to TheNinjaRPG…</p>;
+  if (username !== "Terriator")
+    return (
+      <ContentBox title="Minigames" defaultBackHref="/minigames">
+        This minigame is unavailable.
+      </ContentBox>
+    );
   return (
     <NinjaSessionGame
       key={sessionId ?? "signed-out"}
