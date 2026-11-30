@@ -38,7 +38,7 @@ import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
 /** Render the village screen independently of its route adapter. */
 export function VillageOverviewScreen() {
   // State
-  const { userData, sectorVillage } = useRequireInVillage();
+  const { userData, sectorVillage, timeDiff } = useRequireInVillage();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const { currentStep } = useTutorialStep();
 
@@ -104,7 +104,7 @@ export function VillageOverviewScreen() {
   const canLeave = hasRequiredRank(userData.rank, VILLAGE_LEAVE_REQUIRED_RANK);
   const latestRejoinBan = Object.values(userData.villageRejoinBans ?? {})
     .map((expiresAt) => new Date(expiresAt))
-    .filter((expiresAt) => expiresAt.getTime() > Date.now())
+    .filter((expiresAt) => expiresAt.getTime() > Date.now() - timeDiff)
     .sort((a, b) => b.getTime() - a.getTime())[0];
 
   const shownStructures = villageData?.structures

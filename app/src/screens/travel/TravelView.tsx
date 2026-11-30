@@ -298,7 +298,7 @@ export function TravelView({
   const rejoinBan = sectorVillage && userData.villageRejoinBans?.[sectorVillage.id];
   const rejoinBanEndsAt = rejoinBan ? new Date(rejoinBan) : null;
   const hasActiveRejoinBan =
-    !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now();
+    !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
   const subtitle =
     hasCurrentSector && userData && !isGlobal
       ? `Sector ${currentSector} ${sectorVillageName ? `(${sectorVillageName})` : ""}`
