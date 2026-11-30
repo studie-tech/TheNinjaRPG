@@ -5,7 +5,7 @@ import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import * as notices from "@/hooks/useEventTournamentNotices";
 import * as ContentBox from "@/layout/ContentBox";
-import { EventTournaments, resolveTournamentView } from "@/layout/EventTournaments";
+import { EventTournaments } from "@/layout/EventTournaments";
 import { createEventState } from "@/libs/tournament/events";
 import * as routing from "@/utils/routing";
 import { eventTournamentConfigSchema } from "@/validators/tournament";
@@ -113,23 +113,6 @@ const mount = (props: { tournamentId?: string; staff?: boolean }) =>
     </AppRouterContext.Provider>,
   );
 
-describe("resolveTournamentView", () => {
-  it("keeps the staff variant for tournament managers only", () => {
-    expect(resolveTournamentView(true, true)).toEqual({
-      staffView: true,
-      basePath: "/manual/tournaments",
-    });
-    expect(resolveTournamentView(true, false)).toEqual({
-      staffView: false,
-      basePath: "/tournaments",
-    });
-    expect(resolveTournamentView(false, true)).toEqual({
-      staffView: false,
-      basePath: "/tournaments",
-    });
-  });
-});
-
 describe("staff tournament route opened by a player", () => {
   it("shows the event with sign-up instead of a staff access wall", () => {
     signIn("USER");
@@ -171,4 +154,14 @@ describe("staff tournament route opened by a manager", () => {
       "/tournaments/cup",
     );
   });
+});
+
+it("keeps player navigation when a manager opens the player route", () => {
+  signIn("CONTENT");
+  mount({});
+  expect(screen.getByRole("heading", { name: "Wake Island Tournaments" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: /Winter Cup/ }).getAttribute("href")).toBe(
+    "/tournaments/cup",
+  );
+  expect(screen.queryByRole("link", { name: "player page" })).toBeNull();
 });

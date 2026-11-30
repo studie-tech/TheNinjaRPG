@@ -36,19 +36,6 @@ const TournamentEditor = dynamic(
 );
 
 /**
- * Resolve which variant of the tournament page to show. The staff route only changes
- * navigation for tournament managers; anyone else who opens it (for example from a link a
- * staff member shared) gets the regular player page with registration.
- */
-export const resolveTournamentView = (staff: boolean, canManage: boolean) => {
-  const staffView = staff && canManage;
-  return {
-    staffView,
-    basePath: staffView ? "/manual/tournaments" : "/tournaments",
-  } as const;
-};
-
-/**
  * Shared player/staff view with advisory series readiness separate from match acceptance.
  * Mutations refresh details, listings and both global notice surfaces.
  */
@@ -70,7 +57,9 @@ export const EventTournaments = ({
   const reconcile = useEventActionCache();
   const [editing, setEditing] = useState(false);
   const canManage = canManageTournaments(user?.role ?? "USER");
-  const { staffView, basePath } = resolveTournamentView(staff, canManage);
+  // Shared staff URLs give non-managers the player view and registration navigation.
+  const staffView = staff && canManage;
+  const basePath = staffView ? "/manual/tournaments" : "/tournaments";
   const list = api.tournament.listEvents.useQuery(undefined, {
     enabled: !tournamentId && isSignedIn,
     refetchInterval: 15000,
