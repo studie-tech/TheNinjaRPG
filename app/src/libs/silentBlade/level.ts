@@ -42,6 +42,7 @@ import {
   type SbBlock,
   type SbCircle,
   type SbNav,
+  segmentHitsCircle,
   walkable,
 } from "@/libs/silentBlade/nav";
 import { sbContractKey, sbHeatKey } from "@/libs/silentBlade/progress";
@@ -258,11 +259,9 @@ const tryLevel = (
   const ponds: SbCircle[] = [];
   const bushes: SbCircle[] = [];
   const within = (margin: number) => (rng.next() * 2 - 1) * (half - margin);
-  const nearStart = (x: number, y: number, margin: number) => {
-    const dx = x - start.x,
-      dy = y - start.y;
-    return dx * dx + dy * dy < (START_CLEAR + margin) * (START_CLEAR + margin);
-  };
+  const startClearing = { ...start, radius: START_CLEAR };
+  const nearStart = (x: number, y: number, margin: number) =>
+    inCircle(startClearing, x, y, margin);
   /** Whether a new block keeps a walking gap from every other block. */
   const spaced = (block: SbBlock, gap: number) =>
     blocks.every((other) => {
@@ -396,28 +395,6 @@ const tryLevel = (
   for (let i = 0; i < sentries; i++) kinds.push("sentry");
   while (kinds.length < total) kinds.push("watchman");
   const guards: SbGuardSpec[] = [];
-  /** Whether an outlaw standing here could see the start before the player moves. */
-  const watchesStart = (x: number, y: number, range: number) => {
-    const dx = x - start.x,
-      dy = y - start.y;
-    return dx * dx + dy * dy < (range + 1.5) * (range + 1.5);
-  };
-  const segmentNearStart = (
-    ax: number,
-    ay: number,
-    bx: number,
-    by: number,
-    range: number,
-  ) => {
-    const dx = bx - ax,
-      dy = by - ay;
-    const length = dx * dx + dy * dy;
-    let t = length > 0 ? ((start.x - ax) * dx + (start.y - ay) * dy) / length : 0;
-    t = Math.max(0, Math.min(1, t));
-    const px = ax + dx * t - start.x,
-      py = ay + dy * t - start.y;
-    return px * px + py * py < (range + 1) * (range + 1);
-  };
   const apart = (x: number, y: number, gap: number) =>
     guards.every((guard) => {
       const dx = guard.x - x,
@@ -432,7 +409,8 @@ const tryLevel = (
       const cell = freeCells[rng.int(freeCells.length)];
       if (cell === undefined) break;
       const origin = pointOf(cell);
-      if (watchesStart(origin.x, origin.y, range)) continue;
+      // An outlaw standing here could see the start before the player moves.
+      if (inCircle({ ...start, radius: range }, origin.x, origin.y, 1.5)) continue;
       // The elusive captain keeps to the far part of the camp, behind its band.
       if (plan.lone && kind === "captain" && origin.y < half * 0.35) continue;
       if (!apart(origin.x, origin.y, 3)) continue;
@@ -460,7 +438,7 @@ const tryLevel = (
         break;
       }
       const route = patrolRoute(rng, nav, origin, kind, (ax, ay, bx, by) =>
-        segmentNearStart(ax, ay, bx, by, range),
+        segmentHitsCircle(ax, ay, bx, by, start.x, start.y, range + 1),
       );
       if (!route) continue;
       spec.route = route;

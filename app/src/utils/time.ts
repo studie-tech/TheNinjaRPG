@@ -465,9 +465,7 @@ export const getUtcWeekKey = (now = new Date()) =>
 /** The seven UTC days of the week a Monday `YYYY-MM-DD` names, Monday first. */
 export const getUtcWeekDays = (week: string) => {
   const monday = new Date(`${week}T00:00:00.000Z`);
-  return Array.from({ length: 7 }, (_, day) =>
-    getUtcDayKey(new Date(monday.getTime() + day * DAY_S * 1000)),
-  );
+  return Array.from({ length: 7 }, (_, day) => getUtcDayKey(addDays(monday, day)));
 };
 
 /** UTC key shared by monthly Skills and Bloodright reset claims. */

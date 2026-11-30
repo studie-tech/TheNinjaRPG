@@ -226,7 +226,7 @@ const SilentBladeIntel = (props: {
   return (
     <div className={cn("@container", props.className)}>
       <div className={cn("bg-card space-y-2 rounded-lg border p-2", "text-sm")}>
-        {props.roomy && SB_REGION_IMAGE_URLS[hud.region] && (
+        {props.roomy && (
           <div className="relative h-20 overflow-hidden rounded-md">
             <Image
               src={SB_REGION_IMAGE_URLS[hud.region]}

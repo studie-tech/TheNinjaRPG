@@ -55,8 +55,13 @@ export const MiniGameDailyDuty = (props: {
   </section>
 );
 
-export const RewardChip = (props: { children: ReactNode }) => (
-  <span className="rounded-md bg-amber-500/20 px-2 py-0.5 whitespace-nowrap">
+export const RewardChip = (props: { children: ReactNode; className?: string }) => (
+  <span
+    className={cn(
+      "rounded-md bg-amber-500/20 px-2 py-0.5 whitespace-nowrap",
+      props.className,
+    )}
+  >
     {props.children}
   </span>
 );

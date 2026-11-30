@@ -19,12 +19,11 @@ export const SilentBladeStandings = (props: {
   previous?: SbVillageStandings["previous"];
   /** One line on the prize in place of the full rules, where the leaderboard is a link away. */
   brief?: boolean;
-  className?: string;
 }) => {
   const previousWinners = props.previous?.winners ?? [];
   const top = Math.max(1, ...(props.standings ?? []).map((entry) => entry.points));
   return (
-    <div className={cn("@container space-y-2", props.className)}>
+    <div className="@container space-y-2">
       {previousWinners.length > 0 && (
         <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-sm">
           <Crown className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />

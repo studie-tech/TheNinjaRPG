@@ -189,9 +189,7 @@ export const createSilentBladeScene = async (options: {
     const looks = outlawLooks(level.region);
     const propArt = Promise.all([
       game.assets.texture(TD_SHURIKEN_IMAGE_URL, 64).catch(() => Texture.WHITE),
-      SB_PROP_ART.pouch
-        ? game.assets.texture(SB_PROP_ART.pouch.url, 128).catch(() => null)
-        : Promise.resolve(null),
+      game.assets.texture(SB_PROP_ART.pouch.url, 128).catch(() => null),
     ]);
     const heroBody =
       options.appearance && game.lpcCatalog
@@ -199,10 +197,9 @@ export const createSilentBladeScene = async (options: {
         : null;
     const houndLoad = level.guards.some((guard) => guard.kind === "hound")
       ? Promise.all(
-          (["hound-stand", "hound-run1", "hound-run2"] as const).map((name) => {
-            const art = SB_PROP_ART[name];
-            return art ? game.assets.texture(art.url, 160).catch(() => null) : null;
-          }),
+          (["hound-stand", "hound-run1", "hound-run2"] as const).map((name) =>
+            game.assets.texture(SB_PROP_ART[name].url, 160).catch(() => null),
+          ),
         )
       : [null, null, null];
     const guardBodies = level.guards.map((guard, index) => {
@@ -227,8 +224,6 @@ export const createSilentBladeScene = async (options: {
     terrainLayer.position.set(-center.x / unitPx, -center.y / unitPx);
     sprites.attachLayers({ ground: sceneryGround, world: depthLayer, ui: unlitLayer });
     const depthOf = (y: number) => -(y * unitPx + center.y);
-    // Blocks and bushes whose artwork is unavailable still show where they stand.
-    world.addChildAt(drawMissingProps(level), 2);
 
     const contactTexture = createSoftShadowTexture();
     const glow = createGlowTexture();
@@ -580,7 +575,7 @@ export const createSilentBladeScene = async (options: {
         guardView.root.zIndex = depthOf(guardView.y);
         drawGuard(guardView, guard, state, now, reduced, frame);
         if (guard.state !== "down" && guard.state !== "grabbed")
-          drawCone(cones, guard, guardView, state, level, now, reduced);
+          drawCone(cones, guard, guardView, state, now, reduced);
       }
 
       drawKunai(state, ahead, now);
@@ -783,12 +778,11 @@ export const createSilentBladeScene = async (options: {
       guard: SbGuard,
       view: GuardView,
       state: SbState,
-      camp: SbLevel,
       now: number,
       reduced: boolean,
     ) => {
       const info = SB_GUARD_INFO[guard.kind];
-      const spec = camp.guards[guard.id - 1];
+      const spec = level.guards[guard.id - 1];
       if (!spec) return;
       const alert = guard.state === "alert";
       const stunned = state.tick < guard.stunUntil;
@@ -801,7 +795,7 @@ export const createSilentBladeScene = async (options: {
         oy = view.y + 0.15;
       // Only blocks within the cone's range can stop one of its rays.
       coneBlocks.length = 0;
-      for (const block of camp.blocks) {
+      for (const block of level.blocks) {
         const extent = range + Math.max(block.hw, block.hh);
         if (Math.abs(block.x - ox) <= extent && Math.abs(block.y - oy) <= extent)
           coneBlocks.push(block);
@@ -1130,7 +1124,6 @@ const campScenery = (
     extra: Partial<WorldSpriteDescription> = {},
   ) => {
     const entry = SB_PROP_ART[art];
-    if (!entry) return;
     const widthPx = widthUnits * unitPx;
     const size = (widthPx * entry.height) / entry.width;
     const groundY = center.y + footY * unitPx;
@@ -1204,47 +1197,6 @@ const campScenery = (
   if (fire)
     add("campfire", "campfire", fire.x, fire.y, 0.9, { light: 3, shadow: 0.05 });
   return descriptions;
-};
-
-/** Plain shapes for the huts, crates and bushes whose artwork the build lacks. */
-const drawMissingProps = (level: SbLevel) => {
-  const style = propStyle(level);
-  const shapes = new Graphics();
-  for (const block of level.blocks) {
-    if (
-      block.kind === "hut" &&
-      !SB_PROP_ART[`hut-${style}-${block.hw >= block.hh ? "wide" : "tall"}`]
-    )
-      shapes
-        .rect(block.x - block.hw, block.y - block.hh, block.hw * 2, block.hh * 2)
-        .fill(0x6b4423)
-        .rect(
-          block.x - block.hw,
-          block.y - block.hh * 0.2,
-          block.hw * 2,
-          block.hh * 1.2,
-        )
-        .fill(0x8a5a2b)
-        .stroke({ color: 0x2a1708, width: 0.06 });
-    else if (
-      block.kind === "crate" &&
-      !SB_PROP_ART[block.hw > 0.6 ? "crates-wide" : "crate"]
-    )
-      shapes
-        .rect(block.x - block.hw, block.y - block.hh, block.hw * 2, block.hh * 2)
-        .fill(0xa47a45)
-        .stroke({ color: 0x3a2610, width: 0.05 });
-  }
-  if (!SB_PROP_ART[`bush-${style}`])
-    for (const bush of level.bushes)
-      shapes
-        .circle(bush.x, bush.y, bush.radius)
-        .fill({
-          color: style === "snow" ? 0x9fb8a8 : style === "desert" ? 0x8a8a3a : 0x2f6b2a,
-          alpha: 0.9,
-        })
-        .stroke({ color: 0x14301a, width: 0.05 });
-  return shapes;
 };
 
 const propStyle = (level: SbLevel): "ground" | "desert" | "snow" => {

@@ -116,7 +116,10 @@ export const SilentBladeLobby = (props: {
   };
   const preparing = (card: StartCard) => !!props.isStarting && pressed === card;
   const next = sbNextContract(props.progress);
-  const nextRef: SbLevelRef = { kind: "contract", ...next };
+  const nextRef: Extract<SbLevelRef, { kind: "contract" }> = {
+    kind: "contract",
+    ...next,
+  };
   const dailyRef: SbLevelRef = { kind: "daily", day: props.day };
   const elusive = props.week ? (
     <ElusiveCard
@@ -389,16 +392,16 @@ const ElusiveCard = (props: {
         {!props.taken && <SbModifierChips modifiers={plan.modifiers} />}
         {props.bounty && !props.taken && (
           <span className="flex flex-wrap gap-1.5 text-sm font-bold">
-            <span className="rounded-md bg-rose-500/20 px-2 py-0.5 whitespace-nowrap">
+            <RewardChip className="bg-rose-500/20">
               {props.bounty.ryo.toLocaleString()} ryo
-            </span>
-            <span className="rounded-md bg-rose-500/20 px-2 py-0.5 whitespace-nowrap">
+            </RewardChip>
+            <RewardChip className="bg-rose-500/20">
               {props.bounty.prestige} prestige
-            </span>
+            </RewardChip>
             {props.hasVillage && (
-              <span className="rounded-md bg-rose-500/20 px-2 py-0.5 whitespace-nowrap">
+              <RewardChip className="bg-rose-500/20">
                 {props.bounty.villageTokens} village tokens
-              </span>
+              </RewardChip>
             )}
           </span>
         )}
@@ -448,13 +451,12 @@ const ElusiveCard = (props: {
 /** The furthest open contract, one press away. */
 const ContinueCard = (props: {
   progress: SbProgress;
-  level: SbLevelRef;
+  level: Extract<SbLevelRef, { kind: "contract" }>;
   disabled: boolean;
   isStarting: boolean;
   onStart: () => void;
 }) => {
   const level = props.level;
-  if (level.kind !== "contract") return null;
   const info = SB_REGION_INFO[level.region];
   const record = props.progress.contracts[sbLevelKey(level)];
   return (
@@ -462,16 +464,14 @@ const ContinueCard = (props: {
       aria-label="Next contract"
       className="relative overflow-hidden rounded-xl border border-black/20 bg-black text-white shadow-lg"
     >
-      {SB_REGION_IMAGE_URLS[level.region] && (
-        <Image
-          src={SB_REGION_IMAGE_URLS[level.region]}
-          alt=""
-          width={1024}
-          height={683}
-          priority
-          className="absolute inset-0 h-full w-full object-cover opacity-70"
-        />
-      )}
+      <Image
+        src={SB_REGION_IMAGE_URLS[level.region]}
+        alt=""
+        width={1024}
+        height={683}
+        priority
+        className="absolute inset-0 h-full w-full object-cover opacity-70"
+      />
       <span className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/60 to-black/20" />
       {/* The button sits beside the text from about 430px of card, else below it. */}
       <div className="@container relative">
@@ -605,18 +605,16 @@ const RegionCard = (props: {
     >
       {/* The painting fills what a locked region beside an open one leaves free. */}
       <div className="relative min-h-24 w-full flex-1 overflow-hidden">
-        {SB_REGION_IMAGE_URLS[props.region] && (
-          <Image
-            src={SB_REGION_IMAGE_URLS[props.region]}
-            alt=""
-            width={480}
-            height={320}
-            className={cn(
-              "absolute inset-0 h-full w-full object-cover",
-              !open && "brightness-75 grayscale",
-            )}
-          />
-        )}
+        <Image
+          src={SB_REGION_IMAGE_URLS[props.region]}
+          alt=""
+          width={480}
+          height={320}
+          className={cn(
+            "absolute inset-0 h-full w-full object-cover",
+            !open && "brightness-75 grayscale",
+          )}
+        />
         <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
         <span className="absolute right-2 bottom-1.5 left-2 text-white">
           <span className="block text-sm font-semibold text-white/80">

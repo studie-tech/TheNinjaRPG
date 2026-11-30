@@ -4495,8 +4495,9 @@ export const SB_ICON_URLS = {
 } as const;
 
 /** Camp scenery artwork with its pixel size, which sets each sprite's aspect. */
-export const SB_PROP_ART: Partial<
-  Record<SbPropArtName, { url: string; width: number; height: number }>
+export const SB_PROP_ART: Record<
+  SbPropArtName,
+  { url: string; width: number; height: number }
 > = {
   "hut-ground-wide": {
     url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVt36oHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",

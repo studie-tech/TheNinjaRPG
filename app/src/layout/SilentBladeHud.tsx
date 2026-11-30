@@ -156,8 +156,6 @@ export const SbModifierList = (props: {
 /** A heat level's or elusive contract's rules, as small labelled chips. */
 export const SbModifierChips = (props: {
   modifiers: readonly SbModifier[];
-  /** Spell out what each rule does beside its name. */
-  detailed?: boolean;
   className?: string;
 }) =>
   props.modifiers.length === 0 ? null : (
@@ -169,9 +167,6 @@ export const SbModifierChips = (props: {
           className="rounded-md border border-orange-400/60 bg-orange-500/15 px-1.5 py-0.5 text-sm leading-tight"
         >
           <span className="font-bold">{SB_MODIFIER_INFO[modifier].name}</span>
-          {props.detailed && (
-            <span className="opacity-85"> · {SB_MODIFIER_INFO[modifier].summary}</span>
-          )}
         </li>
       ))}
     </ul>
