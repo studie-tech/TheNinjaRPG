@@ -83,6 +83,8 @@ describe("map gesture ownership", () => {
       try {
         scene.event("pointerdown", 1, 100, 100);
         scene.event("pointermove", 1, 105, 104);
+        // Travel uses the input kind to keep tap selection separate from mouse hover.
+        expect(scene.controls.pointer()?.pointerType).toBe(pointerType);
         expect(scene.pans).toEqual([]);
         expect(scene.controls.dragging()).toBe(false);
         scene.event("pointermove", 1, 130, 115);

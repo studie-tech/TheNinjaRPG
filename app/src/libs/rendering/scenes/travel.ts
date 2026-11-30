@@ -94,7 +94,12 @@ export const createTravelScene = async (options: {
   onReady: () => void;
   /** Client coordinates let DOM overlays open beside the tapped artwork. */
   onTap: (hit: TravelPick, client: { x: number; y: number }) => void;
-  onHover: (structureId: string | null, locationId: string | null) => void;
+  /** Touch selects through onTap; a missing pointer preserves DOM actions while entering them. */
+  onHover: (
+    structureId: string | null,
+    locationId: string | null,
+    pointerType: string | null,
+  ) => void;
   onZoom: (zoom: number) => void;
   initialZoom: number;
   resolution?: number;
@@ -165,7 +170,6 @@ export const createTravelScene = async (options: {
       weather.container,
       uiLayer,
       actors.container,
-      actors.badges,
     );
     game.stage.addChild(world);
     const sectors = new Map<number, TravelSector>();
@@ -1094,6 +1098,12 @@ export const createTravelScene = async (options: {
         if (visible || refreshDetails)
           rendered.art.animate(frame, scale(), null, breeze);
       }
+      // Apply this frame's light before posing shadows, including single-frame preview changes.
+      const sun = worldSunlight(snapshot.lightDate, 60_000);
+      actors.setSun(
+        game.visualEffects.sunlight && game.visualEffects.shadows ? sun : null,
+        !bakedLighting,
+      );
       // Zoom can reclassify foreground scenery before actor contact order is resolved.
       actors.animate(frame, movements, !isStill);
       revealViewer(frame, snapshot.viewer?.userId);
@@ -1105,7 +1115,7 @@ export const createTravelScene = async (options: {
         actors.hover(null);
         if (hover !== "") {
           hover = "";
-          options.onHover(null, null);
+          options.onHover(null, null, pointer?.pointerType ?? null);
         }
         const cursor = controls.dragging() ? "grabbing" : "default";
         if (game.canvas.style.cursor !== cursor) game.canvas.style.cursor = cursor;
@@ -1114,10 +1124,10 @@ export const createTravelScene = async (options: {
         hoverTarget = pickTarget(hit);
         hoverTile = hit.tile;
         actors.hover(hit.actor?.key ?? null);
-        const hoverKey = `${hit.structureId}:${hit.locationId}`;
+        const hoverKey = `${hit.structureId}:${hit.locationId}:${pointer.pointerType}`;
         if (hoverKey !== hover) {
           hover = hoverKey;
-          options.onHover(hit.structureId, hit.locationId);
+          options.onHover(hit.structureId, hit.locationId, pointer.pointerType);
         }
         if (document.body.style.cursor !== "wait") {
           const cursor =
@@ -1215,13 +1225,7 @@ export const createTravelScene = async (options: {
       for (const rendered of sectors.values()) rendered.terrain.setRain(rain);
       // World lighting excludes the canvas UI and the actors' identity markers.
       bakedLighting?.blendSun(worldSunlight(snapshot.lightDate));
-      const sun = worldSunlight(snapshot.lightDate, 60_000);
       if (viewport) shadows.update(sun, viewport, breeze);
-      actors.setSun(
-        game.visualEffects.sunlight && game.visualEffects.shadows && !bakedLighting
-          ? sun
-          : null,
-      );
       for (const rendered of sectors.values()) {
         rendered.art.setLighting(snapshot.brightness);
       }

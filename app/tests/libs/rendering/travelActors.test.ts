@@ -10,14 +10,25 @@ import {
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 
+const tiles = new Map<string, object>();
+const getTile = ({ col, row }: { col: number; row: number }) => {
+  const key = `${col},${row}`;
+  if (!tiles.has(key))
+    tiles.set(key, {
+      col,
+      row,
+      x: col * 20,
+      y: row * 10,
+      width: 20,
+      height: 10,
+      center: { x: -col * 20, y: -row * 10 },
+    });
+  return tiles.get(key);
+};
 const grid = {
-  getHex: ({ col, row }: { col: number; row: number }) => ({
-    col,
-    row,
-    width: 20,
-    height: 10,
-    center: { x: -col * 20, y: -row * 10 },
-  }),
+  getHex: getTile,
+  pointToHex: ({ x, y }: { x: number; y: number }) =>
+    getTile({ col: Math.round(x / 20), row: Math.round(y / 10) }),
 } as never;
 const player = (patch: Partial<SectorUser> = {}): SectorUser =>
   ({
@@ -128,7 +139,7 @@ describe("travel actor snapshots", () => {
       });
     },
   );
-  it("animates ambient NPC sheets with shadows, never orbits roaming members and follows the Wildlife setting", () => {
+  it("animates ambient NPC sheets with shadows, leaves roaming members on their anchors and follows the Wildlife setting", () => {
     const sheet = (id: string) => ({
       id,
       name: id,
@@ -163,7 +174,9 @@ describe("travel actor snapshots", () => {
       "npc:herd:2:1",
       "npc:herd:2:2",
     ]);
-    expect(result.every((recipe) => !recipe.spread)).toBe(true);
+    expect(
+      result.every((recipe) => recipe.offset.x === 0 && recipe.offset.y === 0),
+    ).toBe(true);
     const parts = result[0]!.parts;
     expect(parts.map((part) => part.kind)).toEqual(["avatar"]);
     expect(parts[0]).toMatchObject({
@@ -298,6 +311,7 @@ describe("travel actor snapshots", () => {
       expect(body).toMatchObject({
         image: "robot.webp",
         rendition: 0,
+        contactShadowOnly: true,
         nearest: false,
         size: 26,
       });
@@ -377,16 +391,14 @@ describe("travel actor snapshots", () => {
       false,
     );
   });
-  it("keeps the viewer and NPC placements while representing crowded players with a count", () => {
+  it("represents a crowd with its individual players and NPC placements", () => {
     const result = recipes([
       player(),
       player({ userId: "two" }),
       player({ userId: "self" }),
       player({ isNpc: true, npcPlacementId: "guide" }),
     ]);
-    expect(
-      result.filter((recipe) => recipe.counter).map((recipe) => recipe.counter),
-    ).toEqual([4]);
+    expect(result).toHaveLength(4);
     expect(result.filter((recipe) => recipe.user).map((recipe) => recipe.key)).toEqual([
       "user:other",
       "user:two",
@@ -394,8 +406,85 @@ describe("travel actor snapshots", () => {
       "npc:guide:0:0",
     ]);
     expect(
-      result.filter((recipe) => recipe.user).every((recipe) => recipe.spread),
-    ).toBe(true);
+      new Set(
+        result
+          .filter((recipe) => recipe.user)
+          .map((recipe) => JSON.stringify(recipe.offset)),
+      ).size,
+    ).toBe(4);
+  });
+  it("keeps scattered positions through presence reordering, arrivals, departures and appearance updates", () => {
+    const users = Array.from({ length: 5 }, (_, index) =>
+      player({ userId: `crowd-${index}` }),
+    );
+    const initial = recipes(users);
+    const previous = new Map(initial.map((recipe) => [recipe.key, recipe]));
+    const next = travelActorRecipes(
+      {
+        grid,
+        users: [
+          player({ userId: "arrival" }),
+          ...[...users].reverse().map((user) => ({ ...user, avatar: "changed.webp" })),
+        ],
+        viewer,
+        sector: 724,
+        bracketFilter: null,
+        showUsers: true,
+        friendlyAttack: false,
+        structureObjectiveIds: new Set(),
+      },
+      undefined,
+      previous,
+    );
+    for (const recipe of next.filter(
+      (recipe) => previous.has(recipe.key) && recipe.user,
+    ))
+      expect(recipe.offset).toEqual(previous.get(recipe.key)!.offset);
+    expect(
+      recipes([...users].reverse())
+        .filter((recipe) => recipe.user)
+        .map((recipe) => [recipe.key, recipe.offset])
+        .sort(),
+    ).toEqual(
+      initial
+        .filter((recipe) => recipe.user)
+        .map((recipe) => [recipe.key, recipe.offset])
+        .sort(),
+    );
+    const remaining = travelActorRecipes(
+      {
+        grid,
+        users: [users[3]!],
+        viewer,
+        sector: 724,
+        bracketFilter: null,
+        showUsers: true,
+        friendlyAttack: false,
+        structureObjectiveIds: new Set(),
+      },
+      undefined,
+      previous,
+    );
+    expect(remaining[0]!.offset).toEqual(previous.get("user:crowd-3")!.offset);
+  });
+  it("expands the standing area for 2, 5, 10 and 20 occupants without coincident feet", () => {
+    let area = 0;
+    for (const count of [2, 5, 10, 20]) {
+      const result = recipes(
+        Array.from({ length: count }, (_, index) =>
+          player({ userId: `crowd-${index.toString().padStart(2, "0")}` }),
+        ),
+      ).filter((recipe) => recipe.user);
+      const xs = result.map((recipe) => recipe.offset.x),
+        ys = result.map((recipe) => recipe.offset.y);
+      const nextArea =
+        (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+      expect(nextArea).toBeGreaterThan(area);
+      expect(new Set(result.map((recipe) => JSON.stringify(recipe.offset))).size).toBe(
+        count,
+      );
+      area = nextArea;
+    }
   });
   it("never exposes self actions or a masked profile", () => {
     expect(

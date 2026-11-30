@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { VillageStructure } from "@/drizzle/schema";
-import { TravelBuildingCard } from "@/layout/TravelBuildingCard";
+import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -30,27 +30,29 @@ it("offers walking for locations without pages and entry for colocated services"
     onEnter: vi.fn(),
     onClose: vi.fn(),
   };
-  const view = render(<TravelBuildingCard {...props} services={[]} />);
+  const view = render(<TravelBuildingActions {...props} services={[]} />);
   const goHere = view.getByRole("button", { name: "Go to Item shop" });
-  expect(goHere.textContent).toBe("Go here");
+  expect(goHere.textContent).toBe("");
   fireEvent.click(goHere);
   expect(onGoTo).toHaveBeenCalledTimes(1);
   view.rerender(
-    <TravelBuildingCard
+    <TravelBuildingActions
       {...props}
       services={[shop, { ...shop, id: "bank", name: "Bank", route: "/bank" }]}
     />,
   );
   expect(view.queryByRole("button", { name: /Go to/ })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Choose a service at Item shop" }));
   fireEvent.click(view.getByRole("button", { name: "Enter Item shop" }));
   expect(props.onEnter).toHaveBeenLastCalledWith(shop);
+  fireEvent.click(view.getByRole("button", { name: "Choose a service at Item shop" }));
   fireEvent.click(view.getByRole("button", { name: "Enter Bank" }));
   expect(props.onEnter.mock.lastCall?.[0].route).toBe("/bank");
 });
 
 it("offers Enter immediately, names the destination once and blocks duplicate entry while opening", () => {
   const view = render(
-    <TravelBuildingCard
+    <TravelBuildingActions
       structure={shop}
       services={[shop]}
       getBounds={() => new DOMRect(100, 100, 100, 100)}
@@ -60,14 +62,12 @@ it("offers Enter immediately, names the destination once and blocks duplicate en
       onClose={vi.fn()}
     />,
   );
-  expect(view.getByRole("dialog", { name: "Item shop" })).toBeTruthy();
-  expect(view.getByRole("heading", { name: "Item shop" })).toBeTruthy();
-  expect(view.getByRole("button", { name: "Enter Item shop" }).textContent).toBe(
-    "Enter",
-  );
+  expect(view.getByRole("group", { name: "Item shop actions" })).toBeTruthy();
+  expect(view.queryByRole("heading")).toBeNull();
+  expect(view.getByRole("button", { name: "Enter Item shop" }).textContent).toBe("");
   const onEnter = vi.fn();
   view.rerender(
-    <TravelBuildingCard
+    <TravelBuildingActions
       structure={shop}
       services={[shop]}
       openingServiceId={shop.id}
@@ -85,27 +85,10 @@ it("offers Enter immediately, names the destination once and blocks duplicate en
   expect(onEnter).not.toHaveBeenCalled();
 });
 
-it("offers a named close button for touch users", () => {
-  const onClose = vi.fn();
-  const view = render(
-    <TravelBuildingCard
-      structure={shop}
-      services={[]}
-      getBounds={() => new DOMRect(100, 100, 100, 100)}
-      boundary={document.body}
-      onGoTo={vi.fn()}
-      onEnter={vi.fn()}
-      onClose={onClose}
-    />,
-  );
-  fireEvent.click(view.getByRole("button", { name: "Close building actions" }));
-  expect(onClose).toHaveBeenCalledTimes(1);
-});
-
 it("keeps focus on the map when hovered and allows Escape to dismiss the actions", () => {
   const onClose = vi.fn();
   const view = render(
-    <TravelBuildingCard
+    <TravelBuildingActions
       structure={shop}
       services={[]}
       getBounds={() => new DOMRect(100, 100, 100, 100)}
@@ -115,7 +98,7 @@ it("keeps focus on the map when hovered and allows Escape to dismiss the actions
       onClose={onClose}
     />,
   );
-  expect(view.getByRole("dialog").contains(document.activeElement)).toBe(false);
-  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+  expect(view.getByRole("group").contains(document.activeElement)).toBe(false);
+  fireEvent.keyDown(view.getByRole("group"), { key: "Escape" });
   expect(onClose).toHaveBeenCalledTimes(1);
 });

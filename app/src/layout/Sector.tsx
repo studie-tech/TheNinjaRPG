@@ -45,7 +45,7 @@ import Modal from "@/layout/Modal";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
 import { SurroundingUsers } from "@/layout/SurroundingUsers";
-import { TravelBuildingCard } from "@/layout/TravelBuildingCard";
+import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
@@ -2347,11 +2347,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       (location) => location.id === locationId,
     );
     if (structureId) {
+      const structure =
+        structuresRef.current.find((entry) => entry.id === structureId) ?? null;
       hoveredStructureIdRef.current = structureId;
       setDismissedStructureId(null);
-      setHoveredStructure(
-        structuresRef.current.find((structure) => structure.id === structureId) ?? null,
-      );
+      setHoveredStructure(structure);
+      // A building tap selects its entrance; clicking a roof must not walk onto the ground behind it.
+      if (structure && !hit.actor && !locationId) return;
     }
     if (!structureId) {
       hoveredStructureIdRef.current = null;
@@ -2611,9 +2613,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         },
         onTap: (hit, client) => travelCallbacks.current.onTap(hit, client),
         onReady: () => travelCallbacks.current.onReady(),
-        onHover: (structureId, locationId) => {
-          // Keep the selection while the pointer travels from the canvas to its card.
-          if (structureId && structureId !== hoveredStructureIdRef.current) {
+        onHover: (structureId, locationId, pointerType) => {
+          // Touch keeps its tapped building selected; mouse hover dismisses over empty map space.
+          if (
+            pointerType !== "touch" &&
+            !buildingEntryRef.current &&
+            (structureId || pointerType !== null) &&
+            structureId !== hoveredStructureIdRef.current
+          ) {
             hoveredStructureIdRef.current = structureId;
             setDismissedStructureId(null);
             setHoveredStructure(
@@ -2815,7 +2822,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       {props.isActive &&
         actionStructure &&
         actionStructure.id !== dismissedStructureId && (
-          <TravelBuildingCard
+          <TravelBuildingActions
             key={actionStructure.id}
             structure={actionStructure}
             services={actionServices}

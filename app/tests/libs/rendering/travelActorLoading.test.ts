@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import {
   Assets,
-  BitmapText,
   BufferImageSource,
   Container,
   Graphics,
@@ -16,7 +15,6 @@ import {
 import { getBattleGrid } from "@/libs/combat/util";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
 import * as characters from "@/libs/rendering/primitives/character";
-import { CONTACT_RING } from "@/libs/rendering/primitives/shadow";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import {
   createTravelActors,
@@ -28,6 +26,7 @@ import { standingOffset } from "@/libs/rendering/terrainElevation";
 import type { WorldBounds } from "@/libs/rendering/visibility";
 import { WORLD_DETAIL } from "@/libs/rendering/worldDetail";
 import type { SectorUser } from "@/libs/sector-map/world-types";
+import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import type { UserWithRelations } from "@/routers/profile";
 import { customCharacterCatalog as characterCatalog } from "../../setup/customCharacters";
 import { deferred } from "../../setup/deferred";
@@ -160,14 +159,167 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** The drawn ellipse of a contact ring sprite: its rim, without the texture's padding. */
-const ringExtent = (ring: Sprite) => ({
-  width: ring.scale.x * (2 * CONTACT_RING.radiusX + CONTACT_RING.stroke),
-  height: ring.scale.y * (2 * CONTACT_RING.radiusY + CONTACT_RING.stroke),
-  centerY: ring.y,
-});
-
 describe("travel actor artwork loading", () => {
+  it("shares a small neutral shadow across genders and outfits without pose-dependent copies", async () => {
+    const { game, actors, snapshot } = fixture();
+    game.visualEffects = { ...DEFAULT_VISUAL_EFFECTS };
+    const female = resolveSpriteAppearance({ gender: "FEMALE" });
+    female.layers = female.layers.map((layer) =>
+      layer.slot === "shirt" ? { ...layer, color: "green" } : layer,
+    );
+    const users = [player(0), player(1, { spriteAppearance: female })];
+    actors.sync(snapshot(users));
+    await settle();
+    await settle();
+    actors.animate(frame);
+    const shadows = users.map(
+      (user) =>
+        actors.groundEffects.shadows
+          .getChildByLabel(`user:${user.userId}:ground`)!
+          .getChildByLabel("shadow:avatar", true) as Sprite,
+    );
+    expect(shadows[0]!.texture).toBe(shadows[1]!.texture);
+    expect(shadows[0]!.width).toBeCloseTo(shadows[1]!.width);
+    expect(shadows[0]!.height).toBeCloseTo(shadows[1]!.height);
+    expect(shadows[0]!.tint).toBe(0xffffff);
+    expect(shadows[0]!.alpha).toBe(0.55);
+    expect(
+      actors.groundEffects.shadows.getChildByLabel("contact-ring", true),
+    ).toBeNull();
+    const casts = users.map(
+      (user) =>
+        actors.groundEffects.shadows
+          .getChildByLabel(`user:${user.userId}:ground`)!
+          .getChildByLabel("cast-shadow", true) as Sprite,
+    );
+    expect(casts[0]!.texture).toBe(casts[1]!.texture);
+    actors.setSun({ x: 0.6, y: -0.4, z: 0.8, day: 1 }, false);
+    actors.animate(frame);
+    expect(casts[0]!.visible).toBe(true);
+    expect(casts[0]!.alpha).toBeGreaterThan(0);
+    const projectedWidth = () => {
+      casts[0]!.updateLocalTransform();
+      const matrix = casts[0]!.localTransform;
+      return Math.hypot(matrix.a, matrix.b * 2);
+    };
+    const width = projectedWidth();
+    for (const light of [
+      { x: 1, y: 0, z: 0.05, day: 1 },
+      { x: -1, y: 0, z: 0.05, day: 1 },
+      { x: 0, y: 0.01, z: 1, day: 1 },
+    ]) {
+      actors.setSun(light);
+      actors.animate(frame);
+      expect(projectedWidth()).toBeCloseTo(width);
+      const { a, b, c, d } = casts[0]!.localTransform;
+      expect(Math.abs(a * d - b * c)).toBeGreaterThan(0);
+    }
+    actors.setSun(null);
+    actors.animate(frame);
+    expect(casts[0]!.visible).toBe(false);
+    const texture = shadows[0]!.texture;
+    actors.animate(
+      { ...frame, reducedMotion: false },
+      new Map<string, TravelActorMovement>([
+        ["loading-0", { x: 50, y: 50, direction: "horizontal", facing: 3 }],
+      ]),
+      false,
+    );
+    expect(shadows[0]!.texture).toBe(texture);
+    const foot = actors.feet(users[0]!.userId)!;
+    const point = shadows[0]!.getGlobalPosition();
+    expect(point.x).toBeCloseTo(foot.x);
+    expect(point.y).toBeCloseTo(foot.y);
+    game.visualEffects.shadows = false;
+    actors.setLighting(1);
+    expect(shadows[0]!.parent!.visible).toBe(false);
+    game.visualEffects.shadows = true;
+    actors.setLighting(1);
+    expect(shadows[0]!.parent!.visible).toBe(true);
+  });
+
+  it("keeps shared player shadows in baked villages without duplicating NPC silhouettes", async () => {
+    const { actors, snapshot } = fixture();
+    actors.sync(
+      snapshot([
+        player(0),
+        player(1, {
+          isNpc: true,
+          npcPlacementId: "shadow-npc",
+          spriteAppearance: undefined,
+          avatar: "npc.webp",
+        }),
+      ]),
+    );
+    await settle();
+    await settle();
+    actors.setSun({ x: 1, y: 0, z: 0.3, day: 1 }, false);
+    actors.animate(frame);
+    const groups = actors.groundEffects.shadows.children;
+    const playerCast = groups
+      .find((group) => group.label.startsWith("user:"))!
+      .getChildByLabel("cast-shadow")!;
+    const npcCast = groups
+      .find((group) => group.label.startsWith("npc:"))!
+      .getChildByLabel("cast-shadow")!;
+    expect(playerCast.visible).toBe(true);
+    expect(npcCast.visible).toBe(false);
+    actors.setSun({ x: 1, y: 0, z: 0.3, day: 1 });
+    actors.animate(frame);
+    expect(npcCast.visible).toBe(true);
+  });
+
+  it("keeps a crowd planted while idle and after presence refreshes", async () => {
+    const { actors, snapshot } = fixture();
+    const users = Array.from({ length: 20 }, (_, index) =>
+      player(index, { longitude: 4, latitude: 4 }),
+    );
+    actors.sync(snapshot(users));
+    await settle();
+    actors.animate(frame);
+    const positions = users.map((user) => actors.feet(user.userId));
+    for (const now of [3000, 6000, 12000, 30000]) {
+      actors.animate({ now, delta: 1 / 30, reducedMotion: false }, undefined, false);
+      expect(users.map((user) => actors.feet(user.userId))).toEqual(positions);
+    }
+    actors.sync(snapshot([...users].reverse()));
+    actors.animate({ ...frame, now: 31000 });
+    expect(users.map((user) => actors.feet(user.userId))).toEqual(positions);
+  });
+
+  it.each([0, 1])(
+    "keeps scattered feet on accessible ground at terrace %s",
+    (terrace) => {
+      const { grid, snapshot } = fixture();
+      const tile = grid.getHex({ col: 4, row: 4 })!;
+      tile.terrace = terrace;
+      for (const neighbor of grid) {
+        if (neighbor === tile) continue;
+        if (neighbor.col > tile.col) neighbor.blocked = true;
+        else if (neighbor.row > tile.row) neighbor.terrace = 2;
+        else
+          neighbor.spec = { ...neighbor.spec, isWater: true } as typeof neighbor.spec;
+      }
+      const recipes = travelActorRecipes(
+        snapshot(
+          Array.from({ length: 20 }, (_, index) =>
+            player(index, { longitude: 4, latitude: 4 }),
+          ),
+        ),
+      );
+      for (const recipe of recipes.filter((recipe) => recipe.user)) {
+        const ground = grid.pointToHex(
+          {
+            x: tile.x + recipe.offset.x,
+            y: tile.y + standingOffset(tile) + recipe.offset.y,
+          },
+          { allowOutside: false },
+        );
+        expect(ground).toBe(tile);
+      }
+    },
+  );
+
   it.each([
     { random: 0, interval: 3000, turns: [1, 4, 0, 5, 3, 2] },
     { random: 0.99, interval: 6960, turns: [3, 5, 0, 4, 1, 2] },
@@ -457,7 +609,7 @@ describe("travel actor artwork loading", () => {
               part.kind === (npcInteractionType === "HOSTILE" ? "attack" : "talk"),
           ),
       ).toBe(true);
-      expect(recipes.find((recipe) => recipe.counter)?.counter).toBe(31);
+      expect(recipes).toHaveLength(20);
     },
   );
 
@@ -528,6 +680,30 @@ describe("travel actor artwork loading", () => {
     actors.sync(snapshot([player(0, { longitude: 1 })]));
     actors.animate({ ...frame, reducedMotion: true });
     expect(root.y).toBeCloseTo(-plain.center.y);
+  });
+
+  it("walks arrivals to a free crowd spot without moving the existing occupant", () => {
+    const { actors, grid, snapshot } = fixture();
+    const occupant = player(0, { longitude: 4, latitude: 4 });
+    const arrival = player(1, { longitude: 3, latitude: 4 });
+    actors.sync(snapshot([occupant, arrival]));
+    actors.animate(frame);
+    const planted = actors.feet(occupant.userId);
+    const root = actors.container.getChildByLabel(`user:${arrival.userId}`)!;
+    const start = { x: root.x, y: root.y };
+    const users = [occupant, { ...arrival, longitude: 4 }];
+    actors.sync(snapshot(users));
+    expect(root.position).toMatchObject(start);
+    for (let now = 0; now < 5000; now += 1000 / 60)
+      actors.animate({ now, delta: 1 / 60, reducedMotion: false }, undefined, false);
+    expect(actors.feet(occupant.userId)).toEqual(planted);
+    const tile = grid.getHex({ col: 4, row: 4 })!;
+    const target = travelActorRecipes(snapshot(users)).find(
+      (recipe) => recipe.key === `user:${arrival.userId}`,
+    )!;
+    expect(root.x).toBeCloseTo(-tile.center.x + target.offset.x);
+    expect(root.y).toBeCloseTo(-tile.center.y + target.offset.y);
+    expect(actors.feet(arrival.userId)).not.toEqual(planted);
   });
 
   it("rings characters standing on open water, but not on frozen water or land", () => {
@@ -662,8 +838,8 @@ describe("travel actor artwork loading", () => {
     expect(
       shadows.children.map((effects) => effects.children.map((child) => child.label)),
     ).toEqual([
-      ["contact-ring", "scenery-shadows"],
-      ["contact-ring", "scenery-shadows"],
+      ["cast-shadow", "scenery-shadows"],
+      ["cast-shadow", "scenery-shadows"],
     ]);
     expect(
       lights.children.map((effects) => effects.children.map((child) => child.label)),
@@ -683,7 +859,7 @@ describe("travel actor artwork loading", () => {
     expect(shadows.children).toHaveLength(1);
     expect(lights.children).toHaveLength(1);
   });
-  it("resolves visibility once per occupied tile while retaining the entire crowd count", () => {
+  it("bounds crowd placement work by the visible body budget", () => {
     holdCharacters();
     const { actors, grid, snapshot } = fixture();
     const users = Array.from({ length: 264 }, (_, i) =>
@@ -698,18 +874,17 @@ describe("travel actor artwork loading", () => {
     });
     const lookup = vi.spyOn(grid, "getHex");
     actors.sync(snapshot(users));
+    // Terrain checks are bounded by the visible body budget, independent of raw occupancy.
+    expect(lookup.mock.calls.length).toBeLessThan(
+      24 * WORLD_DETAIL.travelCharacters + 10,
+    );
+    lookup.mockClear();
+    actors.sync(snapshot(users));
+    // Retained ground spots need no further candidate terrain checks.
     expect(lookup.mock.calls.length).toBeLessThan(10);
     expect(
       actors.container.children.filter((root) => root.label.startsWith("user:")),
     ).toHaveLength(20);
-    const badge = actors.badges.getChildByLabel("count:4,4")!;
-    expect(
-      (
-        badge.children[0]!.children.find(
-          (child) => child instanceof BitmapText,
-        ) as BitmapText
-      ).text,
-    ).toBe("264");
   });
 
   it("keeps hover eligibility current after occupancy and health updates", async () => {
@@ -737,34 +912,24 @@ describe("travel actor artwork loading", () => {
     expect(shown(info)).toBe(false);
   });
 
-  it("retains a crowd badge and loaded actors when its count changes", async () => {
+  it("retains loaded actors as crowd members leave", async () => {
     holdCharacters();
     const { actors, snapshot } = fixture();
     const users = Array.from({ length: 4 }, (_, i) =>
       player(i, { longitude: 4, latitude: 4 }),
     );
     actors.sync(snapshot(users));
-    const badge = actors.badges.getChildByLabel("count:4,4")!;
-    const labels: BitmapText[] = [];
-    const visit = (root: Container) => {
-      if (root instanceof BitmapText) labels.push(root);
-      for (const child of root.children) visit(child);
-    };
-    visit(badge);
-    const label = labels[0]!;
-    expect(label.text).toBe("4");
     const bodies = actors.container.children.filter((root) =>
       root.label?.startsWith("user:"),
     );
     actors.sync(snapshot(users.slice(0, 3)));
-    expect(actors.badges.getChildByLabel("count:4,4")).toBe(badge);
-    expect(label.destroyed).toBe(false);
-    expect(label.text).toBe("3");
     expect(
       actors.container.children.filter((root) => root.label?.startsWith("user:")),
     ).toEqual(bodies.slice(0, 3));
     actors.sync(snapshot(users.slice(0, 2)));
-    expect(badge.destroyed).toBe(true);
+    expect(
+      actors.container.children.filter((root) => root.label?.startsWith("user:")),
+    ).toEqual(bodies.slice(0, 2));
   });
   it("holds keys across disjoint planes and checks nonadjacent artwork when moving sideways into overlap", () => {
     holdCharacters();
@@ -1125,6 +1290,44 @@ describe("travel actor artwork loading", () => {
     expect(root.position).toMatchObject({ x: -tile.center.x, y: -tile.center.y });
   });
 
+  it.each([false, true])(
+    "retains the crowd spot through a published arrival and its expired clock (reduced motion: %s)",
+    (reducedMotion) => {
+      holdCharacters();
+      const { actors, grid, snapshot } = fixture();
+      const occupant = player(0, { longitude: 4, latitude: 4 });
+      const arriving = player(1, { longitude: 3, latitude: 4 });
+      actors.sync(snapshot([occupant, arriving]));
+      actors.animate(frame);
+      const planted = actors.feet(occupant.userId);
+      const users = [occupant, { ...arriving, longitude: 4 }];
+      actors.sync(snapshot(users));
+      const offset = travelActorRecipes(snapshot(users)).find(
+        (recipe) => recipe.key === `user:${arriving.userId}`,
+      )!.offset;
+      expect(Math.hypot(offset.x, offset.y)).toBeGreaterThan(0);
+      const tile = grid.getHex({ col: 4, row: 4 })!;
+      const to = { x: -tile.center.x, y: -tile.center.y + standingOffset(tile) };
+      const root = actors.container.getChildByLabel(`user:${arriving.userId}`)!;
+      const tick = { ...frame, reducedMotion };
+      const movement = new Map<string, TravelActorMovement>([
+        [arriving.userId, { ...to, to, direction: null, facing: 1 }],
+      ]);
+      actors.animate(tick, movement);
+      const expected = { x: to.x + offset.x, y: to.y + offset.y };
+      expect(root.position).toMatchObject(expected);
+      for (let now = 1200; now < 2000; now += 16)
+        actors.animate({ ...tick, now }, undefined, false);
+      expect(root.position).toMatchObject(expected);
+      expect(actors.feet(occupant.userId)).toEqual(planted);
+      // Presence confirmation must neither apply the offset twice nor pull the actor back to the tile centre.
+      actors.sync(snapshot(users));
+      actors.animate(tick);
+      expect(root.position).toMatchObject(expected);
+      expect(movement.get(arriving.userId)!.to).toEqual(to);
+    },
+  );
+
   it("does not replay queued network waypoints after a timed walk finishes", async () => {
     const { actors, grid, snapshot } = fixture();
     const user = player(0, { longitude: 4, latitude: 4 });
@@ -1163,7 +1366,7 @@ describe("travel actor artwork loading", () => {
     expect(root.y).not.toBe(arrived.y);
   });
 
-  it("caps pending characters at twenty and keeps their bodies pickable without adding singleton badges", async () => {
+  it("caps pending characters at twenty and keeps their bodies pickable", async () => {
     const pending = holdCharacters();
     const { actors, grid, depth, snapshot } = fixture();
     actors.sync(snapshot(Array.from({ length: 100 }, (_, index) => player(index))));
@@ -1173,9 +1376,6 @@ describe("travel actor artwork loading", () => {
       root.label.startsWith("user:"),
     );
     expect(bodies).toHaveLength(20);
-    expect(
-      actors.badges.children.filter((root) => root.label.startsWith("count:")),
-    ).toHaveLength(0);
     for (const root of bodies) {
       const index = Number(root.label.slice("user:loading-".length));
       const tile = grid.getHex({ col: index % 10, row: Math.floor(index / 10) })!;
@@ -1201,7 +1401,7 @@ describe("travel actor artwork loading", () => {
     ).toBe(true);
   });
 
-  it("retains the viewer, promotes real movement, ignores activity-only updates and preserves full crowd totals", () => {
+  it("retains the viewer, promotes real movement and ignores activity-only updates", () => {
     holdCharacters();
     const { actors, snapshot } = fixture();
     let users = Array.from({ length: 30 }, (_, i) =>
@@ -1236,14 +1436,6 @@ describe("travel actor artwork loading", () => {
     expect(bodies()).toHaveLength(20);
     expect(bodies().some((root) => root.label === "user:loading-0")).toBe(true);
     expect(bodies().some((root) => root.label === "user:viewer")).toBe(true);
-    const totals: string[] = [];
-    const visit = (root: Container) => {
-      if (root instanceof BitmapText) totals.push(root.text);
-      for (const child of root.children) visit(child);
-    };
-    for (const root of actors.badges.children)
-      if (root.label.startsWith("count:")) visit(root);
-    expect(totals).toEqual(["30"]);
   });
 
   it("fills the screen from its own crowd instead of reserving slots for recently active offscreen users", () => {
@@ -1376,13 +1568,6 @@ describe("travel actor artwork loading", () => {
     expect(fallback.scale.x).toBeCloseTo(tile.height * 1.8 * 0.7);
     expect(fallback.scale.y).toBeCloseTo(-tile.height * 1.8 * 0.7);
     expect(fallback.y - fallback.scale.x / 2).toBeCloseTo(tile.height * 0.1);
-    const shadow = ringExtent(
-      actors.groundEffects.shadows.getChildByLabel(`${root.label}:ground`)!
-        .children[0] as Sprite,
-    );
-    expect(shadow.width).toBeCloseTo(tile.height * (0.35 * 2 * 0.7 + 0.015));
-    expect(shadow.height).toBeCloseTo(tile.height * (0.12 * 2 * 0.7 + 0.015));
-    expect(shadow.centerY).toBeCloseTo(tile.height * (0.1 + (1.8 * 0.7 * 4) / 64));
     actors.sync(snapshot([player(0, { longitude: 1 })]));
     actors.animate(frame);
     const expectedBounds = fallback.getBounds();

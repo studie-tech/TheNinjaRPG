@@ -1,6 +1,5 @@
 import type { Grid } from "honeycomb-grid";
 import {
-  BitmapText,
   Container,
   Graphics,
   Matrix,
@@ -12,6 +11,7 @@ import {
   type AvatarFacing,
   CREATOR_USERNAME,
   IMG_AVATAR_DEFAULT,
+  IMG_CHARACTER_GROUND_SHADOW,
   IMG_ICON_HEAL,
   IMG_MAP_QUEST_ICON,
   IMG_SECTOR_ATTACK,
@@ -36,10 +36,6 @@ import { textureOpaqueFrame } from "@/libs/rendering/assets";
 import { characterMapDetail } from "@/libs/rendering/characterDetail";
 import { CHARACTER_PIXELS_PER_UNIT } from "@/libs/rendering/characterFrame";
 import type { LayeredCharacter } from "@/libs/rendering/primitives/character";
-import {
-  acquireContactRingTexture,
-  CONTACT_RING,
-} from "@/libs/rendering/primitives/shadow";
 import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
 import {
   createWaterRipples,
@@ -65,6 +61,7 @@ import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack } from "@/utils/alliance";
+import { aleaUint32 } from "@/utils/math";
 import type { CharacterDirection } from "@/validators/characterSprites";
 
 /** Actor identity and art stay stable across position and presence updates. */
@@ -76,10 +73,7 @@ export const createTravelActors = (
   sceneryBounds?: WeakMap<Container, WorldBounds>,
 ) => {
   const container = new Container();
-  // Tile counts appear and vanish constantly as a crowd walks; their own render group keeps
-  // that from rebuilding the whole scene. The scene paints it above every layer.
-  const badges = new Container({ isRenderGroup: true, label: "travel-counts" });
-  // Contact rings, shadows and light pools follow their actors from two groups of their own,
+  // Shadows and light pools follow their actors from two groups of their own,
   // so re-sorting the upright world never walks them and their churn rebuilds only these.
   const groundEffects = {
     shadows: new Container({ isRenderGroup: true, label: "actor-ground-shadows" }),
@@ -346,7 +340,11 @@ export const createTravelActors = (
     users = snapshot.users;
     friendlyAttack = snapshot.friendlyAttack;
     wars = snapshot.wars;
-    const recipes = travelActorRecipes(snapshot, partsFor);
+    const recipes = travelActorRecipes(
+      snapshot,
+      partsFor,
+      new Map([...records].map(([key, record]) => [key, record.recipe])),
+    );
     const wanted = new Set(recipes.map((recipe) => recipe.key));
     for (const key of appearanceParts.keys())
       if (!wanted.has(key)) appearanceParts.delete(key);
@@ -372,8 +370,6 @@ export const createTravelActors = (
           const path = paths?.getShortestPath(previous.tile, recipe.tile) ?? [];
           previous.path = path[0] === previous.tile ? path.slice(1) : path;
         }
-        if (previous.counterLabel && previous.recipe.counter !== recipe.counter)
-          previous.counterLabel.text = String(recipe.counter);
         previous.recipe = recipe;
         previous.hold = undefined;
         continue;
@@ -432,37 +428,8 @@ export const createTravelActors = (
               group.destroy({ children: true, texture: false, textureSource: false });
         });
       }
-      if (recipe.counter) badges.addChild(root);
-      else {
-        container.addChild(root);
-        (recipe.user ? layers?.depth : layers?.overlay)?.attach(root);
-      }
-      if (recipe.user?.spriteAppearance) {
-        const color =
-          recipe.user.allianceStatus === "ALLY"
-            ? 0x338855
-            : recipe.user.allianceStatus === "ENEMY"
-              ? 0xb84040
-              : 0x3c80bb;
-        // One shared quad per ring keeps a crowd's moving geometry small; the alliance colour
-        // tints its rim and leaves the near-black fill dark.
-        const ringLease = acquireContactRingTexture();
-        scope.own(ringLease.release);
-        const ring = new Sprite(ringLease.texture);
-        ring.scale.set(
-          (recipe.tile.height * 0.35 * CHARACTER_TRAVEL_SCALE) / CONTACT_RING.radiusX,
-        );
-        ring.anchor.set(0.5);
-        ring.position.set(
-          recipe.tile.width / 2,
-          recipe.tile.height * CHARACTER_TRAVEL_CONTACT_Y,
-        );
-        ring.tint = color;
-        ring.label = "contact-ring";
-        // The ring lies on the ground with the contact shadows, so upright figures and
-        // scenery batch together in the depth layer.
-        effects?.shadows.addChild(ring);
-      }
+      container.addChild(root);
+      (recipe.user ? layers?.depth : layers?.overlay)?.attach(root);
       scope.own(() => {
         if (!root.destroyed)
           root.destroy({ children: true, texture: false, textureSource: false });
@@ -474,7 +441,6 @@ export const createTravelActors = (
         root,
         art: null,
         fallback: null,
-        counterLabel: null,
         effects,
         // Roaming NPC copies share a template userId, so their movement is keyed per actor.
         movementKey:
@@ -485,8 +451,10 @@ export const createTravelActors = (
         loops: false,
         tile: previous?.tile ?? recipe.tile,
         path: previous?.path ?? [],
-        x: previous?.x ?? -recipe.tile.center.x,
-        y: previous?.y ?? -recipe.tile.center.y + standingOffset(recipe.tile),
+        x: previous?.x ?? -recipe.tile.center.x + recipe.offset.x,
+        y:
+          previous?.y ??
+          -recipe.tile.center.y + standingOffset(recipe.tile) + recipe.offset.y,
         facing: previous?.facing ?? 2,
         idleTurnAt: previous?.idleTurnAt,
         heading: previous?.heading,
@@ -534,33 +502,23 @@ export const createTravelActors = (
       records.set(recipe.key, record);
       byRoot.set(root, record);
       if (retainedFigure) byRoot.set(retainedFigure.root, record);
-      if (recipe.counter) {
-        // Crowds change tile counts constantly; glyph quads update without redrawing a canvas.
-        const label = new BitmapText({
-          text: String(recipe.counter),
-          style: {
-            fontFamily: "serif",
-            fontWeight: "bold",
-            fontSize: 30,
-            fill: "white",
-            align: "center",
-            padding: 6,
+      if (recipe.user && !recipe.user.isNpc && (body || recipe.user.bodyArt)) {
+        // A single neutral silhouette is leased across all outfits; its load never delays the character.
+        void scope.assets.texture(IMG_CHARACTER_GROUND_SHADOW, 0).then(
+          (texture) => {
+            if (scope.isDisposed()) return;
+            const cast = new Sprite(texture);
+            cast.label = "cast-shadow";
+            cast.tint = CAST_SHADOW_TINT;
+            cast.visible = false;
+            record.effects?.shadows.addChildAt(cast, 0);
+            record.cast = cast;
+            game.invalidate();
           },
-        });
-        const badge = new Container();
-        const background = new Graphics()
-          .rect(-35, -35, 70, 70)
-          .fill("firebrick")
-          .stroke({ color: "maroon", width: 5 });
-        label.anchor.set(0.5);
-        record.counterLabel = label;
-        badge.addChild(background, label);
-        badge.position.set(recipe.tile.width * 0.8, recipe.tile.height * 1.3);
-        badge.scale.set(
-          (recipe.tile.height * 0.5) / 70,
-          (-recipe.tile.height * 0.5) / 70,
+          () => {
+            // The shared contact mask remains available if the CDN image cannot load.
+          },
         );
-        root.addChild(badge);
       }
       void createWorldSprites(scope, recipe.parts, shadows).then(
         (art) => {
@@ -682,34 +640,57 @@ export const createTravelActors = (
     sprite.removeFromParent();
   };
   let sun: CastLight | null = null;
+  let castNpcs = true;
   const castMatrix = new Matrix();
-  /**
-   * Pose an NPC's ground silhouette like projected scenery: the current frame sheared away from
-   * the sun from its feet. Recomputed only when the frame, facing, foot or sun changes.
-   */
+  /** Project shared player silhouettes and NPC artwork from their feet, updating only when inputs change. */
   const paintCast = (record: ActorRecord) => {
     const cast = record.cast,
       body = record.castBody;
-    if (!cast || !body) return;
-    const visible = !!sun && sun.day > 0 && body.sprite.visible;
+    if (!cast) return;
+    const visible =
+      !!sun && sun.day > 0 && (!body || castNpcs) && (body?.sprite.visible ?? true);
     cast.visible = visible;
     if (!visible || !sun) return;
-    const sprite = body.sprite,
-      texture = sprite.texture;
-    const key = `${texture.uid}:${sprite.scale.x}:${sprite.x}:${body.groundY}:${sun.x}:${sun.y}:${sun.z}:${sun.day}`;
+    const sprite = body?.sprite,
+      texture = sprite?.texture ?? cast.texture;
+    const height = sprite
+      ? Math.abs(sprite.height)
+      : record.recipe.tile.height * CHARACTER_TRAVEL_HEIGHT * CHARACTER_FIGURE_HEIGHT;
+    const groundY = body?.groundY ?? record.contactY;
+    const x = sprite?.x ?? record.footprint?.x ?? record.recipe.tile.width * 0.5;
+    const scaleX = sprite?.scale.x ?? height / texture.orig.height;
+    const key = `${texture.uid}:${scaleX}:${x}:${groundY}:${sun.x}:${sun.y}:${sun.z}:${sun.day}`;
     if (key === record.castKey) return;
     record.castKey = key;
     cast.texture = texture;
-    const height = Math.abs(sprite.height);
-    const top = sprite.y + height * (1 - sprite.anchor.y);
-    cast.anchor.set(0.5, height ? (top - body.groundY) / height : 1);
+    const top = sprite ? sprite.y + height * (1 - sprite.anchor.y) : groundY + height;
+    // The baked player mask places the 3D model's ground origin at texel (32, 120).
+    cast.anchor.set(0.5, sprite ? (height ? (top - groundY) / height : 1) : 120 / 128);
     const rise = height / Math.max(1, texture.orig.height);
-    // Clamp grazing sun so long copies never cover distant scenery (as projected scenery does).
-    const slopeX = Math.max(-1.4, Math.min(1.4, sun.x / Math.max(0.3, sun.z))) * rise;
-    const slopeY = Math.min(-0.12, sun.y / (2 * Math.max(0.3, sun.z))) * rise;
-    castMatrix.set(sprite.scale.x, 0, slopeX, slopeY, sprite.x, body.groundY);
+    if (sprite) {
+      // NPC cutouts retain the projected-scene profile and their authored foot contact.
+      const slopeX = Math.max(-1.4, Math.min(1.4, sun.x / Math.max(0.3, sun.z))) * rise;
+      const slopeY = Math.min(-0.12, sun.y / (2 * Math.max(0.3, sun.z))) * rise;
+      castMatrix.set(scaleX, 0, slopeX, slopeY, x, groundY);
+    } else {
+      // Rotate a volumetric footprint in the ground plane: side lighting must not flatten it to a line.
+      const angle = Math.atan2(sun.y, sun.x);
+      const dx = Math.cos(angle),
+        dy = Math.sin(angle);
+      const length =
+        height *
+        Math.max(0.35, Math.min(1.4, Math.hypot(sun.x, sun.y) / Math.max(0.3, sun.z)));
+      castMatrix.set(
+        -dy * scaleX,
+        dx * scaleX * 0.5,
+        (dx * length) / texture.orig.height,
+        ((dy * length) / texture.orig.height) * 0.5,
+        x,
+        groundY,
+      );
+    }
     cast.setFromMatrix(castMatrix);
-    cast.alpha = CAST_SHADOW_ALPHA * sun.day;
+    cast.alpha = (body ? CAST_SHADOW_ALPHA : PLAYER_CAST_SHADOW_ALPHA) * sun.day;
   };
   const hit = (x: number, y: number): TravelActorHit | null => {
     // Overlay markers and controls take priority over overlapping actor bodies.
@@ -851,7 +832,6 @@ export const createTravelActors = (
       selectionKey = null;
       sync(sourceSnapshot);
     }
-    const angle = frame.reducedMotion ? 0 : (frame.now * Math.PI) / 5000;
     const cycle = frame.reducedMotion ? 0 : (frame.now / 1000) % 2;
     const wobble = cycle < 1 ? Math.sin(cycle * Math.PI * 4) * (1 - cycle) * 2 : 0;
     let urgentDepth = false;
@@ -865,8 +845,15 @@ export const createTravelActors = (
       const movement = movements?.get(record.movementKey);
       // A finished step stands its actor on the step's tile until the next sync catches up.
       const hold = movement ? undefined : record.hold;
-      const dx = (hold?.x ?? -waypoint.center.x) - record.x,
-        dy = (hold?.y ?? -waypoint.center.y + standingOffset(waypoint)) - record.y;
+      const destination = waypoint === recipe.tile;
+      const dx =
+          (hold?.x ?? -waypoint.center.x + (destination ? recipe.offset.x : 0)) -
+          record.x,
+        dy =
+          (hold?.y ??
+            -waypoint.center.y +
+              standingOffset(waypoint) +
+              (destination ? recipe.offset.y : 0)) - record.y;
       const distance = Math.hypot(dx, dy);
       const moving = movement ? movement.direction !== null : distance > 0.01;
       const [fromX, fromY] = [record.x, record.y];
@@ -874,15 +861,17 @@ export const createTravelActors = (
         // The published edge owns interpolation; its destination consumes any queued snapshot path.
         record.path.length = 0;
         record.tile = recipe.tile;
-        record.facing = characterFacing(
-          movement.x - record.x,
-          movement.y - record.y,
-          record.facing,
-        );
-        record.heading = headingOf(movement.x - record.x, record.heading);
-        record.x = movement.x;
-        record.y = movement.y;
-        record.hold = movement.to;
+        const x = movement.x + recipe.offset.x;
+        const y = movement.y + recipe.offset.y;
+        record.facing = characterFacing(x - record.x, y - record.y, record.facing);
+        record.heading = headingOf(x - record.x, record.heading);
+        record.x = x;
+        record.y = y;
+        // Published coordinates name tile centres; keep the assigned ground spot after their clock expires.
+        record.hold = movement.to && {
+          x: movement.to.x + recipe.offset.x,
+          y: movement.to.y + recipe.offset.y,
+        };
       } else if (moving) {
         record.facing = characterFacing(dx, dy, record.facing);
         record.heading = headingOf(dx, record.heading);
@@ -911,10 +900,10 @@ export const createTravelActors = (
         if (record.idleTurnAt === undefined || turn)
           record.idleTurnAt = frame.now + 3000 + Math.random() * 4000;
       }
-      // Players, quest NPCs and orbiting crowds re-sort the moment they cross scenery.
+      // Walking players and quest markers re-sort the moment they cross scenery.
       if (
         recipe.user?.npcInteractionType !== "AMBIENT" &&
-        (record.x !== fromX || record.y !== fromY || recipe.spread || recipe.quest)
+        (record.x !== fromX || record.y !== fromY || recipe.quest)
       )
         urgentDepth = true;
       record.retainedFigure?.character?.render(
@@ -930,13 +919,7 @@ export const createTravelActors = (
       if (record.loops)
         record.art?.animateLoops(frame, { moving, heading: record.heading });
       if (record.cast) paintCast(record);
-      const phi = angle + recipe.orbit;
-      root.position.set(
-        record.x +
-          (recipe.spread ? recipe.tile.width * 0.1 * Math.sin(phi) : 0) +
-          (recipe.quest ? wobble : 0),
-        record.y + (recipe.spread ? recipe.tile.height * 0.1 * Math.cos(phi) : 0),
-      );
+      root.position.set(record.x + (recipe.quest ? wobble : 0), record.y);
       if (record.retainedFigure && !record.retainedFigure.root.destroyed) {
         record.retainedFigure.root.position.copyFrom(root.position);
         record.retainedFigure.root.zIndex = root.zIndex;
@@ -958,12 +941,12 @@ export const createTravelActors = (
           waterRipples().emit(feet.x, feet.y, ringScale(record));
         }
       } else record.ripple = 0;
-      // Contact uses the interpolated/orbiting position and the current sector origin.
+      // Contact uses the actor's planted or walking position and the current sector origin.
       record.depth = -(root.y + record.contactY + container.y);
     }
     // A sort rebuilds the whole scene's batches, and wildlife in a forest crosses trees all the
     // time; crossings that only roaming wildlife cause wait for the next sort slot.
-    // Crowds pass each other just as often, so actors swapping places wait for their own slot.
+    // Walking actors swapping places wait for their own sort slot.
     const depthDue =
       urgentDepth || frame.now - lastDepthSortAt >= AMBIENT_DEPTH_SORT_MS;
     const actorOrderDue = frame.now - lastActorSortAt >= ACTOR_DEPTH_SORT_MS;
@@ -991,7 +974,6 @@ export const createTravelActors = (
       layers?.overlay.sortRenderLayerChildren();
     }
     paintedOriginY = container.y;
-    badges.position.copyFrom(container.position);
     groundEffects.shadows.position.copyFrom(container.position);
     groundEffects.lights.position.copyFrom(container.position);
     container.sortChildren();
@@ -1066,8 +1048,6 @@ export const createTravelActors = (
   };
   return {
     container,
-    /** Tile-count badges; add above every layer, after `container`. */
-    badges,
     /** Actors' ground effects; add after the actor ground layer, shadows before lights. */
     groundEffects,
     sync,
@@ -1106,9 +1086,10 @@ export const createTravelActors = (
     },
     hit,
     animate,
-    /** Sun direction for NPC silhouettes; null hides them (night, or shadows switched off). */
-    setSun: (light: CastLight | null) => {
+    /** Sun direction for shared player and NPC silhouettes; null hides them at night or when shadows are off. */
+    setSun: (light: CastLight | null, includeNpcs = true) => {
       sun = light;
+      castNpcs = includeNpcs;
     },
     feet: (userId: string) => {
       const record = records.get(`user:${userId}`);
@@ -1294,12 +1275,13 @@ export const travelActorRecipes = (
     user: SectorUser,
     tile: TerrainHex,
   ) => WorldSpriteDescription[] = userParts,
+  previous: ReadonlyMap<string, Pick<ActorRecipe, "tile" | "offset">> = new Map(),
 ): ActorRecipe[] => {
   const recipes: ActorRecipe[] = [];
   const grouped = new Map<string, SectorUser[]>();
   for (const user of snapshot.users) {
     if (!canShowUser(snapshot, user)) continue;
-    // Roaming NPCs only start on their anchor; they never orbit tile mates.
+    // Roaming NPCs own their positions independently of other occupants.
     const key = user.npcWander
       ? travelActorKey(user)
       : `${user.longitude},${user.latitude}`;
@@ -1317,21 +1299,6 @@ export const travelActorRecipes = (
     const shown = selected
       ? awake.filter((user) => selected.has(travelActorKey(user)))
       : awake;
-    shown.forEach((user, index) => {
-      const appearanceUser = user.bodyArt
-        ? { ...user, spriteAppearance: undefined }
-        : !user.isMasked && user.userId === snapshot.viewer?.userId
-          ? { ...user, spriteAppearance: resolveSpriteAppearance(snapshot.viewer) }
-          : user;
-      recipes.push({
-        key: travelActorKey(user),
-        user: appearanceUser,
-        tile,
-        parts: partsFor(appearanceUser, tile),
-        orbit: (index / shown.length) * Math.PI * 2,
-        spread: !user.npcWander && shown.length > 1,
-      });
-    });
     // Fights on the creator's tile are trials: a pin there would cover their attack control,
     // and the Colosseum already lists them.
     const hostsTrial = awake.some((user) => user.username === CREATOR_USERNAME);
@@ -1342,25 +1309,60 @@ export const travelActorRecipes = (
         fighters.push(user);
         battles.set(user.battleId, fighters);
       }
-    let index = 0;
-    for (const [battleId, fighters] of battles)
+    const offsets = new Map<string, ActorRecipe["offset"]>();
+    for (const user of shown) {
+      const key = travelActorKey(user);
+      const saved = previous.get(key);
+      if (saved?.tile === tile) offsets.set(key, saved.offset);
+    }
+    for (const battleId of battles.keys()) {
+      const key = `battle:${battleId}`;
+      const saved = previous.get(key);
+      if (saved?.tile === tile) offsets.set(key, saved.offset);
+    }
+    // Stable identity order keeps a cold layout independent of presence response ordering.
+    for (const user of [...shown].sort(
+      (a, b) =>
+        Number(b.userId === snapshot.viewer?.userId) -
+          Number(a.userId === snapshot.viewer?.userId) ||
+        travelActorKey(a).localeCompare(travelActorKey(b)),
+    )) {
+      const key = travelActorKey(user);
+      if (!offsets.has(key))
+        offsets.set(key, scatterPosition(key, tile, snapshot.grid, offsets));
+    }
+    shown.forEach((user) => {
+      const appearanceUser = user.bodyArt
+        ? { ...user, spriteAppearance: undefined }
+        : !user.isMasked && user.userId === snapshot.viewer?.userId
+          ? { ...user, spriteAppearance: resolveSpriteAppearance(snapshot.viewer) }
+          : user;
       recipes.push({
-        key: `battle:${battleId}`,
+        key: travelActorKey(user),
+        user: appearanceUser,
+        tile,
+        parts: partsFor(appearanceUser, tile),
+        offset: offsets.get(travelActorKey(user)) ?? { x: 0, y: 0 },
+      });
+    });
+    for (const [battleId, fighters] of [...battles].sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      const key = `battle:${battleId}`;
+      const saved = previous.get(key);
+      const offset =
+        saved?.tile === tile
+          ? saved.offset
+          : scatterPosition(key, tile, snapshot.grid, offsets);
+      offsets.set(key, offset);
+      recipes.push({
+        key,
         battleId,
         tile,
         parts: battleParts(fighters, tile),
-        orbit: (index++ / tileUsers.length) * Math.PI * 2,
-        spread: battles.size > 1,
+        offset,
       });
-    if (awake.length > 2)
-      recipes.push({
-        key: `count:${tile.col},${tile.row}`,
-        tile,
-        parts: [],
-        counter: awake.length,
-        orbit: 0,
-        spread: false,
-      });
+    }
   }
   if (snapshot.viewer)
     for (const objective of getActiveObjectives(snapshot.viewer)) {
@@ -1389,8 +1391,7 @@ export const travelActorRecipes = (
         key: `quest:${objective.id}`,
         tile,
         quest: true,
-        orbit: 0,
-        spread: false,
+        offset: { x: 0, y: 0 },
         parts: [
           part(tile, "marker", IMG_SECTOR_USER_MARKER, 1.8, 0.5, 1.35, {
             width: tile.height * 1.5,
@@ -1408,6 +1409,54 @@ export const travelActorRecipes = (
       });
     }
   return recipes;
+};
+
+/** Seeded, well-separated ground spots expand crowds without moving their existing members. */
+const scatterPosition = (
+  key: string,
+  tile: TerrainHex,
+  grid: Grid<TerrainHex>,
+  occupied: ReadonlyMap<string, { x: number; y: number }>,
+) => {
+  if (!occupied.size) return { x: 0, y: 0 };
+  const radius = Math.min(1.1, 0.24 * Math.sqrt(occupied.size));
+  let best = { x: 0, y: 0 };
+  let bestDistance = -1;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const angle = (aleaUint32(key, attempt, "angle") / 0x1_0000_0000) * Math.PI * 2;
+    const reach =
+      radius * Math.sqrt(aleaUint32(key, attempt, "radius") / 0x1_0000_0000);
+    const point = {
+      x: Math.cos(angle) * reach * tile.width,
+      y: Math.sin(angle) * reach * tile.height * 0.75,
+    };
+    const ground = grid.pointToHex(
+      { x: tile.x + point.x, y: tile.y + standingOffset(tile) + point.y },
+      { allowOutside: false },
+    );
+    // Occupancy is visual: keep the same ground level and surface, clear of neighboring buildings.
+    if (
+      ground &&
+      ground !== tile &&
+      (ground.blocked ||
+        ground.hasStructure ||
+        standingOffset(ground) !== standingOffset(tile) ||
+        isOpenWater(ground) !== isOpenWater(tile))
+    )
+      continue;
+    if (!ground) continue;
+    let distance = Infinity;
+    for (const other of occupied.values())
+      distance = Math.min(
+        distance,
+        (point.x - other.x) ** 2 + ((point.y - other.y) * 2) ** 2,
+      );
+    if (distance > bestDistance) {
+      best = point;
+      bestDistance = distance;
+    }
+  }
+  return best;
 };
 
 /** Viewer-specific hover controls use the same allegiance and masking contract as scouting. */
@@ -1559,7 +1608,7 @@ const sameAppearance = (inputs: AppearanceInputs, user: SectorUser) =>
   (inputs.spriteAppearance === user.spriteAppearance ||
     inputs.appearanceJson === JSON.stringify(user.spriteAppearance));
 const ambientRank = (user: SectorUser) => Number(user.npcInteractionType === "AMBIENT");
-/** Apply the same visibility policy before body selection and full-roster encounter/count recipes. */
+/** Apply the same visibility policy before body selection and full-roster encounter recipes. */
 const canShowUser = (snapshot: TravelActorsSnapshot, user: SectorUser) =>
   (snapshot.showUsers || user.userId === snapshot.viewer?.userId) &&
   (snapshot.showAmbient !== false || user.npcInteractionType !== "AMBIENT") &&
@@ -1644,6 +1693,7 @@ const userParts = (user: SectorUser, tile: TerrainHex) => {
               // Body art and NPCs stand on the ground like players: grounded and animated, and
               // lit at night unless they are wildlife.
               shadow: PLAYER_TRAVEL_SHADOW,
+              contactShadowOnly: !user.isNpc,
               ...(user.npcInteractionType === "AMBIENT"
                 ? {}
                 : { light: PLAYER_TRAVEL_LIGHT }),
@@ -1722,7 +1772,7 @@ export type TravelActorsSnapshot = {
   friendlyAttack: boolean;
   wars?: Parameters<typeof canShowMapAttack>[3];
   structureObjectiveIds: ReadonlySet<string | undefined>;
-  /** Limits individual artwork only; occupancy badges and encounters use the complete user list. */
+  /** Limits individual artwork only; encounters use the complete user list. */
   characterKeys?: ReadonlySet<string>;
   /** Published movement edges already supply interpolation; they need no second path search. */
   motionSteps?: ReadonlyMap<string, TravelMotionStep>;
@@ -1745,10 +1795,9 @@ type ActorRecipe = {
   parts: WorldSpriteDescription[];
   user?: SectorUser;
   battleId?: string;
-  counter?: number;
   quest?: boolean;
-  orbit: number;
-  spread: boolean;
+  /** Ground displacement shared by artwork, shadows, hit areas and walking destinations. */
+  offset: { x: number; y: number };
 };
 type CastLight = { x: number; y: number; z: number; day: number };
 /** Matches projected scenery silhouettes, so NPC and tree shadows read as one light. */
@@ -1770,6 +1819,7 @@ const IDLE_TURN_NEIGHBORS = [
 ] as const;
 const CAST_SHADOW_TINT = 0x202932;
 const CAST_SHADOW_ALPHA = 0.22;
+const PLAYER_CAST_SHADOW_ALPHA = 0.32;
 type ActorRecord = {
   depth: number;
   cast: Sprite | null;
@@ -1801,7 +1851,6 @@ type ActorRecord = {
   root: Container;
   art: Awaited<ReturnType<typeof createWorldSprites>> | null;
   fallback: Graphics | null;
-  counterLabel: BitmapText | null;
   /** Key of this actor's published movement. */
   movementKey: string;
   /** The loaded layered character, posed every frame. */
