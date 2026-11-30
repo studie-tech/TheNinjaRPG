@@ -89,7 +89,6 @@ export interface SbGuardSpec {
 
 export interface SbLevel {
   key: string;
-  ref: SbLevelRef;
   region: SbRegion;
   difficulty: number;
   /** Half the side of the square camp, in units. */
@@ -130,10 +129,8 @@ export const sbLevelKey = (ref: SbLevelRef) => {
 /** The region and difficulty of the day's shared contract: every day of the week differs. */
 export const sbDailyPlan = (day: string) => {
   const rng = createRng(`silentBlade:daily:${day}`);
-  const difficulty =
-    SB_DAILY_DIFFICULTIES[rng.int(SB_DAILY_DIFFICULTIES.length)] ??
-    SB_DAILY_DIFFICULTIES[0];
-  const region = SB_REGIONS[rng.int(SB_REGIONS.length)] ?? "horizon";
+  const difficulty = rng.pick(SB_DAILY_DIFFICULTIES);
+  const region = rng.pick(SB_REGIONS);
   return { region, difficulty };
 };
 
@@ -143,10 +140,8 @@ export const sbDailyPlan = (day: string) => {
  */
 export const sbElusivePlan = (week: string) => {
   const rng = createRng(`silentBlade:elusive:${week}`);
-  const difficulty =
-    SB_ELUSIVE_DIFFICULTIES[rng.int(SB_ELUSIVE_DIFFICULTIES.length)] ??
-    SB_ELUSIVE_DIFFICULTIES[0];
-  const region = SB_REGIONS[rng.int(SB_REGIONS.length)] ?? "horizon";
+  const difficulty = rng.pick(SB_ELUSIVE_DIFFICULTIES);
+  const region = rng.pick(SB_REGIONS);
   const pool = [...SB_MODIFIERS];
   const modifiers: SbModifier[] = [];
   while (modifiers.length < SB_ELUSIVE_MODIFIERS && pool.length > 0) {
@@ -406,9 +401,7 @@ const tryLevel = (
     const range = guardInfo.range * scale.range;
     let placed: SbGuardSpec | null = null;
     for (let attempt = 0; attempt < 60 && !placed; attempt++) {
-      const cell = freeCells[rng.int(freeCells.length)];
-      if (cell === undefined) break;
-      const origin = pointOf(cell);
+      const origin = pointOf(rng.pick(freeCells));
       // An outlaw standing here could see the start before the player moves.
       if (inCircle({ ...start, radius: range }, origin.x, origin.y, 1.5)) continue;
       // The elusive captain keeps to the far part of the camp, behind its band.
@@ -472,9 +465,7 @@ const tryLevel = (
   const pouchCount = 1 + Math.floor(difficulty / 10);
   for (let i = 0; i < pouchCount; i++)
     for (let attempt = 0; attempt < 40; attempt++) {
-      const cell = freeCells[rng.int(freeCells.length)];
-      if (cell === undefined) break;
-      const point = pointOf(cell);
+      const point = pointOf(rng.pick(freeCells));
       if (nearStart(point.x, point.y, 2)) continue;
       const tucked = blocks.some((block) => nearBlock(block, point.x, point.y, 1.1));
       if (!tucked && attempt < 30) continue;
@@ -523,7 +514,6 @@ const tryLevel = (
   if (!guards.every((guard) => reachable(guard.x, guard.y))) return null;
   return {
     key,
-    ref,
     region,
     difficulty,
     half,
@@ -595,7 +585,7 @@ const patrolRoute = (
     if (!last) return null;
     let added = false;
     for (let attempt = 0; attempt < 24 && !added; attempt++) {
-      const direction = SB_DIRECTIONS[rng.int(16)] ?? { x: 1, y: 0 };
+      const direction = rng.pick(SB_DIRECTIONS);
       const length = 2.5 + rng.next() * (kind === "hound" ? 6 : 4.5);
       const x = last.x + direction.x * length,
         y = last.y + direction.y * length;

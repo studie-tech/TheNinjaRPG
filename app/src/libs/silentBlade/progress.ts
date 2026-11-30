@@ -1,6 +1,4 @@
 import {
-  parseSbContractKey,
-  parseSbHeatKey,
   SB_CONTRACTS,
   SB_HEAT_LEVELS,
   SB_REGIONS,
@@ -72,8 +70,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const isRecordKey = (key: string) => {
   if (key.startsWith("daily-")) return DATE_PATTERN.test(key.slice(6));
   if (key.startsWith("elusive-")) return DATE_PATTERN.test(key.slice(8));
-  if (key.startsWith("heat-")) return !!parseSbHeatKey(key);
-  return !!parseSbContractKey(key);
+  return LEVEL_KEYS.has(key);
 };
 
 /** Read stored progress, keeping only valid numbers, known keys and known techniques. */
@@ -167,6 +164,14 @@ export const sbElusiveTaken = (at: Date | null | undefined, now: Date) =>
 
 /** The key of a region's heat level, counting from 1. */
 export const sbHeatKey = (region: SbRegion, heat: number) => `heat-${region}-${heat}`;
+
+/** Every contract and heat level key a record may be stored under. */
+const LEVEL_KEYS = new Set(
+  SB_REGIONS.flatMap((region) => [
+    ...Array.from({ length: SB_CONTRACTS }, (_, index) => sbContractKey(region, index)),
+    ...Array.from({ length: SB_HEAT_LEVELS }, (_, heat) => sbHeatKey(region, heat + 1)),
+  ]),
+);
 
 /**
  * Whether a region's heat level is open: the first once the region's captain has fallen,

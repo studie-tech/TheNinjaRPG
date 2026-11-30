@@ -166,7 +166,6 @@ export interface SbState {
     /** The infiltrator cannot be struck again before this tick. */
     guardUntil: number;
     inBush: boolean;
-    wading: boolean;
     /** Tick the next splash may sound. */
     splashAt: number;
   };
@@ -194,7 +193,7 @@ export const createSbRun = (config: SbRunConfig): SbState => {
   const oneBreath = level.modifiers.includes("oneBreath");
   const maxHearts = oneBreath
     ? 1
-    : SB_HERO.hearts + SB_TRAINING_EFFECT.vitality * (training.vitality ?? 0);
+    : SB_HERO.hearts + SB_TRAINING_EFFECT.vitality * training.vitality;
   let nextId = 1;
   const guards = level.guards.map((spec): SbGuard => {
     const facing = SB_DIRECTIONS[spec.facing] ?? { x: 0, y: 1 };
@@ -239,14 +238,13 @@ export const createSbRun = (config: SbRunConfig): SbState => {
       maxHearts,
       smokes: level.modifiers.includes("emptyPouch")
         ? 0
-        : SB_HERO.smokes + SB_TRAINING_EFFECT.smoke * (training.smoke ?? 0),
+        : SB_HERO.smokes + SB_TRAINING_EFFECT.smoke * training.smoke,
       substitutions: oneBreath
         ? 0
-        : SB_TRAINING_EFFECT.substitution * (training.substitution ?? 0),
+        : SB_TRAINING_EFFECT.substitution * training.substitution,
       takedown: null,
       guardUntil: 0,
       inBush: false,
-      wading: false,
       splashAt: 0,
     },
     guards,
@@ -353,20 +351,20 @@ export const sbHeroHidden = (state: Pick<SbState, "hero" | "level">) =>
 /** The infiltrator's walking distance per tick. */
 export const sbHeroStep = (state: SbState) =>
   (SB_HERO.speed *
-    (1 + SB_TRAINING_EFFECT.swiftness * (state.config.training.swiftness ?? 0))) /
+    (1 + SB_TRAINING_EFFECT.swiftness * state.config.training.swiftness)) /
   SB_TPS;
 
 /** How far from body to body an unaware outlaw can be taken down. */
 const sbReach = (state: SbState) =>
-  SB_HERO.reach + SB_TRAINING_EFFECT.reach * (state.config.training.reach ?? 0);
+  SB_HERO.reach + SB_TRAINING_EFFECT.reach * state.config.training.reach;
 
 const moveHero = (state: SbState) => {
   const { hero, level } = state;
   const direction = SB_DIRECTIONS[hero.move];
   const wasInBush = hero.inBush;
   if (direction && !hero.takedown) {
-    hero.wading = level.ponds.some((pond) => inCircle(pond, hero.x, hero.y));
-    const speed = sbHeroStep(state) * (hero.wading ? SB_WADE_SPEED : 1);
+    const wading = level.ponds.some((pond) => inCircle(pond, hero.x, hero.y));
+    const speed = sbHeroStep(state) * (wading ? SB_WADE_SPEED : 1);
     const next = resolveBlocks(
       level.blocks,
       level.half,
@@ -376,11 +374,11 @@ const moveHero = (state: SbState) => {
     );
     hero.x = next.x;
     hero.y = next.y;
-    if (hero.wading && state.tick >= hero.splashAt) {
+    if (wading && state.tick >= hero.splashAt) {
       hero.splashAt = state.tick + ticks(SB_SPLASH_SECONDS);
       makeNoise(state, hero.x, hero.y, SB_SPLASH_RADIUS, "splash");
     }
-  } else hero.wading = false;
+  }
   hero.inBush = level.bushes.some((bush) => inCircle(bush, hero.x, hero.y, -0.1));
   if (hero.inBush && !wasInBush) state.events.push({ type: "bush" });
 };
@@ -441,7 +439,7 @@ const perceive = (state: SbState, guard: SbGuard) => {
     guard.lastSeen = tick;
     if (alert) return;
     const share = distance / range;
-    const blend = 1 - SB_TRAINING_EFFECT.blend * (state.config.training.blend ?? 0);
+    const blend = 1 - SB_TRAINING_EFFECT.blend * state.config.training.blend;
     const rate =
       (SB_SUSPICION.edge + SB_SUSPICION.near * (1 - share)) *
       levelSpec.keenness *
@@ -556,7 +554,7 @@ const goBack = (state: SbState, guard: SbGuard) => {
     guard.state = "calm";
     guard.suspicion = 0;
     guard.path = [];
-    guard.waitUntil = state.tick + (post.wait ?? 0);
+    guard.waitUntil = state.tick + post.wait;
   }
 };
 

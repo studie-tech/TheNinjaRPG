@@ -58,7 +58,6 @@ export interface SilentBladeOutcome extends SbRunResult {
   level: SbLevelRef;
   par: number;
   marks: number;
-  isBest: boolean;
   /** A region this contract opened. */
   unlocked?: SbRegion;
   /**
@@ -226,7 +225,6 @@ export const useSilentBladeRun = (userId: string | undefined) => {
             ...previous,
             claim: result.success || result.alreadyClaimed ? "paid" : "failed",
             marks: result.marksEarned ?? 0,
-            isBest: !!result.record,
             unlocked: result.unlocked,
             dailyReward: result.dailyReward,
             bounty: result.bounty,
@@ -271,7 +269,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
         cause,
       };
       if (session.current?.token) {
-        setOutcome({ ...base, marks: 0, isBest: false, claim: "pending" });
+        setOutcome({ ...base, marks: 0, claim: "pending" });
         void claim();
         return;
       }
@@ -280,7 +278,6 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       setOutcome({
         ...base,
         marks: settled.marks,
-        isBest: settled.isBest,
         unlocked: settled.unlocked,
         claim: "local",
       });

@@ -311,7 +311,6 @@ export const createSilentBladeScene = async (options: {
           root.addChild(contact(guard.kind === "hound" ? 0.8 : 0.95));
           if (guard.target) root.addChild(markRing);
           let body: LpcCharacter | null = null;
-          let fallback: Graphics | null = null;
           const hound = guard.kind === "hound" ? new Sprite(Texture.EMPTY) : null;
           if (hound) {
             hound.anchor.set(0.5, 1);
@@ -322,13 +321,13 @@ export const createSilentBladeScene = async (options: {
             body.sprite.scale.set(scale, -scale);
             body.sprite.position.set(0, LPC_FOOT * scale);
             root.addChild(body.sprite);
-          } else if (!hound) {
-            fallback = new Graphics()
-              .circle(0, 0.45, 0.35)
-              .fill(guard.target ? 0x7a2b2b : 0x4a3b2b)
-              .stroke({ color: 0x000000, width: 0.05 });
-            root.addChild(fallback);
-          }
+          } else if (!hound)
+            root.addChild(
+              new Graphics()
+                .circle(0, 0.45, 0.35)
+                .fill(guard.target ? 0x7a2b2b : 0x4a3b2b)
+                .stroke({ color: 0x000000, width: 0.05 }),
+            );
           const sign = new Text({
             text: "?",
             style: {
@@ -351,7 +350,6 @@ export const createSilentBladeScene = async (options: {
             root,
             body,
             hound,
-            fallback,
             sign,
             meter,
             marker,
@@ -1039,7 +1037,6 @@ interface GuardView {
   root: Container;
   body: LpcCharacter | null;
   hound: Sprite | null;
-  fallback: Graphics | null;
   sign: Text;
   meter: Graphics;
   marker: Graphics;

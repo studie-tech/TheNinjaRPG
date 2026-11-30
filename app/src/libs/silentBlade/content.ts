@@ -267,7 +267,7 @@ export const sbNoTraining = (): SbTrainingLevels => ({
 /** Marks for the next level of a technique, or null once it is mastered. */
 export const sbTrainingCost = (id: SbTraining, levels: SbTrainingLevels) => {
   const info = SB_TRAINING_INFO[id];
-  const level = levels[id] ?? 0;
+  const level = levels[id];
   if (level >= info.max) return null;
   return geometricCost(info.cost, info.growth, level);
 };
@@ -548,23 +548,3 @@ export const SB_VILLAGE_PRIZE = {
   prestige: 300,
   marks: 200,
 } as const;
-
-/** The region a contract key such as `horizon-3` names, with its index from 0. */
-export const parseSbContractKey = (key: string) => {
-  const match = /^([a-z]+)-(\d)$/.exec(key);
-  const region = match?.[1] as SbRegion | undefined;
-  const index = Number(match?.[2]);
-  if (!region || !SB_REGIONS.includes(region) || !(index >= 0 && index < SB_CONTRACTS))
-    return null;
-  return { region, index };
-};
-
-/** The region and level a heat key such as `heat-horizon-2` names. */
-export const parseSbHeatKey = (key: string) => {
-  const match = /^heat-([a-z]+)-(\d)$/.exec(key);
-  const region = match?.[1] as SbRegion | undefined;
-  const heat = Number(match?.[2]);
-  if (!region || !SB_REGIONS.includes(region) || !(heat >= 1 && heat <= SB_HEAT_LEVELS))
-    return null;
-  return { region, heat };
-};
