@@ -141,7 +141,8 @@ export const writeSbProgress = (progress: SbProgress) => {
 /**
  * A guest's progress as last saved by any tab, read just before a change is written so
  * the change builds on it; `fallback` when this device keeps none (empty or blocked).
- * The read and the write run in the same task, so no other tab's save falls between.
+ * Storage offers no cross-tab lock, so two tabs saving at the same instant can still
+ * overwrite one another; that window is a single synchronous step and is accepted.
  */
 export const latestSbProgress = (fallback: SbProgress): SbProgress => {
   try {
