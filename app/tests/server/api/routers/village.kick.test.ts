@@ -17,7 +17,12 @@ const rejectionClient = (
       userData: {
         findFirst: async () =>
           reads++ === 0
-            ? { userId: "kage", villageId: "home", ...actor }
+            ? {
+                userId: "kage",
+                villageId: "home",
+                village: { id: "home", type: "VILLAGE", kageId },
+                ...actor,
+              }
             : {
                 userId: "member",
                 villageId: "home",
@@ -26,7 +31,6 @@ const rejectionClient = (
                 ...target,
               },
       },
-      village: { findFirst: async () => ({ id: "home", type: "VILLAGE", kageId }) },
     },
     execute: async () => {
       writes++;
@@ -55,6 +59,9 @@ describe("Kage expulsion admission", () => {
   it("rejects non-Kage actors, self-expulsion, foreign members, active tutorials and cooldowns", async () => {
     const clients = [
       rejectionClient({}, "someone-else"),
+      rejectionClient({}, "kage", { isBanned: true }),
+      rejectionClient({}, "kage", { isOutlaw: true }),
+      rejectionClient({}, "kage", { villageId: null }),
       rejectionClient({ userId: "kage" }),
       rejectionClient({ villageId: "other" }),
       rejectionClient({ tutorialOn: true, tutorialStep: 0 }),

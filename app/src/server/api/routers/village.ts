@@ -25,6 +25,7 @@ import {
   fetchStructures,
   fetchVillage,
   fetchVillages,
+  findVillageKickActor,
   insertActionLogForRestoreStructurePoints,
   insertNotificationForDeclareEnemy,
   insertSectorReleaseLog,
@@ -240,12 +241,12 @@ export const villageRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const [actor, target] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findVillageKickActor(ctx.drizzle, ctx.userId),
         findUserById(ctx.drizzle, input.userId),
       ]);
       if (!actor?.villageId || actor.isOutlaw || actor.isBanned)
         return errorResponse("You cannot expel village members");
-      const home = await fetchVillage(ctx.drizzle, actor.villageId);
+      const home = actor.village;
       if (home?.type !== "VILLAGE" || home.kageId !== actor.userId)
         return errorResponse("Only the village Kage can expel members");
       if (!target || target.isAi || target.isOutlaw || target.villageId !== home.id)

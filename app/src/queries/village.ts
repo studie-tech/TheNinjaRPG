@@ -51,6 +51,25 @@ import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 
+/** Read expulsion authority and cooldown with the actor's home village in one query. */
+export const findVillageKickActor = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: {
+      userId: true,
+      villageId: true,
+      isOutlaw: true,
+      isBanned: true,
+      lastKageKickAt: true,
+    },
+    with: {
+      village: { columns: { id: true, name: true, type: true, kageId: true } },
+    },
+  });
+
 /**
  * Build the `villageStructure` update for `clearExpiredStructureBonuses`, setting
  * `temporaryLevelBonus` and `temporaryLevelBonusExpiresAt`, using predicates on

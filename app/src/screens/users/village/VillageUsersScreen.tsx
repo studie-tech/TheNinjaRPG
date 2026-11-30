@@ -4,7 +4,6 @@ import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Form, FormControl, FormField, FormItem } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useNow } from "@/hooks/useNow";
 import { useVillageKick } from "@/hooks/useVillageKick";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
@@ -25,8 +24,7 @@ export function VillageUsersScreen(props: { params: { villageid: string } }) {
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   const { form, searchTerm } = useUserSearch();
   const kick = useVillageKick(villageId);
-  const now = useNow(1_000, { enabled: kick.canKick && !!kick.availableAt });
-  const coolingDown = !!kick.availableAt && kick.availableAt.getTime() > now;
+  const coolingDown = kick.coolingDown;
 
   const {
     data: users,

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { KAGE_KICK_COOLDOWN_DAYS } from "@/drizzle/constants";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { showMutationToast } from "@/libs/toast";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -7,6 +9,7 @@ import { useUserDataSelector } from "@/utils/UserContext";
 export const useVillageKick = (villageId: string) => {
   const {
     data: user,
+    timeDiff,
     prepareUserUpdate,
     updateUser,
   } = useUserDataSelector((u) => ({
@@ -22,6 +25,7 @@ export const useVillageKick = (villageId: string) => {
     onSuccess: async (result, _input, snapshot) => {
       showMutationToast(result);
       if (result.success) {
+        // Offset-paginated member lists must refill after a removal to avoid skipping users.
         await Promise.all([
           updateUser(result, { revision: snapshot.user }),
           utils.profile.getPublicUsers.invalidate({ village: snapshot.villageId }),
@@ -39,16 +43,22 @@ export const useVillageKick = (villageId: string) => {
     },
   });
   const lastKick = user?.lastKageKickAt;
+  const availableAt = lastKick
+    ? new Date(new Date(lastKick).getTime() + KAGE_KICK_COOLDOWN_DAYS * 86400000)
+    : null;
+  const canKick =
+    !!user &&
+    !user.isOutlaw &&
+    user.villageId === villageId &&
+    user.kageId === user.userId;
+  const [now, setNow] = useState(() => Date.now());
+  useRefreshAt([availableAt], () => setNow(Date.now()), timeDiff, canKick);
   return {
     ...mutation,
-    canKick:
-      !!user &&
-      !user.isOutlaw &&
-      user.villageId === villageId &&
-      user.kageId === user.userId,
+    canKick,
     actorId: user?.userId,
-    availableAt: lastKick
-      ? new Date(new Date(lastKick).getTime() + KAGE_KICK_COOLDOWN_DAYS * 86400000)
-      : null,
+    availableAt,
+    coolingDown:
+      !!availableAt && availableAt.getTime() > Math.max(now, Date.now()) - timeDiff,
   };
 };
