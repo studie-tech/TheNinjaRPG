@@ -32,6 +32,7 @@ import Loader from "@/layout/Loader";
 import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
 import { prettyNumber } from "@/utils/string";
+import { formatDateTimeShort } from "@/utils/time";
 import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
 
 /** Render the village screen independently of its route adapter. */
@@ -101,6 +102,10 @@ export function VillageOverviewScreen() {
   if (!villageData) return <Loader explanation="Loading village" />;
 
   const canLeave = hasRequiredRank(userData.rank, VILLAGE_LEAVE_REQUIRED_RANK);
+  const latestRejoinBan = Object.values(userData.villageRejoinBans ?? {})
+    .map((expiresAt) => new Date(expiresAt))
+    .filter((expiresAt) => expiresAt.getTime() > Date.now())
+    .sort((a, b) => b.getTime() - a.getTime())[0];
 
   const shownStructures = villageData?.structures
     .filter((s) => s.hasPage !== 0)
@@ -202,6 +207,8 @@ export function VillageOverviewScreen() {
               <AlertDescription>
                 Reason: {userData.villageKickReason}. Your next village join and
                 subsequent leave are exempt from the training and regeneration slow.
+                {latestRejoinBan &&
+                  ` You cannot rejoin the village that expelled you until ${formatDateTimeShort(latestRejoinBan)} UTC.`}
               </AlertDescription>
             </Alert>
           )}

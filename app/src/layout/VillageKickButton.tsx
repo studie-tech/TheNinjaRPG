@@ -32,7 +32,7 @@ export function VillageKickButton(props: {
       disabled={props.disabled}
       isLoading={props.isPending}
       keepOpenOnAccept
-      isValid={reason.trim().length >= VILLAGE_KICK_REASON_MIN_LENGTH}
+      confirmDisabled={reason.trim().length < VILLAGE_KICK_REASON_MIN_LENGTH}
       proceed_label="Expel player"
       onAccept={(_, { close }) => props.onKick(reason.trim(), close)}
       onClose={() => setReason("")}

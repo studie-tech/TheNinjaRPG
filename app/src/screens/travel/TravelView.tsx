@@ -75,6 +75,7 @@ import { hasRequiredRank } from "@/libs/rank";
 import { calcGlobalTravelTime } from "@/libs/travel";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getReadableVillageHexColor } from "@/utils/color";
+import { formatDateTimeShort } from "@/utils/time";
 
 /** Render travel maps, controls and dialogs from a single session. */
 export function TravelView({
@@ -294,6 +295,10 @@ export function TravelView({
   const canCreateHideout =
     isOutlaw && !sectorVillage && clanLeader && !hadHideout && loadedVillages;
   const joinVillageBtn = userData.isOutlaw && canJoin && sectorVillage?.joinable;
+  const rejoinBan = sectorVillage && userData.villageRejoinBans?.[sectorVillage.id];
+  const rejoinBanEndsAt = rejoinBan ? new Date(rejoinBan) : null;
+  const hasActiveRejoinBan =
+    !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now();
   const subtitle =
     hasCurrentSector && userData && !isGlobal
       ? `Sector ${currentSector} ${sectorVillageName ? `(${sectorVillageName})` : ""}`
@@ -632,6 +637,7 @@ export function TravelView({
         <Confirm
           title={`Join Village [${sectorVillage.name}]`}
           proceed_label="Join village"
+          confirmDisabled={hasActiveRejoinBan}
           button={
             <>
               <GitMerge className="h-7 w-7 hover:text-orange-500" />
@@ -647,11 +653,20 @@ export function TravelView({
             joinVillage({ villageId: sectorVillage.id }, { onSettled: close })
           }
         >
-          Do you confirm that you wish to join {sectorVillage.name}?
-          {userData.villagePenaltyWaivers > 0
-            ? " Your expulsion exemption covers this join, so no training or regeneration slow applies."
-            : ` Joining reduces training benefits and regeneration for ${VILLAGE_REDUCED_GAINS_DAYS} days.`}{" "}
-          Village loyalty bonuses begin from day 0.
+          {hasActiveRejoinBan && rejoinBanEndsAt ? (
+            <>
+              You cannot rejoin {sectorVillage.name} until{" "}
+              {formatDateTimeShort(rejoinBanEndsAt)} UTC because you were expelled.
+            </>
+          ) : (
+            <>
+              Do you confirm that you wish to join {sectorVillage.name}?
+              {userData.villagePenaltyWaivers > 0
+                ? " Your expulsion exemption covers this join, so no training or regeneration slow applies."
+                : ` Joining reduces training benefits and regeneration for ${VILLAGE_REDUCED_GAINS_DAYS} days.`}{" "}
+              Village loyalty bonuses begin from day 0.
+            </>
+          )}
         </Confirm>
       ),
     },
