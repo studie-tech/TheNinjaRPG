@@ -3644,6 +3644,9 @@ export const IMG_SECTOR_USER_MARKER =
   "https://uploadthing.b-cdn.net/f/cc347416-8bf6-40cf-9184-b4af64e6feae-n771t1.webp";
 export const IMG_SECTOR_USER_SPRITE_MASK =
   "https://uploadthing.b-cdn.net/f/40061bc5-d73c-4265-8eff-4798fd840ae2-x83hc4.webp";
+/** Neutral 64×128 silhouette baked from the character mesh and shared by every player's projected map shadow. */
+export const IMG_CHARACTER_GROUND_SHADOW =
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMUzhkarWYxAsuC7ofQn9pM45OD0ERqkdBXJ";
 export const IMG_SECTOR_USERSPRITE_LEFT =
   "https://uploadthing.b-cdn.net/f/5c812303-70aa-4fc4-982c-6e72eee3c4b6-u7oujn.webp";
 export const IMG_SECTOR_USERSPRITE_RIGHT =

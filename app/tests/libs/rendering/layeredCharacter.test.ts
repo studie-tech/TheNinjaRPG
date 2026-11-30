@@ -7,12 +7,14 @@ import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import { NEAREST_TEXTURE_UV_BIAS } from "@/libs/rendering/assets";
 import * as characters from "@/libs/rendering/primitives/character";
+import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import { createCombatActors } from "@/libs/rendering/scenes/combatActors";
 import {
   createTravelActors,
   type TravelActorsSnapshot,
 } from "@/libs/rendering/scenes/travelActors";
+import type { WorldShadows } from "@/libs/rendering/worldShadows";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 import type { CharacterLayout } from "@/validators/characterAsset";
@@ -73,6 +75,83 @@ afterEach(() => {
 });
 
 describe("layered character actors", () => {
+  it.each(["baked", "projected", "physical"] as const)(
+    "uses shared ground shadows on maps and material shadows in %s lighting",
+    async (kind) => {
+      const { game } = gameFixture();
+      const register = vi.fn((..._args: Parameters<WorldShadows["register"]>) =>
+        Object.assign(() => {}, { ready: Promise.resolve() }),
+      );
+      const art = await createWorldSprites(
+        game,
+        [
+          {
+            id: "avatar",
+            kind: "avatar",
+            image: "",
+            character: resolveSpriteAppearance({}),
+            characterMode: "travel",
+            shadowCaster: "character",
+            shadow: 0.16,
+            size: 40,
+            x: 0,
+            y: 20,
+            groundY: 0,
+          },
+        ],
+        {
+          kind,
+          register,
+          contactShadowReplacement: () => "preserve",
+        } as unknown as WorldShadows,
+      );
+      if (kind === "physical") {
+        expect(register).toHaveBeenCalledTimes(
+          art.entries[0]!.character!.layers.length,
+        );
+        expect(art.entries[0]!.shadow).toBeUndefined();
+      } else {
+        expect(register).not.toHaveBeenCalled();
+        expect(art.entries[0]!.shadow?.width).toBeCloseTo(40 * 0.4);
+      }
+    },
+  );
+
+  it.each(["baked", "projected", "physical"] as const)(
+    "keeps player cutouts on a shared mask while preserving NPC and physical shadows in %s lighting",
+    async (kind) => {
+      const { game } = gameFixture();
+      const register = vi.fn((..._args: Parameters<WorldShadows["register"]>) =>
+        Object.assign(() => {}, { ready: Promise.resolve() }),
+      );
+      const art = await createWorldSprites(
+        game,
+        [true, false].map((contactShadowOnly) => ({
+          id: contactShadowOnly ? "player" : "npc",
+          kind: "avatar",
+          image: "cutout.webp",
+          shadowCaster: "character" as const,
+          contactShadowOnly,
+          shadow: 0.16,
+          size: 40,
+          x: 0,
+          y: 20,
+          groundY: 0,
+        })),
+        {
+          kind,
+          register,
+          contactShadowReplacement: () => "replace",
+        } as unknown as WorldShadows,
+      );
+      expect(register.mock.calls.map((call) => call[1].id)).toEqual(
+        kind === "physical" ? ["player", "npc"] : ["npc"],
+      );
+      if (kind === "physical") expect(art.entries[0]!.shadow).toBeUndefined();
+      else expect(art.entries[0]!.shadow).toBeTruthy();
+    },
+  );
+
   it.each([
     { body: "male", customPose: false },
     { body: "female", customPose: false },
@@ -1136,17 +1215,18 @@ describe("layered character actors", () => {
       resolveSpriteAppearance(snapshot.viewer!),
     );
     expect(renders).toHaveLength(1);
-    // The shared contact ring takes the alliance colour as its tint.
-    const ring = (actor: Container) =>
-      actors.groundEffects.shadows.getChildByLabel(`${actor.label}:ground`)!
-        .children[0] as Sprite;
-    expect(ring(root).label).toBe("contact-ring");
-    expect(ring(root).tint).toBe(0x3c80bb);
+    // Neutral soft shadows do not change colour with allegiance.
+    const shadow = (actor: Container) =>
+      actors.groundEffects.shadows
+        .getChildByLabel(`${actor.label}:ground`)!
+        .getChildByLabel("shadow:avatar", true) as Sprite;
+    expect(shadow(root).tint).toBe(0xffffff);
     user.allianceStatus = "ENEMY";
     actors.sync(snapshot);
     const hostile = actors.container.children[0]!;
     expect(root.destroyed).toBe(true);
-    expect(ring(hostile).tint).toBe(0xb84040);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(shadow(hostile).tint).toBe(0xffffff);
     actors.setViewport({
       minX: -farTile.center.x,
       maxX: -farTile.center.x,

@@ -1000,6 +1000,8 @@ export type WorldSpriteDescription = {
   };
   /** Contact-shadow depth in sprite-height units; absent for artwork with baked grounding. */
   shadow?: number;
+  /** Map players use a shared ground mask instead of projected or baked shadow materials. */
+  contactShadowOnly?: boolean;
   /** Opt-in shadow casting/occlusion profile; unmasked artwork receives light independently. */
   shadowCaster?: WorldShadowShape;
   /** Ground light-pool diameter in sprite-height units; strength follows the world cycle. */

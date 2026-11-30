@@ -22,7 +22,13 @@ export const createMapControls = (
     number,
     { x: number; y: number; startX: number; startY: number; moved: boolean }
   >();
-  let pointer: { x: number; y: number; clientX: number; clientY: number } | null = null;
+  let pointer: {
+    x: number;
+    y: number;
+    clientX: number;
+    clientY: number;
+    pointerType: string;
+  } | null = null;
   let multi = false;
   let revision = 0;
   const point = (event: PointerEvent) => {
@@ -32,6 +38,7 @@ export const createMapControls = (
       y: ((event.clientY - bounds.top) * game.renderer.height) / bounds.height,
       clientX: event.clientX,
       clientY: event.clientY,
+      pointerType: event.pointerType,
     };
   };
   const distance = () => {

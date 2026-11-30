@@ -7,12 +7,11 @@ import {
   type Sprite,
   Texture,
 } from "pixi.js";
-import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
+import { SECTOR_WALK_STEP_MS, WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as bakedLighting from "@/libs/rendering/bakedVillageLighting";
 import { MAX_FRAME_RATE, STILL_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
-import { CONTACT_RING } from "@/libs/rendering/primitives/shadow";
 import * as terrain from "@/libs/rendering/primitives/terrain";
 import * as runtime from "@/libs/rendering/runtime";
 import {
@@ -246,14 +245,26 @@ afterEach(() => {
 const standingOffsetFor = (tile: { height: number }, terrace: number) =>
   terrace * terrainElevation.LAND_STEP * tile.height;
 
-/** The drawn ellipse of a contact ring sprite: its rim, without the texture's padding. */
-const ringExtent = (ring: Sprite) => ({
-  width: ring.scale.x * (2 * CONTACT_RING.radiusX + CONTACT_RING.stroke),
-  height: ring.scale.y * (2 * CONTACT_RING.radiusY + CONTACT_RING.stroke),
-  centerY: ring.y,
-});
-
 describe("still travel rendering", () => {
+  it("turns player shadows away from the current sunlight on the first reduced-motion frame", async () => {
+    const dayMs = WORLD_DAY_SECONDS * 1000;
+    const state = { ...snapshotFixture(), lightDate: new Date(dayMs * 0.1) };
+    const { world, advance } = await sceneFixture(state);
+    advance(frame(2000));
+    const cast = world.getChildByLabel("cast-shadow", true) as Sprite;
+    cast.updateLocalTransform();
+    // The mask's head is above its grounded anchor, so positive C casts left.
+    expect(cast.localTransform.c).toBeGreaterThan(0);
+    state.lightDate = new Date(dayMs * 0.85);
+    advance(frame(3000));
+    cast.updateLocalTransform();
+    expect(cast.visible).toBe(true);
+    expect(cast.localTransform.c).toBeLessThan(0);
+    state.lightDate = new Date(dayMs * 1.5);
+    advance(frame(4000));
+    expect(cast.visible).toBe(false);
+  });
+
   it("makes terrain ready while a published light-field request is still pending", async () => {
     const original = bakedLighting.createBakedVillageLighting;
     const { promise: held, resolve: release } = deferred<void>();
@@ -425,7 +436,7 @@ describe("travel scene ground depth", () => {
     const sector = scene.sectors.get(state.sector)!;
     expect(sector.art.entries.length).toBeGreaterThan(0);
     expect(isAnimating(game)).toBe(false);
-    const actors = world.children.at(-2)!;
+    const actors = world.children.at(-1)!;
     expect(actors.children).toHaveLength(0);
     event("pointerdown", 400, 300);
     event("pointerup", 400, 300);
@@ -489,7 +500,7 @@ describe("travel scene ground depth", () => {
       expect(scene.sectors.get(724)!.art.entries).toHaveLength(0);
       expect(onReady).toHaveBeenCalledTimes(1);
       expect(
-        world.children.at(-2)!.children.some((child) => child.label === "user:self"),
+        world.children.at(-1)!.children.some((child) => child.label === "user:self"),
       ).toBe(true);
       const camera = { x: world.x, y: world.y };
       fixture.event("pointerdown", 400, 300);
@@ -1147,23 +1158,23 @@ describe("travel scene ground depth", () => {
       (child) => child.label === "user:self",
     )!;
     const tile = scene.sectors.get(724)!.grid.getHex({ col: 4, row: 4 })!;
-    // The ring lies with the actor's other ground effects, positioned at its root.
+    // The shared soft shadow lies with the actor's ground effects, positioned at its root.
     const ground = world.getChildByLabel("user:self:ground", true)!;
     expect([ground.x, ground.y]).toEqual([actor.x, actor.y]);
-    const shadow = ground.getChildByLabel("contact-ring") as Sprite;
+    const shadow = ground.getChildByLabel("shadow:avatar", true) as Sprite;
     const character = actor.children[0]!.children.find(
       (child) => child.label === "avatar",
     )!;
     expect(character.scale.x).toBeCloseTo(tile.height * 1.8 * 0.7);
     expect(character.y - character.scale.x / 2).toBeCloseTo(tile.height * 0.1);
-    const bounds = ringExtent(shadow);
-    expect(bounds.width).toBeCloseTo(tile.height * (0.35 * 2 * 0.7 + 0.015));
-    expect(bounds.height).toBeCloseTo(tile.height * (0.12 * 2 * 0.7 + 0.015));
+    const bounds = { width: shadow.width, height: shadow.height, centerY: shadow.y };
+    expect(bounds.width).toBeCloseTo(tile.height * 1.8 * 0.7 * 0.4);
+    expect(bounds.height).toBeCloseTo(tile.height * 1.8 * 0.7 * 0.4 * 0.3);
     expect(bounds.centerY).toBeCloseTo(tile.height * (0.1 + (1.8 * 0.7 * 4) / 64));
     expect(actor.zIndex).toBeCloseTo(-(actor.y + bounds.centerY));
   });
 
-  it("picks overlapping NPC controls in overlay paint order while their bodies orbit", async () => {
+  it("picks overlapping NPC controls in overlay paint order while their bodies stay planted", async () => {
     const { scene, game, world, depth, overlay } = await sceneFixture();
     const grid = scene.sectors.get(724)!.grid;
     const actors = createTravelActors(game, { depth, overlay });
@@ -1192,7 +1203,7 @@ describe("travel scene ground depth", () => {
     for (const now of [1000, 3000]) {
       actors.animate(frame(now, false));
       if (now === 1000) initialBodyOrder = [...actors.container.children];
-      else expect(actors.container.children).toEqual([...initialBodyOrder].reverse());
+      else expect(actors.container.children).toEqual(initialBodyOrder);
       expect(game.canvas).toBe(canvas);
       for (let index = 0; index < roots.length; index++) {
         expect(actors.container.children).toContain(roots[index]!);
@@ -1200,6 +1211,10 @@ describe("travel scene ground depth", () => {
         expect(controls[index]!.parentRenderLayer).toBe(overlay);
         expect(controls[index]!.visible).toBe(true);
       }
+      // Adjacent portrait controls can overlap even though the figures have separate ground spots.
+      controls[1]!.position.copyFrom(
+        controls[1]!.parent!.toLocal(controls[0]!.getGlobalPosition()),
+      );
       const bounds = controls.map((control) => control.getBounds());
       const minX = Math.max(...bounds.map((bound) => bound.minX)),
         maxX = Math.min(...bounds.map((bound) => bound.maxX));
@@ -1323,7 +1338,7 @@ describe("travel scene ground depth", () => {
     },
   );
 
-  it("keeps controls and encounter/count markers above scenery and prioritizes visible controls over nearer bodies", async () => {
+  it("keeps controls and encounter markers above scenery and prioritizes visible controls over nearer bodies", async () => {
     const { scene, game, world, depth, overlay } = await sceneFixture();
     expect(world.getChildIndex(depth.parent!)).toBeLessThan(
       world.getChildIndex(overlay),
@@ -1440,12 +1455,6 @@ describe("travel scene ground depth", () => {
     actors.sync(snapshot);
     actors.animate(frame());
     await settle();
-    const counter = actors.badges.children.find((child) =>
-      child.label.startsWith("count:"),
-    )!;
-    // Counts paint above every layer from their own render group.
-    expect(counter.parentRenderLayer).toBeNull();
-    expect(actors.badges.isRenderGroup).toBe(true);
     const physical = actors.container.children.filter((child) =>
       child.label.startsWith("user:"),
     );
@@ -1466,8 +1475,6 @@ describe("travel scene ground depth", () => {
       minY: -100_000,
       maxY: -99_999,
     });
-    expect(counter.destroyed).toBe(true);
-    expect(overlay.renderLayerChildren).not.toContain(counter);
     expect(
       physical.every(
         (child) => child.destroyed && !depth.renderLayerChildren.includes(child),

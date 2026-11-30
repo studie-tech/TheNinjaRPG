@@ -86,7 +86,8 @@ export const createWorldSprites = async (
     !(
       description.shadowCaster &&
       (worldShadows?.kind === "physical" ||
-        contactReplacement(description, source) === "replace")
+        (!description.contactShadowOnly &&
+          contactReplacement(description, source) === "replace"))
     );
   const assets = createSceneAssets();
   const masked: ReturnType<typeof acquireMaskedTexture>[] = [];
@@ -406,7 +407,8 @@ export const createWorldSprites = async (
         groundY = foot.y;
       }
       let shadow: Sprite | undefined;
-      if (worldShadows && character) {
+      // Map players use one shared ground mask; combat's physical lighting retains its material layers.
+      if (worldShadows?.kind === "physical" && character) {
         for (const [index, layer] of character.layers.entries()) {
           const args = [
             layer.sprite,
@@ -420,17 +422,14 @@ export const createWorldSprites = async (
             character.sprite,
           ] as const;
           // Hidden poses start with an empty frame; materials still borrow their full leased atlas.
-          materials.push(
-            worldShadows.kind === "physical"
-              ? worldShadows.register(...args, undefined, layer.texture)
-              : worldShadows.register(...args),
-          );
+          materials.push(worldShadows.register(...args, undefined, layer.texture));
         }
       } else if (
         worldShadows &&
         sprite instanceof Sprite &&
         !description.mask &&
-        !description.unlit
+        !description.unlit &&
+        (!description.contactShadowOnly || worldShadows.kind === "physical")
       )
         materials.push(
           worldShadows.register(
@@ -460,12 +459,12 @@ export const createWorldSprites = async (
         shadow = new Sprite(shadowTexture);
         shadow.anchor.set(0.5);
         shadow.position.set(characterFoot?.x ?? description.x, footY);
-        shadow.width = sprite.width * 0.7;
+        shadow.width = character ? description.size * 0.4 : sprite.width * 0.7;
         shadow.height = Math.min(
           description.size * description.shadow,
           shadow.width * 0.3,
         );
-        shadow.alpha = 0.6;
+        shadow.alpha = character || description.contactShadowOnly ? 0.55 : 0.6;
         shadow.label = `shadow:${description.id}`;
         shadows.addChild(shadow);
       }
@@ -744,7 +743,10 @@ export const createWorldSprites = async (
             .setValue(entry.description.tint ?? 0xffffff)
             .multiply(dayNight ? tint : 0xffffff)
             .toNumber();
-        if (entry.shadow) entry.shadow.alpha = 0.6 * (1 - contactNight * 0.75);
+        if (entry.shadow)
+          entry.shadow.alpha =
+            (entry.character || entry.description.contactShadowOnly ? 0.55 : 0.6) *
+            (1 - contactNight * 0.75);
       }
     },
     setViewport: (bounds: WorldBounds, padding: number) => {
