@@ -2,7 +2,6 @@
 
 import {
   ArrowRight,
-  ChevronDown,
   Clover,
   Dices,
   Footprints,
@@ -33,7 +32,7 @@ import {
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { MiniGameDailyDuty } from "@/layout/MiniGameDailyDuty";
-import { MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
+import { MiniGameFaq, MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
 import {
   CS_DAILY_SECONDS,
   CS_JUTSU,
@@ -243,25 +242,7 @@ export const ChakraStormLobby = (props: {
         </div>
       </section>
 
-      {/* Questions, for visitors deciding whether to play */}
-      {props.isGuest && (
-        <section aria-labelledby="cs-faq" className="space-y-2">
-          <h2 id="cs-faq" className="text-xl font-bold">
-            Frequently asked questions
-          </h2>
-          <div className="bg-card divide-y rounded-lg border">
-            {CS_LANDING_FAQ.map((entry) => (
-              <details key={entry.question} className="group px-4 py-3">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
-                  {entry.question}
-                  <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
-                </summary>
-                <p className="text-muted-foreground mt-2 text-sm">{entry.answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-      )}
+      {props.isGuest && <MiniGameFaq id="cs-faq" entries={CS_LANDING_FAQ} />}
     </div>
   );
 };

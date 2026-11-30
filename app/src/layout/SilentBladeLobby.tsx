@@ -3,7 +3,6 @@
 import {
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   Crosshair,
   Flame,
   Gem,
@@ -27,7 +26,7 @@ import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { RewardChip } from "@/layout/MiniGameDailyDuty";
-import { MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
+import { MiniGameFaq, MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
 import { SB_GUARD_ICONS, SbModifierChips, SbStars } from "@/layout/SilentBladeHud";
 import {
   type SbVillageStandings,
@@ -298,24 +297,7 @@ export const SilentBladeLobby = (props: {
         </div>
       </section>
 
-      {props.isGuest && (
-        <section aria-labelledby="sb-faq" className="space-y-2">
-          <h2 id="sb-faq" className="text-xl font-bold">
-            Frequently asked questions
-          </h2>
-          <div className="bg-card divide-y rounded-lg border">
-            {SB_LANDING_FAQ.map((entry) => (
-              <details key={entry.question} className="group px-4 py-3">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
-                  {entry.question}
-                  <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
-                </summary>
-                <p className="text-muted-foreground mt-2 text-sm">{entry.answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-      )}
+      {props.isGuest && <MiniGameFaq id="sb-faq" entries={SB_LANDING_FAQ} />}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, UserPlus } from "lucide-react";
+import { ChevronDown, Play, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import Image from "@/layout/Image";
@@ -118,4 +118,27 @@ export const MiniGameGuestHero = (props: {
       }
     />
   </div>
+);
+
+/** A minigame's frequently asked questions, for visitors deciding whether to play. */
+export const MiniGameFaq = (props: {
+  id: string;
+  entries: readonly { question: string; answer: string }[];
+}) => (
+  <section aria-labelledby={props.id} className="space-y-2">
+    <h2 id={props.id} className="text-xl font-bold">
+      Frequently asked questions
+    </h2>
+    <div className="bg-card divide-y rounded-lg border">
+      {props.entries.map((entry) => (
+        <details key={entry.question} className="group px-4 py-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
+            {entry.question}
+            <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
+          </summary>
+          <p className="text-muted-foreground mt-2 text-sm">{entry.answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
 );
