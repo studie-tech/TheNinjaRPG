@@ -133,15 +133,15 @@ export interface SbSmokeCloud {
 }
 
 export type SbEvent =
-  | { type: "strike"; id: number; x: number; y: number }
+  | { type: "strike" }
   | { type: "takedown"; id: number; x: number; y: number; target: boolean }
-  | { type: "suspect"; id: number }
-  | { type: "alert"; id: number }
-  | { type: "body"; id: number }
+  | { type: "suspect" }
+  | { type: "alert" }
+  | { type: "body" }
   | { type: "noise"; x: number; y: number; radius: number; kind: "splash" | "takedown" }
-  | { type: "throw"; id: number; x: number; y: number }
-  | { type: "bite"; id: number }
-  | { type: "hurt"; hearts: number }
+  | { type: "throw" }
+  | { type: "bite" }
+  | { type: "hurt" }
   | { type: "deflect"; x: number; y: number }
   | { type: "smoke"; x: number; y: number; radius: number }
   | { type: "substitute"; x: number; y: number }
@@ -474,7 +474,7 @@ const perceive = (state: SbState, guard: SbGuard) => {
     if (guard.state !== "suspicious") {
       guard.state = "suspicious";
       guard.path = [];
-      state.events.push({ type: "suspect", id: guard.id });
+      state.events.push({ type: "suspect" });
     }
     if (guard.suspicion >= 1) raiseAlarm(state, guard);
     return;
@@ -495,7 +495,7 @@ const perceive = (state: SbState, guard: SbGuard) => {
     guard.found.push(other.id);
     guard.suspicion = Math.max(guard.suspicion, 0.5);
     beginSearch(guard, other.x, other.y, tick);
-    state.events.push({ type: "body", id: guard.id });
+    state.events.push({ type: "body" });
     return;
   }
 };
@@ -508,7 +508,7 @@ const raiseAlarm = (state: SbState, guard: SbGuard) => {
   guard.path = [];
   guard.pathAt = 0;
   state.alarms++;
-  state.events.push({ type: "alert", id: guard.id });
+  state.events.push({ type: "alert" });
   // The elusive target hears the shout and slips away; the contract is lost.
   if (state.level.fleesOnAlarm) {
     endRun(state, false);
@@ -642,7 +642,7 @@ const chase = (state: SbState, guard: SbGuard) => {
     else turnToward(guard, dx, dy, 0.3);
     if (distance <= SB_BITE.reach && tick >= guard.attackAt) {
       guard.attackAt = tick + ticks(SB_BITE.everySeconds);
-      state.events.push({ type: "bite", id: guard.id });
+      state.events.push({ type: "bite" });
       hurtHero(state);
     }
     return;
@@ -664,7 +664,7 @@ const chase = (state: SbState, guard: SbGuard) => {
       vy: (dy / length) * speed,
       until: tick + ticks(SB_KUNAI.lifeSeconds),
     });
-    state.events.push({ type: "throw", id: guard.id, x: guard.x, y: guard.y });
+    state.events.push({ type: "throw" });
   }
 };
 
@@ -791,7 +791,7 @@ const makeNoise = (
     if (guard.state !== "suspicious") {
       guard.state = "suspicious";
       guard.path = [];
-      state.events.push({ type: "suspect", id: guard.id });
+      state.events.push({ type: "suspect" });
     }
   }
 };
@@ -850,7 +850,7 @@ const startTakedown = (state: SbState) => {
   const dx = best.x - hero.x,
     dy = best.y - hero.y;
   if (dx !== 0 || dy !== 0) hero.facing = nearestDirection(dx, dy);
-  state.events.push({ type: "strike", id: best.id, x: best.x, y: best.y });
+  state.events.push({ type: "strike" });
 };
 
 const finishTakedown = (state: SbState) => {
@@ -880,7 +880,7 @@ const hurtHero = (state: SbState) => {
   hero.guardUntil = tick + ticks(SB_HERO.guardSeconds);
   if (hero.hearts > 1 || hero.substitutions <= 0) {
     hero.hearts--;
-    state.events.push({ type: "hurt", hearts: hero.hearts });
+    state.events.push({ type: "hurt" });
     return;
   }
   // The blow strikes a log instead, and the pursuers lose track in the confusion.

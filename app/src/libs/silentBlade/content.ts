@@ -276,8 +276,6 @@ export const sbTrainingCost = (id: SbTraining, levels: SbTrainingLevels) => {
 
 export interface SbRegionInfo {
   name: string;
-  /** Where in Seichi it lies, for the region card. */
-  region: string;
   summary: string;
   /** The outlaw band holding the camps. */
   band: string;
@@ -312,7 +310,6 @@ export interface SbCampPlan {
 export const SB_REGION_INFO: Record<SbRegion, SbRegionInfo> = {
   horizon: {
     name: SILENT_BLADE_REGION_NAMES.horizon,
-    region: "Horizon, the academy town",
     summary:
       "Bandits have taken over the farmsteads beyond the academy and hide a stolen supply ledger among the barns.",
     band: "Field bandits",
@@ -333,7 +330,6 @@ export const SB_REGION_INFO: Record<SbRegion, SbRegionInfo> = {
   },
   akasumi: {
     name: SILENT_BLADE_REGION_NAMES.akasumi,
-    region: "Akasumi, the forest village",
     summary:
       "Grave robbers camp between the forest shrines, guarding scrolls they dug out of the old altars.",
     band: "Shrine robbers",
@@ -354,7 +350,6 @@ export const SB_REGION_INFO: Record<SbRegion, SbRegionInfo> = {
   },
   akikaze: {
     name: SILENT_BLADE_REGION_NAMES.akikaze,
-    region: "Akikaze, the canyon village",
     summary:
       "Deserters work a stolen quarry in the canyon and keep the village's survey maps under heavy guard.",
     band: "Quarry deserters",
@@ -375,7 +370,6 @@ export const SB_REGION_INFO: Record<SbRegion, SbRegionInfo> = {
   },
   hyorin: {
     name: SILENT_BLADE_REGION_NAMES.hyorin,
-    region: "Hyorin, the mountain village",
     summary:
       "Smugglers winter in tents above the pass, their hounds sniffing the snow for anyone who follows them.",
     band: "Pass smugglers",
@@ -396,7 +390,6 @@ export const SB_REGION_INFO: Record<SbRegion, SbRegionInfo> = {
   },
   mei: {
     name: SILENT_BLADE_REGION_NAMES.mei,
-    region: "the Syndicate's outlaw stronghold",
     summary:
       "The Syndicate trades stolen secrets in its own bazaar. Every stall is watched, and its captain trusts nobody.",
     band: "Syndicate enforcers",

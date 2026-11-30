@@ -213,10 +213,15 @@ export const createSilentBladeScene = async (options: {
         ? createLpcCharacter(game, look, "all").catch(() => null)
         : null;
     });
-    const [hexes, sprites] = await Promise.all([
-      createHexTerrain(scope, terrain.terrain),
-      createWorldSprites(scope, scenery, lighting),
-    ]);
+    const [[kunaiTexture, pouchTexture], hero, houndArt, bodies, hexes, sprites] =
+      await Promise.all([
+        propArt,
+        heroBody,
+        houndLoad,
+        Promise.all(guardBodies),
+        createHexTerrain(scope, terrain.terrain),
+        createWorldSprites(scope, scenery, lighting),
+      ]);
     if (game.isDisposed())
       throw new DOMException("Silent Blade cancelled", "AbortError");
     lighting.container.addChild(hexes.container, sprites.container, sceneryGround);
@@ -240,9 +245,6 @@ export const createSilentBladeScene = async (options: {
       sprite.height = width * 0.36;
       return sprite;
     };
-    const [kunaiTexture, pouchTexture] = await propArt;
-    if (game.isDisposed())
-      throw new DOMException("Silent Blade cancelled", "AbortError");
 
     // The infiltrator, with a soft ring that picks it out of the camp.
     const heroRoot = new Container();
@@ -273,9 +275,6 @@ export const createSilentBladeScene = async (options: {
     overlay.addChild(smokeRing);
     actorLayer.addChild(heroRoot);
     depthLayer.attach(heroRoot);
-    const hero: LpcCharacter | null = await heroBody;
-    if (game.isDisposed())
-      throw new DOMException("Silent Blade cancelled", "AbortError");
     if (hero) {
       hero.sprite.scale.set(HERO_SCALE, -HERO_SCALE);
       hero.sprite.position.set(0, LPC_FOOT * HERO_SCALE);
@@ -300,72 +299,67 @@ export const createSilentBladeScene = async (options: {
 
     // Outlaws: dressed by region and kind, each with its cone, mark and alarm sign.
     // Hounds: a standing pose and two gallop frames, mirrored to their heading.
-    const houndArt = await houndLoad;
     const views = new Map<number, GuardView>();
     const initial = options.getView().state;
     if (initial)
-      await Promise.all(
-        initial.guards.map(async (guard, index) => {
-          const root = new Container();
-          const markRing = new Graphics()
-            .ellipse(0, 0, 0.62, 0.26)
-            .stroke({ color: 0xff4d4d, alpha: 0.9, width: 0.06 });
-          root.addChild(contact(guard.kind === "hound" ? 0.8 : 0.95));
-          if (guard.target) root.addChild(markRing);
-          let body: LpcCharacter | null = null;
-          const hound = guard.kind === "hound" ? new Sprite(Texture.EMPTY) : null;
-          if (hound) {
-            hound.anchor.set(0.5, 1);
-            root.addChild(hound);
-          } else body = (await guardBodies[index]) ?? null;
-          if (body) {
-            const scale = guard.kind === "captain" ? CAPTAIN_SCALE : GUARD_SCALE;
-            body.sprite.scale.set(scale, -scale);
-            body.sprite.position.set(0, LPC_FOOT * scale);
-            root.addChild(body.sprite);
-          } else if (!hound)
-            root.addChild(
-              new Graphics()
-                .circle(0, 0.45, 0.35)
-                .fill(guard.target ? 0x7a2b2b : 0x4a3b2b)
-                .stroke({ color: 0x000000, width: 0.05 }),
-            );
-          const sign = new Text({
-            text: "?",
-            style: {
-              fontFamily: "Arial Black, Arial, sans-serif",
-              fontSize: 64,
-              fontWeight: "900",
-              fill: 0xffd36b,
-              stroke: { color: 0x1a0d00, width: 10 },
-            },
-          });
-          sign.anchor.set(0.5, 1);
-          sign.scale.set(0.011, -0.011);
-          sign.visible = false;
-          const meter = new Graphics();
-          const marker = new Graphics();
-          root.addChild(meter, sign, marker);
-          actorLayer.addChild(root);
-          depthLayer.attach(root);
-          views.set(guard.id, {
-            root,
-            body,
-            hound,
-            sign,
-            meter,
-            marker,
-            markRing: guard.target ? markRing : null,
-            x: guard.x,
-            y: guard.y,
-            direction: lpcFacing(guard.fx, guard.fy),
-            downAt: 0,
-            bodyDone: false,
-          });
-        }),
-      );
-    if (game.isDisposed())
-      throw new DOMException("Silent Blade cancelled", "AbortError");
+      for (const [index, guard] of initial.guards.entries()) {
+        const root = new Container();
+        const markRing = new Graphics()
+          .ellipse(0, 0, 0.62, 0.26)
+          .stroke({ color: 0xff4d4d, alpha: 0.9, width: 0.06 });
+        root.addChild(contact(guard.kind === "hound" ? 0.8 : 0.95));
+        if (guard.target) root.addChild(markRing);
+        const hound = guard.kind === "hound" ? new Sprite(Texture.EMPTY) : null;
+        if (hound) {
+          hound.anchor.set(0.5, 1);
+          root.addChild(hound);
+        }
+        const body = hound ? null : (bodies[index] ?? null);
+        if (body) {
+          const scale = guard.kind === "captain" ? CAPTAIN_SCALE : GUARD_SCALE;
+          body.sprite.scale.set(scale, -scale);
+          body.sprite.position.set(0, LPC_FOOT * scale);
+          root.addChild(body.sprite);
+        } else if (!hound)
+          root.addChild(
+            new Graphics()
+              .circle(0, 0.45, 0.35)
+              .fill(guard.target ? 0x7a2b2b : 0x4a3b2b)
+              .stroke({ color: 0x000000, width: 0.05 }),
+          );
+        const sign = new Text({
+          text: "?",
+          style: {
+            fontFamily: "Arial Black, Arial, sans-serif",
+            fontSize: 64,
+            fontWeight: "900",
+            fill: 0xffd36b,
+            stroke: { color: 0x1a0d00, width: 10 },
+          },
+        });
+        sign.anchor.set(0.5, 1);
+        sign.scale.set(0.011, -0.011);
+        sign.visible = false;
+        const meter = new Graphics();
+        const marker = new Graphics();
+        root.addChild(meter, sign, marker);
+        actorLayer.addChild(root);
+        depthLayer.attach(root);
+        views.set(guard.id, {
+          root,
+          body,
+          hound,
+          sign,
+          meter,
+          marker,
+          markRing: guard.target ? markRing : null,
+          x: guard.x,
+          y: guard.y,
+          direction: lpcFacing(guard.fx, guard.fy),
+          downAt: 0,
+          bodyDone: false,
+        });
+      }
 
     // Kunai and smoke, pooled across frames.
     const kunaiSprites = new Map<number, Sprite>();

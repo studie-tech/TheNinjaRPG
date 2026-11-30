@@ -6,16 +6,16 @@ import type { SbEvent } from "@/libs/silentBlade/sim";
 describe("silent blade sounds", () => {
   it("sounds every blade, alarm, throw, pickup and ending", () => {
     const events: SbEvent[] = [
-      { type: "strike", id: 1, x: 0, y: 0 },
+      { type: "strike" },
       { type: "takedown", id: 1, x: 0, y: 0, target: true },
       { type: "takedown", id: 1, x: 0, y: 0, target: false },
-      { type: "suspect", id: 1 },
-      { type: "alert", id: 1 },
-      { type: "body", id: 1 },
+      { type: "suspect" },
+      { type: "alert" },
+      { type: "body" },
       { type: "noise", x: 0, y: 0, radius: 3, kind: "splash" },
-      { type: "throw", id: 1, x: 0, y: 0 },
-      { type: "bite", id: 1 },
-      { type: "hurt", hearts: 2 },
+      { type: "throw" },
+      { type: "bite" },
+      { type: "hurt" },
       { type: "deflect", x: 0, y: 0 },
       { type: "smoke", x: 0, y: 0, radius: 2 },
       { type: "substitute", x: 0, y: 0 },
@@ -39,8 +39,8 @@ describe("silent blade sounds", () => {
 
   it("spaces out the sounds a busy camp repeats", () => {
     for (const event of [
-      { type: "suspect", id: 1 },
-      { type: "throw", id: 1, x: 0, y: 0 },
+      { type: "suspect" },
+      { type: "throw" },
       { type: "deflect", x: 0, y: 0 },
     ] satisfies SbEvent[])
       expect(eventSound(event)?.[2]).toBeGreaterThan(0);
