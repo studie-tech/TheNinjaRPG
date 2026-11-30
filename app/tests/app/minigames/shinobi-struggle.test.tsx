@@ -10,6 +10,8 @@ import {
 } from "@testing-library/react";
 import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
+import { MinigameGrid } from "@/layout/MinigameGrid";
+import { mockUserContextValue } from "../../setup/userContext";
 
 const authState = { sessionId: "session-1" };
 
@@ -30,6 +32,7 @@ const {
 game.mockRestore();
 
 beforeEach(() => {
+  mockUserContextValue({ data: { username: "Terriator" }, isSignedIn: true });
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   vi.spyOn(clerk, "useAuth").mockImplementation(
     () =>
@@ -99,6 +102,28 @@ it("keeps account linking hidden until enabled", () => {
   const view = render(<ShinobiStruggleClient />);
   expect(view.queryByRole("button", { name: /Link an existing/ })).toBeNull();
 });
+
+it.each(["Terriator", "AnotherNinja", "terriator", undefined])(
+  "only shows the minigame tile to Terriator: %s",
+  (username) => {
+    mockUserContextValue({ data: username ? { username } : undefined });
+    const view = render(<MinigameGrid />);
+    expect(!!view.queryByRole("link", { name: "Shinobi Struggle" })).toBe(
+      username === "Terriator",
+    );
+    expect(view.getByRole("link", { name: /Tower Defense/ })).toBeTruthy();
+  },
+);
+
+it.each(["AnotherNinja", "terriator", undefined])(
+  "hides the game from %s",
+  (username) => {
+    mockUserContextValue({ data: username ? { username } : undefined });
+    const view = render(<ShinobiStruggleClient />);
+    expect(view.queryByText("Shinobi game")).toBeNull();
+    expect(view.getByText("This minigame is unavailable.")).toBeTruthy();
+  },
+);
 
 it("redeems a code through the same-origin route and keeps a conflict recoverable", async () => {
   process.env.NEXT_PUBLIC_BLOCKSTRUGGLE_IDENTITY_LINK_ENABLED = "true";
