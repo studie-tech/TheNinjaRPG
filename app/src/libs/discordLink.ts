@@ -221,6 +221,32 @@ export const discordRankRoleKey = (character: {
   return character.isOutlaw ? `${OUTLAW_PREFIX}${character.rank}` : character.rank;
 };
 
+/**
+ * The in-game rank titles (`showUserRank`) and suggested role names, accepted as keys of
+ * `DISCORD_RANK_ROLE_IDS` in place of the rank keys they stand for.
+ */
+export const DiscordRankRoleKeyAliases: Readonly<Record<string, string>> = {
+  "ACADEMY STUDENT": "STUDENT",
+  "LOWER OUTLAW": "OUTLAW CHUNIN",
+  "HIGHER OUTLAW": "OUTLAW JONIN",
+  "OUTLAW COUNCIL": "OUTLAW ELDER",
+  WARLORD: "OUTLAW ELITE JONIN",
+};
+
+/**
+ * The rank role key a `DISCORD_RANK_ROLE_IDS` key names, or null when it names none. Case,
+ * repeated spaces and `_`/`-` separators are ignored (`outlaw_jonin`, `Elite-Jonin`), and the
+ * rank titles of `DiscordRankRoleKeyAliases` are accepted.
+ */
+export const normalizeDiscordRankRoleKey = (key: string): string | null => {
+  const upper = key
+    .trim()
+    .replace(/[\s_-]+/g, " ")
+    .toUpperCase();
+  const canonical = DiscordRankRoleKeyAliases[upper] ?? upper;
+  return DiscordRankRoleKeys.includes(canonical) ? canonical : null;
+};
+
 /** The role id for a rank role key: the outlaw role when mapped, else the plain rank's. */
 export const discordRankRoleId = (
   rankRoleIds: Record<string, string>,
@@ -233,4 +259,21 @@ export const discordRankRoleId = (
       ? rankRoleIds[key.slice(OUTLAW_PREFIX.length)]
       : undefined)
   );
+};
+
+/**
+ * Rank role keys that resolve to a role under this mapping. Only these are stored as the
+ * applied rank (`DiscordLink.syncedRank`); any other rank stores null, so mapping a rank's
+ * role later makes its members differ from their checkpoint and the sync applies the role.
+ */
+export const discordMappedRankRoleKeys = (rankRoleIds: Record<string, string>) =>
+  DiscordRankRoleKeys.filter((key) => discordRankRoleId(rankRoleIds, key));
+
+/** The rank role key to store as applied: the character's key when it has a role, else null. */
+export const discordAppliedRankKey = (
+  rankRoleIds: Record<string, string>,
+  character: { rank: UserRank; isOutlaw: boolean },
+) => {
+  const key = discordRankRoleKey(character);
+  return discordRankRoleId(rankRoleIds, key) ? key : null;
 };

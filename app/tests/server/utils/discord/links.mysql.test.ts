@@ -970,6 +970,45 @@ describeWithDatabase("Discord links (SQL)", () => {
     expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
   });
 
+  it("applies rank roles once DISCORD_RANK_ROLE_IDS is configured after syncing without it", async () => {
+    const database = await getTestDatabase();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    process.env.DISCORD_RANK_ROLE_IDS = "";
+    // A rank key checkpointed although no rank role was mapped, so none was applied.
+    await insertDiscordLink(database, {
+      ...linkValues("user-a", OLD_DISCORD),
+      syncedLevel: 20,
+      syncedUsername: "Alpha",
+      syncedVillageId: "village-a",
+      syncedRank: "STUDENT",
+      syncedAt: new Date(),
+    });
+    guildMember = { nick: "Alpha", roles: [VERIFIED_ROLE, VILLAGE_ROLE] };
+    const rolePaths = (method: string) =>
+      calls
+        .filter((call) => call.method === method && call.path.includes("/roles/"))
+        .map((call) => call.path.split("/roles/")[1]);
+
+    // Without a mapping the checkpoint becomes null once, then nothing is re-synced.
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
+    await reconcileDiscordLinks(database);
+    expect(rolePaths("PUT")).toEqual([]);
+    expect((await database.query.discordLink.findFirst())?.syncedRank).toBeNull();
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+    calls = [];
+    await reconcileDiscordLinks(database);
+    expect(calls).toHaveLength(0);
+
+    // Configuring the roles makes the next hourly sync apply them without a forced resync.
+    process.env.DISCORD_RANK_ROLE_IDS = ENV.DISCORD_RANK_ROLE_IDS;
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
+    await reconcileDiscordLinks(database);
+    expect(rolePaths("PUT")).toEqual([STUDENT_ROLE]);
+    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe("STUDENT");
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+    warn.mockRestore();
+  });
+
   it("does nothing on Discord while the feature is off", async () => {
     const database = await getTestDatabase();
     await insertDiscordLink(database, linkValues("user-a", OLD_DISCORD));

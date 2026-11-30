@@ -571,9 +571,20 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
   refreshBefore: Date,
   sanctioned: SQL<unknown>,
   hasPrimary: SQL<unknown>,
+  /** Rank role keys with a role (`discordMappedRankRoleKeys`); other ranks store null. */
+  mappedRankKeys: readonly string[],
   limit: number,
-) =>
-  client
+) => {
+  // Mirrors discordRankRoleKey.
+  const rankKey = sql`CASE WHEN ${userData.rank} = 'NONE' THEN NULL WHEN ${userData.isOutlaw} THEN CONCAT('OUTLAW ', ${userData.rank}) ELSE ${userData.rank} END`;
+  // Mirrors discordAppliedRankKey: the key when it has a role, else NULL.
+  const appliedRankKey = mappedRankKeys.length
+    ? sql`CASE WHEN ${rankKey} IN (${sql.join(
+        mappedRankKeys.map((key) => sql`${key}`),
+        sql`, `,
+      )}) THEN ${rankKey} ELSE NULL END`
+    : sql`NULL`;
+  return client
     .select({
       userId: discordLink.userId,
       discordId: discordLink.discordId,
@@ -595,14 +606,14 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
             sql`NOT (${discordLink.syncedUsername} <=> ${userData.username})`,
             sql`NOT (${discordLink.syncedVillageId} <=> ${userData.villageId})`,
             sql`NOT (${discordLink.syncedLevel} <=> ${userData.level})`,
-            // Mirrors discordRankRoleKey.
-            sql`NOT (${discordLink.syncedRank} <=> CASE WHEN ${userData.rank} = 'NONE' THEN NULL WHEN ${userData.isOutlaw} THEN CONCAT('OUTLAW ', ${userData.rank}) ELSE ${userData.rank} END)`,
+            sql`NOT (${discordLink.syncedRank} <=> ${appliedRankKey})`,
           ),
         ),
       ),
     )
     .orderBy(asc(discordLink.syncedAt))
     .limit(limit);
+};
 
 /**
  * Bans and silences that ban the linked Discord account: still running, and imposed for at

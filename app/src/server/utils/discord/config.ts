@@ -1,4 +1,4 @@
-import { DiscordRankRoleKeys } from "@/libs/discordLink";
+import { normalizeDiscordRankRoleKey } from "@/libs/discordLink";
 
 /**
  * Discord linking configuration. The feature stays off unless `DISCORD_LINKING_ENABLED` is
@@ -28,8 +28,23 @@ export type DiscordConfig = {
 const SNOWFLAKE = /^\d{17,20}$/;
 
 /**
+ * Config is read on every call, so each distinct problem is logged once per server instance
+ * instead of on every sync.
+ */
+const warned = new Set<string>();
+const warnOnce = (message: string) => {
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.warn(message);
+};
+
+/** Forget which config problems were logged, so tests can observe the warning again. */
+export const resetDiscordConfigWarnings = () => warned.clear();
+
+/**
  * Parse a JSON object of key to Discord role id. Invalid JSON or entries are ignored rather
- * than taking the feature down, since a role mapping typo should not block linking.
+ * than taking the feature down, since a role mapping typo should not block linking; ignored
+ * keys are logged (without their values) so the typo can be found.
  */
 const parseRoleIdMap = (
   raw: string | undefined,
@@ -38,19 +53,29 @@ const parseRoleIdMap = (
   normalizeKey: (key: string) => string | null = (key) => key,
 ): Record<string, string> => {
   if (!raw?.trim()) return {};
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const roles: Record<string, string> = {};
-    for (const [rawKey, role] of Object.entries(parsed)) {
-      const key = normalizeKey(rawKey);
-      if (key && typeof role === "string" && SNOWFLAKE.test(role)) roles[key] = role;
-    }
-    return roles;
+    parsed = JSON.parse(raw);
   } catch {
-    console.error(`[Discord] ${variable} is not valid JSON`);
+    warnOnce(`[Discord] ${variable} is not valid JSON`);
     return {};
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    warnOnce(`[Discord] ${variable} is not a JSON object of key to role id`);
+    return {};
+  }
+  const roles: Record<string, string> = {};
+  const ignored: string[] = [];
+  for (const [rawKey, role] of Object.entries(parsed)) {
+    const key = normalizeKey(rawKey);
+    if (key && typeof role === "string" && SNOWFLAKE.test(role)) roles[key] = role;
+    else ignored.push(rawKey);
+  }
+  if (ignored.length)
+    warnOnce(
+      `[Discord] ${variable} ignores unknown keys or non-string role ids: ${ignored.join(", ")}`,
+    );
+  return roles;
 };
 
 /** Parse `DISCORD_VILLAGE_ROLE_IDS`: TNR village id to Discord role id. */
@@ -59,13 +84,11 @@ export const parseVillageRoleIds = (raw: string | undefined) =>
 
 /**
  * Parse `DISCORD_RANK_ROLE_IDS`: rank role key (`STUDENT`, `GENIN`, ..., `OUTLAW CHUNIN`) to
- * Discord role id. Keys are matched case-insensitively; unknown keys are ignored.
+ * Discord role id. Keys are matched as `normalizeDiscordRankRoleKey` describes (any case,
+ * `_` for spaces, rank titles such as `Lower Outlaw`); unknown keys are ignored.
  */
 export const parseRankRoleIds = (raw: string | undefined) =>
-  parseRoleIdMap(raw, "DISCORD_RANK_ROLE_IDS", (key) => {
-    const upper = key.trim().replace(/\s+/g, " ").toUpperCase();
-    return DiscordRankRoleKeys.includes(upper) ? upper : null;
-  });
+  parseRoleIdMap(raw, "DISCORD_RANK_ROLE_IDS", normalizeDiscordRankRoleKey);
 
 /** Accept a 32-byte key as 64 hex characters or base64; anything else disables linking. */
 export const parseTokenKey = (raw: string | undefined): Buffer | null => {
@@ -92,6 +115,9 @@ export const getDiscordConfig = (): DiscordConfig | null => {
     !baseUrl
   )
     return null;
+  const rankRoleIds = parseRankRoleIds(env.DISCORD_RANK_ROLE_IDS);
+  if (Object.keys(rankRoleIds).length === 0)
+    warnOnce("[Discord] Linking is on but DISCORD_RANK_ROLE_IDS maps no rank roles");
   return {
     clientId: env.DISCORD_CLIENT_ID,
     clientSecret: env.DISCORD_CLIENT_SECRET,
@@ -99,7 +125,7 @@ export const getDiscordConfig = (): DiscordConfig | null => {
     guildId: env.DISCORD_GUILD_ID,
     verifiedRoleId: env.DISCORD_VERIFIED_ROLE_ID?.trim() || null,
     villageRoleIds: parseVillageRoleIds(env.DISCORD_VILLAGE_ROLE_IDS),
-    rankRoleIds: parseRankRoleIds(env.DISCORD_RANK_ROLE_IDS),
+    rankRoleIds,
     tokenKey,
     redirectUri: `${baseUrl}/api/discord/callback`,
   };

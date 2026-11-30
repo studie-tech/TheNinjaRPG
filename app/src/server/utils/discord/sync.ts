@@ -10,6 +10,8 @@ import {
 import type { DiscordLink, discordLink } from "@/drizzle/schema";
 import {
   DISCORD_RELINK_REQUIRED,
+  discordAppliedRankKey,
+  discordMappedRankRoleKeys,
   discordNicknameFor,
   discordRankRoleId,
   discordRankRoleKey,
@@ -288,7 +290,8 @@ export const syncDiscordAccount = async (
   // Server membership, nickname and roles.
   const nick = discordNicknameFor(character.username);
   const wanted = desiredRoles(config, character);
-  const rankKey = discordRankRoleKey(character);
+  // Only a rank that has a role counts as applied, so mapping its role later re-syncs it.
+  const rankKey = discordAppliedRankKey(config.rankRoleIds, character);
   const needsMember =
     force ||
     primary.syncedUsername !== character.username ||
@@ -466,7 +469,11 @@ export const scheduleDiscordSync = (client: DrizzleClient, userId: string | null
  * account's tombstone (keyed hashes, matched in code) shows up hourly; the sync then finds
  * nothing to change.
  */
-export const fetchLinksNeedingSync = (client: DrizzleClient, limit: number) => {
+export const fetchLinksNeedingSync = (
+  client: DrizzleClient,
+  limit: number,
+  config: DiscordConfig | null = getDiscordConfig(),
+) => {
   const refreshBefore = new Date(Date.now() - DISCORD_SYNC_REFRESH_DAYS * 86_400_000);
 
   // Any character linked to the same Discord account has an indefinite sanction.
@@ -477,6 +484,7 @@ export const fetchLinksNeedingSync = (client: DrizzleClient, limit: number) => {
     refreshBefore,
     sanctioned,
     hasPrimary,
+    discordMappedRankRoleKeys(config?.rankRoleIds ?? {}),
     limit,
   );
 };
@@ -486,9 +494,10 @@ export const reconcileDiscordLinks = async (
   client: DrizzleClient,
   limit = DISCORD_SYNC_BATCH_SIZE,
 ) => {
-  if (!getDiscordConfig()) return { processed: 0, failed: 0, skipped: true };
+  const config = getDiscordConfig();
+  if (!config) return { processed: 0, failed: 0, skipped: true };
   const refreshBefore = Date.now() - DISCORD_SYNC_REFRESH_DAYS * 86_400_000;
-  const links = await fetchLinksNeedingSync(client, limit);
+  const links = await fetchLinksNeedingSync(client, limit, config);
   // Both links of a Discord account sync together; force when either is due.
   const accounts = new Map<string, boolean>();
   for (const link of links) {
