@@ -96,8 +96,11 @@ it("keeps the defense duty before the start action and uses the shared rewards",
   );
   const duty = screen.getByRole("region", { name: "Daily Guard Hall duty" });
   expect(
-    duty.nextElementSibling?.contains(screen.getByText("Defend the Village")),
+    duty.nextElementSibling?.contains(
+      screen.getByRole("region", { name: "Defend the Village" }),
+    ),
   ).toBe(true);
+  expect(screen.getByRole("button", { name: "Start at wave 1" })).toBeTruthy();
   expect(screen.getByText("2,750 ryo")).toBeTruthy();
   expect(screen.getByText("150 prestige")).toBeTruthy();
   expect(screen.getByText("200 village tokens")).toBeTruthy();
@@ -144,7 +147,6 @@ it.each([false, true])(
         week="2026-11-23"
         elusiveTaken={false}
         bounty={null}
-        standings={[]}
         isGuest
         isLoading={isLoading}
         daily={null}
@@ -157,6 +159,11 @@ it.each([false, true])(
       screen.getByRole("region", { name: "Daily Shadow Den report" }),
     );
     expect(screen.queryByText(/for your village/)).toBeNull();
+    // A guest's start card offers today's shared camp; the hero starts the campaign.
+    expect(hero.parentElement?.nextElementSibling).toBe(
+      screen.getByRole("region", { name: "Start a contract" }),
+    );
+    expect(screen.getByText(/^Daily contract/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Play now, free" }));
     expect(onStart).toHaveBeenCalledTimes(isLoading ? 0 : 1);
     if (!isLoading)
@@ -168,7 +175,7 @@ it.each([false, true])(
   },
 );
 
-it("puts a signed-in infiltrator's daily and elusive contracts before the next contract", () => {
+it("puts a signed-in infiltrator's report, then the start card, then the elusive contract", () => {
   const onStart = vi.fn();
   render(
     <SilentBladeLobby
@@ -177,39 +184,63 @@ it("puts a signed-in infiltrator's daily and elusive contracts before the next c
       week="2026-11-23"
       elusiveTaken={false}
       bounty={{ ryo: 2000, prestige: 300, villageTokens: 400 }}
-      standings={[
-        {
-          id: "village-a",
-          name: "Akasumi",
-          hexColor: "#8FBC8F",
-          villageLogo: "",
-          points: 12,
-          agents: 3,
-        },
-      ]}
-      villageId="village-a"
       isGuest={false}
       daily={{ reward, done: false, hasVillage: true }}
       onStart={onStart}
       onTrain={() => {}}
     />,
   );
-  const daily = screen.getByRole("region", { name: /^Daily contract/ });
-  const elusive = screen.getByRole("region", { name: /^Elusive contract/ });
-  expect(daily.nextElementSibling).toBe(elusive);
-  expect(elusive.nextElementSibling).toBe(
-    screen.getByRole("region", { name: "Next contract" }),
+  const report = screen.getByRole("region", { name: "Daily Shadow Den report" });
+  const start = screen.getByRole("region", { name: "Start a contract" });
+  expect(report.nextElementSibling).toBe(start);
+  expect(start.nextElementSibling).toBe(
+    screen.getByRole("region", { name: /^Elusive contract/ }),
   );
+  expect(screen.queryByText(/Village standings/)).toBeNull();
   expect(screen.getByText("200 village tokens")).toBeTruthy();
   expect(screen.getByText("400 village tokens")).toBeTruthy();
-  expect(screen.getByText("your village")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Play today's contract" }));
-  expect(onStart).toHaveBeenCalledWith({ kind: "daily", day: "2026-11-29" });
+  // The report is due, so the start card offers the daily and the campaign beneath it.
+  fireEvent.click(screen.getByRole("button", { name: "Infiltrate" }));
+  expect(onStart).toHaveBeenLastCalledWith({ kind: "daily", day: "2026-11-29" });
+  fireEvent.click(screen.getByRole("button", { name: /^Or skip ahead to contract 1/ }));
+  expect(onStart).toHaveBeenLastCalledWith({
+    kind: "contract",
+    region: "horizon",
+    index: 0,
+  });
   // The one elusive attempt asks before it starts.
   fireEvent.click(screen.getByRole("button", { name: "Hunt the target" }));
-  expect(onStart).toHaveBeenCalledTimes(1);
+  expect(onStart).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole("button", { name: "Begin the hunt" }));
   expect(onStart).toHaveBeenLastCalledWith({ kind: "elusive", week: "2026-11-23" });
+});
+
+it("offers the next contract once the report is delivered and hides a spent elusive contract", () => {
+  const onStart = vi.fn();
+  render(
+    <SilentBladeLobby
+      progress={SB_EMPTY_PROGRESS}
+      day="2026-11-29"
+      week="2026-11-23"
+      elusiveTaken
+      bounty={{ ryo: 2000, prestige: 300, villageTokens: 400 }}
+      isGuest={false}
+      daily={{ reward, done: true, hasVillage: true }}
+      onStart={onStart}
+      onTrain={() => {}}
+    />,
+  );
+  expect(screen.queryByRole("region", { name: /^Elusive contract/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Infiltrate" }));
+  expect(onStart).toHaveBeenLastCalledWith({
+    kind: "contract",
+    region: "horizon",
+    index: 0,
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Replay today's daily contract" }),
+  );
+  expect(onStart).toHaveBeenLastCalledWith({ kind: "daily", day: "2026-11-29" });
 });
 
 it("keeps heat levels locked until a region's captain falls, then opens the first", () => {
@@ -227,7 +258,6 @@ it("keeps heat levels locked until a region's captain falls, then opens the firs
       week="2026-11-23"
       elusiveTaken
       bounty={null}
-      standings={undefined}
       isGuest={false}
       daily={{ reward, done: true, hasVillage: true }}
       onStart={onStart}

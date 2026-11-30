@@ -111,11 +111,6 @@ export function SilentBladeScreen() {
   }, [timeDiff]);
   const day = now ? getUtcDayKey(now) : null;
   const week = now ? getUtcWeekKey(now) : null;
-  const { data: standings, isPending: isLoadingStandings } =
-    api.silentBlade.getVillageStandings.useQuery(
-      { week: week ?? "2000-01-03" },
-      { enabled: !!week && run.phase === "lobby" },
-    );
 
   // A signed-in player's contracts are signed and claimed, so their lobby waits for the
   // profile; visitors who look signed out get the guest lobby at once, which is also what
@@ -145,10 +140,6 @@ export function SilentBladeScreen() {
               : run.progress.elusiveWeek === week
           }
           bounty={user ? sbElusiveBounty(user.level) : null}
-          standings={standings?.villages}
-          previousStandings={standings?.previous}
-          isLoadingStandings={!!week && isLoadingStandings}
-          villageId={user?.villageId}
           isGuest={!user}
           isLoading={run.isLoadingProgress}
           isStarting={run.isStarting}

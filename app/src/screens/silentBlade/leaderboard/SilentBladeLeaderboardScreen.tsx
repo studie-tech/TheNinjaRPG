@@ -108,7 +108,7 @@ const Boards = () => {
           tone="sky"
           icon={<CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-sky-500" />}
           text="Everyone plays the same camp each day. Most stars first, then the fastest."
-          playLabel="Play today's contract"
+          playLabel={user && day === today ? "Play today's contract" : undefined}
           countdown={
             day === today ? (
               <>
@@ -118,7 +118,9 @@ const Boards = () => {
             ) : null
           }
         />
-        {day && <Board level={{ kind: "daily", day }} canPlay={day === today} />}
+        {day && (
+          <Board level={{ kind: "daily", day }} canPlay={!!user && day === today} />
+        )}
       </ContentBox>
       <ContentBox
         title="Elusive Contract"

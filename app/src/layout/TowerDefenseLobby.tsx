@@ -27,6 +27,10 @@ import { TD_DAILY_WAVES, TD_STAGE_IMAGE_URLS } from "@/drizzle/constants";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import { MiniGameDailyDuty } from "@/layout/MiniGameDailyDuty";
+import {
+  MINIGAME_START_BUTTON_CLASS,
+  MiniGameStartCard,
+} from "@/layout/MiniGameStartCard";
 import { SEAL_GLYPHS, SEAL_HOTKEYS } from "@/layout/TowerDefenseHud";
 import { TowerDefenseLanding } from "@/layout/TowerDefenseLanding";
 import { cn } from "@/libs/shadui";
@@ -119,7 +123,7 @@ export const TowerDefenseLobby = (props: {
   ];
   const startButton = (
     <Button
-      className="w-full"
+      className={MINIGAME_START_BUTTON_CLASS}
       size="lg"
       disabled={busy}
       onClick={props.saved ? undefined : () => props.onStart(chosen, false)}
@@ -128,9 +132,11 @@ export const TowerDefenseLobby = (props: {
       {props.isStarting ? "Preparing..." : `Start at wave ${chosen}`}
     </Button>
   );
+  const stage = tdStageForWave(chosen);
   const nextUnlock = TD_DOJO.map((id) => TD_DOJO_INFO[id])
     .filter((info) => info.unlockWave > bestWave)
     .sort((a, b) => a.unlockWave - b.unlockWave)[0];
+  const hasOptions = !props.isGuest && (checkpoints.length > 1 || !!nextUnlock);
   return (
     <div className="space-y-4">
       {props.isGuest && (
@@ -148,116 +154,29 @@ export const TowerDefenseLobby = (props: {
         />
       )}
       <div className="grid gap-4">
-        <Card className="rounded-xl border-2 border-amber-500/70 shadow-none">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Swords className="h-5 w-5" /> Defend the Village
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {props.saved && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2">
-                <span className="flex-1">
-                  {props.saved.over ? "Unclaimed" : "Unfinished"} {savedRun} at wave{" "}
-                  <strong>{props.saved.wave}</strong>
-                </span>
-                <Button size="sm" disabled={busy} onClick={props.onResume}>
-                  {props.saved.over ? (
-                    <ScrollText className="mr-1 h-4 w-4" />
-                  ) : (
-                    <RotateCcw className="mr-1 h-4 w-4" />
-                  )}{" "}
-                  {props.isResuming
-                    ? "Restoring..."
-                    : props.saved.over
-                      ? "Claim"
-                      : "Resume"}
-                </Button>
-                <Confirm
-                  title="Discard this run?"
-                  button={
-                    <Button size="sm" variant="outline" disabled={busy}>
-                      <Trash2 className="mr-1 h-4 w-4" /> Discard
-                    </Button>
-                  }
-                  disabled={busy}
-                  confirmDisabled={busy}
-                  tone="destructive"
-                  proceed_label="Discard"
-                  onAccept={props.onDiscard}
-                >
-                  {props.saved.over
-                    ? `Your ${savedRun} at wave ${props.saved.wave} has not been claimed yet. Discarding it loses ${isSavedChallenge ? "its result" : "the scrolls it earned"}.`
-                    : `Discarding your unfinished ${savedRun} at wave ${props.saved.wave} loses it${isSavedChallenge ? "" : " and the scrolls it would earn"}.`}
-                </Confirm>
-              </div>
-            )}
-            {!props.isGuest && (
-              <div
-                className={cn(
-                  "grid gap-2",
-                  props.level === undefined ? "grid-cols-2" : "grid-cols-3",
-                )}
-              >
-                <TowerDefenseStat
-                  icon={<ScrollText className="h-5 w-5 text-purple-500" />}
-                  label="Scrolls"
-                  value={formatTdNumber(props.progress?.points ?? 0)}
-                />
-                <TowerDefenseStat
-                  icon={<Crown className="h-5 w-5 text-amber-500" />}
-                  label="Best wave"
-                  value={`${bestWave}`}
-                />
-                {props.level !== undefined && (
-                  <TowerDefenseStat
-                    icon={<Swords className="h-5 w-5 text-red-500" />}
-                    label={`Level ${props.level}`}
-                    value={`+${Math.round(tdLevelDamageBonus(props.level) * 100)}% dmg`}
-                  />
-                )}
-              </div>
-            )}
-            {!props.isGuest && checkpoints.length > 1 && (
-              <div>
-                <p className="mb-1 font-semibold">Start from</p>
-                <div className="flex flex-wrap items-center gap-1">
-                  {quickCheckpoints.map((wave) => (
-                    <Button
-                      key={wave}
-                      size="sm"
-                      className="h-7 px-2"
-                      variant={wave === chosen ? "default" : "outline"}
-                      onClick={() => setStartWave(wave)}
-                    >
-                      {wave}
-                    </Button>
-                  ))}
-                  {checkpoints.length > quickCheckpoints.length && (
-                    <select
-                      className="bg-background h-7 rounded-md border px-1 text-sm"
-                      value={quickCheckpoints.includes(chosen) ? "" : chosen}
-                      onChange={(event) => setStartWave(Number(event.target.value))}
-                      aria-label="Other checkpoints"
-                    >
-                      <option value="" disabled>
-                        Other…
-                      </option>
-                      {checkpoints.map((wave) => (
-                        <option key={wave} value={wave}>
-                          Wave {wave}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-                <p className="text-muted-foreground mt-1">
-                  Checkpoints follow each boss, up to {TD_CHECKPOINT_PERCENT}% of your
-                  best wave. Scrolls come only from waves you clear.
-                </p>
-              </div>
-            )}
-            {props.saved ? (
+        <MiniGameStartCard
+          label="Defend the Village"
+          image={TD_STAGE_IMAGE_URLS[stage.name]}
+          eyebrow={`Wave ${chosen} · ${stage.name}`}
+          title="Defend the Village"
+          detail={
+            <>
+              <Crown className="h-4 w-4 shrink-0 text-amber-500" />
+              {props.isGuest || !props.progress
+                ? "Hold the gate against endless raiders"
+                : [
+                    `Best wave ${bestWave}`,
+                    `${formatTdNumber(props.progress.points)} scrolls`,
+                    ...(props.level === undefined
+                      ? []
+                      : [
+                          `level ${props.level}: +${Math.round(tdLevelDamageBonus(props.level) * 100)}% damage`,
+                        ]),
+                  ].join(" · ")}
+            </>
+          }
+          action={
+            props.saved ? (
               <Confirm
                 title="Start a new run?"
                 button={startButton}
@@ -277,15 +196,96 @@ export const TowerDefenseLobby = (props: {
               </Confirm>
             ) : (
               startButton
-            )}
-            {nextUnlock && !props.isGuest && (
-              <p className="text-muted-foreground">
-                Next unlock: <strong>{nextUnlock.name}</strong> at wave{" "}
-                {nextUnlock.unlockWave}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+            )
+          }
+        >
+          {(props.saved || hasOptions) && (
+            <div className="space-y-3 border-t pt-3 text-sm">
+              {props.saved && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2">
+                  <span className="flex-1">
+                    {props.saved.over ? "Unclaimed" : "Unfinished"} {savedRun} at wave{" "}
+                    <strong>{props.saved.wave}</strong>
+                  </span>
+                  <Button size="sm" disabled={busy} onClick={props.onResume}>
+                    {props.saved.over ? (
+                      <ScrollText className="mr-1 h-4 w-4" />
+                    ) : (
+                      <RotateCcw className="mr-1 h-4 w-4" />
+                    )}{" "}
+                    {props.isResuming
+                      ? "Restoring..."
+                      : props.saved.over
+                        ? "Claim"
+                        : "Resume"}
+                  </Button>
+                  <Confirm
+                    title="Discard this run?"
+                    button={
+                      <Button size="sm" variant="outline" disabled={busy}>
+                        <Trash2 className="mr-1 h-4 w-4" /> Discard
+                      </Button>
+                    }
+                    disabled={busy}
+                    confirmDisabled={busy}
+                    tone="destructive"
+                    proceed_label="Discard"
+                    onAccept={props.onDiscard}
+                  >
+                    {props.saved.over
+                      ? `Your ${savedRun} at wave ${props.saved.wave} has not been claimed yet. Discarding it loses ${isSavedChallenge ? "its result" : "the scrolls it earned"}.`
+                      : `Discarding your unfinished ${savedRun} at wave ${props.saved.wave} loses it${isSavedChallenge ? "" : " and the scrolls it would earn"}.`}
+                  </Confirm>
+                </div>
+              )}
+              {!props.isGuest && checkpoints.length > 1 && (
+                <div>
+                  <p className="mb-1 font-semibold">Start from</p>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {quickCheckpoints.map((wave) => (
+                      <Button
+                        key={wave}
+                        size="sm"
+                        className="h-7 px-2"
+                        variant={wave === chosen ? "default" : "outline"}
+                        onClick={() => setStartWave(wave)}
+                      >
+                        {wave}
+                      </Button>
+                    ))}
+                    {checkpoints.length > quickCheckpoints.length && (
+                      <select
+                        className="bg-background h-7 rounded-md border px-1 text-sm"
+                        value={quickCheckpoints.includes(chosen) ? "" : chosen}
+                        onChange={(event) => setStartWave(Number(event.target.value))}
+                        aria-label="Other checkpoints"
+                      >
+                        <option value="" disabled>
+                          Other…
+                        </option>
+                        {checkpoints.map((wave) => (
+                          <option key={wave} value={wave}>
+                            Wave {wave}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <p className="text-muted-foreground mt-1">
+                    Checkpoints follow each boss, up to {TD_CHECKPOINT_PERCENT}% of your
+                    best wave. Scrolls come only from waves you clear.
+                  </p>
+                </div>
+              )}
+              {nextUnlock && !props.isGuest && (
+                <p className="text-muted-foreground">
+                  Next unlock: <strong>{nextUnlock.name}</strong> at wave{" "}
+                  {nextUnlock.unlockWave}
+                </p>
+              )}
+            </div>
+          )}
+        </MiniGameStartCard>
         <Journey bestWave={bestWave} />
       </div>
       <HowToPlay bestWave={bestWave} hasLevel={props.level !== undefined} />

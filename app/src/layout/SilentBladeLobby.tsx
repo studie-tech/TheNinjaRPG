@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  CalendarDays,
-  CheckCircle2,
   Crosshair,
   Flame,
   Gem,
@@ -11,7 +9,6 @@ import {
   Skull,
   Star,
   Target,
-  Trophy,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -24,14 +21,18 @@ import {
 } from "@/drizzle/constants";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
-import Link from "@/layout/Link";
-import { RewardChip } from "@/layout/MiniGameDailyDuty";
+import { MiniGameDailyDuty, RewardChip } from "@/layout/MiniGameDailyDuty";
 import { MiniGameFaq, MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
-import { SB_GUARD_ICONS, SbModifierChips, SbStars } from "@/layout/SilentBladeHud";
 import {
-  type SbVillageStandings,
-  SilentBladeStandings,
-} from "@/layout/SilentBladeStandings";
+  MINIGAME_START_BUTTON_CLASS,
+  MiniGameStartCard,
+} from "@/layout/MiniGameStartCard";
+import {
+  formatSbClock,
+  SB_GUARD_ICONS,
+  SbModifierChips,
+  SbStars,
+} from "@/layout/SilentBladeHud";
 import { cn } from "@/libs/shadui";
 import {
   SB_CONTRACTS,
@@ -73,10 +74,11 @@ import {
 import { nextUtcWeekAt } from "@/utils/time";
 
 /**
- * Silent Blade between contracts: the day's shared contract, the week's elusive contract
- * and village standings, every region's contracts and heat levels with their stars, the
- * Shadow Den and the outlaws' ways, then the questions a new player asks. It renders in
- * the prerendered page, so search engines read the same text players do.
+ * Silent Blade between contracts: the daily Shadow Den report and the way into the next
+ * contract, the week's elusive contract while its one attempt is open, every region's
+ * contracts and heat levels with their stars, the Shadow Den and the outlaws' ways, then
+ * the questions a new player asks. It renders in the prerendered page, so search engines
+ * read the same text players do.
  */
 export const SilentBladeLobby = (props: {
   progress: SbProgress;
@@ -88,10 +90,6 @@ export const SilentBladeLobby = (props: {
   elusiveTaken: boolean;
   /** The elusive bounty a signed-in player would earn; null for a guest. */
   bounty: { ryo: number; prestige: number; villageTokens: number } | null;
-  standings: SbVillageStandings["villages"] | undefined;
-  previousStandings?: SbVillageStandings["previous"];
-  isLoadingStandings?: boolean;
-  villageId?: string | null;
   isGuest: boolean;
   /** The signed-in player's progress is still loading. */
   isLoading?: boolean;
@@ -108,41 +106,31 @@ export const SilentBladeLobby = (props: {
 }) => {
   const busy = !!props.isStarting || !!props.isLoading;
   // The card whose start button was pressed shows that its contract is being prepared.
-  const [pressed, setPressed] = useState<StartCard | null>(null);
-  const startFrom = (card: StartCard | null, level: SbLevelRef) => {
+  const [pressed, setPressed] = useState<"start" | "elusive" | null>(null);
+  const startFrom = (card: "start" | "elusive" | null, level: SbLevelRef) => {
     setPressed(card);
     props.onStart(level);
   };
-  const preparing = (card: StartCard) => !!props.isStarting && pressed === card;
   const next = sbNextContract(props.progress);
   const nextRef: Extract<SbLevelRef, { kind: "contract" }> = {
     kind: "contract",
     ...next,
   };
-  const dailyRef: SbLevelRef = { kind: "daily", day: props.day };
-  const elusive = props.week ? (
-    <ElusiveCard
-      week={props.week}
-      progress={props.progress}
-      taken={props.elusiveTaken}
-      bounty={props.bounty}
-      hasVillage={!!props.daily?.hasVillage}
-      disabled={busy}
-      isStarting={preparing("elusive")}
-      onStart={() => startFrom("elusive", { kind: "elusive", week: props.week })}
-    />
-  ) : (
-    // The week is read after hydration, so the prerendered page holds the open card's
-    // height: its button sits below the text under about 430px of lobby (36rem), and
-    // its rules take two lines instead of three from about 550px (46rem).
-    <div
-      aria-hidden
-      className="bg-muted/60 h-[11.6rem] animate-pulse rounded-xl border-2 @[36rem]:h-[8.85rem] @[46rem]:h-[7.6rem]"
-    />
-  );
+  const dailyRef: Extract<SbLevelRef, { kind: "daily" }> = {
+    kind: "daily",
+    day: props.day,
+  };
+  // The start card offers today's shared camp while a signed-in player's report is due,
+  // then the campaign's next contract with the daily a click away; a guest, whose hero
+  // already starts the campaign, gets the daily. Before hydration names the day it shows
+  // the next contract at the same height.
+  const dailyFirst = !!props.day && (props.isGuest || !props.daily?.done);
+  const startLevel = dailyFirst ? dailyRef : nextRef;
+  const otherLevel =
+    props.isGuest || !props.day ? null : dailyFirst ? nextRef : dailyRef;
   return (
     <div className="@container space-y-5">
-      {props.isGuest && (
+      {props.isGuest ? (
         <MiniGameGuestHero
           id="sb"
           name="Silent Blade"
@@ -164,47 +152,39 @@ export const SilentBladeLobby = (props: {
           isStarting={props.isStarting}
           onPlay={() => props.onStart(nextRef)}
         />
+      ) : (
+        props.daily && (
+          <DailyReport day={props.day} progress={props.progress} daily={props.daily} />
+        )
       )}
-      <DailyCard
-        day={props.day}
+      <StartCard
         progress={props.progress}
-        daily={props.daily}
-        disabled={busy || !props.day}
-        isStarting={preparing("daily")}
-        onStart={() => startFrom("daily", dailyRef)}
+        level={startLevel}
+        other={otherLevel}
+        disabled={busy}
+        isStarting={!!props.isStarting && pressed === "start"}
+        onStart={(level) => startFrom("start", level)}
       />
-      {elusive}
-      {!props.isGuest && (
-        <ContinueCard
-          progress={props.progress}
-          level={nextRef}
-          disabled={busy}
-          isStarting={preparing("next")}
-          onStart={() => startFrom("next", nextRef)}
+      {props.week ? (
+        !props.elusiveTaken && (
+          <ElusiveCard
+            week={props.week}
+            bounty={props.bounty}
+            hasVillage={!!props.daily?.hasVillage}
+            disabled={busy}
+            isStarting={!!props.isStarting && pressed === "elusive"}
+            onStart={() => startFrom("elusive", { kind: "elusive", week: props.week })}
+          />
+        )
+      ) : (
+        // The week is read after hydration, so the prerendered page holds the open card's
+        // height: its button sits below the text under about 430px of lobby (36rem), and
+        // its rules take two lines instead of three from about 550px (46rem).
+        <div
+          aria-hidden
+          className="bg-muted/60 h-[11.6rem] animate-pulse rounded-xl border-2 @[36rem]:h-[8.85rem] @[46rem]:h-[7.6rem]"
         />
       )}
-
-      <section aria-labelledby="sb-villages" className="space-y-2">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 id="sb-villages" className="text-xl font-bold">
-            Village standings this week
-          </h2>
-          <Link
-            href="/silentBlade/leaderboard"
-            className="text-muted-foreground flex items-center gap-1 text-sm font-semibold hover:underline"
-          >
-            <Trophy className="h-4 w-4" />
-            All leaderboards
-          </Link>
-        </div>
-        <SilentBladeStandings
-          standings={props.standings}
-          isLoading={props.isLoadingStandings}
-          villageId={props.villageId}
-          previous={props.previousStandings}
-          brief
-        />
-      </section>
 
       {/* Regions and their contracts: every tile starts its contract at once. */}
       <section aria-labelledby="sb-contracts" className="space-y-2">
@@ -314,13 +294,11 @@ const GUIDE: Record<SbGuardKind, string> = {
 };
 
 /**
- * The week's elusive contract: its camp and rules, the bounty, and one attempt. Taking it
- * asks first, since it cannot be played again until Monday.
+ * The week's elusive contract while its one attempt is open: its camp and rules and the
+ * bounty. Taking it asks first, since it cannot be played again until Monday.
  */
 const ElusiveCard = (props: {
   week: string;
-  progress: SbProgress;
-  taken: boolean;
   bounty: { ryo: number; prestige: number; villageTokens: number } | null;
   hasVillage: boolean;
   disabled: boolean;
@@ -330,49 +308,32 @@ const ElusiveCard = (props: {
   const [confirming, setConfirming] = useState(false);
   const plan = sbElusivePlan(props.week);
   const info = SB_REGION_INFO[plan.region];
-  const record =
-    props.progress.contracts[sbLevelKey({ kind: "elusive", week: props.week })];
-  const eliminated = !!record?.stars.includes("cleared");
   return (
     <section
       aria-labelledby="sb-elusive"
-      className={cn(
-        "flex flex-wrap items-center gap-3 rounded-xl border-2 p-3",
-        props.taken
-          ? "border-border bg-muted/40"
-          : "border-rose-500/70 bg-gradient-to-r from-rose-500/15 to-transparent",
-      )}
+      className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-rose-500/70 bg-gradient-to-r from-rose-500/15 to-transparent p-3"
     >
       <span
-        className={cn(
-          "hidden h-11 w-11 shrink-0 items-center justify-center rounded-full @[30rem]:flex",
-          eliminated
-            ? "bg-emerald-500/20 text-emerald-600"
-            : "bg-rose-500/20 text-rose-600 dark:text-rose-400",
-        )}
+        className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-600 @[30rem]:flex dark:text-rose-400"
         aria-hidden
       >
-        {eliminated ? (
-          <CheckCircle2 className="h-6 w-6" />
-        ) : (
-          <Target className="h-6 w-6" />
-        )}
+        <Target className="h-6 w-6" />
       </span>
       <div className="min-w-[min(100%,18rem)] flex-1 space-y-1">
         <h2 id="sb-elusive" className="text-base leading-tight font-bold">
           Elusive contract · {info.name}
         </h2>
         <p className="text-muted-foreground text-sm">
-          {eliminated
-            ? `Target eliminated this week. ${props.progress.elusiveTally} elusive ${props.progress.elusiveTally === 1 ? "target" : "targets"} taken in all.`
-            : props.taken
-              ? "The target escaped this week."
-              : `One attempt this week at the camp's captain, who flees the moment anyone raises the alarm. Stars pay ${SB_ELUSIVE_STAR_SHARE}× marks${props.bounty && props.hasVillage ? ` and score ${SB_VILLAGE_POINTS.elusive} each for your village` : ""}.`}{" "}
-          New target in{" "}
+          One attempt this week at the camp's captain, who flees the moment anyone
+          raises the alarm. Stars pay {SB_ELUSIVE_STAR_SHARE}× marks
+          {props.bounty && props.hasVillage
+            ? ` and score ${SB_VILLAGE_POINTS.elusive} each for your village`
+            : ""}
+          . New target in{" "}
           <Countdown targetDate={nextUtcWeekAt()} className="font-semibold" />.
         </p>
-        {!props.taken && <SbModifierChips modifiers={plan.modifiers} />}
-        {props.bounty && !props.taken && (
+        <SbModifierChips modifiers={plan.modifiers} />
+        {props.bounty && (
           <span className="flex flex-wrap gap-1.5 text-sm font-bold">
             <RewardChip className="bg-rose-500/20">
               {props.bounty.ryo.toLocaleString()} ryo
@@ -388,181 +349,143 @@ const ElusiveCard = (props: {
           </span>
         )}
       </div>
-      {record && <SbStars stars={record.stars} className="text-muted-foreground" />}
-      {!props.taken &&
-        (confirming ? (
-          <div className="w-full space-y-1.5 rounded-lg border border-rose-500/50 bg-rose-500/10 p-2">
-            <p className="text-sm font-semibold">
-              No second try until Monday: one alarm and the captain is gone.
-            </p>
-            <span className="flex flex-wrap items-center gap-1.5">
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={props.disabled}
-                onClick={props.onStart}
-              >
-                <Play className="mr-1.5 h-4 w-4" />
-                {props.isStarting ? "Preparing..." : "Begin the hunt"}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={props.disabled}
-                onClick={() => setConfirming(false)}
-              >
-                <X className="mr-1.5 h-4 w-4" />
-                Cancel
-              </Button>
-            </span>
-          </div>
-        ) : (
-          <Button
-            size="sm"
-            disabled={props.disabled}
-            onClick={() => setConfirming(true)}
-          >
-            <Target className="mr-1.5 h-4 w-4" />
-            Hunt the target
-          </Button>
-        ))}
-    </section>
-  );
-};
-
-/** The furthest open contract, one press away. */
-const ContinueCard = (props: {
-  progress: SbProgress;
-  level: Extract<SbLevelRef, { kind: "contract" }>;
-  disabled: boolean;
-  isStarting: boolean;
-  onStart: () => void;
-}) => {
-  const level = props.level;
-  const info = SB_REGION_INFO[level.region];
-  const record = props.progress.contracts[sbLevelKey(level)];
-  return (
-    <section
-      aria-label="Next contract"
-      className="relative overflow-hidden rounded-xl border border-black/20 bg-black text-white shadow-lg"
-    >
-      <Image
-        src={SB_REGION_IMAGE_URLS[level.region]}
-        alt=""
-        width={1024}
-        height={683}
-        priority
-        className="absolute inset-0 h-full w-full object-cover opacity-70"
-      />
-      <span className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/60 to-black/20" />
-      {/* The button sits beside the text from about 430px of card, else below it. */}
-      <div className="@container relative">
-        <div className="flex flex-col gap-3 p-4 @[36rem]:flex-row @[36rem]:items-center">
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-sm font-semibold tracking-widest text-amber-300 uppercase">
-              {record ? "Replay" : "Next contract"} · Contract {level.index + 1}
-              {level.index === SB_CONTRACTS - 1 ? ", the captain" : ""}
-            </p>
-            <h2 className="text-2xl leading-tight font-black">{info.name}</h2>
-            <p className="text-sm text-white/85">{info.summary}</p>
-          </div>
-          <Button
-            size="lg"
-            className="w-full @[36rem]:w-auto"
-            disabled={props.disabled}
-            onClick={props.onStart}
-          >
-            <Play className="mr-1.5 h-5 w-5" />
-            {props.isStarting ? "Preparing..." : "Infiltrate"}
-          </Button>
+      {confirming ? (
+        <div className="w-full space-y-1.5 rounded-lg border border-rose-500/50 bg-rose-500/10 p-2">
+          <p className="text-sm font-semibold">
+            No second try until Monday: one alarm and the captain is gone.
+          </p>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={props.disabled}
+              onClick={props.onStart}
+            >
+              <Play className="mr-1.5 h-4 w-4" />
+              {props.isStarting ? "Preparing..." : "Begin the hunt"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={props.disabled}
+              onClick={() => setConfirming(false)}
+            >
+              <X className="mr-1.5 h-4 w-4" />
+              Cancel
+            </Button>
+          </span>
         </div>
-      </div>
+      ) : (
+        <Button size="sm" disabled={props.disabled} onClick={() => setConfirming(true)}>
+          <Target className="mr-1.5 h-4 w-4" />
+          Hunt the target
+        </Button>
+      )}
     </section>
   );
 };
 
 /**
- * The day's shared contract: where it is, the Shadow Den report it pays a signed-in
- * player once a day, your best today and the leaderboard.
+ * A signed-in infiltrator's way into a contract: today's daily contract or the next one
+ * of the campaign, with the other a click away beneath it.
  */
-const DailyCard = (props: {
+const StartCard = (props: {
+  progress: SbProgress;
+  level: Extract<SbLevelRef, { kind: "daily" | "contract" }>;
+  /** The contract offered beneath the start button, if any. */
+  other: Extract<SbLevelRef, { kind: "daily" | "contract" }> | null;
+  disabled: boolean;
+  isStarting: boolean;
+  onStart: (level: SbLevelRef) => void;
+}) => {
+  const { level, other } = props;
+  const region = level.kind === "daily" ? sbDailyPlan(level.day).region : level.region;
+  const record = props.progress.contracts[sbLevelKey(level)];
+  return (
+    <MiniGameStartCard
+      label="Start a contract"
+      image={SB_REGION_IMAGE_URLS[region]}
+      eyebrow={
+        level.kind === "daily"
+          ? "Daily contract · the same camp for everyone today"
+          : `Region ${SB_REGIONS.indexOf(region) + 1} · Contract ${level.index + 1}${level.index === SB_CONTRACTS - 1 ? ", the captain" : ""}`
+      }
+      title={SB_REGION_INFO[region].name}
+      detail={
+        record ? (
+          <>
+            <SbStars stars={record.stars} />
+            Best {formatSbClock(record.seconds)}
+          </>
+        ) : (
+          <>
+            <Crosshair className="h-4 w-4 shrink-0 text-red-500" />
+            Take down the marked outlaws unseen
+          </>
+        )
+      }
+      action={
+        <Button
+          size="lg"
+          className={MINIGAME_START_BUTTON_CLASS}
+          disabled={props.disabled}
+          onClick={() => props.onStart(level)}
+        >
+          <Play className="mr-2 h-5 w-5" />
+          {props.isStarting ? "Preparing..." : "Infiltrate"}
+        </Button>
+      }
+    >
+      {other && (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          disabled={props.disabled}
+          onClick={() => props.onStart(other)}
+        >
+          {other.kind === "daily"
+            ? "Replay today's daily contract"
+            : `Or skip ahead to contract ${other.index + 1} in ${SB_REGION_INFO[other.region].name}`}
+        </Button>
+      )}
+    </MiniGameStartCard>
+  );
+};
+
+/**
+ * The daily Shadow Den report: what clearing today's shared contract pays a signed-in
+ * player once a day, where it is, and their stars there so far.
+ */
+const DailyReport = (props: {
   day: string;
   progress: SbProgress;
   daily: {
     reward: { ryo: number; prestige: number; villageTokens: number };
     done: boolean;
     hasVillage: boolean;
-  } | null;
-  disabled: boolean;
-  isStarting: boolean;
-  onStart: () => void;
+  };
 }) => {
-  // The day is read after hydration; until then the card names no camp.
+  // The day is read after hydration; until then the report names no camp.
   const region = props.day ? SB_REGION_INFO[sbDailyPlan(props.day).region] : null;
   const record =
     props.progress.contracts[sbLevelKey({ kind: "daily", day: props.day })];
-  const { daily } = props;
-  const waiting = !!daily && !daily.done;
   return (
-    <section
-      aria-labelledby="sb-daily"
-      className={cn(
-        "flex flex-wrap items-center gap-3 rounded-xl border-2 p-3",
-        waiting
-          ? "border-amber-500/70 bg-amber-500/10"
-          : daily?.done
-            ? "border-emerald-500/60 bg-emerald-500/10"
-            : "border-sky-500/60 bg-sky-500/10",
-      )}
-    >
-      <span
-        className={cn(
-          "hidden h-11 w-11 shrink-0 items-center justify-center rounded-full @[30rem]:flex",
-          waiting
-            ? "bg-amber-500/20 text-amber-600"
-            : daily?.done
-              ? "bg-emerald-500/20 text-emerald-600"
-              : "bg-sky-500/20 text-sky-600 dark:text-sky-400",
-        )}
-        aria-hidden
-      >
-        {daily?.done ? (
-          <CheckCircle2 className="h-6 w-6" />
-        ) : (
-          <CalendarDays className="h-6 w-6" />
-        )}
-      </span>
-      <div className="min-w-[min(100%,18rem)] flex-1">
-        <h2 id="sb-daily" className="text-base leading-tight font-bold">
-          Daily contract{region ? ` · ${region.name}` : ""}
-        </h2>
-        <p className="text-muted-foreground text-sm">
-          {!daily
-            ? "The same camp for everyone today. Clear it, then compare your stars and time."
-            : daily.done
-              ? "Report delivered today. Replay to climb the leaderboard; a new camp opens at midnight UTC."
-              : "Clear today's camp to deliver your Shadow Den report, then compare your stars and time."}
-        </p>
-        {waiting && (
-          <span className="mt-1 flex flex-wrap gap-1.5 text-sm font-bold">
-            <RewardChip>{daily.reward.ryo.toLocaleString()} ryo</RewardChip>
-            <RewardChip>{daily.reward.prestige} prestige</RewardChip>
-            {daily.hasVillage && (
-              <RewardChip>{daily.reward.villageTokens} village tokens</RewardChip>
-            )}
-          </span>
-        )}
-      </div>
-      {record && <SbStars stars={record.stars} className="text-muted-foreground" />}
-      <Button size="sm" disabled={props.disabled} onClick={props.onStart}>
-        <Play className="mr-1.5 h-4 w-4" />
-        {props.isStarting
-          ? "Preparing..."
-          : record
-            ? "Play again"
-            : "Play today's contract"}
-      </Button>
-    </section>
+    <MiniGameDailyDuty
+      id="sb-daily"
+      title="Daily Shadow Den report"
+      done={props.daily.done}
+      description={
+        props.daily.done
+          ? "Delivered today. Replay the daily contract to climb its leaderboard; a new camp opens at midnight UTC."
+          : `Clear today's daily contract${region ? ` in ${region.name}` : ""}.`
+      }
+      reward={props.daily.reward}
+      hasVillage={props.daily.hasVillage}
+      action={
+        record && <SbStars stars={record.stars} className="text-muted-foreground" />
+      }
+    />
   );
 };
 
@@ -845,6 +768,3 @@ const TrainingCard = (props: {
     </div>
   );
 };
-
-/** The lobby cards that start a contract from their own button. */
-type StartCard = "daily" | "elusive" | "next";

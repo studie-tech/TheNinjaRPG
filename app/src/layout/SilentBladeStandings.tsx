@@ -17,8 +17,6 @@ export const SilentBladeStandings = (props: {
   villageId?: string | null;
   /** The week before's settlement, naming the villages that won its prize. */
   previous?: SbVillageStandings["previous"];
-  /** One line on the prize in place of the full rules, where the leaderboard is a link away. */
-  brief?: boolean;
 }) => {
   const previousWinners = props.previous?.winners ?? [];
   const top = Math.max(1, ...(props.standings ?? []).map((entry) => entry.points));
@@ -115,22 +113,13 @@ export const SilentBladeStandings = (props: {
             })}
       </ol>
       <p className="text-muted-foreground text-sm">
-        {props.brief ? (
-          <>
-            Members' stars score for their village, and each Monday the leader wins{" "}
-            {SB_VILLAGE_PRIZE.villageTokens.toLocaleString()} village tokens.
-          </>
-        ) : (
-          <>
-            Every member's best clear of each daily contract scores a point per star for
-            their village; the elusive contract scores {SB_VILLAGE_POINTS.elusive} per
-            star. Villages level on points share a rank. The standings reset every
-            Monday at midnight UTC, and early that morning the leading village wins{" "}
-            {SB_VILLAGE_PRIZE.villageTokens.toLocaleString()} village tokens, and each
-            of its members who scored earns {SB_VILLAGE_PRIZE.prestige} prestige and{" "}
-            {SB_VILLAGE_PRIZE.marks} marks.
-          </>
-        )}
+        Every member's best clear of each daily contract scores a point per star for
+        their village; the elusive contract scores {SB_VILLAGE_POINTS.elusive} per star.
+        Villages level on points share a rank. The standings reset every Monday at
+        midnight UTC, and early that morning the leading village wins{" "}
+        {SB_VILLAGE_PRIZE.villageTokens.toLocaleString()} village tokens, and each of
+        its members who scored earns {SB_VILLAGE_PRIZE.prestige} prestige and{" "}
+        {SB_VILLAGE_PRIZE.marks} marks.
       </p>
     </div>
   );
