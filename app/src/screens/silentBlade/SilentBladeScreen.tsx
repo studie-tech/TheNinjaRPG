@@ -86,21 +86,31 @@ export function SilentBladeScreen() {
         : GUEST_APPEARANCE,
     [user],
   );
-  // The daily contract follows the UTC date, read after hydration so the prerendered
-  // page and the browser agree, and moves on at UTC midnight.
-  const [day, setDay] = useState<string | null>(null);
-  const [week, setWeek] = useState<string | null>(null);
+  // One server-adjusted clock reading names the daily and elusive contracts and decides
+  // what is still open today, so they always agree. It is read after hydration, so the
+  // prerendered page and the browser agree, and again at UTC midnight and whenever the
+  // tab becomes visible, since a background tab's timer can fire late.
+  const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const refresh = () => {
-      const now = new Date(Date.now() - timeDiff);
-      setDay(getUtcDayKey(now));
-      setWeek(getUtcWeekKey(now));
-      timer = setTimeout(refresh, nextUtcDayAt(now).getTime() - now.getTime());
+      clearTimeout(timer);
+      const current = new Date(Date.now() - timeDiff);
+      setNow(current);
+      timer = setTimeout(refresh, nextUtcDayAt(current).getTime() - current.getTime());
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
     };
     refresh();
-    return () => clearTimeout(timer);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [timeDiff]);
+  const day = now ? getUtcDayKey(now) : null;
+  const week = now ? getUtcWeekKey(now) : null;
   const { data: standings, isPending: isLoadingStandings } =
     api.silentBlade.getVillageStandings.useQuery(
       { week: week ?? "2000-01-03" },
@@ -131,10 +141,7 @@ export function SilentBladeScreen() {
           week={week ?? ""}
           elusiveTaken={
             user
-              ? sbElusiveTaken(
-                  user.silentBladeElusiveAt,
-                  new Date(Date.now() - timeDiff),
-                )
+              ? sbElusiveTaken(user.silentBladeElusiveAt, now ?? new Date(0))
               : run.progress.elusiveWeek === week
           }
           bounty={user ? sbElusiveBounty(user.level) : null}
@@ -150,10 +157,7 @@ export function SilentBladeScreen() {
             user
               ? {
                   reward: tdDailyReward(user.level),
-                  done: tdDailyDutyDone(
-                    user.silentBladeDutyAt,
-                    new Date(Date.now() - timeDiff),
-                  ),
+                  done: tdDailyDutyDone(user.silentBladeDutyAt, now ?? new Date(0)),
                   hasVillage: !!user.villageId,
                 }
               : null

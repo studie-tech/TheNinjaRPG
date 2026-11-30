@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { SB_REPEAT_SHARE, sbStarMarks } from "@/libs/silentBlade/content";
 import {
   buySbTraining,
+  latestSbProgress,
   parseSbProgress,
   SB_EMPTY_PROGRESS,
   type SbRunResult,
@@ -11,6 +12,7 @@ import {
   sbHeatOpen,
   sbNextContract,
   settleSbRun,
+  writeSbProgress,
 } from "@/libs/silentBlade/progress";
 
 const clear = (key: string, overrides: Partial<SbRunResult> = {}): SbRunResult => ({
@@ -170,5 +172,20 @@ describe("Silent Blade progress", () => {
     expect(sbElusiveTaken(null, sunday)).toBe(false);
     expect(sbElusiveTaken(new Date("2026-11-24T10:00:00.000Z"), sunday)).toBe(true);
     expect(sbElusiveTaken(new Date("2026-11-24T10:00:00.000Z"), monday)).toBe(false);
+  });
+
+  it("builds a guest's change on what another tab saved, not on this tab's copy", () => {
+    const stale = settleSbRun(SB_EMPTY_PROGRESS, clear("horizon-0")).progress;
+    window.localStorage.clear();
+    expect(latestSbProgress(stale)).toBe(stale);
+    // Another tab cleared the daily contract after this tab last read its progress.
+    const saved = settleSbRun(stale, clear("daily-2026-11-29")).progress;
+    writeSbProgress(saved);
+    const latest = latestSbProgress(stale);
+    expect(Object.keys(latest.contracts).sort()).toEqual([
+      "daily-2026-11-29",
+      "horizon-0",
+    ]);
+    window.localStorage.clear();
   });
 });

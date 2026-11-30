@@ -17,6 +17,7 @@ import {
 import { type SbLevelRef, sbLevelKey } from "@/libs/silentBlade/level";
 import {
   buySbTraining,
+  latestSbProgress,
   readSbProgress,
   SB_EMPTY_PROGRESS,
   type SbProgress,
@@ -275,7 +276,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
         void claim();
         return;
       }
-      const settled = settleSbRun(localRef.current, run);
+      const settled = settleSbRun(latestSbProgress(localRef.current), run);
       saveLocal(settled.progress);
       setOutcome({
         ...base,
@@ -379,7 +380,8 @@ export const useSilentBladeRun = (userId: string | undefined) => {
         challenge = result.challenge;
       } else if (requested.kind === "elusive") {
         // A guest's one attempt a week is kept on their device.
-        if (localRef.current.elusiveWeek === requested.week) {
+        const latest = latestSbProgress(localRef.current);
+        if (latest.elusiveWeek === requested.week) {
           showMutationToast({
             success: false,
             message:
@@ -387,7 +389,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
           });
           return;
         }
-        saveLocal({ ...localRef.current, elusiveWeek: requested.week });
+        saveLocal({ ...latest, elusiveWeek: requested.week });
       }
       session.current = {
         state: createSbRun({ level, training: { ...training } }),
@@ -438,7 +440,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const train = useCallback(
     async (id: SbTraining) => {
       if (!signedIn) {
-        const next = buySbTraining(localRef.current, id);
+        const next = buySbTraining(latestSbProgress(localRef.current), id);
         if (next) saveLocal(next);
         return !!next;
       }
