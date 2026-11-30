@@ -305,6 +305,7 @@ export const villageRouter = createTRPCRouter({
         .trigger(target.userId, "event", {
           type: "userMessage",
           message: `You were expelled from ${home.name}. Reason: ${input.reason}. You cannot rejoin for ${VILLAGE_KICK_REJOIN_DAYS} days. Your next village join and subsequent leave are exempt from the training and regeneration slow.`,
+          refresh: ["profile"],
           route: "/profile",
           routeText: "To Profile",
         })
