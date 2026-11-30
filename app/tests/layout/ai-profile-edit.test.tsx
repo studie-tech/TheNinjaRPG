@@ -679,6 +679,26 @@ describe("AI rounds editor", () => {
     expect(save(view).rules[0]!.conditions[0]).toMatchObject({ value: [1, 3, 5] });
   });
 
+  it.each(["", "5, "])(
+    "keeps incomplete rounds %s readable after reopening",
+    (value) => {
+      const view = mount();
+      fireEvent.click(headers(view)[0]!);
+      fireEvent.change(view.getByRole("textbox", { name: "Rounds" }), {
+        target: { value },
+      });
+      fireEvent.click(headers(view)[0]!);
+      fireEvent.click(headers(view)[0]!);
+      const rounds = view.getByRole("textbox", { name: "Rounds" }) as HTMLInputElement;
+      expect(rounds.value).toBe(value);
+      expect(view.getByRole("alert")).toBeDefined();
+      fireEvent.click(view.getByRole("button", { name: "Save Profile" }));
+      expect(mocks.save).not.toHaveBeenCalled();
+      fireEvent.change(rounds, { target: { value: "2, 4" } });
+      expect(save(view).rules[0]!.conditions[0]).toMatchObject({ value: [2, 4] });
+    },
+  );
+
   it.each(["", "0", "-1, 3", "1.5", "1,", "1,,3", "1, abc"])(
     "blocks saving invalid rounds %s and permits correction",
     (value) => {

@@ -986,8 +986,12 @@ const RuleRoundsInput = ({
   canEdit: boolean;
   onChange: (value: number[]) => void;
 }) => {
-  const [draft, setDraft] = useState({ source: value, text: value.join(", ") });
-  const text = draft.source === value ? draft.text : value.join(", ");
+  // Incomplete entries stay blank when reopening an unmounted rule panel.
+  const savedText = value
+    .map((round) => (Number.isFinite(round) ? round : ""))
+    .join(", ");
+  const [draft, setDraft] = useState({ source: value, text: savedText });
+  const text = draft.source === value ? draft.text : savedText;
   const isValid = aiRoundNumbersSchema.safeParse(value).success;
   return (
     <div className="flex flex-col gap-2">
