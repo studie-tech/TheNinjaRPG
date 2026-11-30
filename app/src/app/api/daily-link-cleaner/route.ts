@@ -49,7 +49,9 @@ function processContentUrls<T extends { id: string; content: string }>(
       // Check all URLs in parallel
       const urlChecks = await Promise.all(
         urls.map(async (url) => {
-          const isAccessible = await isUrlAccessible(url);
+          // Replacing a link is permanent, so one failed probe is retried before it counts.
+          const isAccessible =
+            (await isUrlAccessible(url)) || (await isUrlAccessible(url));
           const imgCheck = isWithinImgTag(item.content, url);
           return { url, keep: isAccessible, ...imgCheck } as UrlCheckResult;
         }),

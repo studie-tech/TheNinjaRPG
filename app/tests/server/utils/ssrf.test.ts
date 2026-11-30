@@ -1,5 +1,18 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, vi } from "bun:test";
+import dns from "node:dns";
 import { isPrivateIp, validateUrlForSsrf } from "@/server/utils/ssrf";
+
+afterEach(() => vi.restoreAllMocks());
+
+/** Answers each lookup with the next address list, like a rotating CDN resolver. */
+const mockLookups = (...answers: string[][]) => {
+  const lookup = vi.spyOn(dns.promises, "lookup");
+  for (const answer of answers) {
+    lookup.mockImplementationOnce((async () =>
+      answer.map((address) => ({ address, family: 4 }))) as never);
+  }
+  return lookup;
+};
 
 describe("isPrivateIp", () => {
   it.each([
@@ -35,5 +48,31 @@ describe("isPrivateIp", () => {
     "http://[::ffff:127.0.0.1]/",
   ])("rejects transition address URL %s", async (url) => {
     expect(await validateUrlForSsrf(url)).toBe(false);
+  });
+});
+
+describe("validateUrlForSsrf DNS checks", () => {
+  it("accepts a CDN host whose address order rotates between lookups", async () => {
+    // discord.gg answers 162.159.x.234 in a different order on every query.
+    const lookup = mockLookups(
+      ["162.159.135.234", "162.159.136.234"],
+      ["162.159.136.234", "162.159.135.234"],
+    );
+
+    expect(await validateUrlForSsrf("https://discord.gg/abcdef")).toBe(true);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(lookup).toHaveBeenCalledWith("discord.gg", { all: true });
+  });
+
+  it("rejects a host with any private address in either lookup", async () => {
+    mockLookups(["162.159.135.234"], ["162.159.135.234", "127.0.0.1"]);
+
+    expect(await validateUrlForSsrf("https://rebind.example/")).toBe(false);
+  });
+
+  it("rejects a host that resolves to no address", async () => {
+    mockLookups([], []);
+
+    expect(await validateUrlForSsrf("https://empty.example/")).toBe(false);
   });
 });
