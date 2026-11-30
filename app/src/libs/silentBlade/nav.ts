@@ -110,7 +110,10 @@ const segmentHitsBox = (
   return true;
 };
 
-/** Whether a block stands between two points. Round blocks hide a little less than drawn. */
+/** The share of a round block's radius that stops sight: it hides a little less than drawn. */
+export const SB_ROUND_SIGHT = 0.9;
+
+/** Whether a block stands between two points. */
 export const segmentHitsBlock = (
   ax: number,
   ay: number,
@@ -119,7 +122,7 @@ export const segmentHitsBlock = (
   block: SbBlock,
 ) =>
   block.round
-    ? segmentHitsCircle(ax, ay, bx, by, block.x, block.y, block.hw * 0.9)
+    ? segmentHitsCircle(ax, ay, bx, by, block.x, block.y, block.hw * SB_ROUND_SIGHT)
     : segmentHitsBox(ax, ay, bx, by, block);
 
 /** Whether nothing solid stands between two points. */

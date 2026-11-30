@@ -11,7 +11,6 @@ import { decodeSbActions } from "@/libs/silentBlade/actionLog";
 import {
   SB_REGIONS,
   SB_STARS,
-  SB_TPS,
   SB_TRAINING,
   SB_TRAINING_INFO,
   SB_VILLAGE_POINTS,
@@ -22,7 +21,6 @@ import { type SbLevelRef, sbLevelKey } from "@/libs/silentBlade/level";
 import {
   parseSbProgress,
   type SbProgress,
-  type SbRunResult,
   sbContractOpen,
   sbHeatOpen,
   settleSbRun,
@@ -293,33 +291,23 @@ export const silentBladeRouter = createTRPCRouter({
       });
       // The replay is deterministic, so a refused log stays refused.
       if (!result.ok) return refusedForGood(result.message);
-      const key = sbLevelKey(token.level);
-      const run: SbRunResult = {
-        key,
-        starMarks: result.starMarks,
-        won: result.won,
-        stars: result.stars,
-        seconds: Math.floor(result.ticks / SB_TPS),
-        takedowns: result.takedowns,
-        alarms: result.alarms,
-        pouchMarks: result.pouchMarks,
-      };
+      const { run } = result;
       const receiptOf = (marks: number) => ({
         claimKey,
         villageId: claimant.villageId,
-        contract: key,
-        won: result.won,
-        stars: result.stars.length,
+        contract: run.key,
+        won: run.won,
+        stars: run.stars.length,
         ticks: result.ticks,
-        takedowns: result.takedowns,
-        alarms: result.alarms,
+        takedowns: run.takedowns,
+        alarms: run.alarms,
         marks,
       });
       if (token.challenge)
         return await settleBladeChallenge(ctx, {
           nonce: token.nonce,
           challenge: token.challenge,
-          won: sbChallengeWon(result.won, result.alarms, token.challenge),
+          won: sbChallengeWon(run.won, run.alarms, token.challenge),
           receipt: receiptOf(0),
           contracts: progressFrom(row).contracts,
         });
@@ -335,13 +323,11 @@ export const silentBladeRouter = createTRPCRouter({
       if (paid.rowsAffected === 0) return refusedForGood(REPLACED_RUN_MESSAGE);
       const paidAt = new Date();
       const dutyReward =
-        token.level.kind === "daily" && result.won
-          ? tdDailyReward(claimant.level)
-          : null;
+        token.level.kind === "daily" && run.won ? tdDailyReward(claimant.level) : null;
       // The elusive run could start only once this week and has just retired, so its
       // bounty pays once.
       const bounty =
-        token.level.kind === "elusive" && result.won
+        token.level.kind === "elusive" && run.won
           ? sbElusiveBounty(claimant.level)
           : null;
       const [duty] = await Promise.all([
@@ -373,7 +359,7 @@ export const silentBladeRouter = createTRPCRouter({
           reward.villageTokens,
           claimant.villageId,
         );
-      const summary = result.won
+      const summary = run.won
         ? `Contract cleared: +${settled.marks.toLocaleString()} marks.`
         : token.level.kind === "elusive"
           ? "The elusive target slipped away. A new one arrives on Monday."
@@ -392,7 +378,7 @@ export const silentBladeRouter = createTRPCRouter({
           ? `${summary} ${reward ? "Daily Shadow Den report delivered" : "Elusive bounty paid"}: +${paidOut.ryo.toLocaleString()} ryo, +${paidOut.prestige} prestige${claimant.villageId ? ` and +${paidOut.villageTokens} tokens for your village` : ""}.`
           : summary,
         marksEarned: settled.marks,
-        record: settled.isBest ? (settled.progress.contracts[key] ?? null) : null,
+        record: settled.isBest ? (settled.progress.contracts[run.key] ?? null) : null,
         unlocked: settled.unlocked,
         dailyReward: reward ?? undefined,
         bounty: bounty ?? undefined,

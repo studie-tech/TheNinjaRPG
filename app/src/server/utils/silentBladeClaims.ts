@@ -11,12 +11,13 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { env } from "@/env/server.mjs";
-import { SB_TPS, type SbStar, sbNoTraining } from "@/libs/silentBlade/content";
+import { SB_TPS, sbNoTraining } from "@/libs/silentBlade/content";
+import type { SbRunResult } from "@/libs/silentBlade/progress";
 import {
   advanceSbReplay,
   createSbReplay,
   type SbAction,
-  sbStars,
+  sbRunResult,
 } from "@/libs/silentBlade/sim";
 import { strictRateLimit } from "@/server/utils/rateLimit";
 import type { SilentBladeRunToken } from "@/validators/silentBlade";
@@ -80,16 +81,7 @@ export const checkSilentBladeClaimTiming = (input: {
 };
 
 export type SilentBladeClaimResult =
-  | {
-      ok: true;
-      won: boolean;
-      stars: SbStar[];
-      ticks: number;
-      takedowns: number;
-      alarms: number;
-      pouchMarks: number;
-      starMarks: number;
-    }
+  | { ok: true; ticks: number; run: SbRunResult }
   | { ok: false; message: string };
 
 /**
@@ -104,11 +96,7 @@ export const verifySilentBladeRun = async (input: {
 }): Promise<SilentBladeClaimResult> => {
   const { token, endTick } = input;
   const replay = createSbReplay(
-    {
-      level: token.level,
-      training: { ...sbNoTraining(), ...token.training },
-      challenge: token.challenge ? { ghost: token.challenge.ghost } : undefined,
-    },
+    { level: token.level, training: { ...sbNoTraining(), ...token.training } },
     input.actions,
   );
   const slice = input.sliceTicks ?? SB_REPLAY_SLICE_TICKS;
@@ -123,14 +111,5 @@ export const verifySilentBladeRun = async (input: {
   // The timing check trusted the claimed end tick; the replay must end exactly there.
   if (!state.over || state.tick !== endTick)
     return { ok: false, message: "This contract has not ended yet." };
-  return {
-    ok: true,
-    won: state.won,
-    stars: sbStars(state),
-    ticks: state.tick,
-    takedowns: state.takedowns,
-    alarms: state.alarms,
-    pouchMarks: state.marks,
-    starMarks: state.level.starMarks,
-  };
+  return { ok: true, ticks: state.tick, run: sbRunResult(state) };
 };

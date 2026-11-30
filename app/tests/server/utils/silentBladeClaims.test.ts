@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { nanoid } from "nanoid";
 import { decodeSbActions, encodeSbActions } from "@/libs/silentBlade/actionLog";
 import { SB_TPS, sbNoTraining } from "@/libs/silentBlade/content";
+import { sbLevelKey } from "@/libs/silentBlade/level";
 import type { SbAction } from "@/libs/silentBlade/sim";
 import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
 import {
@@ -93,13 +94,17 @@ describe("Silent Blade claims", () => {
     });
     expect(result).toEqual({
       ok: true,
-      won: state.won,
-      stars: expect.arrayContaining(["cleared"]),
       ticks: state.tick,
-      takedowns: state.takedowns,
-      alarms: state.alarms,
-      pouchMarks: state.marks,
-      starMarks: state.level.starMarks,
+      run: {
+        key: sbLevelKey(run.level),
+        starMarks: state.level.starMarks,
+        won: state.won,
+        stars: expect.arrayContaining(["cleared"]),
+        seconds: Math.floor(state.tick / SB_TPS),
+        takedowns: state.takedowns,
+        alarms: state.alarms,
+        pouchMarks: state.marks,
+      },
     });
   });
 

@@ -26,7 +26,6 @@ import { prepareTowerDefenseTerrain } from "@/libs/rendering/scenes/towerDefense
 import { createRenderScope } from "@/libs/rendering/scope";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import {
-  SB_GUARD_INFO,
   SB_REGION_INFO,
   SB_TICK_SECONDS,
   type SbRegion,
@@ -35,15 +34,18 @@ import { type SbLevel, type SbLevelRef, sbLevel } from "@/libs/silentBlade/level
 import {
   inCircle,
   SB_DIRECTIONS,
+  SB_ROUND_SIGHT,
   type SbBlock,
   type SbCircle,
 } from "@/libs/silentBlade/nav";
 import {
+  SB_SMOKE_SIGHT,
   type SbEvent,
   type SbGuard,
   type SbState,
   sbHeroHidden,
   sbHeroStep,
+  sbVision,
 } from "@/libs/silentBlade/sim";
 import type {
   LpcAnimation,
@@ -779,15 +781,10 @@ export const createSilentBladeScene = async (options: {
       now: number,
       reduced: boolean,
     ) => {
-      const info = SB_GUARD_INFO[guard.kind];
-      const spec = level.guards[guard.id - 1];
-      if (!spec) return;
       const alert = guard.state === "alert";
       const stunned = state.tick < guard.stunUntil;
-      const range = spec.range * (alert ? 1.15 : 1);
-      const half = Math.acos(
-        Math.max(-1, Math.min(1, alert ? info.cosHalf - 0.3 : info.cosHalf)),
-      );
+      const { range, cosHalf } = sbVision(state, guard);
+      const half = Math.acos(Math.max(-1, Math.min(1, cosHalf)));
       const heading = Math.atan2(guard.fy, guard.fx);
       const ox = view.x,
         oy = view.y + 0.15;
@@ -1072,7 +1069,7 @@ const rayReach = (
   // Slab tests on scalars: this runs for every ray of every cone each frame.
   for (const block of blocks) {
     if (block.round) {
-      circle(block.x, block.y, block.hw * 0.9);
+      circle(block.x, block.y, block.hw * SB_ROUND_SIGHT);
       continue;
     }
     let low = 0,
@@ -1096,7 +1093,7 @@ const rayReach = (
     }
     if (hit && low <= high && low < reach) reach = low;
   }
-  for (const cloud of smokes) circle(cloud.x, cloud.y, cloud.radius * 0.85);
+  for (const cloud of smokes) circle(cloud.x, cloud.y, cloud.radius * SB_SMOKE_SIGHT);
   return Math.max(0, reach);
 };
 

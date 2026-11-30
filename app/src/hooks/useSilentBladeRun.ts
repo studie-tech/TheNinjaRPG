@@ -35,8 +35,8 @@ import {
   sbChallengeWon,
   sbEndTick,
   sbHeroHidden,
+  sbRunResult,
   sbSeconds,
-  sbStars,
   sbTargets,
   stepSb,
 } from "@/libs/silentBlade/sim";
@@ -238,16 +238,8 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const finish = useCallback(
     (state: SbState) => {
       const won = sbChallengeWon(state.won, state.alarms, state.config.challenge);
-      const run: SbRunResult = {
-        key: sbLevelKey(state.config.level),
-        starMarks: state.level.starMarks,
-        won,
-        stars: won ? sbStars(state) : [],
-        seconds: Math.floor(sbSeconds(state)),
-        takedowns: state.takedowns,
-        alarms: state.alarms,
-        pouchMarks: state.marks,
-      };
+      const result = sbRunResult(state);
+      const run = { ...result, won, stars: won ? result.stars : [] };
       const challenge = session.current?.challenge;
       setPhase("over");
       const cause = won

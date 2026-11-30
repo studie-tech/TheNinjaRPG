@@ -32,7 +32,12 @@ import {
   type SbTrainingLevels,
   sbPouchMarks,
 } from "@/libs/silentBlade/content";
-import { type SbLevel, type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
+import {
+  type SbLevel,
+  type SbLevelRef,
+  sbLevel,
+  sbLevelKey,
+} from "@/libs/silentBlade/level";
 import {
   clearSight,
   findPath,
@@ -43,6 +48,7 @@ import {
   segmentHitsBlock,
   segmentHitsCircle,
 } from "@/libs/silentBlade/nav";
+import type { SbRunResult } from "@/libs/silentBlade/progress";
 
 /** Bumped whenever a change would replay an existing log differently. */
 export const SB_SIM_VERSION = 1;
@@ -281,6 +287,28 @@ export const sbStars = (state: SbState): SbStar[] => {
   return stars;
 };
 
+/** What a finished run comes to, before any quest challenge. */
+export const sbRunResult = (state: SbState): SbRunResult => ({
+  key: sbLevelKey(state.config.level),
+  starMarks: state.level.starMarks,
+  won: state.won,
+  stars: sbStars(state),
+  seconds: Math.floor(sbSeconds(state)),
+  takedowns: state.takedowns,
+  alarms: state.alarms,
+  pouchMarks: state.marks,
+});
+
+/** How far and how wide an outlaw sees: an alerted one looks about it, wider and further. */
+export const sbVision = (state: SbState, guard: SbGuard) => {
+  const { cosHalf } = SB_GUARD_INFO[guard.kind];
+  const alert = guard.state === "alert";
+  return {
+    range: guardSpec(state, guard).range * (alert ? 1.15 : 1),
+    cosHalf: alert ? cosHalf - 0.3 : cosHalf,
+  };
+};
+
 /** Whether a run meets its quest challenge: a ghost challenge fails on any alarm. */
 export const sbChallengeWon = (
   won: boolean,
@@ -415,9 +443,7 @@ const perceive = (state: SbState, guard: SbGuard) => {
   const spec = SB_GUARD_INFO[guard.kind];
   const levelSpec = guardSpec(state, guard);
   const alert = guard.state === "alert";
-  // An alerted outlaw looks about it: a wider cone, a little further.
-  const range = levelSpec.range * (alert ? 1.15 : 1);
-  const cosHalf = alert ? spec.cosHalf - 0.3 : spec.cosHalf;
+  const { range, cosHalf } = sbVision(state, guard);
   const dx = hero.x - guard.x,
     dy = hero.y - guard.y;
   const squared = dx * dx + dy * dy;
@@ -730,11 +756,16 @@ const turnBy = (guard: SbGuard, share: number) => {
   guard.fy = by / length;
 };
 
+/** The share of a smoke cloud's radius that stops sight. */
+export const SB_SMOKE_SIGHT = 0.85;
+
 /** Whether nothing solid or smoky stands between two points. */
 const hasSight = (state: SbState, ax: number, ay: number, bx: number, by: number) => {
   if (!clearSight(state.level.blocks, ax, ay, bx, by)) return false;
   for (const cloud of state.smokes)
-    if (segmentHitsCircle(ax, ay, bx, by, cloud.x, cloud.y, cloud.radius * 0.85))
+    if (
+      segmentHitsCircle(ax, ay, bx, by, cloud.x, cloud.y, cloud.radius * SB_SMOKE_SIGHT)
+    )
       return false;
   return true;
 };
