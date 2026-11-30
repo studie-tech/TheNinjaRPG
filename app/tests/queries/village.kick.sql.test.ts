@@ -15,13 +15,7 @@ import {
   getTestDatabase,
   resetTables,
 } from "../setup/testDatabase";
-import { readUser } from "../setup/userReads";
-
-const requireUser = async (id: string) => {
-  const user = await readUser(id);
-  if (!user) throw new Error(`Missing fixture user ${id}`);
-  return user;
-};
+import { requireUser } from "../setup/userReads";
 
 const NOW = new Date();
 const REASON = "Repeated harassment of village members";

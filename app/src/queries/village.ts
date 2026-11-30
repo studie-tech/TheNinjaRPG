@@ -50,6 +50,7 @@ import { hasRequiredRank } from "@/libs/rank";
 import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
+import { addDays } from "@/utils/time";
 
 /** Read expulsion authority and cooldown with the actor's home village in one query. */
 export const findVillageKickActor = (
@@ -750,7 +751,7 @@ export const kickVillageMember = (
       target.villagePenaltyWaivers = 2,
       target.villageKickReason = ${reason},
       target.villageRejoinBans = JSON_SET(COALESCE(target.villageRejoinBans, JSON_OBJECT()),
-        ${`$.${JSON.stringify(villageId)}`}, ${new Date(now.getTime() + VILLAGE_KICK_REJOIN_DAYS * 86400000).toISOString()}),
+        ${`$.${JSON.stringify(villageId)}`}, ${addDays(now, VILLAGE_KICK_REJOIN_DAYS).toISOString()}),
       target.villageDutyVillageId = NULL,
       target.villageDutyStartedAt = NULL,
       target.senseiId = NULL,
@@ -769,7 +770,7 @@ export const kickVillageMember = (
     )}
     AND (target.tutorialOn = false OR target.tutorialStep >= ${TUTORIAL_STEPS_COUNT})
     AND target.status NOT IN ('BATTLE', 'QUEUED')
-    AND (actor.lastKageKickAt IS NULL OR actor.lastKageKickAt <= ${new Date(now.getTime() - KAGE_KICK_COOLDOWN_DAYS * 86400000)})
+    AND (actor.lastKageKickAt IS NULL OR actor.lastKageKickAt <= ${addDays(now, -KAGE_KICK_COOLDOWN_DAYS)})
 `);
 
 /** Record the required expulsion reason for staff review. */

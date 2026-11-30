@@ -3,6 +3,7 @@ import { api } from "@/app/_trpc/client";
 import { KAGE_KICK_COOLDOWN_DAYS } from "@/drizzle/constants";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { showMutationToast } from "@/libs/toast";
+import { addDays } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Bind expulsion controls to the current Kage and refresh the affected membership list. */
@@ -44,7 +45,7 @@ export const useVillageKick = (villageId: string) => {
   });
   const lastKick = user?.lastKageKickAt;
   const availableAt = lastKick
-    ? new Date(new Date(lastKick).getTime() + KAGE_KICK_COOLDOWN_DAYS * 86400000)
+    ? addDays(new Date(lastKick), KAGE_KICK_COOLDOWN_DAYS)
     : null;
   const canKick =
     !!user &&
