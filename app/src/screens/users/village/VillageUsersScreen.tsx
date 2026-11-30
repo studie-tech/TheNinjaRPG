@@ -52,6 +52,7 @@ export function VillageUsersScreen(props: { params: { villageid: string } }) {
       kick:
         kick.canKick && user.userId !== kick.actorId ? (
           <VillageKickButton
+            key={user.userId}
             username={user.username}
             disabled={coolingDown || kick.isPending}
             isPending={kick.isPending}
