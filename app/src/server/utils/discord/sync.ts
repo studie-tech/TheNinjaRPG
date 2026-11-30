@@ -324,6 +324,9 @@ export const syncDiscordAccount = async (
           }
         }
         const managed = managedRoles(config);
+        // Retire replaced mappings, excluding legacy rank-name checkpoints.
+        if (primary.syncedRank && /^\d{17,20}$/.test(primary.syncedRank))
+          managed.add(primary.syncedRank);
         for (const role of wanted.filter((role) => !member.roles.includes(role)))
           await addRole(config, discordId, role, AUDIT_REASON);
         for (const role of member.roles.filter(

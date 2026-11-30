@@ -82,6 +82,7 @@ type Call = {
 };
 let calls: Call[] = [];
 let guildMember: { nick: string | null; roles: string[] } | null = null;
+let failedRoleRemoval: string | null = null;
 /** What Discord reports for a bearer token at /oauth2/@me. */
 let authorization = {
   application: { id: "1111111111111111111" },
@@ -130,6 +131,8 @@ const fakeDiscord = (user = { id: OLD_DISCORD, username: "naruto_fan" }) => {
       if (path === "/oauth2/@me") return ok(authorization);
       if (path === "/users/@me") return ok(user);
       if (path.endsWith("/role-connection")) return ok({});
+      if (method === "DELETE" && path.endsWith(`/roles/${failedRoleRemoval}`))
+        return ok({ code: 50013, message: "Missing Permissions" }, 403);
       if (path.startsWith(`/guilds/${GUILD}/members/`) && method === "GET")
         return guildMember
           ? ok(guildMember)
@@ -251,6 +254,7 @@ describeWithDatabase("Discord links (SQL)", () => {
     Object.assign(process.env, ENV);
     calls = [];
     guildMember = null;
+    failedRoleRemoval = null;
     authorization = {
       ...authorization,
       application: { id: ENV.DISCORD_CLIENT_ID },
@@ -1017,6 +1021,82 @@ describeWithDatabase("Discord links (SQL)", () => {
     expect((await database.query.discordLink.findFirst())?.syncedRank).toBe(
       CHUNIN_ROLE,
     );
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+  });
+
+  it.each([
+    ["replaces a mapped rank role", STUDENT_ROLE, CHUNIN_ROLE, [STUDENT_ROLE]],
+    ["removes an unmapped rank role", STUDENT_ROLE, null, [STUDENT_ROLE]],
+    ["keeps a rank role still wanted as verified", VERIFIED_ROLE, CHUNIN_ROLE, []],
+    ["never removes a legacy rank-name checkpoint", "STUDENT", CHUNIN_ROLE, []],
+  ] as const)("%s", async (_name, syncedRank, rankRoleId, removedRoles) => {
+    const database = await getTestDatabase();
+    await insertDiscordLink(database, {
+      ...linkValues("user-a", OLD_DISCORD),
+      syncedLevel: 20,
+      syncedUsername: "Alpha",
+      syncedVillageId: "village-a",
+      syncedRank,
+      syncedAt: new Date(),
+    });
+    process.env.DISCORD_RANK_ROLE_IDS = JSON.stringify(
+      rankRoleId ? { STUDENT: rankRoleId } : { CHUNIN: CHUNIN_ROLE },
+    );
+    guildMember = {
+      nick: "Alpha",
+      roles: [...new Set([VERIFIED_ROLE, VILLAGE_ROLE, syncedRank])],
+    };
+
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
+    expect(await reconcileDiscordLinks(database)).toMatchObject({
+      processed: 1,
+      failed: 0,
+    });
+    const rolePaths = (method: string) =>
+      calls
+        .filter((call) => call.method === method && call.path.includes("/roles/"))
+        .map((call) => call.path.split("/roles/")[1]);
+    expect(rolePaths("PUT")).toEqual(rankRoleId ? [rankRoleId] : []);
+    expect(rolePaths("DELETE")).toEqual([...removedRoles]);
+    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe(rankRoleId);
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+  });
+
+  it("retries removing a replaced rank role before advancing its checkpoint", async () => {
+    const database = await getTestDatabase();
+    await insertDiscordLink(database, {
+      ...linkValues("user-a", OLD_DISCORD),
+      syncedLevel: 20,
+      syncedUsername: "Alpha",
+      syncedVillageId: "village-a",
+      syncedRank: STUDENT_ROLE,
+      syncedAt: new Date(),
+    });
+    process.env.DISCORD_RANK_ROLE_IDS = JSON.stringify({ STUDENT: CHUNIN_ROLE });
+    guildMember = {
+      nick: "Alpha",
+      roles: [VERIFIED_ROLE, VILLAGE_ROLE, STUDENT_ROLE],
+    };
+    failedRoleRemoval = STUDENT_ROLE;
+
+    expect(await reconcileDiscordLinks(database)).toMatchObject({ failed: 1 });
+    expect(await database.query.discordLink.findFirst()).toMatchObject({
+      syncedRank: STUDENT_ROLE,
+      syncError: expect.stringContaining("Missing Permissions"),
+    });
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
+
+    failedRoleRemoval = null;
+    guildMember.roles.push(CHUNIN_ROLE);
+    calls = [];
+    expect(await reconcileDiscordLinks(database)).toMatchObject({ failed: 0 });
+    expect(
+      calls.filter((call) => call.method === "DELETE").map((call) => call.path),
+    ).toEqual([`/guilds/${GUILD}/members/${OLD_DISCORD}/roles/${STUDENT_ROLE}`]);
+    expect(await database.query.discordLink.findFirst()).toMatchObject({
+      syncedRank: CHUNIN_ROLE,
+      syncError: null,
+    });
     expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
   });
 
