@@ -30,6 +30,7 @@ import {
   userData,
   userReport,
 } from "@/drizzle/schema";
+import { DiscordRankRoleKeys, discordRankRoleId } from "@/libs/discordLink";
 import type { DrizzleClient } from "@/server/db";
 import { encryptToken } from "@/server/utils/discord/secrets";
 import { clampActionLogText } from "@/utils/actionLog";
@@ -571,18 +572,17 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
   refreshBefore: Date,
   sanctioned: SQL<unknown>,
   hasPrimary: SQL<unknown>,
-  /** Rank role keys with a role (`discordMappedRankRoleKeys`); other ranks store null. */
-  mappedRankKeys: readonly string[],
+  rankRoleIds: Record<string, string>,
   limit: number,
 ) => {
   // Mirrors discordRankRoleKey.
   const rankKey = sql`CASE WHEN ${userData.rank} = 'NONE' THEN NULL WHEN ${userData.isOutlaw} THEN CONCAT('OUTLAW ', ${userData.rank}) ELSE ${userData.rank} END`;
-  // Mirrors discordAppliedRankKey: the key when it has a role, else NULL.
-  const appliedRankKey = mappedRankKeys.length
-    ? sql`CASE WHEN ${rankKey} IN (${sql.join(
-        mappedRankKeys.map((key) => sql`${key}`),
-        sql`, `,
-      )}) THEN ${rankKey} ELSE NULL END`
+  const roleCases = DiscordRankRoleKeys.flatMap((key) => {
+    const roleId = discordRankRoleId(rankRoleIds, key);
+    return roleId ? [sql`WHEN ${key} THEN ${roleId}`] : [];
+  });
+  const rankRoleId = roleCases.length
+    ? sql`CASE ${rankKey} ${sql.join(roleCases, sql` `)} ELSE NULL END`
     : sql`NULL`;
   return client
     .select({
@@ -606,7 +606,7 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
             sql`NOT (${discordLink.syncedUsername} <=> ${userData.username})`,
             sql`NOT (${discordLink.syncedVillageId} <=> ${userData.villageId})`,
             sql`NOT (${discordLink.syncedLevel} <=> ${userData.level})`,
-            sql`NOT (${discordLink.syncedRank} <=> ${appliedRankKey})`,
+            sql`NOT (${discordLink.syncedRank} <=> ${rankRoleId})`,
           ),
         ),
       ),

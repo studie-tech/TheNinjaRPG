@@ -10,8 +10,6 @@ import {
 import type { DiscordLink, discordLink } from "@/drizzle/schema";
 import {
   DISCORD_RELINK_REQUIRED,
-  discordAppliedRankKey,
-  discordMappedRankRoleKeys,
   discordNicknameFor,
   discordRankRoleId,
   discordRankRoleKey,
@@ -290,13 +288,14 @@ export const syncDiscordAccount = async (
   // Server membership, nickname and roles.
   const nick = discordNicknameFor(character.username);
   const wanted = desiredRoles(config, character);
-  // Only a rank that has a role counts as applied, so mapping its role later re-syncs it.
-  const rankKey = discordAppliedRankKey(config.rankRoleIds, character);
+  // Checkpoint the resolved role so mapping changes also trigger the next hourly sync.
+  const rankRoleId =
+    discordRankRoleId(config.rankRoleIds, discordRankRoleKey(character)) ?? null;
   const needsMember =
     force ||
     primary.syncedUsername !== character.username ||
     primary.syncedVillageId !== character.villageId ||
-    primary.syncedRank !== rankKey ||
+    primary.syncedRank !== rankRoleId ||
     update.syncedBanned === false;
   if (needsMember) {
     let applied = true;
@@ -339,7 +338,7 @@ export const syncDiscordAccount = async (
     if (applied) {
       update.syncedUsername = character.username;
       update.syncedVillageId = character.villageId;
-      update.syncedRank = rankKey;
+      update.syncedRank = rankRoleId;
     }
   }
   await saveSyncState(client, discordId, update, errors);
@@ -484,7 +483,7 @@ export const fetchLinksNeedingSync = (
     refreshBefore,
     sanctioned,
     hasPrimary,
-    discordMappedRankRoleKeys(config?.rankRoleIds ?? {}),
+    config?.rankRoleIds ?? {},
     limit,
   );
 };

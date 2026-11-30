@@ -260,20 +260,3 @@ export const discordRankRoleId = (
       : undefined)
   );
 };
-
-/**
- * Rank role keys that resolve to a role under this mapping. Only these are stored as the
- * applied rank (`DiscordLink.syncedRank`); any other rank stores null, so mapping a rank's
- * role later makes its members differ from their checkpoint and the sync applies the role.
- */
-export const discordMappedRankRoleKeys = (rankRoleIds: Record<string, string>) =>
-  DiscordRankRoleKeys.filter((key) => discordRankRoleId(rankRoleIds, key));
-
-/** The rank role key to store as applied: the character's key when it has a role, else null. */
-export const discordAppliedRankKey = (
-  rankRoleIds: Record<string, string>,
-  character: { rank: UserRank; isOutlaw: boolean },
-) => {
-  const key = discordRankRoleKey(character);
-  return discordRankRoleId(rankRoleIds, key) ? key : null;
-};

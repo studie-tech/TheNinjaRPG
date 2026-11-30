@@ -4,8 +4,6 @@ import {
   DiscordLinkResults,
   describeDiscordLinkResult,
   discordAccountEligibleAt,
-  discordAppliedRankKey,
-  discordMappedRankRoleKeys,
   discordNicknameFor,
   discordRankRoleId,
   discordRankRoleKey,
@@ -104,27 +102,6 @@ describe("discord rank roles", () => {
     expect(discordRankRoleId(roles, "OUTLAW GENIN")).toBe("1");
     expect(discordRankRoleId(roles, "JONIN")).toBeUndefined();
     expect(discordRankRoleId(roles, null)).toBeUndefined();
-  });
-
-  it("checkpoints only a rank that has a role", () => {
-    const roles = { GENIN: "1", "OUTLAW CHUNIN": "3" };
-    expect(discordAppliedRankKey(roles, { rank: "GENIN", isOutlaw: false })).toBe(
-      "GENIN",
-    );
-    // The outlaw falls back to the plain rank's role, so the outlaw key is applied.
-    expect(discordAppliedRankKey(roles, { rank: "GENIN", isOutlaw: true })).toBe(
-      "OUTLAW GENIN",
-    );
-    expect(discordAppliedRankKey(roles, { rank: "JONIN", isOutlaw: true })).toBeNull();
-    expect(discordAppliedRankKey(roles, { rank: "NONE", isOutlaw: false })).toBeNull();
-    // Without a mapping nothing is applied, so the checkpoint stays null.
-    expect(discordAppliedRankKey({}, { rank: "CHUNIN", isOutlaw: false })).toBeNull();
-    expect(discordMappedRankRoleKeys({})).toEqual([]);
-    expect(discordMappedRankRoleKeys(roles)).toEqual([
-      "GENIN",
-      "OUTLAW GENIN",
-      "OUTLAW CHUNIN",
-    ]);
   });
 
   it("reads rank keys in any case, with underscores or as rank titles", () => {

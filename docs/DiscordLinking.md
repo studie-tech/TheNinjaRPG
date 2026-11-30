@@ -194,12 +194,12 @@ unless explicitly mapped.
 | `OUTLAW ELITE JONIN` | Warlord |
 
 The names match the in-game rank titles (`showUserRank`); the role names themselves are free,
-only the ids matter. The applied rank key is stored in `DiscordLink.syncedRank`, and only when
-that rank has a role; a rank without one stores null. The hourly cron re-syncs a link whose value
-differs from what its character's rank, outlaw status and the current mapping give, so mapping a
-rank's role applies it to existing members within the hour, and an unset mapping causes no
-re-syncs. Changing the role id of a key that is already mapped reaches existing members on the
-weekly full refresh, or right away through a staff resync.
+only the ids matter. The resolved rank role id is stored in `DiscordLink.syncedRank`; a rank
+without a mapped role stores null. The hourly cron re-syncs a link whose checkpoint differs
+from the role id resolved for its character's rank, outlaw status and current mapping. Adding
+or changing a role id therefore applies it to existing members in hourly batches of up to
+100 links, and an unset mapping causes no repeated syncs. Rank-name checkpoints also differ
+from role ids and are refreshed once, including when roles are configured at deployment.
 
 ## Rollout
 

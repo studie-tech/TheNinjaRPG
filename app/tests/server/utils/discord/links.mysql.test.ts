@@ -395,7 +395,7 @@ describeWithDatabase("Discord links (SQL)", () => {
       syncedUsername: "Alpha",
       syncedVillageId: "village-a",
       syncedLevel: 20,
-      syncedRank: "STUDENT",
+      syncedRank: STUDENT_ROLE,
       syncError: null,
     });
     // Tokens are stored encrypted.
@@ -849,7 +849,7 @@ describeWithDatabase("Discord links (SQL)", () => {
     expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
   });
 
-  it.each(["STUDENT", "CHUNIN"] as const)(
+  it.each([STUDENT_ROLE, CHUNIN_ROLE] as const)(
     "retries membership after a player without guilds.join joins with %s checkpoint",
     async (syncedRank) => {
       const database = await getTestDatabase();
@@ -880,7 +880,7 @@ describeWithDatabase("Discord links (SQL)", () => {
       expect(
         (
           await syncDiscordMember(database, "user-a", {
-            force: syncedRank === "CHUNIN",
+            force: syncedRank === CHUNIN_ROLE,
           })
         ).synced,
       ).toBe(true);
@@ -911,7 +911,7 @@ describeWithDatabase("Discord links (SQL)", () => {
         calls.filter((call) => call.method === "DELETE").map((call) => call.path),
       ).toEqual([`/guilds/${GUILD}/members/${OLD_DISCORD}/roles/${STUDENT_ROLE}`]);
       const syncedLink = await database.query.discordLink.findFirst();
-      expect(syncedLink?.syncedRank).toBe("CHUNIN");
+      expect(syncedLink?.syncedRank).toBe(CHUNIN_ROLE);
       expect(syncedLink?.syncedUsername).toBe("Alpha");
       expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
     },
@@ -938,7 +938,9 @@ describeWithDatabase("Discord links (SQL)", () => {
     await reconcileDiscordLinks(database);
     expect(rolePaths("PUT")).toEqual([CHUNIN_ROLE]);
     expect(rolePaths("DELETE")).toEqual([STUDENT_ROLE]);
-    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe("CHUNIN");
+    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe(
+      CHUNIN_ROLE,
+    );
     expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
 
     // Turning outlaw alone (same village id) is a rank role change too.
@@ -967,6 +969,54 @@ describeWithDatabase("Discord links (SQL)", () => {
     await reconcileDiscordLinks(database);
     expect(rolePaths("PUT")).toEqual([]);
     expect(rolePaths("DELETE")).toEqual([LOWER_OUTLAW_ROLE]);
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+  });
+
+  it("applies a configured role to a rank-name checkpoint without a forced sync", async () => {
+    const database = await getTestDatabase();
+    await insertDiscordLink(database, {
+      ...linkValues("user-a", OLD_DISCORD),
+      syncedLevel: 20,
+      syncedUsername: "Alpha",
+      syncedVillageId: "village-a",
+      syncedRank: "STUDENT",
+      syncedAt: new Date(),
+    });
+    guildMember = { nick: "Alpha", roles: [VERIFIED_ROLE, VILLAGE_ROLE] };
+
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
+    await reconcileDiscordLinks(database);
+    expect(
+      calls
+        .filter((call) => call.method === "PUT" && call.path.includes("/roles/"))
+        .map((call) => call.path.split("/roles/")[1]),
+    ).toEqual([STUDENT_ROLE]);
+    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe(
+      STUDENT_ROLE,
+    );
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+
+    // Outlaw Students inherit the plain rank's role and keep the same checkpoint.
+    await database
+      .update(userData)
+      .set({ isOutlaw: true })
+      .where(eq(userData.userId, "user-a"));
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+
+    // Changing that fallback role's id triggers reconciliation too.
+    process.env.DISCORD_RANK_ROLE_IDS = JSON.stringify({ STUDENT: CHUNIN_ROLE });
+    guildMember = { nick: "Alpha", roles: [VERIFIED_ROLE, STUDENT_ROLE] };
+    calls = [];
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
+    await reconcileDiscordLinks(database);
+    expect(
+      calls.some(
+        (call) => call.method === "PUT" && call.path.endsWith(`/roles/${CHUNIN_ROLE}`),
+      ),
+    ).toBe(true);
+    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe(
+      CHUNIN_ROLE,
+    );
     expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
   });
 
@@ -1004,7 +1054,9 @@ describeWithDatabase("Discord links (SQL)", () => {
     expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
     await reconcileDiscordLinks(database);
     expect(rolePaths("PUT")).toEqual([STUDENT_ROLE]);
-    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe("STUDENT");
+    expect((await database.query.discordLink.findFirst())?.syncedRank).toBe(
+      STUDENT_ROLE,
+    );
     expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
     warn.mockRestore();
   });
