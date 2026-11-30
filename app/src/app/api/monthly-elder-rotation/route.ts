@@ -39,7 +39,8 @@ export async function GET(request: Request) {
   } else {
     return Response.json(
       {
-        error: "Elder rotation cron should only run on cutoff or deadline days",
+        error:
+          "Elder rotation cron should only run on the cutoff day or on/after the deadline day",
       },
       { status: 400 },
     );
@@ -104,7 +105,7 @@ async function handleCutoff() {
 }
 
 /**
- * Rotation handler - runs on ELDER_NOMINATION_DEADLINE_DAY (28th) to promote elders and reset points
+ * Rotate on or after ELDER_NOMINATION_DEADLINE_DAY (28th) to promote elders and reset points.
  * By this time nominations have closed, so nominees are final and ready for promotion.
  */
 async function handleRotation() {
@@ -173,7 +174,7 @@ async function handleRotation() {
 
         // Promote all valid nominees, reset clan fields and log the outcome. One
         // statement at a time: a PlanetScale transaction session rejects overlapping
-        // statements ("transaction in use"), which rolled back the whole rotation.
+        // statements ("transaction in use"), aborting the transaction.
         if (toPromote.length > 0) await updateUserDataForHandleRotation2(tx, toPromote);
         await updateClanForHandleRotation(tx, villageIds);
         if (logs.length > 0) await insertActionLogForHandleRotation(tx, logs);
