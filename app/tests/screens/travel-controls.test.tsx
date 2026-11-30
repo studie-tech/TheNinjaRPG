@@ -93,10 +93,12 @@ function TravelFixture({
   global = false,
   tutorial = false,
   immersive = false,
+  sessionOverrides,
 }: {
   global?: boolean;
   tutorial?: boolean;
   immersive?: boolean;
+  sessionOverrides?: Partial<TravelSession>;
 }) {
   const quickTravelForm = useForm({ defaultValues: { sector: 1 } });
   const session = {
@@ -124,6 +126,7 @@ function TravelFixture({
     setQuickTravelOpen,
     setCameraFocusRevision: vi.fn(),
     tutorialRunning: tutorial,
+    ...sessionOverrides,
   } as unknown as TravelSession;
   return (
     <ApiProvider client={transport} queryClient={queryClient}>
@@ -133,6 +136,43 @@ function TravelFixture({
     </ApiProvider>
   );
 }
+
+it.each([-10 * 60 * 1000, 10 * 60 * 1000])(
+  "enables village rejoining at server expiry with a device clock offset of %i ms",
+  (timeDiff) => {
+    const expiresAt = new Date("2030-01-01T12:00:00Z");
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(expiresAt.getTime() - 1 + timeDiff);
+    const sessionOverrides = {
+      timeDiff,
+      userData: {
+        ...user,
+        isOutlaw: true,
+        villageRejoinBans: { home: expiresAt.toISOString() },
+      },
+      sectorVillage: {
+        id: "home",
+        name: "Home",
+        joinable: true,
+      } as TravelSession["sectorVillage"],
+    } satisfies Partial<TravelSession>;
+    const view = render(<TravelFixture sessionOverrides={sessionOverrides} />);
+    fireEvent.click(view.getByRole("button", { name: "Join Home" }));
+    expect(
+      view.getByRole("button", { name: "Join village" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(view.getByText(/You cannot rejoin Home until/)).toBeTruthy();
+
+    clock.mockReturnValue(expiresAt.getTime() + timeDiff);
+    view.rerender(<TravelFixture sessionOverrides={sessionOverrides} />);
+    expect(
+      view.getByRole("button", { name: "Join village" }).hasAttribute("disabled"),
+    ).toBe(false);
+    expect(view.queryByText(/You cannot rejoin Home until/)).toBeNull();
+    expect(view.getByText(/Do you confirm that you wish to join Home/)).toBeTruthy();
+  },
+);
 
 it("exposes direct sector actions and runs each action on its first click", async () => {
   const view = render(<TravelFixture />);

@@ -1394,6 +1394,13 @@
       "when": 1796015935122,
       "tag": "0199_ordinary_kang",
       "breakpoints": false
+    },
+    {
+      "idx": 200,
+      "version": "5",
+      "when": 1796040079112,
+      "tag": "0200_dashing_franklin_storm",
+      "breakpoints": false
     }
   ]
 }
