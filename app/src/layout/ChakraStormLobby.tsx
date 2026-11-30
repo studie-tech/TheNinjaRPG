@@ -2,7 +2,6 @@
 
 import {
   ArrowRight,
-  ChevronDown,
   Clover,
   Dices,
   Footprints,
@@ -33,7 +32,11 @@ import {
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { MiniGameDailyDuty } from "@/layout/MiniGameDailyDuty";
-import { MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
+import { MiniGameFaq, MiniGameGuestHero } from "@/layout/MiniGameGuestHero";
+import {
+  MINIGAME_START_BUTTON_CLASS,
+  MiniGameStartCard,
+} from "@/layout/MiniGameStartCard";
 import {
   CS_DAILY_SECONDS,
   CS_JUTSU,
@@ -243,25 +246,7 @@ export const ChakraStormLobby = (props: {
         </div>
       </section>
 
-      {/* Questions, for visitors deciding whether to play */}
-      {props.isGuest && (
-        <section aria-labelledby="cs-faq" className="space-y-2">
-          <h2 id="cs-faq" className="text-xl font-bold">
-            Frequently asked questions
-          </h2>
-          <div className="bg-card divide-y rounded-lg border">
-            {CS_LANDING_FAQ.map((entry) => (
-              <details key={entry.question} className="group px-4 py-3">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
-                  {entry.question}
-                  <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
-                </summary>
-                <p className="text-muted-foreground mt-2 text-sm">{entry.answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-      )}
+      {props.isGuest && <MiniGameFaq id="cs-faq" entries={CS_LANDING_FAQ} />}
     </div>
   );
 };
@@ -375,23 +360,13 @@ const ScoutingCard = (props: {
   const record = props.progress.stages[props.stage];
   const number = CS_REGIONS.indexOf(props.stage) + 1;
   return (
-    <section
-      aria-label="Start scouting"
-      className="bg-card flex flex-col gap-3 rounded-xl border-2 border-amber-500/70 p-3 @[34rem]:flex-row @[34rem]:items-center"
-    >
-      <Image
-        src={CS_STAGE_IMAGE_URLS[props.stage]}
-        alt=""
-        width={480}
-        height={320}
-        className="h-24 w-full rounded-lg object-cover @[34rem]:h-20 @[34rem]:w-32"
-      />
-      <div className="min-w-0 flex-1">
-        <p className="text-muted-foreground text-sm font-semibold">
-          {info.endless ? "Endless" : `Region ${number}`} · {info.region}
-        </p>
-        <p className="text-xl leading-tight font-black">{info.name}</p>
-        <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
+    <MiniGameStartCard
+      label="Start scouting"
+      image={CS_STAGE_IMAGE_URLS[props.stage]}
+      eyebrow={`${info.endless ? "Endless" : `Region ${number}`} · ${info.region}`}
+      title={info.name}
+      detail={
+        <>
           <Trophy className="h-4 w-4 shrink-0 text-amber-600" />
           {record
             ? info.endless
@@ -402,18 +377,20 @@ const ScoutingCard = (props: {
             : info.endless
               ? "Hold out as long as your cover lasts"
               : `Hold out ${formatClock(CS_RUN_SECONDS)} until reinforcements arrive`}
-        </p>
-      </div>
-      <Button
-        size="lg"
-        className="bg-amber-500 text-lg font-bold text-black hover:bg-amber-400"
-        disabled={props.disabled}
-        onClick={props.onStart}
-      >
-        <Play className="mr-2 h-5 w-5" />
-        {props.isStarting ? "Preparing..." : "Begin scouting"}
-      </Button>
-    </section>
+        </>
+      }
+      action={
+        <Button
+          size="lg"
+          className={MINIGAME_START_BUTTON_CLASS}
+          disabled={props.disabled}
+          onClick={props.onStart}
+        >
+          <Play className="mr-2 h-5 w-5" />
+          {props.isStarting ? "Preparing..." : "Begin scouting"}
+        </Button>
+      }
+    />
   );
 };
 

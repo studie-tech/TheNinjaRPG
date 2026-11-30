@@ -4,6 +4,7 @@ import type { RewardChoiceOwnership } from "@/libs/rewardChoice";
 import {
   WinChakraStorm,
   WinKessenChallenge,
+  WinSilentBlade,
   WinTowerDefense,
 } from "@/validators/objectives";
 
@@ -114,6 +115,19 @@ export const trackerStormObjective = (id: string) =>
     latitude: 4,
     stage: "akasumi",
     surviveMinutes: 3,
+  });
+
+/** A Silent Blade contract objective at sector 5, position [3, 4]. */
+export const trackerBladeObjective = (id: string) =>
+  WinSilentBlade.parse({
+    id,
+    task: "win_silent_blade",
+    sector: 5,
+    longitude: 3,
+    latitude: 4,
+    region: "akikaze",
+    contract: 3,
+    ghost: true,
   });
 
 /** A Kessen Duel at the Table objective at sector 5, position [3, 4]. */

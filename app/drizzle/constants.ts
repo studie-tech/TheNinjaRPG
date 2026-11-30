@@ -4381,6 +4381,189 @@ export const CS_SFX = {
 } as const;
 export type CsSfx = keyof typeof CS_SFX;
 
+// ============================================
+// Silent Blade Constants
+// ============================================
+// Game balance lives in `libs/silentBlade/content.ts`; level layouts in `level.ts`.
+
+/** Silent Blade's regions, from the gentlest camps to the Syndicate's own market. */
+export const SILENT_BLADE_REGIONS = [
+  "horizon",
+  "akasumi",
+  "akikaze",
+  "hyorin",
+  "mei",
+] as const;
+/** Silent Blade's region names, shown wherever a region is picked or described. */
+export const SILENT_BLADE_REGION_NAMES: Record<
+  (typeof SILENT_BLADE_REGIONS)[number],
+  string
+> = {
+  horizon: "Horizon Farmsteads",
+  akasumi: "Akasumi Shrine Woods",
+  akikaze: "Akikaze Quarry",
+  hyorin: "Hyorin Frost Camp",
+  mei: "Mei Dune Bazaar",
+};
+/** Contracts in each Silent Blade region; the last one is its captain's. */
+export const SB_CONTRACTS_PER_REGION = 8;
+
+/**
+ * Game sound effects Silent Blade plays, by cue: blades, thrown kunai, smoke and alarms
+ * from the shared library, with a chime for a cleared contract.
+ */
+export const SB_SFX = {
+  slash: CS_SFX.slash,
+  thud: CS_SFX.heavy,
+  throw: TD_SFX.throw,
+  hurt: TD_SFX.hurt,
+  clash: TD_SFX.clash,
+  smoke: TD_SFX.smoke,
+  log: TD_SFX.log,
+  splash: CS_SFX.splash,
+  rustle: "TXZ5gDPzre5DKVPfNEXW5",
+  suspect: TD_SFX.pulse,
+  alert: TD_SFX.charge,
+  growl: TD_SFX.roar,
+  coin: TD_SFX.coin,
+  chime: TD_SFX.chime,
+  dash: CS_SFX.dash,
+  whoosh: TD_SFX.whoosh,
+  seal: TD_SFX.seal,
+} as const;
+export type SbSfx = keyof typeof SB_SFX;
+
+/** Silent Blade artwork: title logo, key art, the share card and the hub's square card. */
+export const SB_LOGO_URL =
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOH7eAVHevxIThUauQkGJEBY3D2cPqy8f5spz";
+export const SB_KEYART_URL =
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmYFmStHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap";
+export const SB_CARD_URL =
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUvN1QjILCIhwPniJ69VxpvAbTDWkOyGzS8rM";
+export const SB_OG_IMAGE_URL =
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJr1uu96huJPmdY8zI2ptZXAoEj1c6BMKvrQOx";
+/** Painting of each Silent Blade region, for its card in the lobby. */
+export const SB_REGION_IMAGE_URLS: Record<
+  (typeof SILENT_BLADE_REGIONS)[number],
+  string
+> = {
+  horizon:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjrW30Uu4XzPI8f1v96qBot0Q3wsUp2nxu7SM",
+  akasumi:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEczJ7KLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+  akikaze:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnMHGt9mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+  hyorin:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPOmzWipKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
+  mei: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdN6aXsP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+};
+/** Shadow Den technique icons. */
+export const SB_ICON_URLS = {
+  swiftness:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIb7WsMxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+  blend:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2aRyGZnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+  vitality:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HUSlFznMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+  smoke:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6Tnf9yDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+  reach:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxLejdGWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+  substitution:
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEnYjtvLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+} as const;
+
+/** Camp scenery artwork with its pixel size, which sets each sprite's aspect. */
+export const SB_PROP_ART = {
+  "hut-ground-wide": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVt36oHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+    width: 256,
+    height: 156,
+  },
+  "hut-ground-tall": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTNvDnG5IU29dZYJPoOKSh5vmlqatMub3EigH",
+    width: 118,
+    height: 256,
+  },
+  "hut-desert-wide": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn4xbu2mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+    width: 256,
+    height: 127,
+  },
+  "hut-desert-tall": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzm1GDHemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+    width: 131,
+    height: 256,
+  },
+  "hut-snow-wide": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJU2ZZ6FILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+    width: 256,
+    height: 109,
+  },
+  "hut-snow-tall": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8OG4fwkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+    width: 130,
+    height: 256,
+  },
+  crate: {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOGBEAOUVHevxIThUauQkGJEBY3D2cPqy8f5s",
+    width: 146,
+    height: 160,
+  },
+  "crates-wide": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg32JbWwcU9cpECTimBdjaqbNn7vQsxGR1wLk",
+    width: 160,
+    height: 66,
+  },
+  "bush-ground": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJq72nJmdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
+    width: 160,
+    height: 108,
+  },
+  "bush-snow": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJndIJt0mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+    width: 160,
+    height: 115,
+  },
+  "bush-desert": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtLDnYAUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+    width: 160,
+    height: 110,
+  },
+  pouch: {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ61C1UvDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+    width: 160,
+    height: 159,
+  },
+  campfire: {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnBe7egmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+    width: 133,
+    height: 160,
+  },
+  "lantern-post": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbPWJCSAtYUndMi56GkX19q0A4PzyeIloBrEa",
+    width: 63,
+    height: 160,
+  },
+  "hound-stand": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJutr5N1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+    width: 160,
+    height: 121,
+  },
+  "hound-run1": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSbkwrG3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
+    width: 160,
+    height: 121,
+  },
+  "hound-run2": {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYEqgnROMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+    width: 160,
+    height: 121,
+  },
+} satisfies Record<string, { url: string; width: number; height: number }>;
+/** Silent Blade's camp scenery and pickups, by name. */
+export type SbPropArtName = keyof typeof SB_PROP_ART;
+
 /** Painted backdrop of each tower defense stage, keyed by stage name. */
 export const TD_STAGE_IMAGE_URLS = {
   Dawn: "https://uploadthing.b-cdn.net/f/td-stage-dawn-89331f2390bb603c.webp",

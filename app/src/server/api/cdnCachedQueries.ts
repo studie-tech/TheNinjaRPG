@@ -9,6 +9,8 @@ export const CDN_CACHED_QUERY_PATHS: readonly string[] = [
   "chakraStorm.getLeaderboard",
   "kessen.getCatalog",
   "profile.getStrongestUsers",
+  "silentBlade.getLeaderboard",
+  "silentBlade.getVillageStandings",
   "towerDefense.getLeaderboard",
   "towerDefense.getRoster",
 ];

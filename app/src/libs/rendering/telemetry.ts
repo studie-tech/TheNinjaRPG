@@ -284,6 +284,7 @@ export type RendererSurface =
   | "farm"
   | "globe"
   | "sector-preview"
+  | "silent-blade"
   | "tower-defense"
   | "travel";
 

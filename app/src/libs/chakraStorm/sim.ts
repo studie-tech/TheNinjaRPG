@@ -79,37 +79,13 @@ import {
   csToughness,
 } from "@/libs/chakraStorm/content";
 import type { TdElement } from "@/libs/towerDefense/content";
-import { createRng, type Rng } from "@/libs/towerDefense/rng";
+import { createRng, type Rng, SIXTEEN_DIRECTIONS } from "@/libs/towerDefense/rng";
 
 /** Bumped whenever a change would replay an existing log differently. */
 export const CS_SIM_VERSION = 4;
 
-/** Sixteen unit directions, counterclockwise from east, built from square roots. */
-export const CS_DIRECTIONS: readonly { x: number; y: number }[] = (() => {
-  const c1 = Math.sqrt(2 + Math.SQRT2) / 2,
-    s1 = Math.sqrt(2 - Math.SQRT2) / 2,
-    c2 = Math.SQRT1_2;
-  const quarter = [
-    { x: 1, y: 0 },
-    { x: c1, y: s1 },
-    { x: c2, y: c2 },
-    { x: s1, y: c1 },
-  ];
-  const all: { x: number; y: number }[] = [];
-  for (let turn = 0; turn < 4; turn++)
-    // Each quarter turn maps (x, y) to (-y, x).
-    for (const { x, y } of quarter)
-      all.push(
-        turn === 0
-          ? { x, y }
-          : turn === 1
-            ? { x: -y, y: x }
-            : turn === 2
-              ? { x: -x, y: -y }
-              : { x: y, y: -x },
-      );
-  return all;
-})();
+/** Sixteen unit directions, counterclockwise from east. */
+export const CS_DIRECTIONS = SIXTEEN_DIRECTIONS;
 
 /** Sixty-four orbit steps, halving the sixteen directions twice. */
 const ORBIT: readonly { x: number; y: number }[] = (() => {

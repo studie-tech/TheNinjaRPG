@@ -168,6 +168,8 @@ export const PUBLIC_PAGE_ROUTES = [
   "/settings/device",
   "/shrine",
   "/signup/[[...rest]]",
+  "/silentBlade",
+  "/silentBlade/leaderboard",
   "/souvenirs",
   "/support",
   "/support/[ticketId]",

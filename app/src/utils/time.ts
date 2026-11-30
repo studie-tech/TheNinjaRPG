@@ -458,6 +458,16 @@ export const nextUtcDayAt = (now = new Date()) =>
 export const nextUtcWeekAt = (now = new Date()) =>
   new Date(periodStart("weekly", now).getTime() + WEEK_S * 1000);
 
+/** The week `now` falls in, named by its Monday in UTC: `YYYY-MM-DD`. */
+export const getUtcWeekKey = (now = new Date()) =>
+  getUtcDayKey(periodStart("weekly", now));
+
+/** The seven UTC days of the week a Monday `YYYY-MM-DD` names, Monday first. */
+export const getUtcWeekDays = (week: string) => {
+  const monday = new Date(`${week}T00:00:00.000Z`);
+  return Array.from({ length: 7 }, (_, day) => getUtcDayKey(addDays(monday, day)));
+};
+
 /** UTC key shared by monthly Skills and Bloodright reset claims. */
 export const getUtcMonthKey = (now = new Date()) => now.toISOString().slice(0, 7);
 

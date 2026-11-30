@@ -3,6 +3,7 @@
 import {
   ArrowUpRight,
   Compass,
+  EyeOff,
   Gem,
   Gift,
   Package,
@@ -77,6 +78,7 @@ export function WelcomeBoard({
 function announcementIcon(href: string) {
   const path = href.split(/[?#]/)[0];
   if (path === "/chakraStorm") return Compass;
+  if (path === "/silentBlade") return EyeOff;
   if (path === "/warehouse") return Package;
   if (path === "/travel" || path === "/manual/dungeon") return Swords;
   if (path === "/adminbuilding") return ScrollText;

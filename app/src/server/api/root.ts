@@ -67,6 +67,7 @@ import { resourceSilosRouter } from "./routers/resourceSilos";
 import { sageModeRouter } from "./routers/sageMode";
 import { senseiRouter } from "./routers/sensei";
 import { shrineRouter } from "./routers/shrine";
+import { silentBladeRouter } from "./routers/silentBlade";
 import { simulatorRouter } from "./routers/simulator";
 import { skillTreeRouter } from "./routers/skillTree";
 import { sparringRouter } from "./routers/sparring";
@@ -187,6 +188,7 @@ export const appRouter = createTRPCRouter({
   applications: applicationsRouter,
   towerDefense: towerDefenseRouter,
   chakraStorm: chakraStormRouter,
+  silentBlade: silentBladeRouter,
   kessen: kessenRouter,
   stealth: stealthRouter,
   overworldAi: overworldAiRouter,

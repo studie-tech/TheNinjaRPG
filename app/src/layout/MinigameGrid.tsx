@@ -2,6 +2,7 @@ import {
   CS_CARD_URL,
   IMG_KESSEN_MINIGAME_TILE,
   IMG_MANUAL_TOWER_UPGRADES,
+  SB_CARD_URL,
 } from "@/drizzle/constants";
 import { ImageLinkGrid } from "@/layout/ImageLinkGrid";
 import Link from "@/layout/Link";
@@ -39,6 +40,12 @@ const MINIGAMES = [
     label: "Chakra Storm",
     img: CS_CARD_URL,
     href: "/chakraStorm",
+  },
+  {
+    name: "silentBlade",
+    label: "Silent Blade",
+    img: SB_CARD_URL,
+    href: "/silentBlade",
   },
   { name: "kessen", label: "Kessen", img: IMG_KESSEN_MINIGAME_TILE, href: "/kessen" },
 ];
