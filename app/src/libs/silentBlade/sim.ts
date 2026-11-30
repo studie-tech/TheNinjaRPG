@@ -59,8 +59,6 @@ export const SB_MAX_SECONDS = 600;
 export interface SbRunConfig {
   level: SbLevelRef;
   training: SbTrainingLevels;
-  /** A quest challenge: whether the contract must be cleared without raising the alarm. */
-  challenge?: { ghost: boolean };
 }
 
 export type SbAction =

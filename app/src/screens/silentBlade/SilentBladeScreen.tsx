@@ -202,7 +202,7 @@ export function SilentBladeScreen() {
 
   return (
     <ContentBox
-      title={run.hud?.config.challenge ? "Silent Infiltration" : "Silent Blade"}
+      title={run.hud?.challenge ? "Silent Infiltration" : "Silent Blade"}
       subtitle={run.hud ? sbContractName(run.hud.config.level) : "Infiltrating"}
       defaultBackHref="/minigames"
       onBack={run.leave}

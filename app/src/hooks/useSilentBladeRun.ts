@@ -43,6 +43,7 @@ import {
 import { showMutationToast } from "@/libs/toast";
 import { useUserInfo } from "@/utils/UserContext";
 import type { QuestChallengeRequest } from "@/validators/questChallenge";
+import type { SilentBladeRunToken } from "@/validators/silentBlade";
 
 /** The most ticks one frame simulates, so a stalled tab catches up gently. */
 const MAX_TICKS_PER_FRAME = 6;
@@ -107,7 +108,8 @@ export const useSilentBladeRun = (userId: string | undefined) => {
     /** Whether the contract has begun: the first step starts its clock. */
     started: boolean;
     publishedAt: number;
-    challenge?: QuestChallengeRequest;
+    /** The quest objective the server signed this run for. */
+    challenge: SilentBladeRunToken["challenge"];
   } | null>(null);
   const [phase, setPhase] = useState<SilentBladePhase>("lobby");
   const [runId, setRunId] = useState<string | null>(null);
@@ -171,7 +173,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
     const current = session.current;
     if (!current) return;
     current.publishedAt = now;
-    setHud(snapshotRun(current.state, current.started));
+    setHud(snapshotRun(current.state, current.started, current.challenge));
   }, []);
 
   /** Ask the server to verify and pay a finished signed run; safe to call again. */
@@ -207,7 +209,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       return;
     }
     if (result.success) {
-      if (!state.config.challenge)
+      if (!current.challenge)
         void updateCache(
           getSilentBladeClaimUpdate({
             marksEarned: result.marksEarned ?? 0,
@@ -237,10 +239,10 @@ export const useSilentBladeRun = (userId: string | undefined) => {
 
   const finish = useCallback(
     (state: SbState) => {
-      const won = sbChallengeWon(state.won, state.alarms, state.config.challenge);
+      const challenge = session.current?.challenge;
+      const won = sbChallengeWon(state.won, state.alarms, challenge);
       const result = sbRunResult(state);
       const run = { ...result, won, stars: won ? result.stars : [] };
-      const challenge = session.current?.challenge;
       setPhase("over");
       const cause = won
         ? undefined
@@ -347,7 +349,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       let token: string | null = null;
       let training = localRef.current.training;
       let level = requested;
-      let challenge: SbRunConfig["challenge"];
+      let challenge: SilentBladeRunToken["challenge"];
       if (signedIn) {
         const revision = prepareUserUpdate();
         const result = await startSigned({
@@ -363,7 +365,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
         token = result.token;
         training = { ...sbNoTraining(), ...result.training };
         level = result.level;
-        challenge = result.challenge ? { ghost: result.challenge.ghost } : undefined;
+        challenge = result.challenge;
       } else if (requested.kind === "elusive") {
         // A guest's one attempt a week is kept on their device.
         if (localRef.current.elusiveWeek === requested.week) {
@@ -377,14 +379,14 @@ export const useSilentBladeRun = (userId: string | undefined) => {
         saveLocal({ ...localRef.current, elusiveWeek: requested.week });
       }
       session.current = {
-        state: createSbRun({ level, training: { ...training }, challenge }),
+        state: createSbRun({ level, training: { ...training } }),
         pending: 0,
         log: [],
         token,
         move: -1,
         started: false,
         publishedAt: 0,
-        challenge: challenge && challengeRequest,
+        challenge,
       };
       pausedRef.current = false;
       setPausedState(false);
@@ -546,6 +548,7 @@ export type SilentBladeRun = ReturnType<typeof useSilentBladeRun>;
 /** Everything the HUD reads, copied so a render never observes the live run. */
 export interface SilentBladeHud {
   config: SbRunConfig;
+  challenge: SilentBladeRunToken["challenge"];
   region: SbRegion;
   started: boolean;
   seconds: number;
@@ -565,11 +568,16 @@ export interface SilentBladeHud {
   hunters: number;
 }
 
-const snapshotRun = (state: SbState, started: boolean): SilentBladeHud => {
+const snapshotRun = (
+  state: SbState,
+  started: boolean,
+  challenge: SilentBladeRunToken["challenge"],
+): SilentBladeHud => {
   const { left, total } = sbTargets(state);
   const { hero } = state;
   return {
     config: state.config,
+    challenge,
     region: state.level.region,
     started,
     seconds: sbSeconds(state),

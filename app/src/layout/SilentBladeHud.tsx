@@ -356,7 +356,7 @@ export const SilentBladeBriefing = (props: { hud: SilentBladeHud }) => {
         {hud.config.level.kind === "elusive"
           ? "Take down the elusive captain unseen"
           : `Take down ${hud.targets} marked ${hud.targets === 1 ? "target" : "targets"}`}
-        {hud.config.challenge?.ghost ? " without being seen" : ""}
+        {hud.challenge?.ghost ? " without being seen" : ""}
       </p>
       {hud.modifiers.length > 0 ? (
         <SbModifierChips
