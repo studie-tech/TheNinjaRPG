@@ -3,7 +3,10 @@ import { Grid, rectangle } from "honeycomb-grid";
 import type { AiProfile } from "@/drizzle/schema";
 import { availableUserActions, performBattleAction } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
-import { mergeLoadoutParticipants } from "@/libs/combat/summon";
+import {
+  mergeLoadoutParticipants,
+  replaceLoadoutParticipant,
+} from "@/libs/combat/summon";
 import type { CombatQueryUser, CompleteBattle, ExtraState } from "@/libs/combat/types";
 import { mergeExtraState } from "@/libs/combat/util";
 import { TerrainHex } from "@/libs/hexgrid";
@@ -270,13 +273,16 @@ const battleAfterLoadoutSwap = async () => {
   const swapped = await process(templateClient(), [
     queryUser(PLAYER, { jutsus: [userJutsu(PLAYER, zoo)] }),
   ]);
-  const otherUserState = battle.usersState.filter((u) => u.controllerId !== PLAYER);
   const original = battle.usersState.find((u) => u.userId === PLAYER);
   if (swapped.usersState[0] && original) {
     swapped.usersState[0].direction = original.direction;
+    swapped.usersState[0].initiative = original.initiative;
   }
-  const added = mergeLoadoutParticipants(otherUserState, swapped.usersState);
-  battle.usersState = [...otherUserState, ...added];
+  battle.usersState = replaceLoadoutParticipant(
+    battle.usersState,
+    PLAYER,
+    swapped.usersState,
+  );
   battle.usersEffects = [...battle.usersEffects, ...swapped.userEffects];
   mergeExtraState(battle.extraState, swapped.extraState);
   return { battle, swapped };
@@ -395,5 +401,93 @@ describe("mergeExtraState", () => {
   it("is a no-op for a missing source", () => {
     const target = { aiProfiles: {} } as unknown as Partial<ExtraState>;
     expect(mergeExtraState(target, undefined)).toEqual({ aiProfiles: {} } as never);
+  });
+});
+
+describe("replaceLoadoutParticipant turn-order preservation", () => {
+  const mkUser = (
+    userId: string,
+    initiative: number,
+    overrides: Record<string, unknown> = {},
+  ) =>
+    ({
+      userId,
+      controllerId: userId,
+      initiative,
+      isSummon: false,
+      isSummonTemplate: false,
+      curHealth: 100,
+      ...overrides,
+    }) as unknown as CompleteBattle["usersState"][number];
+
+  it("keeps the higher-initiative player first after they swap loadouts", () => {
+    const existing = [mkUser("p1", 20), mkUser("p2", 10)];
+    const rebuiltP1 = mkUser("p1", 20);
+    const newTemplate = mkUser("tpl-instance", 15, {
+      controllerId: "ai-tpl",
+      isSummon: true,
+      isSummonTemplate: true,
+      curHealth: 0,
+    });
+
+    const next = replaceLoadoutParticipant(existing, "p1", [rebuiltP1, newTemplate]);
+
+    expect(next.filter((u) => !u.isSummonTemplate).map((u) => u.userId)).toEqual([
+      "p1",
+      "p2",
+    ]);
+    expect(next.map((u) => u.initiative)).toEqual([20, 15, 10]);
+  });
+
+  it("does not let a lower-initiative hidden template jump ahead of a swapping player", () => {
+    const existingTemplate = mkUser("tpl-low", 5, {
+      controllerId: "ai-low",
+      isSummon: true,
+      isSummonTemplate: true,
+      curHealth: 0,
+    });
+    const existing = [mkUser("p1", 20), mkUser("p2", 10), existingTemplate];
+
+    const next = replaceLoadoutParticipant(existing, "p2", [mkUser("p2", 10)]);
+
+    expect(next.map((u) => u.userId)).toEqual(["p1", "p2", "tpl-low"]);
+  });
+
+  it("preserves original relative order when two players have tied initiative", () => {
+    const existing = [mkUser("p1", 10), mkUser("p2", 10), mkUser("p3", 10)];
+
+    const next = replaceLoadoutParticipant(existing, "p1", [mkUser("p1", 10)]);
+
+    expect(next.map((u) => u.userId)).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("deduplicates existing summon templates while inserting new ones sorted", () => {
+    const existingTemplate = mkUser("tpl-old", 12, {
+      controllerId: "ai-dup",
+      isSummon: true,
+      isSummonTemplate: true,
+      curHealth: 0,
+    });
+    const duplicateTemplate = mkUser("tpl-new-copy", 18, {
+      controllerId: "ai-dup",
+      isSummon: true,
+      isSummonTemplate: true,
+      curHealth: 0,
+    });
+    const freshTemplate = mkUser("tpl-fresh", 25, {
+      controllerId: "ai-fresh",
+      isSummon: true,
+      isSummonTemplate: true,
+      curHealth: 0,
+    });
+    const existing = [mkUser("p1", 20), existingTemplate, mkUser("p2", 10)];
+
+    const next = replaceLoadoutParticipant(existing, "p1", [
+      mkUser("p1", 20),
+      duplicateTemplate,
+      freshTemplate,
+    ]);
+
+    expect(next.map((u) => u.userId)).toEqual(["tpl-fresh", "p1", "tpl-old", "p2"]);
   });
 });

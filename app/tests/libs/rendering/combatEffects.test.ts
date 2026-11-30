@@ -1208,8 +1208,8 @@ describe("authoritative combat effect transitions", () => {
       expect(resolved.groundEffects.filter((e) => e.type === "clone")).toHaveLength(2);
       expect(resolved.usersState.map((u) => u.userId)).toEqual([
         "caster",
-        "owner",
         ...cloneIds,
+        "owner",
       ]);
       await scene.effects.sync({
         ...scene.snapshot,

@@ -297,6 +297,71 @@ describe("summon turn-order placement", () => {
       .map((u) => u.initiative as number);
     expect(order).toEqual([...order].sort((a, b) => b - a));
   });
+
+  it("lands directly after the summoner even on an initiative tie", () => {
+    const player = { ...mkPlayer(), initiative: 10 } as BattleUserState;
+    const tiedEnemy = mkCombatant("tied-enemy", 10);
+    const usersState = [player, tiedEnemy, mkTemplate()];
+
+    summon(usersState, mkSummonEffect(), [], mkBattle());
+
+    expect(summonOf(usersState)).toBe(1);
+    expect(usersState.findIndex((u) => u.userId === "tied-enemy")).toBe(2);
+  });
+
+  it("ignores lower-initiative hidden templates sitting before the summoner", () => {
+    const fast = mkCombatant("fast", 20);
+    const lowTemplate = { ...mkTemplate(), initiative: 5 } as BattleUserState;
+    const player = { ...mkPlayer(), initiative: 10 } as BattleUserState;
+    const usersState = [fast, lowTemplate, player];
+
+    summon(usersState, mkSummonEffect(), [], mkBattle());
+
+    const playerIdx = usersState.findIndex((u) => u.userId === PLAYER_ID);
+    expect(summonOf(usersState)).toBe(playerIdx + 1);
+  });
+
+  it("inherits the summoner's round instead of keeping the template's round 0", () => {
+    const player = { ...mkPlayer(), initiative: 10, round: 4 } as BattleUserState;
+    const usersState = [player, { ...mkTemplate(), round: 0 } as BattleUserState];
+
+    summon(usersState, mkSummonEffect(), [], {
+      ...mkBattle(),
+      round: 5,
+    } as unknown as Battle);
+
+    expect(usersState[summonOf(usersState)]?.round).toBe(4);
+  });
+
+  it("places clones directly after their caster rather than at the end of usersState", () => {
+    const caster = {
+      ...mkPlayer(),
+      initiative: 15,
+      round: 2,
+      jutsus: [],
+    } as unknown as BattleUserState;
+    const slower = mkCombatant("slower", 5);
+    const usersState = [caster, slower];
+    const cloneEffect = {
+      type: "clone",
+      creatorId: PLAYER_ID,
+      isNew: true,
+      rounds: 3,
+      longitude: 6,
+      latitude: 6,
+      power: 100,
+      level: 1,
+      powerPerLevel: 0,
+    } as unknown as GroundEffect;
+
+    clone(usersState, cloneEffect);
+
+    const cloneIdx = usersState.findIndex((u) => u.isSummon);
+    expect(cloneIdx).toBe(1);
+    expect(usersState[cloneIdx]?.initiative).toBe(15);
+    expect(usersState[cloneIdx]?.round).toBe(2);
+    expect(usersState.findIndex((u) => u.userId === "slower")).toBe(2);
+  });
 });
 
 describe("summons blocked in auto-resolved battle types", () => {

@@ -130,7 +130,7 @@ import { addQuestStartingEffects } from "@/libs/combat/questEffects";
 import { filterCombatQuests } from "@/libs/combat/quests";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import {
-  mergeLoadoutParticipants,
+  replaceLoadoutParticipant,
   summonActionBlockedReason,
 } from "@/libs/combat/summon";
 import { realizePassiveEffect } from "@/libs/combat/tags";
@@ -1396,9 +1396,6 @@ export const combatRouter = createTRPCRouter({
           : undefined;
 
       // Split out user from current usersState & usersEffects
-      const otherUserState = userBattle.usersState.filter(
-        (u) => u.controllerId !== ctx.userId,
-      );
       const preservedEffects = userBattle.usersEffects.filter(
         (e) =>
           e.creatorId === ctx.userId &&
@@ -1490,11 +1487,14 @@ export const combatRouter = createTRPCRouter({
         usersState[0].isAggressor = user.isAggressor;
       }
 
-      // Merge the user's state with the other user's state. Reprocessing also loads
-      // the summon templates the new loadout needs; keep only those the battle does
-      // not hold yet (templates are keyed by controllerId = their source AI id).
-      const newParticipants = mergeLoadoutParticipants(otherUserState, usersState);
-      userBattle.usersState = [...otherUserState, ...newParticipants];
+      // Replace the user in their original slot and insert any newly required
+      // summon templates in descending initiative order (deduplicating templates
+      // the battle already holds by controllerId = source AI id).
+      userBattle.usersState = replaceLoadoutParticipant(
+        userBattle.usersState,
+        ctx.userId,
+        usersState,
+      );
       userBattle.usersEffects = completeUserEffects;
       refreshMasteries(userBattle.usersState, userBattle.usersEffects);
 
@@ -1511,7 +1511,7 @@ export const combatRouter = createTRPCRouter({
           emptyPreBattleGearModifiers();
       }
 
-      for (const participant of newParticipants) {
+      for (const participant of usersState) {
         participant.skillLockedJutsuIds =
           participant.activeSkillIds === undefined
             ? []

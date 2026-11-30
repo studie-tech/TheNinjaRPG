@@ -32,6 +32,7 @@ import {
 } from "@/drizzle/constants";
 import type { GameSetting, Jutsu, UserData, UserQueue } from "@/drizzle/schema";
 import { actionStatusMessage } from "@/libs/actionReadiness";
+import type { DungeonBattleOutcome } from "@/libs/dungeon";
 import { elementalGainRoom } from "@/libs/elementalMastery";
 import {
   applyGameSettingMultiplier,
@@ -269,6 +270,7 @@ export const battleJutsuExp = (
   battleType: BattleType,
   experienceGain: number,
   settings?: GameSetting[],
+  dungeonOutcome?: DungeonBattleOutcome,
 ) => {
   let baseExp = 0;
 
@@ -283,7 +285,16 @@ export const battleJutsuExp = (
       baseExp = experienceGain * 0.5;
       break;
     case "QUEST":
-      baseExp = experienceGain * 0.5;
+      baseExp = dungeonOutcome
+        ? dungeonOutcome === "won"
+          ? 16
+          : dungeonOutcome === "wipe"
+            ? 10
+            : 0
+        : experienceGain * 0.5;
+      break;
+    case "RAID":
+      baseExp = 16;
       break;
     case "VILLAGE_PROTECTOR":
       baseExp = experienceGain * 0.0;

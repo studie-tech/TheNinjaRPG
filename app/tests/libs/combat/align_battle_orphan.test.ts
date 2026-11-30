@@ -86,4 +86,43 @@ describe("alignBattle orphan cleanup ordering", () => {
 
     expect(battle.usersState.some((u) => u.userId === "summon")).toBe(true);
   });
+
+  it("advances to the cyclic successor when the active summon is removed as an orphan", () => {
+    // Ring order is [enemy, dead-caster, orphan-summon, player2]. When the active
+    // orphan-summon is removed, turn control must pass to player2 (its cyclic
+    // successor), not wrap back to index 0 (enemy).
+    const battle = makeCompleteBattle({
+      usersState: [
+        makeBattleUser("enemy", {
+          curHealth: 100,
+          isAi: true,
+          round: 2,
+          actionPoints: 0,
+        }),
+        makeBattleUser("dead-caster", { curHealth: 0, round: 2, actionPoints: 0 }),
+        makeBattleUser("orphan-summon", {
+          controllerId: "dead-caster",
+          isAi: true,
+          isSummon: true,
+          isOriginal: true,
+          curHealth: 500,
+          round: 1,
+          actionPoints: 100,
+        }),
+        makeBattleUser("player2", { curHealth: 100, round: 1, actionPoints: 100 }),
+      ],
+      round: 2,
+      activeUserId: "orphan-summon",
+      roundStartAt: new Date(),
+      updatedAt: new Date(),
+      version: 1,
+    });
+
+    const { actor, progressRound } = alignBattle(battle, [], "player2");
+
+    expect(battle.usersState.some((u) => u.userId === "orphan-summon")).toBe(false);
+    expect(actor.userId).toBe("player2");
+    expect(battle.activeUserId).toBe("player2");
+    expect(progressRound).toBe(false);
+  });
 });

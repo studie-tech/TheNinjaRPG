@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import { api } from "@/app/_trpc/client";
 import * as Collection from "@/hooks/kessen/useKessenCollection";
@@ -12,33 +11,15 @@ import * as Lobby from "@/hooks/kessen/useKessenPvpLobby";
 import * as screenNavigation from "@/hooks/navigation";
 import * as ContentBox from "@/layout/ContentBox";
 import * as DuelsPanel from "@/layout/kessen/hub/DuelsPanel";
-import { KessenRules } from "@/layout/kessen/KessenRules";
 import * as Motion from "@/layout/kessen/useKessenMotion";
 import * as Link from "@/layout/Link";
 import { academyProgress } from "@/libs/kessen/academy";
-import type { KessenHub } from "@/validators/kessen";
+import { actingSeats, createMatch, viewFor } from "@/libs/kessen/engine";
+import { KessenScreen } from "@/screens/kessen/KessenScreen";
+import type { KessenHub, KessenPvpMatchPayload } from "@/validators/kessen";
+import { KESSEN_SEED_CATALOG } from "../libs/kessen/fixtures/catalog";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
-
-function DuelTable({ onClose }: { onClose: () => void }) {
-  return (
-    <button type="button" onClick={onClose}>
-      Close duel table
-    </button>
-  );
-}
-
-const actualDynamic = dynamic.default;
-const dynamicSpy = vi.spyOn(dynamic, "default").mockImplementation((...args) => {
-  const loader = String(args[0]);
-  if (loader.includes("/kessen/KessenRules")) return KessenRules as never;
-  if (loader.includes("/kessen/match/MatchView")) return DuelTable as never;
-  return actualDynamic(...args);
-});
-// Dynamic component substitutes need a fresh boundary even when another suite loaded the page.
-const screenPath = "../../src/screens/kessen/KessenScreen.tsx?scene-test";
-const { KessenScreen } = await import(screenPath);
-dynamicSpy.mockRestore();
 
 const hub: KessenHub = {
   progress: {
@@ -67,13 +48,15 @@ const hub: KessenHub = {
 let params: URLSearchParams;
 let onMatchFound: (id: string) => void;
 let duelLoaded: boolean;
+let duelPayload: KessenPvpMatchPayload;
 let client: QueryClient;
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   localStorage.clear();
   params = new URLSearchParams();
   duelLoaded = false;
+  duelPayload = rankedDuel();
   client = new QueryClient();
   mockUserContextValue({
     data: { userId: "player", role: "USER" },
@@ -123,15 +106,7 @@ beforeEach(() => {
     (id) =>
       ({
         isPending: !!id && !duelLoaded,
-        match:
-          id && duelLoaded
-            ? {
-                id,
-                kind: "RANKED",
-                seat: 0,
-                players: [{ userId: "player" }, { userId: "opponent" }],
-              }
-            : null,
+        match: id && duelLoaded ? { ...duelPayload, id } : null,
       }) as never,
   );
   vi.spyOn(DuelsPanel, "DuelsPanel").mockReturnValue(<p>Ranked duel lobby</p>);
@@ -164,81 +139,151 @@ it.each([
   ["hub error", "The Card Hall could not be loaded: hub unavailable"],
   ["catalog loading", "Opening the Card Hall"],
   ["catalog error", "The Card Hall could not be loaded: catalog unavailable"],
-])("keeps Rules accessible during %s while Play retains its guard", (state, guard) => {
-  params.set("tab", "rules");
-  mockUserContextValue({
-    data:
-      state.startsWith("profile") || state === "no character"
-        ? undefined
-        : { userId: "player", role: "USER" },
-    isClerkLoaded: state !== "session loading",
-    isSignedIn: true,
-    status:
-      state === "profile loading"
-        ? "pending"
-        : state === "profile error"
-          ? "error"
-          : "success",
-  });
-  const catalog = {
-    data: state.startsWith("catalog") ? undefined : { cards: [], packs: [] },
-    isError: state === "catalog error",
-    error: new Error("catalog unavailable"),
-    refetch: vi.fn(),
-  };
-  vi.spyOn(Hub, "useKessenHub").mockReturnValue({
-    hub: {
-      data: state.startsWith("hub") ? undefined : hub,
-      isError: state === "hub error",
-      error: state === "hub error" ? new Error("hub unavailable") : null,
+])(
+  "keeps Rules accessible during %s while Play retains its guard",
+  async (state, guard) => {
+    params.set("tab", "rules");
+    mockUserContextValue({
+      data:
+        state.startsWith("profile") || state === "no character"
+          ? undefined
+          : { userId: "player", role: "USER" },
+      isClerkLoaded: state !== "session loading",
+      isSignedIn: true,
+      status:
+        state === "profile loading"
+          ? "pending"
+          : state === "profile error"
+            ? "error"
+            : "success",
+    });
+    const catalog = {
+      data: state.startsWith("catalog") ? undefined : { cards: [], packs: [] },
+      isError: state === "catalog error",
+      error: new Error("catalog unavailable"),
       refetch: vi.fn(),
-    },
-    catalog,
-  } as never);
-  vi.spyOn(Hub, "useKessenCatalog").mockReturnValue(catalog as never);
+    };
+    vi.spyOn(Hub, "useKessenHub").mockReturnValue({
+      hub: {
+        data: state.startsWith("hub") ? undefined : hub,
+        isError: state === "hub error",
+        error: state === "hub error" ? new Error("hub unavailable") : null,
+        refetch: vi.fn(),
+      },
+      catalog,
+    } as never);
+    vi.spyOn(Hub, "useKessenCatalog").mockReturnValue(catalog as never);
 
-  const view = render(<Screen />);
-  expect(view.getByRole("button", { name: "Play Kessen" })).toBeTruthy();
-  expect(view.getByRole("link", { name: "How a match works" })).toBeTruthy();
-  expect(view.queryByText(guard)).toBeNull();
-  expect(view.queryByRole("button", { name: "Duels" })).toBeNull();
-  fireEvent.click(view.getByRole("button", { name: "Play" }));
-  expect(view.getByText(guard)).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Play Kessen" })).toBeNull();
-  fireEvent.click(view.getByRole("button", { name: "Rules" }));
-  expect(view.getByRole("button", { name: "Play Kessen" })).toBeTruthy();
-});
+    const view = render(<Screen />);
+    expect(await view.findByRole("button", { name: "Play Kessen" })).toBeTruthy();
+    expect(view.getByRole("link", { name: "How a match works" })).toBeTruthy();
+    expect(view.queryByText(guard)).toBeNull();
+    expect(view.queryByRole("button", { name: "Duels" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Play" }));
+    expect(view.getByText(guard)).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Play Kessen" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Rules" }));
+    expect(view.getByRole("button", { name: "Play Kessen" })).toBeTruthy();
+  },
+);
 
-it("opens a ranked match found while reading Rules and closes to the duel lobby", () => {
+it("opens a ranked match found while reading Rules and closes to the duel lobby", async () => {
   localStorage.setItem("kessenTab", "Duels");
   const view = render(<Screen />);
   fireEvent.click(view.getByRole("button", { name: "Rules" }));
-  expect(view.getByRole("button", { name: "Play Kessen" })).toBeTruthy();
+  expect(await view.findByRole("button", { name: "Play Kessen" })).toBeTruthy();
 
   act(() => onMatchFound("ranked-duel"));
   expect(view.getByText("Loading your duel")).toBeTruthy();
   expect(view.queryByRole("button", { name: "Play Kessen" })).toBeNull();
   duelLoaded = true;
   view.rerender(<Screen />);
-  fireEvent.click(view.getByRole("button", { name: "Close duel table" }));
+  expect(
+    await view.findByRole("region", { name: "Kessen against opponent, round 1" }),
+  ).toBeTruthy();
+  duelPayload = {
+    ...duelPayload,
+    version: 2,
+    status: "CONCEDED",
+    finishedAt: new Date(),
+    clock: { ...duelPayload.clock, deadline: null, acting: [] },
+    result: {
+      winner: 1,
+      outcome: "loss",
+      endedBy: "concede",
+      loserBy: 0,
+      rating: null,
+      reward: null,
+      note: null,
+      settling: false,
+    },
+  };
+  view.rerender(<Screen />);
+  fireEvent.click(await view.findByRole("button", { name: "Leave table" }));
   expect(view.getByText("Ranked duel lobby")).toBeTruthy();
   expect(view.getByRole("button", { name: "Duels" }).getAttribute("aria-current")).toBe(
     "true",
   );
 });
 
-it("returns a Rules section link to Rules after leaving the matched duel", () => {
+it("returns a Rules section link to Rules after leaving the matched duel", async () => {
   params.set("tab", "rules");
   const view = render(<Screen />);
-  expect(view.getByRole("button", { name: "Play Kessen" })).toBeTruthy();
+  expect(await view.findByRole("button", { name: "Play Kessen" })).toBeTruthy();
   act(() => onMatchFound("ranked-duel"));
   expect(view.getByText("Loading your duel")).toBeTruthy();
   duelLoaded = true;
   view.rerender(<Screen />);
-  expect(view.getByRole("button", { name: "Close duel table" })).toBeTruthy();
+  expect(
+    await view.findByRole("region", { name: "Kessen against opponent, round 1" }),
+  ).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Back to hall" }));
   expect(view.getByRole("button", { name: "Play Kessen" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Rules" }).getAttribute("aria-current")).toBe(
     "true",
   );
 });
+
+/** Complete engine state lets scene navigation exercise the real lazy-loaded table. */
+function rankedDuel(): KessenPvpMatchPayload {
+  const deck = Array.from({ length: 13 }, () => "kessen-musashi-ken-swordsman");
+  const state = createMatch({
+    seed: "scene:ranked",
+    seats: [
+      { leaderId: null, deck, shuffle: false },
+      { leaderId: null, deck, shuffle: false },
+    ],
+    rules: { r1MulliganCap: 0 },
+    cards: KESSEN_SEED_CATALOG,
+  });
+  const player = (userId: string) => ({
+    userId,
+    username: userId,
+    avatar: null,
+    level: 1,
+    villageName: null,
+    rating: 1000,
+  });
+  return {
+    id: "ranked-duel",
+    kind: "RANKED",
+    version: 1,
+    status: "ACTIVE",
+    startedAt: new Date(),
+    finishedAt: null,
+    seat: 0,
+    players: [player("player"), player("opponent")],
+    view: viewFor(state, 0),
+    clock: {
+      deadline: new Date(Date.now() + 60_000),
+      acting: actingSeats(state),
+      serverNow: new Date(),
+      turnSeconds: 60,
+      mulliganSeconds: 30,
+      timeouts: [0, 0],
+      maxTimeouts: 3,
+    },
+    borrowed: [],
+    result: null,
+  };
+}

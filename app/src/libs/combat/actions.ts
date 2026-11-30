@@ -1714,13 +1714,64 @@ export const getActionPointCost = (
 };
 
 /**
+ * Resolve the next live combatant in ring order. When `activeUserId` is no
+ * longer `stillInBattle`:
+ * - Mid-round (`!progressRound`), walk forward from its slot for the next live
+ *   combatant that has not yet acted this round.
+ * - At a round boundary (`progressRound`), walk forward when a summon/clone
+ *   died on its own turn so round-start priority stays on the next combatant
+ *   instead of jumping to index 0; otherwise fall back to `fallbackNextUserId`
+ *   (removed orphan) or `inBattleUserIds[0]`.
+ */
+const findNextInBattleUserId = (
+  usersState: ReturnedUserState[],
+  inBattleUserIds: string[],
+  activeUserId: string | null | undefined,
+  battleRound: number,
+  progressRound: boolean,
+  fallbackNextUserId?: string,
+): string | undefined => {
+  const curIdx = inBattleUserIds.indexOf(activeUserId ?? "");
+  if (curIdx >= 0) {
+    return inBattleUserIds[(curIdx + 1) % inBattleUserIds.length];
+  }
+  if (activeUserId) {
+    const rawIdx = usersState.findIndex((u) => u.userId === activeUserId);
+    const rawUser = rawIdx >= 0 ? usersState[rawIdx] : undefined;
+    if (rawIdx >= 0 && rawUser) {
+      if (!progressRound) {
+        for (let offset = 1; offset < usersState.length; offset++) {
+          const candidate = usersState[(rawIdx + offset) % usersState.length];
+          if (candidate && stillInBattle(candidate) && candidate.round < battleRound) {
+            return candidate.userId;
+          }
+        }
+      } else if (rawUser.isSummon) {
+        for (let offset = 1; offset < usersState.length; offset++) {
+          const candidate = usersState[(rawIdx + offset) % usersState.length];
+          if (candidate && stillInBattle(candidate)) return candidate.userId;
+        }
+      }
+    }
+  }
+  if (fallbackNextUserId && inBattleUserIds.includes(fallbackNextUserId)) {
+    return fallbackNextUserId;
+  }
+  return inBattleUserIds[0];
+};
+
+/**
  * Calculate (based on current time), which user is currently the one to perform a move
  */
 export const calcActiveUser = (
   battle: ReturnedBattle,
   userId?: string | null,
   timeDiff = 0,
-  options?: { precomputedUserId?: string | null; precomputedActions?: CombatAction[] },
+  options?: {
+    precomputedUserId?: string | null;
+    precomputedActions?: CombatAction[];
+    fallbackNextUserId?: string;
+  },
 ) => {
   const syncedTime = Date.now() - timeDiff;
   const mseconds = syncedTime - new Date(battle.roundStartAt).getTime();
@@ -1745,12 +1796,18 @@ export const calcActiveUser = (
   const check3 = activeUserId && !inBattleuserIds.includes(activeUserId);
   // Progress to next user in case of any checks went through
   if (inBattleuserIds.length > 1 && (check1 || check2 || check3)) {
-    const curIdx = inBattleuserIds.indexOf(activeUserId ?? "");
-    const newIdx = (curIdx + 1) % inBattleuserIds.length;
     const curUser = usersInBattle.find((u) => u.userId === activeUserId);
     if (curUser) curUser.round = battle.round;
     if (usersInBattle.every((u) => u.round >= battle.round)) progressRound = true;
-    activeUserId = inBattleuserIds[newIdx] || userId;
+    activeUserId =
+      findNextInBattleUserId(
+        battle.usersState,
+        inBattleuserIds,
+        activeUserId,
+        battle.round,
+        progressRound,
+        options?.fallbackNextUserId,
+      ) || userId;
   } else if (inBattleuserIds.length === 1) {
     activeUserId = inBattleuserIds[0];
     // Survivors still need round ticks while waiting for preloaded encounter waves.

@@ -39,8 +39,14 @@ export const dungeonFloorAt = (content: DungeonContent, floor: number) =>
     floor % DUNGEON_FLOORS_PER_TIER
   ];
 
+/** Possible terminal states of a dungeon floor battle. */
+export type DungeonBattleOutcome = "won" | "wipe" | "ended";
+
 /** Resolve a party outcome in memory, recording deadline or inactivity failures on battle state. */
-export const dungeonBattleOutcome = (battle: CompleteBattle, now = Date.now()) => {
+export const dungeonBattleOutcome = (
+  battle: CompleteBattle,
+  now = Date.now(),
+): DungeonBattleOutcome | null => {
   const state = battle.extraState.dungeon;
   if (!state) return null;
   if (now >= state.expiresAt)
@@ -67,7 +73,7 @@ export const dungeonBattleOutcome = (battle: CompleteBattle, now = Date.now()) =
 /** Advance a win or choose the tier/mini-boss retry floor without mutating the prior run snapshot. */
 export const dungeonNextState = (
   state: DungeonRunState,
-  outcome: "won" | "wipe" | "ended",
+  outcome: DungeonBattleOutcome,
   roomKind: DungeonBattleState["roomKind"],
 ) => ({
   ...state,
@@ -90,7 +96,11 @@ export const dungeonNextState = (
         : state.message,
 });
 
-/** Dungeon floors settle together and never award ordinary combat rewards. */
+/**
+ * Build the client-facing combat summary for a dungeon floor.
+ * Floors settle together without ordinary combat payouts (stats, money, drops, or player XP);
+ * `settleDungeonBattle` grants used-jutsu XP directly on won and wiped floors.
+ */
 export const dungeonCombatResult = (
   battle: CompleteBattle,
   userId: string,
