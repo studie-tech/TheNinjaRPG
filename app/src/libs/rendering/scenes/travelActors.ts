@@ -25,15 +25,17 @@ import {
   RANKS_RESTRICTED_FROM_PVP,
   WORLD_DAY_BRIGHTNESS,
 } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { characterFacing } from "@/libs/characterSprites/catalog";
 import { PathCalculator, type TerrainHex } from "@/libs/hexgrid";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
-import { lpcFacing } from "@/libs/lpc/catalog";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
 import { hasRequiredRank } from "@/libs/rank";
 import { animationTextureUrl } from "@/libs/rendering/animationTextures";
 import { textureOpaqueFrame } from "@/libs/rendering/assets";
-import type { LpcCharacter } from "@/libs/rendering/primitives/character";
+import { characterMapDetail } from "@/libs/rendering/characterDetail";
+import { CHARACTER_PIXELS_PER_UNIT } from "@/libs/rendering/characterFrame";
+import type { LayeredCharacter } from "@/libs/rendering/primitives/character";
 import {
   acquireContactRingTexture,
   CONTACT_RING,
@@ -57,12 +59,13 @@ import {
   isObjectChainVisible,
   type WorldBounds,
 } from "@/libs/rendering/visibility";
+import { WORLD_DETAIL } from "@/libs/rendering/worldDetail";
 import type { WorldShadows } from "@/libs/rendering/worldShadows";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack } from "@/utils/alliance";
-import type { LpcDirection } from "@/validators/lpc";
+import type { CharacterDirection } from "@/validators/characterSprites";
 
 /** Actor identity and art stay stable across position and presence updates. */
 export const createTravelActors = (
@@ -92,7 +95,12 @@ export const createTravelActors = (
     layers?.ground?.attach(ripples.container);
     return ripples;
   };
-  const characterBudget = createTravelCharacterBudget();
+  // Small viewports start with fewer cold native poses; sustained frame headroom grows the crowd.
+  const characterBudget = createTravelCharacterBudget(
+    (game.renderer?.screen?.width ?? 640) < 480
+      ? WORLD_DETAIL.travelCharactersMin
+      : WORLD_DETAIL.travelCharacters,
+  );
   let characterDemand = 0;
   const records = new Map<string, ActorRecord>();
   const byRoot = new Map<Container, ActorRecord>();
@@ -101,18 +109,37 @@ export const createTravelActors = (
     { inputs: AppearanceInputs; tile: TerrainHex; parts: WorldSpriteDescription[] }
   >();
   const signatures = new WeakMap<WorldSpriteDescription[], string>();
+  let renderZoom = 1;
+  let detailRevision = 0;
+  const detailFor = (tile: TerrainHex, current?: 32 | 64 | 128) =>
+    characterMapDetail(
+      tile.height *
+        CHARACTER_TRAVEL_HEIGHT *
+        (128 / CHARACTER_PIXELS_PER_UNIT) *
+        renderZoom *
+        (game.renderer?.resolution ?? 1),
+      current,
+    );
   /** Position and health updates arrive every walking step; they retain the actor's artwork. */
   const partsFor = (user: SectorUser, tile: TerrainHex) => {
     const id = travelActorKey(user);
     const previous = appearanceParts.get(id);
+    const detail = detailFor(
+      tile,
+      previous?.parts.find((part) => part.character)?.characterDetail,
+    );
     if (
       previous &&
       previous.tile.width === tile.width &&
       previous.tile.height === tile.height &&
+      previous.parts.find((part) => part.character)?.characterDetail ===
+        (user.spriteAppearance ? detail : undefined) &&
       sameAppearance(previous.inputs, user)
     )
       return previous.parts;
-    const parts = userParts(user, tile);
+    const parts = userParts(user, tile).map((part) =>
+      part.character ? { ...part, characterDetail: detail } : part,
+    );
     appearanceParts.set(id, { inputs: appearanceInputs(user), tile, parts });
     return parts;
   };
@@ -299,7 +326,7 @@ export const createTravelActors = (
   };
   /** Camera movement only reconciles resources when visible actor membership changes. */
   const userKey = (snapshot: TravelActorsSnapshot) =>
-    `${snapshot.users
+    `${detailRevision}/${snapshot.users
       .map((user) => travelActorKey(user))
       .join("|")}/${[...(snapshot.characterKeys ?? [])].join("|")}`;
   /** Retire departed scopes while retaining movement state for unchanged actor identities. */
@@ -351,9 +378,43 @@ export const createTravelActors = (
         previous.hold = undefined;
         continue;
       }
-      previous?.scope.dispose();
       if (previous) byRoot.delete(previous.root);
       const scope = createRenderScope(game);
+      const nextBody = recipe.parts.find((part) => part.character);
+      const priorBody = previous?.recipe.parts.find((part) => part.character);
+      const shouldRetainCharacter = Boolean(
+        previous &&
+          (previous.character || previous.retainedFigure?.character) &&
+          nextBody &&
+          priorBody &&
+          !previous.recipe.user?.isMasked &&
+          !recipe.user?.isMasked &&
+          previous.recipe.user?.allianceStatus === recipe.user?.allianceStatus &&
+          (nextBody.characterDetail !== priorBody.characterDetail ||
+            JSON.stringify(nextBody.character) !== JSON.stringify(priorBody.character)),
+      );
+      if (previous && !shouldRetainCharacter) previous.scope.dispose();
+      // Appearance and density changes retain the figure until its replacement media settles.
+      let retained = shouldRetainCharacter ? previous : undefined;
+      let retainedFigure = retained?.character ? retained : retained?.retainedFigure;
+      if (retained) {
+        // The replacement owns controls and ground effects while only the painted figure is held.
+        for (const child of retained.root.children)
+          if (child !== retained.art?.container) child.visible = false;
+        for (const entry of retained.art?.entries ?? [])
+          if (entry.description.kind !== "avatar") entry.sprite.visible = false;
+        if (retained.effects) {
+          retained.effects.shadows.visible = false;
+          retained.effects.lights.visible = false;
+        }
+      }
+      const retirePrevious = () => {
+        if (retainedFigure) byRoot.delete(retainedFigure.root);
+        retained?.scope.dispose();
+        retained = undefined;
+        retainedFigure = undefined;
+      };
+      scope.own(retirePrevious);
       const root = new Container();
       root.label = recipe.key;
       const effects = recipe.user
@@ -389,12 +450,12 @@ export const createTravelActors = (
         scope.own(ringLease.release);
         const ring = new Sprite(ringLease.texture);
         ring.scale.set(
-          (recipe.tile.height * 0.35 * LPC_TRAVEL_SCALE) / CONTACT_RING.radiusX,
+          (recipe.tile.height * 0.35 * CHARACTER_TRAVEL_SCALE) / CONTACT_RING.radiusX,
         );
         ring.anchor.set(0.5);
         ring.position.set(
           recipe.tile.width / 2,
-          recipe.tile.height * LPC_TRAVEL_CONTACT_Y,
+          recipe.tile.height * CHARACTER_TRAVEL_CONTACT_Y,
         );
         ring.tint = color;
         ring.label = "contact-ring";
@@ -427,14 +488,16 @@ export const createTravelActors = (
         x: previous?.x ?? -recipe.tile.center.x,
         y: previous?.y ?? -recipe.tile.center.y + standingOffset(recipe.tile),
         facing: previous?.facing ?? 2,
+        idleTurnAt: previous?.idleTurnAt,
         heading: previous?.heading,
         ripple: previous?.ripple ?? 0,
         depth: 0,
         cast: null,
         castKey: "",
+        retainedFigure,
         contactY:
           recipe.tile.height *
-          (recipe.user?.spriteAppearance ? LPC_TRAVEL_CONTACT_Y : 0.5),
+          (recipe.user?.spriteAppearance ? CHARACTER_TRAVEL_CONTACT_Y : 0.5),
         footprint: null,
       };
       root.position.set(record.x, record.y);
@@ -452,6 +515,7 @@ export const createTravelActors = (
         fallback.label = "avatar";
         fallback.position.set(body.x, body.y);
         fallback.scale.set(body.size, -body.size);
+        if (retainedFigure) fallback.visible = false;
         root.addChild(fallback);
         record.fallback = fallback;
       }
@@ -469,6 +533,7 @@ export const createTravelActors = (
       }
       records.set(recipe.key, record);
       byRoot.set(root, record);
+      if (retainedFigure) byRoot.set(retainedFigure.root, record);
       if (recipe.counter) {
         // Crowds change tile counts constantly; glyph quads update without redrawing a canvas.
         const label = new BitmapText({
@@ -508,6 +573,10 @@ export const createTravelActors = (
           const avatar = art.entries.find(
             (entry) => entry.description.kind === "avatar",
           );
+          if (avatar) {
+            retirePrevious();
+            record.retainedFigure = undefined;
+          } else if (record.fallback && !retainedFigure) record.fallback.visible = true;
           if (avatar?.description.shadowCaster === "character") {
             record.contactY = avatar.groundY;
             record.footprint = artFootprint(avatar);
@@ -805,7 +874,7 @@ export const createTravelActors = (
         // The published edge owns interpolation; its destination consumes any queued snapshot path.
         record.path.length = 0;
         record.tile = recipe.tile;
-        record.facing = lpcFacing(
+        record.facing = characterFacing(
           movement.x - record.x,
           movement.y - record.y,
           record.facing,
@@ -815,7 +884,7 @@ export const createTravelActors = (
         record.y = movement.y;
         record.hold = movement.to;
       } else if (moving) {
-        record.facing = lpcFacing(dx, dy, record.facing);
+        record.facing = characterFacing(dx, dy, record.facing);
         record.heading = headingOf(dx, record.heading);
         // Still frames reach the authoritative tile in one update; animated movement catches up its queued path.
         const step = frame.reducedMotion
@@ -831,12 +900,28 @@ export const createTravelActors = (
           record.path.shift();
         }
       }
+      // Each loaded figure looks around on its own clock, one neighbouring hex facing at a time.
+      // Movement owns its heading; paused/reduced-motion scenes never accumulate overdue turns.
+      if (moving || frame.reducedMotion || !continuous) record.idleTurnAt = undefined;
+      else if (record.character || record.retainedFigure?.character) {
+        const turn = record.idleTurnAt !== undefined && frame.now >= record.idleTurnAt;
+        if (turn)
+          record.facing =
+            IDLE_TURN_NEIGHBORS[record.facing][Math.random() < 0.5 ? 0 : 1];
+        if (record.idleTurnAt === undefined || turn)
+          record.idleTurnAt = frame.now + 3000 + Math.random() * 4000;
+      }
       // Players, quest NPCs and orbiting crowds re-sort the moment they cross scenery.
       if (
         recipe.user?.npcInteractionType !== "AMBIENT" &&
         (record.x !== fromX || record.y !== fromY || recipe.spread || recipe.quest)
       )
         urgentDepth = true;
+      record.retainedFigure?.character?.render(
+        frame,
+        moving && !frame.reducedMotion ? "walk" : "idle",
+        record.facing,
+      );
       record.character?.render(
         frame,
         moving && !frame.reducedMotion ? "walk" : "idle",
@@ -852,6 +937,10 @@ export const createTravelActors = (
           (recipe.quest ? wobble : 0),
         record.y + (recipe.spread ? recipe.tile.height * 0.1 * Math.cos(phi) : 0),
       );
+      if (record.retainedFigure && !record.retainedFigure.root.destroyed) {
+        record.retainedFigure.root.position.copyFrom(root.position);
+        record.retainedFigure.root.zIndex = root.zIndex;
+      }
       if (record.effects) {
         record.effects.shadows.position.copyFrom(root.position);
         record.effects.lights.position.copyFrom(root.position);
@@ -894,7 +983,10 @@ export const createTravelActors = (
       lastDepthSortAt = frame.now;
       lastActorSortAt = frame.now;
       // Publish moving keys together so actor crossings and new scenery share one coherent order.
-      for (const record of records.values()) record.root.zIndex = record.depth;
+      for (const record of records.values()) {
+        record.root.zIndex = record.depth;
+        if (record.retainedFigure) record.retainedFigure.root.zIndex = record.depth;
+      }
       layers?.depth.sortRenderLayerChildren();
       layers?.overlay.sortRenderLayerChildren();
     }
@@ -979,13 +1071,23 @@ export const createTravelActors = (
     /** Actors' ground effects; add after the actor ground layer, shadows before lights. */
     groundEffects,
     sync,
-    setViewport: (bounds: WorldBounds) => {
+    setViewport: (bounds: WorldBounds, zoom = 1) => {
+      renderZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+      const changedDetail = [...records.values()].some((record) => {
+        const body = record.recipe.parts.find((part) => part.character);
+        return (
+          body &&
+          detailFor(record.recipe.tile, body.characterDetail) !== body.characterDetail
+        );
+      });
+      if (changedDetail) detailRevision++;
       const previous = viewport;
       const domain = stableViewport;
       viewport = { ...bounds };
       if (!sourceSnapshot) return;
       const movingKey = movingVisibilityKey();
       if (
+        !changedDetail &&
         movingKey === pursuitVisibilityKey &&
         ((previous &&
           bounds.minX === previous.minX &&
@@ -1096,7 +1198,7 @@ const actorFrame = (record: ActorRecord): WorldBounds => {
 };
 
 /**
- * Container-local contact point of an actor: its art's solid feet once loaded, the LPC frame's
+ * Container-local contact point of an actor: its art's solid feet once loaded, the character frame's
  * foot row before that, or the tile center without a body.
  */
 const actorFeet = (record: ActorRecord) => {
@@ -1131,10 +1233,10 @@ const actorBody = (record: ActorRecord): WorldBounds => {
   }
   const feet = actorFeet(record);
   return {
-    minX: feet.x - body.size * LPC_FIGURE_HALF_WIDTH,
-    maxX: feet.x + body.size * LPC_FIGURE_HALF_WIDTH,
+    minX: feet.x - body.size * CHARACTER_FIGURE_HALF_WIDTH,
+    maxX: feet.x + body.size * CHARACTER_FIGURE_HALF_WIDTH,
     minY: feet.y,
-    maxY: feet.y + body.size * LPC_FIGURE_HEIGHT,
+    maxY: feet.y + body.size * CHARACTER_FIGURE_HEIGHT,
   };
 };
 
@@ -1153,7 +1255,7 @@ const artFootprint = (avatar: {
     return {
       x: description.x,
       y: groundY,
-      width: description.size * LPC_FIGURE_HALF_WIDTH * 2,
+      width: description.size * CHARACTER_FIGURE_HALF_WIDTH * 2,
     };
   const { texture } = sprite;
   const opaque = textureOpaqueFrame(texture);
@@ -1169,10 +1271,11 @@ const artFootprint = (avatar: {
   return { x: centre.x, y: groundY, width: opaque.width * Math.abs(sprite.scale.x) };
 };
 
-/** Water rings sized to the figure standing in them, relative to a walking LPC character. */
+/** Water rings sized to the figure standing in them, relative to a walking character. */
 const ringScale = (record: ActorRecord) => {
   const tile = record.recipe.tile;
-  const figure = tile.height * LPC_TRAVEL_HEIGHT * LPC_FIGURE_HALF_WIDTH * 2;
+  const figure =
+    tile.height * CHARACTER_TRAVEL_HEIGHT * CHARACTER_FIGURE_HALF_WIDTH * 2;
   const width = record.footprint?.width ?? figure;
   return (
     (tile.width / 44) *
@@ -1217,7 +1320,7 @@ export const travelActorRecipes = (
     shown.forEach((user, index) => {
       const appearanceUser = user.bodyArt
         ? { ...user, spriteAppearance: undefined }
-        : !user.spriteAppearance && user.userId === snapshot.viewer?.userId
+        : !user.isMasked && user.userId === snapshot.viewer?.userId
           ? { ...user, spriteAppearance: resolveSpriteAppearance(snapshot.viewer) }
           : user;
       recipes.push({
@@ -1349,15 +1452,16 @@ export const travelAvatar = (
   (user.isNpc ? user.avatar || user.avatarLight : user.avatarLight || user.avatar) ||
   IMG_AVATAR_DEFAULT;
 // Keep the sprite-frame foot and shadow contact fixed when scaling travel artwork.
-const LPC_TRAVEL_SCALE = 0.7;
-const LPC_TRAVEL_HEIGHT = 1.8 * LPC_TRAVEL_SCALE;
-const LPC_TRAVEL_FOOT_Y = 0.1;
-const LPC_TRAVEL_CONTACT_Y = LPC_TRAVEL_FOOT_Y + (LPC_TRAVEL_HEIGHT * 4) / 64;
-/** A walking LPC figure spans about 24 of its frame's 64 columns and 48 of its rows. */
-const LPC_FIGURE_HALF_WIDTH = 12 / 64;
-const LPC_FIGURE_HEIGHT = 48 / 64;
+const CHARACTER_TRAVEL_SCALE = 0.7;
+const CHARACTER_TRAVEL_HEIGHT = 1.8 * CHARACTER_TRAVEL_SCALE;
+const CHARACTER_TRAVEL_FOOT_Y = 0.1;
+const CHARACTER_TRAVEL_CONTACT_Y =
+  CHARACTER_TRAVEL_FOOT_Y + (CHARACTER_TRAVEL_HEIGHT * 4) / 64;
+/** A walking character figure spans about 24 of its frame's 64 columns and 48 of its rows. */
+const CHARACTER_FIGURE_HALF_WIDTH = 12 / 64;
+const CHARACTER_FIGURE_HEIGHT = 48 / 64;
 const NPC_TRAVEL_HEIGHT = 1.3;
-/** Water rings follow a figure's width within this range of an LPC character's. */
+/** Water rings follow a figure's width within this range of a character's. */
 const RING_MIN_SCALE = 0.6;
 const RING_MAX_SCALE = 2.5;
 const PLAYER_TRAVEL_SHADOW = 0.16;
@@ -1513,14 +1617,14 @@ const userParts = (user: SectorUser, tile: TerrainHex) => {
       "avatar",
       user.bodyArt ?? travelAvatar(user),
       user.spriteAppearance
-        ? LPC_TRAVEL_HEIGHT
+        ? CHARACTER_TRAVEL_HEIGHT
         : user.bodyArt
           ? NPC_TRAVEL_HEIGHT * 2
           : user.isNpc
             ? NPC_TRAVEL_HEIGHT * (user.npcScale ?? 1)
             : 0.8,
       0.5,
-      user.spriteAppearance ? LPC_TRAVEL_FOOT_Y + LPC_TRAVEL_HEIGHT / 2 : 1,
+      user.spriteAppearance ? CHARACTER_TRAVEL_FOOT_Y + CHARACTER_TRAVEL_HEIGHT / 2 : 1,
       user.spriteAppearance
         ? {
             character: user.spriteAppearance,
@@ -1655,6 +1759,15 @@ const RETAIN_TILES = 6;
 const AMBIENT_DEPTH_SORT_MS = 250;
 /** Actors overlapping in the wrong order re-sort at most this often; scenery crossings do not wait. */
 const ACTOR_DEPTH_SORT_MS = 200;
+/** Clockwise/counterclockwise neighbours, indexed by the character's six hex facings. */
+const IDLE_TURN_NEIGHBORS = [
+  [5, 4],
+  [4, 2],
+  [1, 3],
+  [2, 5],
+  [0, 1],
+  [3, 0],
+] as const;
 const CAST_SHADOW_TINT = 0x202932;
 const CAST_SHADOW_ALPHA = 0.22;
 type ActorRecord = {
@@ -1671,7 +1784,9 @@ type ActorRecord = {
   path: TerrainHex[];
   x: number;
   y: number;
-  facing: LpcDirection;
+  facing: CharacterDirection;
+  /** Scene-clock deadline for the next idle turn; moving or still scenes clear it. */
+  idleTurnAt?: number;
   /** Last sideways direction walked; up and down keep it, so looping art never flips. */
   heading?: AvatarFacing;
   /** Where the last published step ended, until a newer snapshot places the actor. */
@@ -1690,7 +1805,8 @@ type ActorRecord = {
   /** Key of this actor's published movement. */
   movementKey: string;
   /** The loaded layered character, posed every frame. */
-  character: LpcCharacter | undefined;
+  character: LayeredCharacter | undefined;
+  retainedFigure?: ActorRecord;
   /** Whether the loaded art has idle or walk loops to play. */
   loops: boolean;
   /** Ground effects positioned with the actor from their own render groups. */

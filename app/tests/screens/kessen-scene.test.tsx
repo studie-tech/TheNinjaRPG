@@ -35,7 +35,9 @@ const dynamicSpy = vi.spyOn(dynamic, "default").mockImplementation((...args) => 
   if (loader.includes("/kessen/match/MatchView")) return DuelTable as never;
   return actualDynamic(...args);
 });
-const { KessenScreen } = await import("@/screens/kessen/KessenScreen");
+// Dynamic component substitutes need a fresh boundary even when another suite loaded the page.
+const screenPath = "../../src/screens/kessen/KessenScreen.tsx?scene-test";
+const { KessenScreen } = await import(screenPath);
 dynamicSpy.mockRestore();
 
 const hub: KessenHub = {

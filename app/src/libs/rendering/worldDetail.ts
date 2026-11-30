@@ -7,7 +7,7 @@ export const WORLD_DETAIL = {
   routeCornerSamples: 3,
   routeMotes: 12,
   routeMoteSpacing: 1.1,
-  travelCharacters: 100,
+  travelCharacters: 32,
   travelCharactersMin: 12,
   travelCharactersMax: 100,
 };

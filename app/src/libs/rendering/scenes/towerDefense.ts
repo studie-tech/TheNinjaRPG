@@ -17,13 +17,14 @@ import {
   type TdSfx,
 } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
-import { lpcFacing } from "@/libs/lpc/catalog";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
+import { characterFacing } from "@/libs/characterSprites/catalog";
 import { assetAnimationClip, sampleAnimationClip } from "@/libs/rendering/animation";
+import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
 import { createClipTextures } from "@/libs/rendering/primitives/animation";
 import {
-  createLpcCharacter,
-  type LpcCharacter,
+  createLayeredCharacter,
+  type LayeredCharacter,
 } from "@/libs/rendering/primitives/character";
 import {
   createRosterArtCache,
@@ -65,7 +66,11 @@ import {
   tdSentryPosition,
   tdSentryRange,
 } from "@/libs/towerDefense/sim";
-import type { LpcAnimation, LpcDirection, SpriteAppearance } from "@/validators/lpc";
+import type {
+  CharacterAnimationName,
+  CharacterDirection,
+  SpriteAppearance,
+} from "@/validators/characterSprites";
 
 /** An AI character drawn as enemies; animations come from its sprite sheets. */
 export interface TowerDefenseRosterEntry {
@@ -130,7 +135,7 @@ export const createTowerDefenseScene = async (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   seed: string;
-  lpcCatalog?: LpcCatalog;
+  characterCatalog?: CharacterCatalog;
   appearance?: SpriteAppearance;
   roster: TowerDefenseRosterEntry[];
   hitAsset?: GameAsset;
@@ -145,7 +150,7 @@ export const createTowerDefenseScene = async (options: {
   ) => void;
 }) => {
   const game = await createGameRenderer({
-    lpcCatalog: options.lpcCatalog,
+    characterCatalog: options.characterCatalog,
     surface: "tower-defense",
     mount: options.mount,
     signal: options.signal,
@@ -437,12 +442,12 @@ export const createTowerDefenseScene = async (options: {
     actorLayer.addChild(heroRoot);
     depthLayer.attach(heroRoot);
     const heroCastRoot = new Container();
-    const clones: LpcCharacter[] = [];
+    const clones: LayeredCharacter[] = [];
     const appearance = options.appearance;
     const buildHero = (look: SpriteAppearance) =>
-      createLpcCharacter(game, look, "all").catch(() => null);
+      createLayeredCharacter(game, look, "all").catch(() => null);
     const [hero, heroCast] =
-      appearance && game.lpcCatalog
+      appearance && game.characterCatalog
         ? await Promise.all([buildHero(appearance), buildHero(appearance)])
         : [null, null];
     if (hero) {
@@ -457,7 +462,7 @@ export const createTowerDefenseScene = async (options: {
           .stroke({ color: 0xffffff, width: 0.06 }),
       );
     if (hero && heroCast) {
-      heroCast.sprite.position.set(0, -LPC_FOOT);
+      heroCast.sprite.position.set(0, -CHARACTER_FOOT_Y);
       heroCast.sprite.tint = CAST_SHADOW_TINT;
       heroCastRoot.alpha = CAST_SHADOW_ALPHA;
       heroCastRoot.addChild(heroCast.sprite);
@@ -466,15 +471,15 @@ export const createTowerDefenseScene = async (options: {
     }
     heroRoot.addChildAt(contact(1.1), 0);
     heroRoot.addChildAt(heroCastRoot, 0);
-    let heroAnimation: LpcAnimation = "combat",
+    let heroAnimation: CharacterAnimationName = "combat",
       heroAnimationUntil = 0,
-      heroDirection: LpcDirection = 2,
+      heroDirection: CharacterDirection = 2,
       heroRestart = false;
     /** The hero's latest throw: its primary target, faced until the next volley. */
     let aimTargetId = 0,
       aimTick = -1,
       aimedAt = Number.NEGATIVE_INFINITY;
-    const cueHero = (animation: LpcAnimation, now: number) => {
+    const cueHero = (animation: CharacterAnimationName, now: number) => {
       const duration = hero?.durations[animation] ?? 400;
       heroAnimation = animation;
       heroAnimationUntil = now + duration;
@@ -484,11 +489,11 @@ export const createTowerDefenseScene = async (options: {
     let cloneBuild: Promise<void> | null = null;
     const ensureClones = () => {
       const appearance = options.appearance;
-      if (cloneBuild || !appearance || !game.lpcCatalog) return;
+      if (cloneBuild || !appearance || !game.characterCatalog) return;
       cloneBuild = (async () => {
         for (let i = 0; i < 6; i++) {
           // Each character owns its cleanup, so a build outliving the scene leaks nothing.
-          const clone = await createLpcCharacter(game, appearance, "travel").catch(
+          const clone = await createLayeredCharacter(game, appearance, "travel").catch(
             () => null,
           );
           if (!clone || game.isDisposed()) return;
@@ -737,12 +742,12 @@ export const createTowerDefenseScene = async (options: {
       heroRoot.position.set(heroX, heroY);
       heroRoot.zIndex = depthOf(heroY);
       // Face the enemy being thrown at; between volleys, the nearest one. The arena, like
-      // `lpcFacing`, is Y-up.
+      // `characterFacing`, is Y-up.
       const aimed =
         now - aimedAt < AIM_FACING_MS ? enemies.get(aimTargetId) : undefined;
       const facingTarget = aimed ?? nearestEnemy(state, heroX, heroY);
       if (facingTarget)
-        heroDirection = lpcFacing(
+        heroDirection = characterFacing(
           facingTarget.x - heroX,
           facingTarget.y - heroY,
           heroDirection,
@@ -771,7 +776,7 @@ export const createTowerDefenseScene = async (options: {
         clone.render(
           heroFrame,
           "walk",
-          lpcFacing(Math.cos(angle + Math.PI / 2), Math.sin(angle + Math.PI / 2)),
+          characterFacing(Math.cos(angle + Math.PI / 2), Math.sin(angle + Math.PI / 2)),
         );
       });
 
@@ -909,7 +914,7 @@ export const createTowerDefenseScene = async (options: {
             aimedAt = now;
             const target = enemies.get(event.targetId);
             if (target)
-              heroDirection = lpcFacing(
+              heroDirection = characterFacing(
                 target.x - event.x,
                 target.y - event.y,
                 heroDirection,
@@ -2067,10 +2072,8 @@ const FLIGHT_ART_WIDTH: Record<Exclude<FlightArt, "shuriken">, number> = {
   bomb: 0.4,
 };
 const CAST_SHADOW_ALPHA = 0.22;
-/** LPC feet sit near row 60 of the 64px frame, in the unit-square actor's space. */
-const LPC_FOOT = 60 / 64 - 0.5;
 /** Raise the hero so its feet meet its contact shadow at the root. */
-const HERO_CENTER_Y = LPC_FOOT * 1.6;
+const HERO_CENTER_Y = CHARACTER_FOOT_Y * 1.6;
 
 const LOOT_COLORS = {
   ryo: 0xffd34d,

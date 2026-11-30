@@ -32,12 +32,12 @@ import type { DrizzleClient } from "@/server/db";
 import { hashIp } from "@/server/utils/ipHash";
 import { DAY_S, secondsFromNow } from "@/utils/time";
 
-/** Visible non-LPC game assets, optionally limited to `ids`, ordered by name descending. */
+/** Visible non-character game assets, optionally limited to `ids`, ordered by name descending. */
 export const fetchGameAssets = async (client: DrizzleClient, ids?: string[]) => {
   return await client.query.gameAsset.findMany({
     where: and(
       eq(gameAsset.hidden, false),
-      ne(gameAsset.type, "LPC"),
+      ne(gameAsset.type, "CHARACTER"),
       ...(ids ? [inArray(gameAsset.id, ids)] : []),
     ),
     orderBy: [desc(gameAsset.name)],

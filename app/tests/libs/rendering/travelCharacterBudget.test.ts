@@ -2,8 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { createTravelCharacterBudget } from "@/libs/rendering/travelCharacterBudget";
 
 describe("travel character budget", () => {
-  it("ignores intentional on-demand cadence and starts fresh continuous measurement", () => {
+  it("starts a native crowd within the cold-pose budget and can earn capacity up to the ceiling", () => {
     const budget = createTravelCharacterBudget();
+    expect(budget.limit).toBe(32);
+    for (let now = 0; now < 150_000; now += 1000 / 60) budget.sample(now, true, 100);
+    expect(budget.limit).toBe(100);
+  });
+  it("ignores intentional on-demand cadence and starts fresh continuous measurement", () => {
+    const budget = createTravelCharacterBudget(100);
     for (let now = 0; now <= 440_000; now += 10_000)
       expect(budget.sample(now, false)).toBe(false);
     expect(budget.limit).toBe(100);
@@ -11,7 +17,7 @@ describe("travel character budget", () => {
     expect(budget.limit).toBe(96);
   });
   it("starts at the crowd ceiling and grows only after sustained headroom following backoff", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     expect(budget.limit).toBe(100);
     for (let now = 0; now < 2100; now += 1000 / 30) budget.sample(now);
     expect(budget.limit).toBe(96);
@@ -21,14 +27,14 @@ describe("travel character budget", () => {
     expect(budget.limit).toBe(100);
   });
   it("reduces a small crowd's body count in the first slow window", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     for (let now = 0; now < 2100; now += 1000 / 30) budget.sample(now, true, 25);
     expect(budget.limit).toBe(21);
   });
   it.each([0, 1, 12])(
     "preserves capacity after slow demand %i before a healthy crowd arrives",
     (demand) => {
-      const budget = createTravelCharacterBudget();
+      const budget = createTravelCharacterBudget(100);
       let now = 0,
         changes = 0;
       for (; now < 2100; now += 1000 / 30)
@@ -40,12 +46,12 @@ describe("travel character budget", () => {
     },
   );
   it("reduces thirteen candidates to the minimum in the first slow window", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     for (let now = 0; now < 2100; now += 1000 / 30) budget.sample(now, true, 13);
     expect(budget.limit).toBe(12);
   });
   it("resets healthy recovery progress when a sparse slow window cannot reduce bodies", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     let now = 0;
     const sampleFrames = (count: number, interval: number, demand: number) => {
       for (let i = 0; i < count; i++) {
@@ -66,7 +72,7 @@ describe("travel character budget", () => {
     expect(budget.limit).toBe(25);
   });
   it("does not increase a degraded limit when candidate demand grows", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     let now = 0;
     for (; now < 2100; now += 1000 / 30) budget.sample(now, true, 25);
     expect(budget.limit).toBe(21);
@@ -74,7 +80,7 @@ describe("travel character budget", () => {
     expect(budget.limit).toBe(17);
   });
   it("backs off quickly under sustained load and preserves a bounded minimum", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     for (let now = 0; now < 2100; now += 1000 / 30) budget.sample(now);
     expect(budget.limit).toBe(96);
     for (let now = 2100; now < 100_000; now += 1000 / 30) budget.sample(now);
@@ -83,7 +89,7 @@ describe("travel character budget", () => {
   it.each([250, 251, 300, 500])(
     "reduces the budget to its minimum with sustained %d ms frames",
     (interval) => {
-      const budget = createTravelCharacterBudget();
+      const budget = createTravelCharacterBudget(100);
       let changes = 0;
       for (let now = 0; now <= 60_000; now += interval)
         changes += Number(budget.sample(now));
@@ -92,7 +98,7 @@ describe("travel character budget", () => {
     },
   );
   it("backs off when slow frames vary across the long-gap boundary", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     let now = 0;
     budget.sample(now);
     while (now < 100_000) {
@@ -106,7 +112,7 @@ describe("travel character budget", () => {
   it.each([251, 500, 60_000])(
     "excludes an isolated %d ms gap and waits for fresh sustained load",
     (gap) => {
-      const budget = createTravelCharacterBudget();
+      const budget = createTravelCharacterBudget(100);
       let now = 0;
       budget.sample(now);
       for (let i = 0; i < 119; i++) {
@@ -128,7 +134,7 @@ describe("travel character budget", () => {
     },
   );
   it("requires four healthy windows to recover after severe load and a suspension", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     let now = 0;
     for (; now <= 60_000; now += 500) budget.sample(now);
     expect(budget.limit).toBe(12);
@@ -149,7 +155,7 @@ describe("travel character budget", () => {
     expect(budget.limit).toBe(100);
   });
   it("does not treat hidden-tab gaps or a short loading stall as sustained load", () => {
-    const budget = createTravelCharacterBudget();
+    const budget = createTravelCharacterBudget(100);
     budget.sample(0);
     budget.sample(60_000);
     for (let now = 60_017; now < 61_000; now += 1000 / 60) budget.sample(now);

@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import * as thumbnail from "@/layout/CharacterThumbnail";
+import { defaultCharacterPlaygroundRecipe } from "@/libs/characterSprites/playground";
+import { CharacterWardrobe } from "@/screens/manual/character_playground/CharacterWardrobe";
+import { characterAssets } from "../../setup/characterSprites";
+
+beforeEach(() => {
+  vi.spyOn(thumbnail, "CharacterThumbnail").mockImplementation(({ label }) => (
+    <span>{label}</span>
+  ));
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+const setup = () => {
+  const onWear = vi.fn();
+  const onPatch = vi.fn();
+  const onRemove = vi.fn();
+  const view = render(
+    <CharacterWardrobe
+      designs={characterAssets.map((asset) => ({
+        ...asset,
+        hidden: asset.hidden ?? false,
+      }))}
+      recipe={defaultCharacterPlaygroundRecipe()}
+      selected="hair"
+      onSelect={vi.fn()}
+      onWear={onWear}
+      onPatch={onPatch}
+      onRemove={onRemove}
+    />,
+  );
+  return { view, onWear, onPatch, onRemove };
+};
+
+it("wears visual choices directly, offers bald and updates named color swatches", () => {
+  const { view, onWear, onPatch, onRemove } = setup();
+  expect(view.queryByText("Compare")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Wear Hair Long" }));
+  expect(onWear.mock.calls[0]?.[0].id).toBe("hair-long");
+  fireEvent.click(view.getByRole("button", { name: "Hair color: Red" }));
+  expect(onPatch).toHaveBeenCalledWith("hair", { color: "red" });
+  fireEvent.click(view.getByRole("button", { name: "Bald" }));
+  expect(onRemove).toHaveBeenCalledWith("hair");
+});
+
+it("searches the wardrobe, resets search between categories and targets the chosen hand", () => {
+  const { view, onWear } = setup();
+  fireEvent.change(view.getByRole("textbox", { name: "Search wardrobe" }), {
+    target: { value: "not-a-style" },
+  });
+  expect(view.getByText("No designs match your search.")).toBeTruthy();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Equipment" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  expect(
+    view.getByRole("textbox", { name: "Search wardrobe" }).getAttribute("value"),
+  ).toBe("");
+  fireEvent.click(view.getByRole("button", { name: "Left hand" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Search wardrobe" }), {
+    target: { value: "katana" },
+  });
+  fireEvent.click(view.getByRole("button", { name: /^Wear Katana$/ }));
+  expect(onWear.mock.calls.at(-1)?.[1]).toBe("left");
+});

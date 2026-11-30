@@ -30,6 +30,7 @@ import {
   IMG_MANUAL_SAGE_MODE,
   IMG_MANUAL_SKILLTREE,
   IMG_MANUAL_SPLASH,
+  IMG_MANUAL_SPRITE_STUDIO,
   IMG_MANUAL_STAFF,
   IMG_MANUAL_TITLE,
   IMG_MANUAL_TOURNAMENTS,
@@ -126,9 +127,15 @@ export function ManualMainScreen() {
       visible: canEditContent,
     },
     {
+      name: "character_playground",
+      label: "Character playground",
+      img: IMG_MANUAL_ASSET,
+      visible: canEditContent,
+    },
+    {
       name: "sprite_studio",
       label: "Sprite Studio",
-      img: IMG_MANUAL_ASSET,
+      img: IMG_MANUAL_SPRITE_STUDIO,
       visible: canEditContent,
     },
     {

@@ -7,6 +7,10 @@ import {
   REGEN_SECONDS,
 } from "@/drizzle/constants";
 import type { GameSetting, RankedLoadout, VillageAlliance } from "@/drizzle/schema";
+import {
+  anonymousSpriteAppearance,
+  resolveSpriteAppearance,
+} from "@/libs/characterSprites/appearance";
 import type {
   BattleUserState,
   CombatQueryUser,
@@ -14,10 +18,6 @@ import type {
 } from "@/libs/combat/types";
 import { inertUserItemColumns } from "@/libs/combat/util";
 import type { CoopEncounter } from "@/libs/coop";
-import {
-  anonymousSpriteAppearance,
-  resolveSpriteAppearance,
-} from "@/libs/lpc/appearance";
 import { getWarRelationship, isWarMercenary } from "@/libs/objectiveWar";
 import {
   calcActiveUserRegen,

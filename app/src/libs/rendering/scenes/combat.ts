@@ -9,6 +9,7 @@ import {
 } from "pixi.js";
 import { ID_SFX_MOVE, WORLD_DAY_BRIGHTNESS } from "@/drizzle/constants";
 import type { GameAsset, UserData } from "@/drizzle/schema";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import type { AggroDisplay } from "@/libs/combat/aggroDisplay";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -16,7 +17,6 @@ import { type CombatHit, combatHits, type HitSeverity } from "@/libs/combat/play
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
 import { combatEffectRenditions } from "@/libs/rendering/combatEffectAssets";
 import {
@@ -81,7 +81,7 @@ const CAMERA_SETTLED_PX = 0.5;
  * Construction inputs (battle geometry, seed, viewport) require a new scene.
  */
 export const createCombatScene = async (options: {
-  lpcCatalog?: LpcCatalog;
+  characterCatalog?: CharacterCatalog;
   mount: HTMLElement;
   signal: AbortSignal;
   onError: (error: unknown) => void;

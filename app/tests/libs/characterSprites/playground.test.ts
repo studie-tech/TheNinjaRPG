@@ -1,0 +1,249 @@
+import { expect, it } from "bun:test";
+import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
+import {
+  characterPlaygroundAppearance,
+  characterPlaygroundCoverage,
+  characterWardrobeCategory,
+  defaultCharacterPlaygroundRecipe,
+  parseCharacterPlaygroundRecipe,
+  wearCharacterDesign,
+} from "@/libs/characterSprites/playground";
+import { characterAssets } from "../../setup/characterSprites";
+
+const catalog = buildCharacterCatalog(characterAssets);
+it("round-trips a layered recipe with dyes, disabled equipment and left-hand attachments", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers.push({
+    slot: "offhand",
+    profile: "katana",
+    color: "blue",
+    mirror: true,
+    materialColors: { metal: "silver", top: "purple" },
+    enabled: false,
+  });
+  const restored = parseCharacterPlaygroundRecipe(JSON.stringify(recipe), catalog);
+  expect(restored).toEqual(recipe);
+  expect(
+    characterPlaygroundAppearance(restored).layers.some(
+      (layer) => layer.slot === "offhand",
+    ),
+  ).toBe(false);
+  expect(
+    characterPlaygroundAppearance(restored).layers.every(
+      (layer) => !("enabled" in layer),
+    ),
+  ).toBe(true);
+});
+it("rejects unknown references, duplicate slots and oversized imported recipes", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  expect(() =>
+    parseCharacterPlaygroundRecipe(
+      JSON.stringify({
+        ...recipe,
+        layers: [{ ...recipe.layers[0], profile: "missing" }],
+      }),
+      catalog,
+    ),
+  ).toThrow("Unknown character designs");
+  expect(() =>
+    parseCharacterPlaygroundRecipe(
+      JSON.stringify({ ...recipe, layers: [recipe.layers[0], recipe.layers[0]] }),
+      catalog,
+    ),
+  ).toThrow("valid layers");
+  expect(() => parseCharacterPlaygroundRecipe(" ".repeat(65537), catalog)).toThrow(
+    "64 KB",
+  );
+});
+it("reports exact frame counts and layers replaced by equipment", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers.push({
+    slot: "outfit",
+    profile: "outfit-shinobi",
+    color: "black",
+    enabled: true,
+  });
+  const coverage = characterPlaygroundCoverage(catalog, recipe);
+  expect(coverage.frames).toBe(8);
+  expect(coverage.coveredSlots).toContain("shirt");
+  expect(coverage.missingAnimations).toEqual([]);
+});
+
+it("rejects unavailable palettes and reports unsupported builds without crashing the workbench", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers[0]!.color = "missing-palette";
+  expect(() => parseCharacterPlaygroundRecipe(JSON.stringify(recipe), catalog)).toThrow(
+    "palette is unavailable",
+  );
+  const partial = buildCharacterCatalog(
+    characterAssets.filter((asset) => asset.id !== "body"),
+  );
+  expect(
+    characterPlaygroundCoverage(partial, defaultCharacterPlaygroundRecipe())
+      .missingDesigns,
+  ).toContain("body");
+});
+
+const configs = new Map(
+  characterAssets.flatMap((asset) =>
+    asset.characterConfig ? [[asset.id, asset.characterConfig] as const] : [],
+  ),
+);
+const wear = (
+  recipe: ReturnType<typeof defaultCharacterPlaygroundRecipe>,
+  id: string,
+  hand: "left" | "right" = "right",
+) =>
+  wearCharacterDesign(recipe, { id, characterConfig: configs.get(id)! }, configs, hand);
+
+it("replaces a garment in one click, preserves base clothing and clears a conflicting full outfit", () => {
+  const tops = characterAssets.filter(
+    (asset) =>
+      asset.characterConfig &&
+      characterWardrobeCategory(asset.characterConfig) === "tops" &&
+      asset.id !== "shirt",
+  );
+  expect(tops.length).toBeGreaterThan(1);
+  let recipe = wear(defaultCharacterPlaygroundRecipe(), tops[0]!.id);
+  recipe = wear(recipe, tops[1]!.id);
+  expect(recipe.layers.filter((layer) => layer.slot === "wardrobe-tops")).toHaveLength(
+    1,
+  );
+  expect(recipe.layers.some((layer) => layer.profile === tops[0]!.id)).toBe(false);
+  expect(recipe.layers.some((layer) => layer.slot === "shirt")).toBe(true);
+  recipe = wear(recipe, "outfit-shinobi");
+  expect(recipe.layers.some((layer) => layer.slot === "wardrobe-tops")).toBe(false);
+  expect(characterPlaygroundCoverage(catalog, recipe).coveredSlots).toContain("shirt");
+  recipe = wear(recipe, tops[0]!.id);
+  expect(recipe.layers.some((layer) => layer.profile === "outfit-shinobi")).toBe(false);
+  expect(parseCharacterPlaygroundRecipe(JSON.stringify(recipe), catalog)).toEqual(
+    recipe,
+  );
+});
+
+it("equips independent hands without stacking weapons on one hand", () => {
+  let recipe = wear(defaultCharacterPlaygroundRecipe(), "katana");
+  recipe = wear(recipe, "axe", "left");
+  recipe = wear(recipe, "sword");
+  expect(
+    recipe.layers.filter((layer) => layer.slot.startsWith("weapon-")),
+  ).toHaveLength(2);
+  expect(recipe.layers.find((layer) => layer.slot === "weapon-right")?.profile).toBe(
+    "sword",
+  );
+  expect(recipe.layers.find((layer) => layer.slot === "weapon-left")).toMatchObject({
+    profile: "axe",
+    mirror: true,
+  });
+  expect(recipe.layers.some((layer) => layer.profile === "katana")).toBe(false);
+});
+
+it("retains natural colors when changing a face or hairstyle and permits bounded extra pieces", () => {
+  let recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers = recipe.layers.map((layer) =>
+    layer.slot === "hair"
+      ? { ...layer, color: "red" }
+      : layer.slot === "head"
+        ? { ...layer, color: "olive", eyes: "green" }
+        : layer,
+  );
+  recipe = wear(recipe, "hair-long");
+  recipe = wear(recipe, "head-soft");
+  expect(recipe.layers.find((layer) => layer.slot === "hair")?.color).toBe("red");
+  expect(recipe.layers.find((layer) => layer.slot === "head")).toMatchObject({
+    color: "olive",
+    eyes: "green",
+  });
+  const design = { id: "katana", characterConfig: configs.get("katana")! };
+  while (recipe.layers.length < 32)
+    recipe = wearCharacterDesign(
+      recipe,
+      design,
+      configs,
+      "right",
+      `extra-${recipe.layers.length}`,
+    );
+  expect(wearCharacterDesign(recipe, design, configs, "right", "extra-limit")).toBe(
+    recipe,
+  );
+});
+
+it("replaces imported equipment slots by authored role while preserving the other hand", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers.push({
+    slot: "custom-katana",
+    profile: "katana",
+    color: "gray",
+    enabled: true,
+  });
+  recipe.layers.push({
+    slot: "custom-axe",
+    profile: "axe",
+    color: "gray",
+    enabled: true,
+    mirror: true,
+  });
+  const changed = wear(recipe, "sword");
+  expect(changed.layers.some((layer) => layer.profile === "katana")).toBe(false);
+  expect(changed.layers.some((layer) => layer.profile === "axe" && layer.mirror)).toBe(
+    true,
+  );
+});
+
+it("keeps accessory destinations within the recipe slot bound for long design IDs", () => {
+  const base = characterAssets.find(
+    (asset) =>
+      asset.characterConfig &&
+      characterWardrobeCategory(asset.characterConfig) === "accessories",
+  )!;
+  const id = "a".repeat(32);
+  const changed = wearCharacterDesign(
+    defaultCharacterPlaygroundRecipe(),
+    { id, characterConfig: base.characterConfig! },
+    configs,
+  );
+  expect(changed.layers.at(-1)!.slot.length).toBeLessThanOrEqual(32);
+  const repeated = wearCharacterDesign(
+    changed,
+    { id, characterConfig: base.characterConfig! },
+    configs,
+  );
+  expect(repeated.layers.filter((layer) => layer.profile === id)).toHaveLength(1);
+});
+
+it("wears gloves and arm guards together while replacing another pair of gloves", () => {
+  const gloves = characterAssets.filter(
+    (asset) =>
+      asset.characterConfig &&
+      characterWardrobeCategory(asset.characterConfig) === "arms" &&
+      asset.characterConfig.replacesBodyParts?.includes("hands"),
+  );
+  expect(gloves.length).toBeGreaterThan(1);
+  let recipe = wear(defaultCharacterPlaygroundRecipe(), gloves[0]!.id);
+  recipe = wear(recipe, "armarmour");
+  recipe = wear(recipe, gloves[1]!.id);
+  expect(recipe.layers.some((layer) => layer.profile === gloves[0]!.id)).toBe(false);
+  expect(recipe.layers.some((layer) => layer.profile === gloves[1]!.id)).toBe(true);
+  expect(recipe.layers.some((layer) => layer.profile === "armarmour")).toBe(true);
+  expect(parseCharacterPlaygroundRecipe(JSON.stringify(recipe), catalog)).toEqual(
+    recipe,
+  );
+});
+
+it.each(["ring", "bracelet"])(
+  "keeps %s in accessories without replacing either weapon hand",
+  (id) => {
+    const config = configs.get(id)!;
+    expect(config.category).toBe("accessory");
+    expect(characterWardrobeCategory(config)).toBe("accessories");
+    let recipe = wear(defaultCharacterPlaygroundRecipe(), "katana");
+    recipe = wear(recipe, "shield", "left");
+    recipe = wear(recipe, id);
+    expect(recipe.layers.find((layer) => layer.profile === id)?.slot).toStartWith(
+      "accessory-",
+    );
+    expect(
+      recipe.layers.filter((layer) => layer.slot.startsWith("weapon-")),
+    ).toHaveLength(2);
+  },
+);

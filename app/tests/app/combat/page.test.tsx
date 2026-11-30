@@ -21,6 +21,11 @@ import * as avatar from "@/layout/Avatar";
 import MenuBoxProfile from "@/layout/MenuBoxProfile";
 import * as statusBar from "@/layout/StatusBar";
 import * as combatSettings from "@/layout/UserCombatSettings";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
+import {
+  packCharacterCatalog,
+  unpackCharacterCatalog,
+} from "@/libs/characterSprites/transport";
 import { resolveHotkeys } from "@/libs/combat/hotkeys";
 import type { BattleState } from "@/libs/combat/types";
 import * as toast from "@/libs/toast";
@@ -31,6 +36,7 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { makeCompleteBattle, makeEffect, makeUser } from "../../setup/combat";
+import { customCharacterCatalog } from "../../setup/customCharacters";
 import { dungeonBattleState } from "../../setup/dungeon";
 import { mockUserContextValue } from "../../setup/userContext";
 
@@ -42,16 +48,16 @@ const actualDynamic = dynamic.default;
 const CombatScene = (({
   battleState,
   arenaActions,
-  loadLpcCatalog,
+  loadCharacterCatalog,
   config,
 }: {
   battleState: BattleState;
   arenaActions?: ReactNode;
-  loadLpcCatalog: () => Promise<unknown>;
+  loadCharacterCatalog: () => Promise<unknown>;
   config?: { showAggro?: boolean; resourceBarsVisibility?: string };
 }) => {
   loadingEvents.push(`scene:${battleState.battle?.id}`);
-  sceneCatalogLoader = loadLpcCatalog;
+  sceneCatalogLoader = loadCharacterCatalog;
   return (
     <>
       <p>
@@ -146,14 +152,19 @@ const mount = (
   const prefetchAssets = vi.fn(async ({ ids }: { ids: string[] }) => {
     loadingEvents.push(`assets:${ids.join(",")}`);
   });
-  const sceneCatalog = { designs: {}, layouts: {} };
+  const packedCatalog = packCharacterCatalog(customCharacterCatalog);
+  const sceneCatalog = unpackCharacterCatalog(packedCatalog);
+  const sceneSources = { catalog: packedCatalog, manifests: [] };
   const fetchSceneCatalog = vi.fn(async () => {
     loadingEvents.push("catalog");
-    return sceneCatalog;
+    return sceneSources;
   });
   const utils = {
     gameAsset: {
-      getLpcSceneCatalog: { fetch: fetchSceneCatalog, getData: () => heldSceneCatalog },
+      getCharacterSceneCatalog: {
+        fetch: fetchSceneCatalog,
+        getData: () => heldSceneCatalog,
+      },
     },
     profile: { getUser: { invalidate: refetchProfile } },
     combat: {
@@ -531,13 +542,20 @@ it("requests the battlefield's artwork catalog alongside the battle and hands it
     loadingEvents.indexOf("scene:catalog"),
   );
   // The first scene consumes that request instead of starting another one.
-  expect(await sceneCatalogLoader!()).toBe(sceneCatalog);
+  const library = (await sceneCatalogLoader!()) as CharacterCatalog;
+  expect(library).toEqual(sceneCatalog);
+  await library.ensureProfiles!(["body", "katana"]);
   expect(fetchSceneCatalog).toHaveBeenCalledTimes(1);
+  expect(await sceneCatalogLoader!()).toBe(library);
+  expect(sceneCatalog).toEqual(
+    unpackCharacterCatalog(packCharacterCatalog(customCharacterCatalog)),
+  );
 });
 
 it("draws with the catalog the travel map already holds while refreshing it", async () => {
-  const held = { designs: { held: {} }, layouts: {} };
-  heldSceneCatalog = held;
+  const packed = packCharacterCatalog(customCharacterCatalog);
+  const held = unpackCharacterCatalog(packed);
+  heldSceneCatalog = { catalog: packed, manifests: [] };
   const battle = makeCompleteBattle({
     id: "held-catalog",
     usersState: [makeUser({ userId: "player" })],
@@ -553,7 +571,9 @@ it("draws with the catalog the travel map already holds while refreshing it", as
   await waitFor(() =>
     expect(view.getByText("Active battle held-catalog")).toBeDefined(),
   );
-  expect(await sceneCatalogLoader!()).toBe(held);
+  const library = (await sceneCatalogLoader!()) as CharacterCatalog;
+  expect(library).toEqual(held);
+  await library.ensureProfiles!(["body", "katana"]);
   // The refreshed copy is for later scenes; this one does not wait for it.
   expect(fetchSceneCatalog).toHaveBeenCalledTimes(1);
 });
@@ -985,6 +1005,8 @@ it("preserves the selected action while settings controls handle battle keys", a
     async () => ({ battle, result: null }) as unknown as Response,
   );
   await view.findByText(`Active battle ${battle.id}`);
+  // Bind hotkeys for the committed battle before dispatching a synthetic key event.
+  await act(async () => {});
   const store = getDefaultStore();
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");

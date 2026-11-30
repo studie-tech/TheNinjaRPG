@@ -4,6 +4,7 @@ import { useState } from "react";
 import * as client from "@/app/_trpc/client";
 import type { GameAsset } from "@/drizzle/schema";
 import { useAssetEditForm } from "@/hooks/asset";
+import * as characterHooks from "@/hooks/characterSprites";
 import * as toast from "@/libs/toast";
 
 type Result = { success: boolean; message: string };
@@ -12,7 +13,8 @@ type Callbacks = {
   onError: (error: Error) => void;
 };
 const asset: GameAsset = {
-  lpcConfig: null,
+  characterConfig: null,
+  characterManifest: null,
   id: "asset",
   name: "Forest",
   type: "STATIC",
@@ -35,6 +37,9 @@ const refetch = vi.fn(async () => undefined);
 const invalidate = vi.fn(async () => undefined);
 
 beforeEach(() => {
+  vi.spyOn(characterHooks, "useCharacterCatalogInvalidation").mockReturnValue(
+    async () => [undefined, undefined, undefined, undefined],
+  );
   save.mockReset();
   save.mockResolvedValue({ success: true, message: "Saved" });
   refetch.mockClear();
@@ -131,6 +136,27 @@ describe("asset editor save recovery", () => {
     });
     expect(result.current.saveError).toBeNull();
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("omits character licence controls and clears stale credit fields when saving", async () => {
+    const character = { ...asset, type: "CHARACTER" as const };
+    const { result } = renderHook(() => useAssetEditForm(character, refetch));
+    expect(result.current.formData.some((field) => field.id === "licenseDetails")).toBe(
+      false,
+    );
+    await act(async () => {
+      result.current.form.setValue("name", "Edited shirt");
+      await result.current.handleAssetSubmit();
+    });
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: "CHARACTER",
+          licenseDetails: "",
+          url: "",
+        }),
+      }),
+    );
   });
 
   it("admits only one save while an earlier validated submission is pending", async () => {

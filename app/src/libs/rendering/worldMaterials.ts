@@ -16,6 +16,7 @@ import type { WorldShadowShape } from "@/libs/rendering/worldShadows";
 import { transformImageUrl } from "@/utils/image";
 
 const loaded = new Map<string, WorldMaterial>();
+const decodedSources = new Map<string, Texture>();
 const materials = createLeaseCache<WorldMaterial>({
   load: async (key) => {
     const {
@@ -32,7 +33,8 @@ const materials = createLeaseCache<WorldMaterial>({
     const assets = createSceneAssets();
     try {
       const [albedo, material, surfaces] = await Promise.all([
-        assets.texture(image, source ? 0 : rendition, "nearest"),
+        decodedSources.get(key) ??
+          assets.texture(image, source ? 0 : rendition, "nearest"),
         source
           ? assets.texture(source.material, 0, "nearest").catch((error: unknown) => {
               console.warn(
@@ -126,6 +128,8 @@ export const acquireWorldMaterial = (
   shape: WorldShadowShape,
   rendition = 128,
   materialSource?: Pick<WorldAssetSource, "material" | "surfaces">,
+  /** Character shade containers already have a leased RGBA source; lighting borrows its coverage. */
+  decoded?: Texture,
 ) => {
   const published = materialSource ?? worldAssetSource(image);
   const source = published
@@ -138,9 +142,21 @@ export const acquireWorldMaterial = (
           : {}),
       }
     : undefined;
-  return materials.acquire(
-    JSON.stringify({ image, shape: source ? "column" : shape, rendition, source }),
-  );
+  const key = JSON.stringify({
+    image,
+    shape: source ? "column" : shape,
+    rendition,
+    source,
+    ...(decoded ? { decodedSource: decoded.source.uid } : {}),
+  });
+  if (decoded) decodedSources.set(key, decoded);
+  const lease = materials.acquire(key);
+  if (decoded)
+    void lease.resource.then(
+      () => decodedSources.delete(key),
+      () => decodedSources.delete(key),
+    );
+  return lease;
 };
 
 const surfaceFiles = createLeaseCache<AuthoredSurfaces | null>({

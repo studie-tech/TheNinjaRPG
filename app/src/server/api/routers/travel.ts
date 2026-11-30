@@ -19,11 +19,11 @@ import {
   UserStatuses,
 } from "@/drizzle/constants";
 import { type UserData, userData } from "@/drizzle/schema";
-import { isCreator } from "@/libs/combat/creatorTrial";
 import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
-} from "@/libs/lpc/appearance";
+} from "@/libs/characterSprites/appearance";
+import { isCreator } from "@/libs/combat/creatorTrial";
 import { getQuestMapLocations } from "@/libs/mapLocations";
 import { isQuestComplete } from "@/libs/objectives";
 import {
@@ -451,7 +451,7 @@ export const travelRouter = createTRPCRouter({
           cosmeticSlots: user.cosmeticSlots,
           items: user.items,
           gender: user.gender,
-          spriteBodyStyle: user.spriteBodyStyle,
+          spriteWardrobe: user.spriteWardrobe,
           userId: user.userId,
           username: user.username,
           longitude: user.longitude,
@@ -1362,7 +1362,7 @@ const toSectorParticipants = (
         items,
         cosmeticSlots,
         gender,
-        spriteBodyStyle,
+        spriteWardrobe,
         ...publicUser
       } = u;
       const participant = {
@@ -1374,7 +1374,7 @@ const toSectorParticipants = (
           items,
           cosmeticSlots,
           gender,
-          spriteBodyStyle,
+          spriteWardrobe,
         }),
       };
       if (isMasked)

@@ -32,7 +32,7 @@ import {
   war,
 } from "@/drizzle/schema";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
-import { spriteUserRelations } from "@/queries/lpc";
+import { spriteUserRelations } from "@/queries/characterSprites";
 import { structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchSector } from "@/queries/village";
@@ -53,7 +53,7 @@ const sectorUserColumns = {
   userId: true,
   username: true,
   gender: true,
-  spriteBodyStyle: true,
+  spriteWardrobe: true,
   longitude: true,
   latitude: true,
   location: true,

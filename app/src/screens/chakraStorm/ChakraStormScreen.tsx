@@ -15,7 +15,7 @@ import Loader from "@/layout/Loader";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { CS_STAGE_INFO, CS_STAGES, type CsStage } from "@/libs/chakraStorm/content";
 import { csStageUnlocked } from "@/libs/chakraStorm/progress";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
@@ -35,7 +35,7 @@ export function ChakraStormScreen() {
     villageId: profile.villageId,
     chakraStormDutyAt: profile.chakraStormDutyAt,
     gender: profile.gender,
-    spriteBodyStyle: profile.spriteBodyStyle,
+    spriteWardrobe: profile.spriteWardrobe,
     attributes: profile.attributes,
     items: profile.items,
     musicOn: profile.musicOn,
@@ -79,7 +79,7 @@ export function ChakraStormScreen() {
         user
           ? {
               gender: user.gender,
-              spriteBodyStyle: user.spriteBodyStyle,
+              spriteWardrobe: user.spriteWardrobe,
               attributes: user.attributes,
               items: user.items,
             }

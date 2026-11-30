@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { api } from "@/app/_trpc/client";
-import { fetchLpcSceneCatalog } from "@/hooks/lpc";
+import { fetchCharacterSceneCatalog } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
 
 /** The battlefield scene, shared by the pages that render it and the battle starts that warm it. */
@@ -27,7 +27,7 @@ export const useCombatEntry = () => {
       setTimeout(() => {
         router.prefetch("/combat");
         void loadCombat().catch(() => undefined);
-        void fetchLpcSceneCatalog(utils).catch(() => undefined);
+        void fetchCharacterSceneCatalog(utils).catch(() => undefined);
       }),
     );
   }, [router, utils]);

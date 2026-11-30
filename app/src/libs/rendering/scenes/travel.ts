@@ -3,9 +3,9 @@ import type { Grid } from "honeycomb-grid";
 import { Container, RenderLayer } from "pixi.js";
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
 import type { MapAsset, VillageStructure } from "@/drizzle/schema";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
 import {
   type WanderLeg,
   type WanderTile,
@@ -84,7 +84,7 @@ export const travelLightingMode = (sector: number) =>
  * scenery loads independently. updateWindow reconciles the remaining sectors and edits.
  */
 export const createTravelScene = async (options: {
-  lpcCatalog?: LpcCatalog;
+  characterCatalog?: CharacterCatalog;
   mount: HTMLElement;
   signal: AbortSignal;
   lightLayout: boolean;
@@ -1010,12 +1010,15 @@ export const createTravelScene = async (options: {
       const halfHeight = game.renderer.height / (2 * scale());
       // Actor culling uses sector-local world coordinates, independent of camera zoom and sector offset.
       if (camera)
-        actors.setViewport({
-          minX: camera.x - halfWidth - entry.position.x,
-          maxX: camera.x + halfWidth - entry.position.x,
-          minY: camera.y - halfHeight - entry.position.y,
-          maxY: camera.y + halfHeight - entry.position.y,
-        });
+        actors.setViewport(
+          {
+            minX: camera.x - halfWidth - entry.position.x,
+            maxX: camera.x + halfWidth - entry.position.x,
+            minY: camera.y - halfHeight - entry.position.y,
+            maxY: camera.y + halfHeight - entry.position.y,
+          },
+          scale(),
+        );
       const actorSnapshot: TravelActorsSnapshot = {
         ...snapshot,
         grid: entry.grid,

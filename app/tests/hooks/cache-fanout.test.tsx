@@ -62,7 +62,6 @@ const setup = () => {
     attributes: [],
     items: [],
     gender: "Male",
-    spriteBodyStyle: null,
     curHealth: 100,
     maxHealth: 100,
     updatedAt: startedAt,

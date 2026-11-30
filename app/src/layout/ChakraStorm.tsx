@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import type { CsSfx } from "@/drizzle/constants";
+import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useGameScene } from "@/hooks/game-scene";
-import { useLpcCatalogLoader } from "@/hooks/lpc";
 import WebGlError from "@/layout/WebGLError";
 import type { CsStage } from "@/libs/chakraStorm/content";
 import type { RosterCharacter } from "@/libs/rendering/primitives/rosterArt";
@@ -9,7 +9,7 @@ import {
   type ChakraStormSceneView,
   createChakraStormScene,
 } from "@/libs/rendering/scenes/chakraStorm";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** The battlefield canvas; live run data reaches the renderer through refs, not renders. */
 const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
@@ -18,7 +18,7 @@ const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
-  const loadLpcCatalog = useLpcCatalogLoader();
+  const loadCharacterCatalog = useCharacterCatalogLoader();
   const { error } = useGameScene(
     "chakra-storm",
     mount,
@@ -29,7 +29,7 @@ const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
         onError,
         seed: props.runId,
         stage: props.stage,
-        lpcCatalog: await loadLpcCatalog().catch(() => undefined),
+        characterCatalog: await loadCharacterCatalog().catch(() => undefined),
         appearance: props.appearance,
         roster: props.roster,
         onFrame: (delta) => latest.current.onFrame(delta),

@@ -1,14 +1,14 @@
 import { memo, useEffect, useRef } from "react";
 import type { SbSfx } from "@/drizzle/constants";
+import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useGameScene } from "@/hooks/game-scene";
-import { useLpcCatalogLoader } from "@/hooks/lpc";
 import WebGlError from "@/layout/WebGLError";
 import {
   createSilentBladeScene,
   type SilentBladeSceneView,
 } from "@/libs/rendering/scenes/silentBlade";
 import type { SbLevelRef } from "@/libs/silentBlade/level";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** The camp canvas; live run data reaches the renderer through refs, not renders. */
 const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
@@ -17,7 +17,7 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
-  const loadLpcCatalog = useLpcCatalogLoader();
+  const loadCharacterCatalog = useCharacterCatalogLoader();
   const { error } = useGameScene(
     "silent-blade",
     mount,
@@ -27,7 +27,7 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
         signal,
         onError,
         level: props.level,
-        lpcCatalog: await loadLpcCatalog().catch(() => undefined),
+        characterCatalog: await loadCharacterCatalog().catch(() => undefined),
         appearance: props.appearance,
         onFrame: (delta) => latest.current.onFrame(delta),
         playSound: (cue, volume) => latest.current.playSound(cue, volume),

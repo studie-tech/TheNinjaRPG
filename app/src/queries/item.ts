@@ -5,10 +5,10 @@ import type {
   ActionReadinessWrite,
 } from "@/server/utils/actionReadiness";
 import type {
-  LpcColor,
-  LpcEquipmentProfile,
-  LpcMaterialColors,
-} from "@/validators/lpc";
+  CharacterColor,
+  CharacterEquipmentProfile,
+  CharacterMaterialColors,
+} from "@/validators/characterSprites";
 /**
  * Database access for item; authorization and transaction scopes stay in callers.
  */
@@ -79,8 +79,8 @@ import { isFarmMarketSeed } from "@/libs/farming";
 import { getJutsuSlotIncreaseLimit } from "@/libs/jutsuSlots";
 import { collapseRewards } from "@/libs/rewards";
 import { cacheItemIds, isRestrictedCacheReward } from "@/libs/weightedCache";
+import { characterDesignAssignmentGuard } from "@/queries/characterSprites";
 import { insertValuesWhere, nextSnapshotSql } from "@/queries/concurrency";
-import { lpcDesignAssignmentGuard } from "@/queries/lpc";
 import type { DrizzleClient } from "@/server/db";
 import {
   hasNoHuntingBattle,
@@ -705,7 +705,7 @@ export const selectEvoSiblingCountForUpdate = (
   evoSiblingCount: ReturnType<typeof selectItemForUpdate2>,
 ) => client.select({ cnt: evoSiblingCount.cnt }).from(evoSiblingCount);
 
-/** Update an item while its explicit LPC design and evolution guards remain valid. */
+/** Update an item while its explicit character design and evolution guards remain valid. */
 export const updateItemForUpdate = (
   client: Pick<DrizzleClient, "update">,
   input: { data: import("@/validators/combat").ZodItemType; id: string },
@@ -717,7 +717,7 @@ export const updateItemForUpdate = (
     .where(
       and(
         eq(item.id, input.id),
-        lpcDesignAssignmentGuard(input.data.lpcProfile),
+        characterDesignAssignmentGuard(input.data.characterProfile),
         ...evolutionUpdateGuards,
       ),
     );
@@ -1043,7 +1043,7 @@ export const findItemForUpsertItemVariant = (
     columns: { id: true, name: true, itemType: true, effects: true },
   });
 
-/** Update a variant only while its parent, required unlock item and explicit LPC design exist. */
+/** Update a variant only while its parent, required unlock item and explicit character design exist. */
 export const updateItemVariantForUpsertItemVariant = (
   client: Pick<DrizzleClient, "update">,
   input: {
@@ -1056,9 +1056,9 @@ export const updateItemVariantForUpsertItemVariant = (
       order: number;
       furnitureData: null | FurnitureVariantData;
       id: string;
-      lpcProfile?: LpcEquipmentProfile | null;
-      lpcColor?: LpcColor | null;
-      lpcMaterialColors?: LpcMaterialColors | null;
+      characterProfile?: CharacterEquipmentProfile | null;
+      characterColor?: CharacterColor | null;
+      characterMaterialColors?: CharacterMaterialColors | null;
     };
     itemId: string;
   },
@@ -1078,15 +1078,15 @@ export const updateItemVariantForUpsertItemVariant = (
       battleDescription: safeBattleDescription,
       furnitureData: input.variant.furnitureData,
       updatedAt: new Date(),
-      lpcProfile: input.variant.lpcProfile,
-      lpcColor: input.variant.lpcColor,
-      lpcMaterialColors: input.variant.lpcMaterialColors,
+      characterProfile: input.variant.characterProfile,
+      characterColor: input.variant.characterColor,
+      characterMaterialColors: input.variant.characterMaterialColors,
     })
     .where(
       and(
         eq(itemVariant.id, input.variant.id),
         eq(itemVariant.itemId, input.itemId),
-        lpcDesignAssignmentGuard(input.variant.lpcProfile),
+        characterDesignAssignmentGuard(input.variant.characterProfile),
         exists(sql`(SELECT 1 FROM ${item} WHERE ${eq(item.id, input.itemId)})`),
         input.variant.requiredItemId
           ? exists(
@@ -1096,7 +1096,7 @@ export const updateItemVariantForUpsertItemVariant = (
       ),
     );
 
-/** Insert with live item and LPC design references; duplicate keys leave the saved variant unchanged. */
+/** Insert with live item and character design references; duplicate keys leave the saved variant unchanged. */
 export const insertItemVariantForUpsertItemVariant = (
   client: Pick<DrizzleClient, "execute">,
   newVariantId: string,
@@ -1110,9 +1110,9 @@ export const insertItemVariantForUpsertItemVariant = (
       cost: number;
       order: number;
       furnitureData: null | FurnitureVariantData;
-      lpcProfile?: LpcEquipmentProfile | null;
-      lpcColor?: LpcColor | null;
-      lpcMaterialColors?: LpcMaterialColors | null;
+      characterProfile?: CharacterEquipmentProfile | null;
+      characterColor?: CharacterColor | null;
+      characterMaterialColors?: CharacterMaterialColors | null;
     };
   },
   safeDescription: null | string,
@@ -1124,9 +1124,9 @@ export const insertItemVariantForUpsertItemVariant = (
     name: input.variant.name,
     image: input.variant.image,
     requiredItemId: input.variant.requiredItemId,
-    lpcProfile: input.variant.lpcProfile,
-    lpcColor: input.variant.lpcColor,
-    lpcMaterialColors: input.variant.lpcMaterialColors,
+    characterProfile: input.variant.characterProfile,
+    characterColor: input.variant.characterColor,
+    characterMaterialColors: input.variant.characterMaterialColors,
     costType: input.variant.costType,
     cost: input.variant.cost,
     order: input.variant.order,
@@ -1134,14 +1134,14 @@ export const insertItemVariantForUpsertItemVariant = (
     battleDescription: safeBattleDescription,
     furnitureData: input.variant.furnitureData,
   };
-  // INSERT SELECT keeps item and LPC design references valid when the variant is saved.
+  // INSERT SELECT keeps item and character design references valid when the variant is saved.
   return insertValuesWhere(
     client,
     itemVariant,
     values,
     sql`EXISTS (SELECT 1 FROM ${item} WHERE ${eq(item.id, input.itemId)})
       AND ${input.variant.requiredItemId ? exists(sql`(SELECT 1 FROM ${item} WHERE ${eq(item.id, input.variant.requiredItemId)})`) : sql`TRUE`}
-      AND ${lpcDesignAssignmentGuard(input.variant.lpcProfile)}`,
+      AND ${characterDesignAssignmentGuard(input.variant.characterProfile)}`,
     { ignoreDuplicate: true },
   );
 };

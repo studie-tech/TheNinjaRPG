@@ -1,16 +1,47 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { InfiniteData } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import { GameAssetTypes } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
+import { useCharacterCatalogInvalidation } from "@/hooks/characterSprites";
 import { useContentSubmit } from "@/hooks/contentSubmit";
-import { useLpcCatalogInvalidation } from "@/hooks/lpc";
 import type { FormEntry } from "@/layout/EditContent";
 import { assetTypeLabels } from "@/libs/assetLibrary";
+import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import type { ZodGameAssetInput, ZodGameAssetType } from "@/validators/asset";
 import { gameAssetValidator } from "@/validators/asset";
+
+/** Decode a picker page independently of its immutable shared atlas transport tables. */
+export const useGameAssetPage = (
+  input: RouterInputs["gameAsset"]["getAll"],
+  enabled = true,
+) =>
+  api.gameAsset.getAll.useQuery(input, {
+    enabled,
+    select: selectGameAssetPage,
+    trpc: { context: { skipBatch: true } },
+  });
+
+/** Keep discovery pagination and decoded page results shared by asset-library views. */
+export const useGameAssetPages = (
+  input: Omit<RouterInputs["gameAsset"]["getAll"], "cursor">,
+) =>
+  api.gameAsset.getAll.useInfiniteQuery(input, {
+    getNextPageParam: (page) => page.nextCursor,
+    select: selectGameAssetPages,
+    trpc: { context: { skipBatch: true } },
+  });
+
+const selectGameAssetPage = (page: RouterOutputs["gameAsset"]["getAll"]) => ({
+  ...page,
+  data: unpackCharacterDesigns(page.data),
+});
+const selectGameAssetPages = <T>(
+  result: InfiniteData<RouterOutputs["gameAsset"]["getAll"], T>,
+) => ({ ...result, pages: result.pages.map(selectGameAssetPage) });
 
 /**
  * Share media and metadata form state, retain failed edits, and refresh consumers on save.
@@ -22,7 +53,7 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
   // Retain failure feedback until resubmission; editing a draft must not erase a new error.
   const [saveError, setSaveError] = useState<string | null>(null);
   const utils = api.useUtils();
-  const invalidateLpcCatalog = useLpcCatalogInvalidation();
+  const invalidateCharacterCatalog = useCharacterCatalogInvalidation();
 
   // Form handling
   const form = useForm<ZodGameAssetInput, unknown, ZodGameAssetType>({
@@ -41,8 +72,8 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
         if (data.success) {
           await Promise.all([
             refetch(),
-            ...(asset.type === "LPC" || variables.data.type === "LPC"
-              ? [invalidateLpcCatalog()]
+            ...(asset.type === "CHARACTER" || variables.data.type === "CHARACTER"
+              ? [invalidateCharacterCatalog([variables.id])]
               : []),
             utils.gameAsset.getAll.invalidate(),
             utils.gameAsset.getAllFolders.invalidate(),
@@ -61,7 +92,12 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
   const handleAssetSubmit = form.handleSubmit(
     async (data: ZodGameAssetType) => {
       setSaveError(null);
-      await submitContent(asset, { ...asset, ...data }, (newAsset) =>
+      const next = {
+        ...asset,
+        ...data,
+        ...(data.type === "CHARACTER" ? { licenseDetails: "", url: "" } : {}),
+      };
+      await submitContent(asset, next, (newAsset) =>
         updateAsset({ id: asset.id, data: newAsset }),
       );
     },
@@ -90,7 +126,7 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
       size: type === "SCENE_BACKGROUND" ? "landscape" : "portrait",
       maxDim: 512,
     });
-  } else if (type !== "SFX" && type !== "LPC") {
+  } else if (type !== "SFX" && type !== "CHARACTER") {
     formData.push({
       id: "image",
       label: "Artwork",
@@ -145,5 +181,15 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
     });
   }
 
-  return { asset, form, formData, handleAssetSubmit, isUpdating, saveError };
+  return {
+    asset,
+    form,
+    formData:
+      type === "CHARACTER"
+        ? formData.filter((field) => field.id !== "licenseDetails")
+        : formData,
+    handleAssetSubmit,
+    isUpdating,
+    saveError,
+  };
 };

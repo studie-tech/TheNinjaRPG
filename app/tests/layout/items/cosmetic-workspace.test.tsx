@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { RouterOutputs } from "@/app/_trpc/client";
+import * as spriteWardrobe from "@/hooks/useSpriteWardrobe";
 import * as contentImage from "@/layout/ContentImage";
 import * as equipmentPreview from "@/layout/EquipmentPreview";
 import * as image from "@/layout/Image";
 import { CosmeticWorkspace } from "@/layout/items/CosmeticWorkspace";
-import type { SpriteUser } from "@/libs/lpc/appearance";
+import type { SpriteUser } from "@/libs/characterSprites/appearance";
+import { defaultSpriteWardrobe } from "@/validators/spriteWardrobe";
 import { mockCosmetics } from "../../setup/cosmetics";
 
 type Wardrobe = RouterOutputs["cosmetic"]["get"];
@@ -23,9 +25,22 @@ const helmet = {
 } as Wardrobe["owned"][number]["item"];
 
 let state: ReturnType<typeof mockCosmetics>;
+let baseWardrobe: {
+  wardrobe: typeof defaultSpriteWardrobe;
+  save: { mutate: ReturnType<typeof vi.fn>; isPending: boolean };
+  error: string | null;
+};
 
 beforeEach(() => {
   state = mockCosmetics();
+  baseWardrobe = {
+    wardrobe: structuredClone(defaultSpriteWardrobe),
+    save: { mutate: vi.fn(), isPending: false },
+    error: null,
+  };
+  vi.spyOn(spriteWardrobe, "useSpriteWardrobe").mockReturnValue(
+    baseWardrobe as unknown as ReturnType<typeof spriteWardrobe.useSpriteWardrobe>,
+  );
   state.wardrobe.data = {
     owned: [{ item: helmet }],
     slots: [],
@@ -112,4 +127,24 @@ it("keeps removal available for a saved cosmetic on an empty gear slot", () => {
   expect(
     (screen.getByRole("button", { name: "Gold helmet" }) as HTMLButtonElement).disabled,
   ).toBe(true);
+});
+
+it("updates base accessories independently and shows pending saves and rejection messages", () => {
+  baseWardrobe.wardrobe.accessories.glasses = true;
+  const view = mount();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Eye wrap" }));
+  expect(baseWardrobe.save.mutate).toHaveBeenLastCalledWith({
+    accessories: { ...baseWardrobe.wardrobe.accessories, eyeWrap: true },
+  });
+  expect(state.select.mutate).not.toHaveBeenCalled();
+  baseWardrobe.save.isPending = true;
+  view.rerender(<CosmeticWorkspace user={{ items: [] } as SpriteUser} />);
+  expect(screen.getByRole("status").textContent).toBe("Saving accessories…");
+  expect(
+    (screen.getByRole("checkbox", { name: "Eye wrap" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  baseWardrobe.save.isPending = false;
+  baseWardrobe.error = "Wardrobe changed. Try again.";
+  view.rerender(<CosmeticWorkspace user={{ items: [] } as SpriteUser} />);
+  expect(screen.getByRole("alert").textContent).toBe(baseWardrobe.error);
 });

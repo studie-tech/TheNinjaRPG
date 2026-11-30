@@ -73,6 +73,7 @@ import {
   userItem,
 } from "@/drizzle/schema";
 import { filterRollableBloodlines } from "@/libs/bloodline";
+import { characterSelectionError } from "@/libs/characterSprites/appearance";
 import { findLoadoutHotkeyConflict } from "@/libs/combat/hotkeys";
 import { hasAppearAnimation } from "@/libs/combat/util";
 import {
@@ -156,7 +157,6 @@ import {
   decideRename,
   resolveSelectableLoadout,
 } from "@/libs/loadout";
-import { lpcSelectionError } from "@/libs/lpc/appearance";
 import {
   effectiveMasteries,
   gearMissingMastery,
@@ -200,6 +200,7 @@ import {
 } from "@/libs/weightedCache";
 import { updateUserForActionReadiness } from "@/queries/actionReadiness";
 import { fetchItemBloodlineRolls, fetchRollableBloodlines } from "@/queries/bloodline";
+import { findCharacterDesignForSelection } from "@/queries/characterSprites";
 import { clearCosmeticVariant, deleteItemCosmetics } from "@/queries/cosmetic";
 import { attemptFortify, findFortifyEvolutions } from "@/queries/fortify";
 import { listHuntingHabitats } from "@/queries/hunting";
@@ -333,7 +334,6 @@ import {
 import { fetchJutsuLoadouts } from "@/queries/jutsu";
 import { listKessenCards, listOwnedKessenCardCounts } from "@/queries/kessen";
 import { findActionLogById } from "@/queries/logs";
-import { findLpcDesignForSelection } from "@/queries/lpc";
 import { insertUserPet, listVisiblePetJutsu } from "@/queries/pets";
 import {
   debitUserMoney,
@@ -418,6 +418,7 @@ import {
 import { sanitizeVariantText } from "@/utils/sanitize";
 import { getNextUserSnapshotAt, getUtcDayKey, sleep } from "@/utils/time";
 import type { QueryCondition } from "@/utils/typeutils";
+import { characterItemFields } from "@/validators/characterSprites";
 import {
   IncreaseJutsuSlots,
   ItemValidator,
@@ -440,7 +441,6 @@ import {
 } from "@/validators/item";
 import { furnitureVariantDataSchema } from "@/validators/itemFurniture";
 import { renameLoadoutSchema, setLoadoutHotkeysSchema } from "@/validators/loadout";
-import { lpcItemFields } from "@/validators/lpc";
 import { idSchema } from "@/validators/misc";
 import {
   ObjectiveReward,
@@ -482,7 +482,7 @@ const adjustUserItemSchema = z.object({
 });
 
 const ItemVariantResponseSchema = z.object({
-  ...lpcItemFields.shape,
+  ...characterItemFields.shape,
   id: z.string(),
   itemId: z.string(),
   name: z.string(),
@@ -878,7 +878,7 @@ export const itemRouter = createTRPCRouter({
         cacheItems,
         rewardSpecies,
         titleError,
-        lpcDesign,
+        characterDesign,
         warehouseVillage,
         requiredByVariants,
         cardRows,
@@ -907,7 +907,7 @@ export const itemRouter = createTRPCRouter({
         }),
         fetchRewardPetSpecies(ctx.drizzle, input.data.effects),
         validateTitleRewardIds(ctx.drizzle, input.data),
-        findLpcDesignForSelection(ctx.drizzle, input.data.lpcProfile),
+        findCharacterDesignForSelection(ctx.drizzle, input.data.characterProfile),
         input.data.villageId
           ? findWarehouseVillage(ctx.drizzle, input.data.villageId)
           : Promise.resolve(undefined),
@@ -934,10 +934,10 @@ export const itemRouter = createTRPCRouter({
         ? kessenPackPityProblem(input.data.effects, kessenCatalogCards(cardRows))
         : null;
       if (pityProblem) return errorResponse(pityProblem);
-      const spriteError = lpcSelectionError(
-        input.data.lpcProfile,
-        entry.lpcProfile,
-        lpcDesign,
+      const spriteError = characterSelectionError(
+        input.data.characterProfile,
+        entry.characterProfile,
+        characterDesign,
       );
       if (spriteError) return errorResponse(spriteError);
       if (entry.id === TUTORIAL_ITEM_ID && input?.data?.hidden)
@@ -1051,7 +1051,7 @@ export const itemRouter = createTRPCRouter({
       );
       if (updateResult.rowsAffected === 0) {
         return errorResponse(
-          "Update failed — item references, LPC design, or evolution limits changed. Refresh and try again.",
+          "Update failed — item references, character design, or evolution limits changed. Refresh and try again.",
         );
       }
 
@@ -1539,24 +1539,25 @@ export const itemRouter = createTRPCRouter({
     .input(upsertItemVariantInputSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const [user, existing, parentItem, requiredItem, lpcDesign] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        listItemVariantForUpsertItemVariant(ctx.drizzle, input),
-        findItemForUpsertItemVariant(ctx.drizzle, input),
-        input.variant.requiredItemId
-          ? findItemForUpsertItemVariant(ctx.drizzle, {
-              itemId: input.variant.requiredItemId,
-            })
-          : undefined,
-        findLpcDesignForSelection(ctx.drizzle, input.variant.lpcProfile),
-      ]);
+      const [user, existing, parentItem, requiredItem, characterDesign] =
+        await Promise.all([
+          fetchUser(ctx.drizzle, ctx.userId),
+          listItemVariantForUpsertItemVariant(ctx.drizzle, input),
+          findItemForUpsertItemVariant(ctx.drizzle, input),
+          input.variant.requiredItemId
+            ? findItemForUpsertItemVariant(ctx.drizzle, {
+                itemId: input.variant.requiredItemId,
+              })
+            : undefined,
+          findCharacterDesignForSelection(ctx.drizzle, input.variant.characterProfile),
+        ]);
       if (user.isBanned) return errorResponse("You are banned");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
       if (!parentItem) return errorResponse("Item not found");
-      const spriteError = lpcSelectionError(
-        input.variant.lpcProfile,
-        existing.find((variant) => variant.id === input.variant.id)?.lpcProfile,
-        lpcDesign,
+      const spriteError = characterSelectionError(
+        input.variant.characterProfile,
+        existing.find((variant) => variant.id === input.variant.id)?.characterProfile,
+        characterDesign,
       );
       if (spriteError) return errorResponse(spriteError);
       if (input.variant.requiredItemId && !requiredItem)
@@ -1602,9 +1603,9 @@ export const itemRouter = createTRPCRouter({
               order: input.variant.order,
               furnitureData: input.variant.furnitureData,
               id: input.variant.id,
-              lpcProfile: input.variant.lpcProfile,
-              lpcColor: input.variant.lpcColor,
-              lpcMaterialColors: input.variant.lpcMaterialColors,
+              characterProfile: input.variant.characterProfile,
+              characterColor: input.variant.characterColor,
+              characterMaterialColors: input.variant.characterMaterialColors,
             },
             itemId: input.itemId,
           },
@@ -1613,7 +1614,7 @@ export const itemRouter = createTRPCRouter({
         );
         if (result.rowsAffected === 0)
           return errorResponse(
-            "Variant, required item, or LPC design changed — refresh and try again",
+            "Variant, required item, or character design changed — refresh and try again",
           );
       } else {
         const newVariantId = nanoid();
@@ -1626,7 +1627,7 @@ export const itemRouter = createTRPCRouter({
         );
         if (insertResult.rowsAffected === 0) {
           return errorResponse(
-            `Order ${input.variant.order} is taken or an item or LPC design changed — refresh and try again`,
+            `Order ${input.variant.order} is taken or an item or character design changed — refresh and try again`,
           );
         }
         // Re-count after insert to close the TOCTOU window on MAX_ITEM_VARIANTS

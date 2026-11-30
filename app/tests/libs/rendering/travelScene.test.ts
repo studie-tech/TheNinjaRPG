@@ -8,7 +8,7 @@ import {
   Texture,
 } from "pixi.js";
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as bakedLighting from "@/libs/rendering/bakedVillageLighting";
 import { MAX_FRAME_RATE, STILL_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
@@ -30,8 +30,8 @@ import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import type { UserWithRelations } from "@/routers/profile";
+import { customCharacterCatalog as characterCatalog } from "../../setup/customCharacters";
 import { deferred } from "../../setup/deferred";
-import { lpcCatalog } from "../../setup/lpc";
 
 const cleanups: (() => void)[] = [];
 const frame = (now = 1000, reducedMotion = true): runtime.GameFrame => ({
@@ -130,7 +130,7 @@ const gameFixture = () => {
   let update = (_frame: runtime.GameFrame) => {};
   let disposed = false;
   const game = {
-    lpcCatalog,
+    characterCatalog,
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
     stage,
     canvas,
@@ -1141,7 +1141,7 @@ describe("travel scene ground depth", () => {
     expect(neighborArt.sprite.destroyed).toBe(true);
   });
 
-  it("keeps compact travel LPC art and shadows at a shared foot contact", async () => {
+  it("keeps compact travel character art and shadows at a shared foot contact", async () => {
     const { scene, depth, world } = await sceneFixture();
     const actor = depth.renderLayerChildren.find(
       (child) => child.label === "user:self",

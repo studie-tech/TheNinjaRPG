@@ -1,10 +1,11 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { userAttribute, userData } from "@/drizzle/schema";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { gameAsset, userAttribute, userData } from "@/drizzle/schema";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { profileRouter } from "@/server/api/routers/profile";
 import { getCharacterAttributes } from "@/validators/register";
 import { insertUsers } from "../../../../setup/factories";
+import { insertCharacterFeatureDesigns } from "../../../../setup/registration";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -17,7 +18,7 @@ const seedAttributes = [
   "Long Hair",
   "Hard features",
   "Full Beard",
-  "Glasses",
+  "Scar",
   "Tattoo",
   "Gray hair",
   "Brown eyes",
@@ -27,7 +28,8 @@ const seedAttributes = [
 // Exercise the existing profile mutations and the same saved recipes consumed by every scene.
 describeWithDatabase("character colors and exclusive traits", () => {
   beforeEach(async () => {
-    await resetTables(userAttribute, userData);
+    await resetTables(gameAsset, userAttribute, userData);
+    await insertCharacterFeatureDesigns(["hair-short"]);
     await insertUsers([{ userId }]);
     const database = await getTestDatabase();
     await database.insert(userAttribute).values(
@@ -85,10 +87,24 @@ describeWithDatabase("character colors and exclusive traits", () => {
     ).toBe(false);
   });
 
-  it("rejects a sixth independent trait without changing colors or rows", async () => {
+  it("rejects wearables as natural traits before any writes", async () => {
     const database = await getTestDatabase();
     const api = callerForDatabase(profileRouter, userId, database);
-    expect((await api.insertAttribute({ attribute: "Scar" })).success).toBe(false);
+    await expect(
+      api.insertAttribute({ attribute: "Glasses" } as never),
+    ).rejects.toThrow();
+    expect((await api.getUserAttributes()).map((row) => row.attribute).sort()).toEqual(
+      [...seedAttributes].sort(),
+    );
+  });
+
+  it("rejects unpublished natural styles while retaining the saved traits", async () => {
+    const database = await getTestDatabase();
+    const api = callerForDatabase(profileRouter, userId, database);
+    expect(await api.insertAttribute({ attribute: "High Curls" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("unavailable"),
+    });
     expect((await api.getUserAttributes()).map((row) => row.attribute).sort()).toEqual(
       [...seedAttributes].sort(),
     );
@@ -98,7 +114,7 @@ describeWithDatabase("character colors and exclusive traits", () => {
     { attribute: "Hair" },
     { attribute: "Skin", color: "Blue" },
     { attribute: "Hair", color: "Dark" },
-    { attribute: "Glasses", color: "Black" },
+    { attribute: "Scar", color: "Black" },
   ] as const)(
     "rejects invalid color input $attribute/$color before writes",
     async (input) => {

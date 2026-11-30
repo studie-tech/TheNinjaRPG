@@ -59,7 +59,7 @@ export const RESERVED_CONTENT_IDS: Readonly<
     ID_SFX_TRANSFORMATION_BURST,
     ...Object.values(TD_SFX),
     ...Object.values(CS_SFX),
-    // Character creation and masked identities select these LPC designs by ID.
+    // Character creation and masked identities select these character designs by ID.
     "body",
     "head-hard",
     "head-soft",

@@ -1,6 +1,6 @@
 import type { RouterOutputs } from "@/app/_trpc/client";
 import type { UserData } from "@/drizzle/schema";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { getPublicQuestUser } from "@/libs/quest/projection";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/server/api/routers/profile";

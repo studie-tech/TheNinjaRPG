@@ -6,6 +6,7 @@ import {
   PET_BATTLE_CONFIG,
 } from "@/drizzle/constants";
 import type { AiProfile, UserPet } from "@/drizzle/schema";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { availableUserActions, insertAction } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import {
@@ -22,7 +23,6 @@ import {
   getBattleGrid,
   resolveDamageCreditUser,
 } from "@/libs/combat/util";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
 import { calcHP } from "@/libs/profile";
 
 import type { DrizzleClient } from "@/server/db";

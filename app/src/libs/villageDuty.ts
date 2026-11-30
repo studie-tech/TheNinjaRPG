@@ -6,11 +6,11 @@ import {
   VILLAGE_DUTY_WANDER_RADIUS,
 } from "@/drizzle/constants";
 import type { UserData, VillageStructure } from "@/drizzle/schema";
-import { createHexGrid, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
-} from "@/libs/lpc/appearance";
+} from "@/libs/characterSprites/appearance";
+import { createHexGrid, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { getWarRelationship, isWarMercenary } from "@/libs/objectiveWar";
 import {
   isOpenWanderTile,

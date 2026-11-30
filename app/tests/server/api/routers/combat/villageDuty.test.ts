@@ -10,13 +10,13 @@ import {
   userItem,
   userJutsu,
 } from "@/drizzle/schema";
+import { anonymousSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { availableUserActions, userItemToAction } from "@/libs/combat/actions";
 import { prepareVillageDutyDefender } from "@/libs/combat/initiation";
 import { refreshMasteries } from "@/libs/combat/mastery";
 import { applyEffects } from "@/libs/combat/process";
 import { clone, getPower } from "@/libs/combat/tags";
 import type { CombatQueryUser, UserEffect } from "@/libs/combat/types";
-import { anonymousSpriteAppearance } from "@/libs/lpc/appearance";
 import { Pusher } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import type { DrizzleClient } from "@/server/db";
@@ -79,7 +79,7 @@ describe("village duty combat isolation", () => {
               id: "blade",
               itemType: "WEAPON",
               slot: "HAND_1",
-              lpcProfile: "lpc-blade",
+              characterProfile: "character-blade",
             }),
           },
         ],
@@ -172,7 +172,7 @@ describe("village duty combat isolation", () => {
             itemType,
             battleUsageType: "ALL",
             slot,
-            lpcProfile: "NONE",
+            characterProfile: "NONE",
             chakraCost: 120,
             chakraCostReducePerLvl: 1,
             ...(itemType !== "WEAPON"
@@ -534,7 +534,12 @@ describe("village duty combat isolation", () => {
           dropChancePerc: 100,
           quantity: 1,
           equipped: "HAND_1",
-          item: { id: "blade", itemType: "WEAPON", slot: "HAND_1", lpcProfile: "NONE" },
+          item: {
+            id: "blade",
+            itemType: "WEAPON",
+            slot: "HAND_1",
+            characterProfile: "NONE",
+          },
         },
       ],
       queue: [{ id: "job" }],

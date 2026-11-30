@@ -1,10 +1,31 @@
 /**
  * Database access for blackmarket; authorization and transaction scopes stay in callers.
  */
-import { and, eq, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  sql,
+  sum,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
+import { nanoid } from "nanoid";
 import type { ElementName } from "@/drizzle/constants";
-import { ryoTrade } from "@/drizzle/schema";
+import {
+  COST_CHANGE_GENDER,
+  COST_REROLL_ELEMENT,
+  RYO_CAP,
+  RYO_FOR_REP_RESERVE,
+} from "@/drizzle/constants";
+import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
+import type { Gender } from "@/validators/register";
 
 /** A purchasable extra slot; `maxCurrentSlots` caps the count that can still accept one. */
 export type ExtraSlotPurchase = {
@@ -38,17 +59,6 @@ export const fetchActiveUserOffers = async (client: DrizzleClient, userId: strin
     where: and(eq(ryoTrade.creatorUserId, userId), isNull(ryoTrade.purchaserUserId)),
   });
 };
-
-import { asc, desc, gte, isNotNull, lte, ne, sql, sum } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
-import { nanoid } from "nanoid";
-import {
-  COST_CHANGE_GENDER,
-  COST_REROLL_ELEMENT,
-  RYO_CAP,
-  RYO_FOR_REP_RESERVE,
-} from "@/drizzle/constants";
-import { actionLog, userData } from "@/drizzle/schema";
 
 /** Table alias for allowed joins, keeping its columns distinct from other participants. */
 const allowed = alias(userData, "allowed");
@@ -230,7 +240,7 @@ export const insertActionLogForTakeOffer2 = (
  */
 export const updateUserDataForChangeUserGender = (
   client: Pick<DrizzleClient, "update">,
-  input: { gender: import("@/validators/register").Gender },
+  input: { gender: Gender },
   ctx: { userId: string },
   user: { gender: string; reputationPoints: number },
 ) =>
@@ -244,6 +254,9 @@ export const updateUserDataForChangeUserGender = (
       and(
         eq(userData.userId, ctx.userId),
         eq(userData.gender, user.gender),
+        ne(userData.gender, input.gender),
+        ne(userData.status, "BATTLE"),
+        eq(userData.isBanned, false),
         eq(userData.reputationPoints, user.reputationPoints),
         gte(userData.reputationPoints, COST_CHANGE_GENDER),
       ),

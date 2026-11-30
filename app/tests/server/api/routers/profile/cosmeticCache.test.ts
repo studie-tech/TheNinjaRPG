@@ -68,6 +68,46 @@ describeWithDatabase("Committed cosmetic cache patches", () => {
     ]);
   });
 
+  it.each(["unchanged", "combat", "combat race", "banned"] as const)(
+    "rejects a gender change without charging during %s",
+    async (reason) => {
+      const database = await getTestDatabase();
+      if (reason === "combat")
+        await database
+          .update(userData)
+          .set({ status: "BATTLE" })
+          .where(eq(userData.userId, userId));
+      if (reason === "banned")
+        await database
+          .update(userData)
+          .set({ isBanned: true })
+          .where(eq(userData.userId, userId));
+      const client =
+        reason === "combat race"
+          ? beforeStatements(database, userData, [
+              async () => {
+                await database
+                  .update(userData)
+                  .set({ status: "BATTLE" })
+                  .where(eq(userData.userId, userId));
+              },
+            ])
+          : database;
+      const response = await callerForDatabase(
+        blackMarketRouter,
+        userId,
+        client,
+      ).changeUserGender({ gender: reason === "unchanged" ? "Other" : "Female" });
+      expect(response.success).toBe(false);
+      expect(response.userPatch).toBeUndefined();
+      const saved = await database.query.userData.findFirst({
+        where: eq(userData.userId, userId),
+      });
+      expect(saved?.gender).toBe("Other");
+      expect(saved?.reputationPoints).toBe(reputationPoints);
+    },
+  );
+
   it.each([...purchases])(
     "returns only changed $name fields without another user read",
     async (purchase) => {

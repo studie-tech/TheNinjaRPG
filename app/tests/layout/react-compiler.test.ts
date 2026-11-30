@@ -175,7 +175,7 @@ const compilerExceptions = [
   "layout/HomeLanding.tsx#HomeLanding",
   "layout/HomeSharing.tsx#HomeSharing",
   "layout/JutsuLoadoutSharing.tsx#JutsuLoadoutSharingDialog",
-  "layout/LpcAssetEditor.tsx#LpcAssetEditor",
+  "layout/CharacterAssetEditor.tsx#CharacterAssetEditor",
   "layout/MassEffectEditor.tsx#MassEffectEditor",
   "layout/MissionHall.tsx#MissionHall",
   "layout/ModerationSummary.tsx#ModerationSummary",

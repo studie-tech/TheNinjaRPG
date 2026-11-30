@@ -88,6 +88,42 @@ const decodeNormal = ([u, v]: readonly [number, number]) => {
 };
 
 describe("packed character shadow volumes", () => {
+  it("borrows decoded character coverage without fetching the binary as an image or owning its texture", async () => {
+    const pixels = new Uint8Array(4 * 4 * 4);
+    pixels.set([30, 60, 90, 255], (2 * 4 + 1) * 4);
+    const texture = new Texture({
+      source: new BufferImageSource({ resource: pixels, width: 4, height: 4 }),
+    });
+    const createAssets = sceneAssets.createSceneAssets;
+    const loadTexture = vi.fn(() => {
+      throw new Error("Decoded coverage must not load an image");
+    });
+    const textureLoader = vi
+      .spyOn(sceneAssets, "createSceneAssets")
+      .mockImplementation(() => ({
+        ...createAssets(),
+        texture: loadTexture,
+      }));
+    const image = `${UPLOADTHING_HOST}four-tone-shadow-${crypto.randomUUID()}.bin`;
+    const first = acquireWorldMaterial(image, "character", 0, undefined, texture);
+    const second = acquireWorldMaterial(image, "character", 0, undefined, texture);
+    try {
+      const [a, b] = await Promise.all([first.resource, second.resource]);
+      expect(a).toBe(b);
+      expect(a.pixels[(2 * 4 + 1) * 4 + 3]).toBe(255);
+      expect(a.pixels[3]).toBe(0);
+      expect(a.width).toBe(4);
+      expect(loadTexture).not.toHaveBeenCalled();
+      first.release();
+      expect(texture.destroyed).toBe(false);
+      expect(texture.source.resource).toBe(pixels);
+    } finally {
+      first.release();
+      second.release();
+      texture.destroy(true);
+      textureLoader.mockRestore();
+    }
+  });
   it("bounds large combat cells to 64px shadow data and retains their normalized foot plane", async () => {
     const pixels = new Uint8Array(128 * 128 * 4);
     for (let y = 16; y < 112; y++)

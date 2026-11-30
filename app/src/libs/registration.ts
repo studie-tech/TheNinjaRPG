@@ -6,13 +6,15 @@ type RegistrationField = keyof RegistrationSchema;
 export const REGISTRATION_FIELD_STEPS: Record<RegistrationField, number> = {
   username: 0,
   gender: 0,
-  spriteBodyStyle: 1,
   hair_color: 1,
   eye_color: 1,
   skin_color: 1,
-  attribute_1: 1,
-  attribute_2: 1,
-  attribute_3: 1,
+  face: 1,
+  hairstyle: 1,
+  facialHair: 1,
+  scar: 1,
+  tattoo: 1,
+  starterClothing: 1,
   bloodlineId: 2,
   read_tos: 3,
   read_privacy: 3,
@@ -27,13 +29,15 @@ export const REGISTRATION_FIELD_STEPS: Record<RegistrationField, number> = {
 export const REGISTRATION_FIELD_LABELS: Record<RegistrationField, string> = {
   username: "Username",
   gender: "Gender",
-  spriteBodyStyle: "Body style",
   hair_color: "Hair color",
   eye_color: "Eye color",
   skin_color: "Skin color",
-  attribute_1: "First trait",
-  attribute_2: "Second trait",
-  attribute_3: "Third trait",
+  face: "Face shape",
+  hairstyle: "Hairstyle",
+  facialHair: "Facial hair",
+  scar: "Scar",
+  tattoo: "Tattoo",
+  starterClothing: "Clothing palette",
   bloodlineId: "Bloodline",
   read_tos: "Terms of Service",
   read_privacy: "Privacy Policy",
@@ -80,16 +84,19 @@ export const registrationStepReadiness = (
     "hair_color",
     "eye_color",
     "skin_color",
-    "attribute_1",
-    "attribute_2",
-    "attribute_3",
+    "face",
+    "hairstyle",
+    "facialHair",
+    "starterClothing",
   ] as const;
   return [
     isUsernameLongEnough &&
       isFilled("gender") &&
       isValid("username") &&
       isValid("gender"),
-    appearanceFields.every((field) => isFilled(field) && isValid(field)),
+    appearanceFields.every((field) => isFilled(field) && isValid(field)) &&
+      isValid("scar") &&
+      isValid("tattoo"),
     isFilled("bloodlineId") && isValid("bloodlineId"),
     false,
   ];

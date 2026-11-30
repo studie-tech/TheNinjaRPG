@@ -145,10 +145,12 @@ describe("travel.getSectorData query scheduling", () => {
             id: "equipped-helmet",
             equipped: "HEAD",
             quantity: 1,
-            item: { slot: "HEAD", lpcProfile: "helmet" },
+            item: { slot: "HEAD", characterProfile: "helmet" },
           },
         ],
-        cosmeticSlots: [{ slot: "HEAD", item: { slot: "HEAD", lpcProfile: "mask" } }],
+        cosmeticSlots: [
+          { slot: "HEAD", item: { slot: "HEAD", characterProfile: "mask" } },
+        ],
       };
       test.reads.users.mockResolvedValue([participant]);
       const users =

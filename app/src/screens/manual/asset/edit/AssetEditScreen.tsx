@@ -11,6 +11,7 @@ import type { GameAsset } from "@/drizzle/schema";
 import { useAssetEditForm } from "@/hooks/asset";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useRequireRole } from "@/hooks/useRequireRole";
+import { CharacterAssetEditor } from "@/layout/CharacterAssetEditor";
 import ContentBox from "@/layout/ContentBox";
 import { EditContent } from "@/layout/EditContent";
 import {
@@ -19,7 +20,6 @@ import {
 } from "@/layout/GameAssetPreview";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
-import { LpcAssetEditor } from "@/layout/LpcAssetEditor";
 import { SuggestChange } from "@/layout/SuggestChange";
 import { assetTypeLabels, getAssetLibraryReturnTo } from "@/libs/assetLibrary";
 import { canChangeContent, canSuggestContent } from "@/utils/permissions";
@@ -139,8 +139,8 @@ function SingleEditAsset({
             Back to library
           </Button>
         </div>
-        {type === "LPC" && (
-          <LpcAssetEditor
+        {type === "CHARACTER" && (
+          <CharacterAssetEditor
             id={asset.id}
             name={name}
             form={form}
@@ -148,7 +148,7 @@ function SingleEditAsset({
             onBusyChange={setIsPreparing}
           />
         )}
-        {type !== "LPC" && (
+        {type !== "CHARACTER" && (
           <section
             className="border-border bg-background/70 rounded-xl border p-4 sm:p-5"
             aria-labelledby="asset-media-heading"
@@ -214,7 +214,9 @@ function SingleEditAsset({
           </h3>
           <p className="text-muted-foreground mt-1 mb-4 text-sm">
             Use a descriptive name and folder so other creators can find this asset.
-            Record where the media came from and how it may be used.
+            {type !== "CHARACTER" && (
+              <> Record where the media came from and how it may be used.</>
+            )}
           </p>
           <EditContent
             schema={gameAssetValidator}

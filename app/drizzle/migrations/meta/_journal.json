@@ -1387,6 +1387,13 @@
       "when": 1795990423370,
       "tag": "0198_overrated_sersi",
       "breakpoints": false
+    },
+    {
+      "idx": 199,
+      "version": "5",
+      "when": 1796015935122,
+      "tag": "0199_ordinary_kang",
+      "breakpoints": false
     }
   ]
 }

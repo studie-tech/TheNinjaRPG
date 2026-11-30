@@ -1,5 +1,27 @@
 import { type RetryOptions, withRetry } from "@/utils/retry";
 
+/** Bound a complete download, including streamed bodies, while forwarding caller cancellation. */
+export const withAbortTimeout = async <T>(
+  operation: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> => {
+  signal?.throwIfAborted();
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  const timer = setTimeout(
+    () => controller.abort(new DOMException("Download timed out", "TimeoutError")),
+    timeoutMs,
+  );
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    return await operation(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+};
+
 /**
  * Fetch a URL with an automatic timeout using AbortController.
  * Ensures cleanup of timeout regardless of success or failure.

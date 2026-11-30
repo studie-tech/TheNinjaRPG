@@ -6,11 +6,12 @@ import {
   type SbSfx,
   TD_SHURIKEN_IMAGE_URL,
 } from "@/drizzle/constants";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
-import { lpcFacing } from "@/libs/lpc/catalog";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
+import { characterFacing } from "@/libs/characterSprites/catalog";
+import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
 import {
-  createLpcCharacter,
-  type LpcCharacter,
+  createLayeredCharacter,
+  type LayeredCharacter,
 } from "@/libs/rendering/primitives/character";
 import {
   createGlowTexture,
@@ -48,11 +49,11 @@ import {
   sbVision,
 } from "@/libs/silentBlade/sim";
 import type {
-  LpcAnimation,
-  LpcDirection,
+  CharacterAnimationName,
+  CharacterDirection,
   SpriteAppearance,
   SpriteLayer,
-} from "@/validators/lpc";
+} from "@/validators/characterSprites";
 
 /** What the scene reads from the live run every frame, without re-rendering React. */
 export interface SilentBladeSceneView {
@@ -65,8 +66,7 @@ export interface SilentBladeSceneView {
 
 /** Units the camera shows across the shorter of its two spans while playing. */
 const VIEW_UNITS = 12.5;
-/** The LPC sheet's feet sit this far below its frame's centre, in frame heights. */
-const LPC_FOOT = 60 / 64 - 0.5;
+
 const HERO_SCALE = 1.45;
 const GUARD_SCALE = 1.45;
 const CAPTAIN_SCALE = 1.75;
@@ -105,7 +105,7 @@ export const createSilentBladeScene = async (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   level: SbLevelRef;
-  lpcCatalog?: LpcCatalog;
+  characterCatalog?: CharacterCatalog;
   appearance?: SpriteAppearance;
   onFrame: (delta: number) => void;
   /** Play a game sound effect; the caller applies the player's sound settings. */
@@ -115,7 +115,7 @@ export const createSilentBladeScene = async (options: {
   const level = sbLevel(options.level);
   const region = SB_REGION_INFO[level.region];
   const game = await createGameRenderer({
-    lpcCatalog: options.lpcCatalog,
+    characterCatalog: options.characterCatalog,
     surface: "silent-blade",
     mount: options.mount,
     signal: options.signal,
@@ -195,8 +195,8 @@ export const createSilentBladeScene = async (options: {
       game.assets.texture(SB_PROP_ART.pouch.url, 128).catch(() => null),
     ]);
     const heroBody =
-      options.appearance && game.lpcCatalog
-        ? createLpcCharacter(game, options.appearance, "all").catch(() => null)
+      options.appearance && game.characterCatalog
+        ? createLayeredCharacter(game, options.appearance, "all").catch(() => null)
         : null;
     const houndLoad = level.guards.some((guard) => guard.kind === "hound")
       ? Promise.all(
@@ -210,8 +210,8 @@ export const createSilentBladeScene = async (options: {
         guard.kind === "captain"
           ? looks.captain
           : looks.crew[index % looks.crew.length];
-      return guard.kind !== "hound" && game.lpcCatalog && look
-        ? createLpcCharacter(game, look, "all").catch(() => null)
+      return guard.kind !== "hound" && game.characterCatalog && look
+        ? createLayeredCharacter(game, look, "all").catch(() => null)
         : null;
     });
     const [[kunaiTexture, pouchTexture], hero, houndArt, bodies, hexes, sprites] =
@@ -278,7 +278,7 @@ export const createSilentBladeScene = async (options: {
     depthLayer.attach(heroRoot);
     if (hero) {
       hero.sprite.scale.set(HERO_SCALE, -HERO_SCALE);
-      hero.sprite.position.set(0, LPC_FOOT * HERO_SCALE);
+      hero.sprite.position.set(0, CHARACTER_FOOT_Y * HERO_SCALE);
       heroRoot.addChild(hero.sprite);
     } else
       heroRoot.addChild(
@@ -287,12 +287,12 @@ export const createSilentBladeScene = async (options: {
           .fill(0x1b1f33)
           .stroke({ color: 0xffffff, width: 0.05 }),
       );
-    let heroAnimation: LpcAnimation = "idle",
+    let heroAnimation: CharacterAnimationName = "idle",
       heroAnimationUntil = 0,
-      heroDirection: LpcDirection = 0,
+      heroDirection: CharacterDirection = 0,
       heroRestart = false,
       hurtUntil = 0;
-    const cueHero = (animation: LpcAnimation, now: number) => {
+    const cueHero = (animation: CharacterAnimationName, now: number) => {
       heroAnimation = animation;
       heroAnimationUntil = now + (hero?.durations[animation] ?? 400);
       heroRestart = true;
@@ -319,7 +319,7 @@ export const createSilentBladeScene = async (options: {
         if (body) {
           const scale = guard.kind === "captain" ? CAPTAIN_SCALE : GUARD_SCALE;
           body.sprite.scale.set(scale, -scale);
-          body.sprite.position.set(0, LPC_FOOT * scale);
+          body.sprite.position.set(0, CHARACTER_FOOT_Y * scale);
           root.addChild(body.sprite);
         } else if (!hound)
           root.addChild(
@@ -356,7 +356,7 @@ export const createSilentBladeScene = async (options: {
           markRing: guard.target ? markRing : null,
           x: guard.x,
           y: guard.y,
-          direction: lpcFacing(guard.fx, guard.fy),
+          direction: characterFacing(guard.fx, guard.fy),
           downAt: 0,
           bodyDone: false,
         });
@@ -525,7 +525,7 @@ export const createSilentBladeScene = async (options: {
       heroRoot.position.set(heroX, heroY);
       heroRoot.zIndex = depthOf(heroY);
       const facing = SB_DIRECTIONS[runner.facing];
-      if (facing) heroDirection = lpcFacing(facing.x, facing.y, heroDirection);
+      if (facing) heroDirection = characterFacing(facing.x, facing.y, heroDirection);
       const cued = now <= heroAnimationUntil;
       if (state.over && !state.won) heroAnimation = "hurt";
       else if (!cued) heroAnimation = walking && live ? "walk" : "idle";
@@ -660,7 +660,7 @@ export const createSilentBladeScene = async (options: {
       state: SbState,
       now: number,
       reduced: boolean,
-      frame: Parameters<NonNullable<LpcCharacter["render"]>>[0],
+      frame: Parameters<NonNullable<LayeredCharacter["render"]>>[0],
     ) => {
       const down = guard.state === "down";
       const grabbed = guard.state === "grabbed";
@@ -670,7 +670,7 @@ export const createSilentBladeScene = async (options: {
         !grabbed &&
         !stunned &&
         (Math.abs(guard.x - view.x) > 0.01 || Math.abs(guard.y - view.y) > 0.01);
-      if (!down) view.direction = lpcFacing(guard.fx, guard.fy, view.direction);
+      if (!down) view.direction = characterFacing(guard.fx, guard.fy, view.direction);
       if (view.body) {
         if (down) {
           // Fallen: the hurt pose plays once and holds its last frame.
@@ -681,7 +681,7 @@ export const createSilentBladeScene = async (options: {
           }
           view.body.sprite.tint = 0x9a8f86;
         } else {
-          const animation: LpcAnimation = grabbed
+          const animation: CharacterAnimationName = grabbed
             ? "hurt"
             : moving
               ? "walk"
@@ -1027,7 +1027,7 @@ const markerHeight = (guard: Pick<SbGuard, "kind">) =>
 
 interface GuardView {
   root: Container;
-  body: LpcCharacter | null;
+  body: LayeredCharacter | null;
   hound: Sprite | null;
   sign: Text;
   meter: Graphics;
@@ -1035,7 +1035,7 @@ interface GuardView {
   markRing: Graphics | null;
   x: number;
   y: number;
-  direction: LpcDirection;
+  direction: CharacterDirection;
   downAt: number;
   bodyDone: boolean;
 }

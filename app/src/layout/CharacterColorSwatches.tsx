@@ -1,0 +1,76 @@
+"use client";
+
+import { Check } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/libs/shadui";
+import { clothingSwatches } from "@/validators/spriteWardrobe";
+
+/** Named palette choices shared by staff appearance editors, with an explicit inherited colour. */
+export function CharacterColorSwatches({
+  label,
+  value,
+  values,
+  skin,
+  onChange,
+  automaticLabel = "Match main color",
+}: {
+  label: string;
+  value: string;
+  values: string[];
+  skin?: boolean;
+  onChange: (value: string) => void;
+  automaticLabel?: string;
+}) {
+  if (!values.length) return null;
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1.5 text-sm">
+        <Label>{label}</Label>
+        <span className="ml-2 text-muted-foreground text-xs">
+          {value === "AUTO" ? automaticLabel : titleCase(value)}
+        </span>
+      </legend>
+      <div className="flex flex-wrap gap-1.5">
+        {values.map((color) => (
+          <button
+            key={color}
+            type="button"
+            title={color === "AUTO" ? automaticLabel : titleCase(color)}
+            aria-label={`${label}: ${color === "AUTO" ? automaticLabel : titleCase(color)}`}
+            aria-pressed={value === color}
+            className={cn(
+              "flex size-8 items-center justify-center rounded-full border-2 border-background ring-1 ring-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              value === color && "ring-2 ring-primary",
+            )}
+            style={{
+              backgroundColor:
+                skin && color === "black" ? "#69452e" : (swatches[color] ?? color),
+            }}
+            onClick={() => onChange(color)}
+          >
+            {color === "AUTO" ? (
+              <span className="text-xs text-foreground">↶</span>
+            ) : (
+              value === color && (
+                <Check
+                  className="size-4 text-white drop-shadow-[0_1px_1px_black]"
+                  aria-hidden
+                />
+              )
+            )}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const titleCase = (name: string) =>
+  name.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const swatches: Record<string, string> = {
+  ...clothingSwatches,
+  light: "#e8bf9e",
+  olive: "#bc9667",
+  ivory: "#f2dfcb",
+  AUTO: "transparent",
+};

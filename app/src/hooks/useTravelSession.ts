@@ -17,8 +17,8 @@ import {
 } from "@/drizzle/constants";
 import type { UserItemWithItem } from "@/drizzle/schema";
 import { useAutoAttackMode } from "@/hooks/autoAttack";
+import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useLocalStorage } from "@/hooks/localstorage";
-import { useLpcCatalogLoader } from "@/hooks/lpc";
 import { useMap } from "@/hooks/map";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useConsumeItem } from "@/hooks/useItemActions";
@@ -151,7 +151,7 @@ export function useTravelSession(isInteractive = true) {
       setIsRetryingAdmission(false);
     }
   };
-  const loadLpcCatalog = useLpcCatalogLoader({
+  const loadCharacterCatalog = useCharacterCatalogLoader({
     revalidateInBackground: true,
     preload: !!userData,
   });
@@ -889,7 +889,7 @@ export function useTravelSession(isInteractive = true) {
     admissionRecovery,
     travelState,
     retryAdmission,
-    loadLpcCatalog,
+    loadCharacterCatalog,
     setScenePosition,
     pins,
     savePins,

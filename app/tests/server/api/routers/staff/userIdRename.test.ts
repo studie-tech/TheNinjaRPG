@@ -12,6 +12,7 @@ import {
   bloodline,
   dataBattleTurnOrder,
   farmPlot,
+  gameAsset,
   huntingProgress,
   huntingReceipt,
   huntingSession,
@@ -51,6 +52,7 @@ import { pushRouter } from "@/server/api/routers/push";
 import { registerRouter } from "@/server/api/routers/register";
 import { staffRouter } from "@/server/api/routers/staff";
 import { deleteUser } from "@/server/utils/accountDeletion/deleteUserData";
+import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import { reconcileFederalStatuses } from "@/server/utils/purchases/federalStatus";
 import {
   extendStoreSubscription,
@@ -115,6 +117,7 @@ const registerAgain = async (userId: string, tag: string, username: string) => {
 describeWithDatabase("staff user-id rename", () => {
   beforeEach(async () => {
     await resetTables(
+      gameAsset,
       userSkill,
       farmPlot,
       rankedUserRewards,
@@ -152,6 +155,7 @@ describeWithDatabase("staff user-id rename", () => {
       village,
       warehouseLog,
     );
+    await invalidateCharacterSceneCatalog();
     await insertPetSpecies(initialPetSpecies);
     await insertUsers([
       { userId: STAFF, username: "Terriator", role: "CODING-ADMIN" },

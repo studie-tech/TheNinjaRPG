@@ -1,16 +1,30 @@
 import { Container, Rectangle, Sprite, Texture } from "pixi.js";
 import {
-  LPC_ATTACK_FRAME_MS,
-  LPC_IDLE_FRAME_MS,
-  lpcFrame,
-  lpcFrameDuration,
+  CHARACTER_ATTACK_FRAME_MS,
+  type CharacterCatalog,
+  characterFrame,
+  characterFrameDuration,
+  characterOppositeFacing,
+  spriteBodyPartMasks,
   spriteLayerSheets,
-} from "@/libs/lpc/catalog";
-import { sharedFrameTexture } from "@/libs/rendering/assets";
+  visibleSpriteLayers,
+} from "@/libs/characterSprites/catalog";
+import { loadCharacterMapCatalog } from "@/libs/characterSprites/mapAssets";
+import { readTexturePixels, sharedFrameTexture } from "@/libs/rendering/assets";
 import type { CompositeCell } from "@/libs/rendering/characterComposites";
+import {
+  type CharacterDepthLayer,
+  composeCharacterPixels,
+} from "@/libs/rendering/characterDepth";
+import { characterFrameOffset } from "@/libs/rendering/characterFrame";
+import { acquireCharacterAtlas } from "@/libs/rendering/characterTextures";
 import { createWindSprite } from "@/libs/rendering/primitives/windSprites";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
-import type { LpcAnimation, LpcDirection, SpriteAppearance } from "@/validators/lpc";
+import type {
+  CharacterAnimationName,
+  CharacterDirection,
+  SpriteAppearance,
+} from "@/validators/characterSprites";
 
 /**
  * Acquire shared atlas leases and build a unit-square actor with lazily cached frame views.
@@ -18,76 +32,150 @@ import type { LpcAnimation, LpcDirection, SpriteAppearance } from "@/validators/
  * With the renderer's composites, movement-mode actors draw one composited frame: their layers
  * stay in an offscreen rig (still posed every frame, so `layers` keep describing the figure).
  */
-export const createLpcCharacter = async (
+export const createLayeredCharacter = async (
   game: GameRenderer,
   appearance: SpriteAppearance,
   mode: "all" | "travel" = "all",
+  detail: 32 | 64 | 128 = 128,
 ) => {
-  const lpcCatalog = game.lpcCatalog;
-  if (!lpcCatalog) throw new Error("Character catalog unavailable");
-  const replacementSlots = new Set<string>(
-    appearance.layers.flatMap((layer) => {
-      return (lpcCatalog.designs[layer.profile]?.replacementSlots ?? []).filter(
-        (slot) => layer.slot !== slot,
+  const base = game.characterCatalog;
+  if (!base) throw new Error("Character catalog unavailable");
+  await base.ensureProfiles?.(appearance.layers.map((layer) => layer.profile));
+  const characterCatalog =
+    mode === "travel" && detail !== 128
+      ? await loadCharacterMapCatalog(base, appearance, detail, game.signal).catch(
+          (cause: unknown) => {
+            if (game.signal.aborted) throw cause;
+            // Full artwork preserves a usable character when a smaller immutable tier is unavailable.
+            console.warn("Map character detail unavailable; using full artwork", cause);
+            return base;
+          },
+        )
+      : base;
+  const visibleLayers = visibleSpriteLayers(characterCatalog, appearance);
+  const bodyMasks = spriteBodyPartMasks(characterCatalog, visibleLayers);
+  const parts = visibleLayers.flatMap((layer) => {
+    const selected = spriteLayerSheets(characterCatalog, appearance, layer, mode);
+    const hasOffhand = !!layer.mirror && selected.every((sheet) => !!sheet.offhand);
+    // Two-handed ranged poses use their authored primary grip even when carried in the off hand.
+    const ranged = (sheet: (typeof selected)[number]) =>
+      (characterCatalog.designs[layer.profile]?.twoHandedAnimations ?? []).some(
+        (state) => characterCatalog.layouts[sheet.layout]?.clips[state],
       );
-    }),
-  );
-  const parts = appearance.layers
-    .filter((layer) => !layer.slot || !replacementSlots.has(layer.slot))
-    .flatMap((layer) => {
-      const sheets = spriteLayerSheets(lpcCatalog, appearance, layer, mode);
-      // Oversized weapons split held and attack poses across separate sheets.
-      return sheets.map((sheet) => ({
-        layer,
-        sheet,
-        authored: new Set(
-          sheets
-            .filter((candidate) => candidate.component === sheet.component)
-            .flatMap((candidate) =>
-              Object.keys(lpcCatalog.layouts[candidate.layout]?.clips ?? {}),
-            ),
-        ),
-      }));
-    });
+    const primary = hasOffhand ? selected.filter(ranged) : [];
+    const sheets = hasOffhand
+      ? selected.map((sheet) => ({
+          ...sheet.offhand!,
+          ...(sheet.component ? { component: sheet.component } : {}),
+          ...(sheet.dyeRegions ? { dyeRegions: sheet.dyeRegions } : {}),
+        }))
+      : selected;
+    // Oversized weapons split held and attack poses across separate sheets.
+    return [...sheets, ...primary].map((sheet, index) => ({
+      layer: hasOffhand ? { ...layer, mirror: false } : layer,
+      sourceLayer: layer,
+      primaryGrip: index >= sheets.length,
+      handed:
+        !!selected[0]?.offhand &&
+        characterCatalog.designs[layer.profile]?.category !== "accessory",
+      bodyRegions: sheet.bodyRegions
+        ? new Set([
+            ...(bodyMasks.get(layer) ?? []),
+            ...(sheet.dyeRegions
+              ? Array.from({ length: 16 }, (_, i) => i).filter(
+                  (region) => !sheet.dyeRegions!.includes(region),
+                )
+              : []),
+          ])
+        : undefined,
+      sheet,
+      authored: new Set(
+        sheets
+          .filter((candidate) => candidate.component === sheet.component)
+          .flatMap((candidate) =>
+            Object.keys(characterCatalog.layouts[candidate.layout]?.clips ?? {}),
+          ),
+      ),
+    }));
+  });
+  const needsPixels = parts.some((part) => part.sheet.depth || part.sheet.fourTone);
   const loaded = await Promise.all(
-    parts.map(async (part) => ({
-      ...part,
-      texture: await game.assets.texture(part.sheet.image, 0, "nearest"),
-    })),
+    parts.map(async (part) => {
+      const lease = part.sheet.fourTone ? acquireCharacterAtlas(part.sheet) : null;
+      if (lease) game.own(lease.release);
+      const { texture, depthTexture } = part.sheet.fourTone
+        ? await lease!.resource
+        : await Promise.all([
+            game.assets.texture(part.sheet.image, 0, "nearest"),
+            part.sheet.depth
+              ? game.assets.texture(part.sheet.depth, 0, "nearest")
+              : null,
+          ]).then(([texture, depthTexture]) => ({ texture, depthTexture }));
+      if (
+        depthTexture &&
+        (texture.source.pixelWidth !== depthTexture.source.pixelWidth ||
+          texture.source.pixelHeight !== depthTexture.source.pixelHeight)
+      )
+        throw new Error("Character colour and depth dimensions must match");
+      return {
+        ...part,
+        texture,
+        depthTexture,
+        pixels: needsPixels ? characterPixels(texture) : undefined,
+        depth: depthTexture ? characterPixels(depthTexture) : undefined,
+      };
+    }),
   );
   if (game.isDisposed() || game.signal.aborted)
     throw new DOMException("Character cancelled", "AbortError");
   // A unit-square root preserves the existing actor/hit-testing contract.
   const sprite = new Container({ boundsArea: new Rectangle(-0.5, -0.5, 1, 1) });
-  const composites = mode === "travel" ? game.characterComposites : undefined;
+  const depthComposition = loaded.some((part) => part.depth);
+  const hasStandardLayers = loaded.some((part) => !part.depth);
+  const composites =
+    mode === "travel" || depthComposition ? game.characterComposites : undefined;
+  if (depthComposition && !composites)
+    throw new Error("Character compositor unavailable");
   const rig = composites ? new Container() : sprite;
   rig.sortableChildren = true;
   // A still wind sprite shares the scenery's batches, so actors between trees add no draw calls.
   const body = composites ? createWindSprite(game.renderer, Texture.EMPTY, 0) : null;
   if (body) {
     body.anchor.set(0.5);
-    body.scale.set(1 / 64);
+    body.scale.set(1 / (composites?.pixelsPerUnit ?? 64));
     body.label = "composite";
     sprite.addChild(body);
   }
   const layers = loaded.map((part) => {
     const child = new Sprite(Texture.EMPTY);
     child.anchor.set(0.5);
-    child.scale.set((part.layer.mirror ? -1 : 1) / 64, 1 / 64);
+    const pixelsPerUnit =
+      characterCatalog.layouts[part.sheet.layout]?.pixelsPerUnit ?? 64;
+    child.scale.set((part.layer.mirror ? -1 : 1) / pixelsPerUnit, 1 / pixelsPerUnit);
     child.zIndex = part.sheet.z;
     rig.addChild(child);
     return { ...part, child };
   });
   /** Painted poses by state, direction and step; a walking cycle repeats the same few. */
-  const paints = new Map<string, { textures: (Texture | null)[]; key: string }>();
+  const paints = new Map<
+    string,
+    {
+      textures: (Texture | null)[];
+      mirrors: boolean[];
+      offsets: { x: number; y: number }[];
+      depthLayers: CharacterDepthLayer[];
+      key: string;
+    }
+  >();
   let shown: CompositeCell | null = null,
     shownEpoch = -1,
     poseKey = "";
+  let rasterize: (() => Uint8Array) | undefined;
   /** Show the composited frame of the rig's current pose, requesting it when new or lost. */
   const present = () => {
     if (!composites || !body) return false;
     if (shown?.key === poseKey && shownEpoch === composites.epoch()) return false;
-    const next = composites.acquire(poseKey, rig);
+    const next = composites.acquire(poseKey, rig, rasterize);
     // A full atlas keeps the previous frame on screen rather than a blank figure.
     if (!next) return false;
     if (shown) composites.release(shown);
@@ -96,42 +184,84 @@ export const createLpcCharacter = async (
     body.texture = next.texture;
     return true;
   };
-  const durations: Partial<Record<LpcAnimation, number>> = {};
-  const poseOwners = new Map<LpcAnimation, (typeof parts)[number]>();
+  const gripOwners = new Map<CharacterAnimationName, (typeof parts)[number]>();
+  for (const part of parts.filter((part) => !part.primaryGrip))
+    for (const state of characterCatalog.designs[part.layer.profile]
+      ?.twoHandedAnimations ?? []) {
+      if (!part.authored.has(state) || gripOwners.has(state)) continue;
+      gripOwners.set(state, part);
+    }
+  const durations: Partial<Record<CharacterAnimationName, number>> = {};
+  const poseOwners = new Map<CharacterAnimationName, (typeof parts)[number]>();
   // Every visible profile must agree on a pose; legacy gear stays attached to the neutral outfit.
   const hasIdle = parts.every((part) => part.authored.has("idle"));
   const hasCombatIdle = parts.every((part) => part.authored.has("combat"));
-  for (const part of parts)
+  for (const part of parts.filter((part) => !part.primaryGrip))
     for (const [animation, directions] of Object.entries(
-      lpcCatalog.layouts[part.sheet.layout]!.clips,
+      characterCatalog.layouts[part.sheet.layout]!.clips,
     ))
       if (!["stand", "idle", "combat", "walk"].includes(animation)) {
-        const state = animation as LpcAnimation;
+        const state = animation as CharacterAnimationName;
         durations[state] = Math.max(
           durations[state] ?? 0,
-          ...directions.map((frames) => frames.length * LPC_ATTACK_FRAME_MS),
+          ...directions.map(
+            (frames) =>
+              frames.length *
+              characterFrameDuration(
+                state,
+                characterCatalog.layouts[part.sheet.layout],
+              ),
+          ),
         );
         if (
           !poseOwners.has(state) &&
-          lpcCatalog.layouts[part.sheet.layout]?.bodyPoses?.[state]
+          characterCatalog.layouts[part.sheet.layout]?.bodyPoses?.[state]
         )
-          poseOwners.set(state, part);
+          poseOwners.set(
+            state,
+            parts.find(
+              (candidate) =>
+                candidate.primaryGrip &&
+                candidate.sourceLayer === part.sourceLayer &&
+                characterCatalog.layouts[candidate.sheet.layout]?.bodyPoses?.[state],
+            ) ?? part,
+          );
       }
   for (const [animation, part] of poseOwners)
     durations[animation] = Math.max(
-      ...lpcCatalog.layouts[part.sheet.layout]!.bodyPoses![animation]!.frames.map(
-        (frames) => frames.length * LPC_ATTACK_FRAME_MS,
+      ...characterCatalog.layouts[part.sheet.layout]!.bodyPoses![animation]!.frames.map(
+        (frames) => frames.length * CHARACTER_ATTACK_FRAME_MS,
       ),
     );
-  let state: LpcAnimation = "idle",
-    direction: LpcDirection = 2,
+  let state: CharacterAnimationName = "idle",
+    direction: CharacterDirection = 2,
     startedAt = 0,
     disposed = false;
   // One actor-wide phase keeps its layers together; independent cycles avoid synchronized crowds.
   let idlePhase = Math.random();
   let idleDuration = 1600 + Math.random() * 2000;
-  let paintedState: LpcAnimation | undefined,
-    paintedDirection: LpcDirection | undefined;
+  const frameDuration = (animation: CharacterAnimationName) => {
+    const durations = parts.flatMap((part) => {
+      const layout = characterCatalog.layouts[part.sheet.layout];
+      return layout?.clips[animation]
+        ? [characterFrameDuration(animation, layout)]
+        : [];
+    });
+    return durations.length
+      ? Math.min(...durations)
+      : characterFrameDuration(animation);
+  };
+  const idleFrames = (animation: CharacterAnimationName) =>
+    Math.max(
+      1,
+      ...parts.flatMap((part) =>
+        (characterCatalog.layouts[part.sheet.layout]?.clips[animation] ?? []).map(
+          (frames) => frames.length,
+        ),
+      ),
+    );
+  let paintedState: CharacterAnimationName | undefined,
+    paintedDirection: CharacterDirection | undefined;
   let paintedStep = -1,
     paintedReducedMotion = false;
   /**
@@ -140,10 +270,11 @@ export const createLpcCharacter = async (
    */
   const render = (
     frame: GameFrame,
-    nextState: LpcAnimation = "idle",
-    nextDirection: LpcDirection = direction,
+    nextState: CharacterAnimationName = "idle",
+    nextDirection: CharacterDirection = direction,
     restart = false,
     rate = 1,
+    poseElapsed?: number,
   ) => {
     if (disposed) return false;
     if (state !== nextState || restart) {
@@ -167,14 +298,16 @@ export const createLpcCharacter = async (
           ? "idle"
           : "stand"
       : state;
-    const elapsed = idling
-      ? frame.reducedMotion
-        ? 0
-        : idlePhase * 3 * LPC_IDLE_FRAME_MS
-      : (frame.now - startedAt) * rate;
+    const elapsed =
+      poseElapsed ??
+      (idling
+        ? frame.reducedMotion
+          ? 0
+          : idlePhase * idleFrames(sampleState) * frameDuration(sampleState)
+        : (frame.now - startedAt) * rate);
     const sampleStep = frame.reducedMotion
       ? 0
-      : Math.floor(Math.max(0, elapsed) / lpcFrameDuration(sampleState));
+      : Math.floor(Math.max(0, elapsed) / frameDuration(sampleState));
     if (
       paintedState === sampleState &&
       paintedDirection === direction &&
@@ -190,57 +323,105 @@ export const createLpcCharacter = async (
     // A custom weapon drives the body timeline while retaining its own authored columns.
     const poseOwner = poseOwners.get(sampleState);
     const pose =
-      poseOwner && lpcCatalog.layouts[poseOwner.sheet.layout]!.bodyPoses![sampleState]!;
+      poseOwner &&
+      characterCatalog.layouts[poseOwner.sheet.layout]!.bodyPoses![sampleState]!;
     const step = frame.reducedMotion
       ? 0
-      : Math.floor(Math.max(0, elapsed) / LPC_ATTACK_FRAME_MS);
+      : Math.floor(Math.max(0, elapsed) / CHARACTER_ATTACK_FRAME_MS);
     // Without a body pose every layer samples its own clip at the pose's step.
     const paintKey = `${sampleState}:${direction}:${sampleStep}:${pose ? step : ""}:${Number(frame.reducedMotion)}`;
     let painted = paints.get(paintKey);
     if (!painted) {
       painted = paint(sampleState, direction, elapsed, step, frame.reducedMotion);
       paints.set(paintKey, painted);
+      // Unusual mixed clip lengths and long-running scenes must not retain an unbounded pose history.
+      if (paints.size > 256) paints.delete(paints.keys().next().value!);
     }
     for (const [index, entry] of layers.entries()) {
       const texture = painted.textures[index];
       entry.child.visible = !!texture;
       if (texture && entry.child.texture !== texture) entry.child.texture = texture;
+      entry.child.scale.x =
+        (painted.mirrors[index] ? -1 : 1) /
+        (characterCatalog.layouts[entry.sheet.layout]?.pixelsPerUnit ?? 64);
+      const origin = painted.offsets[index];
+      if (origin) entry.child.position.set(origin.x, origin.y);
     }
     poseKey = painted.key;
+    const sampledLayers = painted.depthLayers;
+    rasterize = depthComposition
+      ? () =>
+          composeCharacterPixels(
+            sampledLayers,
+            composites!.cellSize,
+            composites!.pixelsPerUnit,
+          )
+      : undefined;
     present();
     return true;
   };
   /** Layer frames of one sampled pose, and its composite key. */
   const paint = (
-    sampleState: LpcAnimation,
-    direction: LpcDirection,
+    sampleState: CharacterAnimationName,
+    direction: CharacterDirection,
     elapsed: number,
     step: number,
     reducedMotion: boolean,
   ) => {
     const poseOwner = poseOwners.get(sampleState);
     const pose =
-      poseOwner && lpcCatalog.layouts[poseOwner.sheet.layout]!.bodyPoses![sampleState]!;
-    const opposite = direction === 1 ? 3 : direction === 3 ? 1 : direction;
-    const poses = pose?.frames[poseOwner?.layer.mirror ? opposite : direction];
+      poseOwner &&
+      characterCatalog.layouts[poseOwner.sheet.layout]!.bodyPoses![sampleState]!;
+    // A bow/crossbow needs both hands. Other carried items leave the pose until its clip ends.
+    const gripOwner = gripOwners.get(sampleState);
+    const twoHanded = !!gripOwner;
+    const opposite = characterOppositeFacing(direction);
+    const poseDirection = poseOwner?.layer.mirror && !twoHanded ? opposite : direction;
+    const poseLayout = poseOwner && characterCatalog.layouts[poseOwner.sheet.layout];
+    const poseRow =
+      poseLayout?.facings?.[poseDirection]?.row ??
+      (poseDirection === 4 ? 1 : poseDirection === 5 ? 3 : poseDirection);
+    const poses = pose?.frames[poseRow];
     const poseStep = poses?.[Math.min(step, poses.length - 1)];
     const textures: (Texture | null)[] = [];
+    const mirrors: boolean[] = [];
+    const offsets: { x: number; y: number }[] = [];
+    const depthLayers: CharacterDepthLayer[] = [];
     // Layer textures and mirroring identify a frame; identical outfits share its composite.
     let key = "";
     for (const entry of layers) {
-      const facing = entry.layer.mirror ? opposite : direction;
+      const ownsPose = entry.sourceLayer === gripOwner?.sourceLayer;
+      const usePrimary =
+        twoHanded && ownsPose && !!entry.sourceLayer.mirror && entry.handed;
+      if (
+        (twoHanded && entry.handed && !ownsPose) ||
+        entry.primaryGrip !== usePrimary
+      ) {
+        textures.push(null);
+        mirrors.push(false);
+        offsets.push({ x: 0, y: 0 });
+        continue;
+      }
+      const mirror = twoHanded && ownsPose ? false : !!entry.layer.mirror;
+      const facing = mirror ? opposite : direction;
       const customPose =
-        lpcCatalog.layouts[entry.sheet.layout]?.bodyPoses?.[sampleState];
+        characterCatalog.layouts[entry.sheet.layout]?.bodyPoses?.[sampleState];
       const usesBodyPose = pose && !customPose;
       const animation = usesBodyPose ? pose.animation : sampleState;
       if (
         entry.authored.has(animation) &&
-        !lpcCatalog.layouts[entry.sheet.layout]?.clips[animation]
+        !characterCatalog.layouts[entry.sheet.layout]?.clips[animation]
       ) {
         textures.push(null);
+        mirrors.push(false);
+        offsets.push({ x: 0, y: 0 });
         continue;
       }
-      const customFrames = customPose?.frames[facing];
+      const layout = characterCatalog.layouts[entry.sheet.layout];
+      const row =
+        layout?.facings?.[facing]?.row ??
+        (facing === 4 ? 1 : facing === 5 ? 3 : facing);
+      const customFrames = customPose?.frames[row];
       const customStep = customFrames && Math.min(step, customFrames.length - 1);
       // Paired weapons retain their timing when compatible, otherwise match the shared body pose.
       const weaponStep =
@@ -250,15 +431,15 @@ export const createLpcCharacter = async (
             : customFrames.indexOf(poseStep ?? 0)
           : undefined;
       // Flipping an off-hand pose reverses its horizontal facing, so sample the opposite row first.
-      const sample = lpcFrame(
-        lpcCatalog,
+      const sample = characterFrame(
+        characterCatalog,
         entry.sheet,
         animation,
         facing,
         weaponStep !== undefined
-          ? Math.max(0, weaponStep) * LPC_ATTACK_FRAME_MS
+          ? Math.max(0, weaponStep) * CHARACTER_ATTACK_FRAME_MS
           : usesBodyPose
-            ? (poseStep ?? 0) * LPC_ATTACK_FRAME_MS
+            ? (poseStep ?? 0) * CHARACTER_ATTACK_FRAME_MS
             : elapsed,
         usesBodyPose || customPose ? false : reducedMotion,
       );
@@ -271,9 +452,40 @@ export const createLpcCharacter = async (
           )
         : null;
       textures.push(texture);
-      if (texture) key += `${texture.uid}${entry.layer.mirror ? "m" : ""},`;
+      const mirrored = mirror !== !!sample?.mirror;
+      mirrors.push(mirrored);
+      const origin = sample
+        ? characterFrameOffset(sample, layout?.pixelsPerUnit ?? 64, mirrored)
+        : { x: 0, y: 0 };
+      offsets.push(origin);
+      const standardZ =
+        hasStandardLayers && entry.depth
+          ? standardCharacterZ(
+              characterCatalog.designs[entry.layer.profile]!,
+              entry.sheet.component,
+            )
+          : undefined;
+      if (sample && entry.pixels)
+        depthLayers.push({
+          pixels: entry.pixels,
+          depth: entry.depth,
+          width: entry.texture.source.pixelWidth,
+          height: entry.texture.source.pixelHeight,
+          pixelsPerUnit: layout?.pixelsPerUnit ?? 64,
+          mirror: mirrored,
+          z: entry.sheet.z,
+          ...(standardZ === undefined ? {} : { standardZ }),
+          ...(entry.sheet.fourTone ? { fourTone: true } : {}),
+          ...(entry.sheet.intensityTint && !entry.sheet.fourTone
+            ? { intensityTint: entry.sheet.intensityTint }
+            : {}),
+          ...(entry.bodyRegions ? { bodyRegions: entry.bodyRegions } : {}),
+          frame: sample,
+        });
+      if (texture)
+        key += `${texture.uid}${mirrored ? "m" : ""}:${entry.depthTexture?.source.uid ?? ""}:${entry.sheet.z}:${layout?.pixelsPerUnit ?? 64}:${origin.x}:${origin.y}:${entry.bodyRegions ? [...entry.bodyRegions].join(".") : "-"}:${entry.sheet.intensityTint?.join("/") ?? "-"}${standardZ === undefined ? "" : `:s${standardZ}`},`;
     }
-    return { textures, key };
+    return { textures, mirrors, offsets, depthLayers, key };
   };
   render({ now: 0, delta: 0, reducedMotion: true });
   game.own(() => {
@@ -290,10 +502,67 @@ export const createLpcCharacter = async (
     render,
     durations,
     hasHeadgear: appearance.layers.some(
-      (layer) => lpcCatalog.designs[layer.profile]?.category === "headgear",
+      (layer) => characterCatalog.designs[layer.profile]?.category === "headgear",
     ),
-    layers: layers.map(({ child, sheet }) => ({ sprite: child, image: sheet.image })),
+    layers: layers.map(({ child, sheet, texture }) => ({
+      sprite: child,
+      image: sheet.image,
+      texture,
+    })),
   };
 };
 
-export type LpcCharacter = Awaited<ReturnType<typeof createLpcCharacter>>;
+export type LayeredCharacter = Awaited<ReturnType<typeof createLayeredCharacter>>;
+
+const decodedCharacterPixels = new WeakMap<Texture["source"], Uint8Array>();
+/** Atlas views share one decoded buffer, which leaves memory with the leased source. */
+const characterPixels = (texture: Texture) => {
+  let pixels = decodedCharacterPixels.get(texture.source);
+  if (!pixels) {
+    const resource = texture.source.resource;
+    // Compositing reads these buffers without changing them; typed atlases need no second RGBA copy.
+    pixels =
+      resource instanceof Uint8Array &&
+      resource.length === texture.source.pixelWidth * texture.source.pixelHeight * 4
+        ? resource
+        : readTexturePixels(
+            texture,
+            texture.source.pixelWidth,
+            texture.source.pixelHeight,
+          );
+    decodedCharacterPixels.set(texture.source, pixels);
+  }
+  return pixels;
+};
+
+// The authored role order also underlies the PNG editor's default foreground z of 140.
+const standardCharacterLayers: Readonly<Record<string, number>> = {
+  body: 10,
+  feet: 15,
+  sandals: 15,
+  legs: 20,
+  pants: 20,
+  shirt: 35,
+  head: 100,
+  scar: 106,
+  tattoo: 106,
+  beard: 110,
+  hair: 120,
+  headgear: 130,
+  bandana: 130,
+};
+
+/** Translate native component roles only when a standard PNG needs a relative placement. */
+const standardCharacterZ = (
+  design: CharacterCatalog["designs"][string],
+  component?: string,
+) => {
+  const componentZ = component ? standardCharacterLayers[component] : undefined;
+  const categoryZ = standardCharacterLayers[design.category];
+  if (componentZ !== undefined) return componentZ;
+  if (categoryZ !== undefined) return categoryZ;
+  const slots = design.replacementSlots.flatMap(
+    (slot) => standardCharacterLayers[slot] ?? [],
+  );
+  return slots.length ? Math.max(...slots) : 140;
+};

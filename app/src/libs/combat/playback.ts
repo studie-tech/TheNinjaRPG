@@ -10,7 +10,7 @@ import type {
   UserEffect,
 } from "@/libs/combat/types";
 import { getEffectiveCurPool } from "@/libs/combat/util";
-import type { LpcAnimation } from "@/validators/lpc";
+import type { CharacterAnimationName } from "@/validators/characterSprites";
 
 /** Fighter fields a replay may change; all are public, so one step serves every viewer. */
 const PLAYBACK_FIELDS = [
@@ -29,12 +29,15 @@ type PlaybackField = (typeof PLAYBACK_FIELDS)[number];
 type PlaybackUser = Pick<BattleUserState, "userId"> &
   Partial<Pick<BattleUserState, PlaybackField>>;
 
-/** Share of a cue at which its strike lands, matched to the authored LPC frames. */
-const CUE_IMPACT: Partial<Record<LpcAnimation, number>> = {
+/** Share of a cue at which its strike lands, matched to the authored character frames. */
+const CUE_IMPACT: Partial<Record<CharacterAnimationName, number>> = {
   slash: 0.5,
   thrust: 0.55,
   spellcast: 0.6,
   shoot: 0.7,
+  punch: 0.5,
+  throw: 0.55,
+  crossbow: 0.45,
 };
 
 /**

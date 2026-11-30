@@ -1,0 +1,730 @@
+"use client";
+
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+  Redo2,
+  Share2,
+  Undo2,
+} from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useRequireRole } from "@/hooks/useRequireRole";
+import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
+import ContentBox from "@/layout/ContentBox";
+import Loader from "@/layout/Loader";
+import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
+import { characterDesignName as wardrobeName } from "@/libs/characterSprites/designs";
+import {
+  characterPlaygroundAppearance,
+  characterPlaygroundCoverage,
+  defaultCharacterPlaygroundRecipe,
+  parseCharacterPlaygroundRecipe,
+  wearCharacterDesign,
+} from "@/libs/characterSprites/playground";
+import { cn } from "@/libs/shadui";
+import { CharacterWardrobe } from "@/screens/manual/character_playground/CharacterWardrobe";
+import { moveItem } from "@/utils/array";
+import { downloadBlob } from "@/utils/dom";
+import { canChangeContent } from "@/utils/permissions";
+import type { CharacterConfig } from "@/validators/characterAsset";
+import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
+import { characterAnimationNames } from "@/validators/characterSprites";
+
+type Recipe = CharacterPlaygroundRecipe;
+
+/** Staff-only wardrobe drafts use the game renderer without changing character or item data. */
+export function CharacterPlaygroundScreen() {
+  const { hasAccess, userData } = useRequireRole(canChangeContent);
+  if (!userData || !hasAccess)
+    return <Loader explanation="Checking character playground access" />;
+  return <CharacterPlayground key={userData.userId} />;
+}
+
+function CharacterPlayground() {
+  const designs = useCharacterDesigns();
+  const [draft, setDraft] = useState<{
+    recipe: Recipe;
+    past: Recipe[];
+    future: Recipe[];
+  }>(() => ({ recipe: defaultCharacterPlaygroundRecipe(), past: [], future: [] }));
+  const { recipe } = draft;
+  const [selected, setSelected] = useState("hair");
+  const [stackPieces, setStackPieces] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [frame, setFrame] = useState(0);
+  const [origin, setOrigin] = useState(0);
+  const [backdrop, setBackdrop] = useState("neutral");
+  const [resolution, setResolution] = useState<"preview" | "gameplay">("preview");
+  const [sharing, setSharing] = useState(false);
+  const [recipeText, setRecipeText] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const catalog = useMemo(
+    () => buildCharacterCatalog(designs.data ?? []),
+    [designs.data],
+  );
+  const configs = useMemo(
+    () =>
+      new Map(
+        (designs.data ?? []).flatMap((design) =>
+          design.characterConfig ? [[design.id, design.characterConfig] as const] : [],
+        ),
+      ),
+    [designs.data],
+  );
+  const appearance = useMemo(() => characterPlaygroundAppearance(recipe), [recipe]);
+  const coverage = useMemo(
+    () => characterPlaygroundCoverage(catalog, recipe),
+    [catalog, recipe],
+  );
+  const inspection = useMemo(
+    () => ({
+      direction: recipe.direction,
+      playing,
+      frame: Math.min(frame, coverage.frames - 1),
+      origin,
+    }),
+    [recipe.direction, playing, frame, coverage.frames, origin],
+  );
+  const update = (change: Recipe | ((current: Recipe) => Recipe)) => {
+    setDraft((current) => {
+      const next = typeof change === "function" ? change(current.recipe) : change;
+      return next === current.recipe
+        ? current
+        : {
+            recipe: next,
+            past: [...current.past.slice(-29), current.recipe],
+            future: [],
+          };
+    });
+    setMessage(null);
+  };
+  const undo = (redo = false) =>
+    setDraft((current) => {
+      const stack = redo ? current.future : current.past;
+      const next = stack.at(-1);
+      if (!next) return current;
+      return redo
+        ? {
+            recipe: next,
+            past: [...current.past, current.recipe],
+            future: stack.slice(0, -1),
+          }
+        : {
+            recipe: next,
+            past: stack.slice(0, -1),
+            future: [...current.future, current.recipe],
+          };
+    });
+  const patch = (slot: string, change: Partial<Recipe["layers"][number]>) =>
+    update((current) => ({
+      ...current,
+      layers: current.layers.map((layer) => {
+        if (layer.slot === slot) return { ...layer, ...change };
+        // Face and body use one skin tone, including embedded skin on garments.
+        if (
+          change.color &&
+          ["body", "head"].includes(slot) &&
+          ["body", "head"].includes(layer.slot) &&
+          configs.get(layer.profile)?.variants[
+            `${current.body}/${change.color}/${layer.eyes ?? configs.get(layer.profile)?.defaultEyes}`
+          ]
+        )
+          return { ...layer, color: change.color };
+        return layer;
+      }),
+    }));
+  const remove = (slot: string) =>
+    update((current) =>
+      current.layers.length <= 1
+        ? current
+        : { ...current, layers: current.layers.filter((layer) => layer.slot !== slot) },
+    );
+  const wear = (
+    design: { id: string; characterConfig: CharacterConfig },
+    hand: "left" | "right",
+    extraSlot?: string,
+  ) => {
+    const next = wearCharacterDesign(recipe, design, configs, hand, extraSlot);
+    if (next === recipe) {
+      setMessage("This look has 32 pieces. Remove a piece before adding another.");
+      return;
+    }
+    update(next);
+    setSelected(next.layers.at(-1)!.slot);
+  };
+  const restart = () => {
+    setFrame(0);
+    setOrigin(performance.now());
+  };
+  const rotate = (offset: number) => {
+    const index = facings.findIndex(([value]) => value === recipe.direction);
+    update({
+      ...recipe,
+      direction: facings[(index + offset + facings.length) % facings.length]![0],
+    });
+  };
+  const togglePlayback = () => {
+    if (playing) {
+      setFrame(
+        Math.floor(Math.max(0, performance.now() - origin) / coverage.frameMs) %
+          coverage.frames,
+      );
+      setPlaying(false);
+    } else {
+      setOrigin(performance.now() - frame * coverage.frameMs);
+      setPlaying(true);
+    }
+  };
+  const serialized = JSON.stringify(recipe, null, 2);
+  const applyRecipe = () => {
+    try {
+      const imported = parseCharacterPlaygroundRecipe(recipeText, catalog);
+      update(imported);
+      setSelected(imported.layers[0]!.slot);
+      restart();
+      setError(null);
+      setMessage("Look imported");
+      setSharing(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load this look.");
+    }
+  };
+  const active = recipe.layers.find((layer) => layer.slot === selected);
+  const background = {
+    neutral: "",
+    light: "[&_[role=img]]:bg-white",
+    dark: "[&_[role=img]]:bg-slate-800",
+    checker:
+      "[&_[role=img]]:bg-[repeating-conic-gradient(#d1d5db_0%_25%,#f3f4f6_0%_50%)] [&_[role=img]]:bg-size-[20px_20px]",
+  }[backdrop];
+  return (
+    <ContentBox
+      title="Character playground"
+      subtitle="Build a look, try it in motion, share it with the team"
+      defaultBackHref="/manual"
+    >
+      {designs.isPending && <Loader explanation="Loading character wardrobe" />}
+      {designs.error && (
+        <div role="alert" className="space-y-2 text-destructive">
+          <p>Could not load the character library.</p>
+          <Button variant="outline" onClick={() => void designs.refetch()}>
+            Retry library
+          </Button>
+        </div>
+      )}
+      {designs.data && (
+        <div className="@container">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+            <p className="text-muted-foreground text-xs">
+              Draft only · game items stay unchanged
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!draft.past.length}
+                onClick={() => undo()}
+              >
+                <Undo2 className="mr-1 size-3.5" aria-hidden />
+                Undo
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!draft.future.length}
+                aria-label="Redo"
+                onClick={() => undo(true)}
+              >
+                <Redo2 className="size-3.5" aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  update(defaultCharacterPlaygroundRecipe());
+                  setSelected("hair");
+                  restart();
+                }}
+              >
+                Reset
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setSharing(true);
+                  setError(null);
+                }}
+              >
+                <Share2 className="mr-1 size-3.5" aria-hidden />
+                Share look
+              </Button>
+            </div>
+          </div>
+          {message && (
+            <p role="status" className="mb-3 text-sm">
+              {message}
+            </p>
+          )}
+          {stackPieces && (
+            <p role="status" className="mb-3 rounded border p-2 text-sm">
+              Extra layering is on. New choices keep the pieces already worn.{" "}
+              <button
+                type="button"
+                className="font-medium underline"
+                onClick={() => setStackPieces(false)}
+              >
+                Return to normal dressing
+              </button>
+            </p>
+          )}
+          {/* The classic game column is about 650px: 480px leaves a compact stage beside a three-card wardrobe. */}
+          <div className="grid items-start gap-5 @[480px]:grid-cols-[16rem_minmax(0,1fr)]">
+            <aside
+              aria-label="Your character"
+              className="sticky top-14 z-10 min-w-0 rounded-lg border bg-background p-3 shadow-sm @[480px]:top-4"
+            >
+              <fieldset
+                className="mb-3 grid grid-cols-2 gap-2"
+                aria-label="Character gender"
+              >
+                {(["male", "female"] as const).map((body) => (
+                  <Button
+                    key={body}
+                    type="button"
+                    size="sm"
+                    variant={recipe.body === body ? "default" : "outline"}
+                    aria-pressed={recipe.body === body}
+                    onClick={() => update({ ...recipe, body })}
+                  >
+                    {body === "male" ? "Male" : "Female"}
+                  </Button>
+                ))}
+              </fieldset>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 @[480px]:grid-cols-1">
+                <CharacterPreview
+                  user={{}}
+                  catalog={catalog}
+                  appearance={appearance}
+                  animation={recipe.animation}
+                  inspection={inspection}
+                  resolution={resolution}
+                  allowHeadZoom
+                  className={cn("w-full max-w-64", background)}
+                  label={resolution === "preview" ? "Your character" : "In-game size"}
+                />
+                <div className="min-w-0 space-y-3">
+                  <Choice
+                    label="Animation"
+                    value={recipe.animation}
+                    options={characterAnimationNames.map((animation) => [
+                      animation,
+                      characterAnimationLabels[animation],
+                    ])}
+                    onChange={(animation) => {
+                      update({
+                        ...recipe,
+                        animation: animation as Recipe["animation"],
+                      });
+                      restart();
+                    }}
+                  />
+                  <div>
+                    <p className="mb-1 text-center text-muted-foreground text-xs">
+                      {
+                        facings.find(
+                          ([direction]) => direction === recipe.direction,
+                        )?.[1]
+                      }
+                    </p>
+                    <div className="flex items-center justify-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Rotate left"
+                        onClick={() => rotate(-1)}
+                      >
+                        <ChevronLeft className="size-4" aria-hidden />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={playing ? "Pause animation" : "Play animation"}
+                        aria-pressed={!playing}
+                        onClick={togglePlayback}
+                      >
+                        {playing ? (
+                          <Pause className="size-4" aria-hidden />
+                        ) : (
+                          <Play className="size-4" aria-hidden />
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label="Rotate right"
+                        onClick={() => rotate(1)}
+                      >
+                        <ChevronRight className="size-4" aria-hidden />
+                      </Button>
+                    </div>
+                  </div>
+                  <details>
+                    <summary className="cursor-pointer text-center text-xs">
+                      Preview settings
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <Choice
+                        label="Background"
+                        value={backdrop}
+                        options={[
+                          ["neutral", "Neutral"],
+                          ["light", "Light"],
+                          ["dark", "Dark"],
+                          ["checker", "Transparency"],
+                        ]}
+                        onChange={setBackdrop}
+                      />
+                      <Choice
+                        label="Detail"
+                        value={resolution}
+                        options={[
+                          ["preview", "256px preview"],
+                          ["gameplay", "128px gameplay"],
+                        ]}
+                        onChange={(value) => setResolution(value as typeof resolution)}
+                      />
+                      <Label htmlFor="playground-frame">
+                        {playing
+                          ? "Inspect frame"
+                          : `Frame ${Math.min(frame + 1, coverage.frames)} of ${coverage.frames}`}
+                      </Label>
+                      <input
+                        id="playground-frame"
+                        aria-label="Animation frame"
+                        type="range"
+                        min={0}
+                        max={coverage.frames - 1}
+                        value={Math.min(frame, coverage.frames - 1)}
+                        className="w-full accent-primary"
+                        onChange={(event) => {
+                          setPlaying(false);
+                          setFrame(Number(event.target.value));
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="w-full"
+                        onClick={restart}
+                      >
+                        Restart animation
+                      </Button>
+                    </div>
+                  </details>
+                </div>
+              </div>
+              {(coverage.missingDesigns.length > 0 ||
+                coverage.missingAnimations.length > 0) && (
+                <p role="status" className="mt-3 text-xs">
+                  {coverage.missingDesigns.length
+                    ? "Some pieces have no artwork for this character. Try another design."
+                    : "Some pieces use a still pose for this animation."}
+                </p>
+              )}
+            </aside>
+            <CharacterWardrobe
+              designs={designs.data}
+              recipe={recipe}
+              selected={selected}
+              onSelect={setSelected}
+              onWear={(design, hand) =>
+                wear(
+                  design,
+                  hand,
+                  stackPieces ? `extra-${crypto.randomUUID().slice(0, 12)}` : undefined,
+                )
+              }
+              onPatch={patch}
+              onRemove={remove}
+            />
+          </div>
+          <details className="mt-5 border-t pt-3">
+            <summary className="cursor-pointer text-muted-foreground text-sm">
+              Advanced composition · {recipe.layers.length} parts
+            </summary>
+            <p className="my-3 text-muted-foreground text-xs">
+              For unusual combinations: show, hide or reorder individual pieces. Normal
+              wardrobe choices handle placement automatically.
+            </p>
+            <label
+              className="mb-3 flex items-center gap-2 text-sm"
+              htmlFor="playground-stack"
+            >
+              <Checkbox
+                id="playground-stack"
+                checked={stackPieces}
+                onCheckedChange={(checked) => setStackPieces(checked === true)}
+              />
+              Add designs without replacing existing pieces
+            </label>
+            <fieldset className="space-y-1" aria-label="Character layer list">
+              {recipe.layers.map((layer, index) => (
+                <div
+                  key={layer.slot}
+                  className={cn(
+                    "flex min-w-0 items-center gap-2 rounded border px-2 py-1",
+                    selected === layer.slot && "border-primary",
+                  )}
+                >
+                  <Checkbox
+                    aria-label={`Show ${layer.profile}`}
+                    checked={layer.enabled}
+                    onCheckedChange={(checked) =>
+                      patch(layer.slot, { enabled: checked === true })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 truncate py-2 text-left text-sm"
+                    aria-pressed={selected === layer.slot}
+                    onClick={() => setSelected(layer.slot)}
+                  >
+                    {wardrobeName(
+                      designs.data?.find((design) => design.id === layer.profile)
+                        ?.name ?? layer.profile,
+                    )}
+                  </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Move ${layer.profile} earlier`}
+                    disabled={index === 0}
+                    onClick={() =>
+                      update((current) => ({
+                        ...current,
+                        layers: moveItem(current.layers, index, -1),
+                      }))
+                    }
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Move ${layer.profile} later`}
+                    disabled={index === recipe.layers.length - 1}
+                    onClick={() =>
+                      update((current) => ({
+                        ...current,
+                        layers: moveItem(current.layers, index, 1),
+                      }))
+                    }
+                  >
+                    ↓
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={recipe.layers.length <= 1}
+                    onClick={() => remove(layer.slot)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+            </fieldset>
+            {active && (
+              <div className="mt-3 space-y-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={recipe.layers.length >= 32}
+                  onClick={() => {
+                    const config = configs.get(active.profile);
+                    if (config)
+                      wear(
+                        { id: active.profile, characterConfig: config },
+                        active.mirror ? "left" : "right",
+                        `extra-${crypto.randomUUID().slice(0, 12)}`,
+                      );
+                  }}
+                >
+                  Duplicate selected piece
+                </Button>
+                <details>
+                  <summary className="cursor-pointer text-sm">
+                    Selected piece fields
+                  </summary>
+                  <pre className="mt-2 overflow-x-auto rounded border p-2 text-xs">
+                    {JSON.stringify(
+                      {
+                        characterProfile: active.profile,
+                        characterColor: active.color,
+                        characterMaterialColors: active.materialColors ?? null,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                </details>
+              </div>
+            )}
+            <p className="mt-3 text-muted-foreground text-xs">
+              {designs.data.length} library designs.{" "}
+              {coverage.coveredSlots.length
+                ? `Covered base parts: ${coverage.coveredSlots.join(", ")}.`
+                : ""}
+            </p>
+          </details>
+        </div>
+      )}
+      <Dialog open={sharing} onOpenChange={setSharing}>
+        <DialogContent className="md:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Share this look</DialogTitle>
+            <DialogDescription>
+              Save the appearance and colors so the team can load the same character.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(serialized).then(
+                  () => {
+                    setMessage("Look copied");
+                    setError(null);
+                  },
+                  () => setError("Could not copy. Download the look instead."),
+                );
+              }}
+            >
+              Copy look
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                downloadBlob(
+                  new Blob([serialized], { type: "application/json" }),
+                  "character-recipe.json",
+                )
+              }
+            >
+              Download look
+            </Button>
+          </div>
+          {message && (
+            <p role="status" className="text-sm">
+              {message}
+            </p>
+          )}
+          <details>
+            <summary className="cursor-pointer text-sm">Import a saved look</summary>
+            <div className="mt-3 space-y-2">
+              <Label htmlFor="character-recipe">Paste a character recipe</Label>
+              <Textarea
+                id="character-recipe"
+                className="min-h-32 font-mono text-xs"
+                placeholder="Paste the exported JSON"
+                maxLength={65536}
+                value={recipeText}
+                onChange={(event) => setRecipeText(event.target.value)}
+              />
+              <Button
+                type="button"
+                disabled={!designs.data || !recipeText.trim()}
+                onClick={applyRecipe}
+              >
+                Load look
+              </Button>
+            </div>
+          </details>
+          {error && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    </ContentBox>
+  );
+}
+
+function Choice({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly (readonly [string, string])[];
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="min-w-0 space-y-1">
+      <Label htmlFor={id}>{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {!options.some(([key]) => key === value) && (
+            <SelectItem value={value} disabled>
+              {value} (unavailable)
+            </SelectItem>
+          )}
+          {options.map(([key, name]) => (
+            <SelectItem key={key} value={key}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+const facings = [
+  [0, "Back"],
+  [5, "Back right"],
+  [3, "Front right"],
+  [2, "Front"],
+  [1, "Front left"],
+  [4, "Back left"],
+] as const;

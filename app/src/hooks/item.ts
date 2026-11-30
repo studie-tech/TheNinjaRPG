@@ -47,9 +47,9 @@ export const useItemEditForm = (
     : "";
   const item = {
     ...data,
-    lpcProfile: data.lpcProfile || null,
-    lpcColor: data.lpcColor || null,
-    lpcMaterialColors: data.lpcMaterialColors || null,
+    characterProfile: data.characterProfile || null,
+    characterColor: data.characterColor || null,
+    characterMaterialColors: data.characterMaterialColors || null,
     coordinateTargeting: data.coordinateTargeting || null,
     methodSize: data.methodSize || null,
     expireFromStoreAt: expireFromStoreAt,

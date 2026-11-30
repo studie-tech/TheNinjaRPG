@@ -263,6 +263,11 @@ export const blackMarketRouter = createTRPCRouter({
       // Fetch
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       // Guard
+      if (user.isBanned) return errorResponse("You are banned");
+      if (user.status === "BATTLE")
+        return errorResponse("Change your gender outside combat");
+      if (user.gender === input.gender)
+        return errorResponse("Your character already uses this gender");
       if (user.reputationPoints < COST_CHANGE_GENDER) {
         return errorResponse("Not enough reputation points");
       }

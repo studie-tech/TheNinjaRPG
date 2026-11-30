@@ -35,9 +35,12 @@ describe("registrationStepReadiness", () => {
     hair_color: "Black",
     eye_color: "Blue",
     skin_color: "Light",
-    attribute_1: "a",
-    attribute_2: "b",
-    attribute_3: "c",
+    face: "Soft features",
+    hairstyle: "Short Hair",
+    facialHair: "None",
+    scar: false,
+    tattoo: false,
+    starterClothing: { top: "blue", trousers: "black", footwear: "brown" },
   };
 
   it("gates each step on its own filled, valid fields", () => {
@@ -52,7 +55,7 @@ describe("registrationStepReadiness", () => {
   it("blocks a step with a missing or invalid field", () => {
     const readiness = registrationStepReadiness(
       { username: "N", gender: "Male", ...appearance },
-      ["attribute_2"],
+      ["hairstyle"],
     );
     expect(readiness).toEqual([false, false, false, false]);
   });

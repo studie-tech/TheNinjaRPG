@@ -7,10 +7,10 @@ import { gameAssetRouter } from "@/server/api/routers/asset";
 import type { DrizzleClient } from "@/server/db";
 import * as battlefieldAssets from "@/server/utils/caches/battlefieldAssets";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
-import * as lpcSceneCatalog from "@/server/utils/caches/lpcSceneCatalog";
+import * as characterSceneCatalog from "@/server/utils/caches/characterSceneCatalog";
+import { characterAssets } from "../../../setup/characterSprites";
 import { deferred } from "../../../setup/deferred";
 import { insertUsers } from "../../../setup/factories";
-import { lpcAssets } from "../../../setup/lpc";
 import { aroundStatements, beforeStatements } from "../../../setup/statements";
 import {
   callerFor,
@@ -149,12 +149,12 @@ describeWithDatabase("battlefield assets", () => {
     expect(await ids()).toEqual([]);
   });
 
-  it("waits for battlefield invalidation before reporting an LPC invalidation failure", async () => {
+  it("waits for battlefield invalidation before reporting a character invalidation failure", async () => {
     const db = await getTestDatabase();
-    const lpcConfig = lpcAssets[0]!.lpcConfig;
+    const characterConfig = characterAssets[0]!.characterConfig;
     await db
       .update(gameAsset)
-      .set({ type: "LPC", lpcConfig })
+      .set({ type: "CHARACTER", characterConfig })
       .where(eq(gameAsset.id, "rock"));
     const battlefield = deferred<void>();
     const started = deferred<void>();
@@ -164,12 +164,16 @@ describeWithDatabase("battlefield assets", () => {
         return battlefield.promise;
       },
     );
-    vi.spyOn(lpcSceneCatalog, "invalidateLpcSceneCatalog").mockRejectedValue(
-      new Error("LPC cache unavailable"),
-    );
+    vi.spyOn(
+      characterSceneCatalog,
+      "invalidateCharacterSceneCatalog",
+    ).mockRejectedValue(new Error("character cache unavailable"));
     const caller = await callerFor(gameAssetRouter, staffId);
     const outcome = caller
-      .update({ id: "rock", data: { ...assetData, type: "LPC", lpcConfig } })
+      .update({
+        id: "rock",
+        data: { ...assetData, type: "CHARACTER", characterConfig },
+      })
       .catch((error: unknown) => error);
     await started.promise;
     try {
@@ -177,7 +181,7 @@ describeWithDatabase("battlefield assets", () => {
     } finally {
       battlefield.resolve();
     }
-    expect(await outcome).toMatchObject({ message: "LPC cache unavailable" });
+    expect(await outcome).toMatchObject({ message: "character cache unavailable" });
   });
 
   it.each([false, true])(

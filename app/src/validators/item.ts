@@ -13,8 +13,8 @@ import {
   VARIANT_COST_TYPES,
   type VariantCostType,
 } from "@/drizzle/constants";
+import { characterItemFields } from "@/validators/characterSprites";
 import { furnitureVariantDataSchema } from "@/validators/itemFurniture";
-import { lpcItemFields } from "@/validators/lpc";
 
 /** A new item of one type; `kessenPack` makes the consumable a Kessen card pack. */
 export const itemCreateSchema = z
@@ -66,7 +66,7 @@ export const itemFilteringSchema = z.object({
 export type ItemFilteringSchema = z.infer<typeof itemFilteringSchema>;
 
 export const ItemVariantValidator = z.object({
-  ...lpcItemFields.shape,
+  ...characterItemFields.shape,
   id: z.string().optional(),
   name: z.string().trim().min(1, "Name required"),
   image: z.string().min(1, "Image required"),

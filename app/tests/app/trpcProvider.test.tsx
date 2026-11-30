@@ -757,12 +757,12 @@ it("sends a skipBatch read on its own while reads issued beside it share one bat
   await Promise.all([
     trpc.misc.getSetting.query({ name: "a" }),
     trpc.misc.getSetting.query({ name: "b" }),
-    trpc.gameAsset.getLpcSceneCatalog.query(undefined, {
+    trpc.gameAsset.getCharacterSceneCatalog.query(undefined, {
       context: { skipBatch: true },
     }),
   ]);
   expect(urls).toHaveLength(2);
-  const alone = urls.find((url) => url.includes("gameAsset.getLpcSceneCatalog"))!;
+  const alone = urls.find((url) => url.includes("gameAsset.getCharacterSceneCatalog"))!;
   expect(alone).not.toContain("batch=1");
   expect(alone).not.toContain("misc.getSetting");
   expect(urls.find((url) => url !== alone)).toContain(

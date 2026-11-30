@@ -34,11 +34,12 @@ import {
   csSeconds,
   csSicklePositions,
 } from "@/libs/chakraStorm/sim";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
-import { lpcFacing } from "@/libs/lpc/catalog";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
+import { characterFacing } from "@/libs/characterSprites/catalog";
+import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
 import {
-  createLpcCharacter,
-  type LpcCharacter,
+  createLayeredCharacter,
+  type LayeredCharacter,
 } from "@/libs/rendering/primitives/character";
 import {
   createRosterArtCache,
@@ -61,7 +62,11 @@ import { prepareTowerDefenseTerrain } from "@/libs/rendering/scenes/towerDefense
 import { createRenderScope } from "@/libs/rendering/scope";
 import { spriteAnimationFrame } from "@/libs/spriteAnimations";
 import type { TdElement } from "@/libs/towerDefense/content";
-import type { LpcAnimation, LpcDirection, SpriteAppearance } from "@/validators/lpc";
+import type {
+  CharacterAnimationName,
+  CharacterDirection,
+  SpriteAppearance,
+} from "@/validators/characterSprites";
 
 export interface ChakraStormSceneView {
   state: CsState | null;
@@ -78,8 +83,6 @@ const VIEW_UNITS = 15;
 const TERRAIN_SIZE = 2 * CS_ARENA_HALF + 25;
 /** How long the field keeps animating after the run ends, for its closing effects. */
 const GAME_OVER_SETTLE_MS = 2_500;
-/** The LPC sheet's feet sit this far below its frame's centre, in frame heights. */
-const LPC_FOOT = 60 / 64 - 0.5;
 const HERO_SCALE = 1.5;
 /** Screen-edge pointers: how far in from the edge they sit, in CSS pixels. */
 const POINTER_INSET = 22;
@@ -103,7 +106,7 @@ export const createChakraStormScene = async (options: {
   onError: (error: unknown) => void;
   seed: string;
   stage: CsStage;
-  lpcCatalog?: LpcCatalog;
+  characterCatalog?: CharacterCatalog;
   appearance?: SpriteAppearance;
   /** AI characters drawn as hostiles, with the level that ranks them. */
   roster: (RosterCharacter & { level: number })[];
@@ -114,7 +117,7 @@ export const createChakraStormScene = async (options: {
 }) => {
   const stageInfo = CS_STAGE_INFO[options.stage];
   const game = await createGameRenderer({
-    lpcCatalog: options.lpcCatalog,
+    characterCatalog: options.characterCatalog,
     surface: "chakra-storm",
     mount: options.mount,
     signal: options.signal,
@@ -259,15 +262,17 @@ export const createChakraStormScene = async (options: {
     heroRoot.addChild(aura, contact(1.1), heroRing);
     actorLayer.addChild(pickupRing);
     heroLayer.addChild(heroRoot);
-    const hero: LpcCharacter | null =
-      options.appearance && game.lpcCatalog
-        ? await createLpcCharacter(game, options.appearance, "all").catch(() => null)
+    const hero: LayeredCharacter | null =
+      options.appearance && game.characterCatalog
+        ? await createLayeredCharacter(game, options.appearance, "all").catch(
+            () => null,
+          )
         : null;
     if (game.isDisposed())
       throw new DOMException("Chakra Storm cancelled", "AbortError");
     if (hero) {
       hero.sprite.scale.set(HERO_SCALE, -HERO_SCALE);
-      hero.sprite.position.set(0, LPC_FOOT * HERO_SCALE);
+      hero.sprite.position.set(0, CHARACTER_FOOT_Y * HERO_SCALE);
       heroRoot.addChild(hero.sprite);
     } else
       heroRoot.addChild(
@@ -276,14 +281,14 @@ export const createChakraStormScene = async (options: {
           .fill(0x2b2f4a)
           .stroke({ color: 0xffffff, width: 0.06 }),
       );
-    let heroAnimation: LpcAnimation = "combat",
+    let heroAnimation: CharacterAnimationName = "combat",
       heroAnimationUntil = 0,
-      heroDirection: LpcDirection = 2,
+      heroDirection: CharacterDirection = 2,
       heroRestart = false,
       hurtUntil = 0,
       auraBoostUntil = 0,
       auraColor = 0x6fd3ff;
-    const cueHero = (animation: LpcAnimation, now: number) => {
+    const cueHero = (animation: CharacterAnimationName, now: number) => {
       heroAnimation = animation;
       heroAnimationUntil = now + (hero?.durations[animation] ?? 400);
       heroRestart = true;
@@ -702,7 +707,7 @@ export const createChakraStormScene = async (options: {
       heroRing.tint = boosted ? auraColor : 0xffffff;
       heroRing.alpha = 0.6 + pulse * 0.4;
       const facing = CS_DIRECTIONS[state.hero.facing];
-      if (facing) heroDirection = lpcFacing(facing.x, facing.y, heroDirection);
+      if (facing) heroDirection = characterFacing(facing.x, facing.y, heroDirection);
       // A hit shows over everything; walking shows over casts.
       const cued = now <= heroAnimationUntil;
       if (state.over && !state.won) heroAnimation = "hurt";

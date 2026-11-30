@@ -50,13 +50,13 @@ import { TravelUserCard } from "@/layout/TravelUserCard";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { expandedWorldAtom } from "@/libs/expandedWorld";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { findHex, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
-import type { LpcCatalog } from "@/libs/lpc/catalog";
 import { getQuestMapLocations, groupMapLocations } from "@/libs/mapLocations";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import {
@@ -393,7 +393,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   // tRPC utility
   const utils = api.useUtils();
-  const loadLpcCatalog = props.loadLpcCatalog;
+  const loadCharacterCatalog = props.loadCharacterCatalog;
   const openRewardChoice = useOpenRewardChoice();
 
   // Data from db
@@ -2571,7 +2571,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     async (mount, signal, onError) =>
       createTravelScene({
         // Keep one artwork snapshot for this scene; later scene loads pick up saved edits.
-        lpcCatalog: await loadLpcCatalog(),
+        characterCatalog: await loadCharacterCatalog(),
         mount,
         signal,
         onError,
@@ -3134,7 +3134,7 @@ export interface SectorWindowData {
 interface SectorProps {
   /** Hosts can omit the map HUD when their navigation already identifies the sector. */
   showCompass?: boolean;
-  loadLpcCatalog: () => Promise<LpcCatalog>;
+  loadCharacterCatalog: () => Promise<CharacterCatalog>;
   sector: number;
   tile: GlobalTile;
   sectorWindow: SectorWindowData;

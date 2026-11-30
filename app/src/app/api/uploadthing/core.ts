@@ -55,7 +55,7 @@ const imageUploader = (route: ImageUploadRoute) =>
       if (!userId) throw new UploadThingError("Unauthorized");
       return {
         ...(await authorizeImageUpload(drizzleDB, userId, route)),
-        ...(route === "lpcSheetUploader" ? {} : withExtensionIds(files)),
+        ...(route === "characterSheetUploader" ? {} : withExtensionIds(files)),
       };
     })
     .onUploadComplete(({ metadata, file }) =>
@@ -86,7 +86,7 @@ const audioUploader = (maxFileSize: "64KB" | "4MB") =>
     });
 
 export const ourFileRouter = {
-  lpcSheetUploader: imageUploader("lpcSheetUploader"),
+  characterSheetUploader: imageUploader("characterSheetUploader"),
   spriteAnimationUploader: imageUploader("spriteAnimationUploader"),
   imageUploader: imageUploader("imageUploader"),
   conceptArtFrameUploader: imageUploader("conceptArtFrameUploader"),

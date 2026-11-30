@@ -3,7 +3,7 @@ import * as resolvers from "@hookform/resolvers/zod";
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
-import type { ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useEffect } from "react";
 import * as client from "@/app/_trpc/client";
 import * as carousel from "@/components/ui/carousel";
 import * as selects from "@/components/ui/select";
@@ -15,7 +15,8 @@ import {
   recordAdClickWithdrawn,
   storeAdClick,
 } from "@/libs/campaignSource";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { characterFeatureProfiles } from "@/libs/characterSprites/features";
 import * as toast from "@/libs/toast";
 import {
   installBrowserGlobals,
@@ -40,16 +41,38 @@ afterEach(() => {
 });
 
 /** Mount the real page with the form valid, so a submit reaches `createCharacter`. */
-const mount = (createCharacter: (input: object) => Promise<Outcome>) => {
+const mount = (
+  createCharacter: (input: object) => Promise<Outcome>,
+  initialStep = 3,
+) => {
   const globalOnError = vi.fn();
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { onError: globalOnError } },
   });
   clients.push(queryClient);
   installBrowserGlobals({ events: [], resizeObserver: true });
-  for (const part of ["Carousel", "CarouselContent", "CarouselItem"] as const) {
+  for (const part of ["CarouselContent", "CarouselItem"] as const) {
     vi.spyOn(carousel, part).mockImplementation(Passthrough as never);
   }
+  let step = initialStep;
+  const carouselApi = {
+    selectedScrollSnap: () => step,
+    scrollSnapList: () => [0, 1, 2, 3],
+    scrollNext: vi.fn(() => {
+      step = Math.min(step + 1, 3);
+    }),
+    on: vi.fn(),
+    off: vi.fn(),
+  };
+  vi.spyOn(carousel, "Carousel").mockImplementation(
+    Object.assign(
+      ({ children, setApi }: ComponentProps<typeof carousel.Carousel>) => {
+        useEffect(() => setApi?.(carouselApi as never), [setApi]);
+        return <Passthrough>{children}</Passthrough>;
+      },
+      { displayName: "TestCarousel" },
+    ),
+  );
   for (const part of ["CarouselNext", "CarouselPrevious"] as const) {
     vi.spyOn(carousel, part).mockReturnValue(null as never);
   }
@@ -78,6 +101,13 @@ const mount = (createCharacter: (input: object) => Promise<Outcome>) => {
     }),
     avatar: { createAvatar: { useMutation: () => ({ mutate: vi.fn() }) } },
     profile: { getUsername: { useQuery: () => ({ data: undefined }) } },
+    gameAsset: {
+      getCharacterLibrary: {
+        useQuery: () => ({
+          data: characterFeatureProfiles.map((id) => ({ id, name: id, hidden: false })),
+        }),
+      },
+    },
     bloodline: { getAll: { useInfiniteQuery: () => ({ data: undefined }) } },
     register: {
       createCharacter: {
@@ -99,8 +129,46 @@ const mount = (createCharacter: (input: object) => Promise<Outcome>) => {
     form: createButton.closest("form")!,
     globalOnError,
     mutationToast,
+    carouselApi,
   };
 };
+
+it("advances only one step on an implicit submit without creating the character", async () => {
+  const createCharacter = vi.fn(async () => ({ success: true, message: "Created" }));
+  const { view, form, carouselApi } = mount(createCharacter, 0);
+  await act(async () => {
+    fireEvent.change(view.getByLabelText("Select username"), {
+      target: { value: "KeyboardNinja" },
+    });
+  });
+
+  await act(async () => {
+    fireEvent.submit(form);
+  });
+  await waitFor(() => expect(carouselApi.selectedScrollSnap()).toBe(1));
+  expect(carouselApi.scrollNext).toHaveBeenCalledTimes(1);
+  expect(createCharacter).not.toHaveBeenCalled();
+
+  await act(async () => {
+    fireEvent.submit(form);
+  });
+  expect(carouselApi.selectedScrollSnap()).toBe(2);
+  await act(async () => {
+    fireEvent.submit(form);
+  });
+  expect(carouselApi.selectedScrollSnap()).toBe(2);
+  expect(createCharacter).not.toHaveBeenCalled();
+});
+
+it("does not advance an incomplete identity step on an implicit submit", async () => {
+  const createCharacter = vi.fn(async () => ({ success: true, message: "Created" }));
+  const { form, carouselApi } = mount(createCharacter, 0);
+  await act(async () => {
+    fireEvent.submit(form);
+  });
+  expect(carouselApi.scrollNext).not.toHaveBeenCalled();
+  expect(createCharacter).not.toHaveBeenCalled();
+});
 
 it("stays on the final step and keeps the server's reason after a rejected submission", async () => {
   const { view, form, createButton, mutationToast } = mount(async () => ({
@@ -198,29 +266,32 @@ it("sends the device's ad click and consent, and marks the click linked", async 
   }
 });
 
-it("renders one trait picker per attribute slot, each showing its own choice", () => {
+it("renders named feature pickers and keeps wearable equipment out of creation traits", () => {
   const { view } = mount(async () => ({ success: true, message: "OK" }));
-  const pickers = [1, 2, 3].map((slot) => {
-    const label = view.getByText(`Trait ${slot}`);
+  const pickers = ["Face shape", "Hairstyle", "Facial hair"].map((name) => {
+    const label = view.getByText(name);
     const trigger = label
       .closest("[data-slot='form-item'], div")
       ?.querySelector("button[role='combobox']");
-    if (!trigger) throw new Error(`Trait ${slot} has no picker`);
+    if (!trigger) throw new Error(`${name} has no picker`);
     return trigger.textContent;
   });
   expect(pickers.every(Boolean)).toBe(true);
-  expect(new Set(pickers).size).toBe(3);
+  expect(view.getByRole("checkbox", { name: "Scar" })).toBeTruthy();
+  expect(view.getByRole("checkbox", { name: "Tattoo" })).toBeTruthy();
+  expect(view.queryByText("Hat")).toBeNull();
+  expect(view.queryByText("Glasses")).toBeNull();
 });
 
-it("offers hair, eye and skin colours before the three traits", () => {
+it("offers hair, eye and skin colours before physical features", () => {
   const { view } = mount(async () => ({ success: true, message: "Created" }));
   const labels = [
     "Hair color",
     "Eye color",
     "Skin color",
-    "Trait 1",
-    "Trait 2",
-    "Trait 3",
+    "Face shape",
+    "Hairstyle",
+    "Facial hair",
   ];
   const all = Array.from(view.container.querySelectorAll("label")).map(
     (label) => label.textContent,
@@ -233,7 +304,7 @@ it("offers hair, eye and skin colours before the three traits", () => {
   }
 });
 
-it("follows gender until an explicit build is chosen and restores the default without replacing traits", async () => {
+it("follows gender without offering a separate body override or replacing appearance selections", async () => {
   vi.spyOn(selects, "Select").mockImplementation(
     ({ children, value, onValueChange }) => (
       <select value={value} onChange={(event) => onValueChange?.(event.target.value)}>
@@ -263,17 +334,20 @@ it("follows gender until an explicit build is chosen and restores the default wi
   const gender = controls.find((select) =>
     [...select.options].some((option) => option.value === "Female"),
   )!;
-  const body = controls.find((select) =>
-    [...select.options].some((option) => option.value === "female"),
-  )!;
-  fireEvent.change(gender, { target: { value: "Female" } });
-  await waitFor(() => expect(resolveSpriteAppearance(current()).body).toBe("female"));
-  fireEvent.change(body, { target: { value: "male" } });
-  fireEvent.change(gender, { target: { value: "Male" } });
-  fireEvent.change(gender, { target: { value: "Female" } });
-  expect(resolveSpriteAppearance(current()).body).toBe("male");
-  expect(current().attributes).toEqual(traits);
-  fireEvent.change(body, { target: { value: "AUTO" } });
-  await waitFor(() => expect(resolveSpriteAppearance(current()).body).toBe("female"));
-  expect(current().spriteBodyStyle).toBeUndefined();
+  expect(view.queryByText("Body style")).toBeNull();
+  expect(
+    controls.some((select) =>
+      [...select.options].some((option) => option.value === "female"),
+    ),
+  ).toBe(false);
+  for (const [value, expected] of [
+    ["Female", "female"],
+    ["Male", "male"],
+    ["Other", "male"],
+    ["Female", "female"],
+  ] as const) {
+    fireEvent.change(gender, { target: { value } });
+    await waitFor(() => expect(resolveSpriteAppearance(current()).body).toBe(expected));
+    expect(current().attributes).toEqual(traits);
+  }
 });

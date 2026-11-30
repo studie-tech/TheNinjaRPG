@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { IMG_BATTLEFIELD_TOMBSTONE } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { resolveSpriteAppearance } from "@/libs/lpc/appearance";
 import { createStatusMeter } from "@/libs/rendering/primitives/statusMeter";
 import { combatActorParts } from "@/libs/rendering/scenes/combatActors";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
@@ -81,7 +81,7 @@ describe("combat fighter recipes", () => {
     expect(parts.map((part) => part.kind)).toContain("aiAvatar");
     expect(parts.find((part) => part.kind === "avatar")).toBeUndefined();
   });
-  it("scales LPC fighters to 75% and raises them within their tile", () => {
+  it("scales character fighters to 75% and raises them within their tile", () => {
     const spriteAppearance = resolveSpriteAppearance({});
     const parts = combatActorParts(
       user({ isAi: false, spriteAppearance }),
