@@ -104,10 +104,14 @@ export const SilentBladePlayfield = (props: {
     const touch = window.matchMedia("(pointer: coarse)").matches;
     if (touch && !isFullscreen) toggleFullscreen();
   }, [isFullscreen, run.runId, stageElement, toggleFullscreen]);
-  // Starting a contract plays a short dash; the sound plays only once a run exists.
+  // Starting a contract plays a short dash once per run; the sound plays only once a run
+  // exists.
+  const dashed = useRef<string | null>(null);
   useEffect(() => {
-    if (hud?.started) playSound("dash", 0.3);
-  }, [hud?.started, playSound]);
+    if (!hud?.started || !run.runId || dashed.current === run.runId) return;
+    dashed.current = run.runId;
+    playSound("dash", 0.3);
+  }, [hud?.started, playSound, run.runId]);
   const { Arena } = props;
 
   return (
@@ -306,10 +310,12 @@ const SilentBladeIntel = (props: {
               <Crosshair className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
               Walk into a marked outlaw from outside its cone to take it down.
             </li>
-            <li className="flex items-start gap-1.5">
-              <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
-              Stand still in a bush and only an outlaw beside you can see you.
-            </li>
+            {!hud.modifiers.includes("thinBrush") && (
+              <li className="flex items-start gap-1.5">
+                <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
+                Stand still in a bush and only an outlaw beside you can see you.
+              </li>
+            )}
             {!hud.modifiers.includes("emptyPouch") && (
               <li className="flex items-start gap-1.5">
                 <Wind className="mt-0.5 h-4 w-4 shrink-0" />

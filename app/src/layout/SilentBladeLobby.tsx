@@ -169,7 +169,7 @@ export const SilentBladeLobby = (props: {
         day={props.day}
         progress={props.progress}
         daily={props.daily}
-        disabled={busy}
+        disabled={busy || !props.day}
         isStarting={preparing("daily")}
         onStart={() => startFrom("daily", dailyRef)}
       />

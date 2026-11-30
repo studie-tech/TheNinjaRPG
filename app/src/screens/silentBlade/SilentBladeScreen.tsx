@@ -20,7 +20,7 @@ import { sbElusiveBounty } from "@/libs/silentBlade/content";
 import { sbElusiveTaken } from "@/libs/silentBlade/progress";
 import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
-import { getUtcDayKey, getUtcWeekKey } from "@/utils/time";
+import { getUtcDayKey, getUtcWeekKey, nextUtcDayAt } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { SpriteAppearance } from "@/validators/lpc";
 
@@ -87,13 +87,19 @@ export function SilentBladeScreen() {
     [user],
   );
   // The daily contract follows the UTC date, read after hydration so the prerendered
-  // page and the browser agree.
+  // page and the browser agree, and moves on at UTC midnight.
   const [day, setDay] = useState<string | null>(null);
   const [week, setWeek] = useState<string | null>(null);
   useEffect(() => {
-    const now = new Date(Date.now() - timeDiff);
-    setDay(getUtcDayKey(now));
-    setWeek(getUtcWeekKey(now));
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      const now = new Date(Date.now() - timeDiff);
+      setDay(getUtcDayKey(now));
+      setWeek(getUtcWeekKey(now));
+      timer = setTimeout(refresh, nextUtcDayAt(now).getTime() - now.getTime());
+    };
+    refresh();
+    return () => clearTimeout(timer);
   }, [timeDiff]);
   const { data: standings, isPending: isLoadingStandings } =
     api.silentBlade.getVillageStandings.useQuery(

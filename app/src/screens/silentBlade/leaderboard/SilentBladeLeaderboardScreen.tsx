@@ -16,7 +16,11 @@ import { SilentBladeStandings } from "@/layout/SilentBladeStandings";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { SB_REGION_INFO, SB_STARS, SB_TPS } from "@/libs/silentBlade/content";
 import { sbDailyPlan, sbElusivePlan } from "@/libs/silentBlade/level";
-import { readSbProgress, sbElusiveTaken } from "@/libs/silentBlade/progress";
+import {
+  readSbProgress,
+  sbElusiveTaken,
+  watchSbProgress,
+} from "@/libs/silentBlade/progress";
 import { getUtcDayKey, getUtcWeekKey, nextUtcDayAt, nextUtcWeekAt } from "@/utils/time";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -42,12 +46,26 @@ const Boards = () => {
     silentBladeElusiveAt: profile.silentBladeElusiveAt,
   }));
   // Today and a guest's spent elusive week are read after hydration, so the prerendered
-  // page and the browser agree.
+  // page and the browser agree. Today moves on at UTC midnight, and a guest's attempt
+  // follows their other tabs.
   const [now, setNow] = useState<Date | null>(null);
   const [guestElusiveWeek, setGuestElusiveWeek] = useState<string | null>(null);
   useEffect(() => {
-    setNow(new Date());
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      const current = new Date();
+      setNow(current);
+      timer = setTimeout(refresh, nextUtcDayAt(current).getTime() - current.getTime());
+    };
+    refresh();
     setGuestElusiveWeek(readSbProgress().elusiveWeek);
+    const unwatch = watchSbProgress((progress) =>
+      setGuestElusiveWeek(progress.elusiveWeek),
+    );
+    return () => {
+      clearTimeout(timer);
+      unwatch();
+    };
   }, []);
   const today = now ? getUtcDayKey(now) : null;
   const week = now ? getUtcWeekKey(now) : null;

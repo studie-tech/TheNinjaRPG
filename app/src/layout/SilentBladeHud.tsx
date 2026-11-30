@@ -479,7 +479,11 @@ export const SilentBladeResults = (props: {
 }) => {
   const { outcome } = props;
   const verifying = outcome.claim === "pending";
-  const next = outcome.won && !outcome.challenge ? nextSbContract(outcome.level) : null;
+  // A clear the claim did not record has not opened the next contract.
+  const next =
+    outcome.won && !outcome.challenge && outcome.claim !== "failed"
+      ? nextSbContract(outcome.level)
+      : null;
   const daily = outcome.level.kind === "daily";
   const elusive = outcome.level.kind === "elusive";
   const ranked = daily || elusive;
@@ -638,7 +642,8 @@ export const SilentBladeResults = (props: {
             </Button>
           )}
         </div>
-        {ranked && (
+        {/* Leaving before the claim settles would drop its verification and retry. */}
+        {ranked && !verifying && (
           <Link
             href={
               outcome.level.kind === "daily"

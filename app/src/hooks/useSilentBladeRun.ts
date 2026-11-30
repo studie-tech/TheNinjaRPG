@@ -22,6 +22,7 @@ import {
   type SbProgress,
   type SbRunResult,
   settleSbRun,
+  watchSbProgress,
   writeSbProgress,
 } from "@/libs/silentBlade/progress";
 import {
@@ -124,6 +125,8 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const pausedRef = useRef(false);
   /** Whether a claim is in flight; leaving then would let a new start replace its run. */
   const claiming = useRef(false);
+  /** Whether a signed start is in flight; a second would replace the run it signs. */
+  const starting = useRef(false);
   const localRef = useRef(localProgress);
   const announcementTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -147,10 +150,14 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const progress = signedIn ? (progressQuery.data ?? SB_EMPTY_PROGRESS) : localProgress;
 
   useEffect(() => {
-    const stored = readSbProgress();
-    localRef.current = stored;
-    setLocalProgress(stored);
+    const load = (stored: SbProgress) => {
+      localRef.current = stored;
+      setLocalProgress(stored);
+    };
+    load(readSbProgress());
+    const unwatch = watchSbProgress(load);
     return () => {
+      unwatch();
       if (announcementTimer.current) clearTimeout(announcementTimer.current);
     };
   }, []);
@@ -352,11 +359,14 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       let level = requested;
       let challenge: SilentBladeRunToken["challenge"];
       if (signedIn) {
+        if (starting.current) return;
+        starting.current = true;
         const revision = prepareUserUpdate();
         const result = await startSigned({
           level: requested,
           challenge: challengeRequest,
         }).catch(() => null);
+        starting.current = false;
         if (!result?.success || !result.token || !result.level) {
           if (result) showMutationToast(result);
           return;

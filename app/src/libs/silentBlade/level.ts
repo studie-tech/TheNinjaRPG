@@ -225,12 +225,14 @@ const START_CLEAR = 3;
 const buildLevel = (key: string, ref: SbLevelRef, plan: SbCampPlanOf): SbLevel => {
   const rng = createRng(`silentBlade:${key}`);
   const total = guardCount(plan.difficulty, plan.modifiers);
-  // A camp that fails a promise is laid out again from where the generator stands.
+  // A camp that fails a promise is laid out again from where the generator stands. A
+  // short-handed camp can stand in, but an elusive one only with its captain, its target.
   let fallback: SbLevel | null = null;
   for (let attempt = 0; attempt < 40; attempt++) {
     const level = tryLevel(rng, key, ref, plan);
     if (level && level.guards.length >= total) return level;
-    fallback ??= level;
+    if (!plan.lone || level?.guards.some((guard) => guard.kind === "captain"))
+      fallback ??= level;
   }
   if (fallback) return fallback;
   throw new Error(`Silent Blade could not lay out ${key}`);

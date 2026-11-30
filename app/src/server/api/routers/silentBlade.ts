@@ -406,9 +406,10 @@ export const silentBladeRouter = createTRPCRouter({
       if (cost === null) return errorResponse("That technique is already mastered.");
       if (!row || progress.marks < cost) return errorResponse("Not enough marks.");
       const level = progress.training[input.id] + 1;
-      // The level comes from the snapshot above, so two concurrent purchases by the same
-      // account can each pay for the same level. The cost stays on that account's own
-      // marks and support can restore it, so this stays a readable check-then-write.
+      // The levels come from the snapshot above, so of two concurrent purchases by the
+      // same account both pay while the later write keeps only its own level. The cost
+      // stays on that account's own marks and support can restore it, so this stays a
+      // readable check-then-write.
       const result = await updateSilentBladeProgressForTrain(ctx.drizzle, ctx, {
         cost,
         training: { ...progress.training, [input.id]: level },
@@ -430,7 +431,7 @@ export const silentBladeRouter = createTRPCRouter({
     .input(
       z.object({
         level: sbRankedLevelSchema,
-        limit: z.number().min(1).max(100).prefault(50),
+        limit: z.int().min(1).max(100).prefault(50),
       }),
     )
     .query(async ({ ctx, input }) =>
@@ -447,7 +448,16 @@ export const silentBladeRouter = createTRPCRouter({
    */
   getVillageStandings: cdnCachedProcedure
     .meta({ mcp: { description: "Get the Silent Blade weekly village standings" } })
-    .input(z.object({ week: z.iso.date() }))
+    .input(
+      z.object({
+        week: z.iso
+          .date()
+          .refine(
+            (week) => getUtcWeekKey(new Date(`${week}T00:00:00.000Z`)) === week,
+            "A week is named by its Monday.",
+          ),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       const before = getUtcDayKey(addDays(new Date(`${input.week}T00:00:00.000Z`), -7));
       const [villages, previous] = await Promise.all([

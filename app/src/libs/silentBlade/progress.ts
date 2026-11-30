@@ -138,6 +138,19 @@ export const writeSbProgress = (progress: SbProgress) => {
   }
 };
 
+/**
+ * Hand `onChange` a guest's progress whenever another tab saves it, so this tab builds on
+ * it instead of overwriting it. Returns the unsubscribe.
+ */
+export const watchSbProgress = (onChange: (progress: SbProgress) => void) => {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === PROGRESS_STORAGE_KEY)
+      onChange(readSbProgress());
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+};
+
 /** The key of a region's contract, counting from 0. */
 export const sbContractKey = (region: SbRegion, index: number) => `${region}-${index}`;
 
