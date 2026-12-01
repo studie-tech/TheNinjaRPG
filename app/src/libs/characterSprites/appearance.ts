@@ -242,10 +242,7 @@ export const resolveSpriteEquipment = (
   return result;
 };
 
-/**
- * Select every resolver input from a profile snapshot. Views pick these through this helper
- * so none can drop one; cosmetics were missing from mini-game and settings previews.
- */
+/** Select the complete appearance inputs while preserving profile field types. */
 export const pickSpriteUser = <T extends SpriteUser>(
   user: T,
 ): Pick<T, "gender" | "spriteWardrobe" | "cosmeticSlots" | "attributes" | "items"> => ({

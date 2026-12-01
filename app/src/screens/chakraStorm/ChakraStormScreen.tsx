@@ -74,7 +74,7 @@ export function ChakraStormScreen() {
     if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
   };
   const appearance = useMemo(
-    () => resolveSpriteAppearance(user ? pickSpriteUser(user) : { gender: "Male" }),
+    () => resolveSpriteAppearance(user ?? { gender: "Male" }),
     [user],
   );
 

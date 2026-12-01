@@ -87,7 +87,7 @@ export function TowerDefenseScreen() {
     if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
   };
   const appearance = useMemo(
-    () => resolveSpriteAppearance(user ? pickSpriteUser(user) : { gender: "Male" }),
+    () => resolveSpriteAppearance(user ?? { gender: "Male" }),
     [user],
   );
   // A run only this tab holds is lost with the tab until its claim succeeds.

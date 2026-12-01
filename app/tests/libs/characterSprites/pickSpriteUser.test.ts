@@ -62,7 +62,7 @@ describe("pickSpriteUser", () => {
     ).toMatchObject({ profile: "flak-jacket", color: "green" });
   });
 
-  // These views read the player's own snapshot; listing fields by hand dropped cosmetics.
+  // These views share the complete appearance selector.
   it.each([
     "src/screens/towerDefense/TowerDefenseScreen.tsx",
     "src/screens/chakraStorm/ChakraStormScreen.tsx",
