@@ -1010,10 +1010,7 @@ export const questsRouter = createTRPCRouter({
         editedReason("QUEST", entry.name, user.username),
       );
       await callDiscordContent(user.username, entry.name, diff, entry.image);
-      return {
-        success: true,
-        message: `Data updated: ${diff.join(". ")}`,
-      };
+      return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
   create: protectedProcedure
     .meta({

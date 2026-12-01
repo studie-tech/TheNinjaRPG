@@ -49,9 +49,8 @@ import { type QuestRewardType, questRewardFields } from "@/validators/rewardPack
 import { MASTERY_EXPERIENCE_FIELDS } from "@/validators/rewards";
 
 /**
- * What `quests.update` stores for a quest or save payload. The payload also carries the
- * flattened reward and scene fields of the form, so comparing it raw always found a change
- * and an untouched form was saved (and reported as updated) instead of "Nothing to save".
+ * Normalize quest rows and save payloads to the stored schema for no-op comparisons,
+ * excluding form-only flattened reward and scene fields.
  */
 const storedQuest = (value: object) => {
   const parsed = QuestValidator.safeParse(value);
