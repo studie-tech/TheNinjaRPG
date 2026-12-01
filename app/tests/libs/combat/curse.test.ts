@@ -500,18 +500,21 @@ describe("Curse", () => {
     expect(user(battle).curHealth).toBe(5000);
     expect(effect.curseState.storedHealing).toBe(0);
   });
-  it("applies healing increases at payout", () => {
-    const effect = mark();
-    effect.curseState = { storedHealing: 500, activatedRound: 1 };
-    const boost = makeEffect(
-      "increaseheal",
-      { power: 50, calculation: "percentage", rounds: 3 },
-      { targetId: "attacker", creatorId: "attacker", createdRound: 1 },
-    );
-    const battle = scenario([effect, boost]);
-    settleCurse(effect, user(battle), battle.usersEffects);
-    expect(user(battle).curHealth).toBe(5750);
-  });
+  it.each(["percentage", "static"] as const)(
+    "ignores %s healing increases at payout",
+    (calculation) => {
+      const effect = mark();
+      effect.curseState = { storedHealing: 500, activatedRound: 1 };
+      const boost = makeEffect(
+        "increaseheal",
+        { power: 50, calculation, rounds: 3 },
+        { targetId: "attacker", creatorId: "attacker", createdRound: 1 },
+      );
+      const battle = scenario([effect, boost]);
+      settleCurse(effect, user(battle), battle.usersEffects);
+      expect(user(battle).curHealth).toBe(5500);
+    },
+  );
   it("does not accumulate on its casting action", () => {
     const effect = mark();
     effect.isNew = true;
@@ -782,7 +785,7 @@ it.each([false, true])(
 );
 
 it.each(["increaseheal", "decreaseheal"] as const)(
-  "keeps storage unchanged and applies %s to expiration payout",
+  "keeps storage unchanged and settles the expiration payout with %s",
   (type) => {
     const modifier = makeEffect(
       type,
@@ -801,7 +804,7 @@ it.each(["increaseheal", "decreaseheal"] as const)(
     expect(stored(battle)).toBe(500);
     const health = user(battle).curHealth;
     expire(battle);
-    expect(user(battle).curHealth - health).toBe(type === "increaseheal" ? 750 : 250);
+    expect(user(battle).curHealth - health).toBe(type === "increaseheal" ? 500 : 250);
   },
 );
 
