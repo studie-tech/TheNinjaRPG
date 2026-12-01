@@ -21,7 +21,10 @@ import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge
 import { TowerDefenseChallenge } from "@/layout/TowerDefenseChallenge";
 import { TowerDefenseLobby } from "@/layout/TowerDefenseLobby";
 import { TowerDefensePlayfield } from "@/layout/TowerDefensePlayfield";
-import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import {
+  pickSpriteUser,
+  resolveSpriteAppearance,
+} from "@/libs/characterSprites/appearance";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { tdDailyDutyDone } from "@/libs/towerDefense/balance";
 import { TD_GAME_NAME } from "@/libs/towerDefense/landing";
@@ -39,10 +42,7 @@ export function TowerDefenseScreen() {
   } = useUserDataSelector((profile) => ({
     userId: profile.userId,
     level: profile.level,
-    gender: profile.gender,
-    spriteWardrobe: profile.spriteWardrobe,
-    attributes: profile.attributes,
-    items: profile.items,
+    ...pickSpriteUser(profile),
     // Sound follows the same "Combat sounds" preference and volume as battles.
     musicOn: profile.musicOn,
     buttonSfxOn: profile.buttonSfxOn,
@@ -87,17 +87,7 @@ export function TowerDefenseScreen() {
     if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
   };
   const appearance = useMemo(
-    () =>
-      resolveSpriteAppearance(
-        user
-          ? {
-              gender: user.gender,
-              spriteWardrobe: user.spriteWardrobe,
-              attributes: user.attributes,
-              items: user.items,
-            }
-          : { gender: "Male" },
-      ),
+    () => resolveSpriteAppearance(user ?? { gender: "Male" }),
     [user],
   );
   // A run only this tab holds is lost with the tab until its claim succeeds.

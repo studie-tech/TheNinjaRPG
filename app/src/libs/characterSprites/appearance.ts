@@ -242,6 +242,17 @@ export const resolveSpriteEquipment = (
   return result;
 };
 
+/** Select the complete appearance inputs while preserving profile field types. */
+export const pickSpriteUser = <T extends SpriteUser>(
+  user: T,
+): Pick<T, "gender" | "spriteWardrobe" | "cosmeticSlots" | "attributes" | "items"> => ({
+  gender: user.gender,
+  spriteWardrobe: user.spriteWardrobe,
+  cosmeticSlots: user.cosmeticSlots,
+  attributes: user.attributes,
+  items: user.items,
+});
+
 /** Compose equipment slots without mutating the captured base used after gear is removed. */
 export const withSpriteEquipment = (
   base: SpriteAppearance,
