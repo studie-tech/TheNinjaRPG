@@ -863,7 +863,10 @@ export const createTravelActors = (
         record.tile = recipe.tile;
         const x = movement.x + recipe.offset.x;
         const y = movement.y + recipe.offset.y;
-        record.facing = characterFacing(x - record.x, y - record.y, record.facing);
+        record.facing =
+          movement.direction === null && movement.standing !== undefined
+            ? movement.standing
+            : characterFacing(x - record.x, y - record.y, record.facing);
         record.heading = headingOf(x - record.x, record.heading);
         record.x = x;
         record.y = y;
@@ -1905,6 +1908,8 @@ export type TravelActorMovement = {
   to?: { x: number; y: number };
   direction: WorldMotionDirection | null;
   facing: number;
+  /** Which way the actor looks while it stands, in place of the way it came. */
+  standing?: LpcDirection;
 };
 
 export type TravelMotionStep = {
