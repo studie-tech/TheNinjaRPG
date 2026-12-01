@@ -238,7 +238,6 @@ export const OFFENSIVE_WORDS = new Set([
   "cocksucking",
   "cocktease",
   "cokin",
-  "coloured",
   "cooly",
   "coon",
   "coon-ass",
