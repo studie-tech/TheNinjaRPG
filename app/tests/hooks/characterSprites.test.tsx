@@ -18,8 +18,13 @@ import {
   packCharacterDesigns,
 } from "@/libs/characterSprites/transport";
 import { gameAssetRouter } from "@/routers/asset";
-import { characterAssets } from "../setup/characterSprites";
+import { characterAssets as bundledAssets } from "../setup/characterSprites";
 import { deferred } from "../setup/deferred";
+
+/** Scene cache behavior needs selected designs, independent of the bundled library size. */
+const characterAssets = bundledAssets.filter((asset) =>
+  ["body", "shirt", "katana", "hair-long"].includes(asset.id),
+);
 
 const wireCatalog = (assets: typeof characterAssets): CharacterSceneSources => ({
   catalog: packCharacterCatalog(buildCharacterCatalog(assets)),

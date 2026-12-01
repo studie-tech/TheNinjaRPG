@@ -1408,6 +1408,13 @@
       "when": 1796105049842,
       "tag": "0201_careless_ironclad",
       "breakpoints": false
+    },
+    {
+      "idx": 202,
+      "version": "5",
+      "when": 1796122815236,
+      "tag": "0202_rich_elektra",
+      "breakpoints": false
     }
   ]
 }

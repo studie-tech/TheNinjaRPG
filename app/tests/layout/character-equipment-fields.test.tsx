@@ -359,7 +359,7 @@ it("keeps hiding, inheritance and preview animation independent from palette ove
   });
   const before = result.current.getValues();
   fireEvent.click(view.getByRole("combobox", { name: "Preview animation" }));
-  fireEvent.click(view.getByRole("option", { name: "Slash attack" }));
+  fireEvent.click(view.getByRole("option", { name: "Melee attack" }));
   expect(view.getByTestId("appearance").getAttribute("data-animation")).toBe("slash");
   expect(result.current.getValues()).toEqual(before);
 });

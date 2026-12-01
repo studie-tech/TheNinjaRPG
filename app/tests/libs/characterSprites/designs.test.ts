@@ -83,6 +83,32 @@ it("selects each material's exact matching sheet part and preserves its movement
   }
 });
 
+it("keeps an authored palette untinted while changing an individual material on either body", () => {
+  const config = layeredDesign();
+  config.defaultColor = "original";
+  for (const body of ["male", "female"] as const)
+    config.variants[`${body}/original/blue`] = config.variants[
+      `${body}/gray/blue`
+    ]!.map((sheet) => ({ ...sheet, fourTone: { reference: 0.5 } }));
+  const catalog = buildCharacterCatalog([{ id: "coat", characterConfig: config }]);
+  expect(characterDesignColors(config)).toContain("original");
+  for (const body of ["male", "female"] as const) {
+    const appearance = { version: 1 as const, body, layers: [] };
+    const original = spriteLayerSheets(catalog, appearance, {
+      profile: "coat",
+      color: "original",
+    });
+    const dyed = spriteLayerSheets(catalog, appearance, {
+      profile: "coat",
+      color: "original",
+      materialColors: { cloth: "blue" },
+    });
+    expect(original.every((sheet) => !sheet.intensityTint)).toBe(true);
+    expect(dyed[0]!.image).toBe(config.variants[`${body}/blue/blue`]![0]!.image);
+    expect(dyed[1]).toEqual(original[1]);
+  }
+});
+
 it("offers only palettes available for both builds and identifies held animation fallbacks", () => {
   const config = layeredDesign();
   delete config.variants["female/red/blue"];

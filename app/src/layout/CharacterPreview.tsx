@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useGameScene } from "@/hooks/game-scene";
+import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import {
   resolveSpriteAppearance,
   type SpriteUser,
@@ -25,7 +26,7 @@ import type {
  */
 export const CharacterPreview = ({
   user,
-  animation = "idle",
+  animation: requestedAnimation = "idle",
   className,
   label = "Your ninja",
   catalog,
@@ -44,6 +45,7 @@ export const CharacterPreview = ({
   resolution?: "gameplay" | "preview";
   inspection?: CharacterPreviewInspection;
 }) => {
+  const animation = characterPreviewAnimation(requestedAnimation);
   const loadCharacterCatalog = useCharacterCatalogLoader({ preload: !catalog });
   const mount = useRef<HTMLDivElement>(null);
   const [retry, setRetry] = useState(0);
@@ -192,7 +194,7 @@ export const characterAnimationLabels: Record<CharacterAnimationName, string> = 
   idle: "Idle",
   combat: "Combat stance",
   walk: "Walking",
-  slash: "Slash attack",
+  slash: "Melee attack",
   thrust: "Thrust attack",
   spellcast: "Cast spell",
   shoot: "Shoot bow",

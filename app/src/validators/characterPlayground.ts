@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import {
   characterAnimationNames,
   characterBodyStyles,
@@ -36,7 +37,7 @@ export const characterPlaygroundRecipeValidator = z.strictObject({
       (layers) => new Set(layers.map((layer) => layer.slot)).size === layers.length,
       "Each layer needs its own slot.",
     ),
-  animation: z.enum(characterAnimationNames),
+  animation: z.enum(characterAnimationNames).transform(characterPreviewAnimation),
   direction: z.union([
     z.literal(0),
     z.literal(1),

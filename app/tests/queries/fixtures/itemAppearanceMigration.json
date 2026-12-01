@@ -1,0 +1,363 @@
+[
+  {
+    "kind": "Item",
+    "before": {
+      "id": "yVNeLzxHSFkNpTPnlm7yQ",
+      "name": "Bloodthorn Kunai",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ5nqmFe797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+      "description": "A throwing Kunai forged from bloodcore-tempered mithril, its edge stained a deep crimson that never dries. Wounds carved by its blade refuse to close, weeping long after the strike has landed.",
+      "characterProfile": "dagger",
+      "characterColor": "red",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:35:50.384"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "dY00WA51Mr7-uS6zbcS3r",
+      "name": "Elemental Kunai",
+      "image": "https://ui0arpl8sm.ufs.sh/f/GPvRSsBCO6D_FoJ-wPZUp.png",
+      "description": "A throwing Kunai forged from materials from each hidden village",
+      "characterProfile": "dagger",
+      "characterColor": "gold",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:35:54.385"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "GMF1JZ0MChUHc7AtnKABw",
+      "name": "Ikazuchi Kunai",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJyfKi2QukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "description": "A masterfully forged throwing Kunai, its edges arcing with raw electricity. As it soars, jagged lightning leaps from its blade, scorching the air and vanishing as suddenly as a storm’s fury.",
+      "characterProfile": "dagger",
+      "characterColor": "blue",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:35:58.375"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "sXaqXBYXGHvK75D7Bpo1h",
+      "name": "Katon Kunai",
+      "image": "https://utfs.io/f/Hzww9EQvYURJnnUDgrmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "description": "A finely crafted throwing Kunai, its edges glowing faintly with ember-like heat. Flames trail its path, leaving a mark as fleeting as fire itself.",
+      "characterProfile": "dagger",
+      "characterColor": "red",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:35:59.949"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "u9mXSgVW_QjkRzCejGXZ1",
+      "name": "Kunai",
+      "image": "https://ui0arpl8sm.ufs.sh/f/MuWyHcu3f3gBrmFv6wvwr.png",
+      "description": "Shinobi Fundamental Tool, Kunai. ",
+      "characterProfile": null,
+      "characterColor": null,
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-30 23:10:42.444"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7",
+      "characterColor": "gray"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "4ILs8HFIRQG56ygG-uGrW",
+      "name": "Stonefall Kunai",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ4uwugHlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+      "description": "A solidly forged throwing Kunai, its blade etched with earthen runes and dusted in stone. Shards of rock and grit spiral along its flight, collapsing into silence upon impact.",
+      "characterProfile": "dagger",
+      "characterColor": "black",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:36:08.917"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "tFH-9RLeCUcVByQbqd2ic",
+      "name": "Wave Kunai",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJgy61R4cU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+      "description": "A masterfully balanced throwing Kunai, its blade glistening with a flowing, azure aura. A wake of swirling water follows its flight, fading like waves settling back into calm.",
+      "characterProfile": "dagger",
+      "characterColor": "blue",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:36:14.422"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "RIK6tVrKHPEJHz8B_y9dK",
+      "name": "Zephyrfang Kunai",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJlFHUBxrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+      "description": "A sleek throwing Kunai, etched with swirling wind motifs. As it flies, it stirs the air into twisting currents, vanishing as quickly as a passing storm.",
+      "characterProfile": "dagger",
+      "characterColor": "silver",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:36:16.619"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "wR2M9GgcFckOXCqLBcfzl",
+      "name": "Enkou Kunai ",
+      "image": "https://utfs.io/f/Hzww9EQvYURJnnUDgrmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "description": "A finely crafted throwing knife, its edges glowing faintly with ember-like heat. Flames trail its path, leaving a mark as fleeting as fire itself.",
+      "characterProfile": "dagger",
+      "characterColor": "black",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:35:55.265"
+    },
+    "set": {
+      "characterProfile": "weapon-c8b41947d7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "-LzgdTM1yTjlezOyjd-6H",
+      "name": "Gaea's Embrace",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJV7zEERF2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "description": "<b><i>A long spear forged from rare earth elements, with a jagged shaft resembling tectonic plates. An orange crystal glows at the tip, radiating ancient, elemental power, making it a weapon of unmatched strength.",
+      "characterProfile": "club",
+      "characterColor": "brown",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:35:56.798"
+    },
+    "set": {
+      "characterProfile": "weapon-a40f5c2bc7"
+    }
+  },
+  {
+    "kind": "ItemVariant",
+    "before": {
+      "id": "xFyTBqje5M1_68EqRRoBu",
+      "name": "Keelstone",
+      "image": "https://ui0arpl8sm.ufs.sh/f/MOWGeyoyZFA4YYcuiuwqK.webp",
+      "description": "<b><i>A long spear forged around a shard of the wreck's keel, its shaft banded in ship's iron like a hull held together by rivets. A skyglass crystal glows at the tip, still carrying the weight of the whole ship, making it a weapon that will not break.</i></b>",
+      "characterProfile": "club",
+      "characterColor": "gray",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-17 17:30:18.530",
+      "itemId": "-LzgdTM1yTjlezOyjd-6H"
+    },
+    "set": {
+      "characterProfile": "weapon-a40f5c2bc7"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "nTr00p6uwLbooR3P67QJ-",
+      "name": "Golden Feathered Ring",
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUiIhbF4tgG54rhZmyW79QeA2jMJuavVRloUz",
+      "description": "<i>The Gobblefather's own signet: a black feather curled around a golden ear of corn.</i><br><br>The Family protects its own. While equipped, it guards your pockets against robbery.",
+      "characterProfile": null,
+      "characterColor": null,
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-27 16:19:07.955"
+    },
+    "set": {
+      "characterProfile": "ring",
+      "characterColor": "gold"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "ACz3MvMZeKArhqCiWQPlv",
+      "name": "Short Knife",
+      "image": "https://ui0arpl8sm.ufs.sh/f/eXo23E91We67eOF_ZmzSD.png",
+      "description": "<b><i>A small, sharp knife with a sleek design, perfect for close-range combat and precision strikes.",
+      "characterProfile": null,
+      "characterColor": null,
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-30 22:55:57.318"
+    },
+    "set": {
+      "characterProfile": "dagger",
+      "characterColor": "gray"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "VOditPJ3X2id0yC-F5Kz3",
+      "name": "Shuriken",
+      "image": "https://ui0arpl8sm.ufs.sh/f/E_u5bVYrxcNI0aGwuqxcl.png",
+      "description": "<b><i>A classic throwing star. The perfect tool for all ninja.   ",
+      "characterProfile": null,
+      "characterColor": null,
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-30 17:42:23.145"
+    },
+    "set": {
+      "characterProfile": "shuriken",
+      "characterColor": "gray"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "ALqXVSL58QMfJ4DgoJ5Il",
+      "name": "Solar Bow",
+      "image": "https://ui0arpl8sm.ufs.sh/f/vGAB7S9a8IPLgF6wrjZHX.png",
+      "description": "<b><i>The Solar Bow, forged from redwood and steel, channels immense power to fire bolts with unmatched speed and strength, surpassing any conventional bow in sheer force.",
+      "characterProfile": null,
+      "characterColor": null,
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-30 21:03:12.744"
+    },
+    "set": {
+      "characterProfile": "bow",
+      "characterColor": "brown"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "3EioEk3tLF0SzQTEZPsSm",
+      "name": "Liquid Daggers",
+      "image": "https://ui0arpl8sm.ufs.sh/f/sH2OqOJ_ecl7-POCfPYPR.png",
+      "description": "Two daggers with water crystals in them. The water made blades are extremely sharp",
+      "characterProfile": "dagger",
+      "characterColor": "blue",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-12-01 16:34:24.020"
+    },
+    "set": {
+      "characterProfile": "paired-daggers"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "WgjbuICAqrLq1y6wmNHTd",
+      "name": "Kitsune Armor",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJMIThcBStsO4cexqW2RDgkE3zZbNXSFGitmna",
+      "description": "Crafted by Shiro during his early years as an apprentice, the Kitsune Armor serves as a vibrant tribute to his rising genius and sharp eye for aesthetics. Its iconic purple and white plates mirror the elegance of the legendary fox spirits, blending high-end protection with a stylish design that remains a sought-after relic among veteran warriors.",
+      "characterProfile": "plate",
+      "characterColor": "white",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-10-25 13:15:17.789"
+    },
+    "set": {
+      "characterProfile": "kitsune-armor",
+      "characterColor": "original"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "IASx-a5w4AHBcmuZvKI1b",
+      "name": "Rugged Flak Jacket",
+      "image": "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJtvLlX0UYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+      "description": "The common Chunin Flak Jacket. Stylish, resourceful, and symbolic. You have the swagger now.",
+      "characterProfile": "leather",
+      "characterColor": "green",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-10-26 14:01:47.986"
+    },
+    "set": {
+      "characterProfile": "rugged-flak-jacket",
+      "characterColor": "original"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "mTR5BsY-RszK-JQvSrR2g",
+      "name": "Helix",
+      "image": "https://ui0arpl8sm.ufs.sh/f/AS37wX9xDruVIlb9QlgmJ.png",
+      "description": "Countles foes have been broken by this trident",
+      "characterProfile": "trident",
+      "characterColor": "gray",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:35:57.666"
+    },
+    "set": {
+      "image": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOG0hp95VHevxIThUauQkGJEBY3D2cPqy8f5s"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "K8-Re-iMDiVKkZaZ4MxlJ",
+      "name": "Mercy",
+      "image": "https://ui0arpl8sm.ufs.sh/f/VNIscq8VsXbZHozTsLo4n.png",
+      "description": "This sword has seen use in countless wars. It becomes an extension of you.",
+      "characterProfile": "sword",
+      "characterColor": "gray",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-11-21 10:36:01.637"
+    },
+    "set": {
+      "image": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJM1Luq9tsO4cexqW2RDgkE3zZbNXSFGitmnar"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "DAMFOosOlbZLF7hSxvF2o",
+      "name": "Mirror of Retribution",
+      "image": "https://utfs.io/f/Hzww9EQvYURJy3reQiukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "description": "A mystical shield reflects incoming attacks back to the attacker, leaving them vulnerable to their own power.",
+      "characterProfile": "shield",
+      "characterColor": "silver",
+      "characterMaterialColors": null,
+      "updatedAt": "2026-10-25 13:25:23.304"
+    },
+    "set": {
+      "characterProfile": "weapon-f08fab6aa1"
+    }
+  },
+  {
+    "kind": "Item",
+    "before": {
+      "id": "8CZTvnnFxf3MQfP7itjjH",
+      "name": "Twinblades of the Veil",
+      "image": "https://ui0arpl8sm.ufs.sh/f/eJRCRdVIiL57XI-a_H0ZX.png",
+      "description": "Forged beneath the Veilnight moon, these twin katana hum faintly with a power not yet fully awakened. Their edges shimmer with dormant green sigils that flicker like dying embers, whispering promises of what they could become. Though their craftsmanship bears the marks of haste and imperfection, the energy that clings to the steel feels alive.",
+      "characterProfile": null,
+      "characterColor": null,
+      "characterMaterialColors": null,
+      "updatedAt": "2026-12-01 08:56:54.719"
+    },
+    "set": {
+      "characterProfile": "paired-katana",
+      "characterColor": "gray"
+    }
+  }
+]
