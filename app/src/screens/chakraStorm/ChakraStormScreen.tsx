@@ -15,7 +15,10 @@ import Loader from "@/layout/Loader";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { CS_STAGE_INFO, CS_STAGES, type CsStage } from "@/libs/chakraStorm/content";
 import { csStageUnlocked } from "@/libs/chakraStorm/progress";
-import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import {
+  pickSpriteUser,
+  resolveSpriteAppearance,
+} from "@/libs/characterSprites/appearance";
 import { findQuestChallenge } from "@/libs/quest/challenge";
 import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
@@ -34,10 +37,7 @@ export function ChakraStormScreen() {
     level: profile.level,
     villageId: profile.villageId,
     chakraStormDutyAt: profile.chakraStormDutyAt,
-    gender: profile.gender,
-    spriteWardrobe: profile.spriteWardrobe,
-    attributes: profile.attributes,
-    items: profile.items,
+    ...pickSpriteUser(profile),
     musicOn: profile.musicOn,
     buttonSfxOn: profile.buttonSfxOn,
     sfxOn: profile.sfxOn,
@@ -74,17 +74,7 @@ export function ChakraStormScreen() {
     if (sfxOn && url) void playPreloadedAudio(url, savedSfxVolume() * volume);
   };
   const appearance = useMemo(
-    () =>
-      resolveSpriteAppearance(
-        user
-          ? {
-              gender: user.gender,
-              spriteWardrobe: user.spriteWardrobe,
-              attributes: user.attributes,
-              items: user.items,
-            }
-          : { gender: "Male" },
-      ),
+    () => resolveSpriteAppearance(user ? pickSpriteUser(user) : { gender: "Male" }),
     [user],
   );
 

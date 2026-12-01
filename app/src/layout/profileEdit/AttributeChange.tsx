@@ -19,6 +19,7 @@ import {
 } from "@/layout/CharacterFeatureFields";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import { StarterClothingFields } from "@/layout/StarterClothingFields";
+import { pickSpriteUser } from "@/libs/characterSprites/appearance";
 import { showMutationToast } from "@/libs/toast";
 import type { BaseServerResponse } from "@/server/api/trpc";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
@@ -38,12 +39,7 @@ import {
 /** Edit saved palettes and compatible traits while sharing the authoritative appearance snapshot. */
 export const AttributeChange: React.FC = () => {
   const { data: spriteUser, updateUser: updateSpriteUser } =
-    useRequiredUserDataSelector((u) => ({
-      attributes: u.attributes,
-      gender: u.gender,
-      spriteWardrobe: u.spriteWardrobe,
-      items: u.items,
-    }));
+    useRequiredUserDataSelector((u) => pickSpriteUser(u));
   const { wardrobe, save: saveWardrobe, error: wardrobeError } = useSpriteWardrobe();
   const saveFlight = useSingleFlight<string>();
   const pendingAttribute = saveFlight.pending;
