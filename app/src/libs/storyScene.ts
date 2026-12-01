@@ -9,7 +9,7 @@ import { oddQHexDistance } from "@/libs/hexgrid";
 import { getNeighborCoordinates, getSectorTileKey } from "@/libs/sector-map/validation";
 import type { NpcWalk, SectorUser } from "@/libs/sector-map/world-types";
 import { type StoryActorArt, storyActorKey, storyActorUser } from "@/libs/storyActors";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /**
  * How the map stages a lesson: a moment of the Academy Trials' opening, or a meeting, where
@@ -386,7 +386,7 @@ export const CAST_NAMES: Record<StoryRole, string> = {
   clone: "Proctor's clone",
 };
 
-/** Lemu as a map character, after the portrait; her violet is a tint over white hair. */
+/** Lemu as a map character, after the portrait. */
 const LEMU_APPEARANCE: SpriteAppearance = {
   version: 1,
   body: "female",
@@ -396,11 +396,11 @@ const LEMU_APPEARANCE: SpriteAppearance = {
     { slot: "legs", profile: "leggings", color: "black" },
     { slot: "feet", profile: "boots", color: "black" },
     { slot: "head", profile: "head-soft", color: "light", eyes: "blue" },
-    { slot: "hair", profile: "hair-long", color: "white", tint: 0x8a55d8 },
+    { slot: "hair", profile: "hair-long", color: "purple" },
     { slot: "gloves", profile: "gloves", color: "red" },
     { slot: "armarmour", profile: "armarmour", color: "red" },
     { slot: "belt", profile: "belt", color: "red" },
-    { slot: "mask", profile: "half-mask", color: "black" },
+    { slot: "mask", profile: "mask", color: "black" },
   ],
 };
 

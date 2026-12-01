@@ -1889,7 +1889,7 @@ export type TravelActorMovement = {
   direction: WorldMotionDirection | null;
   facing: number;
   /** Which way the actor looks while it stands, in place of the way it came. */
-  standing?: LpcDirection;
+  standing?: CharacterDirection;
 };
 
 export type TravelMotionStep = {

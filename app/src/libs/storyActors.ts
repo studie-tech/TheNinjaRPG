@@ -1,7 +1,7 @@
 import type { OverworldInteractionType } from "@/drizzle/constants";
 import type { NpcWalk, SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterAnimation } from "@/libs/spriteAnimations";
-import type { SpriteAppearance } from "@/validators/lpc";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** What a figure of a story scene looks like, where it stands and what the player can do to it. */
 export type StoryActor = {

@@ -6,7 +6,7 @@ import type {
 } from "@/drizzle/constants";
 import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import type { VillageDutyPatrol } from "@/libs/villageDuty";
-import type { LpcDirection } from "@/validators/lpc";
+import type { CharacterDirection } from "@/validators/characterSprites";
 
 type NonEmptyArray<T> = T[] & { 0: T };
 
@@ -64,7 +64,7 @@ export type NpcWalk = {
   startAt: number;
   stepMs: number;
   /** Which way the figure looks while it stands: south, towards the viewer, when left out. */
-  facing?: LpcDirection;
+  facing?: CharacterDirection;
 };
 
 export interface SectorUser {

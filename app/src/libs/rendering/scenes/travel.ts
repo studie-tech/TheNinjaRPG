@@ -75,7 +75,7 @@ import {
   villageDutyPursuitPosition,
 } from "@/libs/villageDuty";
 import { clamp } from "@/utils/math";
-import type { LpcDirection } from "@/validators/lpc";
+import type { CharacterDirection } from "@/validators/characterSprites";
 import type { MapLocation } from "@/validators/mapLocation";
 
 /** Neighbouring sectors join seamlessly, so their terrain draws no outline between them. */
@@ -944,7 +944,7 @@ export const createTravelScene = async (options: {
       const walkBetween = (
         actorKey: string,
         pose: { from: WanderTile; to: WanderTile; progress: number; isMoving: boolean },
-        standing?: LpcDirection,
+        standing?: CharacterDirection,
       ) => {
         const from = entry.grid.getHex({ col: pose.from.x, row: pose.from.y });
         const to = entry.grid.getHex({ col: pose.to.x, row: pose.to.y });

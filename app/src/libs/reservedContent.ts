@@ -94,7 +94,6 @@ export const RESERVED_CONTENT_IDS: Readonly<
     "tattoo",
     "scar",
     // Worn by Lemu on the map, in the opening of the Academy Trials.
-    "half-mask",
     "leather",
     "leggings",
     "boots",
