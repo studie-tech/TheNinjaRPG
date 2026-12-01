@@ -24,7 +24,7 @@ import type { Item, Quest } from "@/drizzle/schema";
 import { useItemEditForm } from "@/hooks/item";
 import { useQuestEditForm } from "@/hooks/quest";
 import * as ContentImageSelector from "@/layout/ContentImageSelector";
-import { EffectFormWrapper } from "@/layout/EditContent";
+import { EffectFormWrapper, FORM_LABEL_MAP } from "@/layout/EditContent";
 import {
   draftFieldsOutside,
   EffectFieldInputGeneric,
@@ -1059,6 +1059,31 @@ describe("reward node editing", () => {
     expect([...view.container.querySelectorAll("summary")].at(-1)?.textContent).toBe(
       "Currency",
     );
+  });
+  it("marks a chosen catalog package as not added until Add Package is clicked", async () => {
+    rewardCatalog = {
+      packages: [
+        {
+          id: "single-major-event",
+          name: "Single Major Event",
+          description: "",
+          rewards: ObjectiveReward.parse({ reward_money: 70000 }),
+        },
+      ] as never,
+      nodes: [],
+    };
+    const view = render(<SavedRewardForm />);
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Reward package" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await view.findByRole("option", { name: "Single Major Event" }));
+    expect(view.getByRole("status").textContent).toContain("Not added yet");
+    expect(view.queryByRole("button", { name: "Remove Package" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Add Package" }));
+    await waitFor(() =>
+      expect(view.getAllByRole("button", { name: "Remove Package" })).toHaveLength(1),
+    );
+    expect(view.queryByText(/Not added yet/)).toBeNull();
   });
 });
 
@@ -3050,7 +3075,8 @@ describe("schema-derived field visibility", () => {
       );
       expect(labels(view.container).includes("sector")).toBe(showsSector);
       expect(labels(view.container).includes("sectorList")).toBe(showsSectorList);
-      expect(labels(view.container).includes("sectorType")).toBe(true);
+      expect(labels(view.container)).toContain(String(FORM_LABEL_MAP.sectorType));
+      expect(labels(view.container)).toContain(String(FORM_LABEL_MAP.locationType));
     },
   );
 

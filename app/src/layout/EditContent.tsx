@@ -2340,6 +2340,8 @@ export const rewardCatalogFormEntry = <K extends string | number | symbol>(
 
 // Form labels for different tag names
 export const FORM_LABEL_MAP: Record<string, string> = {
+  sectorType: "Sector: how it is chosen (specific uses the Sector ID)",
+  locationType: "Tile in that sector: specific uses longitude/latitude",
   fortifyEnabled: "Fortify eligible",
   instant: "Instant (active on cast; casting round counts toward duration)",
   appearSfxPrimary: "Primary appearance sound for this cast",

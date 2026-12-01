@@ -8,6 +8,8 @@ import { calculateContentDiff } from "@/utils/diff";
  * synchronously because React Query's pending state arrives too late to stop a double-click.
  * A rejected save resolves here: the mutation's error handling reports it, and the editor
  * keeps its draft for a deliberate retry.
+ * `stored` maps both sides to the shape the server keeps, for editors whose payload carries
+ * form-only fields (e.g. flattened quest rewards) that would otherwise always differ.
  */
 export const useContentSubmit = () => {
   const submitInFlight = useRef(false);
@@ -16,9 +18,10 @@ export const useContentSubmit = () => {
       original: T,
       next: T,
       save: (next: T) => Promise<unknown>,
+      stored: (value: T) => object = (value) => value,
     ) => {
       if (submitInFlight.current) return;
-      if (calculateContentDiff(original, next).length === 0) {
+      if (calculateContentDiff(stored(original), stored(next)).length === 0) {
         showMutationToast({
           success: true,
           title: "Nothing to save",

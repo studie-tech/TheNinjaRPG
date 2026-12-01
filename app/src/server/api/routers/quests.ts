@@ -959,11 +959,9 @@ export const questsRouter = createTRPCRouter({
       );
       if (!preparedBindings.success) return errorResponse(preparedBindings.message);
       data.content.objectives = preparedBindings.objectives;
-      // Calculate diff
-      const diff = calculateContentDiff(entry, {
-        id: entry.id,
-        ...input.data,
-      });
+      // Calculate diff against the stored row; columns the editor never sends (timestamps,
+      // raid state) are not deletions.
+      const diff = calculateContentDiff(entry, { ...entry, ...input.data });
       const parsedPrevious = QuestValidator.safeParse(entry);
       const isPresentationOnlyChange =
         parsedPrevious.success &&
@@ -1010,7 +1008,12 @@ export const questsRouter = createTRPCRouter({
         editedReason("QUEST", entry.name, user.username),
       );
       await callDiscordContent(user.username, entry.name, diff, entry.image);
-      return { success: true, message: `Data updated: ${diff.join(". ")}` };
+      return {
+        success: true,
+        message: diff.length
+          ? `Data updated: ${diff.join(". ")}`
+          : "Saved, but no fields changed",
+      };
     }),
   create: protectedProcedure
     .meta({

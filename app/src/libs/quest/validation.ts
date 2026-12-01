@@ -1,6 +1,11 @@
 import { objectiveLinks } from "@/libs/objectives";
 import { isSupportedOverworldBindingTask } from "@/libs/overworldAi";
-import type { AllObjectivesType } from "@/validators/objectives";
+import {
+  type AllObjectivesType,
+  InstantTasks,
+  RaidTasks,
+  SimpleTasks,
+} from "@/validators/objectives";
 
 /**
  * Validation a quest's objective content must pass before it is persisted (used by both
@@ -208,4 +213,54 @@ export const verifyDialogBranches = (
     }
   }
   return { check: true, message: "" };
+};
+
+/** Tasks whose editor hides the sector and tile, so their stored zeros are never used. */
+const TASKS_WITHOUT_LOCATION: readonly string[] = [
+  ...InstantTasks,
+  ...SimpleTasks,
+  "dialog",
+];
+
+/** Why an objective sends players to the unset default location, if it does. */
+const defaultLocationProblem = (objective: AllObjectivesType) => {
+  if (TASKS_WITHOUT_LOCATION.includes(objective.task)) return null;
+  const location = objective as Partial<
+    Record<"sectorType" | "locationType", string> &
+      Record<"sector" | "longitude" | "latitude", number>
+  >;
+  if (location.sectorType === "specific" && location.sector === 0)
+    return "uses sector 0, the unset default";
+  // Raid tiles come from shrine placement, not these fields.
+  if (
+    location.locationType === "specific" &&
+    location.longitude === 0 &&
+    location.latitude === 0 &&
+    !(RaidTasks as readonly string[]).includes(objective.task)
+  )
+    return location.sectorType === "specific"
+      ? "uses tile 0,0, the unset default"
+      : `uses tile 0,0 (the unset default) in a ${location.sectorType} sector`;
+  return null;
+};
+
+/**
+ * Objectives an edit newly points at the default sector 0 or tile 0,0, which are what an
+ * untouched location field holds. Saved objectives already there (e.g. staff trials staged
+ * at the origin) are not reported again. Accepted trackers keep the location they rolled,
+ * so a wrong location reaches every player who starts the quest before it is fixed.
+ * @returns One line per objective, empty when nothing new points at the default.
+ */
+export const newDefaultLocationWarnings = (
+  saved: AllObjectivesType[],
+  next: AllObjectivesType[],
+) => {
+  const savedProblems = new Map(
+    saved.map((objective) => [objective.id, defaultLocationProblem(objective)]),
+  );
+  return next.flatMap((objective, index) => {
+    const problem = defaultLocationProblem(objective);
+    if (!problem || savedProblems.get(objective.id) === problem) return [];
+    return [`Objective ${index + 1} (${objective.task}) ${problem}.`];
+  });
 };

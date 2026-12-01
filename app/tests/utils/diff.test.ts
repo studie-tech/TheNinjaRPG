@@ -38,3 +38,28 @@ describe("parseContentChange", () => {
     expect(parseContentChange('Updated: "text"')).toBeNull();
   });
 });
+
+describe("calculateContentDiff undefined keys", () => {
+  it("ignores keys that are missing on one side and undefined on the other", () => {
+    // A quest saved before optional reward fields existed, re-saved untouched by the editor.
+    const stored = { content: { reward: { reward_money: 0 } }, legacy: undefined };
+    const saved = {
+      content: { reward: { reward_money: 0, reward_packages: undefined } },
+    };
+    expect(calculateContentDiff(stored, saved)).toEqual([]);
+    expect(calculateContentDiff(saved, stored)).toEqual([]);
+  });
+
+  it("still reports cleared values and real additions or deletions", () => {
+    expect(
+      calculateContentDiff(
+        { reward: { reward_exp: 5, reward_money: 0 } },
+        { reward: { reward_exp: undefined, reward_tokens: 10 } },
+      ),
+    ).toEqual([
+      'Added: {"reward":{"reward_tokens":10}}',
+      'Deleted: {"reward":{}}',
+      'Updated: {"reward":{}}',
+    ]);
+  });
+});
