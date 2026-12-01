@@ -20,10 +20,38 @@ import {
   getFreeBloodlineSwaps,
   hasDiamondBloodlineSwaps,
 } from "@/libs/bloodline";
+import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { DAY_S, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+
+/**
+ * Bloodline tiles fill the width the list actually gets: as many columns as fit, never
+ * narrower than the longest word in a name (`--bloodline-word`), so labels wrap only at
+ * spaces. `--bloodline-tile` is the smallest tile, larger in wide containers.
+ */
+const TILE_SIZE = "[--bloodline-tile:5rem] @2xl:[--bloodline-tile:6.5rem]";
+const TILE_MIN = "max(var(--bloodline-tile),var(--bloodline-word))";
+// Spelled out in full so Tailwind finds the class; keep it in step with TILE_MIN.
+const BLOODLINE_GRID = `grid grid-cols-[repeat(auto-fill,minmax(max(var(--bloodline-tile),var(--bloodline-word)),1fr))] ${TILE_SIZE}`;
+
+/** The longest word across the names as `--bloodline-word`, in `ch` of the tile labels. */
+const longestWordStyle = (lines: readonly { name: string }[]) => {
+  const longest = Math.max(
+    0,
+    ...lines.flatMap((line) => line.name.split(/\s+/).map((word) => word.length)),
+  );
+  return { "--bloodline-word": `${longest}ch` } as React.CSSProperties;
+};
+
+/**
+ * A rank group asks for room for all its tiles and grows in proportion to them, so short
+ * ranks share a row when they fit side by side instead of leaving it half empty.
+ */
+const rankGroupStyle = (count: number): React.CSSProperties => ({
+  flex: `${count} 1 calc(${count} * (${TILE_MIN} + 0.25rem))`,
+});
 
 /**
  * Swap bloodline: owned bloodlines for everyone, plus any D–A bloodline for Diamond
@@ -142,6 +170,7 @@ export const SwapBloodline: React.FC = () => {
         "your previous bloodline")
       : "no bloodline";
   const search = diamondSearch.trim().toLowerCase();
+  const tileStyle = longestWordStyle([...(bloodlines ?? []), ...(diamondLines ?? [])]);
   const visibleDiamondLines = diamondLines?.filter(
     (line) =>
       line.id !== userData.bloodlineId &&
@@ -150,7 +179,7 @@ export const SwapBloodline: React.FC = () => {
 
   // Show component
   return (
-    <div className="mt-2 space-y-2">
+    <div className="@container mt-2 space-y-2" style={tileStyle}>
       {isDiamond && (
         <section
           aria-labelledby="diamond-bloodline-swaps"
@@ -177,36 +206,44 @@ export const SwapBloodline: React.FC = () => {
             onChange={(e) => setDiamondSearch(e.target.value)}
           />
           {isLoadingDiamondLines && <Loader explanation="Loading bloodlines" />}
-          {visibleDiamondLines &&
-            DIAMOND_BLOODLINE_RANKS.map((rank) => {
-              const lines = visibleDiamondLines.filter((line) => line.rank === rank);
-              if (lines.length === 0) return null;
-              return (
-                <div key={rank}>
-                  <p className="mb-1 font-semibold text-sm">
-                    {rank} rank{" "}
-                    <span className="font-normal text-muted-foreground">
-                      ({lines.length})
-                    </span>
-                  </p>
-                  <ActionSelector
-                    items={lines}
-                    showBgColor={false}
-                    showLabels={true}
-                    selectedId={diamondLine?.id}
-                    onClick={(id) => {
-                      if (id === diamondLine?.id) {
-                        setDiamondLine(undefined);
-                        setIsDiamondOpen(false);
-                      } else {
-                        setDiamondLine(lines.find((line) => line.id === id));
-                        setIsDiamondOpen(true);
-                      }
-                    }}
-                  />
-                </div>
-              );
-            })}
+          {visibleDiamondLines && (
+            <div className={cn("flex flex-wrap gap-x-4 gap-y-3 text-xs", TILE_SIZE)}>
+              {DIAMOND_BLOODLINE_RANKS.map((rank) => {
+                const lines = visibleDiamondLines.filter((line) => line.rank === rank);
+                if (lines.length === 0) return null;
+                return (
+                  <div
+                    key={rank}
+                    className="min-w-0 max-w-full"
+                    style={rankGroupStyle(lines.length)}
+                  >
+                    <p className="mb-1 font-semibold text-sm">
+                      {rank} rank{" "}
+                      <span className="font-normal text-muted-foreground">
+                        ({lines.length})
+                      </span>
+                    </p>
+                    <ActionSelector
+                      items={lines}
+                      gridClassNameOverwrite={BLOODLINE_GRID}
+                      showBgColor={false}
+                      showLabels={true}
+                      selectedId={diamondLine?.id}
+                      onClick={(id) => {
+                        if (id === diamondLine?.id) {
+                          setDiamondLine(undefined);
+                          setIsDiamondOpen(false);
+                        } else {
+                          setDiamondLine(lines.find((line) => line.id === id));
+                          setIsDiamondOpen(true);
+                        }
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {visibleDiamondLines?.length === 0 && (
             <p className="text-sm">
               {search
@@ -235,6 +272,7 @@ export const SwapBloodline: React.FC = () => {
       {!isDisabled && !isFetching && bloodlines && (
         <ActionSelector
           items={bloodlines}
+          gridClassNameOverwrite={BLOODLINE_GRID}
           showBgColor={false}
           showLabels={true}
           onClick={(id) => {
