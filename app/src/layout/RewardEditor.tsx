@@ -211,8 +211,15 @@ export const RewardEditor = ({
           </div>
           {source && (
             <p role="status" className="text-sm">
-              <b>Not added yet.</b> Click Add Package to attach:{" "}
-              {getRewardPreview(source.rewards)}
+              <b>Not added yet.</b>{" "}
+              {packages.length >= MAX_REWARD_PACKAGES ? (
+                <>
+                  Limit of {MAX_REWARD_PACKAGES} packages reached. Remove a package
+                  before adding another.
+                </>
+              ) : (
+                <>Click Add Package to attach: {getRewardPreview(source.rewards)}</>
+              )}
             </p>
           )}
           <p className="text-muted-foreground text-xs">

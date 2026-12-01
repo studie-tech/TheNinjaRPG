@@ -52,7 +52,11 @@ import {
   getObjectiveSchema,
   QuestValidator,
 } from "@/validators/objectives";
-import { QuestReward, type QuestRewardType } from "@/validators/rewardPackages";
+import {
+  MAX_REWARD_PACKAGES,
+  QuestReward,
+  type QuestRewardType,
+} from "@/validators/rewardPackages";
 import { ObjectiveReward } from "@/validators/rewards";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
@@ -243,16 +247,19 @@ describe("grouped material rewards", () => {
 const SavedRewardForm = ({
   allowPackages = true,
   optionalExperience,
+  rewardPackages,
 }: {
   allowPackages?: boolean;
   optionalExperience?: number;
+  rewardPackages?: QuestRewardType["reward_packages"];
 }) => {
   const form = useForm({
-    defaultValues: ObjectiveReward.parse({
+    defaultValues: QuestReward.parse({
       reward_money: 100,
       reward_tokens: 10,
       reward_prestige: 20,
       reward_ninjutsu_experience: optionalExperience,
+      reward_packages: rewardPackages,
     }),
   });
   return (
@@ -1059,6 +1066,43 @@ describe("reward node editing", () => {
     expect([...view.container.querySelectorAll("summary")].at(-1)?.textContent).toBe(
       "Currency",
     );
+  });
+  it("explains the package limit and restores adding after a package is removed", async () => {
+    const source = {
+      id: "catalog-package",
+      name: "Catalog Package",
+      description: "",
+      rewards: ObjectiveReward.parse({ reward_money: 100 }),
+    };
+    rewardCatalog = { packages: [source] as never, nodes: [] };
+    const rewardPackages = Array.from({ length: MAX_REWARD_PACKAGES }, (_, index) => ({
+      ...source,
+      id: `snapshot-${index}`,
+      packageId: source.id,
+    }));
+    const view = render(<SavedRewardForm rewardPackages={rewardPackages} />);
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Reward package" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await view.findByRole("option", { name: source.name }));
+    const addPackage = view.getByRole("button", { name: "Add Package" });
+    expect(addPackage.hasAttribute("disabled")).toBe(true);
+    expect(view.getByRole("status").textContent).toContain(
+      `Limit of ${MAX_REWARD_PACKAGES} packages reached. Remove a package before adding another.`,
+    );
+    expect(view.getByRole("status").textContent).not.toContain("Click Add Package");
+    fireEvent.click(view.getAllByRole("button", { name: "Remove Package" })[0]!);
+    await waitFor(() => expect(addPackage.hasAttribute("disabled")).toBe(false));
+    expect(view.getByRole("status").textContent).toContain(
+      "Click Add Package to attach",
+    );
+    fireEvent.click(addPackage);
+    await waitFor(() =>
+      expect(view.getAllByRole("button", { name: "Remove Package" })).toHaveLength(
+        MAX_REWARD_PACKAGES,
+      ),
+    );
+    expect(view.queryByText(/Not added yet/)).toBeNull();
   });
   it("marks a chosen catalog package as not added until Add Package is clicked", async () => {
     rewardCatalog = {
