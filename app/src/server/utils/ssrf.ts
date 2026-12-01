@@ -1,9 +1,6 @@
 import dns from "node:dns";
 import { isIPv4 } from "node:net";
-import { promisify } from "node:util";
 import { sleep } from "@/utils/time";
-
-const lookup = promisify(dns.lookup);
 
 /**
  * Checks if an IP address is private, loopback, or link-local.
@@ -112,8 +109,10 @@ function parseIPv6(ip: string): number[] | null {
  * Validates a URL for SSRF protection with DNS resolution.
  * - Ensures protocol is http or https
  * - Checks against an optional allowlist of prefixes
- * - Resolves the hostname and ensures it's not a private IP
- * - Protection against DNS rebinding via double resolution
+ * - Resolves the hostname and ensures none of its addresses is private
+ * - Protection against DNS rebinding via a second, independent resolution
+ *
+ * CDN DNS answers may rotate. Every address returned by both lookups must be public.
  */
 export async function validateUrlForSsrf(
   urlStr: string,
@@ -149,19 +148,25 @@ export async function validateUrlForSsrf(
       return false;
     }
 
-    // DNS lookup with timeout
+    // DNS lookup with timeout; every address the host resolves to, not only the first
     const timedLookup = async (host: string) => {
-      return Promise.race([
-        lookup(host),
-        new Promise<{ address: string }>((_, reject) =>
-          setTimeout(() => reject(new Error("DNS lookup timeout")), 3000),
-        ),
-      ]);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          dns.promises.lookup(host, { all: true }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("DNS lookup timeout")), 3000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
     };
+    const allPublic = (addresses: dns.LookupAddress[]) =>
+      addresses.length > 0 && addresses.every(({ address }) => !isPrivateIp(address));
 
     // First DNS resolution
-    const { address: addr1 } = await timedLookup(hostname);
-    if (isPrivateIp(addr1)) {
+    if (!allPublic(await timedLookup(hostname))) {
       return false;
     }
 
@@ -169,13 +174,7 @@ export async function validateUrlForSsrf(
     await sleep(100);
 
     // Second independent DNS resolution
-    const { address: addr2 } = await timedLookup(hostname);
-    if (isPrivateIp(addr2)) {
-      return false;
-    }
-
-    // Ensure both resolutions match to prevent rebinding
-    if (addr1 !== addr2) {
+    if (!allPublic(await timedLookup(hostname))) {
       return false;
     }
 
