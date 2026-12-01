@@ -123,6 +123,9 @@ it("marks the mobile Activity control for story news and opens on it", () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  // Restoring a spy on HTMLElement leaves Element's method there as an own property, which
+  // would shadow later suites' Element stubs; the DOM defines it on Element alone.
+  Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
   localStorage.clear();
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
   restoreBrowserGlobals();

@@ -51,6 +51,9 @@ afterEach(() => {
   }
   document.documentElement.style.removeProperty("--tutorial-toast-top");
   vi.restoreAllMocks();
+  // Restoring a spy on HTMLElement leaves Element's method there as an own property, which
+  // would shadow later suites' Element stubs; the DOM defines it on Element alone.
+  Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
   restoreBrowserGlobals();
 });
 
