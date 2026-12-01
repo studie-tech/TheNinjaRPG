@@ -371,18 +371,31 @@ describe("default location guard", () => {
     }) as Quest;
 
   it.each([
-    ["sector 0", { sector: 0 }, "Objective 1 (move_to_location) uses sector 0"],
+    ["sector 0", {}, { sector: 0 }, "Objective 1 (move_to_location) uses sector 0"],
     [
       "tile 0,0 in a random sector",
+      {},
       { sectorType: "random", longitude: 0, latitude: 0 },
       "Objective 1 (move_to_location) uses tile 0,0 (the unset default) in a random sector",
     ],
+    [
+      "tile 0,0 in an existing sector 0",
+      { sector: 0 },
+      { sector: 0, longitude: 0, latitude: 0 },
+      "Objective 1 (move_to_location) uses tile 0,0",
+    ],
+    [
+      "sector 0 with an existing tile 0,0",
+      { longitude: 0, latitude: 0 },
+      { sector: 0, longitude: 0, latitude: 0 },
+      "Objective 1 (move_to_location) uses sector 0",
+    ],
   ])(
     "asks before saving a new %s and saves nothing when declined",
-    async (_, patch, text) => {
+    async (_, savedPatch, patch, text) => {
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
       const { result } = renderHook(() =>
-        useQuestEditForm(located(edited({})), async () => undefined),
+        useQuestEditForm(located(edited(savedPatch)), async () => undefined),
       );
       await act(async () => {
         result.current.setObjectives([edited(patch)]);

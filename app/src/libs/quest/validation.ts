@@ -222,15 +222,16 @@ const TASKS_WITHOUT_LOCATION: readonly string[] = [
   "dialog",
 ];
 
-/** Why an objective sends players to the unset default location, if it does. */
-const defaultLocationProblem = (objective: AllObjectivesType) => {
-  if (TASKS_WITHOUT_LOCATION.includes(objective.task)) return null;
+/** Independent reasons an objective sends players to an unset default location. */
+const defaultLocationProblems = (objective: AllObjectivesType) => {
+  if (TASKS_WITHOUT_LOCATION.includes(objective.task)) return [];
+  const problems: string[] = [];
   const location = objective as Partial<
     Record<"sectorType" | "locationType", string> &
       Record<"sector" | "longitude" | "latitude", number>
   >;
   if (location.sectorType === "specific" && location.sector === 0)
-    return "uses sector 0, the unset default";
+    problems.push("uses sector 0, the unset default");
   // Raid tiles come from shrine placement, not these fields.
   if (
     location.locationType === "specific" &&
@@ -238,16 +239,19 @@ const defaultLocationProblem = (objective: AllObjectivesType) => {
     location.latitude === 0 &&
     !(RaidTasks as readonly string[]).includes(objective.task)
   )
-    return location.sectorType === "specific"
-      ? "uses tile 0,0, the unset default"
-      : `uses tile 0,0 (the unset default) in a ${location.sectorType} sector`;
-  return null;
+    problems.push(
+      location.sectorType === "specific"
+        ? "uses tile 0,0, the unset default"
+        : `uses tile 0,0 (the unset default) in a ${location.sectorType} sector`,
+    );
+  return problems;
 };
 
 /**
  * Objectives an edit newly points at the default sector 0 or tile 0,0, which are what an
  * untouched location field holds. Saved objectives already there (e.g. staff trials staged
- * at the origin) are not reported again. Accepted trackers keep the location they rolled,
+ * at the origin) are not reported again; sector and tile defaults are compared independently.
+ * Accepted trackers keep the location they rolled,
  * so a wrong location reaches every player who starts the quest before it is fixed.
  * @returns One line per objective, empty when nothing new points at the default.
  */
@@ -256,11 +260,13 @@ export const newDefaultLocationWarnings = (
   next: AllObjectivesType[],
 ) => {
   const savedProblems = new Map(
-    saved.map((objective) => [objective.id, defaultLocationProblem(objective)]),
+    saved.map((objective) => [objective.id, defaultLocationProblems(objective)]),
   );
   return next.flatMap((objective, index) => {
-    const problem = defaultLocationProblem(objective);
-    if (!problem || savedProblems.get(objective.id) === problem) return [];
-    return [`Objective ${index + 1} (${objective.task}) ${problem}.`];
+    const problems = defaultLocationProblems(objective).filter(
+      (problem) => !savedProblems.get(objective.id)?.includes(problem),
+    );
+    if (problems.length === 0) return [];
+    return [`Objective ${index + 1} (${objective.task}) ${problems.join("; ")}.`];
   });
 };
