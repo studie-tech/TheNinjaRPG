@@ -37,6 +37,7 @@ import type {
 } from "@/drizzle/constants";
 import {
   ElementNames,
+  IMG_ELEMENT_BLOOD,
   IMG_ELEMENT_BOIL,
   IMG_ELEMENT_CRYSTAL,
   IMG_ELEMENT_DUST,
@@ -102,6 +103,7 @@ const ELEMENT_IMAGES: Record<ElementName, string> = {
   Lightning: IMG_ELEMENT_LIGHTNING,
   Boil: IMG_ELEMENT_BOIL,
   Metal: IMG_ELEMENT_METAL,
+  Blood: IMG_ELEMENT_BLOOD,
 };
 
 /** Return the configured image URL for a supported element name, including None. */

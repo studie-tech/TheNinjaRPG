@@ -1544,6 +1544,7 @@ export const ElementNames = [
   "Boil",
   "Metal",
   "Sand",
+  "Blood",
   "None",
 ] as const;
 export type ElementName = (typeof ElementNames)[number];
@@ -3724,6 +3725,8 @@ export const IMG_ELEMENT_BOIL =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qAGAlo797jl4ubX8xrRqTZasyMp2WA5eLGU.png";
 export const IMG_ELEMENT_METAL =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJu0t3mRCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b.webp";
+export const IMG_ELEMENT_BLOOD =
+  "https://uploadthing.b-cdn.net/f/_p842X2jh61uU6t_r7eov.webp";
 
 export const IMG_BASIC_HEAL =
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnlXNSKmojJ0EqeDCvBrNmZaXVdY97gSpOWiA.webp";
