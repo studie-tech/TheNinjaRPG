@@ -225,6 +225,9 @@ const TASKS_WITHOUT_LOCATION: readonly string[] = [
 /** Independent reasons an objective sends players to an unset default location. */
 const defaultLocationProblems = (objective: AllObjectivesType) => {
   if (TASKS_WITHOUT_LOCATION.includes(objective.task)) return [];
+  // Supported NPC bindings resolve at the placement rather than the stored coordinates.
+  if (objective.overworldPlacementId && isSupportedOverworldBindingTask(objective.task))
+    return [];
   const problems: string[] = [];
   const location = objective as Partial<
     Record<"sectorType" | "locationType", string> &

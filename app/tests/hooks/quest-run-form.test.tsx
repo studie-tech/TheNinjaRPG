@@ -4,7 +4,6 @@ import * as client from "@/app/_trpc/client";
 import type { Quest } from "@/drizzle/schema";
 import { useQuestEditForm } from "@/hooks/quest";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import {
   getObjectiveSchema,
   InstantStartBattleObjective,
@@ -373,6 +372,12 @@ describe("default location guard", () => {
   it.each([
     ["sector 0", {}, { sector: 0 }, "Objective 1 (move_to_location) uses sector 0"],
     [
+      "sector 0 on a task without placement support",
+      {},
+      { sector: 0, overworldPlacementId: "npc-placement" },
+      "Objective 1 (move_to_location) uses sector 0",
+    ],
+    [
       "tile 0,0 in a random sector",
       {},
       { sectorType: "random", longitude: 0, latitude: 0 },
@@ -425,5 +430,53 @@ describe("default location guard", () => {
     });
     expect(confirm).not.toHaveBeenCalled();
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["defeat_opponents", "deliver_item"])(
+    "uses the placement destination for a newly bound %s objective",
+    async (task) => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const objective = getObjectiveSchema(task).parse({
+        id: "route",
+        task,
+        overworldPlacementId: "npc-placement",
+        opponentAIs: [{ ids: ["foe"], number: 1 }],
+      });
+      const { result } = renderHook(() =>
+        useQuestEditForm(located(edited({})), async () => undefined),
+      );
+      await act(async () => {
+        result.current.setObjectives([objective]);
+      });
+      await act(async () => {
+        await result.current.handleQuestSubmit();
+      });
+      expect(confirm).not.toHaveBeenCalled();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0]?.[0]).toMatchObject({
+        data: { content: { objectives: [{ overworldPlacementId: "npc-placement" }] } },
+      });
+    },
+  );
+
+  it("asks about default coordinates after removing a placement binding", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const objective = getObjectiveSchema("deliver_item").parse({
+      id: "route",
+      task: "deliver_item",
+      overworldPlacementId: "npc-placement",
+    });
+    const { result } = renderHook(() =>
+      useQuestEditForm(located(objective), async () => undefined),
+    );
+    await act(async () => {
+      result.current.setObjectives([{ ...objective, overworldPlacementId: undefined }]);
+    });
+    await act(async () => {
+      await result.current.handleQuestSubmit();
+    });
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("uses sector 0"));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("uses tile 0,0"));
+    expect(save).not.toHaveBeenCalled();
   });
 });
