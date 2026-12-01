@@ -396,7 +396,7 @@ const LEMU_APPEARANCE: SpriteAppearance = {
     { slot: "legs", profile: "leggings", color: "black" },
     { slot: "feet", profile: "boots", color: "black" },
     { slot: "head", profile: "head-soft", color: "light", eyes: "blue" },
-    { slot: "hair", profile: "hair-long", color: "purple" },
+    { slot: "hair", profile: "hair-long", color: "black" },
     { slot: "gloves", profile: "gloves", color: "red" },
     { slot: "armarmour", profile: "armarmour", color: "red" },
     { slot: "belt", profile: "belt", color: "red" },
