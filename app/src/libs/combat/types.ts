@@ -852,7 +852,6 @@ export type UserEffect = BattleEffect & {
   curseState?: {
     storedHealing: number;
     activatedRound: number;
-    ready?: boolean;
     settled?: boolean;
   };
   /** Absolute expiry in milliseconds; independent of the battle's round counter. */

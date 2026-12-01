@@ -1657,7 +1657,7 @@ export const increasepoolcost = (effect: UserEffect, target: BattleUserState) =>
 export const decreasepoolcost = (effect: UserEffect, target: BattleUserState) =>
   pooladjust(invertPower(effect), target);
 
-/** Activate Curse, including casting-round accumulation for instant Jutsu. */
+/** Initialize Curse; instant Jutsu activate during the casting round. */
 export const curse = (
   effect: UserEffect,
   usersEffects: UserEffect[],
@@ -1670,7 +1670,6 @@ export const curse = (
   effect.curseState = {
     storedHealing: 0,
     activatedRound: effect.isNew ? round : effect.createdRound,
-    ready: isInstantJutsuEffect(effect),
   };
   return getInfo(
     target,

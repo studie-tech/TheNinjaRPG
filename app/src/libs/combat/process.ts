@@ -741,6 +741,7 @@ export const applyEffects = (
         (effect) =>
           effect.type === "curse" &&
           effect.curseState &&
+          (effect.curseState.activatedRound < round || isInstantJutsuEffect(effect)) &&
           !effect.curseState.settled &&
           isEffectEnabled(effect, newUsersEffects),
       )
@@ -755,11 +756,6 @@ export const applyEffects = (
     .forEach((c) => {
       applyConsequence(resolution, shieldConversionsByUser, curseHolders, c);
     });
-
-  // A newly cast Curse starts collecting on the next action, including within this round.
-  for (const effect of newUsersEffects) {
-    if (effect.type === "curse" && effect.curseState) effect.curseState.ready = true;
-  }
 
   grantConversionShields(resolution, shieldConversionsByUser);
 

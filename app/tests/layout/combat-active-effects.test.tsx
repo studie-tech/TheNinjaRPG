@@ -16,7 +16,7 @@ const storedCurse = (rounds = 2, damageBonusPercent = 70) =>
     { power: 50, rounds, damageBonusPercent },
     {
       ...runtime,
-      curseState: { storedHealing: 125, activatedRound: 1, ready: true },
+      curseState: { storedHealing: 125, activatedRound: 1 },
     },
   );
 
@@ -159,7 +159,7 @@ describe("combat active effects", () => {
     const settled = {
       ...storedCurse(),
       id: "settled",
-      curseState: { storedHealing: 125, activatedRound: 1, ready: true, settled: true },
+      curseState: { storedHealing: 125, activatedRound: 1, settled: true },
     };
     const view = render(
       <VisualizeEffects effects={[expired, settled]} userId={userId} />,
