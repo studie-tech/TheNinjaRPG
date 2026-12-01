@@ -1453,3 +1453,8 @@ html[data-combat-emphasis="both"] [data-combat-keyword] {
   text-decoration-thickness: 0.1em;
   text-underline-offset: 0.15em;
 }
+
+/* The shared mobile bar owns Activity; keep its open panel clear of the raised center. */
+html[data-mobile-activity-nav="true"] [data-activity-dock]:not(:has([data-dodge-highlight="true"])) {
+  bottom: calc(var(--game-bottom-nav-h, 0px) + 1rem);
+}
