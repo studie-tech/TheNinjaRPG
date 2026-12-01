@@ -36,23 +36,6 @@ const TILE_MIN = "max(var(--bloodline-tile),var(--bloodline-word))";
 // Spelled out in full so Tailwind finds the class; keep it in step with TILE_MIN.
 const BLOODLINE_GRID = `grid grid-cols-[repeat(auto-fill,minmax(max(var(--bloodline-tile),var(--bloodline-word)),1fr))] ${TILE_SIZE}`;
 
-/** The longest word across the names as `--bloodline-word`, in `ch` of the tile labels. */
-const longestWordStyle = (lines: readonly { name: string }[]) => {
-  const longest = Math.max(
-    0,
-    ...lines.flatMap((line) => line.name.split(/\s+/).map((word) => word.length)),
-  );
-  return { "--bloodline-word": `${longest}ch` } as React.CSSProperties;
-};
-
-/**
- * A rank group asks for room for all its tiles and grows in proportion to them, so short
- * ranks share a row when they fit side by side instead of leaving it half empty.
- */
-const rankGroupStyle = (count: number): React.CSSProperties => ({
-  flex: `${count} 1 calc(${count} * (${TILE_MIN} + 0.25rem))`,
-});
-
 /**
  * Swap bloodline: owned bloodlines for everyone, plus any D–A bloodline for Diamond
  * supporters, reverted when Diamond support ends.
@@ -214,7 +197,7 @@ export const SwapBloodline: React.FC = () => {
                 return (
                   <div
                     key={rank}
-                    className="min-w-0 max-w-full"
+                    className="max-w-full min-w-0"
                     style={rankGroupStyle(lines.length)}
                   >
                     <p className="mb-1 font-semibold text-sm">
@@ -331,3 +314,20 @@ export const SwapBloodline: React.FC = () => {
     </div>
   );
 };
+
+/** The longest word across the names as `--bloodline-word`, in `ch` of the tile labels. */
+const longestWordStyle = (lines: readonly { name: string }[]) => {
+  const longest = Math.max(
+    0,
+    ...lines.flatMap((line) => line.name.split(/\s+/).map((word) => word.length)),
+  );
+  return { "--bloodline-word": `${longest}ch` } as React.CSSProperties;
+};
+
+/**
+ * A rank group asks for room for all its tiles and grows in proportion to them, so short
+ * ranks share a row when they fit side by side instead of leaving it half empty.
+ */
+const rankGroupStyle = (count: number): React.CSSProperties => ({
+  flex: `${count} 1 calc(${count} * (${TILE_MIN} + 0.25rem))`,
+});
