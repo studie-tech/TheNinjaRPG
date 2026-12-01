@@ -1,4 +1,5 @@
 import { detailedDiff } from "deep-object-diff";
+import { isPlainObject } from "@/utils/typeutils";
 import { flattenLeaves } from "@/utils/wordDiff";
 
 /**
@@ -10,7 +11,15 @@ import { flattenLeaves } from "@/utils/wordDiff";
  * @returns The detailed difference between the old and new content objects.
  */
 export const calculateContentDiff = (oldContent: object, newContent: object) => {
-  const diff = detailedDiff(oldContent, newContent);
+  const raw = detailedDiff(oldContent, newContent);
+  // A key absent on one side and `undefined` on the other stores the same JSON,
+  // so it does not represent an added or deleted value.
+  // Clearing a saved value to `undefined` is still reported under `updated`.
+  const diff = {
+    added: pruneUndefinedLeaves(raw.added, newContent),
+    deleted: pruneUndefinedLeaves(raw.deleted, oldContent),
+    updated: raw.updated,
+  };
   const result: string[] = [];
   if (Object.keys(diff.added).length > 0) {
     result.push(`Added: ${JSON.stringify(diff.added)}`);
@@ -20,6 +29,40 @@ export const calculateContentDiff = (oldContent: object, newContent: object) => 
   }
   if (Object.keys(diff.updated).length > 0) {
     result.push(`Updated: ${JSON.stringify(diff.updated)}`);
+  }
+  return result;
+};
+
+/** Diff records recurse through objects while treating dates as leaves. */
+const isDiffObject = (value: unknown): value is Record<string, unknown> =>
+  isPlainObject(value) && !(value instanceof Date);
+
+/**
+ * Drop diff leaves whose value on the side that has the key (`source`) is `undefined`,
+ * and objects that held only such leaves. `detailedDiff` writes `undefined` for every
+ * deleted key, so the source value decides, not the diff value.
+ */
+const pruneUndefinedLeaves = (
+  diff: object,
+  source: unknown,
+): Record<string, unknown> => {
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(diff)) {
+    const sourceValue =
+      isDiffObject(source) || Array.isArray(source)
+        ? (source as Record<string, unknown>)[key]
+        : undefined;
+    if (sourceValue === undefined) continue;
+    if (
+      isDiffObject(value) &&
+      Object.keys(value).length > 0 &&
+      (isDiffObject(sourceValue) || Array.isArray(sourceValue))
+    ) {
+      const nested = pruneUndefinedLeaves(value, sourceValue);
+      if (Object.keys(nested).length > 0) result[key] = nested;
+    } else {
+      result[key] = value;
+    }
   }
   return result;
 };

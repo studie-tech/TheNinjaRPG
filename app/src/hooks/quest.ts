@@ -29,6 +29,7 @@ import { useContentSubmit } from "@/hooks/contentSubmit";
 import type { FormEntry } from "@/layout/EditContent";
 import { MASTERY_REQUIREMENT_FIELDS } from "@/libs/mastery";
 import { expandAiCopies } from "@/libs/quest";
+import { newDefaultLocationWarnings } from "@/libs/quest/validation";
 import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { canAwardReputation } from "@/utils/permissions";
 import { objectKeys } from "@/utils/typeutils";
@@ -39,9 +40,22 @@ import type {
   ZodQuestFormInput,
   ZodQuestFormType,
 } from "@/validators/objectives";
-import { objectiveImageMap, QuestFormSchema } from "@/validators/objectives";
+import {
+  objectiveImageMap,
+  QuestFormSchema,
+  QuestValidator,
+} from "@/validators/objectives";
 import { type QuestRewardType, questRewardFields } from "@/validators/rewardPackages";
 import { MASTERY_EXPERIENCE_FIELDS } from "@/validators/rewards";
+
+/**
+ * Normalize quest rows and save payloads to the stored schema for no-op comparisons,
+ * excluding form-only flattened reward and scene fields.
+ */
+const storedQuest = (value: object) => {
+  const parsed = QuestValidator.safeParse(value);
+  return parsed.success ? parsed.data : value;
+};
 
 /** Manage quest fields, objective layouts and validated content saves in one form. */
 export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) => {
@@ -182,8 +196,23 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   // Form submission
   const handleQuestSubmit = form.handleSubmit(
     async (data: ZodQuestFormType) => {
-      await submitContent(quest, toQuestPayload(data), (newQuest) =>
-        updateQuest({ id: quest.id, data: newQuest }),
+      const locationWarnings = newDefaultLocationWarnings(
+        quest.content.objectives,
+        data.content.objectives,
+      );
+      if (
+        locationWarnings.length > 0 &&
+        !window.confirm(
+          `${locationWarnings.join("\n")}\n\nPlayers who start the quest keep the location ` +
+            "they rolled, even after a later fix. Save anyway?",
+        )
+      )
+        return;
+      await submitContent(
+        quest,
+        toQuestPayload(data),
+        (newQuest) => updateQuest({ id: quest.id, data: newQuest }),
+        storedQuest,
       );
     },
     (errors) => showFormErrorsToast(errors),

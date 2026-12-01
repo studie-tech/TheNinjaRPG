@@ -1,6 +1,11 @@
 import { objectiveLinks } from "@/libs/objectives";
 import { isSupportedOverworldBindingTask } from "@/libs/overworldAi";
-import type { AllObjectivesType } from "@/validators/objectives";
+import {
+  type AllObjectivesType,
+  InstantTasks,
+  RaidTasks,
+  SimpleTasks,
+} from "@/validators/objectives";
 
 /**
  * Validation a quest's objective content must pass before it is persisted (used by both
@@ -208,4 +213,63 @@ export const verifyDialogBranches = (
     }
   }
   return { check: true, message: "" };
+};
+
+/** Tasks whose editor hides the sector and tile, so their stored zeros are never used. */
+const TASKS_WITHOUT_LOCATION: readonly string[] = [
+  ...InstantTasks,
+  ...SimpleTasks,
+  "dialog",
+];
+
+/** Independent reasons an objective sends players to an unset default location. */
+const defaultLocationProblems = (objective: AllObjectivesType) => {
+  if (TASKS_WITHOUT_LOCATION.includes(objective.task)) return [];
+  // Supported NPC bindings resolve at the placement rather than the stored coordinates.
+  if (objective.overworldPlacementId && isSupportedOverworldBindingTask(objective.task))
+    return [];
+  const problems: string[] = [];
+  const location = objective as Partial<
+    Record<"sectorType" | "locationType", string> &
+      Record<"sector" | "longitude" | "latitude", number>
+  >;
+  if (location.sectorType === "specific" && location.sector === 0)
+    problems.push("uses sector 0, the unset default");
+  // Raid tiles come from shrine placement, not these fields.
+  if (
+    location.locationType === "specific" &&
+    location.longitude === 0 &&
+    location.latitude === 0 &&
+    !(RaidTasks as readonly string[]).includes(objective.task)
+  )
+    problems.push(
+      location.sectorType === "specific"
+        ? "uses tile 0,0, the unset default"
+        : `uses tile 0,0 (the unset default) in a ${location.sectorType} sector`,
+    );
+  return problems;
+};
+
+/**
+ * Objectives an edit newly points at the default sector 0 or tile 0,0, which are what an
+ * untouched location field holds. Saved objectives already there (e.g. staff trials staged
+ * at the origin) are not reported again; sector and tile defaults are compared independently.
+ * Accepted trackers keep the location they rolled,
+ * so a wrong location reaches every player who starts the quest before it is fixed.
+ * @returns One line per objective, empty when nothing new points at the default.
+ */
+export const newDefaultLocationWarnings = (
+  saved: AllObjectivesType[],
+  next: AllObjectivesType[],
+) => {
+  const savedProblems = new Map(
+    saved.map((objective) => [objective.id, defaultLocationProblems(objective)]),
+  );
+  return next.flatMap((objective, index) => {
+    const problems = defaultLocationProblems(objective).filter(
+      (problem) => !savedProblems.get(objective.id)?.includes(problem),
+    );
+    if (problems.length === 0) return [];
+    return [`Objective ${index + 1} (${objective.task}) ${problems.join("; ")}.`];
+  });
 };

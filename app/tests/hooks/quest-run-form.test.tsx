@@ -4,8 +4,8 @@ import * as client from "@/app/_trpc/client";
 import type { Quest } from "@/drizzle/schema";
 import { useQuestEditForm } from "@/hooks/quest";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import {
+  getObjectiveSchema,
   InstantStartBattleObjective,
   QuestFormSchema,
   QuestValidator,
@@ -258,5 +258,225 @@ describe("quest run editor validation and payload", () => {
     expect(
       QuestValidator.safeParse({ ...savedQuest, questType: "story" }).success,
     ).toBe(false);
+  });
+});
+
+describe("quest reward saves on an event saved before newer reward fields", () => {
+  const route = getObjectiveSchema("move_to_location").parse({
+    id: "route",
+    task: "move_to_location",
+    sector: 847,
+    longitude: 11,
+    latitude: 12,
+  });
+  const win = getObjectiveSchema("win_quest").parse({ id: "win", task: "win_quest" });
+  const parsed = QuestValidator.parse({
+    name: "Resort in Need",
+    description: "Help",
+    successDescription: "Done",
+    questType: "event",
+    hidden: false,
+    consecutiveObjectives: true,
+    endsAt: null,
+    startsAt: null,
+    tierLevel: null,
+    content: {
+      objectives: [{ ...route, nextObjectiveId: "win" }, win],
+      reward: {},
+      sceneCharacters: ["guide"],
+      sceneBackground: "beach",
+    },
+  });
+  // The stored row lacks the optional reward keys that the editor now sends as undefined.
+  const {
+    reward_pet_experience: _pet,
+    reward_level: _level,
+    reward_stats: _stats,
+    reward_packages: _packages,
+    ...legacyReward
+  } = parsed.content.reward;
+  const resort = {
+    ...parsed,
+    content: { ...parsed.content, reward: legacyReward },
+    id: "resort",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as Quest;
+  const render = () =>
+    renderHook(() => useQuestEditForm(structuredClone(resort), async () => undefined));
+
+  beforeEach(() => {
+    vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
+  });
+
+  it("says there is nothing to save instead of saving an untouched quest", async () => {
+    const { result } = render();
+    await act(async () => {
+      await result.current.handleQuestSubmit();
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(toast.showMutationToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Nothing to save" }),
+    );
+  });
+
+  it("sends quest-level reward fields and packages", async () => {
+    const { result } = render();
+    const pack = {
+      id: "attachment",
+      packageId: "single-major-event",
+      name: "Single Major Event",
+      description: "",
+      rewards: { ...parsed.content.reward, reward_money: 70000 },
+    };
+    await act(async () => {
+      result.current.form.setValue("reward_tokens", 500, { shouldDirty: true });
+      result.current.form.setValue("reward_packages", [pack] as never, {
+        shouldDirty: true,
+      });
+      await result.current.handleQuestSubmit();
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        content: {
+          reward: { reward_tokens: 500, reward_packages: [{ id: "attachment" }] },
+        },
+      },
+    });
+  });
+});
+
+describe("default location guard", () => {
+  const edited = (patch: object) =>
+    getObjectiveSchema("move_to_location").parse({
+      id: "route",
+      task: "move_to_location",
+      sector: 847,
+      longitude: 11,
+      latitude: 12,
+      ...patch,
+    });
+  const located = (objective: ReturnType<typeof edited>) =>
+    ({
+      ...savedQuest,
+      questType: "story",
+      content: {
+        ...savedQuest.content,
+        entryItems: [],
+        isolated: false,
+        objectives: [objective],
+      },
+    }) as Quest;
+
+  it.each([
+    ["sector 0", {}, { sector: 0 }, "Objective 1 (move_to_location) uses sector 0"],
+    [
+      "sector 0 on a task without placement support",
+      {},
+      { sector: 0, overworldPlacementId: "npc-placement" },
+      "Objective 1 (move_to_location) uses sector 0",
+    ],
+    [
+      "tile 0,0 in a random sector",
+      {},
+      { sectorType: "random", longitude: 0, latitude: 0 },
+      "Objective 1 (move_to_location) uses tile 0,0 (the unset default) in a random sector",
+    ],
+    [
+      "tile 0,0 in an existing sector 0",
+      { sector: 0 },
+      { sector: 0, longitude: 0, latitude: 0 },
+      "Objective 1 (move_to_location) uses tile 0,0",
+    ],
+    [
+      "sector 0 with an existing tile 0,0",
+      { longitude: 0, latitude: 0 },
+      { sector: 0, longitude: 0, latitude: 0 },
+      "Objective 1 (move_to_location) uses sector 0",
+    ],
+  ])(
+    "asks before saving a new %s and saves nothing when declined",
+    async (_, savedPatch, patch, text) => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const { result } = renderHook(() =>
+        useQuestEditForm(located(edited(savedPatch)), async () => undefined),
+      );
+      await act(async () => {
+        result.current.setObjectives([edited(patch)]);
+      });
+      await act(async () => {
+        await result.current.handleQuestSubmit();
+      });
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining(text));
+      expect(save).not.toHaveBeenCalled();
+      confirm.mockReturnValue(true);
+      await act(async () => {
+        await result.current.handleQuestSubmit();
+      });
+      expect(save).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("does not ask again for a location that was already saved at the origin", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const origin = edited({ sector: 0, longitude: 0, latitude: 0 });
+    const { result } = renderHook(() =>
+      useQuestEditForm(located(origin), async () => undefined),
+    );
+    await act(async () => {
+      result.current.form.setValue("name", "Renamed", { shouldDirty: true });
+      await result.current.handleQuestSubmit();
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["defeat_opponents", "deliver_item"])(
+    "uses the placement destination for a newly bound %s objective",
+    async (task) => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const objective = getObjectiveSchema(task).parse({
+        id: "route",
+        task,
+        overworldPlacementId: "npc-placement",
+        opponentAIs: [{ ids: ["foe"], number: 1 }],
+      });
+      const { result } = renderHook(() =>
+        useQuestEditForm(located(edited({})), async () => undefined),
+      );
+      await act(async () => {
+        result.current.setObjectives([objective]);
+      });
+      await act(async () => {
+        await result.current.handleQuestSubmit();
+      });
+      expect(confirm).not.toHaveBeenCalled();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0]?.[0]).toMatchObject({
+        data: { content: { objectives: [{ overworldPlacementId: "npc-placement" }] } },
+      });
+    },
+  );
+
+  it("asks about default coordinates after removing a placement binding", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const objective = getObjectiveSchema("deliver_item").parse({
+      id: "route",
+      task: "deliver_item",
+      overworldPlacementId: "npc-placement",
+    });
+    const { result } = renderHook(() =>
+      useQuestEditForm(located(objective), async () => undefined),
+    );
+    await act(async () => {
+      result.current.setObjectives([{ ...objective, overworldPlacementId: undefined }]);
+    });
+    await act(async () => {
+      await result.current.handleQuestSubmit();
+    });
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("uses sector 0"));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("uses tile 0,0"));
+    expect(save).not.toHaveBeenCalled();
   });
 });

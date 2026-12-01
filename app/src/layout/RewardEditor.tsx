@@ -190,7 +190,7 @@ export const RewardEditor = ({
               disabled={!source || packages.length >= MAX_REWARD_PACKAGES}
               onClick={() => {
                 // Each attachment owns its payload and identity; catalog edits cannot change it.
-                if (source)
+                if (source) {
                   setPackages([
                     ...packages,
                     {
@@ -201,12 +201,27 @@ export const RewardEditor = ({
                       rewards: structuredClone(source.rewards),
                     },
                   ]);
+                  // A lingering selection and preview read as an attached reward.
+                  setSelectedPackage("");
+                }
               }}
             >
               Add Package
             </Button>
           </div>
-          {source && <p className="text-sm">{getRewardPreview(source.rewards)}</p>}
+          {source && (
+            <p role="status" className="text-sm">
+              <b>Not added yet.</b>{" "}
+              {packages.length >= MAX_REWARD_PACKAGES ? (
+                <>
+                  Limit of {MAX_REWARD_PACKAGES} packages reached. Remove a package
+                  before adding another.
+                </>
+              ) : (
+                <>Click Add Package to attach: {getRewardPreview(source.rewards)}</>
+              )}
+            </p>
+          )}
           <p className="text-muted-foreground text-xs">
             Packages are editable copies. Later catalog edits do not change this quest.
             {isObjectiveReward
