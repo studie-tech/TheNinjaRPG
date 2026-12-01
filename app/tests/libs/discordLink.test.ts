@@ -10,6 +10,7 @@ import {
   discordSnowflakeCreatedAt,
   isDiscordLinkResult,
   maskName,
+  normalizeDiscordRankRoleKey,
 } from "@/libs/discordLink";
 
 describe("discordSnowflakeCreatedAt", () => {
@@ -101,5 +102,21 @@ describe("discord rank roles", () => {
     expect(discordRankRoleId(roles, "OUTLAW GENIN")).toBe("1");
     expect(discordRankRoleId(roles, "JONIN")).toBeUndefined();
     expect(discordRankRoleId(roles, null)).toBeUndefined();
+  });
+
+  it("reads rank keys in any case, with underscores or as rank titles", () => {
+    expect(normalizeDiscordRankRoleKey("genin")).toBe("GENIN");
+    expect(normalizeDiscordRankRoleKey(" Outlaw  Jonin ")).toBe("OUTLAW JONIN");
+    expect(normalizeDiscordRankRoleKey("ELITE_JONIN")).toBe("ELITE JONIN");
+    expect(normalizeDiscordRankRoleKey("outlaw-elite-jonin")).toBe(
+      "OUTLAW ELITE JONIN",
+    );
+    expect(normalizeDiscordRankRoleKey("Academy Student")).toBe("STUDENT");
+    expect(normalizeDiscordRankRoleKey("Lower Outlaw")).toBe("OUTLAW CHUNIN");
+    expect(normalizeDiscordRankRoleKey("Higher Outlaw")).toBe("OUTLAW JONIN");
+    expect(normalizeDiscordRankRoleKey("Outlaw Council")).toBe("OUTLAW ELDER");
+    expect(normalizeDiscordRankRoleKey("Warlord")).toBe("OUTLAW ELITE JONIN");
+    expect(normalizeDiscordRankRoleKey("NONE")).toBeNull();
+    expect(normalizeDiscordRankRoleKey("Kage")).toBeNull();
   });
 });

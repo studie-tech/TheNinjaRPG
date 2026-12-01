@@ -221,6 +221,32 @@ export const discordRankRoleKey = (character: {
   return character.isOutlaw ? `${OUTLAW_PREFIX}${character.rank}` : character.rank;
 };
 
+/**
+ * The in-game rank titles (`showUserRank`) and suggested role names, accepted as keys of
+ * `DISCORD_RANK_ROLE_IDS` in place of the rank keys they stand for.
+ */
+export const DiscordRankRoleKeyAliases: Readonly<Record<string, string>> = {
+  "ACADEMY STUDENT": "STUDENT",
+  "LOWER OUTLAW": "OUTLAW CHUNIN",
+  "HIGHER OUTLAW": "OUTLAW JONIN",
+  "OUTLAW COUNCIL": "OUTLAW ELDER",
+  WARLORD: "OUTLAW ELITE JONIN",
+};
+
+/**
+ * The rank role key a `DISCORD_RANK_ROLE_IDS` key names, or null when it names none. Case,
+ * repeated spaces and `_`/`-` separators are ignored (`outlaw_jonin`, `Elite-Jonin`), and the
+ * rank titles of `DiscordRankRoleKeyAliases` are accepted.
+ */
+export const normalizeDiscordRankRoleKey = (key: string): string | null => {
+  const upper = key
+    .trim()
+    .replace(/[\s_-]+/g, " ")
+    .toUpperCase();
+  const canonical = DiscordRankRoleKeyAliases[upper] ?? upper;
+  return DiscordRankRoleKeys.includes(canonical) ? canonical : null;
+};
+
 /** The role id for a rank role key: the outlaw role when mapped, else the plain rank's. */
 export const discordRankRoleId = (
   rankRoleIds: Record<string, string>,

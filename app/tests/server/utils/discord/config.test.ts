@@ -1,10 +1,11 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import {
   getDiscordConfig,
   isDiscordLinkingEnabled,
   parseRankRoleIds,
   parseTokenKey,
   parseVillageRoleIds,
+  resetDiscordConfigWarnings,
 } from "@/server/utils/discord/config";
 import { restoreEnvAfterEach } from "../../../setup/env";
 
@@ -75,6 +76,22 @@ describe("getDiscordConfig", () => {
     expect(config?.villageRoleIds).toEqual({ village1: "4444444444444444444" });
     expect(config?.rankRoleIds).toEqual({ GENIN: "5555555555555555555" });
   });
+
+  it("warns once while linking is on but no rank role is mapped", () => {
+    resetDiscordConfigWarnings();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      configure({ DISCORD_RANK_ROLE_IDS: "" });
+      expect(getDiscordConfig()?.rankRoleIds).toEqual({});
+      getDiscordConfig();
+      const noRoles = warn.mock.calls.filter(([message]) =>
+        String(message).includes("maps no rank roles"),
+      );
+      expect(noRoles).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe("parsers", () => {
@@ -108,6 +125,40 @@ describe("parsers", () => {
       "OUTLAW CHUNIN": "5555555555555555555",
       "ELITE JONIN": "6666666666666666666",
     });
+  });
+
+  it("accepts rank titles and underscores, and names ignored keys", () => {
+    resetDiscordConfigWarnings();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(
+        parseRankRoleIds(
+          JSON.stringify({
+            "Academy Student": "1111111111111111111",
+            ELITE_JONIN: "2222222222222222222",
+            "Lower Outlaw": "3333333333333333333",
+            "Higher Outlaw": "4444444444444444444",
+            "Outlaw Council": "5555555555555555555",
+            Warlord: "6666666666666666666",
+            Hokage: "7777777777777777777",
+          }),
+        ),
+      ).toEqual({
+        STUDENT: "1111111111111111111",
+        "ELITE JONIN": "2222222222222222222",
+        "OUTLAW CHUNIN": "3333333333333333333",
+        "OUTLAW JONIN": "4444444444444444444",
+        "OUTLAW ELDER": "5555555555555555555",
+        "OUTLAW ELITE JONIN": "6666666666666666666",
+      });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Hokage"));
+      // Role ids are never logged.
+      expect(warn).not.toHaveBeenCalledWith(
+        expect.stringContaining("7777777777777777777"),
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("accepts 32-byte keys as hex or base64", () => {

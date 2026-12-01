@@ -174,7 +174,9 @@ The primary character's rank gives one rank role, swapped by the sync when the r
 (a quest promotion schedules a sync right away; Kage, Elder and staff rank changes are picked
 up by the hourly cron) and removed with the other managed roles on unlink. Keys of
 `DISCORD_RANK_ROLE_IDS` are the game's ranks, optionally prefixed with `OUTLAW ` for outlaws
-(case-insensitive); unmapped keys give no role, and an unmapped outlaw key falls back to the
+(case-insensitive, `_` or `-` may stand for spaces, and the suggested role names below are
+accepted too, e.g. `Lower Outlaw`); role ids must be JSON strings. Unknown keys are ignored and
+logged, as is a mapping with no rank roles while linking is on. Unmapped keys give no role, and an unmapped outlaw key falls back to the
 plain rank's role, so outlaw Students and Genin have the same rank roles as village characters
 unless explicitly mapped.
 
@@ -192,11 +194,12 @@ unless explicitly mapped.
 | `OUTLAW ELITE JONIN` | Warlord |
 
 The names match the in-game rank titles (`showUserRank`); the role names themselves are free,
-only the ids matter. The applied rank key is stored in `DiscordLink.syncedRank`. A link with a
-null value or a value that no longer matches its character's rank or outlaw status is re-synced
-by the hourly cron. Configure `DISCORD_RANK_ROLE_IDS` to apply the corresponding roles.
-Changes to the mapping reach existing members on the weekly full refresh, or right away
-through a staff resync.
+only the ids matter. The resolved rank role id is stored in `DiscordLink.syncedRank`; a rank
+without a mapped role stores null. The hourly cron re-syncs a link whose checkpoint differs
+from the role id resolved for its character's rank, outlaw status and current mapping. Adding
+or changing a role id therefore applies it to existing members in hourly batches of up to
+100 links, and an unset mapping causes no repeated syncs. Rank-name checkpoints also differ
+from role ids and are refreshed once, including when roles are configured at deployment.
 
 ## Rollout
 

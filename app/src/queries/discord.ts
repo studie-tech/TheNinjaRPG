@@ -30,6 +30,7 @@ import {
   userData,
   userReport,
 } from "@/drizzle/schema";
+import { DiscordRankRoleKeys, discordRankRoleId } from "@/libs/discordLink";
 import type { DrizzleClient } from "@/server/db";
 import { encryptToken } from "@/server/utils/discord/secrets";
 import { clampActionLogText } from "@/utils/actionLog";
@@ -571,9 +572,19 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
   refreshBefore: Date,
   sanctioned: SQL<unknown>,
   hasPrimary: SQL<unknown>,
+  rankRoleIds: Record<string, string>,
   limit: number,
-) =>
-  client
+) => {
+  // Mirrors discordRankRoleKey.
+  const rankKey = sql`CASE WHEN ${userData.rank} = 'NONE' THEN NULL WHEN ${userData.isOutlaw} THEN CONCAT('OUTLAW ', ${userData.rank}) ELSE ${userData.rank} END`;
+  const roleCases = DiscordRankRoleKeys.flatMap((key) => {
+    const roleId = discordRankRoleId(rankRoleIds, key);
+    return roleId ? [sql`WHEN ${key} THEN ${roleId}`] : [];
+  });
+  const rankRoleId = roleCases.length
+    ? sql`CASE ${rankKey} ${sql.join(roleCases, sql` `)} ELSE NULL END`
+    : sql`NULL`;
+  return client
     .select({
       userId: discordLink.userId,
       discordId: discordLink.discordId,
@@ -595,14 +606,14 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
             sql`NOT (${discordLink.syncedUsername} <=> ${userData.username})`,
             sql`NOT (${discordLink.syncedVillageId} <=> ${userData.villageId})`,
             sql`NOT (${discordLink.syncedLevel} <=> ${userData.level})`,
-            // Mirrors discordRankRoleKey.
-            sql`NOT (${discordLink.syncedRank} <=> CASE WHEN ${userData.rank} = 'NONE' THEN NULL WHEN ${userData.isOutlaw} THEN CONCAT('OUTLAW ', ${userData.rank}) ELSE ${userData.rank} END)`,
+            sql`NOT (${discordLink.syncedRank} <=> ${rankRoleId})`,
           ),
         ),
       ),
     )
     .orderBy(asc(discordLink.syncedAt))
     .limit(limit);
+};
 
 /**
  * Bans and silences that ban the linked Discord account: still running, and imposed for at

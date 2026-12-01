@@ -288,12 +288,14 @@ export const syncDiscordAccount = async (
   // Server membership, nickname and roles.
   const nick = discordNicknameFor(character.username);
   const wanted = desiredRoles(config, character);
-  const rankKey = discordRankRoleKey(character);
+  // Checkpoint the resolved role so mapping changes also trigger the next hourly sync.
+  const rankRoleId =
+    discordRankRoleId(config.rankRoleIds, discordRankRoleKey(character)) ?? null;
   const needsMember =
     force ||
     primary.syncedUsername !== character.username ||
     primary.syncedVillageId !== character.villageId ||
-    primary.syncedRank !== rankKey ||
+    primary.syncedRank !== rankRoleId ||
     update.syncedBanned === false;
   if (needsMember) {
     let applied = true;
@@ -322,6 +324,9 @@ export const syncDiscordAccount = async (
           }
         }
         const managed = managedRoles(config);
+        // Retire replaced mappings, excluding legacy rank-name checkpoints.
+        if (primary.syncedRank && /^\d{17,20}$/.test(primary.syncedRank))
+          managed.add(primary.syncedRank);
         for (const role of wanted.filter((role) => !member.roles.includes(role)))
           await addRole(config, discordId, role, AUDIT_REASON);
         for (const role of member.roles.filter(
@@ -336,7 +341,7 @@ export const syncDiscordAccount = async (
     if (applied) {
       update.syncedUsername = character.username;
       update.syncedVillageId = character.villageId;
-      update.syncedRank = rankKey;
+      update.syncedRank = rankRoleId;
     }
   }
   await saveSyncState(client, discordId, update, errors);
@@ -466,7 +471,11 @@ export const scheduleDiscordSync = (client: DrizzleClient, userId: string | null
  * account's tombstone (keyed hashes, matched in code) shows up hourly; the sync then finds
  * nothing to change.
  */
-export const fetchLinksNeedingSync = (client: DrizzleClient, limit: number) => {
+export const fetchLinksNeedingSync = (
+  client: DrizzleClient,
+  limit: number,
+  config: DiscordConfig | null = getDiscordConfig(),
+) => {
   const refreshBefore = new Date(Date.now() - DISCORD_SYNC_REFRESH_DAYS * 86_400_000);
 
   // Any character linked to the same Discord account has an indefinite sanction.
@@ -477,6 +486,7 @@ export const fetchLinksNeedingSync = (client: DrizzleClient, limit: number) => {
     refreshBefore,
     sanctioned,
     hasPrimary,
+    config?.rankRoleIds ?? {},
     limit,
   );
 };
@@ -486,9 +496,10 @@ export const reconcileDiscordLinks = async (
   client: DrizzleClient,
   limit = DISCORD_SYNC_BATCH_SIZE,
 ) => {
-  if (!getDiscordConfig()) return { processed: 0, failed: 0, skipped: true };
+  const config = getDiscordConfig();
+  if (!config) return { processed: 0, failed: 0, skipped: true };
   const refreshBefore = Date.now() - DISCORD_SYNC_REFRESH_DAYS * 86_400_000;
-  const links = await fetchLinksNeedingSync(client, limit);
+  const links = await fetchLinksNeedingSync(client, limit, config);
   // Both links of a Discord account sync together; force when either is due.
   const accounts = new Map<string, boolean>();
   for (const link of links) {
