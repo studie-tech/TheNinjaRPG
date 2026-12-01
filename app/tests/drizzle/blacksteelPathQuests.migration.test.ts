@@ -11,7 +11,7 @@ import { GENIN_QUEST_OBJECTIVES, STARTER_QUEST_OBJECTIVES } from "@/libs/tutoria
 import { AllObjectives } from "@/validators/objectives";
 
 const migration = await readFile(
-  new URL("../../drizzle/migrations/0198_tiny_rockslide.sql", import.meta.url),
+  new URL("../../drizzle/migrations/0202_sticky_crusher_hogan.sql", import.meta.url),
   "utf8",
 );
 

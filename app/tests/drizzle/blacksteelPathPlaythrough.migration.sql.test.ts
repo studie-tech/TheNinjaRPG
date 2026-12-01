@@ -15,7 +15,7 @@ import {
 } from "../setup/testDatabase";
 
 const migration = await readFile(
-  new URL("../../drizzle/migrations/0198_tiny_rockslide.sql", import.meta.url),
+  new URL("../../drizzle/migrations/0202_sticky_crusher_hogan.sql", import.meta.url),
   "utf8",
 );
 const questInserts = migration
