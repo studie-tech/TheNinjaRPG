@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import ManualJutsus from "@/app/[shell]/manual/jutsu/page";
@@ -8,12 +15,19 @@ import ManualJutsuReskins from "@/app/[shell]/manual/jutsu/reskins/page";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ItemWithEffects from "@/layout/ItemWithEffects";
 import * as JutsuFiltering from "@/layout/JutsuFiltering";
-import * as pagination from "@/libs/pagination";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let queryClient: QueryClient;
 let requests: { path: string; input: Record<string, unknown> }[];
+const originalObserver = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "IntersectionObserver",
+);
+let observers: {
+  intersect: () => void;
+  elements: Set<Element>;
+}[];
 
 const page = (data: unknown[]) => ({ data, nextCursor: null });
 const respond = (path: string, input: unknown) => {
@@ -40,6 +54,24 @@ const respond = (path: string, input: unknown) => {
 
 beforeEach(() => {
   requests = [];
+  observers = [];
+  globalThis.IntersectionObserver = vi.fn((callback: IntersectionObserverCallback) => {
+    const elements = new Set<Element>();
+    const observer = {
+      observe: (element: Element) => elements.add(element),
+      unobserve: (element: Element) => elements.delete(element),
+      disconnect: () => elements.clear(),
+    };
+    observers.push({
+      intersect: () =>
+        callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          observer as unknown as IntersectionObserver,
+        ),
+      elements,
+    });
+    return observer;
+  }) as unknown as typeof IntersectionObserver;
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -47,7 +79,6 @@ beforeEach(() => {
     jutsu: testApi.jutsu,
     useUtils: testApi.useUtils,
   });
-  vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   vi.spyOn(ContentBox, "default").mockImplementation(
     ({ title, topRightContent, children }) => (
@@ -74,6 +105,11 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   vi.restoreAllMocks();
+  if (originalObserver) {
+    Object.defineProperty(globalThis, "IntersectionObserver", originalObserver);
+  } else {
+    Reflect.deleteProperty(globalThis, "IntersectionObserver");
+  }
 });
 
 const renderPage = (Page: () => React.ReactNode) =>
@@ -190,3 +226,65 @@ it("keeps the shared search when switching lists without fetching the hidden lis
   );
   expect(name.value).toBe("Water");
 });
+
+it.each([
+  { active: "Reskin Variants", other: "Player Reskins", path: "jutsu.getAll" },
+  { active: "Player Reskins", other: "Reskin Variants", path: "jutsu.getAllReskins" },
+])(
+  "paginates $active only after its current panel intersects",
+  async ({ active, other, path }) => {
+    const view = render(
+      <TrpcTestProviders
+        client={fakeTrpcClient((requestPath, input) => {
+          requests.push({ path: requestPath, input: input as Record<string, unknown> });
+          const cursor = (input as { cursor?: number }).cursor ?? 0;
+          return {
+            data: [
+              {
+                id: `${requestPath}-${cursor}`,
+                name: `${requestPath} page ${cursor}`,
+                user: { username: "Player" },
+                jutsu: { id: "base", name: "Base jutsu" },
+              },
+            ],
+            nextCursor: cursor + 1,
+          };
+        })}
+        queryClient={queryClient}
+      >
+        <ManualJutsuReskins />
+      </TrpcTestProviders>,
+    );
+    await waitFor(() => expect(view.getByText("jutsu.getAll page 0")).toBeTruthy());
+    if (active === "Player Reskins") {
+      fireEvent.click(view.getByRole("tab", { name: active }));
+    }
+    await waitFor(() => expect(view.getByText(`${path} page 0`)).toBeTruthy());
+    const previousObserver = observers.find((observer) => observer.elements.size)!;
+    act(() => previousObserver.intersect());
+    await waitFor(() => expect(view.getByText(`${path} page 1`)).toBeTruthy());
+    expect(requests.filter((request) => request.path === path)).toHaveLength(2);
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("tab", { name: other }));
+    });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    // An entry queued before the panel closed must not fetch its hidden list.
+    await act(async () => previousObserver.intersect());
+    expect(requests.filter((request) => request.path === path)).toHaveLength(2);
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("tab", { name: active }));
+    });
+    expect(view.getByText(`${path} page 1`)).toBeTruthy();
+    expect(requests.filter((request) => request.path === path)).toHaveLength(2);
+
+    act(() => observers.find((observer) => observer.elements.size)!.intersect());
+    await waitFor(() => expect(view.getByText(`${path} page 2`)).toBeTruthy());
+    expect(
+      requests
+        .filter((request) => request.path === path)
+        .map(({ input }) => input.cursor),
+    ).toEqual([undefined, 1, 2]);
+  },
+);

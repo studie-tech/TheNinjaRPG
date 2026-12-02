@@ -38,11 +38,6 @@ export function ManualJutsuReskinsScreen() {
     },
   );
   const allVariants = variants?.pages.flatMap((page) => page.data);
-  useInfinitePagination({
-    fetchNextPage: fetchNextVariants,
-    hasNextPage: section === "variants" && state.cf.isReady && hasNextVariants,
-    lastElement: lastVariant,
-  });
   const { mutate: removeVariant, isPending: isRemovingVariant } =
     api.jutsu.delete.useMutation({
       onSuccess: async (data) => {
@@ -67,11 +62,6 @@ export function ManualJutsuReskinsScreen() {
     },
   );
   const allReskins = reskins?.pages.flatMap((page) => page.data);
-  useInfinitePagination({
-    fetchNextPage,
-    hasNextPage: section === "players" && state.cf.isReady && hasNextPage,
-    lastElement,
-  });
 
   // Transform reskin data to jutsu-like objects for ItemWithEffects. Reskins whose
   // base jutsu was deleted have no mechanics to show; staff re-point them from the
@@ -130,6 +120,11 @@ export function ManualJutsuReskinsScreen() {
         </div>
       </ContentBox>
       <TabsContent value="variants" className="mt-0">
+        <ReskinListPagination
+          fetchNextPage={fetchNextVariants}
+          hasNextPage={state.cf.isReady && hasNextVariants}
+          lastElement={lastVariant}
+        />
         <ContentBox
           title="Reskin Variants"
           subtitle="Staff-made, with their parent jutsu's mechanics"
@@ -161,6 +156,11 @@ export function ManualJutsuReskinsScreen() {
         </ContentBox>
       </TabsContent>
       <TabsContent value="players" className="mt-0">
+        <ReskinListPagination
+          fetchNextPage={fetchNextPage}
+          hasNextPage={state.cf.isReady && hasNextPage}
+          lastElement={lastElement}
+        />
         <ContentBox
           title="Player Reskins"
           subtitle="Community customizations"
@@ -199,4 +199,10 @@ export function ManualJutsuReskinsScreen() {
       </TabsContent>
     </Tabs>
   );
+}
+
+/** Reset intersection state when its tab panel unmounts so reopening waits for a new entry. */
+function ReskinListPagination(props: Parameters<typeof useInfinitePagination>[0]) {
+  useInfinitePagination(props);
+  return null;
 }
