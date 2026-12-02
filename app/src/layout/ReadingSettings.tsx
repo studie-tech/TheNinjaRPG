@@ -28,8 +28,8 @@ export const ReadingSettings = () => {
         Reading accessibility
       </h3>
       <p className="text-muted-foreground text-xs">
-        Choose what feels comfortable to read. Changes apply immediately. System fonts
-        use a fallback if unavailable.
+        Choose what feels comfortable to read. Changes apply immediately on every
+        device.
       </p>
       <p className="text-muted-foreground text-xs" role="status">
         {isPersisted

@@ -5,8 +5,8 @@ export const READING_OPTIONS = {
   font: [
     { value: "default", label: "Game default" },
     { value: "atkinson", label: "Atkinson Hyperlegible" },
-    { value: "sans", label: "Helvetica / Arial" },
-    { value: "comic", label: "Comic Sans" },
+    { value: "sans", label: "Arial style (Arimo)" },
+    { value: "comic", label: "Comic Sans style (Comic Neue)" },
   ],
   spacing: [
     { value: "default", label: "Game default" },

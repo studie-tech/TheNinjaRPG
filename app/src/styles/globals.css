@@ -7,7 +7,9 @@
 /* Soft reading palettes use light component variants even in the Pixel shell. */
 @custom-variant dark (&:where(.dark:not([data-reading-palette]), .dark:not([data-reading-palette]) *));
 
-/* Self-hosted, loaded only when selected. See fonts/atkinson/OFL.txt. */
+/* Reading fonts are self-hosted and only downloaded once selected, so every option looks
+   the same on Windows, macOS, iOS, Android and Linux instead of depending on what the
+   device has installed. Licenses: fonts/atkinson, fonts/arimo, fonts/comic-neue OFL.txt. */
 @font-face {
   font-family: "Atkinson Hyperlegible";
   src: url("/fonts/atkinson/AtkinsonHyperlegible-Regular.woff2") format("woff2");
@@ -32,6 +34,63 @@
 @font-face {
   font-family: "Atkinson Hyperlegible";
   src: url("/fonts/atkinson/AtkinsonHyperlegible-BoldItalic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "TNR Reading Sans";
+  src: url("/fonts/arimo/arimo-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TNR Reading Sans";
+  src: url("/fonts/arimo/arimo-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TNR Reading Sans";
+  src: url("/fonts/arimo/arimo-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TNR Reading Sans";
+  src: url("/fonts/arimo/arimo-latin-700-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TNR Reading Comic";
+  src: url("/fonts/comic-neue/comic-neue-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TNR Reading Comic";
+  src: url("/fonts/comic-neue/comic-neue-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TNR Reading Comic";
+  src: url("/fonts/comic-neue/comic-neue-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TNR Reading Comic";
+  src: url("/fonts/comic-neue/comic-neue-latin-700-italic.woff2") format("woff2");
   font-weight: 700;
   font-style: italic;
   font-display: swap;
@@ -909,15 +968,20 @@
 }
 
 /* Opt-in rules override utility and rich-text styles, including portalled dialogs.
-   Removing the attributes restores each component's original typography. */
+   Removing the attributes restores each component's original typography.
+   Each option names a self-hosted face first: system fonts such as Comic Sans and Arial
+   are missing on Android, iOS and Linux, where the old stacks silently fell back to
+   Atkinson or to the device font the game already used. */
 html[data-reading-font="atkinson"] {
   --reading-font: "Atkinson Hyperlegible", Arial, sans-serif;
 }
+/* Arimo is metrically compatible with Arial. */
 html[data-reading-font="sans"] {
-  --reading-font: Helvetica, Arial, sans-serif;
+  --reading-font: "TNR Reading Sans", Arial, Helvetica, sans-serif;
 }
+/* Comic Neue is an open Comic Sans look-alike. */
 html[data-reading-font="comic"] {
-  --reading-font: "Comic Sans MS", "Comic Sans", "Atkinson Hyperlegible", sans-serif;
+  --reading-font: "TNR Reading Comic", "Comic Sans MS", "Comic Sans", cursive;
 }
 html[data-reading-font] body,
 html[data-reading-font] body :where(*):not(:where(pre, code, pre *, code *)) {
