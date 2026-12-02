@@ -160,6 +160,12 @@ describeWithDatabase("staff Kessen Gauntlet", () => {
       action: { t: "mull", cards: [] },
     });
     expect(turn.success, turn.message).toBe(true);
+    expect(turn.match?.opponent).toEqual(started.match.opponent);
+    const [stored] = await database
+      .select()
+      .from(kessenMatch)
+      .where(eq(kessenMatch.id, started.match.id));
+    expect(stored?.state.opponent).toEqual(started.match.opponent);
     expect((await player.startMatch(request)).success).toBe(false);
     expect(
       (await player.getHub()).circuit.some((npc) => npc.key === "gauntlet:gauntlet-ai"),

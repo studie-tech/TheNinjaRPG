@@ -263,7 +263,9 @@ export const kessenRouter = createTRPCRouter({
             })
           : undefined,
         findKessenGauntlet(ctx.drizzle),
-        listKessenGauntletAi(ctx.drizzle),
+        !input.challenge && input.npcKey.startsWith("gauntlet:")
+          ? listKessenGauntletAi(ctx.drizzle)
+          : Promise.resolve([]),
       ]);
       const quest = input.challenge
         ? findTableChallenge(questUser?.user, input.challenge)
@@ -687,7 +689,7 @@ const openNpcMatch = async (
   const ai = runNpcReplies(opening, input.npc, input.tier);
   const stored: KessenStoredMatch = {
     ...opening,
-    opponent: input.npc,
+    opponent: input.npc.key.startsWith("gauntlet:") ? input.npc : undefined,
     engine: ai.engine,
     plays: addPlays(opening.plays, ai.events),
   };

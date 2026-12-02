@@ -64,6 +64,7 @@ import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
   resolverOf,
 } from "../../../setup/testDatabase";
@@ -575,18 +576,37 @@ describeWithDatabase("kessen router", () => {
 
   it("starts a loaner match with the lent cards listed", async () => {
     await setProgress({ academy: FIRST_LESSON_DONE });
-    const started = await (await api()).startMatch({
-      npcKey: "lemu",
-      mode: "standard",
-      deck: { source: "loaner", faction: "HYORIN" },
+    const boardImage = "https://uploadthing.b-cdn.net/f/test-board.webp";
+    await (await db()).insert(kessenGauntlet).values({
+      id: "circuit",
+      configuration: { boardImage, mapImage: "", opponents: [] },
     });
+    const caller = await api();
+    const { result: started, statements } = await recordQueries(() =>
+      caller.startMatch({
+        npcKey: "lemu",
+        mode: "standard",
+        deck: { source: "loaner", faction: "HYORIN" },
+      }),
+    );
+    expect(statements.some((sql) => sql.includes("`isGauntlet` ="))).toBe(false);
     expect(started).toMatchObject({ success: true });
     const match = "match" in started ? started.match : undefined;
+    expect(match?.boardImage).toBe(boardImage);
+    expect(match?.opponent).toBeUndefined();
     expect(match?.borrowed.length).toBeGreaterThan(0);
     expect(match?.view.seats[1].hand).toBeNull();
     expect(match?.view.seats[0].hand).toHaveLength(10);
     const row = await matchRow(match?.id as string);
     expect(row?.engineVersion).toBe(CARD_ENGINE_VERSION);
+    expect(row?.state).not.toHaveProperty("opponent");
+    const turn = await caller.playTurn({
+      matchId: match!.id,
+      version: match!.version,
+      action: { t: "mull", cards: [] },
+    });
+    expect(turn.success, turn.message).toBe(true);
+    expect((await matchRow(match!.id))?.state).not.toHaveProperty("opponent");
   });
 
   it("opens Academy lessons in order and pays each first completion once", async () => {
@@ -610,6 +630,8 @@ describeWithDatabase("kessen router", () => {
       const last = key === KESSEN_ACADEMY_LESSON_KEYS.at(-1);
       expect(finished?.status).toBe("FINISHED");
       expect(finished?.lesson).toBe(key);
+      expect(finished?.opponent).toBeUndefined();
+      expect((await matchRow(finished!.id))?.state).not.toHaveProperty("opponent");
       expect(finished?.result).toMatchObject({
         winner: 0,
         rewarded: false,
@@ -1346,7 +1368,7 @@ describeWithDatabase("kessen router", () => {
     const caller = await api();
     const start = () =>
       caller.startMatch({
-        npcKey: "lemu",
+        npcKey: "gauntlet:ignored-for-quest",
         mode: "ascended",
         deck: { source: "loaner", faction: "AKASUMI" },
         challenge: TABLE_REQUEST,
@@ -1356,7 +1378,8 @@ describeWithDatabase("kessen router", () => {
     expect(away.message).toContain("sector 12");
     await moveTo(TABLE_SPOT);
     // The objective names the opponent and tier; no Circuit unlock is needed.
-    const started = await start();
+    const { result: started, statements } = await recordQueries(start);
+    expect(statements.some((sql) => sql.includes("`isGauntlet` ="))).toBe(false);
     expect(started).toMatchObject({
       success: true,
       match: {
