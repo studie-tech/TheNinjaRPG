@@ -80,6 +80,10 @@ import type { MapLocation } from "@/validators/mapLocation";
 
 /** Neighbouring sectors join seamlessly, so their terrain draws no outline between them. */
 const SECTOR_OUTLINES = false;
+/** Furthest out the sector camera zooms. */
+export const TRAVEL_MIN_ZOOM = 0.8;
+/** Furthest in the sector camera zooms; a player with no zoom of their own starts here. */
+export const TRAVEL_MAX_ZOOM = 5;
 /** Scene-owned providers change only at the authored-village boundary, so other crossings retain their window. */
 export const travelLightingMode = (sector: number) =>
   sector === WORLD_LANDMARKS.find((village) => village.name === "Akikaze")?.sector
@@ -471,7 +475,7 @@ export const createTravelScene = async (options: {
         transform(true);
       },
       zoom: (factor) => {
-        zoom = Math.max(0.8, Math.min(3, zoom * factor));
+        zoom = Math.max(TRAVEL_MIN_ZOOM, Math.min(TRAVEL_MAX_ZOOM, zoom * factor));
         transform(true);
         if (zoomTimer !== null) clearTimeout(zoomTimer);
         zoomTimer = setTimeout(() => options.onZoom(zoom), 300);
@@ -1061,13 +1065,20 @@ export const createTravelScene = async (options: {
       const tile = entry.grid.getHex({ col: snapshot.col, row: snapshot.row });
       if (tile) {
         const movement = movements.get(snapshot.viewer?.userId ?? "");
-        const target = {
+        const viewer = {
           x: (movement?.x ?? -tile.center.x) + tile.width / 2 + entry.position.x,
           y:
             (movement?.y ?? -tile.center.y + standingOffset(tile)) +
             tile.height / 2 +
             entry.position.y,
         };
+        const focus = snapshot.cameraFocus && anchorStance(snapshot.cameraFocus);
+        const target = focus
+          ? {
+              x: (viewer.x + focus.x) / 2,
+              y: (viewer.y + (focus.y + focus.top) / 2) / 2,
+            }
+          : viewer;
         if (!camera) camera = target;
         else if (!hasManualCamera) {
           // Exponential follow has the same response at every frame rate; reduced motion centers immediately.
@@ -1076,6 +1087,8 @@ export const createTravelScene = async (options: {
           camera.y += (target.y - camera.y) * blend;
           if (Math.hypot(target.x - camera.x, target.y - camera.y) * scale() < 0.1)
             camera = target;
+          // A still scene presents only when invalidated, so a glide asks for its next frame.
+          else game.invalidate();
         }
       }
       transform();
@@ -1408,6 +1421,8 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   libraryVersion: string;
   locations: MapLocation[];
   mapAssets: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
+  /** Kept in view with the viewer: the camera follows the point halfway between them. */
+  cameraFocus?: MapAnchor | null;
 };
 export type TravelPick = {
   tile: { sector: number; hex: TerrainHex } | null;

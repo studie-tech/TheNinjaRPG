@@ -89,6 +89,7 @@ import {
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
   createTravelScene,
+  TRAVEL_MAX_ZOOM,
   type TravelPick,
   type TravelSnapshot,
   travelLightingMode,
@@ -240,8 +241,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     "scoutingExcludeAllies",
     true,
   );
-  const [storedZoom, setStoredZoom] = useLocalStorage<number>("sectorZoom", 2.4);
+  const [storedZoom, setStoredZoom] = useLocalStorage<number>(
+    "sectorZoom",
+    TRAVEL_MAX_ZOOM,
+  );
   const liveZoomRef = useRef<number | null>(null);
+  const cameraFocusRef = useRef<MapAnchor | null>(null);
   // Global travel lands a tutorial player within a few tiles of the capture
   // target, so that step opens zoomed right in: the puppy and its marker fill
   // the view rather than being a speck somewhere on a 26x26 map. The opening scene
@@ -2607,7 +2612,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         onError,
         lightLayout,
         initialZoom:
-          liveZoomRef.current ?? (openSectorZoomedIn ? SECTOR_MAX_ZOOM : storedZoom),
+          liveZoomRef.current ?? (openSectorZoomedIn ? TRAVEL_MAX_ZOOM : storedZoom),
         onZoom: (zoom) => {
           liveZoomRef.current = zoom;
           setStoredZoom(zoom);
@@ -2627,6 +2632,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             sector: sectorRef.current,
             viewer: userRef.current,
             users: storyScene.withCast(usersRef.current),
+            cameraFocus: cameraFocusRef.current,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
             nav: windowNavRef.current,
@@ -2683,8 +2689,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       actorRevisionRef.current++;
     },
   });
+  // The camera keeps whoever speaks in a scene in view with the player, or else what the
+  // scene asks them to tap, so a narrow map at full zoom still shows the whole exchange.
+  const cameraFocus = storyScene.lines.at(-1)?.anchor ?? storyScene.target;
   useLayoutEffect(() => {
     onStoryTapRef.current = storyScene.onStoryTap;
+    cameraFocusRef.current = cameraFocus;
   });
   // Speech leaves the player's character and the ground to tap in view.
   const storyTargetBox =
@@ -3192,9 +3202,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 };
 
 export default Sector;
-
-/** Most zoomed-in the sector camera may go. */
-const SECTOR_MAX_ZOOM = 3;
 
 /**
  * Mobile browsers synthesize a click on whatever sits under a dialog after the

@@ -1789,6 +1789,24 @@ describe("travel camera follow and inspection", () => {
     expect(scene.structureBounds("building")!.width).toBeGreaterThan(panned.width);
   });
 
+  it("frames a focus with the viewer by following the point halfway between them", async () => {
+    const viewAt = async (row: number) => {
+      const { state, world, advance } = await sceneFixture();
+      state.row = row;
+      advance(frame(1016, true));
+      return { x: world.x, y: world.y };
+    };
+    const [near, far] = [await viewAt(4), await viewAt(8)];
+    const { state, world, advance } = await sceneFixture();
+    state.cameraFocus = { kind: "tile", sector: 724, x: 4, y: 8 };
+    advance(frame(1016, true));
+    expect(world.x).toBe(near.x);
+    expect(Math.abs(world.y - (near.y + far.y) / 2)).toBeLessThanOrEqual(1);
+    state.cameraFocus = null;
+    advance(frame(1032, true));
+    expect({ x: world.x, y: world.y }).toEqual(near);
+  });
+
   it("has the same follow response at 30 and 60 frames per second", async () => {
     const positions: number[] = [];
     for (const fps of [30, 60]) {
