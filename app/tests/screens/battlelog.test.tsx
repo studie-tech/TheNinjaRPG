@@ -2,12 +2,17 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import * as characterSprites from "@/hooks/characterSprites";
 import * as combat from "@/hooks/combat";
 import * as combatEntry from "@/hooks/combatEntry";
 import * as ContentBox from "@/layout/ContentBox";
+import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
+import { BattleReplay } from "@/screens/battlelog/BattleReplay";
+import * as ReplayField from "@/screens/battlelog/BattleReplayField";
+import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -124,4 +129,77 @@ it("rechecks a cached live battle on return and refreshes an earlier partial rec
     expect(reads.filter((path) => path === "combat.getBattleReplay")).toHaveLength(1),
   );
   expect(reads.filter((path) => path === "combat.getBattle")).toHaveLength(1);
+});
+
+it("labels the presented action and waits for the final presentation before announcing the end", async () => {
+  let field: ComponentProps<typeof ReplayField.default> | undefined;
+  vi.spyOn(ReplayField, "default").mockImplementation((props) => {
+    field = props;
+    return <div />;
+  });
+  const battle = makeCompleteBattle({
+    version: 1,
+    usersState: [makeBattleUser("hero", { curHealth: 100, maxHealth: 100 })],
+  });
+  const start = {
+    format: 2 as const,
+    kind: "start" as const,
+    state: captureBattleReplay(battle),
+  };
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.curHealth = 50;
+  const first = recorder.record(battle, 1);
+  battle.usersState[0]!.curHealth = 0;
+  const final = recorder.record(battle, 2);
+  recorder.finish(battle, true);
+  const entries = [start, first, final].map((replay, index) => ({
+    id: `action-${index}`,
+    userId: "hero",
+    battleVersion: index === 0 ? -1 : index,
+    battleRound: index + 1,
+    description: `Recorded action ${index}`,
+    appliedEffects: [],
+    replay,
+  }));
+  const trpc = fakeTrpcClient(() => ({ entries, nextCursor: undefined }));
+  const view = render(
+    <TrpcTestProviders client={trpc} queryClient={queryClient}>
+      <BattleReplay battleId={battleId} />
+    </TrpcTestProviders>,
+  );
+  await waitFor(() => expect(field).toBeDefined());
+  let advance: (() => void) | undefined;
+  const setTimeout = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: () => void,
+    delay?: number,
+  ) => {
+    if (delay === 3000) {
+      advance = callback;
+      return setTimeout(() => {}, 60000);
+    }
+    return setTimeout(callback, delay);
+  }) as typeof setTimeout);
+  fireEvent.click(view.getByRole("button", { name: "Play replay" }));
+  expect(advance).toBeDefined();
+  act(() => advance!());
+  expect(field?.battle.usersState[0]?.curHealth).toBe(50);
+  expect(view.getByRole("slider").getAttribute("value")).toBe("1");
+  expect(view.getByText("Battle start")).toBeTruthy();
+  expect(view.getByText("Recorded action 0")).toBeTruthy();
+  expect(view.getByText("100 / 100 HP")).toBeTruthy();
+  act(() => field!.onPresent(1));
+  expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
+  expect(view.getByText("50 / 100 HP")).toBeTruthy();
+  act(() => advance!());
+  expect(field?.battle.usersState[0]?.curHealth).toBe(0);
+  expect(view.getByRole("slider").getAttribute("value")).toBe("2");
+  expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
+  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  expect(view.queryByText("End of recording")).toBeNull();
+  act(() => field!.onPresent(2));
+  expect(view.getByText("Action 2 / 2 · Round 3")).toBeTruthy();
+  expect(view.getByText("Recorded action 2")).toBeTruthy();
+  expect(view.getByText("0 / 100 HP")).toBeTruthy();
+  expect(view.getByText("End of recording")).toBeTruthy();
 });

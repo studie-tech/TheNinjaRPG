@@ -22,6 +22,8 @@ export type BattleReplayRecord =
       complete?: boolean;
       fields?: Partial<Pick<ReturnedBattle, "round" | "activeUserId">>;
       gear?: Rows<PreBattleGearModifiers>;
+      villages?: Rows<ReturnedBattle["extraState"]["villages"][string]>;
+      clans?: Rows<ReturnedBattle["extraState"]["clans"][string]>;
       users?: Rows<ReturnedUserState>;
       effects?: Rows<UserEffect>;
       ground?: Rows<GroundEffect>;
@@ -137,6 +139,14 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
       new Map(Object.entries(before.extraState.preBattleGearModifiers ?? {})),
       new Map(Object.entries(next.extraState.preBattleGearModifiers ?? {})),
     ),
+    villages: changes(
+      new Map(Object.entries(before.extraState.villages)),
+      new Map(Object.entries(next.extraState.villages)),
+    ),
+    clans: changes(
+      new Map(Object.entries(before.extraState.clans)),
+      new Map(Object.entries(next.extraState.clans)),
+    ),
     users: changes(
       new Map(before.usersState.map((row) => [row.userId, row])),
       new Map(next.usersState.map((row) => [row.userId, row])),
@@ -204,17 +214,35 @@ export const rebuildBattleReplay = (
       ...state,
       version: entry.battleVersion + 1,
       ...delta.fields,
-      extraState: delta.gear
-        ? {
-            ...state.extraState,
-            preBattleGearModifiers: Object.fromEntries(
-              apply(
-                new Map(Object.entries(state.extraState.preBattleGearModifiers ?? {})),
-                delta.gear,
-              ),
-            ),
-          }
-        : state.extraState,
+      extraState:
+        delta.gear || delta.villages || delta.clans
+          ? {
+              ...state.extraState,
+              preBattleGearModifiers: delta.gear
+                ? Object.fromEntries(
+                    apply(
+                      new Map(
+                        Object.entries(state.extraState.preBattleGearModifiers ?? {}),
+                      ),
+                      delta.gear,
+                    ),
+                  )
+                : state.extraState.preBattleGearModifiers,
+              villages: delta.villages
+                ? Object.fromEntries(
+                    apply(
+                      new Map(Object.entries(state.extraState.villages)),
+                      delta.villages,
+                    ),
+                  )
+                : state.extraState.villages,
+              clans: delta.clans
+                ? Object.fromEntries(
+                    apply(new Map(Object.entries(state.extraState.clans)), delta.clans),
+                  )
+                : state.extraState.clans,
+            }
+          : state.extraState,
       usersState: delta.users
         ? [
             ...apply(

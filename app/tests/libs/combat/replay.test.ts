@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { type Clan, clan, type Village, village } from "@/drizzle/schema";
 import type { BattleReplayRecord } from "@/libs/combat/replay";
 import {
   captureBattleReplay,
@@ -7,7 +8,12 @@ import {
 } from "@/libs/combat/replay";
 import { cleanse, clear } from "@/libs/combat/tags";
 import { createEmptyExtraState } from "@/libs/combat/util";
-import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
+import {
+  makeBattleUser,
+  makeCompleteBattle,
+  makeEffect,
+  tableDefaults,
+} from "../../setup/combat";
 
 const setup = () =>
   makeCompleteBattle({
@@ -143,6 +149,73 @@ it("patches individual gear totals and removes departed fighters' gear", () => {
   });
   expect(frames?.[1]?.extraState.preBattleGearModifiers?.foe).toBeUndefined();
   expect(frames?.[0]?.extraState.preBattleGearModifiers?.foe).toEqual(gear);
+});
+
+it("persists public catalog changes only while their fighters are visible", () => {
+  const battle = setup();
+  Object.assign(battle.usersState[0]!, { villageId: "home", clanId: "home-clan" });
+  battle.extraState.villages = {
+    home: { ...(tableDefaults(village) as Village), id: "home", hexColor: "#123456" },
+    wave: { ...(tableDefaults(village) as Village), id: "wave", hexColor: "#abcdef" },
+  };
+  battle.extraState.clans = {
+    "home-clan": {
+      ...(tableDefaults(clan) as Clan),
+      id: "home-clan",
+      image: "home.png",
+    },
+    "wave-clan": {
+      ...(tableDefaults(clan) as Clan),
+      id: "wave-clan",
+      image: "wave.png",
+    },
+  };
+  const start = entry(-1, {
+    format: 2,
+    kind: "start",
+    state: captureBattleReplay(battle),
+  });
+  expect(start.replay).toMatchObject({
+    state: {
+      extraState: {
+        villages: { home: { id: "home", hexColor: "#123456" } },
+        clans: { "home-clan": { id: "home-clan", image: "home.png" } },
+      },
+    },
+  });
+  expect(JSON.stringify(start)).not.toContain("wave");
+  const recorder = createBattleReplayRecorder(battle);
+  const arrival = entry(1, recorder.record(battle, 1));
+  battle.usersState.push(
+    makeBattleUser("wave-fighter", { villageId: "wave", clanId: "wave-clan" }),
+  );
+  battle.extraState.villages.home!.hexColor = "#654321";
+  battle.extraState.clans["home-clan"]!.image = "changed.png";
+  recorder.finish(battle, false);
+  const nextRecorder = createBattleReplayRecorder(battle);
+  battle.usersState.pop();
+  const departure = entry(2, nextRecorder.record(battle, 2));
+  const frames = rebuildBattleReplay(stored([start, arrival, departure]))!;
+  expect(frames[1]?.extraState.villages).toEqual({
+    home: { id: "home", hexColor: "#654321" },
+    wave: { id: "wave", hexColor: "#abcdef" },
+  });
+  expect(frames[1]?.extraState.clans).toEqual({
+    "home-clan": { id: "home-clan", image: "changed.png" },
+    "wave-clan": { id: "wave-clan", image: "wave.png" },
+  });
+  expect(frames[2]?.extraState.villages).toEqual({
+    home: { id: "home", hexColor: "#654321" },
+  });
+  expect(frames[2]?.extraState.clans).toEqual({
+    "home-clan": { id: "home-clan", image: "changed.png" },
+  });
+  expect(frames[0]?.extraState.villages).toEqual({
+    home: { id: "home", hexColor: "#123456" },
+  });
+  expect(frames[0]?.extraState.clans).toEqual({
+    "home-clan": { id: "home-clan", image: "home.png" },
+  });
 });
 
 it("drops provisional changes reverted before settlement and preserves unchanged references", () => {

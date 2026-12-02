@@ -208,12 +208,13 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
       </div>
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>
-          {position === 0
+          {visiblePosition === 0
             ? "Battle start"
-            : `Action ${position} / ${last} · Round ${entry?.battleRound}`}
+            : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`}
         </span>
         <span role="status">
-          {shareMessage || (position === last && last > 0 ? "End of recording" : "")}
+          {shareMessage ||
+            (visiblePosition === last && last > 0 ? "End of recording" : "")}
         </span>
       </div>
       <input
