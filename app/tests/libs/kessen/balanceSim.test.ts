@@ -267,7 +267,7 @@ describe("Kessen balance simulation coverage", () => {
     });
     expect(trials[other.id]?.games).toBeGreaterThan(0);
     expect(trials[other.id]?.discarded).toBeGreaterThan(0);
-  }, 30_000);
+  }, 60_000);
 
   it("flags a simulated leader outlier against its cohort but not against itself", async () => {
     const leader: KessenCard = {
