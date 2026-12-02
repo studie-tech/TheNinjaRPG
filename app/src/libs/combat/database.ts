@@ -36,7 +36,6 @@ import {
   buildCombatTrackerTasks,
   calcBattleResult,
   didKageChallengerWin,
-  didUserTakeKageSeat,
   getBattleTeamWars,
   getKageChallengeParticipants,
   getOpposingBattleWars,
@@ -699,6 +698,7 @@ export const updateKage = async (
   const { challenger, kage } = participants;
 
   const challengerDidWin = didKageChallengerWin(challenger, kage);
+  let didTransferSeat = false;
 
   // Lost items for both sides
   const deleteItems = [
@@ -716,7 +716,17 @@ export const updateKage = async (
     // battle defeated: a delayed second finalization of an old battle must not
     // re-seat its challenger over a kage legitimately installed in the meantime.
     ...(challengerDidWin
-      ? [updateVillageForUpdateKage(client, challenger, match)]
+      ? [
+          updateVillageForUpdateKage(client, challenger, match).then((saved) => {
+            if (saved.rowsAffected === 0) return;
+            didTransferSeat = true;
+            // Participant resolution copies each side; publish the confirmed office on the battle user.
+            const seated = curBattle.usersState.find(
+              (user) => user.userId === challenger.userId,
+            );
+            if (seated) seated.isElder = false;
+          }),
+        ]
       : []),
 
     ...(deleteItems.length > 0
@@ -732,6 +742,7 @@ export const updateKage = async (
       ? updateItems.map((ui) => updateUserItemForUpdateKage(client, ui))
       : []),
   ]);
+  return didTransferSeat;
 };
 
 export const updateClanLeaders = async (
@@ -1295,37 +1306,43 @@ export const settlementWrites = (
   result: CombatResult | null,
   userId: string,
   battleOver: boolean,
-): [ReturnType<typeof updateUser>, ...Promise<unknown>[]] => [
-  updateUser(client, pusher, battle, result, userId),
-  ...(battleOver && battle.extraState.villageDuty
-    ? [
-        releaseVillageDutyPatrol(
-          client,
-          { ...battle.extraState.villageDuty, battleId: battle.id },
-          !battle.usersState.some(
-            (user) =>
-              user.isVillageDutyCopy &&
-              !user.isSummon &&
-              user.curHealth > 0 &&
-              !user.fledBattle,
+): [ReturnType<typeof updateUser>, ...Promise<unknown>[]] => {
+  const hasSharedSettlement = !battle.extraState.dungeon && !battle.extraState.hunting;
+  const kageSettlement = hasSharedSettlement
+    ? updateKage(client, battle, result)
+    : Promise.resolve(undefined);
+  return [
+    updateUser(client, pusher, battle, result, userId, false, kageSettlement),
+    ...(battleOver && battle.extraState.villageDuty
+      ? [
+          releaseVillageDutyPatrol(
+            client,
+            { ...battle.extraState.villageDuty, battleId: battle.id },
+            !battle.usersState.some(
+              (user) =>
+                user.isVillageDutyCopy &&
+                !user.isSummon &&
+                user.curHealth > 0 &&
+                !user.fledBattle,
+            ),
           ),
-        ),
-      ]
-    : []),
-  ...(!battle.extraState.dungeon && !battle.extraState.hunting
-    ? [
-        saveUsage(client, battle, result, userId),
-        updateClanLeaders(client, battle, result, userId),
-        updateKage(client, battle, result),
-        updateVillageAnbuClan(client, battle, result, userId),
-        updateWars(client, pusher, battle, result, userId),
-        ...(battleOver && battle.extraState.tournamentGameId
-          ? []
-          : [updateTournament(client, battle, result, userId)]),
-        ...(result ? [updateRaidProgress(client, battle, userId)] : []),
-      ]
-    : []),
-];
+        ]
+      : []),
+    ...(hasSharedSettlement
+      ? [
+          saveUsage(client, battle, result, userId),
+          updateClanLeaders(client, battle, result, userId),
+          kageSettlement,
+          updateVillageAnbuClan(client, battle, result, userId),
+          updateWars(client, pusher, battle, result, userId),
+          ...(battleOver && battle.extraState.tournamentGameId
+            ? []
+            : [updateTournament(client, battle, result, userId)]),
+          ...(result ? [updateRaidProgress(client, battle, userId)] : []),
+        ]
+      : []),
+  ];
+};
 
 /** A battle's drops of one item, combined, with the item's stack size. */
 const groupDroppedItems = (battle: CompleteBattle, drops: DroppedItem[]) => {
@@ -1411,6 +1428,7 @@ const recordBattleOutcome = (
  * Persist player recovery and progression from the preloaded combat result.
  * Hunting calls may set settlingHunt only inside settleHuntingBattle's transaction;
  * ordinary action/poll callbacks skip those rewards to prevent a second settlement.
+ * kageSettlement shares an already-running write; only presence waits for its confirmed office.
  */
 export const updateUser = async (
   client: DrizzleClient,
@@ -1419,6 +1437,7 @@ export const updateUser = async (
   result: CombatResult | null,
   userId: string,
   settlingHunt = false,
+  kageSettlement?: Promise<boolean | undefined>,
 ) => {
   const updatedQuestIds: string[] = [];
   if (curBattle.extraState.hunting && !settlingHunt) return { updatedQuestIds };
@@ -1597,9 +1616,6 @@ export const updateUser = async (
     }
     result.notifications.push(...durabilityNotifications(curBattle, user));
 
-    // A kage cannot also be an elder, so only the winning challenger leaves the Elder council
-    const tookKageSeat = didUserTakeKageSeat(curBattle, userId);
-
     // Equipped items gain XP from eligible PvP battles (win vs loss amounts + event multiplier)
     const iExp = Math.floor(
       boostPvpGain(
@@ -1722,7 +1738,6 @@ export const updateUser = async (
           facedPvpRewardOpponent,
           user,
           updatedQuestData,
-          tookKageSeat,
           isIsolated,
           confirmPet,
         );
@@ -1841,8 +1856,12 @@ export const updateUser = async (
     }
     // Update map status
     if (result.curHealth > 0 || SPARRING_BATTLE_TYPES.includes(curBattle.battleType)) {
+      // The database writes remain parallel; office presence follows the guarded succession result.
+      const didTransferKageSeat = await kageSettlement;
       void updateUserOnMap(pusher, user.sector, {
         ...user,
+        // A skipped transfer cannot validate the frozen office; canonical profile recovery owns it.
+        ...(didTransferKageSeat === false ? { isElder: undefined } : {}),
         longitude: user.originalLongitude,
         latitude: user.originalLatitude,
       });

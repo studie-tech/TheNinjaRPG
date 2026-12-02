@@ -2708,7 +2708,6 @@ export const updateUserDataForUpdateUser2 = (
     villageId: null | string;
   },
   updatedQuestData: import("@/validators/objectives").QuestTrackerType[],
-  tookKageSeat: false | true,
   isIsolated: boolean,
   confirmPetReward = false,
 ) =>
@@ -2786,11 +2785,6 @@ export const updateUserDataForUpdateUser2 = (
             rankedStreak: result.didWin ? sql`${userData.rankedStreak} + 1` : 0,
             rankedWins: sql`rankedWins + ${result.didWin ? 1 : 0}`,
             rankedBattles: sql`rankedBattles + 1`,
-          }
-        : {}),
-      ...(tookKageSeat
-        ? {
-            isElder: false,
           }
         : {}),
       ...(!isIsolated && sendsToHospital(curBattle, result.curHealth)

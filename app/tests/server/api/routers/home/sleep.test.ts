@@ -110,6 +110,7 @@ describeWithDatabase("sleep status concurrency", () => {
         level: 7,
         experience: 0,
         rank: "STUDENT",
+        isElder: false,
         stealthActive: false,
         curHealth: 90,
         maxHealth: 100,

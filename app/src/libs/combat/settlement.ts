@@ -1350,18 +1350,3 @@ export const getKageChallengeParticipants = (
 };
 
 type KageChallengeSide = BattleUserState & { villageId: string };
-
-/**
- * Whether the given user takes the kage seat as a result of this battle: only a
- * winning Kage challenger does. A kage cannot also be an elder, so this gates the
- * Elder position removal applied during settlement; shinobi ranks are preserved.
- */
-export const didUserTakeKageSeat = (
-  battle: Pick<CompleteBattle, "battleType" | "usersState" | "usersEffects">,
-  userId: string,
-): boolean => {
-  const participants = getKageChallengeParticipants(battle);
-  if (!participants) return false;
-  const { challenger, kage } = participants;
-  return challenger.userId === userId && didKageChallengerWin(challenger, kage);
-};
