@@ -40,8 +40,6 @@ describe("milestonesReachedAt", () => {
     expect(ranks("GENIN")).toEqual(["GENIN:1"]);
     expect(ranks("CHUNIN")).toEqual(["GENIN:1", "CHUNIN:5"]);
     expect(ranks("JONIN")).toEqual(["GENIN:1", "CHUNIN:5", "JONIN:10"]);
-    // Elders are chosen from Jonin and rank below Elite Jonin.
-    expect(ranks("JONIN")).toEqual(ranks("JONIN"));
     expect(ranks("ELITE JONIN")).toEqual([
       "GENIN:1",
       "CHUNIN:5",
