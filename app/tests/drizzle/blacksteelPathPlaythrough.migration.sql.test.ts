@@ -15,7 +15,7 @@ import {
 } from "../setup/testDatabase";
 
 const migration = await readFile(
-  new URL("../../drizzle/migrations/0203_common_ken_ellis.sql", import.meta.url),
+  new URL("../../drizzle/migrations/0210_aspiring_felicia_hardy.sql", import.meta.url),
   "utf8",
 );
 const questInserts = migration
