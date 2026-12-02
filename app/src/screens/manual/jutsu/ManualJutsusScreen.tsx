@@ -38,7 +38,8 @@ export function ManualJutsusScreen() {
     fetchNextPage,
     hasNextPage,
   } = api.jutsu.getAll.useInfiniteQuery(
-    { limit: 10, ...getFilter(state) },
+    // Staff-made reskin variants are listed on the reskins page instead
+    { limit: 10, ...getFilter(state), linkedReskins: "exclude" },
     {
       enabled: state.cf.isReady,
       getNextPageParam: (lastPage) => lastPage.nextCursor,

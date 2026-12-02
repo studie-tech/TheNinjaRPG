@@ -18,6 +18,7 @@ import type { DrizzleClient } from "@/server/db";
 import { DamageTag, JutsuValidator } from "@/validators/combat";
 import { deferred } from "../../../../setup/deferred";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import { beforeTransaction } from "../../../../setup/statements";
 import {
   callerFor,
@@ -247,6 +248,24 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
         (owned) => owned.jutsuId,
       ),
     ).toEqual(["parent"]);
+  });
+
+  it("lists variants on the reskins page instead of the manual jutsu database", async () => {
+    const id = await createChild();
+    const db = await getTestDatabase();
+    await db.update(jutsu).set({ hidden: false });
+    const rateLimit = stubRateLimitTransport();
+    try {
+      const caller = await callerFor(jutsuRouter, "player");
+      const list = async (linkedReskins?: "exclude" | "only") =>
+        (await caller.getAll({ limit: 10, linkedReskins })).data.map((row) => row.id);
+      expect(await list("exclude")).toEqual(["parent"]);
+      expect(await list("only")).toEqual([id]);
+      // Training Grounds keeps both, so reskin owners can still find their variant
+      expect((await list()).sort()).toEqual(["parent", id].sort());
+    } finally {
+      rateLimit.mockRestore();
+    }
   });
 
   it("searches only the selected variant when a group has multiple variants of one parent", async () => {
