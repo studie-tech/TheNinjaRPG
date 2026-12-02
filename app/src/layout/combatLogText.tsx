@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { parseHtml } from "@/utils/parse";
 import { insertComponentsIntoText } from "@/utils/string";
 
@@ -33,12 +33,12 @@ export const CombatLogEffect = ({
             {part}
           </span>
         ) : (
-          <span key={index}>
+          <Fragment key={index}>
             {insertComponentsIntoText(
               part,
               colorStats ? STAT_KEYWORD_HIGHLIGHTS : STAT_KEYWORDS,
             )}
-          </span>
+          </Fragment>
         ),
       )}
   </span>
