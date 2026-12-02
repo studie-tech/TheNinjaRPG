@@ -21,15 +21,11 @@ it("serializes guarded clan action recordings in BattleAction column order", () 
     description: "Wait",
     appliedEffects: [],
     replay: {
-      format: 1,
+      format: 2,
       kind: "step",
       previousVersion: -1,
-      gear: {},
-      round: 1,
-      activeUserId: "foe",
-      users: { put: [], remove: [] },
-      effects: { put: [], remove: [] },
-      ground: { put: [], remove: [] },
+      fields: { activeUserId: "foe" },
+      users: { hero: { set: { curHealth: 12 } } },
     },
   };
   const selection = selectMpvpBattleQueueForCreateAction(client, entry, {

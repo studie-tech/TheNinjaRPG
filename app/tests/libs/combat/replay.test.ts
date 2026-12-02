@@ -32,6 +32,136 @@ const entry = (battleVersion: number, replay: BattleReplayRecord | null) => ({
   replay,
 });
 
+/** Exercise the JSON persistence boundary, including omitted undefined properties. */
+const stored = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+it("stores only changed properties and omits unchanged battle and gear fields", () => {
+  const battle = setup();
+  battle.usersEffects = [
+    makeEffect("shield", { power: 100, rounds: 3 }, { id: "shield", targetId: "hero" }),
+  ];
+  const state = captureBattleReplay(battle);
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.curHealth = 0;
+  battle.usersEffects[0]!.rounds = 2;
+  const record = stored(recorder.record(battle, 1));
+  expect(record).toEqual({
+    format: 2,
+    kind: "step",
+    previousVersion: -1,
+    users: { hero: { set: { curHealth: 0 } } },
+    effects: { shield: { set: { rounds: 2 } } },
+  });
+  const frames = rebuildBattleReplay(
+    stored([entry(-1, { format: 2, kind: "start", state }), entry(1, record)]),
+  );
+  expect(frames?.[1]?.usersState[0]?.curHealth).toBe(0);
+  expect(frames?.[1]?.usersEffects[0]?.power).toBe(100);
+  expect(frames?.[1]?.usersEffects[0]?.rounds).toBe(2);
+  expect(frames?.[0]?.usersState[0]?.curHealth).toBe(73);
+  expect(stored(recorder.record(battle, 2))).toEqual({
+    format: 2,
+    kind: "step",
+    previousVersion: 1,
+  });
+});
+
+it("preserves clearing, nulls, false and empty nested values through saved JSON", () => {
+  const battle = setup();
+  const hero = battle.usersState[0]!;
+  hero.spriteAction = { id: "strike", animation: "slash", longitude: 4, latitude: 3 };
+  hero.spriteAnimations = {
+    attack: {
+      id: "sheet",
+      name: "Attack",
+      url: "https://example.com/sheet.png",
+      smallUrl: null,
+      columns: 1,
+      rows: 1,
+      frameCount: 1,
+      fps: 1,
+      facing: "left",
+    },
+  };
+  hero.isAutoCombat = true;
+  const state = captureBattleReplay(battle);
+  const recorder = createBattleReplayRecorder(battle);
+  hero.spriteAction = undefined;
+  hero.isAutoCombat = false;
+  hero.spriteAnimations = {};
+  battle.activeUserId = null;
+  const first = recorder.record(battle, 1);
+  hero.spriteAction = { id: "next", animation: "slash", longitude: 2, latitude: 2 };
+  const second = recorder.record(battle, 2);
+  const frames = rebuildBattleReplay(
+    stored([
+      entry(-1, { format: 2, kind: "start", state }),
+      entry(1, first),
+      entry(2, second),
+    ]),
+  );
+  expect(first).toMatchObject({
+    fields: { activeUserId: null },
+    users: { hero: { set: { isAutoCombat: false }, unset: ["spriteAction"] } },
+  });
+  expect(frames?.[0]?.usersState[0]?.spriteAction?.id).toBe("strike");
+  expect(frames?.[1]?.usersState[0]?.spriteAction).toBeUndefined();
+  expect(frames?.[1]?.usersState[0]?.isAutoCombat).toBe(false);
+  expect(frames?.[1]?.usersState[0]?.spriteAnimations).toEqual({});
+  expect(frames?.[1]?.activeUserId).toBeNull();
+  expect(frames?.[2]?.usersState[0]?.spriteAction?.id).toBe("next");
+});
+
+it("patches individual gear totals and removes departed fighters' gear", () => {
+  const battle = setup();
+  const gear = {
+    incDamageGivenFromGear: 12,
+    incDamageTakenFromGear: 0,
+    drTakenFromGear: 8,
+    drGivenFromGear: 0,
+    incDamageGivenFromKeystone: 3,
+    incDamageTakenFromKeystone: 0,
+    drTakenFromKeystone: 2,
+    drGivenFromKeystone: 0,
+  };
+  battle.extraState.preBattleGearModifiers = { hero: { ...gear }, foe: { ...gear } };
+  const state = captureBattleReplay(battle);
+  const recorder = createBattleReplayRecorder(battle);
+  battle.extraState.preBattleGearModifiers.hero!.drTakenFromGear = 0;
+  battle.usersState.pop();
+  const record = stored(recorder.record(battle, 1));
+  expect(record).toMatchObject({
+    gear: { hero: { set: { drTakenFromGear: 0 } }, foe: null },
+    users: { foe: null },
+  });
+  const frames = rebuildBattleReplay(
+    stored([entry(-1, { format: 2, kind: "start", state }), entry(1, record)]),
+  );
+  expect(frames?.[1]?.extraState.preBattleGearModifiers?.hero).toEqual({
+    ...gear,
+    drTakenFromGear: 0,
+  });
+  expect(frames?.[1]?.extraState.preBattleGearModifiers?.foe).toBeUndefined();
+  expect(frames?.[0]?.extraState.preBattleGearModifiers?.foe).toEqual(gear);
+});
+
+it("drops provisional changes reverted before settlement and preserves unchanged references", () => {
+  const battle = setup();
+  const state = captureBattleReplay(battle);
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.curHealth = 1;
+  const record = recorder.record(battle, 1);
+  battle.usersState[0]!.curHealth = 73;
+  recorder.finish(battle, false);
+  expect(stored(record)).toEqual({ format: 2, kind: "step", previousVersion: -1 });
+  const frames = rebuildBattleReplay([
+    entry(-1, { format: 2, kind: "start", state }),
+    entry(1, stored(record)),
+  ]);
+  expect(frames?.[1]?.usersState).toBe(frames?.[0]?.usersState);
+  expect(frames?.[1]?.extraState).toBe(frames?.[0]?.extraState);
+});
+
 describe("saved battle replay", () => {
   it("preserves starting current HP, positions and passives without exposing private state", () => {
     const battle = setup();
@@ -76,7 +206,7 @@ describe("saved battle replay", () => {
       ),
     ];
     const start: BattleReplayRecord = {
-      format: 1,
+      format: 2,
       kind: "start",
       state: captureBattleReplay(battle),
     };
@@ -111,7 +241,7 @@ describe("saved battle replay", () => {
       makeEffect("shield", { power: 100, rounds: 3 }, { targetId: "hero" }),
     ];
     const start: BattleReplayRecord = {
-      format: 1,
+      format: 2,
       kind: "start",
       state: captureBattleReplay(battle),
     };
@@ -146,14 +276,14 @@ describe("saved battle replay", () => {
     expect(rebuildBattleReplay([])).toBeNull();
     expect(rebuildBattleReplay([entry(1, null)])).toBeNull();
     const start: BattleReplayRecord = {
-      format: 1,
+      format: 2,
       kind: "start",
       state: captureBattleReplay(setup()),
     };
     expect(rebuildBattleReplay([entry(-1, start), entry(1, null)])).toBeNull();
     expect(
       rebuildBattleReplay([
-        entry(-1, { ...start, format: 2 } as unknown as BattleReplayRecord),
+        entry(-1, { ...start, format: 1 } as unknown as BattleReplayRecord),
       ]),
     ).toBeNull();
   });
@@ -177,7 +307,7 @@ it("stores and replays numeric gear totals without private loadouts", () => {
   const recorder = createBattleReplayRecorder(battle);
   battle.extraState.preBattleGearModifiers.hero!.incDamageGivenFromGear = 20;
   const frames = rebuildBattleReplay([
-    entry(-1, { format: 1, kind: "start", state }),
+    entry(-1, { format: 2, kind: "start", state }),
     entry(1, recorder.record(battle, 1)),
   ]);
   expect(
@@ -191,7 +321,7 @@ it("stores and replays numeric gear totals without private loadouts", () => {
 it("rejects a missing whole action and marks a saved prefix as incomplete", () => {
   const battle = setup();
   const start = entry(-1, {
-    format: 1,
+    format: 2,
     kind: "start",
     state: captureBattleReplay(battle),
   });
@@ -213,7 +343,7 @@ it("finishes the final action with ordinary wave arrivals and expired visuals", 
   const battle = setup();
   battle.groundEffects = [makeEffect("visual", {}, { id: "old-visual" })];
   const start = entry(-1, {
-    format: 1,
+    format: 2,
     kind: "start",
     state: captureBattleReplay(battle),
   });

@@ -3671,7 +3671,7 @@ export const initiateBattle = async (
           appliedEffects: [],
           actionId: "start",
           replay: {
-            format: 1,
+            format: 2,
             kind: "start",
             state: captureBattleReplay(initialBattle),
           },

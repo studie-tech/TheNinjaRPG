@@ -3,27 +3,28 @@ import { maskBattleEffects, maskUsersState } from "@/libs/combat/masking";
 import type {
   CompleteBattle,
   GroundEffect,
+  PreBattleGearModifiers,
   ReturnedBattle,
   ReturnedUserState,
   UserEffect,
 } from "@/libs/combat/types";
 import { createEmptyExtraState } from "@/libs/combat/util";
 
-type Rows<T> = { put: T[]; remove: string[] };
+type Fields<T> = { set?: Partial<T>; unset?: (keyof T)[] };
+type Rows<T> = Record<string, Fields<T> | null>;
 /** Public, versioned recording stored with the expiring battle action log. */
 export type BattleReplayRecord =
-  | { format: 1; kind: "start"; state: ReturnedBattle }
+  | { format: 2; kind: "start"; state: ReturnedBattle }
   | {
-      format: 1;
+      format: 2;
       kind: "step";
       previousVersion: number;
       complete?: boolean;
-      gear: ReturnedBattle["extraState"]["preBattleGearModifiers"];
-      round: number;
-      activeUserId: string | null;
-      users: Rows<ReturnedUserState>;
-      effects: Rows<UserEffect>;
-      ground: Rows<GroundEffect>;
+      fields?: Partial<Pick<ReturnedBattle, "round" | "activeUserId">>;
+      gear?: Rows<PreBattleGearModifiers>;
+      users?: Rows<ReturnedUserState>;
+      effects?: Rows<UserEffect>;
+      ground?: Rows<GroundEffect>;
     };
 
 /** Capture only public rendering state, never loadouts, stats, quests or future waves. */
@@ -74,21 +75,50 @@ export const captureBattleReplay = (battle: CompleteBattle): ReturnedBattle => {
   });
 };
 
-/** Keep only changed public rows and removed IDs in each saved action. */
-const changes = <T>(before: T[], after: T[], key: (row: T) => string): Rows<T> => {
-  const previous = new Map(before.map((row) => [key(row), JSON.stringify(row)]));
-  const next = new Set(after.map(key));
-  return {
-    put: after.filter((row) => previous.get(key(row)) !== JSON.stringify(row)),
-    remove: before.map(key).filter((id) => !next.has(id)),
-  };
+/** Saved JSON needs explicit removals; unlike live deltas it cannot recover from a canonical read. */
+const changedFields = <T extends object>(before: T | undefined, after: T) => {
+  const set = Object.fromEntries(
+    Object.entries(after).filter(
+      ([key, value]) =>
+        value !== undefined &&
+        JSON.stringify(value) !== JSON.stringify(before?.[key as keyof T]),
+    ),
+  ) as Partial<T>;
+  const unset = (Object.keys(before ?? {}) as (keyof T)[]).filter(
+    (key) => before?.[key] !== undefined && after[key] === undefined,
+  );
+  return Object.keys(set).length || unset.length
+    ? {
+        ...(Object.keys(set).length ? { set } : {}),
+        ...(unset.length ? { unset } : {}),
+      }
+    : undefined;
 };
-/** Apply a recorded row delta without mutating earlier replay frames. */
-const apply = <T>(before: T[], delta: Rows<T>, key: (row: T) => string): T[] => {
-  const rows = new Map(before.map((row) => [key(row), row]));
-  for (const id of delta.remove) rows.delete(id);
-  for (const row of delta.put) rows.set(key(row), row);
-  return [...rows.values()];
+
+/** Store full fields only for arrivals, changed fields for updates, and null for removed rows. */
+const changes = <T extends object>(before: Map<string, T>, after: Map<string, T>) => {
+  const rows = Object.create(null) as Rows<T>;
+  for (const [id, row] of after) {
+    const fields = changedFields(before.get(id), row);
+    if (fields) rows[id] = fields;
+  }
+  for (const id of before.keys()) {
+    if (!after.has(id)) rows[id] = null;
+  }
+  return Object.keys(rows).length ? rows : undefined;
+};
+
+/** Copy changed rows while sharing unchanged values with earlier replay frames. */
+const apply = <T extends object>(before: Map<string, T>, delta: Rows<T> = {}) => {
+  for (const [id, fields] of Object.entries(delta)) {
+    if (fields === null) before.delete(id);
+    else {
+      const row = { ...before.get(id), ...fields.set } as T;
+      for (const key of fields.unset ?? []) delete row[key];
+      before.set(id, row);
+    }
+  }
+  return before;
 };
 
 /** Record exact public state changes while combat is already processing in memory. */
@@ -99,12 +129,26 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
     | { record: Extract<BattleReplayRecord, { kind: "step" }>; before: ReturnedBattle }
     | undefined;
   const delta = (before: ReturnedBattle, next: ReturnedBattle) => ({
-    gear: next.extraState.preBattleGearModifiers,
-    round: next.round,
-    activeUserId: next.activeUserId,
-    users: changes(before.usersState, next.usersState, (row) => row.userId),
-    effects: changes(before.usersEffects, next.usersEffects, (row) => row.id),
-    ground: changes(before.groundEffects, next.groundEffects, (row) => row.id),
+    fields: changedFields(
+      { round: before.round, activeUserId: before.activeUserId },
+      { round: next.round, activeUserId: next.activeUserId },
+    )?.set,
+    gear: changes(
+      new Map(Object.entries(before.extraState.preBattleGearModifiers ?? {})),
+      new Map(Object.entries(next.extraState.preBattleGearModifiers ?? {})),
+    ),
+    users: changes(
+      new Map(before.usersState.map((row) => [row.userId, row])),
+      new Map(next.usersState.map((row) => [row.userId, row])),
+    ),
+    effects: changes(
+      new Map(before.usersEffects.map((row) => [row.id, row])),
+      new Map(next.usersEffects.map((row) => [row.id, row])),
+    ),
+    ground: changes(
+      new Map(before.groundEffects.map((row) => [row.id, row])),
+      new Map(next.groundEffects.map((row) => [row.id, row])),
+    ),
   });
   return {
     record: (
@@ -113,7 +157,7 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
     ): BattleReplayRecord => {
       const next = captureBattleReplay(state);
       const record: Extract<BattleReplayRecord, { kind: "step" }> = {
-        format: 1,
+        format: 2,
         kind: "step",
         previousVersion,
         ...delta(previous, next),
@@ -128,7 +172,7 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
     finish: (state: CompleteBattle, complete: boolean) => {
       if (last)
         Object.assign(last.record, delta(last.before, captureBattleReplay(state)), {
-          complete,
+          complete: complete || undefined,
         });
     },
   };
@@ -142,7 +186,7 @@ export const rebuildBattleReplay = (
     (a, b) => a.battleVersion - b.battleVersion || a.battleRound - b.battleRound,
   );
   const start = ordered[0]?.replay;
-  if (start?.format !== 1 || start.kind !== "start") return null;
+  if (start?.format !== 2 || start.kind !== "start") return null;
   let state = start.state;
   const frames = [state];
   let previousVersion = ordered[0]!.battleVersion;
@@ -150,7 +194,7 @@ export const rebuildBattleReplay = (
     const delta = entry.replay;
     // Never invent state across missing records or a recording format we cannot read.
     if (
-      delta?.format !== 1 ||
+      delta?.format !== 2 ||
       delta.kind !== "step" ||
       delta.previousVersion !== previousVersion
     )
@@ -159,12 +203,42 @@ export const rebuildBattleReplay = (
     state = {
       ...state,
       version: entry.battleVersion + 1,
-      round: delta.round,
-      activeUserId: delta.activeUserId,
-      extraState: { ...state.extraState, preBattleGearModifiers: delta.gear },
-      usersState: apply(state.usersState, delta.users, (row) => row.userId),
-      usersEffects: apply(state.usersEffects, delta.effects, (row) => row.id),
-      groundEffects: apply(state.groundEffects, delta.ground, (row) => row.id),
+      ...delta.fields,
+      extraState: delta.gear
+        ? {
+            ...state.extraState,
+            preBattleGearModifiers: Object.fromEntries(
+              apply(
+                new Map(Object.entries(state.extraState.preBattleGearModifiers ?? {})),
+                delta.gear,
+              ),
+            ),
+          }
+        : state.extraState,
+      usersState: delta.users
+        ? [
+            ...apply(
+              new Map(state.usersState.map((row) => [row.userId, row])),
+              delta.users,
+            ).values(),
+          ]
+        : state.usersState,
+      usersEffects: delta.effects
+        ? [
+            ...apply(
+              new Map(state.usersEffects.map((row) => [row.id, row])),
+              delta.effects,
+            ).values(),
+          ]
+        : state.usersEffects,
+      groundEffects: delta.ground
+        ? [
+            ...apply(
+              new Map(state.groundEffects.map((row) => [row.id, row])),
+              delta.ground,
+            ).values(),
+          ]
+        : state.groundEffects,
     };
     frames.push(state);
   }

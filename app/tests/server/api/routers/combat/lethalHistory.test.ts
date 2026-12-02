@@ -90,8 +90,8 @@ describeWithDatabase("lethal combat history", () => {
     const before = await observer.getBattleReplay({ battleId: snapshot.id });
     expect(before.entries.at(-1)?.replay).toMatchObject({
       kind: "step",
-      complete: false,
     });
+    expect(before.entries.at(-1)?.replay).not.toHaveProperty("complete");
 
     const killer = await callerFor(combatRouter, "killer");
     const battleRead = vi.spyOn(db.query.battle, "findFirst");
