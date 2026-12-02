@@ -2894,7 +2894,7 @@ const getInfo = (
             : "blue";
     return {
       txt: isInstantJutsuEffect(e)
-        ? `${target.username} ${msg} for ${e.rounds} round${e.rounds === 1 ? "" : "s"}, starting this round`
+        ? `${target.username} ${msg} this round and for the next ${e.rounds} round${e.rounds === 1 ? "" : "s"}`
         : `${target.username} ${msg} for the next ${e.rounds} rounds`,
       color: infoColor,
     };

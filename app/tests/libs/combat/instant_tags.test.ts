@@ -177,25 +177,66 @@ describe("instant Jutsu tags", () => {
     expect(hp(newBattle)).toBe(1000);
   });
 
-  it("counts the casting round toward instant duration and preserves delayed duration", () => {
-    const battle = cast(scenario(), [
-      damage(true, 3),
-      makeTag("heal", { target: "SELF", power: 10, rounds: 3 }),
-    ]).newBattle;
-    for (const remaining of [2, 1, 0]) {
-      battle.usersState.forEach((user) => {
-        user.actionPoints = 0;
-        user.round = battle.round;
-      });
-      battle.roundStartAt = new Date(0);
-      expect(alignBattle(battle, [], "attacker").progressRound).toBe(true);
-      expect(
-        battle.usersEffects.find((effect) => effect.type === "damage")?.rounds,
-      ).toBe(remaining);
-      expect(battle.usersEffects.find((effect) => effect.type === "heal")?.rounds).toBe(
-        remaining + 1,
+  it.each([1, 2, 3])(
+    "preserves %s full rounds after casting mixed instant and delayed effects",
+    (rounds) => {
+      const result = cast(scenario(), [
+        { ...damage(true, rounds), residualModifier: 1 },
+        makeTag("heal", { target: "SELF", power: 10, rounds }),
+        makeTag("stun", { power: 100, apReduction: 20, rounds, instant: true }),
+        makeTag("seal", { power: 100, rounds, instant: true }),
+      ]);
+      expect(result.actionEffects.map((effect) => effect.txt)).toContain(
+        `defender bloodline is sealed this round and for the next ${rounds} round${rounds === 1 ? "" : "s"}`,
       );
-    }
+      let battle = result.newBattle;
+      expect(calcApReduction(battle, "defender")).toBe(20);
+      const castHealth = hp(battle);
+      for (let remaining = rounds; remaining >= 0; remaining--) {
+        battle.usersState.forEach((user) => {
+          user.actionPoints = 0;
+          user.round = battle.round;
+        });
+        battle.roundStartAt = new Date(0);
+        expect(alignBattle(battle, [], "attacker").progressRound).toBe(true);
+        for (const effect of battle.usersEffects) expect(effect.rounds).toBe(remaining);
+        const before = hp(battle);
+        battle = applyEffects(battle, "defender").newBattle;
+        if (remaining > 0) {
+          expect(hp(battle)).toBeLessThan(before);
+          expect(calcApReduction(battle, "defender")).toBe(20);
+          expect(
+            getActiveTargetEffects(battle.usersEffects, "defender", "seal"),
+          ).toHaveLength(1);
+          const again = applyEffects(battle, "attacker").newBattle;
+          expect(hp(again)).toBe(hp(battle));
+          expect(hp(again, "attacker")).toBeGreaterThan(hp(battle, "attacker"));
+          expect(hp(applyEffects(again, "attacker").newBattle, "attacker")).toBe(
+            hp(again, "attacker"),
+          );
+          battle = again;
+        } else {
+          expect(hp(battle)).toBe(before);
+          expect(calcApReduction(battle, "defender")).toBe(0);
+          expect(battle.usersEffects).toHaveLength(0);
+        }
+      }
+      expect(castHealth - hp(battle)).toBe((1000 - castHealth) * rounds);
+    },
+  );
+
+  it("does not repeat zero-round instant effects after the casting round", () => {
+    let battle = cast(scenario(), [damage(true, 0)]).newBattle;
+    const health = hp(battle);
+    battle.usersState.forEach((user) => {
+      user.actionPoints = 0;
+      user.round = battle.round;
+    });
+    battle.roundStartAt = new Date(0);
+    expect(alignBattle(battle, [], "attacker").progressRound).toBe(true);
+    battle = applyEffects(battle, "defender").newBattle;
+    expect(hp(battle)).toBe(health);
+    expect(battle.usersEffects).toHaveLength(0);
   });
 
   it("keeps prevention activation and Clear interactions unchanged", () => {

@@ -2988,7 +2988,7 @@ describe("schema-derived field visibility", () => {
         "Disappear sfx",
         "Primary appearance sound for this cast",
         "Primary disappearance sound for this cast",
-        "Instant (active on cast; casting round counts toward duration)",
+        "Instant (active on cast; duration starts next round)",
         "Rounds",
         "Power",
         "Power per level",

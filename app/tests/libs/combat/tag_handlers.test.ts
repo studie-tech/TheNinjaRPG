@@ -7,6 +7,7 @@ import {
   heal,
   increaseStats,
   move,
+  seal,
   wound,
 } from "@/libs/combat/tags";
 import type { Consequence, GroundEffect, UserEffect } from "@/libs/combat/types";
@@ -39,6 +40,23 @@ const preventTag = (
   );
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("status duration text", () => {
+  it.each([
+    { name: "delayed Jutsu", fromType: "jutsu", instant: false, fromGround: false },
+    { name: "item", fromType: "item", instant: true, fromGround: false },
+    { name: "ground projection", fromType: "jutsu", instant: true, fromGround: true },
+  ] as const)("keeps the duration wording for a $name", (source) => {
+    const effect = makeEffect(
+      "seal",
+      { power: 100, rounds: 2, instant: source.instant },
+      { ...cast, fromType: source.fromType, fromGround: source.fromGround },
+    );
+    expect(seal(effect, [], target())?.txt).toBe(
+      "defender bloodline is sealed for the next 2 rounds",
+    );
+  });
+});
 
 describe("prevent tag age", () => {
   const handlers = [
