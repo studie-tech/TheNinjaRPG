@@ -772,9 +772,7 @@ it.each([false, true])(
     expect(stored(battle)).toBe(instant ? 750 : 0);
     expect(user(battle, "defender").curHealth).toBe(instant ? 2000 : 3000);
     expect(nextRound(battle).progressRound).toBe(true);
-    expect(battle.usersEffects.find((e) => e.type === "curse")!.rounds).toBe(
-      instant ? 2 : 3,
-    );
+    expect(battle.usersEffects.find((e) => e.type === "curse")!.rounds).toBe(3);
     battle.usersEffects.push({ ...hit(), createdRound: battle.round });
     battle = applyEffects(battle, "attacker").newBattle;
     expect(user(battle, "defender").curHealth).toBe(instant ? 500 : 1500);
@@ -1045,3 +1043,27 @@ it.each(["clear", "seal"] as const)(
     expect(user(battle).curHealth).toBeGreaterThan(5000);
   },
 );
+
+it("settles a one-round instant Curse only after its full following round", () => {
+  const effect = mark();
+  Object.assign(effect, {
+    rounds: 1,
+    isNew: true,
+    castThisRound: true,
+    createdRound: 3,
+    fromType: "jutsu",
+    instant: true,
+  });
+  let battle = applyEffects(scenario([effect, hit()]), "attacker").newBattle;
+  expect(stored(battle)).toBe(250);
+  expect(nextRound(battle).expiredEffects).toHaveLength(0);
+  expect(battle.usersEffects.find((e) => e.type === "curse")!.rounds).toBe(1);
+  expect(user(battle).curHealth).toBe(5000);
+  battle.usersEffects.push({ ...hit(), createdRound: battle.round });
+  battle = applyEffects(battle, "attacker").newBattle;
+  expect(stored(battle)).toBe(500);
+  expect(nextRound(battle).expiredEffects).toHaveLength(1);
+  expect(user(battle).curHealth).toBe(5500);
+  expect(nextRound(battle).expiredEffects).toHaveLength(0);
+  expect(user(battle).curHealth).toBe(5500);
+});

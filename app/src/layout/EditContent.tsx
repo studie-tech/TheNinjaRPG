@@ -2355,7 +2355,7 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   sectorType: "Sector: how it is chosen (specific uses the Sector ID)",
   locationType: "Tile in that sector: specific uses longitude/latitude",
   fortifyEnabled: "Fortify eligible",
-  instant: "Instant (active on cast; casting round counts toward duration)",
+  instant: "Instant (active on cast; duration starts next round)",
   appearSfxPrimary: "Primary appearance sound for this cast",
   disappearSfxPrimary: "Primary disappearance sound for this cast",
   damageBonusPercent: "Damage bonus (%)",
