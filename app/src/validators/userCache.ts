@@ -175,6 +175,7 @@ export const userPatchSchema = z.object({
   earnedExperience: z.number().optional(),
   level: z.number().optional(),
   rank: z.enum(UserRanks).optional(),
+  isElder: z.boolean().optional(),
   status: z.enum(UserStatuses).optional(),
   travelFinishAt: z.date().nullable().optional(),
   battleId: z.string().nullable().optional(),

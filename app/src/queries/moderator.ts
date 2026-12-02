@@ -95,6 +95,7 @@ const additionalContextColumns = (
   avatar: userData.avatar,
   level: userData.level,
   rank: userData.rank,
+  isElder: userData.isElder,
   federalStatus: userData.federalStatus,
   isOutlaw: userData.isOutlaw,
   role: userData.role,

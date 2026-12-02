@@ -35,7 +35,8 @@ describeWithDatabase("staff kage takeover", () => {
       {
         userId: "staff",
         villageId: "takeover-village",
-        rank: "ELDER",
+        rank: "JONIN",
+        isElder: true,
         role: "CONTENT",
         villagePrestige: 0,
       },

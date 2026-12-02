@@ -12,7 +12,6 @@ export const availableJutsuLetterRanks = (userrank: UserRank): LetterRank[] => {
     case "CHUNIN":
       return ["D", "C", "B", "A"];
     case "JONIN":
-    case "ELDER":
     case "ELITE JONIN":
       return ["D", "C", "B", "A", "S", "H"];
   }
@@ -29,7 +28,6 @@ export const availableQuestLetterRanks = (userrank: UserRank): LetterRank[] => {
     case "CHUNIN":
       return ["D", "C", "B"];
     case "JONIN":
-    case "ELDER":
     case "ELITE JONIN":
       return ["D", "C", "B", "A", "S", "H"];
   }
@@ -42,7 +40,7 @@ export const hasRequiredLevel = (userLevel: number, requiredLevel: number) => {
 };
 
 /**
- * Compares along USER_RANK_ORDER, which ranks Elder below Elite Jonin. Any user rank meets a
+ * Compares along USER_RANK_ORDER. Any user rank meets a
  * Student requirement; a NONE requirement is never met.
  */
 export const hasRequiredRank = (userRank?: UserRank, requiredRank?: UserRank) => {
@@ -67,12 +65,11 @@ export const availableRanks = (letterRank?: LetterRank | UserRank): UserRank[] =
     case "JONIN":
       return ["STUDENT", "GENIN", "CHUNIN", "JONIN"];
     case "A":
-    case "ELDER":
-      return ["STUDENT", "GENIN", "CHUNIN", "JONIN", "ELDER"];
+      return ["STUDENT", "GENIN", "CHUNIN", "JONIN"];
     case "S":
     case "ELITE JONIN":
-      return ["STUDENT", "GENIN", "CHUNIN", "JONIN", "ELDER", "ELITE JONIN"];
+      return ["STUDENT", "GENIN", "CHUNIN", "JONIN", "ELITE JONIN"];
     default:
-      return ["STUDENT", "GENIN", "CHUNIN", "JONIN", "ELDER", "ELITE JONIN"];
+      return ["STUDENT", "GENIN", "CHUNIN", "JONIN", "ELITE JONIN"];
   }
 };

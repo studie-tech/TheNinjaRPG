@@ -1912,7 +1912,7 @@ export const warRouter = createTRPCRouter({
       if (!user.villageId) return errorResponse("You must be in a village");
       if (user.villageId !== input.userVillageId)
         return errorResponse("Village mismatch — please refresh and try again");
-      if (user.rank !== "ELDER") return errorResponse("Only elders can vote");
+      if (!user.isElder) return errorResponse("Only elders can vote");
       if (!voteRecord) return errorResponse("Vote not found");
       if (voteRecord.status !== "PENDING")
         return errorResponse("Vote is no longer pending");

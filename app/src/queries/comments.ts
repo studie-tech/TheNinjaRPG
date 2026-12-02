@@ -287,6 +287,7 @@ const conversationCommentColumns = (poster: typeof posterUser | typeof userData)
   username: poster.username,
   avatar: poster.avatar,
   rank: poster.rank,
+  isElder: poster.isElder,
   isOutlaw: poster.isOutlaw,
   level: poster.level,
   role: poster.role,

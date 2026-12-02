@@ -50,7 +50,7 @@ beforeEach(() => {
     },
   });
   vi.spyOn(elderQueries, "listVillageForHandleCutoff").mockResolvedValue([
-    { id: "village", name: "Village" },
+    { id: "village", name: "Village", kageId: "kage" },
   ]);
   vi.spyOn(elderQueries, "listClanForHandleRotation").mockResolvedValue([
     {

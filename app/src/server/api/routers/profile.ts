@@ -1451,6 +1451,17 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("Not allowed to change rank");
       }
 
+      const elderChanged =
+        input.data.isElder !== undefined && input.data.isElder !== target.isElder;
+      if (elderChanged && !canEditRank(user.role))
+        return errorResponse("Not allowed to change Elder position");
+      if (elderChanged && input.data.isElder && target.anbuId)
+        return errorResponse("Leave ANBU before becoming Elder");
+      if (elderChanged && input.data.isElder && village.kageId === target.userId)
+        return errorResponse("The Kage cannot also serve as Elder");
+      if (villageChanged && input.data.isElder)
+        return errorResponse("Remove the Elder position before changing village");
+
       const staffAccountChanged =
         input.data.staffAccount !== undefined &&
         input.data.staffAccount !== target.staffAccount;
@@ -1569,7 +1580,7 @@ export const profileRouter = createTRPCRouter({
           rank: input.data.rank,
         });
       }
-      if (usernameChanged || villageChanged)
+      if (usernameChanged || villageChanged || elderChanged)
         scheduleDiscordSync(ctx.drizzle, target.userId);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),

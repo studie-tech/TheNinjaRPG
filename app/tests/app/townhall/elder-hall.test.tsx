@@ -48,7 +48,8 @@ it("counts the kage's protected tenure on the server clock", () => {
   const elder = {
     userId: "elder",
     villageId: "village",
-    rank: "ELDER",
+    rank: "JONIN",
+    isElder: true,
     isBanned: false,
     isOutlaw: false,
   };

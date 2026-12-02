@@ -58,8 +58,13 @@ describeWithDatabase("monthly elder rotation log", () => {
     );
     await insertUsers(
       [
-        { userId: "renominated", rank: "ELDER" as const, clanId: "kept" },
-        { userId: "retiring", rank: "ELDER" as const, clanId: "kept" },
+        {
+          userId: "renominated",
+          rank: "JONIN" as const,
+          isElder: true,
+          clanId: "kept",
+        },
+        { userId: "retiring", rank: "JONIN" as const, isElder: true, clanId: "kept" },
         {
           userId: "banned-nominee",
           rank: "JONIN" as const,
@@ -89,14 +94,17 @@ describeWithDatabase("monthly elder rotation log", () => {
     expect((await GET(request())).status).toBe(200);
     const db = await getTestDatabase();
     const users = await db.query.userData.findMany({
-      columns: { userId: true, rank: true },
+      columns: { userId: true, rank: true, isElder: true },
     });
     expect(Object.fromEntries(users.map((user) => [user.userId, user.rank]))).toEqual({
-      renominated: "ELDER",
+      renominated: "JONIN",
       retiring: "JONIN",
       "banned-nominee": "JONIN",
       "anbu-leader": "JONIN",
     });
+    expect(users.filter((user) => user.isElder).map((user) => user.userId)).toEqual([
+      "renominated",
+    ]);
     const rows = await db.query.actionLog.findMany({
       where: eq(actionLog.tableName, "village"),
     });

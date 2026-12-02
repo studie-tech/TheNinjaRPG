@@ -68,6 +68,7 @@ type SyncCharacter = {
   level: number;
   villageId: string | null;
   rank: UserRank;
+  isElder?: boolean;
   isOutlaw: boolean;
 };
 

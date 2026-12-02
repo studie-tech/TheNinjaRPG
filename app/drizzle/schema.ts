@@ -3194,6 +3194,7 @@ export const userData = mysqlTable(
     /** One attempt-bound profession delegation; the companion returns when results are collected. */
     petTask: json("petTask").$type<PetTask>(),
     rank: mysqlEnum("rank", consts.UserRanks).default("STUDENT").notNull(),
+    isElder: boolean("isElder").default(false).notNull(),
     isOutlaw: boolean("isOutlaw").default(false).notNull(),
     level: int("level").default(1).notNull(),
     villageId: varchar("villageId", { length: 191 }),

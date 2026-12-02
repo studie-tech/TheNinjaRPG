@@ -498,6 +498,7 @@ export const useConversation = (props: ConversationLogicProps) => {
       username: author.username,
       avatar: author.avatar ?? null,
       rank: author.rank,
+      isElder: author.isElder ?? false,
       isOutlaw: author.isOutlaw ?? false,
       level: author.level,
       role: author.role ?? "USER",

@@ -69,6 +69,7 @@ export const updateUserSchema = z.object({
   villageId: z.string().nullable(),
   role: z.enum(UserRoles),
   rank: z.enum(UserRanks),
+  isElder: z.boolean().optional(),
   jutsus: z.array(z.string()).optional(),
   items: z.array(z.string()).optional(),
   reason: z.string().min(10),

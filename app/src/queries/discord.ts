@@ -274,6 +274,7 @@ export const fetchDiscordAccountLinks = (client: DrizzleClient, discordId: strin
           level: true,
           villageId: true,
           rank: true,
+          isElder: true,
           isOutlaw: true,
         },
       },
@@ -576,7 +577,7 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
   limit: number,
 ) => {
   // Mirrors discordRankRoleKey.
-  const rankKey = sql`CASE WHEN ${userData.rank} = 'NONE' THEN NULL WHEN ${userData.isOutlaw} THEN CONCAT('OUTLAW ', ${userData.rank}) ELSE ${userData.rank} END`;
+  const rankKey = sql`CASE WHEN ${userData.isElder} THEN IF(${userData.isOutlaw}, 'OUTLAW ELDER', 'ELDER') WHEN ${userData.rank} = 'NONE' THEN NULL WHEN ${userData.isOutlaw} THEN CONCAT('OUTLAW ', ${userData.rank}) ELSE ${userData.rank} END`;
   const roleCases = DiscordRankRoleKeys.flatMap((key) => {
     const roleId = discordRankRoleId(rankRoleIds, key);
     return roleId ? [sql`WHEN ${key} THEN ${roleId}`] : [];

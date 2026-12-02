@@ -23,14 +23,21 @@ describe("getElderNomineeSkipReason", () => {
     expect(getElderNomineeSkipReason(nominee, clan)).toBeUndefined();
   });
 
+  it("accepts Elite Jonin without changing their rank", () => {
+    expect(
+      getElderNomineeSkipReason({ ...nominee, rank: "ELITE JONIN" }, clan),
+    ).toBeUndefined();
+  });
+
   it.each([
     [undefined, "Character no longer exists"],
+    [{ ...nominee, isKage: true }, "Already Kage"],
     [{ ...nominee, isBanned: true }, "Banned"],
     [{ ...nominee, villageId: "other" }, "Left the village"],
     [{ ...nominee, clanId: null }, "Left the clan"],
     [{ ...nominee, clanId: "other" }, "Left the clan"],
     [{ ...nominee, anbuId: "squad" }, "In ANBU"],
-    [{ ...nominee, rank: "CHUNIN" }, "Rank is CHUNIN, not JONIN"],
+    [{ ...nominee, rank: "CHUNIN" }, "Rank is CHUNIN, requires at least JONIN"],
   ])("names why a nominee is skipped", (candidate, reason) => {
     expect(getElderNomineeSkipReason(candidate, clan)).toBe(reason);
   });

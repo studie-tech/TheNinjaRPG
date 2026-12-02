@@ -64,6 +64,7 @@ export const fetchAnbuActor = async ({
       villagePrestige: true,
       anbuId: true,
       rank: true,
+      isElder: true,
       role: true,
       isBanned: true,
       isSilenced: true,
@@ -92,6 +93,7 @@ export const fetchAnbuMember = async (client: DrizzleClient, userId: string) =>
       villageId: true,
       anbuId: true,
       rank: true,
+      isElder: true,
       isAi: true,
     },
     where: eq(userData.userId, userId),
@@ -139,6 +141,7 @@ export const fetchAnbuRequester = (client: DrizzleClient, requestId: string) =>
       villageId: true,
       anbuId: true,
       rank: true,
+      isElder: true,
       isAi: true,
     },
     where: inArray(

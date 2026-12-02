@@ -33,7 +33,8 @@ describeWithDatabase("Elder prestige transfers", () => {
         userId: "elder",
         username: "elder",
         villageId,
-        rank: "ELDER",
+        rank: "JONIN",
+        isElder: true,
         villagePrestige: 100,
       },
       {

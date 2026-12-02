@@ -133,7 +133,7 @@ export function ANBUDetailsScreen(props: { params: { anbuid: string } }) {
   // inherit village-scoped moderation UI for a foreign squad.
   const sameVillage = userData.villageId === squad.villageId;
   const isKage = sameVillage && userData.userId === userData.village?.kageId;
-  const isElder = sameVillage && userData.rank === "ELDER";
+  const isElder = sameVillage && userData.isElder;
   const isLeader = userData.userId === squad.leaderId;
   const inSquad = userData.anbuId === squadId;
   const canStaffEdit = canEditClans(userData.role);

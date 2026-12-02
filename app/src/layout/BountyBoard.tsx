@@ -327,6 +327,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
                 Lvl. {b.targetUser.level}{" "}
                 {showUserRank({
                   rank: b.targetUser.rank,
+                  isElder: b.targetUser.isElder,
                   isOutlaw: b.targetUser.isOutlaw,
                 })}
               </p>
@@ -407,6 +408,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
                 Lvl. {b.creatorUser.level}{" "}
                 {showUserRank({
                   rank: b.creatorUser.rank,
+                  isElder: b.creatorUser.isElder,
                   isOutlaw: b.creatorUser.isOutlaw,
                 })}
               </p>
@@ -421,6 +423,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
                     Lvl. {hunter?.level ?? "Unknown"}{" "}
                     {showUserRank({
                       rank: hunter?.rank ?? "NONE",
+                      isElder: hunter?.isElder,
                       isOutlaw: hunter?.isOutlaw ?? false,
                     })}
                   </p>

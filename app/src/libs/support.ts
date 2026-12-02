@@ -19,6 +19,7 @@ export const anonymizeStaffInfo = (user: UserCard, viewer: UserData) => {
       role: "USER" as const,
       level: 1,
       rank: "STUDENT" as const,
+      isElder: false,
       isOutlaw: false,
       federalStatus: "NONE" as const,
     };

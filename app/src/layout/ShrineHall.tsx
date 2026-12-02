@@ -364,7 +364,7 @@ const BoostsTab = ({ user, isActive }: TabProps) => {
     return <Loader explanation="Loading shrine data" />;
 
   const isKage = user.userId === user.village?.kageId;
-  const isElder = user.rank === "ELDER";
+  const isElder = user.isElder;
 
   const level3Shrines = countBoostingShrines(
     capturedSectors?.filter((s) => s.shrineLevel === SHRINE_BOOST_REQUIRED_LEVEL),

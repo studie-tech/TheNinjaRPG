@@ -83,14 +83,19 @@ describe("Kage expulsion admission", () => {
   });
 
   it("protects elders and ranks below the village-leaving requirement before writing", async () => {
-    for (const rank of ["ELDER", "NONE", "STUDENT", "GENIN"] as const) {
-      const client = rejectionClient({ rank });
+    for (const member of [
+      { rank: "JONIN", isElder: true },
+      { rank: "NONE", isElder: false },
+      { rank: "STUDENT", isElder: false },
+      { rank: "GENIN", isElder: false },
+    ] as const) {
+      const client = rejectionClient(member);
       const result = await client.caller.kickMember({
         userId: "member",
         reason: "Repeated harassment of village members",
       });
       expect(result.success).toBe(false);
-      expect(result.message).toContain(rank === "ELDER" ? "elders" : "chunin");
+      expect(result.message).toContain(member.isElder ? "elders" : "chunin");
       expect(client.writes()).toBe(0);
     }
   });

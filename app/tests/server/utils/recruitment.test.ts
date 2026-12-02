@@ -41,7 +41,7 @@ describe("milestonesReachedAt", () => {
     expect(ranks("CHUNIN")).toEqual(["GENIN:1", "CHUNIN:5"]);
     expect(ranks("JONIN")).toEqual(["GENIN:1", "CHUNIN:5", "JONIN:10"]);
     // Elders are chosen from Jonin and rank below Elite Jonin.
-    expect(ranks("ELDER")).toEqual(ranks("JONIN"));
+    expect(ranks("JONIN")).toEqual(ranks("JONIN"));
     expect(ranks("ELITE JONIN")).toEqual([
       "GENIN:1",
       "CHUNIN:5",
@@ -205,7 +205,7 @@ describeWithDatabase("awardRecruitRankMilestones", () => {
 
   it("pays every milestone below a rank reached by skipping ranks", async () => {
     await insertReferral(true);
-    expect((await award("ELDER")).map((o) => o.rank)).toEqual([
+    expect((await award("JONIN")).map((o) => o.rank)).toEqual([
       "GENIN",
       "CHUNIN",
       "JONIN",
@@ -219,9 +219,7 @@ describeWithDatabase("awardRecruitRankMilestones", () => {
     await insertReferral(true);
     await award("JONIN");
     for (const rank of [
-      "ELDER",
       "ELITE JONIN",
-      "ELDER",
       "ELITE JONIN",
       "JONIN",
       "ELITE JONIN",
@@ -248,7 +246,7 @@ describeWithDatabase("awardRecruitRankMilestones", () => {
       "JONIN:10",
       "ELITE JONIN:10",
     ]);
-    expect(await award("ELDER")).toEqual([]);
+    expect(await award("JONIN")).toEqual([]);
     expect(await award("ELITE JONIN")).toEqual([]);
     expect((await recruiterRow()).reputationPointsTotal).toBe(26);
   });

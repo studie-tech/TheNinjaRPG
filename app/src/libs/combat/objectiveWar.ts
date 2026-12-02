@@ -39,7 +39,7 @@ export const getObjectiveWarRole = (
     : undefined;
   const clan = user.clanId ? battle.extraState.clans[user.clanId] : undefined;
   if (village?.kageId === user.userId) return "leader";
-  if (user.rank === "ELDER") return "elder";
+  if (user.isElder) return "elder";
   if (user.isOutlaw && checkCoLeader(user.userId, clan)) return "coleader";
   if (user.anbuId) return "anbu";
   if (user.isOutlaw && checkAssassin(user.userId, clan)) return "assassin";

@@ -52,6 +52,7 @@ export const PublicProfileView: React.FC<{
       username: user.username,
       level: user.level,
       rank: user.rank,
+      isElder: user.isElder,
       isOutlaw: user.isOutlaw,
       avatar: user.avatar,
       displayTitle: user.displayTitle,

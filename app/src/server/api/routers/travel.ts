@@ -466,6 +466,7 @@ export const travelRouter = createTRPCRouter({
           level: user.level,
           experience: user.experience,
           rank: user.rank,
+          isElder: user.isElder,
           isOutlaw: user.isOutlaw,
           isBanned: user.isBanned,
           immunityUntil: user.immunityUntil,
@@ -1241,6 +1242,7 @@ export const travelRouter = createTRPCRouter({
             ...output,
             experience: user.experience,
             rank: user.rank,
+            isElder: user.isElder,
           };
           after(() => updateUserOnMap(pusher, targetSector, broadcast));
           if (targetSector !== sector) {

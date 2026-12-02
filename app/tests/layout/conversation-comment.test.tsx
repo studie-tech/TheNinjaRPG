@@ -117,6 +117,7 @@ const user: PostProps["user"] = {
   avatar: null,
   level: 50,
   rank: "GENIN",
+  isElder: false,
   isOutlaw: false,
   role: "USER",
   federalStatus: "NONE",

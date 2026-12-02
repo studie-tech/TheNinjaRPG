@@ -34,7 +34,7 @@ describeWithDatabase("objective visibility across war endpoints", () => {
       [
         { userId: "attacker-kage", villageId: "a", rank: "JONIN" as const },
         { userId: "ally-kage", villageId: "c", rank: "JONIN" as const },
-        { userId: "ally-elder", villageId: "c", rank: "ELDER" as const },
+        { userId: "ally-elder", villageId: "c", rank: "JONIN" as const, isElder: true },
         { userId: "ally-jonin", villageId: "c", rank: "JONIN" as const },
       ].map((user) => ({
         ...user,

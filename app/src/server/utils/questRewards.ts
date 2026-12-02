@@ -260,7 +260,12 @@ export const updateRewards = async (info: {
     ...userRewardDataUpdate(rewards),
     ...(persistQuestData ? { questData: user.questData } : {}),
     // Only write membership grants; echoing a snapshot would undo a concurrent village change.
-    ...(getNewVillage && villageData ? { villageId: villageData.id } : {}),
+    ...(getNewVillage && villageData
+      ? {
+          isElder: sql`CASE WHEN ${userData.villageId} <=> ${villageData.id} THEN ${userData.isElder} ELSE false END`,
+          villageId: villageData.id,
+        }
+      : {}),
     ...(rolledSageMode
       ? { sageModeId: sql`COALESCE(${userData.sageModeId}, ${rolledSageMode.id})` }
       : {}),

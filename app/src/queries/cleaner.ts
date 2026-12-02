@@ -407,7 +407,7 @@ export const executeRowsForGET7 = (client: Pick<DrizzleClient, "execute">) =>
 /** Execute the database statement for `GET`. */
 export const executeRowsForGET8 = (client: Pick<DrizzleClient, "execute">) =>
   client.execute(
-    sql`UPDATE ${userData} u INNER JOIN ${clan} c ON u.clanId = c.id SET u.villageId = c.villageId WHERE c.hasHideout = true AND u.villageId != c.villageId`,
+    sql`UPDATE ${userData} u INNER JOIN ${clan} c ON u.clanId = c.id SET u.isElder = false, u.villageId = c.villageId WHERE c.hasHideout = true AND u.villageId != c.villageId`,
   );
 
 /** Execute the database statement for `GET`. */

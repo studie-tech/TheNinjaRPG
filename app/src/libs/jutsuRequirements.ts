@@ -322,7 +322,6 @@ export const calcJutsuEquipLimit = (userdata: JutsuEquipLimitUser) => {
       case "CHUNIN":
         return 6 + 2;
       case "JONIN":
-      case "ELDER":
         return 7 + 2;
       case "ELITE JONIN":
         return 8 + 2;

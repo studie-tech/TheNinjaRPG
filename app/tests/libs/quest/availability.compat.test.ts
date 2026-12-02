@@ -55,7 +55,6 @@ describe("isAvailableUserQuests core requirements", () => {
       "CHUNIN",
       "JONIN",
       "ELITE JONIN",
-      "ELDER",
     ] as const) {
       for (const concurrent of [false, true]) {
         const result = isAvailableUserQuests(

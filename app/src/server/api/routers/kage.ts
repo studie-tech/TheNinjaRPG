@@ -22,6 +22,7 @@ import {
   insertVillageElderVoteEntryForCastElderVoteEntry,
 } from "@/queries/elder";
 import {
+  clearKageCandidateElderPosition,
   executeResultForUpgradeStructure,
   fetchElders,
   fetchKageReplacement,
@@ -37,7 +38,6 @@ import {
   listVillageElderVoteForGetRemovalHistory,
   listVillageElderVoteForInitiateKageRemovalVote,
   selectUserDataForUpgradeStructure,
-  setKageCandidateToJonin,
   updateUserDataForSendKagePrestige,
   updateUserDataForTakeKage,
   updateVillageElderVoteForNominateKage,
@@ -125,6 +125,7 @@ export const kageRouter = createTRPCRouter({
       await updateVillageForResignKage(ctx.drizzle, elder, {
         villageId: user.villageId,
       });
+      if (!elder.isAi) await clearKageCandidateElderPosition(ctx.drizzle, elder);
       return { success: true, message: "You have resigned as kage" };
     }),
 
@@ -145,7 +146,7 @@ export const kageRouter = createTRPCRouter({
       // Derived
       const previousSent = records.reduce((acc, curr) => acc + curr.relatedValue, 0);
       // Guards
-      if (user.rank !== "ELDER") return errorResponse("Must be an elder");
+      if (!user.isElder) return errorResponse("Must be an elder");
       if (user.villageId !== kage.villageId) return errorResponse("Wrong village");
       if (!kageVillage || kageVillage.id !== user.villageId) {
         return errorResponse("Can only send prestige to your kage");
@@ -555,7 +556,7 @@ export const kageRouter = createTRPCRouter({
             if (!claim.rowsAffected)
               return errorResponse("A successor has already been nominated");
           }
-          if (candidate.rank === "ELDER") await setKageCandidateToJonin(tx, candidate);
+          if (candidate.isElder) await clearKageCandidateElderPosition(tx, candidate);
           const leaderUpdatedAt = new Date();
           await updateVillageForResignKage(tx, candidate, input, leaderUpdatedAt);
           return {
@@ -566,7 +567,7 @@ export const kageRouter = createTRPCRouter({
               candidateUserId: candidate.userId,
               leaderUpdatedAt,
               ctxUserId: ctx.userId,
-              candidateRank: candidate.rank,
+              candidateIsElder: candidate.isElder,
             }),
           };
         },

@@ -14,10 +14,9 @@ const met = (requiredRank?: UserRank) =>
 
 describe("hasRequiredRank", () => {
   it("compares along the shinobi progression", () => {
-    expect(met("GENIN")).toEqual(["GENIN", "CHUNIN", "JONIN", "ELITE JONIN", "ELDER"]);
-    expect(met("CHUNIN")).toEqual(["CHUNIN", "JONIN", "ELITE JONIN", "ELDER"]);
-    expect(met("JONIN")).toEqual(["JONIN", "ELITE JONIN", "ELDER"]);
-    expect(met("ELDER")).toEqual(["ELITE JONIN", "ELDER"]);
+    expect(met("GENIN")).toEqual(["GENIN", "CHUNIN", "JONIN", "ELITE JONIN"]);
+    expect(met("CHUNIN")).toEqual(["CHUNIN", "JONIN", "ELITE JONIN"]);
+    expect(met("JONIN")).toEqual(["JONIN", "ELITE JONIN"]);
     expect(met("ELITE JONIN")).toEqual(["ELITE JONIN"]);
   });
 
@@ -41,7 +40,6 @@ describe("letter ranks", () => {
     ["GENIN", ["D", "C"], ["D", "C"]],
     ["CHUNIN", ["D", "C", "B", "A"], ["D", "C", "B"]],
     ["JONIN", all, all],
-    ["ELDER", all, all],
     ["ELITE JONIN", all, all],
     ["NONE", ["D"], ["D"]],
   ] as [UserRank, string[], string[]][])(
@@ -55,8 +53,7 @@ describe("letter ranks", () => {
 
 describe("availableRanks", () => {
   const upToJonin = ["STUDENT", "GENIN", "CHUNIN", "JONIN"];
-  const upToElder = [...upToJonin, "ELDER"];
-  const everyRank = [...upToElder, "ELITE JONIN"];
+  const everyRank = [...upToJonin, "ELITE JONIN"];
 
   it.each([
     ["D", ["STUDENT"]],
@@ -66,8 +63,7 @@ describe("availableRanks", () => {
     ["B", ["STUDENT", "GENIN", "CHUNIN"]],
     ["CHUNIN", ["STUDENT", "GENIN", "CHUNIN"]],
     ["JONIN", upToJonin],
-    ["A", upToElder],
-    ["ELDER", upToElder],
+    ["A", upToJonin],
     ["S", everyRank],
     ["ELITE JONIN", everyRank],
     ["H", everyRank],

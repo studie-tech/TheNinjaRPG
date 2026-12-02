@@ -58,6 +58,7 @@ export interface GlobalMapData {
 }
 
 export interface SectorUser {
+  isElder?: boolean;
   /** Viewer-safe resolved art; the sector router substitutes uniforms for masked identities. */
   spriteAppearance?: import("@/validators/characterSprites").SpriteAppearance;
   /** Full-body art drawn in place of the layered character, at twice an NPC's height. */

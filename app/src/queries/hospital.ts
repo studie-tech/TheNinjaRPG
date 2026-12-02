@@ -54,6 +54,7 @@ export const listUserDataForGetHospitalizedUsers = (
       longitude: true,
       latitude: true,
       rank: true,
+      isElder: true,
       isOutlaw: true,
     },
     where: and(

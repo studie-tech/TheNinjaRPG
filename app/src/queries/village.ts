@@ -716,12 +716,12 @@ const villageRelations = {
   kage: { columns: { username: true, userId: true, avatar: true } },
 } as const;
 
-/** Changing membership ends duty, removes a genin's sensei and returns elders to jonin. */
+/** Changing membership ends village offices and duty, and removes a genin's sensei. */
 const villageChangeFields = (user: { rank: UserRank }) => ({
   villageDutyVillageId: null,
   villageDutyStartedAt: null,
   ...(user.rank === "GENIN" && { senseiId: null }),
-  ...(user.rank === "ELDER" && { rank: "JONIN" as const }),
+  isElder: false,
 });
 
 /** Guard membership entry paths against active expulsion bans. */
@@ -761,7 +761,7 @@ export const kickVillageMember = (
     AND actor.villageId = home.id AND actor.isOutlaw = false AND actor.isBanned = false
     AND target.isOutlaw = false AND target.isAi = false
     AND target.clanId IS NULL AND target.anbuId IS NULL
-    AND target.rank <> 'ELDER'
+    AND target.isElder = false
     AND ${inArray(
       sql`target.rank`,
       USER_RANK_ORDER.filter((rank) =>

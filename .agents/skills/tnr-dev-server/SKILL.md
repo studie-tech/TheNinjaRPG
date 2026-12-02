@@ -89,7 +89,7 @@ An omitted `runId` generates a unique worktree-prefixed ID. Providing the same e
 `runId` reuses/reconfigures those users; choose deliberately to avoid resetting another
 chat's scenario. Provisioning replaces the saved credentials file. Up to four users per
 request; keys must stay unique after normalization. Ranks: `STUDENT`, `GENIN`, `CHUNIN`,
-`JONIN`, `ELITE JONIN`, `ELDER`, `NONE`; optional `role` supplies staff scenario permissions.
+`JONIN`, `ELITE JONIN`, `NONE`; optional `role` supplies staff scenario permissions.
 Village names must match `village.name` exactly: `Akikaze`, `Wake Island`, `Hyorin`,
 `Tsukimori`, `Akasumi`, `Iron Shield`, `Shirohana`, `Syndicate`, `Freedom State`, `Horizon`.
 Supply `villageId` instead when known; map labels such as City of Mei do not match.

@@ -65,7 +65,7 @@ export function AcademyScreen() {
               {caps.gens_cap.toLocaleString()} per general and{" "}
               {caps.stats_cap.toLocaleString()} offence and defence.
             </p>
-          ) : userData && ["JONIN", "ELDER"].includes(userData.rank) ? (
+          ) : userData && ["JONIN", "ELITE JONIN"].includes(userData.rank) ? (
             <p className="p-3">
               {eliteJoninExamBlockMessage(userData) ??
                 "You qualify for the Elite Jonin exam. Choose an available exam below."}

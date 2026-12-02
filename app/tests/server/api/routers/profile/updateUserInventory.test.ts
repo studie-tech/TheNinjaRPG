@@ -176,6 +176,45 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     expect(result.success).toBe(true);
     expect(await inventory()).toEqual({ items: [], jutsus: [] });
   });
+  it("appoints and removes an Elder without changing Elite Jonin progression", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ rank: "ELITE JONIN", level: 105 })
+      .where(eq(userData.userId, OWNER));
+    const caller = await callerFor(profileRouter, STAFF);
+    for (const isElder of [true, false]) {
+      const result = await caller.updateUser({
+        id: OWNER,
+        data: editData({ rank: "ELITE JONIN", isElder }),
+      });
+      expect(result.success).toBe(true);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+      ).toMatchObject({ rank: "ELITE JONIN", level: 105, isElder });
+    }
+    const logs = await db.query.actionLog.findMany();
+    expect(logs.some((log) => JSON.stringify(log.changes).includes("isElder"))).toBe(
+      true,
+    );
+  });
+
+  it("rejects an unauthorized Elder appointment before writing", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ role: "USER" }).where(eq(userData.userId, STAFF));
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ isElder: true }),
+    });
+    expect(result).toMatchObject({
+      success: false,
+      message: "Not allowed to change Elder position",
+    });
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+        ?.isElder,
+    ).toBe(false);
+  });
 });
 
 // Keep staff reason moderation deterministic and restore it for later suites.

@@ -489,6 +489,7 @@ export const listPublicUserRows = (
       pvpExperience: true,
       rankedLp: true,
       rank: true,
+      isElder: true,
       reputationPointsTotal: true,
       role: true,
       updatedAt: true,
@@ -600,6 +601,7 @@ export const selectUserJutsuForFetchJutsuTimers = (
       finishTraining: userJutsu.finishTraining,
       senseiId: userData.senseiId,
       rank: userData.rank,
+      isElder: userData.isElder,
     })
     .from(userJutsu)
     .innerJoin(jutsu, eq(userJutsu.jutsuId, jutsu.id))
@@ -803,7 +805,7 @@ export const listUserDataForGetAllAiNames = (
   client.query.userData.findMany({
     where: and(
       eq(userData.isAi, true),
-      ne(userData.rank, "ELDER"),
+      eq(userData.isElder, false),
       input?.arenaOnly ? eq(userData.inArena, true) : undefined,
       input?.arenaOnly ? eq(userData.isSummon, false) : undefined,
     ),
@@ -1122,7 +1124,7 @@ export const insertActionLogForUpdateUser = (
 /** Build the `userData` update for `updateUser`, setting `userId`, using predicates on `userId`. */
 export const updateUserDataForUpdateUser = (
   client: Pick<DrizzleClient, "update">,
-  target: { userId: string },
+  target: { userId: string; isElder: boolean },
   usernameChanged: false | true,
   input: {
     data: {
@@ -1130,6 +1132,7 @@ export const updateUserDataForUpdateUser = (
       bloodlineId: null | string;
       villageId: null | string;
       rank: UserRank;
+      isElder?: boolean;
       bloodlineReskinId?: undefined | null | string;
       sageModeId: null | string;
       staffAccount?: undefined | false | true;
@@ -1169,6 +1172,10 @@ export const updateUserDataForUpdateUser = (
           }
         : {}),
       ...(rankChanged ? { rank: input.data.rank } : {}),
+      ...(input.data.isElder !== undefined && input.data.isElder !== target.isElder
+        ? { isElder: input.data.isElder }
+        : {}),
+      ...(villageChanged ? { isElder: false } : {}),
       ...(bloodlineReskinChanged
         ? { bloodlineReskinId: input.data.bloodlineReskinId ?? null }
         : {}),
@@ -1518,6 +1525,7 @@ export const findUserDataForGetPublicUser2 = (
       pvpLosses: true,
       showPvpRecord: true,
       rank: true,
+      isElder: true,
       rankedLp: true,
       reputationPoints: true,
       role: true,
@@ -1548,6 +1556,7 @@ export const findUserDataForGetPublicUser2 = (
           username: true,
           level: true,
           rank: true,
+          isElder: true,
           isOutlaw: true,
           avatar: true,
         },
@@ -1558,6 +1567,7 @@ export const findUserDataForGetPublicUser2 = (
           username: true,
           level: true,
           rank: true,
+          isElder: true,
           isOutlaw: true,
           avatar: true,
         },
@@ -2585,6 +2595,7 @@ export const findPublicProfileById = (
       username: true,
       level: true,
       rank: true,
+      isElder: true,
       isOutlaw: true,
       avatar: true,
 
@@ -2612,6 +2623,7 @@ export const findPublicProfileByUsername = (
       username: true,
       level: true,
       rank: true,
+      isElder: true,
       isOutlaw: true,
       avatar: true,
 

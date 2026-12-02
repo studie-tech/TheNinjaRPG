@@ -79,7 +79,8 @@ describeWithDatabase("expired elder kage removal protection", () => {
         ...["expired-elder-1", "expired-elder-2", "expired-elder-3"].map((userId) => ({
           userId,
           villageId: "expired-village",
-          rank: "ELDER" as const,
+          rank: "JONIN" as const,
+          isElder: true,
           villagePrestige: KAGE_PRESTIGE_REQUIREMENT,
         })),
       ]);

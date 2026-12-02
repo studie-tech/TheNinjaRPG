@@ -47,7 +47,8 @@ describeWithDatabase("elder kage removal protection", () => {
       ...["elder-1", "elder-2", "elder-3"].map((userId) => ({
         userId,
         villageId: "removal-village",
-        rank: "ELDER" as const,
+        rank: "JONIN" as const,
+        isElder: true,
         villagePrestige: KAGE_PRESTIGE_REQUIREMENT,
       })),
     ]);
@@ -91,9 +92,7 @@ describeWithDatabase("elder kage removal protection", () => {
     expect(notices[0]?.userId).toBe("elder-1");
     const recipients = await db.query.userData.findMany();
     expect(
-      recipients
-        .filter((u) => u.rank === "ELDER")
-        .every((u) => u.unreadNotifications === 1),
+      recipients.filter((u) => u.isElder).every((u) => u.unreadNotifications === 1),
     ).toBe(true);
     expect(recipients.find((u) => u.userId === "kage")?.unreadNotifications).toBe(0);
   });

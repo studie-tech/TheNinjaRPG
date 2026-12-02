@@ -209,6 +209,8 @@ const OUTLAW_PREFIX = "OUTLAW ";
  */
 export const DiscordRankRoleKeys = [
   ...DISCORD_RANKS,
+  "ELDER",
+  "OUTLAW ELDER",
   ...DISCORD_RANKS.map((rank) => `${OUTLAW_PREFIX}${rank}`),
 ] as readonly string[];
 
@@ -216,7 +218,9 @@ export const DiscordRankRoleKeys = [
 export const discordRankRoleKey = (character: {
   rank: UserRank;
   isOutlaw: boolean;
+  isElder?: boolean;
 }): string | null => {
+  if (character.isElder) return character.isOutlaw ? "OUTLAW ELDER" : "ELDER";
   if (character.rank === "NONE") return null;
   return character.isOutlaw ? `${OUTLAW_PREFIX}${character.rank}` : character.rank;
 };

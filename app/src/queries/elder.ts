@@ -101,14 +101,14 @@ export const fetchExpiredElderVotes = async (client: DrizzleClient) => {
   });
 };
 
-/** Build the `userData` selection for `processExpiredElderVotes`, using predicates on `rank` and `isAi`. */
+/** Build the `userData` selection for `processExpiredElderVotes`, using predicates on `isElder` and `isAi`. */
 export const selectUserDataForProcessExpiredElderVotes = (
   client: Pick<DrizzleClient, "select">,
 ) =>
   client
     .select({ userId: userData.userId, villageId: userData.villageId })
     .from(userData)
-    .where(and(eq(userData.rank, "ELDER"), eq(userData.isAi, false)));
+    .where(and(eq(userData.isElder, true), eq(userData.isAi, false)));
 
 /** Build the `village` listing for `processExpiredElderVotes`. */
 export const listVillageForProcessExpiredElderVotes = (
@@ -139,7 +139,7 @@ export const updateVillageElderVoteForRejectWarDeclaration = (
 export const listVillageForHandleCutoff = (client: Pick<DrizzleClient, "query">) =>
   client.query.village.findMany({
     where: eq(village.type, "VILLAGE"),
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, kageId: true },
   });
 
 /** Build the `clan` listing for `handleCutoff`, using predicates on `villageId`. */
@@ -200,23 +200,23 @@ export const listClanForHandleRotation = (client: Pick<DrizzleClient, "query">) 
     },
   });
 
-/** Build the `userData` update for `handleRotation`, setting `rank`, using predicates on `villageId` and `rank`. */
+/** Build the `userData` update for `handleRotation`, setting `isElder`, using predicates on `villageId` and `isElder`. */
 export const updateUserDataForHandleRotation = (
   client: Pick<DrizzleClient, "update">,
   villageIds: string[],
 ) =>
   client
     .update(userData)
-    .set({ rank: "JONIN" })
-    .where(and(inArray(userData.villageId, villageIds), eq(userData.rank, "ELDER")));
+    .set({ isElder: false })
+    .where(and(inArray(userData.villageId, villageIds), eq(userData.isElder, true)));
 
-/** Build the `userData` listing of current elders for `handleRotation`, using predicates on `villageId` and `rank`. */
+/** Build the `userData` listing of current elders for `handleRotation`, using predicates on `villageId` and `isElder`. */
 export const listUserDataForHandleRotationElders = (
   client: Pick<DrizzleClient, "query">,
   villageIds: string[],
 ) =>
   client.query.userData.findMany({
-    where: and(inArray(userData.villageId, villageIds), eq(userData.rank, "ELDER")),
+    where: and(inArray(userData.villageId, villageIds), eq(userData.isElder, true)),
     columns: { userId: true, username: true, villageId: true },
   });
 
@@ -238,14 +238,14 @@ export const listUserDataForHandleRotation = (
     },
   });
 
-/** Build the `userData` update for `handleRotation`, setting `rank`, using predicates on `userId`. */
+/** Build the `userData` update for `handleRotation`, setting `isElder`, using predicates on `userId`. */
 export const updateUserDataForHandleRotation2 = (
   client: Pick<DrizzleClient, "update">,
   toPromote: string[],
 ) =>
   client
     .update(userData)
-    .set({ rank: "ELDER" })
+    .set({ isElder: true })
     .where(inArray(userData.userId, toPromote));
 
 /** Build the `actionLog` insert for `handleRotation`. */

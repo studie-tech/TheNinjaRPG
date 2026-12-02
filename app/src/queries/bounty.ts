@@ -18,6 +18,7 @@ const bountyUserColumns = {
   avatar: true,
   level: true,
   rank: true,
+  isElder: true,
   isOutlaw: true,
   villageId: true,
 } as const;

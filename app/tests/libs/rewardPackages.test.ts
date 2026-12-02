@@ -956,24 +956,24 @@ describe("package validation and merging", () => {
     expect(
       collapseRewards([
         ObjectiveReward.parse({ reward_rank: "JONIN" }),
-        ObjectiveReward.parse({ reward_rank: "ELDER" }),
+        ObjectiveReward.parse({ reward_rank: "JONIN", isElder: true }),
       ]).reward_rank,
-    ).toBe("ELDER");
+    ).toBe("JONIN");
     expect(
       collapseRewards([
-        ObjectiveReward.parse({ reward_rank: "ELDER" }),
+        ObjectiveReward.parse({ reward_rank: "JONIN", isElder: true }),
         ObjectiveReward.parse({ reward_rank: "GENIN" }),
       ]).reward_rank,
-    ).toBe("ELDER");
+    ).toBe("JONIN");
     expect(
       collapseRewards([
         ObjectiveReward.parse({ reward_rank: "ELITE JONIN" }),
-        ObjectiveReward.parse({ reward_rank: "ELDER" }),
+        ObjectiveReward.parse({ reward_rank: "JONIN", isElder: true }),
       ]).reward_rank,
     ).toBe("ELITE JONIN");
     expect(
       collapseRewards([
-        ObjectiveReward.parse({ reward_rank: "ELDER" }),
+        ObjectiveReward.parse({ reward_rank: "JONIN", isElder: true }),
         ObjectiveReward.parse({ reward_rank: "ELITE JONIN" }),
       ]).reward_rank,
     ).toBe("ELITE JONIN");

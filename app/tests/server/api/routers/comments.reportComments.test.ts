@@ -5,13 +5,21 @@ import { maskStaffReportCommentAuthors } from "@/server/api/routers/comments";
 
 type Author = Pick<
   UserData,
-  "username" | "avatar" | "rank" | "isOutlaw" | "level" | "role" | "federalStatus"
+  | "username"
+  | "avatar"
+  | "rank"
+  | "isElder"
+  | "isOutlaw"
+  | "level"
+  | "role"
+  | "federalStatus"
 >;
 
 const author = (role: UserData["role"]): Author => ({
   username: `${role.toLowerCase()}-name`,
   avatar: "custom.png",
   rank: "JONIN",
+  isElder: true,
   isOutlaw: true,
   level: 50,
   role,
@@ -32,6 +40,7 @@ describe("report comment author masking", () => {
       username: "moderator",
       avatar: IMG_AVATAR_DEFAULT,
       rank: "STUDENT",
+      isElder: false,
       isOutlaw: false,
       level: 0,
       role: "MODERATOR",

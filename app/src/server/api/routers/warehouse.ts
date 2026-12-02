@@ -507,7 +507,7 @@ export const warehouseRouter = createTRPCRouter({
       const [war] = getVillageWars(wars, villageData.id);
       if (input.wartime && !war)
         return errorResponse("Wartime access requires an active war");
-      if (!input.wartime && target.rank === "ELDER")
+      if (!input.wartime && target.isElder)
         return errorResponse("Elders receive increased access only during wartime");
       await approveWarehouseMember(ctx.drizzle, {
         userId: target.userId,

@@ -89,7 +89,7 @@ describeWithDatabase("skill-point reconciliation migration", () => {
       { userId: "genin", rank: "GENIN", level: 30, skillPoints: 10 },
       { userId: "genin-31", rank: "GENIN", level: 31, skillPoints: 10 },
       { userId: "elite", rank: "ELITE JONIN", level: 110, skillPoints: 0 },
-      { userId: "elder", rank: "ELDER", level: 100, skillPoints: 30 },
+      { userId: "elder", rank: "JONIN", isElder: true, level: 100, skillPoints: 30 },
       { userId: "ai", rank: "CHUNIN", level: 50, skillPoints: 30, isAi: true },
       { userId: "ai-under", rank: "CHUNIN", level: 50, skillPoints: 10, isAi: true },
       { userId: "correct", rank: "CHUNIN", level: 50, skillPoints: 20 },

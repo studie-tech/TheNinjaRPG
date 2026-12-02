@@ -139,6 +139,7 @@ const blacklistPanel = (success: boolean) => {
     avatar: null,
     level: 50,
     rank: "GENIN" as const,
+    isElder: false,
     role: "USER" as const,
     federalStatus: "NONE" as const,
     isOutlaw: false,

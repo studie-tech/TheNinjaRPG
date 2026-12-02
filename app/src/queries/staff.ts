@@ -434,6 +434,7 @@ export const updateUserDataForCloneUserForDebug = (
     experience: number;
     earnedExperience: number;
     rank: import("@/drizzle/schema").UserRank;
+    isElder: boolean;
     level: number;
     status: import("@/drizzle/schema").UserStatus;
     warTornRespawn: boolean;
@@ -484,6 +485,7 @@ export const updateUserDataForCloneUserForDebug = (
       experience: target.experience,
       earnedExperience: target.earnedExperience,
       rank: target.rank,
+      isElder: target.isElder,
       level: target.level,
       status: target.status,
       warTornRespawn: target.warTornRespawn,

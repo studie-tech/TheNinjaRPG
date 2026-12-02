@@ -835,7 +835,14 @@ export const maskStaffReportCommentAuthors = (
   comments: {
     user: Pick<
       UserData,
-      "username" | "avatar" | "rank" | "isOutlaw" | "level" | "role" | "federalStatus"
+      | "username"
+      | "avatar"
+      | "rank"
+      | "isElder"
+      | "isOutlaw"
+      | "level"
+      | "role"
+      | "federalStatus"
     > | null;
   }[],
 ) => {
@@ -844,6 +851,7 @@ export const maskStaffReportCommentAuthors = (
     comment.user.username = "moderator";
     comment.user.avatar = IMG_AVATAR_DEFAULT;
     comment.user.rank = "STUDENT";
+    comment.user.isElder = false;
     comment.user.isOutlaw = false;
     comment.user.level = 0;
     comment.user.role = "MODERATOR";

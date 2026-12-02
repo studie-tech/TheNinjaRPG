@@ -165,6 +165,7 @@ export const publicState = [
   "maxHealth",
   "maxStamina",
   "rank",
+  "isElder",
   "round",
   "userId",
   "username",

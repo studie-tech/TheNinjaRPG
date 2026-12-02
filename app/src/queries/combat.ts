@@ -2789,7 +2789,7 @@ export const updateUserDataForUpdateUser2 = (
         : {}),
       ...(tookKageSeat
         ? {
-            rank: sql`CASE WHEN ${userData.rank} = 'ELDER' THEN 'JONIN' ELSE ${userData.rank} END`,
+            isElder: false,
           }
         : {}),
       ...(!isIsolated && sendsToHospital(curBattle, result.curHealth)

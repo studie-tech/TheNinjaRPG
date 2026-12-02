@@ -498,8 +498,16 @@ export function manuallyAssignUserStats(user: UserData, stats: AssignableUserSta
   }
 }
 
-export const showUserRank = (user?: { rank?: UserRank; isOutlaw?: boolean }) => {
+export const showUserRank = (user?: {
+  rank?: UserRank;
+  isOutlaw?: boolean;
+  isElder?: boolean;
+}): string => {
   if (!user?.rank) return "Unknown";
+  if (user.isElder) {
+    const title = user.isOutlaw ? "Outlaw Council" : "Elder";
+    return `${title} · ${showUserRank({ ...user, isElder: false })}`;
+  }
   if (user.isOutlaw) {
     switch (user.rank) {
       case "CHUNIN":
@@ -508,8 +516,6 @@ export const showUserRank = (user?: { rank?: UserRank; isOutlaw?: boolean }) => 
         return "Higher Outlaw";
       case "ELITE JONIN":
         return "Warlord";
-      case "ELDER":
-        return "Outlaw Council";
     }
   } else if (user.rank === "ELITE JONIN") {
     return "Elite Jonin";

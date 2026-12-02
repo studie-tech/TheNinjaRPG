@@ -1597,7 +1597,7 @@ export const updateUser = async (
     }
     result.notifications.push(...durabilityNotifications(curBattle, user));
 
-    // A kage cannot also be an elder, so only the winning challenger loses ELDER
+    // A kage cannot also be an elder, so only the winning challenger leaves the Elder council
     const tookKageSeat = didUserTakeKageSeat(curBattle, userId);
 
     // Equipped items gain XP from eligible PvP battles (win vs loss amounts + event multiplier)

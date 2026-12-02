@@ -122,7 +122,7 @@ export function ANBUScreen() {
 
   // Derived
   const isKage = userData.userId === sectorVillage.kageId;
-  const isElder = userData.rank === "ELDER";
+  const isElder = userData.isElder;
   const canCreateMore =
     allSquads && allSquads?.length < getEffectiveStructureLevel(structure);
 

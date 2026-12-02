@@ -220,7 +220,7 @@ export const anbuRouter = createTRPCRouter({
       if (leader.anbuId) return errorResponse("Leader already in a squad");
       if (leader.isAi) return errorResponse("AI cannot be leader");
       if (leader.userId === village.kageId) return errorResponse("Cannot choose kage");
-      if (leader.rank === "ELDER") return errorResponse("Cannot choose elder");
+      if (leader.isElder) return errorResponse("Cannot choose elder");
       if (!hasRequiredRank(leader.rank, ANBU_LEADER_RANK_REQUIREMENT)) {
         return errorResponse("Leader rank too low");
       }
@@ -359,7 +359,7 @@ export const anbuRouter = createTRPCRouter({
         return errorResponse("Wrong village");
       }
       if (!isKage && !isElder && !canStaffEdit) return errorResponse("Not allowed");
-      if (member.rank === "ELDER") return errorResponse("Cannot promote elder");
+      if (member.isElder) return errorResponse("Cannot promote elder");
       if (member.anbuId !== squad.id) return errorResponse("Not in ANBU");
       if (!hasRequiredRank(member.rank, ANBU_LEADER_RANK_REQUIREMENT)) {
         return errorResponse("Leader rank too low");
@@ -1010,7 +1010,7 @@ const getConvenienceStatus = (
   squad: Pick<AnbuSquad, "id" | "leaderId" | "villageId"> | null = null,
 ) => {
   const isKage = user?.userId === user?.village?.kageId;
-  const isElder = user?.rank === "ELDER";
+  const isElder = user?.isElder;
   const inSquad = user?.anbuId === squad?.id;
   const isLeader = inSquad && user?.userId === squad?.leaderId;
   const village = user?.village;

@@ -59,7 +59,14 @@ export const findUserDataForGetSectorShrine = (
   userId: string,
 ) =>
   client.query.userData.findFirst({
-    columns: { userId: true, villageId: true, sector: true, status: true, rank: true },
+    columns: {
+      userId: true,
+      villageId: true,
+      sector: true,
+      status: true,
+      rank: true,
+      isElder: true,
+    },
     where: eq(userData.userId, userId),
     with: { village: { columns: { kageId: true } } },
   });
@@ -534,6 +541,7 @@ export const listMpvpBattleQueueForGetShrineBattles = (
               username: true,
               level: true,
               rank: true,
+              isElder: true,
               avatar: true,
               villageId: true,
             },
