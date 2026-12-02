@@ -146,6 +146,7 @@ export const useAiEditForm = (
     { id: "isEvent", label: "Event AI", type: "boolean" },
     { id: "isWarCamp", label: "War Camp AI", type: "boolean" },
     { id: "isCaravanAi", label: "Caravan AI", type: "boolean" },
+    { id: "isGauntlet", label: "Gauntlet AI", type: "boolean" },
     { id: "inArena", type: "boolean" },
     { id: "inShrines", type: "boolean" },
     {

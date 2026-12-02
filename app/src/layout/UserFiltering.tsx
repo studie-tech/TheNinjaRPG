@@ -104,6 +104,19 @@ const USER_FILTERING_SCHEMA = defineFilteringSchema({
         Boolean((ctx as { aiToggles?: boolean } | undefined)?.aiToggles),
     },
     {
+      id: "isGauntlet",
+      label: "Gauntlet Status",
+      type: "tri-state",
+      defaultValue: undefined,
+      triStateLabels: {
+        labelActive: "Gauntlet Only",
+        labelInactive: "Non-Gauntlet Only",
+        labelAll: "All Gauntlets",
+      },
+      visibleIf: (ctx) =>
+        Boolean((ctx as { aiToggles?: boolean } | undefined)?.aiToggles),
+    },
+    {
       id: "isCaravanAi",
       label: "Caravan Status",
       type: "tri-state",

@@ -37,6 +37,7 @@ import { jutsuRouter } from "./routers/jutsu";
 import { kageRouter } from "./routers/kage";
 import { kessenRouter } from "./routers/kessen";
 import { kessenCollectionRouter } from "./routers/kessenCollection";
+import { kessenGauntletRouter } from "./routers/kessenGauntlet";
 import { kessenPvpRouter } from "./routers/kessenPvp";
 import { linkPromotionRouter } from "./routers/linkpromotion";
 import { logsRouter } from "./routers/logs";
@@ -190,6 +191,7 @@ export const appRouter = createTRPCRouter({
   chakraStorm: chakraStormRouter,
   silentBlade: silentBladeRouter,
   kessen: kessenRouter,
+  kessenGauntlet: kessenGauntletRouter,
   stealth: stealthRouter,
   overworldAi: overworldAiRouter,
   raids: raidsRouter,

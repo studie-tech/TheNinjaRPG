@@ -68,6 +68,7 @@ import {
  */
 export const CircuitMap = ({
   circuit,
+  mapImage,
   cards,
   packs = [],
   selectedKey,
@@ -77,6 +78,7 @@ export const CircuitMap = ({
   className,
 }: {
   circuit: readonly KessenCircuitEntry[];
+  mapImage?: string;
   /** Catalog cards, for first-win reward names. */
   cards: readonly KessenCatalogEntry[];
   packs?: readonly KessenPackEntry[];
@@ -172,7 +174,7 @@ export const CircuitMap = ({
           <div className="kh-map-art" aria-hidden>
             {/* The largest paint of the hall. */}
             <Image
-              src={KESSEN_IMAGES.circuitMap}
+              src={mapImage || KESSEN_IMAGES.circuitMap}
               alt=""
               width={1024}
               height={683}

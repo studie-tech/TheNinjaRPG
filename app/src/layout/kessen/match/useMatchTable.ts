@@ -100,7 +100,7 @@ export const useMatchTable = ({
   // Quick play is a per-device convenience, read after mount so markup hydrates equally.
   useEffect(() => setQuickPlayState(readQuickPlay()), []);
 
-  const npc = npcMatch ? kessenNpc(npcMatch.npcKey) : null;
+  const npc = npcMatch ? (npcMatch.opponent ?? kessenNpc(npcMatch.npcKey)) : null;
   const opponent = duel ? duel.players[other(duel.seat)] : null;
   const opponentName = opponent?.username ?? npc?.name ?? "Opponent";
   // The rule of the variant being played (an Ascended rematch or a boss), for the whole match.

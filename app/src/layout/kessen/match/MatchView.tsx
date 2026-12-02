@@ -158,7 +158,10 @@ export const KessenMatchView = ({
   // The inspected card opens over the board or over the sheet it was read from (a
   // discard, the whole hand); opening a sheet closes it.
   const inspectSheetOpen = table.inspectOpen;
-  const boardUrl = kessenLandscapeUrl(KESSEN_IMAGES.board, 1024);
+  const boardUrl = kessenLandscapeUrl(
+    ("boardImage" in payload && payload.boardImage) || KESSEN_IMAGES.board,
+    1024,
+  );
 
   // A confirmed play closes the sheets over the board (the table closes the inspected
   // card), so its playback and the opponent's reply are seen on the rows; a sheet opened

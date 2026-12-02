@@ -1,0 +1,484 @@
+"use client";
+
+import { Plus, Save, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { api } from "@/app/_trpc/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/number-input";
+import { KessenTiers } from "@/drizzle/constants";
+import { useKessenGauntlet } from "@/hooks/kessen/useKessenGauntlet";
+import { useRequireRole } from "@/hooks/useRequireRole";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import ContentBox from "@/layout/ContentBox";
+import { EnumField, Field } from "@/layout/cardEditorFields";
+import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
+import Image from "@/layout/Image";
+import { CircuitMap } from "@/layout/kessen/hub/CircuitMap";
+import { KESSEN_IMAGES } from "@/layout/kessen/kessenArt";
+import Link from "@/layout/Link";
+import Loader from "@/layout/Loader";
+import { SearchSelect } from "@/layout/SearchSelect";
+import { catalogById, starterDeck, validateDeck } from "@/libs/kessen/deck";
+import { gauntletNpcs } from "@/libs/kessen/gauntlet";
+import { showMutationToast } from "@/libs/toast";
+import { canChangeContent } from "@/utils/permissions";
+import { readUploadResult, showUploadError } from "@/utils/uploadResult";
+import { UploadButton } from "@/utils/uploadthing";
+import type { KessenCatalog, KessenCircuitEntry } from "@/validators/kessen";
+import type {
+  KessenGauntletConfiguration,
+  KessenGauntletOpponent,
+} from "@/validators/kessenGauntlet";
+
+/** Staff controls for Circuit artwork, map placement and Gauntlet decks. */
+export function ManualKessenGauntletScreen() {
+  const { hasAccess } = useRequireRole(canChangeContent);
+  const [reload, setReload] = useState(0);
+  const query = api.kessenGauntlet.get.useQuery(undefined, {
+    enabled: hasAccess,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const catalog = api.kessen.getCatalog.useQuery(undefined, { enabled: hasAccess });
+  if (!hasAccess || query.isPending || catalog.isPending)
+    return <Loader explanation="Loading Gauntlet" />;
+  if (!query.data || !catalog.data)
+    return (
+      <EditorQueryFeedback
+        label="Gauntlet"
+        subtitle="Kessen"
+        backHref="/manual"
+        isError={query.isError || catalog.isError}
+        isFetching={query.isFetching || catalog.isFetching}
+        onRetry={() => {
+          void query.refetch();
+          void catalog.refetch();
+        }}
+      />
+    );
+  return (
+    <GauntletEditor
+      key={`${query.data.revision}-${reload}`}
+      data={query.data}
+      catalog={catalog.data}
+      onReload={async () => {
+        const result = await query.refetch();
+        if (!result.isError) setReload((current) => current + 1);
+      }}
+    />
+  );
+}
+
+function GauntletEditor({
+  data,
+  catalog,
+  onReload,
+}: {
+  data: {
+    revision: number;
+    configuration: KessenGauntletConfiguration;
+    ais: {
+      userId: string;
+      username: string;
+      avatar: string | null;
+      npcTitle: string;
+    }[];
+  };
+  catalog: KessenCatalog;
+  onReload: () => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(data.configuration);
+  const [message, setMessage] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const save = useKessenGauntlet();
+  const busy = save.isPending || uploading;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(data.configuration);
+  const { confirmDiscard, dialog } = useUnsavedChangesGuard(dirty);
+  const updateOpponent = (index: number, patch: Partial<KessenGauntletOpponent>) =>
+    setDraft((current) => ({
+      ...current,
+      opponents: current.opponents.map((opponent, at) =>
+        at === index ? { ...opponent, ...patch } : opponent,
+      ),
+    }));
+  const roster = gauntletNpcs(draft, data.ais, catalog.cards);
+  const preview: KessenCircuitEntry[] = roster.map((npc) => ({
+    key: npc.key,
+    name: npc.name,
+    title: npc.title,
+    location: npc.location,
+    image: npc.image,
+    faction: npc.faction,
+    boss: false,
+    champion: false,
+    tier: npc.standard.tier,
+    ascendedTier: null,
+    lockReason: null,
+    ascendedLockReason: null,
+    wins: 0,
+    firstWinAt: null,
+    ascendedFirstWinAt: null,
+    firstWinPreview: [],
+    houseRule: null,
+    teaches: [],
+    recommendedLesson: null,
+    position: npc.position,
+  }));
+  const addOpponent = () => {
+    const ai = data.ais.find(
+      (entry) => !draft.opponents.some((opponent) => opponent.aiId === entry.userId),
+    );
+    if (!ai) return;
+    const deck = starterDeck("AKIKAZE");
+    setDraft((current) => ({
+      ...current,
+      opponents: [
+        ...current.opponents,
+        {
+          aiId: ai.userId,
+          location: "Circuit table",
+          tier: "GENIN",
+          x: 50,
+          y: 50,
+          leaderId: deck.leaderId,
+          cards: deck.cards,
+        },
+      ],
+    }));
+  };
+  return (
+    <>
+      {dialog}
+      <ContentBox
+        title="Kessen Gauntlet"
+        subtitle="Circuit artwork and opponents"
+        defaultBackHref="/manual"
+      >
+        <p className="mb-3">
+          Create opponents in{" "}
+          <Link href="/manual/ai" className="underline">
+            AI Opponents
+          </Link>{" "}
+          and enable Gauntlet AI, then assign their decks here. Additional opponents
+          unlock after Kazehiko. Built-in opponents and Academy lessons keep their
+          progression and rewards. Matches use the settings saved when they start.
+        </p>
+        <div className="grid gap-4">
+          {(["mapImage", "boardImage"] as const).map((field) => (
+            <Field
+              key={field}
+              id={field}
+              label={
+                field === "mapImage" ? "Circuit map background" : "Match background"
+              }
+              help="Upload artwork or paste a game media URL. Leave empty to use the default."
+            >
+              <Input
+                id={field}
+                value={draft[field]}
+                disabled={busy}
+                onChange={(event) =>
+                  setDraft({ ...draft, [field]: event.target.value })
+                }
+              />
+              <UploadButton
+                endpoint="imageUploader"
+                disabled={busy}
+                onUploadBegin={() => setUploading(true)}
+                onClientUploadComplete={(files) => {
+                  setUploading(false);
+                  const url = readUploadResult(files)?.fileUrl;
+                  if (url) setDraft((current) => ({ ...current, [field]: url }));
+                }}
+                onUploadError={(error) => {
+                  setUploading(false);
+                  showUploadError(error);
+                }}
+              />
+              <Image
+                src={
+                  draft[field] ||
+                  (field === "mapImage"
+                    ? KESSEN_IMAGES.circuitMap
+                    : KESSEN_IMAGES.board)
+                }
+                alt={
+                  field === "mapImage"
+                    ? "Circuit map preview"
+                    : "Match background preview"
+                }
+                width={600}
+                height={300}
+                className="max-h-48 w-full rounded-md object-cover"
+              />
+            </Field>
+          ))}
+        </div>
+      </ContentBox>
+      <ContentBox title="Gauntlet opponents" initialBreak>
+        {data.ais.length === 0 && (
+          <p>Enable Gauntlet AI on an AI opponent to add it here.</p>
+        )}
+        <div className="grid gap-4">
+          {draft.opponents.map((opponent, index) => (
+            <OpponentEditor
+              key={index}
+              opponent={opponent}
+              index={index}
+              ais={data.ais}
+              catalog={catalog}
+              disabled={busy}
+              onChange={(patch) => updateOpponent(index, patch)}
+              onRemove={() =>
+                setDraft((current) => ({
+                  ...current,
+                  opponents: current.opponents.filter((_, at) => at !== index),
+                }))
+              }
+            />
+          ))}
+        </div>
+        <Button
+          className="mt-3"
+          disabled={
+            busy ||
+            draft.opponents.length >= 30 ||
+            data.ais.every((ai) =>
+              draft.opponents.some((opponent) => opponent.aiId === ai.userId),
+            )
+          }
+          onClick={addOpponent}
+        >
+          <Plus className="mr-2 size-4" />
+          Add opponent
+        </Button>
+        <p className="text-muted-foreground mt-3">
+          Gauntlet matches use the usual daily Ryo limits. Card drops follow their
+          difficulty and deck. Additional opponents grant no first-win items.
+        </p>
+      </ContentBox>
+      <ContentBox title="Map preview" initialBreak>
+        <CircuitMap
+          circuit={preview}
+          cards={catalog.cards}
+          packs={catalog.packs}
+          mapImage={draft.mapImage}
+          onSelect={() => undefined}
+        />
+        {message && (
+          <p role="alert" className="mt-3">
+            {message}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            disabled={busy || !dirty}
+            onClick={() => {
+              setMessage(null);
+              save.mutate(
+                { revision: data.revision, configuration: draft },
+                {
+                  onSuccess: (result) => {
+                    showMutationToast(result);
+                    if (!result.success) setMessage(result.message);
+                  },
+                  onError: (error) => setMessage(error.message),
+                },
+              );
+            }}
+          >
+            <Save className="mr-2 size-4" />
+            {save.isPending ? "Saving…" : "Save Gauntlet"}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => confirmDiscard(() => void onReload())}
+          >
+            Reload configuration
+          </Button>
+        </div>
+      </ContentBox>
+    </>
+  );
+}
+
+function OpponentEditor({
+  opponent,
+  index,
+  ais,
+  catalog,
+  disabled,
+  onChange,
+  onRemove,
+}: {
+  opponent: KessenGauntletOpponent;
+  index: number;
+  ais: { userId: string; username: string }[];
+  catalog: KessenCatalog;
+  disabled: boolean;
+  onChange: (patch: Partial<KessenGauntletOpponent>) => void;
+  onRemove: () => void;
+}) {
+  const lookup = catalogById(catalog.cards);
+  const validation = validateDeck(
+    { leaderId: opponent.leaderId, cards: opponent.cards },
+    lookup,
+  );
+  const leader = lookup[opponent.leaderId];
+  const leaders = catalog.cards.filter(
+    (card) =>
+      card.kind === "LEADER" && card.isCollectible && card.variant === "STANDARD",
+  );
+  const available = catalog.cards.filter(
+    (card) =>
+      card.kind !== "LEADER" &&
+      card.isCollectible &&
+      card.variant === "STANDARD" &&
+      (card.faction === "NEUTRAL" || card.faction === leader?.faction),
+  );
+  const prefix = `opponent-${index}`;
+  return (
+    <section
+      className="@container rounded-md border p-3"
+      aria-label={`Opponent ${index + 1}`}
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Opponent {index + 1}</h3>
+        <Button
+          variant="destructive"
+          size="sm"
+          disabled={disabled}
+          onClick={onRemove}
+          aria-label={`Remove opponent ${index + 1}`}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </div>
+      {/* Two fields fit above 432px at the game's root font size. */}
+      <div className="grid gap-3 @xl:grid-cols-2">
+        <SearchSelect
+          label="Gauntlet AI"
+          value={opponent.aiId}
+          options={ais.map((ai) => ({ value: ai.userId, label: ai.username }))}
+          placeholder="Choose Gauntlet AI"
+          disabled={disabled}
+          onChange={(aiId) => onChange({ aiId })}
+        />
+        <EnumField
+          id={`${prefix}-tier`}
+          label="Difficulty"
+          value={opponent.tier}
+          values={KessenTiers}
+          disabled={disabled}
+          onChange={(tier) => onChange({ tier })}
+        />
+        <Field id={`${prefix}-location`} label="Location">
+          <Input
+            id={`${prefix}-location`}
+            value={opponent.location}
+            disabled={disabled}
+            onChange={(event) => onChange({ location: event.target.value })}
+          />
+        </Field>
+        <SearchSelect
+          label="Leader"
+          value={opponent.leaderId}
+          options={leaders.map((card) => ({ value: card.id, label: card.name }))}
+          placeholder="Choose leader"
+          disabled={disabled}
+          onChange={(leaderId) => onChange({ leaderId })}
+        />
+        {(["x", "y"] as const).map((axis) => (
+          <Field
+            key={axis}
+            id={`${prefix}-${axis}`}
+            label={`Map ${axis.toUpperCase()} (%)`}
+          >
+            <NumberInput
+              id={`${prefix}-${axis}`}
+              value={opponent[axis]}
+              min={5}
+              max={95}
+              disabled={disabled}
+              onValueChange={(value) => onChange({ [axis]: value })}
+            />
+          </Field>
+        ))}
+      </div>
+      <h4 className="mt-3 font-semibold">Deck cards</h4>
+      <div className="mt-2 grid gap-2">
+        {opponent.cards.map((entry, at) => (
+          <div key={at} className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SearchSelect
+                label={`Card ${at + 1} for opponent ${index + 1}`}
+                value={entry.itemId}
+                options={available.map((card) => ({
+                  value: card.id,
+                  label: card.name,
+                }))}
+                placeholder={lookup[entry.itemId]?.name ?? entry.itemId}
+                disabled={disabled}
+                onChange={(itemId) =>
+                  onChange({
+                    cards: opponent.cards.map((card, row) =>
+                      row === at ? { ...card, itemId } : card,
+                    ),
+                  })
+                }
+              />
+            </div>
+            <NumberInput
+              aria-label={`Copies of card ${at + 1}`}
+              className="w-16 shrink-0"
+              value={entry.count}
+              min={1}
+              max={30}
+              disabled={disabled}
+              onValueChange={(count) =>
+                onChange({
+                  cards: opponent.cards.map((card, row) =>
+                    row === at ? { ...card, count } : card,
+                  ),
+                })
+              }
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              aria-label={`Remove card ${at + 1}`}
+              onClick={() =>
+                onChange({ cards: opponent.cards.filter((_, row) => row !== at) })
+              }
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+        ))}
+      </div>
+      <Button
+        className="mt-2"
+        variant="outline"
+        disabled={disabled || opponent.cards.length >= 60 || !available[0]}
+        onClick={() => {
+          const card = available.find(
+            (entry) => !opponent.cards.some((row) => row.itemId === entry.id),
+          );
+          if (card)
+            onChange({ cards: [...opponent.cards, { itemId: card.id, count: 1 }] });
+        }}
+      >
+        Add card
+      </Button>
+      <p className="mt-2" role="status">
+        {validation.ok
+          ? "Deck is valid."
+          : validation.errors.map((error) => error.message).join(" ")}
+      </p>
+    </section>
+  );
+}
