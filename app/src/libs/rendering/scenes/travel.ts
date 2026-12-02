@@ -390,7 +390,7 @@ export const createTravelScene = async (options: {
       for (let index = entries.length - 1; index >= 0; index--) {
         const entry = entries[index];
         if (!entry?.description.structureId && !entry?.description.locationId) continue;
-        if (entry.sprite.getBounds().containsPoint(x, y)) {
+        if (entry.containsPoint?.(x, y)) {
           structureId ??= entry.description.structureId ?? null;
           locationId ??= entry.description.locationId ?? null;
         }
