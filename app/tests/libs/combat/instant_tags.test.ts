@@ -180,12 +180,16 @@ describe("instant Jutsu tags", () => {
   it.each([1, 2, 3])(
     "preserves %s full rounds after casting mixed instant and delayed effects",
     (rounds) => {
-      let battle = cast(scenario(), [
+      const result = cast(scenario(), [
         { ...damage(true, rounds), residualModifier: 1 },
         makeTag("heal", { target: "SELF", power: 10, rounds }),
         makeTag("stun", { power: 100, apReduction: 20, rounds, instant: true }),
         makeTag("seal", { power: 100, rounds, instant: true }),
-      ]).newBattle;
+      ]);
+      expect(result.actionEffects.map((effect) => effect.txt)).toContain(
+        `defender bloodline is sealed this round and for the next ${rounds} round${rounds === 1 ? "" : "s"}`,
+      );
+      let battle = result.newBattle;
       expect(calcApReduction(battle, "defender")).toBe(20);
       const castHealth = hp(battle);
       for (let remaining = rounds; remaining >= 0; remaining--) {
