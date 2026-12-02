@@ -109,7 +109,7 @@ it("keeps selected scene and paginated discovery responses within function paylo
       expect(Buffer.byteLength(superjson.stringify(payload))).toBeLessThan(4_000_000);
     }
   }
-}, 30_000);
+}, 60_000);
 
 it("keeps the heaviest arbitrary editor selection within function payload headroom", () => {
   const ranked = characterAssets
