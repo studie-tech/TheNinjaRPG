@@ -1,6 +1,7 @@
 import { expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { VillageStructure } from "@/drizzle/schema";
+import { deferred } from "../setup/deferred";
 
 // Exercise the scene's movement controller without WebGL, as in sector-movement-feedback.test.ts.
 const source = readFileSync(
@@ -149,6 +150,7 @@ const setup = () => {
       target: Destination | null;
     };
     onSuccess: (...args: unknown[]) => Promise<void>;
+    onError: (...args: unknown[]) => Promise<void>;
     onSettled: (...args: unknown[]) => Promise<void>;
   };
   return {
@@ -467,3 +469,168 @@ it("reserves a border move and its destination before asynchronous mutation guar
   test.scope.routeTargetRef.current = { sector: 1, x: 20, y: 7 };
   expect<Destination | null>(test.scope.moveTargetRef.current).toBe(test.requested);
 });
+
+it.each(["before refresh", "during refresh"])(
+  "keeps a newer destination selected %s when a move fails",
+  async (timing) => {
+    const test = setup();
+    const refreshed = deferred<void>();
+    const latest = { sector: 2, x: 8, y: 9 };
+    const refreshMovementPosition = evaluate(
+      `${block("  const refreshMovementPosition = async (", "\n\n  /** Commit the server result")}\nreturn refreshMovementPosition;`,
+      {
+        ...test.scope,
+        utils: {
+          profile: {
+            getUser: {
+              invalidate: () => refreshed.promise,
+              getData: () => ({ userData: landed }),
+            },
+          },
+        },
+      },
+    ) as (target: Destination) => Promise<void>;
+    if (timing === "before refresh") {
+      test.scope.routeTargetRef.current = latest;
+      test.scope.pendingWorldTargetRef.current = latest;
+      test.scope.pendingCrossRef.current = "east";
+    }
+    const recovery = refreshMovementPosition(test.requested);
+    if (timing === "during refresh") {
+      test.scope.routeTargetRef.current = latest;
+      test.scope.pendingWorldTargetRef.current = latest;
+      test.scope.pendingCrossRef.current = "east";
+    }
+    refreshed.resolve();
+    await recovery;
+    expect(test.scope.routeTargetRef.current).toBe(latest);
+    expect(test.scope.pendingWorldTargetRef.current).toBe(latest);
+    expect(test.scope.pendingCrossRef.current).toBe("east");
+    expect(test.scope.snapMovementPosition).toHaveBeenCalledWith(landed);
+    test.scope.movePendingRef.current = false;
+    test.continueMovement();
+    expect(test.scope.move).toHaveBeenCalledWith({
+      from: { x: 3, y: 5 },
+      dest: { x: 8, y: 9 },
+      sector: 2,
+    });
+  },
+);
+
+it("clears a failed destination without retrying it automatically", async () => {
+  const test = setup();
+  const refreshMovementPosition = evaluate(
+    `${block("  const refreshMovementPosition = async (", "\n\n  /** Commit the server result")}\nreturn refreshMovementPosition;`,
+    {
+      ...test.scope,
+      utils: {
+        profile: {
+          getUser: {
+            invalidate: async () => {},
+            getData: () => ({ userData: landed }),
+          },
+        },
+      },
+    },
+  ) as (target: Destination) => Promise<void>;
+  test.scope.pendingWorldTargetRef.current = test.requested;
+  test.scope.pendingCrossRef.current = "east";
+  await refreshMovementPosition(test.requested);
+  expect(test.scope.routeTargetRef.current).toBeNull();
+  expect(test.scope.pendingWorldTargetRef.current).toBeNull();
+  expect(test.scope.pendingCrossRef.current).toBeNull();
+  test.scope.movePendingRef.current = false;
+  test.continueMovement();
+  expect(test.scope.move).not.toHaveBeenCalled();
+});
+
+it.each(["none", "before animation", "during animation", "during refresh"])(
+  "recovers a failed optimistic crossing with a later selection %s",
+  async (timing) => {
+    const test = setup();
+    const walk = deferred<void>();
+    const refreshed = deferred<void>();
+    const crossingResponse = deferred<object>();
+    const latest = { sector: 2, x: 8, y: 9 };
+    const serverPosition = { sector: 1, longitude: 25, latitude: 5, location: "Field" };
+    const refreshMovementPosition = evaluate(
+      `${block("  const refreshMovementPosition = async (", "\n\n  /** Commit the server result")}\nreturn refreshMovementPosition;`,
+      {
+        ...test.scope,
+        utils: {
+          profile: {
+            getUser: {
+              invalidate: () => refreshed.promise,
+              getData: () => ({ userData: serverPosition }),
+            },
+          },
+        },
+      },
+    ) as (target: Destination) => Promise<void>;
+    test.scope.refreshMovementPosition.mockImplementation(refreshMovementPosition);
+    test.scope.continueMovement.mockImplementation(test.continueMovement);
+    test.scope.animateWindowPath.mockImplementation(() => walk.promise);
+    test.scope.windowNavRef.current = {
+      offsetOf: () => ({ dx: 0, dy: 0 }),
+      toUnified: () => ({}),
+      pathFinder: { getShortestPath: () => [{}, {}] },
+    };
+    test.scope.pendingWorldTargetRef.current = { sector: 2, x: 3, y: 5 };
+    const selectLatest = () => {
+      test.scope.routeTargetRef.current = latest;
+      test.scope.pendingWorldTargetRef.current = latest;
+      test.scope.pendingCrossRef.current = "east";
+    };
+    if (timing === "before animation") selectLatest();
+    const crossing = test.handleCrossing(
+      crossingResponse.promise,
+      { sector: 2, x: 3, y: 5 },
+      { x: 25, y: 5 },
+      "Field",
+      {},
+      test.requested,
+    );
+    const context = { walk: Promise.resolve(), target: test.requested };
+    const recovery = crossing.catch((error: unknown) =>
+      test.controller.onError(error, {}, context),
+    );
+    if (timing === "during animation") selectLatest();
+    walk.resolve();
+    crossingResponse.reject(new Error("Crossing response lost"));
+    // Let onError start its profile refresh before another player selection.
+    for (let index = 0; index < 5; index++) await Promise.resolve();
+    expect(test.scope.refreshMovementPosition).toHaveBeenCalledTimes(1);
+    expect(test.scope.move).not.toHaveBeenCalled();
+    expect(test.scope.routeTowardWorldTarget).not.toHaveBeenCalled();
+    if (timing === "during refresh") selectLatest();
+    refreshed.resolve();
+    await recovery;
+    await test.controller.onSettled();
+    expect(test.scope.snapMovementPosition).toHaveBeenCalledWith(serverPosition);
+    expect(test.scope.showMutationToast).toHaveBeenCalledWith({
+      success: false,
+      message: "Could not confirm your move. Please try again.",
+    });
+    expect(test.scope.movePendingRef.current).toBe(false);
+    expect(test.scope.walkAnimatingRef.current).toBe(false);
+    expect(test.scope.move).not.toHaveBeenCalled();
+    if (timing === "none") {
+      expect(test.scope.routeTargetRef.current).toBeNull();
+      expect(test.scope.pendingWorldTargetRef.current).toBeNull();
+      expect(test.scope.pendingCrossRef.current).toBeNull();
+      expect(test.scope.routeTowardWorldTarget).not.toHaveBeenCalled();
+    } else {
+      expect(test.scope.routeTargetRef.current).toBe(latest);
+      expect(test.scope.pendingWorldTargetRef.current).toBe(latest);
+      expect(test.scope.pendingCrossRef.current).toBe("east");
+      expect(test.scope.routeTowardWorldTarget).toHaveBeenCalledTimes(1);
+      expect(test.scope.routeTowardWorldTarget).toHaveBeenCalledWith(
+        latest,
+        { col: 25, row: 5 },
+        {},
+        1,
+        0,
+      );
+    }
+  },
+);

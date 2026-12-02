@@ -591,7 +591,7 @@ describeWithDatabase("Energy queue state transitions", () => {
       longitude: 25,
     });
   });
-  it("rejects a stale queued within-sector move without settling training", async () => {
+  it("allows a within-sector move alongside an Energy update without settling training", async () => {
     await prepare();
     await patch({ regenAt: new Date(Date.now() - 195_000) });
     const before = (await read())!;
@@ -613,10 +613,10 @@ describeWithDatabase("Energy queue state transitions", () => {
         avatar: "https://example.com/avatar.png",
         avatarLight: "https://example.com/avatar.png",
       });
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
     expect(await read()).toEqual(
       expect.objectContaining({
-        longitude: 25,
+        longitude: 24,
         regenAt: before.regenAt,
         updatedAt: changedAt,
         curEnergy: 1,

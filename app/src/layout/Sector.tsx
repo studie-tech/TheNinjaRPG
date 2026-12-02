@@ -1440,17 +1440,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       const navPath =
         startU && goalU ? nav.pathFinder.getShortestPath(startU, goalU) : undefined;
       if (navPath && navPath.length > 1) {
-        const isCurrentTarget = routeTargetRef.current === requestTarget;
-        if (isCurrentTarget) {
-          routeTargetRef.current = crossDest;
+        if (requestTarget && routeTargetRef.current === requestTarget) {
+          // Advancing the route keeps its selection identity so transport recovery owns it too.
+          Object.assign(requestTarget, crossDest);
           pendingWorldTargetRef.current = null;
         }
         await animateWindowPath(navPath, location);
-        await reconcileCrossing(
-          await crossingPromise,
-          mutation,
-          isCurrentTarget ? crossDest : requestTarget,
-        );
+        await reconcileCrossing(await crossingPromise, mutation, requestTarget);
         return;
       }
     }
@@ -1516,10 +1512,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     void updateUsersList({ ...userData, ...data } as UserData, true, true);
   };
 
-  const refreshMovementPosition = async () => {
-    pendingCrossRef.current = null;
-    pendingWorldTargetRef.current = null;
-    setTarget(null);
+  const refreshMovementPosition = async (
+    requestTarget: TravelSnapshot["routeTarget"],
+  ) => {
+    // Drop the failed request, but retain any destination selected while it was pending.
+    if (routeTargetRef.current === requestTarget) {
+      pendingCrossRef.current = null;
+      pendingWorldTargetRef.current = null;
+      setTarget(null);
+    }
     await utils.profile.getUser.invalidate();
     if (!mountedRef.current) return;
     const freshUser = utils.profile.getUser.getData()?.userData;
@@ -1558,7 +1559,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Attacked (success without data) or rejected: re-sync from the server
       showMutationToast(res);
       if (res.userRecovery) await updateUser(res, { ...mutation, refetch: false });
-      await refreshMovementPosition();
+      await refreshMovementPosition(requestTarget);
     }
   };
 
@@ -1676,7 +1677,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         success: false,
         message: "Could not confirm your move. Please try again.",
       });
-      await refreshMovementPosition();
+      await refreshMovementPosition(context?.target ?? moveTargetRef.current);
     },
     // React Query stays pending until animation, reconciliation and any
     // crossing finish, preserving the ANBU auto-attack and movement gates.
