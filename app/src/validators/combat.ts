@@ -39,6 +39,7 @@ import {
   MasteryTypes,
   MaxPoolTypes,
   NonActionItemTypes,
+  PET_MAX_COLLECTION_SLOTS,
   PET_MAX_CONSUME_PETS,
   PoolTypes,
   SAGE_MASTERY_EXP_CAP,
@@ -1079,6 +1080,29 @@ export const IncreaseJutsuSlots = z.object({
   ),
 });
 
+/** Permanent consumable grants share the purchase cap and never execute as combat effects. */
+export const IncreasePetSlots = z.object({
+  ...BaseAttributes,
+  type: tagType("increasepetslots"),
+  description: msg(
+    `Permanently add companion collection slots on consumption. Purchases and consumable grants share the ${PET_MAX_COLLECTION_SLOTS}-slot permanent collection limit; federal bonus slots are separate. The item is not consumed if the grant would exceed the limit.`,
+  ),
+  power: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(PET_MAX_COLLECTION_SLOTS - 1)
+    .prefault(1),
+  powerPerLevel: z.literal(0).prefault(0),
+  calculation: z.literal("static").prefault("static"),
+  target: z.literal("SELF").prefault("SELF"),
+  friendlyFire: z.literal("FRIENDLY").optional(),
+  rounds: BaseAttributes.rounds.refine(
+    (value): boolean => value === undefined,
+    "Pet slot grants have no combat duration",
+  ),
+});
+
 /**
  * InjectJutsusTag: Grants access to selected jutsus flagged as injectableInBattle
  * - editors must restrict selection to jutsus where injectableInBattle=true
@@ -1167,6 +1191,7 @@ export const AllTags = z.union([
   IncreaseHealGivenTag.prefault({}),
   IncreaseHuntingYield.prefault({}),
   IncreaseJutsuSlots.prefault({}),
+  IncreasePetSlots.prefault({}),
   IncreasePotencyTag.prefault({}),
   IncreaseMarriageSlots.prefault({}),
   IncreaseReskinSlots.prefault({}),
@@ -1661,6 +1686,28 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
         `An item may grant at most ${MAX_EXTRA_JUTSU_SLOTS} extra jutsu slots.`,
       );
   }
+  const petSlotGrants = data.effects.filter((e) => e.type === "increasepetslots");
+  if (petSlotGrants.length > 0) {
+    if (
+      data.itemType !== "CONSUMABLE" ||
+      !data.destroyOnUse ||
+      !data.preventBattleUsage ||
+      data.target !== "SELF" ||
+      data.method !== "SINGLE"
+    )
+      addIssue(
+        ctx,
+        "Pet slot grants require a consumable destroyed on use, targeting self with single method and battle usage prevented.",
+      );
+    if (
+      petSlotGrants.reduce((total, effect) => total + effect.power, 0) >
+      PET_MAX_COLLECTION_SLOTS - 1
+    )
+      addIssue(
+        ctx,
+        `An item may grant at most ${PET_MAX_COLLECTION_SLOTS - 1} permanent companion collection slots.`,
+      );
+  }
   // One consumption receipt owns one quest start, restricted to noncombat use on self.
   const questGrants = data.effects.filter((effect) => effect.type === "noncombatquest");
   if (questGrants.some((effect) => !effect.questId.trim()))
@@ -1831,8 +1878,12 @@ const SuperRefineJutsu = (
   ctx: z.RefinementCtx,
 ) => {
   rejectActivityBonuses(data.effects, ctx);
-  if (data.effects.some((e) => e.type === "increasejutsuslots"))
-    addIssue(ctx, "Jutsu slot grants are only supported on non-combat consumables.");
+  if (
+    data.effects.some(
+      (e) => e.type === "increasejutsuslots" || e.type === "increasepetslots",
+    )
+  )
+    addIssue(ctx, "Slot grants are only supported on non-combat consumables.");
   const hasBloodlineRoll = data.effects.find((e) => e.type === "rollbloodline");
   const hasSageModeRoll = data.effects.find((e) => e.type === "rollsagemode");
   const hasRemoveBloodline = data.effects.find((e) => e.type === "removebloodline");
@@ -1932,11 +1983,11 @@ export const SuperRefinePassiveEffects = (
   ctx: z.RefinementCtx,
 ) => {
   effects.forEach((effect, index) => {
-    if (effect.type === "increasejutsuslots") {
+    if (effect.type === "increasejutsuslots" || effect.type === "increasepetslots") {
       ctx.addIssue({
         code: "custom",
         path: [index, "type"],
-        message: "Jutsu slot grants are only supported on non-combat consumables.",
+        message: "Slot grants are only supported on non-combat consumables.",
       });
     }
     if (effect.target === "COORDINATES") {

@@ -17,6 +17,7 @@ const EXCLUDED_TAG_TYPES = new Set([
   "marriageslotincrease",
   "noncombatincreasereskins",
   "increasejutsuslots",
+  "increasepetslots",
   "noncombatgainskill",
   "noncombatquest",
   "unlockitemvariant",

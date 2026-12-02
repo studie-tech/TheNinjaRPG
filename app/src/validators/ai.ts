@@ -140,6 +140,7 @@ export const AvailableEffectTypes = tagTypes.filter(
   (type) =>
     type !== "elementaldamage" &&
     type !== "increasejutsuslots" &&
+    type !== "increasepetslots" &&
     !isActivityBonus({ type }),
 ) as [string, ...string[]];
 

@@ -14,7 +14,11 @@ import { fetchItemWithCraftingRequirements } from "@/queries/item";
 import { itemRouter } from "@/server/api/routers/item";
 import type { DrizzleClient } from "@/server/db";
 import { AiRule } from "@/validators/ai";
-import { ItemValidator, NonCombatConsumeRewardTag } from "@/validators/combat";
+import {
+  IncreasePetSlots,
+  ItemValidator,
+  NonCombatConsumeRewardTag,
+} from "@/validators/combat";
 import { petJutsuFixture } from "../../../../libs/pets/helpers/abilities";
 import {
   insertItems,
@@ -146,6 +150,29 @@ describeWithDatabase("consumable companion rewards", () => {
     expect(await db.query.userPet.findMany()).toHaveLength(1);
     expect((await db.query.userItem.findFirst())?.quantity).toBe(1);
     expect(await db.query.actionLog.findMany()).toHaveLength(1);
+  });
+
+  it("uses bundled slot capacity and replays its grant without another debit", async () => {
+    const db = await getTestDatabase();
+    await insertExistingPet();
+    await db
+      .update(item)
+      .set({
+        target: "SELF",
+        method: "SINGLE",
+        effects: [IncreasePetSlots.parse({}), rewardEffect()],
+      })
+      .where(eq(item.id, "pet-gift"));
+    const caller = callerForDatabase(itemRouter, USER, db);
+    const response = await caller.consume(input);
+    expect(response).toMatchObject({ success: true, petSlotsChanged: true });
+    expect(await caller.consume(input)).toEqual(response);
+    expect(await db.query.userData.findFirst()).toMatchObject({
+      petSlots: 2,
+      money: 107,
+    });
+    expect(await db.query.userPet.findMany()).toHaveLength(2);
+    expect((await db.query.userItem.findFirst())?.quantity).toBe(1);
   });
 
   it("preserves an active companion and its bank when granting another individual of the same species", async () => {

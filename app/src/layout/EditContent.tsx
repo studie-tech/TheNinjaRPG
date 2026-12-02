@@ -1766,7 +1766,9 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           // Replacing an effect starts a new fortification identity.
           "fortifyId",
           "fortifyEnabled",
-          ...(isActivityBonus(shownTag) || shownTag.type === "increasejutsuslots"
+          ...(isActivityBonus(shownTag) ||
+          shownTag.type === "increasejutsuslots" ||
+          shownTag.type === "increasepetslots"
             ? ["rounds", "target", "friendlyFire", "powerPerLevel", "timeTracker"]
             : []),
         ];
@@ -1797,11 +1799,14 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     // Coordinate drafts must reach the parent validator so Save cannot persist an
     // older valid pattern while duplicate or incomplete coordinates are on screen.
     const hasCoordinateDraft = watchAll.target === "COORDINATES";
-    // Keep cache and quest drafts in the parent so Save validates the visible settings.
+    // Keep consumable drafts in the parent so Save validates the visible settings.
     // Waiting on child validity can miss the first selection while validation settles.
-    const hasItemDraft = ["noncombatconsumereward", "noncombatquest"].includes(
-      watchType,
-    );
+    const hasItemDraft = [
+      "noncombatconsumereward",
+      "noncombatquest",
+      "increasejutsuslots",
+      "increasepetslots",
+    ].includes(watchType);
     // Presentation drafts reach the parent so Save validates the visible sizing and placement.
     const hasPresentationDraft =
       !Object.is(watchAll.animationScale, tag.animationScale ?? 1) ||
@@ -1857,7 +1862,11 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
   const ignore = ["timeTracker", "type", "weightedCache", "rewardMode", "fortifyId"];
   if (props.type !== "item" || !props.allowFortify) ignore.push("fortifyEnabled");
   if (props.type !== "jutsu") ignore.push("instant");
-  if (isActivityBonus(tag) || tag.type === "increasejutsuslots")
+  if (
+    isActivityBonus(tag) ||
+    tag.type === "increasejutsuslots" ||
+    tag.type === "increasepetslots"
+  )
     ignore.push(
       ...attributes.filter(
         (key) => key !== "power" && key !== "description" && key !== "fortifyEnabled",
@@ -2072,9 +2081,11 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
               ? activityBonusPowerLabel(tag)
               : tag.type === "increasejutsuslots" && String(value) === "power"
                 ? "Additional jutsu slots"
-                : props.type === "sageMode" && String(value) === "rounds"
-                  ? "Instant (0) or mode duration"
-                  : FORM_LABEL_MAP[value],
+                : tag.type === "increasepetslots" && String(value) === "power"
+                  ? "Additional pet slots"
+                  : props.type === "sageMode" && String(value) === "rounds"
+                    ? "Instant (0) or mode duration"
+                    : FORM_LABEL_MAP[value],
           type: "number",
           readonly: isReputationField && !hasReputationPermission,
         };
@@ -2144,7 +2155,8 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
       values: props.availableTags.filter(
         (type) =>
           (props.allowActivityBonuses || !isActivityBonus({ type })) &&
-          (props.allowJutsuSlotGrants || type !== "increasejutsuslots"),
+          (props.allowSlotGrants ||
+            (type !== "increasejutsuslots" && type !== "increasepetslots")),
       ),
     });
   }
@@ -2620,7 +2632,7 @@ interface EffectFormWrapperProps {
   /** Show per-tag eligibility for items that support Fortify. */
   allowFortify?: boolean;
   /** Offer permanent slot grants only for noncombat consumables. */
-  allowJutsuSlotGrants?: boolean;
+  allowSlotGrants?: boolean;
   /** Opt in only for sources that the runtime includes in passive activity aggregation. */
   allowActivityBonuses?: boolean;
   allowCoordinateTargeting?: boolean;
