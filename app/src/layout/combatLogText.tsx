@@ -28,7 +28,8 @@ export const CombatLogEffect = ({
         /(\b(?:damage|heal(?:s|ed|ing)?|poison(?:ed)?|bleed(?:ing)?|stun(?:ned)?|seal(?:ed)?|shield|absorb|reflect|barrier|chakra|stamina|health|immunity|cooldown|curse)\b)/gi,
       )
       .map((part, index) =>
-        EFFECT_TERM.test(part) ? (
+        // The split's single capture places matched effect terms at odd indexes.
+        index % 2 === 1 ? (
           <span key={index} data-combat-keyword>
             {part}
           </span>
@@ -44,41 +45,50 @@ export const CombatLogEffect = ({
   </span>
 );
 
-const EFFECT_TERM =
-  /^(?:damage|heal(?:s|ed|ing)?|poison(?:ed)?|bleed(?:ing)?|stun(?:ned)?|seal(?:ed)?|shield|absorb|reflect|barrier|chakra|stamina|health|immunity|cooldown|curse)$/i;
-
-const STAT_COLORS: Record<string, string> = {
-  Highest: "gray",
-  Taijutsu: "green",
-  Bukijutsu: "red",
-  Ninjutsu: "blue",
-  Genjutsu: "purple",
-  Strength: "blue",
-  Intelligence: "green",
-  Willpower: "orange",
-  Speed: "blue",
+const STAT_STYLES = {
+  Highest: {
+    color: "gray",
+    className: "text-stone-500 group-data-[theme=dark]/combat-log:text-stone-400",
+  },
+  Taijutsu: {
+    color: "green",
+    className: "text-green-700 group-data-[theme=dark]/combat-log:text-green-400",
+  },
+  Bukijutsu: {
+    color: "red",
+    className: "text-red-600 group-data-[theme=dark]/combat-log:text-red-400",
+  },
+  Ninjutsu: {
+    color: "blue",
+    className: "text-blue-600 group-data-[theme=dark]/combat-log:text-blue-400",
+  },
+  Genjutsu: {
+    color: "purple",
+    className: "text-purple-600 group-data-[theme=dark]/combat-log:text-purple-400",
+  },
+  Strength: {
+    color: "blue",
+    className: "text-blue-800 group-data-[theme=dark]/combat-log:text-blue-300",
+  },
+  Intelligence: {
+    color: "green",
+    className: "text-teal-700 group-data-[theme=dark]/combat-log:text-teal-300",
+  },
+  Willpower: {
+    color: "orange",
+    className: "text-orange-700 group-data-[theme=dark]/combat-log:text-orange-400",
+  },
+  Speed: {
+    color: "blue",
+    className: "text-cyan-700 group-data-[theme=dark]/combat-log:text-cyan-300",
+  },
 };
 
 /** Stat words a battle log effect highlights wherever they appear. */
 const STAT_KEYWORD_HIGHLIGHTS: Record<string, ReactNode> = Object.fromEntries(
-  Object.entries({
-    Highest: "text-stone-500 group-data-[theme=dark]/combat-log:text-stone-400",
-    Taijutsu: "text-green-700 group-data-[theme=dark]/combat-log:text-green-400",
-    Bukijutsu: "text-red-600 group-data-[theme=dark]/combat-log:text-red-400",
-    Ninjutsu: "text-blue-600 group-data-[theme=dark]/combat-log:text-blue-400",
-    Genjutsu: "text-purple-600 group-data-[theme=dark]/combat-log:text-purple-400",
-    Strength: "text-blue-800 group-data-[theme=dark]/combat-log:text-blue-300",
-    Intelligence: "text-teal-700 group-data-[theme=dark]/combat-log:text-teal-300",
-    Willpower: "text-orange-700 group-data-[theme=dark]/combat-log:text-orange-400",
-    Speed: "text-cyan-700 group-data-[theme=dark]/combat-log:text-cyan-300",
-  }).map(([word, className]) => [
+  Object.entries(STAT_STYLES).map(([word, { color, className }]) => [
     word,
-    <span
-      key={word}
-      data-combat-keyword
-      data-log-color={STAT_COLORS[word]}
-      className={className}
-    >
+    <span key={word} data-combat-keyword data-log-color={color} className={className}>
       {word}
     </span>,
   ]),
@@ -86,7 +96,7 @@ const STAT_KEYWORD_HIGHLIGHTS: Record<string, ReactNode> = Object.fromEntries(
 
 /** Timeline badges own their foreground color, so stats inherit it there. */
 const STAT_KEYWORDS = Object.fromEntries(
-  Object.keys(STAT_COLORS).map((word) => [
+  Object.keys(STAT_STYLES).map((word) => [
     word,
     <span key={word} data-combat-keyword>
       {word}
