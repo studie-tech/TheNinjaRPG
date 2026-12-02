@@ -41,6 +41,11 @@ const lethalEntry = {
   createdAt: new Date(),
   updatedAt: new Date(),
 } as BattleAction;
+/** Match the complete effect even when emphasis wraps individual keywords. */
+const matchesDamage = (_: string, element: Element | null) =>
+  element?.hasAttribute("data-log-effect") === true &&
+  element.textContent === "Victim takes 100 damage";
+
 const row = (version: number) => ({
   ...lethalEntry,
   id: `hit-${version}`,
@@ -155,7 +160,7 @@ it.each([4, 3, 5])(
         finished: true,
       });
     });
-    await view.findByText(/Victim takes 100 damage/);
+    await view.findByText(matchesDamage);
     expect(queryClient.getQueryState(battleKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(false);
     view.unmount();
@@ -170,7 +175,7 @@ it("refreshes a cached saved log when it is reopened after the final insert", as
   view.unmount();
   entries = [lethalEntry];
   const reopened = mount(false);
-  await reopened.findByText(/Victim takes 100 damage/);
+  await reopened.findByText(matchesDamage);
   expect(readEntries).toHaveBeenCalledTimes(2);
 });
 
@@ -186,7 +191,7 @@ it("discards a saved log's pre-insert request when reopened before it finishes",
   await act(async () => {
     finishOldRead([]);
   });
-  await reopened.findByText(/Victim takes 100 damage/);
+  await reopened.findByText(matchesDamage);
   expect(readEntries).toHaveBeenCalledTimes(2);
 });
 
@@ -203,11 +208,11 @@ it("discards an in-flight pre-insert history response when the final event arriv
       finished: true,
     });
   });
-  await view.findByText(/Victim takes 100 damage/);
+  await view.findByText(matchesDamage);
   await act(async () => {
     finishOldRead([]);
   });
-  expect(view.getByText(/Victim takes 100 damage/)).toBeTruthy();
+  expect(view.getByText(matchesDamage)).toBeTruthy();
   expect(readEntries).toHaveBeenCalledTimes(2);
 });
 
@@ -227,7 +232,7 @@ it("refreshes an older held log on settlement when the deleted battle cannot adv
       finished: true,
     });
   });
-  await view.findByText(/Victim takes 100 damage/);
+  await view.findByText(matchesDamage);
   expect(readEntries).toHaveBeenCalledTimes(2);
 });
 
@@ -271,7 +276,7 @@ it.each(["websocket", "response"] as const)(
       });
       view.changeState({ ...state, battle: { ...state.battle!, version } });
       await waitFor(() =>
-        expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(version - 1),
+        expect(view.getAllByText(matchesDamage)).toHaveLength(version - 1),
       );
       expect(readEntries).toHaveBeenCalledTimes(1);
     }
@@ -280,7 +285,7 @@ it.each(["websocket", "response"] as const)(
       ...state,
       battle: { ...state.battle!, version: 6 },
     });
-    await reopened.findAllByText(/Victim takes 100 damage/);
+    await reopened.findAllByText(matchesDamage);
     expect(readEntries).toHaveBeenCalledTimes(1);
   },
 );
@@ -298,9 +303,7 @@ it("repairs an already-claimed final version from a delta without a read, includ
       });
     });
   }
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(3),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(3));
   expect(readEntries).toHaveBeenCalledTimes(1);
 });
 
@@ -327,9 +330,7 @@ it("preserves newer committed rows already fetched under an older refresh key", 
   await act(async () => {
     await onEvent?.({ version: 3, logEntries: superjson.serialize([row(2)]) });
   });
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(3),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(3));
   expect(readEntries).not.toHaveBeenCalled();
 });
 
@@ -348,9 +349,7 @@ it("updates a complete older held log directly when terminal state cannot advanc
       finished: true,
     });
   });
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(3),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(3));
   expect(readEntries).not.toHaveBeenCalled();
 });
 
@@ -397,13 +396,11 @@ it("cancels a pre-insert response before seeding a complete final page", async (
       finished: true,
     });
   });
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(3),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(3));
   await act(async () => {
     finishOldRead([]);
   });
-  expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(3);
+  expect(view.getAllByText(matchesDamage)).toHaveLength(3);
   expect(readEntries).toHaveBeenCalledTimes(1);
 });
 
@@ -432,7 +429,7 @@ it.each([
     await act(async () => {
       await onEvent?.({ version: 4, logEntries: null, finished: true });
     });
-    await view.findByText(/Victim takes 100 damage/);
+    await view.findByText(matchesDamage);
     await waitFor(() =>
       expect(queryClient.getQueryData<BattleAction[]>(filteredKey)).toEqual(entries),
     );
@@ -543,9 +540,7 @@ it("repairs multiple mounted terminal keys from the freshest complete page", asy
   await act(async () => {
     await applyLogs("battle", 5, [row(4)], true);
   });
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(4),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(4));
   expect(
     queryClient
       .getQueryData<BattleAction[]>(
@@ -575,9 +570,7 @@ it("recovers an inactive terminal key if a held result later remounts", async ()
   expect(queryClient.getQueryState(heldKey)?.isInvalidated).toBe(true);
   entries = [4, 3, 2, 1].map(row);
   view.changeState({ ...finalState, battle: { ...finalState.battle!, version: 2 } });
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(4),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(4));
   expect(readEntries).toHaveBeenCalledTimes(1);
 });
 
@@ -593,7 +586,7 @@ it("keeps saved unversioned logs on recovery reads even when a versioned source 
   await act(async () => {
     await applyLogs("battle", 4, [lethalEntry]);
   });
-  await view.findByText(/Victim takes 100 damage/);
+  await view.findByText(matchesDamage);
   expect(readEntries).toHaveBeenCalledTimes(2);
 });
 
@@ -640,15 +633,11 @@ it("updates complete saved logs without reads, preserving gap recovery and reord
   ]) {
     await act(async () => applyLogs("battle", version!, [row(delta!)]));
   }
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(3),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(3));
   expect(readEntries).toHaveBeenCalledTimes(1);
   entries = [5, 4, 3, 2, 1].map(row);
   await act(async () => applyLogs("battle", 6, [row(5)]));
-  await waitFor(() =>
-    expect(view.getAllByText(/Victim takes 100 damage/)).toHaveLength(5),
-  );
+  await waitFor(() => expect(view.getAllByText(matchesDamage)).toHaveLength(5));
   expect(readEntries).toHaveBeenCalledTimes(2);
 });
 

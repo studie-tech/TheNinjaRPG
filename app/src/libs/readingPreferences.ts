@@ -18,6 +18,23 @@ export const READING_OPTIONS = {
     { value: "relaxed", label: "Relaxed (1.75)" },
     { value: "spacious", label: "Spacious (2)" },
   ],
+  colorVision: [
+    { value: "default", label: "Game default" },
+    { value: "protanopia", label: "Protanopia (red-blindness)" },
+    { value: "deuteranopia", label: "Deuteranopia (green-blindness)" },
+    { value: "tritanopia", label: "Tritanopia (blue-yellow blindness)" },
+  ],
+  contrast: [
+    { value: "default", label: "Game default" },
+    { value: "soft", label: "Softer contrast" },
+    { value: "high", label: "High contrast" },
+  ],
+  emphasis: [
+    { value: "default", label: "Game default" },
+    { value: "bold", label: "Bold" },
+    { value: "underline", label: "Underline" },
+    { value: "both", label: "Bold and underline" },
+  ],
   palette: [
     { value: "default", label: "Game default" },
     { value: "cream", label: "Cream" },
@@ -36,6 +53,9 @@ export const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
   spacing: "default",
   lineHeight: "default",
   palette: "default",
+  colorVision: "default",
+  contrast: "default",
+  emphasis: "default",
 };
 
 export const READING_ATTRIBUTES = {
@@ -43,6 +63,9 @@ export const READING_ATTRIBUTES = {
   spacing: "data-reading-spacing",
   lineHeight: "data-reading-line-height",
   palette: "data-reading-palette",
+  colorVision: "data-color-vision",
+  contrast: "data-reading-contrast",
+  emphasis: "data-combat-emphasis",
 } as const;
 
 /** Restores each supported field independently; malformed storage uses game defaults. */

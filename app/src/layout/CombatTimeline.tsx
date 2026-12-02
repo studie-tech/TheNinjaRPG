@@ -29,6 +29,7 @@ import {
 import type { BattleAction } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import ContentImage from "@/layout/ContentImage";
+import { CombatLogDescription, CombatLogEffect } from "@/layout/combatLogText";
 import ItemWithEffects, { type GenericObject } from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
 import { availableUserActions } from "@/libs/combat/actions";
@@ -36,7 +37,6 @@ import { EFFECT_TEXT_COLORS } from "@/libs/combat/constants";
 import type { ActionEffect, ReturnedBattle } from "@/libs/combat/types";
 import { getItem, getJutsu, isInstantJutsuEffect } from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
-import { parseHtml } from "@/utils/parse";
 import {
   type CombatPendingAction,
   combatPendingActionAtom,
@@ -426,7 +426,9 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
                     data-reading-text
                     className="font-normal text-muted-foreground text-sm"
                   >
-                    {parseHtml(selected.entry.description ?? "")}
+                    <CombatLogDescription
+                      description={selected.entry.description ?? ""}
+                    />
                   </span>
                 </DialogTitle>
               </DialogHeader>
@@ -451,7 +453,7 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
                             EFFECT_TEXT_COLORS[effect.color],
                           )}
                         >
-                          {effect.txt}
+                          <CombatLogEffect text={effect.txt} colorStats={false} />
                         </span>
                       ))}
                     </div>
