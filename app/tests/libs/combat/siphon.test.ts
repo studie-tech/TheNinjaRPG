@@ -165,7 +165,7 @@ describe("Siphon damage taken conversion", () => {
     expect(shieldHp(result, "attacker")).toBe(0);
   });
 
-  it("converts only damage remaining after an existing shield absorbs part of a hit", () => {
+  it("converts the full hit when an existing shield absorbs part of it", () => {
     const reference = battle([hit()]);
     const damage = healthLost(
       reference,
@@ -178,17 +178,70 @@ describe("Siphon damage taken conversion", () => {
     expect(result.usersEffects.find((effect) => effect.id === shield.id)?.power).toBe(
       0,
     );
-    expect(shieldHp(result)).toBe(Math.floor(damage / 4));
+    expect(shieldHp(result)).toBe(Math.floor(damage / 2));
   });
 
-  it("generates no new shield when an existing shield absorbs the entire hit", () => {
+  it("generates a shield when an existing shield absorbs the entire hit", () => {
+    const reference = battle([hit()]);
+    const damage = healthLost(
+      reference,
+      applyEffects(reference, "attacker", action).newBattle,
+    );
     const shield = existingShield(1000);
     const initial = battle([hit(), siphon(), shield]);
     const { newBattle, actionEffects } = applyEffects(initial, "attacker", action);
     expect(healthLost(initial, newBattle)).toBe(0);
-    expect(shields(newBattle)).toHaveLength(1);
-    expect(shields(newBattle)[0]?.id).toBe(shield.id);
-    expect(actionEffects.some((effect) => effect.txt.includes("siphons"))).toBe(false);
+    expect(shields(newBattle)).toHaveLength(2);
+    expect(
+      newBattle.usersEffects.find((effect) => effect.id === shield.id)?.power,
+    ).toBe(1000 - damage);
+    expect(shieldHp(newBattle)).toBe(1000 - damage + Math.floor(damage / 2));
+    expect(actionEffects).toContainEqual({
+      txt: `defender siphons ${Math.floor(damage / 2)} damage as a shield for 3 rounds`,
+      color: "blue",
+    });
+  });
+
+  it("credits absorption across multiple shields without converting self damage", () => {
+    const reference = battle([hit()]);
+    const damage = healthLost(
+      reference,
+      applyEffects(reference, "attacker", action).newBattle,
+    );
+    const initial = battle([
+      hit(),
+      hit("defender", "defender"),
+      siphon(),
+      existingShield(damage / 4),
+      existingShield(damage / 4),
+    ]);
+    const result = applyEffects(initial, "attacker", action).newBattle;
+    expect(healthLost(initial, result)).toBe(damage * 1.5);
+    expect(shieldHp(result)).toBe(Math.floor(damage / 2));
+  });
+
+  it("does not convert self-inflicted damage absorbed by a shield", () => {
+    const shield = existingShield(1000);
+    const initial = battle([hit("defender", "defender"), siphon(), shield]);
+    const result = applyEffects(initial, "defender", action).newBattle;
+    expect(healthLost(initial, result)).toBe(0);
+    expect(shields(result)).toHaveLength(1);
+    expect(shields(result)[0]?.id).toBe(shield.id);
+  });
+
+  it("counts absorption while Final Stand limits the remaining HP loss", () => {
+    const initial = battle(
+      [
+        hit(),
+        siphon(),
+        existingShield(10),
+        makeEffect("finalstand", { power: 100, rounds: 3 }, runtime("defender")),
+      ],
+      [makeBattleUser("attacker"), makeBattleUser("defender", { curHealth: 21 })],
+    );
+    const result = applyEffects(initial, "attacker", action).newBattle;
+    expect(result.usersState[1]?.curHealth).toBe(1);
+    expect(shieldHp(result)).toBe(15);
   });
 
   it("grants its shield after every hit resolves and absorbs damage on the next action", () => {
