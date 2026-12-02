@@ -18,6 +18,7 @@ import {
 } from "@/drizzle/schema";
 import type { BattleUpdate } from "@/libs/combat/log";
 import { maskBattle } from "@/libs/combat/masking";
+import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import { makeEffect } from "../../../../setup/combat";
@@ -42,6 +43,80 @@ describeWithDatabase("lethal combat history", () => {
     stubRateLimitTransport({ answerOtherRequests: true });
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it("completes the replay when an actionless request settles a spectator's lethal timeout", async () => {
+    const snapshot = await startLethalBattle("ARENA");
+    const db = await getTestDatabase();
+    await insertUsers([{ userId: "observer", username: "observer" }]);
+    snapshot.usersState.forEach((user) => {
+      user.round = user.userId === "killer" ? 1 : 0;
+    });
+    const npcId = snapshot.usersState.find((user) => user.userId !== "killer")!.userId;
+    const old = new Date(Date.now() - 600_000);
+    await db
+      .update(battle)
+      .set({
+        usersState: snapshot.usersState,
+        activeUserId: npcId,
+        roundStartAt: old,
+        updatedAt: old,
+        usersEffects: [
+          makeEffect(
+            "damage",
+            {
+              power: 8,
+              calculation: "static",
+              rounds: 3,
+              generalTypes: [],
+              elements: [],
+            },
+            {
+              id: "lethal-dot",
+              creatorId: "killer",
+              targetId: npcId,
+              targetType: "user",
+              isNew: false,
+              castThisRound: false,
+              createdRound: 1,
+              level: 1,
+            },
+          ),
+        ],
+      })
+      .where(eq(battle.id, snapshot.id));
+    const observer = await callerFor(combatRouter, "observer");
+    const polled = await observer.getBattle({ battleId: snapshot.id });
+    expect(polled.result).toBeNull();
+    const before = await observer.getBattleReplay({ battleId: snapshot.id });
+    expect(before.entries.at(-1)?.replay).toMatchObject({
+      kind: "step",
+      complete: false,
+    });
+
+    const killer = await callerFor(combatRouter, "killer");
+    const battleRead = vi.spyOn(db.query.battle, "findFirst");
+    const result = await killer.performAction({ battleId: snapshot.id });
+    expect(battleRead).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      result: { outcome: "Won" },
+      battleUpdate: { version: polled.battle!.version + 1 },
+    });
+    expect(await db.query.battle.findFirst()).toBeUndefined();
+    const replay = await killer.getBattleReplay({ battleId: snapshot.id });
+    expect(replay.entries).toHaveLength(before.entries.length + 1);
+    expect(replay.entries.at(-1)).toMatchObject({
+      battleVersion: polled.battle!.version,
+      replay: {
+        kind: "step",
+        previousVersion: before.entries.at(-1)!.battleVersion,
+        complete: true,
+      },
+    });
+    const frames = rebuildBattleReplay(replay.entries);
+    expect(
+      frames?.at(-1)?.usersState.find((user) => user.userId === "killer"),
+    ).toMatchObject({ leftBattle: true });
+  });
 
   it.each([
     ["COMBAT", false, "killer"],

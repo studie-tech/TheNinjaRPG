@@ -1008,6 +1008,17 @@ export const combatRouter = createTRPCRouter({
          * Claim the battle version before the parallel mutation phase
          */
         try {
+          // Settlement can change public state without an action or an effects tick.
+          if (!history.length && newBattle.extraState.replayVersion !== undefined) {
+            history.push({
+              battleRound: actionRound,
+              battleVersion: newBattle.version + nActions,
+              appliedEffects: [],
+              description: "Battlefield advances.",
+              replay: replay.record(newBattle, newBattle.version + nActions),
+            });
+            nActions += 1;
+          }
           newBattle.version = newBattle.version + nActions;
           // updateBattle returns the authoritative battleOver — it covers raid
           // boss defeats where surviving teammates exist as friends, which the
