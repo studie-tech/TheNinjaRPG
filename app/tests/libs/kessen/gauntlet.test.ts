@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+import { circuitPinPosition } from "@/layout/kessen/hub/hubData";
 import { starterDeck } from "@/libs/kessen/deck";
 import { gauntletNpcs } from "@/libs/kessen/gauntlet";
 import { npcLockReason } from "@/libs/kessen/npcs";
@@ -62,6 +63,38 @@ it("rejects AI identifiers that would exceed persisted NPC keys", () => {
     kessenGauntletConfigurationSchema.safeParse({
       ...configuration,
       opponents: [opponent],
+    }).success,
+  ).toBe(false);
+});
+
+it.each([
+  { x: 9, y: 13 },
+  { x: 91, y: 13 },
+  { x: 9, y: 79 },
+  { x: 91, y: 79 },
+  { x: 50, y: 50 },
+  { x: 32.5, y: 45.5 },
+])("renders accepted Gauntlet coordinates exactly: %j", (position) => {
+  const parsed = kessenGauntletConfigurationSchema.parse({
+    ...configuration,
+    opponents: [{ ...configuration.opponents[0]!, ...position }],
+  });
+  const [npc] = gauntletNpcs(parsed, ais, KESSEN_SEED_CATALOG);
+  expect(circuitPinPosition(npc!)).toEqual(position);
+});
+
+it.each([
+  { x: 8, y: 50 },
+  { x: 92, y: 50 },
+  { x: 50, y: 12 },
+  { x: 50, y: 80 },
+  { x: 5, y: 5 },
+  { x: 95, y: 95 },
+])("rejects coordinates outside the map's safe inset: %j", (position) => {
+  expect(
+    kessenGauntletConfigurationSchema.safeParse({
+      ...configuration,
+      opponents: [{ ...configuration.opponents[0]!, ...position }],
     }).success,
   ).toBe(false);
 });

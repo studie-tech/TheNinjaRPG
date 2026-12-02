@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { KessenTiers } from "@/drizzle/constants";
+import { KESSEN_CIRCUIT_PIN_BOUNDS, KessenTiers } from "@/drizzle/constants";
 
 /** Staff artwork must use the game's media storage, which Image serves through Bunny. */
 export const kessenGauntletImageSchema = z
@@ -27,8 +27,14 @@ export const kessenGauntletOpponentSchema = z.object({
   aiId: z.string().min(1).max(55),
   location: z.string().trim().min(1).max(191),
   tier: z.enum(KessenTiers),
-  x: z.number().min(5).max(95),
-  y: z.number().min(5).max(95),
+  x: z
+    .number()
+    .min(KESSEN_CIRCUIT_PIN_BOUNDS.x.min)
+    .max(KESSEN_CIRCUIT_PIN_BOUNDS.x.max),
+  y: z
+    .number()
+    .min(KESSEN_CIRCUIT_PIN_BOUNDS.y.min)
+    .max(KESSEN_CIRCUIT_PIN_BOUNDS.y.max),
   leaderId: z.string().min(1).max(191),
   cards: z
     .array(

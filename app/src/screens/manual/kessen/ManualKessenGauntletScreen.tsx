@@ -7,7 +7,7 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
-import { KessenTiers } from "@/drizzle/constants";
+import { KESSEN_CIRCUIT_PIN_BOUNDS, KessenTiers } from "@/drizzle/constants";
 import { useKessenGauntlet } from "@/hooks/kessen/useKessenGauntlet";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
@@ -428,8 +428,8 @@ function OpponentEditor({
             <NumberInput
               id={`${prefix}-${axis}`}
               value={opponent[axis]}
-              min={5}
-              max={95}
+              min={KESSEN_CIRCUIT_PIN_BOUNDS[axis].min}
+              max={KESSEN_CIRCUIT_PIN_BOUNDS[axis].max}
               disabled={disabled}
               onValueChange={(value) => onChange({ [axis]: value })}
             />

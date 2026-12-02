@@ -5459,6 +5459,15 @@ export const KessenTiers = ["GENIN", "CHUNIN", "JONIN", "KAGE"] as const;
 export type KessenTier = (typeof KessenTiers)[number];
 
 /**
+ * Safe map coordinates in percent, leaving room for each pin's portrait above its
+ * anchor and its name plate below.
+ */
+export const KESSEN_CIRCUIT_PIN_BOUNDS = {
+  x: { min: 9, max: 91 },
+  y: { min: 13, max: 79 },
+} as const;
+
+/**
  * The Kessen Circuit's NPC opponents, by key, with the names players see. Their decks,
  * rules and rewards live in `libs/kessen/npcs.ts`; quest objectives name them from here.
  */

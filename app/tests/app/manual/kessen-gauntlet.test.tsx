@@ -160,6 +160,16 @@ it("previews every Circuit opponent and keeps labeled, collapsible decks before 
   expect(opponent.textContent).toContain("Deck needs attention.");
 });
 
+it("limits map coordinates to positions the Circuit map can display", () => {
+  mockQueries();
+  const view = render(<ManualKessenGauntletScreen />);
+  fireEvent.click(view.getByRole("button", { name: /Opponent 1: Challenger/ }));
+  const x = view.getByLabelText("Map X (%)") as HTMLInputElement;
+  const y = view.getByLabelText("Map Y (%)") as HTMLInputElement;
+  expect([x.min, x.max]).toEqual(["9", "91"]);
+  expect([y.min, y.max]).toEqual(["13", "79"]);
+});
+
 it.each([false, true])(
   "locks edits and actions until reload settles (isError=%s)",
   async (isError) => {
