@@ -321,6 +321,7 @@ export const createBattlefieldPreview = async (
         });
       },
       interactive: false,
+      surface: "battlefield-preview",
       viewport: { width, magnify: options.magnify ?? 1 },
       getSnapshot,
       onTap: () => {},

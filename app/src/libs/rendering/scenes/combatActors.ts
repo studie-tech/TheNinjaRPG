@@ -287,7 +287,7 @@ export const createCombatActors = (
                   avatar.description.size,
                   current.user.spriteAnimations!,
                   {
-                    initialEventId: user.spriteAnimationEvent?.id,
+                    initialEventId: current.user.spriteAnimationEvent?.id,
                     maxTextureSize: game.renderer.gl.getParameter(
                       game.renderer.gl.MAX_TEXTURE_SIZE,
                     ),
@@ -688,8 +688,35 @@ export const createCombatActors = (
       if (record.actionAt === undefined) return 0;
       return Math.min(1, (animatedAt - record.actionAt) / duration);
     },
-    snap: () => {
+    /** Snap movement; recorded seeks also settle strikes, deaths, reactions and lost-health trails. */
+    snap: (settle = false) => {
+      if (settle) heldForms.clear();
       for (const record of records.values()) {
+        if (settle) {
+          record.action = undefined;
+          record.actionAt = undefined;
+          record.arrival = undefined;
+          record.deathAt = record.alive ? undefined : Number.NEGATIVE_INFINITY;
+          record.hitAt = undefined;
+          record.artRoot.position.set(0, 0);
+          record.artRoot.tint = 0xffffff;
+          record.artRoot.alpha = 1;
+          record.hp.drain(0, true);
+          record.spriteAnimation?.render({
+            now: animatedAt,
+            moving: false,
+            facing: getFacingDirection(
+              record.user,
+              snapshot?.battle.usersState ?? [],
+              record.user.avatarFacing ?? "left",
+            ),
+            sourceFacing: record.user.avatarFacing ?? "left",
+            event: record.user.spriteAnimationEvent,
+            enabled: false,
+            reducedMotion: true,
+          });
+          updateVisual(record);
+        }
         record.tile = record.target;
         record.walk = null;
         record.root.position.set(-record.target.center.x, -record.target.center.y);

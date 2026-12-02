@@ -226,7 +226,8 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
         className="w-full"
       />
       <ReplayField
-        key={`${battleId}:${seek}`}
+        key={battleId}
+        seek={seek}
         battle={desiredBattle}
         assetIds={assetIds}
         onPresent={present}

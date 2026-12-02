@@ -19,6 +19,7 @@ import {
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
+import * as combatActors from "@/libs/rendering/scenes/combatActors";
 import * as combatEffects from "@/libs/rendering/scenes/combatEffects";
 import * as combatTerrain from "@/libs/rendering/scenes/combatTerrain";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
@@ -27,6 +28,7 @@ import { deferred } from "../../setup/deferred";
 
 const HELD_AVATAR = "https://example.com/held-fighter.png";
 const cleanups: (() => void)[] = [];
+let sequence = 0;
 beforeEach(() => {
   vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -38,7 +40,12 @@ afterEach(() => {
 
 /** Starts a scene against a GPU-free renderer whose fighter artwork is held until released. */
 const start = (
-  extra: { groundEffects?: GroundEffect[]; assets?: GameAsset[] } = {},
+  extra: {
+    groundEffects?: GroundEffect[];
+    assets?: GameAsset[];
+    surface?: "combat" | "battlefield-preview";
+    interactive?: boolean;
+  } = {},
 ) => {
   const fighterArt = deferred<Texture>();
   vi.spyOn(Assets, "load").mockImplementation(async (input) =>
@@ -47,7 +54,7 @@ const start = (
   const user = makeBattleUser("startup-user", {
     isAi: true,
     isOriginal: true,
-    avatar: HELD_AVATAR,
+    avatar: `${HELD_AVATAR}?fixture=${sequence++}`,
     longitude: 6,
     latitude: 5,
   });
@@ -126,6 +133,8 @@ const start = (
     initialZoom: 1,
     lightLayout: true,
     seed: "startup-seed",
+    surface: extra.surface,
+    interactive: extra.interactive,
   }).then((instance) => {
     resolved = true;
     cleanups.push(instance.dispose);
@@ -156,6 +165,85 @@ const settle = async () => {
 };
 
 describe("combat scene startup", () => {
+  it.each([undefined, "battlefield-preview"] as const)(
+    "selects %s renderer policy independently of disabled input",
+    async (surface) => {
+      const fixture = start({ interactive: false, surface });
+      fixture.fighterArt.resolve(Texture.WHITE);
+      await fixture.scene;
+      expect(runtime.createGameRenderer).toHaveBeenCalledWith(
+        expect.objectContaining({ surface: surface ?? "combat", touchAction: "auto" }),
+      );
+    },
+  );
+
+  it("seeks in place without movement or strike cues, then resumes animated movement", async () => {
+    const createActors = vi.spyOn(combatActors, "createCombatActors");
+    const fixture = start();
+    fixture.fighterArt.resolve(Texture.WHITE);
+    const scene = await fixture.scene;
+    fixture.tick();
+    const actors = createActors.mock.results[0]!.value as ReturnType<
+      typeof combatActors.createCombatActors
+    >;
+    const original = fixture.snapshot().battle;
+    const user = original.usersState[0]!;
+    const moved = {
+      ...original,
+      version: original.version + 1,
+      usersState: [
+        {
+          ...user,
+          longitude: 8,
+          curHealth: user.curHealth / 2,
+          spriteAction: {
+            id: "seek-strike",
+            animation: "slash",
+            longitude: 7,
+            latitude: 5,
+          },
+        },
+      ],
+    } as typeof original;
+    fixture.patchSnapshot({ battle: moved, active: false });
+    scene.seek();
+    fixture.tick();
+    const target = scene.grid.getHex({ col: 8, row: user.latitude })!;
+    expect(actors.position(user.userId)).toMatchObject({
+      x: -target.center.x,
+      y: -target.center.y,
+    });
+    expect(actors.cue(user.userId, "seek-strike")).toBe(1);
+    expect(actors.isAnimating()).toBe(false);
+    const canvas = scene.canvas;
+    // Rewind and restart also reconcile on this scene, even while playback is enabled.
+    fixture.patchSnapshot({ battle: original, active: true });
+    scene.seek();
+    fixture.tick();
+    const startTile = scene.grid.getHex({ col: user.longitude, row: user.latitude })!;
+    expect(actors.position(user.userId)).toMatchObject({
+      x: -startTile.center.x,
+      y: -startTile.center.y,
+    });
+    fixture.patchSnapshot({
+      battle: {
+        ...moved,
+        usersState: [{ ...moved.usersState[0]!, curHealth: user.curHealth }],
+      },
+    });
+    scene.refresh();
+    fixture.tick();
+    expect(actors.position(user.userId)?.x).not.toBe(-target.center.x);
+    expect(actors.position(user.userId)?.x).not.toBe(-startTile.center.x);
+    for (let frame = 0; frame < 300; frame++) fixture.tick();
+    expect(actors.position(user.userId)).toMatchObject({
+      x: -target.center.x,
+      y: -target.center.y,
+    });
+    expect(scene.canvas).toBe(canvas);
+    expect(runtime.createGameRenderer).toHaveBeenCalledTimes(1);
+  });
+
   it("draws the field while fighter artwork loads and resolves once the fighters can be seen", async () => {
     const terrain = vi.spyOn(terrainPrimitive, "createHexTerrain");
     const fixture = start();

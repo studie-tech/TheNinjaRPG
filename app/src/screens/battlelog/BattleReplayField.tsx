@@ -17,12 +17,14 @@ import {
 export default function BattleReplayField({
   battle,
   animate,
+  seek,
   actorId,
   assetIds,
   onPresent,
 }: {
   battle: ReturnedBattle;
   animate: boolean;
+  seek: number;
   actorId?: string;
   assetIds: string[];
   onPresent: (logVersion?: number) => void;
@@ -88,6 +90,9 @@ export default function BattleReplayField({
   useLayoutEffect(() => {
     if (scene.error || assets.isError) presented.current();
   }, [scene.error, assets.isError, battle.version]);
+  useLayoutEffect(() => {
+    scene.scene.current?.seek();
+  }, [seek, scene.isReady]);
   useLayoutEffect(() => {
     scene.scene.current?.refresh();
   }, [battle, animate, assets.data, scene.isReady]);

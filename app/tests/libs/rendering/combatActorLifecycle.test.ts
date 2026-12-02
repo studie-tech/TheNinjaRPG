@@ -101,6 +101,40 @@ const setup = async (isAi = true, spriteAppearance?: SpriteAppearance) => {
 };
 
 describe("combat actor reconciliation", () => {
+  it("settles a seek's health trail and reaction, including knockout and revival", async () => {
+    const { actors, user, battle, root, health } = await setup(
+      false,
+      resolveSpriteAppearance({}),
+    );
+    const frame = (now: number) =>
+      actors.animate({ now, delta: 1 / 60, reducedMotion: false }, "viewer", undefined);
+    frame(1000);
+    user.curHealth /= 2;
+    actors.sync({ battle });
+    actors.react(user.userId, { x: 1, y: 0 }, "heavy");
+    frame(1070);
+    expect(health.visible).toBe(true);
+    actors.snap(true);
+    frame(1080);
+    expect(health.visible).toBe(false);
+    const art = root.getChildByLabel("combat-art")!;
+    expect(art.position).toMatchObject({ x: 0, y: 0 });
+    expect(art.tint).toBe(0xffffff);
+    user.curHealth = 0;
+    actors.sync({ battle });
+    await actors.ready();
+    actors.snap(true);
+    frame(1100);
+    expect(actors.isAnimating()).toBe(false);
+    user.curHealth = user.maxHealth;
+    actors.sync({ battle });
+    await actors.ready();
+    actors.snap(true);
+    frame(1200);
+    expect(actors.headPosition(user.userId)).toBeDefined();
+    expect(actors.isAnimating()).toBe(false);
+  });
+
   it("frees idle animation sheets when a battle starts with sprite animation off", async () => {
     const lease = acquireAnimationTexture({
       id: "idle",

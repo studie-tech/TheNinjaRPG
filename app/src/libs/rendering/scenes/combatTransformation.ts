@@ -431,6 +431,8 @@ export const createCombatTransformation = (
       }
     },
     isPlaying: () => !!active,
+    /** Drop a staged arrival when a recorded seek presents its final state. */
+    reset: stop,
     dispose: () => {
       if (!behind.destroyed) behind.destroy({ children: true });
       if (!container.destroyed) container.destroy({ children: true });
