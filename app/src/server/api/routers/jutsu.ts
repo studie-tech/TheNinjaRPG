@@ -4,6 +4,8 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   like,
   ne,
   notInArray,
@@ -509,6 +511,12 @@ export const jutsuRouter = createTRPCRouter({
         favoriteIds: z.array(z.string()).max(500).optional(),
         /** Opening active/queued jutsu, after favorites and before other learned jutsu. */
         trainingIds: z.array(z.string()).max(500).optional(),
+        /**
+         * Staff-made reskin variants (`reskinParentJutsuId` set): `exclude` keeps them off
+         * the manual jutsu database, `only` lists them on the manual reskins page. Unset
+         * lists both, as Training Grounds needs for players who own a bloodline reskin.
+         */
+        linkedReskins: z.enum(["exclude", "only"]).optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -518,7 +526,15 @@ export const jutsuRouter = createTRPCRouter({
       const hiddenScope = await jutsuCatalogueHiddenScope(ctx, input.hidden);
 
       // Build the base DB filter
-      const baseFilters = jutsuDatabaseFilter(input, hiddenScope);
+      const baseFilters = [
+        ...jutsuDatabaseFilter(input, hiddenScope),
+        ...(input.linkedReskins === "exclude"
+          ? [isNull(jutsu.reskinParentJutsuId)]
+          : []),
+        ...(input.linkedReskins === "only"
+          ? [isNotNull(jutsu.reskinParentJutsuId)]
+          : []),
+      ];
 
       const ownerId = input.ownedFirst ? (ctx.userId ?? undefined) : undefined;
       const results = await listJutsuForGetAll(ctx.drizzle, baseFilters, input, skip, {
