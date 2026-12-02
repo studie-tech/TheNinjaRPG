@@ -490,6 +490,7 @@ describe("combat result screen", () => {
       result: result(),
       isOutlaw: false,
       isQuest: false,
+      countsForPvpKillQuests: true,
       showPvpEnergy: false,
     });
     fireEvent.click(back);
@@ -512,6 +513,7 @@ describe("combat result screen", () => {
   });
 
   it.each([
+    ["VILLAGE_PROTECTOR", { outcome: "Won" }, ["Return to Profile"]],
     ["SHRINE_WAR", { outcome: "Won" }, ["Return to Profile", "Back to Shrine"]],
     ["SHRINE_WAR", { outcome: "Lost" }, ["Return to Profile"]],
     [
@@ -528,7 +530,10 @@ describe("combat result screen", () => {
     });
     expect(buttonTexts(view)).toEqual([...buttons]);
     expect(state.rewards).toHaveBeenLastCalledWith(
-      expect.objectContaining({ isQuest: battleType === "QUEST" }),
+      expect.objectContaining({
+        isQuest: battleType === "QUEST",
+        countsForPvpKillQuests: false,
+      }),
     );
   });
 
