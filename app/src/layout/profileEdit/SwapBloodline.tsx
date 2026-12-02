@@ -310,7 +310,7 @@ export const SwapBloodline: React.FC = () => {
         {!isFetching && historyLines.length > 0 && (
           <RankGroups
             groups={groupBloodlinesByRank(historyLines)}
-            selectedId={bloodline?.id}
+            selectedId={isOpen ? bloodline?.id : undefined}
             packed={isDiamond}
             note={exclusionNote}
             onSelect={(line) => {
