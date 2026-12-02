@@ -10,6 +10,7 @@ import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import {
   characterDesignColors,
   characterDesignDyeZones,
+  characterMaterialLabel,
   characterDesignName as wardrobeName,
 } from "@/libs/characterSprites/designs";
 import { characterWardrobeCategory } from "@/libs/characterSprites/playground";
@@ -429,7 +430,13 @@ function WardrobeColors({
             {channels.map((channel) => (
               <CharacterColorSwatches
                 key={channel}
-                label={channelLabels[channel] ?? channel}
+                label={
+                  config.materialLabels?.[
+                    channel as (typeof characterMaterials)[number]
+                  ] ??
+                  channelLabels[channel] ??
+                  characterMaterialLabel(config, channel)
+                }
                 value={layer.materialColors?.[channel] ?? "AUTO"}
                 values={[
                   "AUTO",

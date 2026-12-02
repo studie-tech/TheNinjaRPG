@@ -475,7 +475,9 @@ export const createLayeredCharacter = async (
           mirror: mirrored,
           z: entry.sheet.z,
           ...(standardZ === undefined ? {} : { standardZ }),
-          ...(entry.sheet.fourTone ? { fourTone: true } : {}),
+          ...(entry.sheet.fourTone && !entry.sheet.fourTone.original
+            ? { fourTone: true }
+            : {}),
           ...(entry.sheet.intensityTint && !entry.sheet.fourTone
             ? { intensityTint: entry.sheet.intensityTint }
             : {}),

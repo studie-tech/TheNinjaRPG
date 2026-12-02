@@ -31,6 +31,7 @@ import {
   characterDesignColors,
   characterDesignDyeZones,
   characterDesignName,
+  characterMaterialLabel,
 } from "@/libs/characterSprites/designs";
 import { cn } from "@/libs/shadui";
 import type {
@@ -304,7 +305,7 @@ export const CharacterEquipmentFields = <
                           return (
                             <div className="space-y-1">
                               <CharacterColorSwatches
-                                label={`${channel[0]!.toUpperCase() + channel.slice(1)} colour`}
+                                label={`${characterMaterialLabel(selectedDesign, channel)} colour`}
                                 value={values[channel] ?? "AUTO"}
                                 values={["AUTO", ...palettes]}
                                 automaticLabel={

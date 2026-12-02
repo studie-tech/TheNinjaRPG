@@ -80,7 +80,7 @@ export const renderCharacterThumbnail = async (
     const layout = catalog.layouts[sheet.layout]!;
     if (hasStand && !layout.clips.stand) return [];
     const frame = characterFrame(catalog, sheet, "stand", facing, 0, true);
-    if (!frame || !sheet.depth) return [];
+    if (!frame || (!sheet.depth && !sheet.fourTone?.original)) return [];
     return [{ sheet, layout, frame }];
   });
   if (!parts.length) throw new Error("No character thumbnail pose available");
@@ -88,9 +88,9 @@ export const renderCharacterThumbnail = async (
   const layers = [];
   for (const { sheet, layout, frame } of parts) {
     signal.throwIfAborted();
-    let pixels: Uint8Array, depth: Uint8Array;
+    let pixels: Uint8Array, depth: Uint8Array | undefined;
     if (sheet.fourTone) {
-      const lease = acquireCharacterMedia(sheet.image);
+      const lease = acquireCharacterMedia(sheet.image, !!sheet.fourTone.original);
       signal.addEventListener("abort", lease.release, { once: true });
       try {
         const source = await lease.resource;
@@ -108,7 +108,7 @@ export const renderCharacterThumbnail = async (
           return result;
         };
         pixels = crop(color);
-        depth = crop(source.depth);
+        depth = sheet.fourTone.original ? undefined : crop(source.depth);
       } finally {
         signal.removeEventListener("abort", lease.release);
         lease.release();
@@ -125,7 +125,7 @@ export const renderCharacterThumbnail = async (
       pixelsPerUnit: layout.pixelsPerUnit ?? 64,
       mirror: !!frame.mirror,
       z: sheet.z,
-      ...(sheet.fourTone ? { fourTone: true } : {}),
+      ...(sheet.fourTone && !sheet.fourTone.original ? { fourTone: true } : {}),
       ...(sheet.intensityTint && !sheet.fourTone
         ? { intensityTint: sheet.intensityTint }
         : {}),

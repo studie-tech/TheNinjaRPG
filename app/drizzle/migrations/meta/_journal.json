@@ -1422,6 +1422,13 @@
       "when": 1796210048440,
       "tag": "0203_keen_iron_fist",
       "breakpoints": false
+    },
+    {
+      "idx": 204,
+      "version": "5",
+      "when": 1796218885169,
+      "tag": "0204_common_silvermane",
+      "breakpoints": false
     }
   ]
 }

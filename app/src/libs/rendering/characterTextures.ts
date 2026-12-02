@@ -10,23 +10,23 @@ import { createLeaseCache } from "@/libs/rendering/leaseCache";
 const sources = new WeakMap<CharacterMedia, Texture>();
 const loaded = new Map<
   string,
-  { texture: Texture; depthTexture: Texture; release: () => void }
+  { texture: Texture; depthTexture: Texture | null; release: () => void }
 >();
 const atlasCache = createLeaseCache({
   load: async (key) => {
     const sheet = JSON.parse(key) as CharacterSheet;
-    const lease = acquireCharacterMedia(sheet.image);
+    const lease = acquireCharacterMedia(sheet.image, !!sheet.fourTone?.original);
     try {
       const source = await lease.resource;
-      let depthTexture = sources.get(source);
-      if (!depthTexture) {
+      let depthTexture = sheet.fourTone?.original ? null : sources.get(source);
+      if (!depthTexture && !sheet.fourTone?.original) {
         depthTexture = texture(source.depth, source.width, source.height);
         sources.set(source, depthTexture);
       }
       const pixels = shadeCharacterMedia(source, sheet.fourTone!, sheet.intensityTint);
       const result = {
         texture: texture(pixels, source.width, source.height),
-        depthTexture,
+        depthTexture: depthTexture ?? null,
         release: lease.release,
       };
       loaded.set(key, result);

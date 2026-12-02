@@ -9,7 +9,10 @@ import {
   packCharacterCatalog,
   unpackCharacterCatalog,
 } from "@/libs/characterSprites/transport";
-import { characterConfigValidator } from "@/validators/characterAsset";
+import {
+  type CharacterAssetSheet,
+  characterConfigValidator,
+} from "@/validators/characterAsset";
 import { characterMapManifestValidator } from "@/validators/characterMap";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import { characterAssets } from "../../setup/characterSprites";
@@ -29,7 +32,7 @@ const atlas = (name: string, factor = 1) => ({
   },
   palette: { channel: "skin" as const, images: { light: url(`${name}-skin`) } },
 });
-const fixture = async (id: string, fourTone?: { reference: number }) => {
+const fixture = async (id: string, fourTone?: CharacterAssetSheet["fourTone"]) => {
   const sheets = (factor = 1) => {
     const material = (name: string) => {
       const source = atlas(name, factor);
@@ -57,6 +60,7 @@ const fixture = async (id: string, fourTone?: { reference: number }) => {
     map: undefined,
     defaultColor: "gray",
     defaultEyes: "blue",
+    ...(fourTone?.channels ? { materialPalette: { blue: [0.03, 0.08, 0.4] } } : {}),
     variants: { "male/gray/blue": sheets(), "female/gray/blue": sheets() },
   });
   const base = buildCharacterCatalog([{ id, characterConfig: config }]);
@@ -104,6 +108,35 @@ const fixture = async (id: string, fourTone?: { reference: number }) => {
   return { base, look, manifests, fetcher };
 };
 afterEach(() => vi.restoreAllMocks());
+
+it("keeps material identities when map palettes reorder or omit tiny surfaces", async () => {
+  for (const [mask, accepted] of [
+    ["21", true],
+    ["2", true],
+    ["28", false],
+    [undefined, false],
+  ] as const) {
+    const { base, look, manifests } = await fixture(`mapped-surfaces-${mask}`, {
+      reference: 0.25,
+      channels: "12",
+    });
+    const target = unpackCharacterCatalog(manifests[32]!.catalog);
+    for (const sheets of Object.values(target.entries))
+      for (const sheet of sheets) {
+        sheet.travel!.fourTone!.channels = mask;
+        sheet.travel!.offhand!.fourTone!.channels = mask;
+      }
+    manifests[32]!.catalog = packCharacterCatalog(target);
+    const request = loadCharacterMapCatalog(
+      base,
+      look,
+      32,
+      new AbortController().signal,
+    );
+    if (accepted) expect(await request).not.toBe(base);
+    else await expect(request).rejects.toThrow("preserve poses, dyes, depth");
+  }
+});
 
 it("keeps four-tone material normalization bound to its source design at map density", async () => {
   const material = { reference: 0.25 };

@@ -163,13 +163,13 @@ export const parseCharacterPlaygroundRecipe = (
     throw new Error(`Unknown character designs: ${[...new Set(missing)].join(", ")}`);
   for (const layer of parsed.data.layers) {
     const eyes = layer.eyes ?? catalog.designs[layer.profile]!.defaultEyes;
-    const colors = [
-      layer.color,
-      ...Object.values(layer.materialColors ?? {}).filter((color) => color !== null),
-    ];
+    const design = catalog.designs[layer.profile]!;
     if (
-      colors.some(
+      !catalog.entries[`${layer.profile}/${parsed.data.body}/${layer.color}/${eyes}`] ||
+      Object.values(layer.materialColors ?? {}).some(
         (color) =>
+          color !== null &&
+          !design.materialPalette?.[color] &&
           !catalog.entries[`${layer.profile}/${parsed.data.body}/${color}/${eyes}`],
       )
     )

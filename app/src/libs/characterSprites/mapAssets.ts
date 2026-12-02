@@ -5,6 +5,7 @@ import {
   selectCharacterCatalog,
   visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
+import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import {
   characterArtworkFingerprint,
   readCharacterMediaJson,
@@ -165,7 +166,16 @@ const matchingAtlas = (
   source.z === target.z &&
   source.bodyRegions === target.bodyRegions &&
   Boolean(source.depth) === Boolean(target.depth) &&
-  canonicalJson(source.fourTone ?? null) === canonicalJson(target.fourTone ?? null) &&
+  source.fourTone?.reference === target.fourTone?.reference &&
+  source.fourTone?.original === target.fourTone?.original &&
+  canonicalJson(source.fourTone?.references ?? null) ===
+    canonicalJson(target.fourTone?.references ?? null) &&
+  Boolean(source.fourTone) === Boolean(target.fourTone) &&
+  Boolean(source.fourTone?.channels) === Boolean(target.fourTone?.channels) &&
+  // Resampling changes palette-entry order and can remove a subpixel surface, but cannot add a dye.
+  matchingDyeMasks(source.fourTone?.channels, target.fourTone?.channels) &&
+  canonicalJson(source.fourTone?.tints ?? null) ===
+    canonicalJson(target.fourTone?.tints ?? null) &&
   canonicalJson(source.intensityTint ?? null) ===
     canonicalJson(target.intensityTint ?? null) &&
   source.palette?.channel === target.palette?.channel &&
@@ -199,3 +209,12 @@ const matchingAtlas = (
           source.layout.ground.y * scale === target.layout.ground.y,
       )
     : !target.layout.ground);
+
+/** Density tiers may omit tiny surfaces while keeping every remaining material identity. */
+const matchingDyeMasks = (source?: string, target?: string) => {
+  if (Boolean(source) !== Boolean(target)) return false;
+  const channels = new Set(characterDyeMask(source));
+  return [...new Set(characterDyeMask(target))].every(
+    (channel) => channel === "0" || channels.has(channel),
+  );
+};

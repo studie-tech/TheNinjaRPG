@@ -11,6 +11,20 @@ import {
 import { characterAssets } from "../../setup/characterSprites";
 
 const catalog = buildCharacterCatalog(characterAssets);
+it("imports independent material palettes while requiring a real base colour variant", () => {
+  const current = structuredClone(catalog);
+  const recipe = defaultCharacterPlaygroundRecipe();
+  const layer = recipe.layers.find((layer) => layer.profile === "hair-short")!;
+  current.designs[layer.profile]!.materialPalette = { gold: [0.8, 0.5, 0.1] };
+  layer.materialColors = { cloth: "gold" };
+  expect(parseCharacterPlaygroundRecipe(JSON.stringify(recipe), current)).toEqual(
+    recipe,
+  );
+  layer.color = "gold";
+  expect(() =>
+    parseCharacterPlaygroundRecipe(JSON.stringify(recipe), current),
+  ).toThrow();
+});
 it("round-trips a layered recipe with dyes, disabled equipment and left-hand attachments", () => {
   const recipe = defaultCharacterPlaygroundRecipe();
   recipe.layers.push({

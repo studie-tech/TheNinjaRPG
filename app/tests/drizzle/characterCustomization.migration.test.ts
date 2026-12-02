@@ -108,10 +108,26 @@ describeWithDatabase("adult character customization migration", () => {
       color: "white",
       materialColors: { metal: "white" },
     });
-    for (const body of ["male", "female"] as const)
-      expect(
-        spriteLayerSheets(characterCatalog, { version: 1, body, layers: [] }, visual),
-      ).toEqual(characterCatalog.entries[`wide-hat/${body}/white/blue`]!);
+    for (const body of ["male", "female"] as const) {
+      const sheets = spriteLayerSheets(
+        characterCatalog,
+        { version: 1, body, layers: [] },
+        visual,
+      );
+      expect(sheets.map((sheet) => sheet.image)).toEqual(
+        characterCatalog.entries[`wide-hat/${body}/white/blue`]!.map(
+          (sheet) => sheet.image,
+        ),
+      );
+      const metal = sheets.flatMap((sheet) =>
+        sheet.fourTone?.tints?.metal ? [sheet.fourTone.tints.metal] : [],
+      );
+      expect(metal.length).toBeGreaterThan(0);
+      for (const tint of metal)
+        expect(tint).toEqual(
+          characterCatalog.designs["wide-hat"]!.materialPalette!.white!,
+        );
+    }
   });
 
   it("upgrades published designs, composes multi-garment recipes and applies audited appearances idempotently", async () => {

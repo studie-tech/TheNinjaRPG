@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import { isBunnyCdnUrl } from "@/utils/image";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 import {
   characterAnimationNames,
+  characterColorValidator,
   characterMaterials,
 } from "@/validators/characterSprites";
 
@@ -256,6 +258,30 @@ const atlas = z.object({
   fourTone: z
     .object({
       reference: z.number().finite().min(0).max(1),
+      /** Painted sprite imports retain their exact baked RGB and use layer order instead of mesh depth. */
+      original: z.literal(true).optional(),
+      /** Painted imports normalize each surface independently of its baked base colour. */
+      references: z
+        .partialRecord(z.enum(characterMaterials), z.number().finite().min(0).max(1))
+        .optional(),
+      /** One stable material index plus one per intrinsic colour; zero retains its natural palette. */
+      channels: z
+        .string()
+        .min(1)
+        .max(65535)
+        .refine((value) => {
+          try {
+            characterDyeMask(value);
+            return true;
+          } catch {
+            return false;
+          }
+        }, "Provide a bounded character dye mask.")
+        .optional(),
+      /** Resolved colour ramps share the immutable shade IDs and camera depth. */
+      tints: z
+        .partialRecord(z.enum(characterMaterials), characterIntensityTintValidator)
+        .optional(),
     })
     .optional(),
   /** Exact camera depth comes from an opaque RGB image or the shared four-tone container. */
@@ -324,6 +350,18 @@ export const characterConfigValidator = z
       .min(1)
       .max(32)
       .regex(/^[a-z0-9_-]+$/),
+    /** Staff-facing physical surface names, such as blade, grip and inner panel. */
+    materialLabels: z
+      .partialRecord(z.enum(characterMaterials), z.string().trim().min(1).max(48))
+      .optional(),
+    /** Shared linear RGB ramps for authored surfaces, independent of natural skin/hair colours. */
+    materialPalette: z
+      .record(characterColorValidator, characterIntensityTintValidator)
+      .refine(
+        (palette) =>
+          Object.keys(palette).length > 0 && Object.keys(palette).length <= 32,
+      )
+      .optional(),
     variants: z.record(
       z.string().regex(/^(male|female)\/[a-z0-9_-]+\/[a-z0-9_-]+$/),
       z.array(characterSheetValidator).min(1).max(16),
@@ -447,9 +485,16 @@ export const characterConfigValidator = z
           });
         for (const atlas of [sheet, ...(sheet.travel ? [sheet.travel] : [])]) {
           for (const entry of [atlas, ...(atlas.offhand ? [atlas.offhand] : [])])
-            if (
+            if (entry.fourTone?.channels && !config.materialPalette)
+              ctx.addIssue({
+                code: "custom",
+                path: ["variants", key],
+                message: "Authored colour channels require a material palette.",
+              });
+            else if (
               entry.fourTone &&
-              (entry.depth !== entry.image ||
+              ((!entry.fourTone.original && entry.depth !== entry.image) ||
+                (entry.fourTone.original && entry.depth !== undefined) ||
                 Object.values(entry.palette?.images ?? {}).some(
                   (image) => image !== entry.image,
                 ))

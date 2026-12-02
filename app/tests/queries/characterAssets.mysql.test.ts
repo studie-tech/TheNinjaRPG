@@ -30,6 +30,7 @@ import * as characterSceneCatalog from "@/server/utils/caches/characterSceneCata
 import * as ssrf from "@/server/utils/ssrf";
 import { gameAssetValidator } from "@/validators/asset";
 import type { CharacterConfig } from "@/validators/characterAsset";
+import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
 import { seedCharacterAssets } from "../../drizzle/seeds/characterSprites";
 import { prepareDevCharacter } from "../../scripts/dev-characters";
@@ -51,7 +52,7 @@ import {
   resetTables,
   runRawSql,
 } from "../setup/testDatabase";
-
+import publicationFixtures from "./fixtures/characterPublicationMigration.json";
 import itemAppearanceMigration from "./fixtures/itemAppearanceMigration.json";
 
 const bundledAssets = characterSeedAssets();
@@ -110,13 +111,20 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
       "paired-daggers",
       "paired-katana",
     ]);
-    await database
-      .insert(gameAsset)
-      .values(
-        bundledAssets.filter(
-          (asset) => targets.has(asset.id) && !created.has(asset.id),
-        ),
-      );
+    const destinations = new Map(
+      publicationFixtures.map((row) => [
+        row.id,
+        characterManifestReferenceValidator.parse(row.publishedManifest),
+      ]),
+    );
+    await database.insert(gameAsset).values(
+      bundledAssets
+        .filter((asset) => targets.has(asset.id) && !created.has(asset.id))
+        .map((asset) => ({
+          ...asset,
+          characterManifest: destinations.get(asset.id) ?? asset.characterManifest,
+        })),
+    );
     await insertItems(
       itemAppearanceMigration
         .filter((row) => row.kind === "Item")
