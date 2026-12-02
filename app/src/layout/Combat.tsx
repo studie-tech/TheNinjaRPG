@@ -969,9 +969,7 @@ const Combat: React.FC<CombatProps> = (props) => {
             timeDiff,
           })
         : null;
-    setGuidedTile((previous) =>
-      previous?.col === next?.col && previous?.row === next?.row ? previous : next,
-    );
+    setGuidedTile((previous) => (isSameTile(previous, next) ? previous : next));
   }, [
     combat.isReady,
     combat.scene,
@@ -1147,6 +1145,12 @@ const Combat: React.FC<CombatProps> = (props) => {
 };
 
 export default Combat;
+
+/** Whether two optional tiles name the same place. */
+const isSameTile = (
+  a: { col: number; row: number } | null,
+  b: { col: number; row: number } | null,
+) => (a && b ? a.col === b.col && a.row === b.row : a === b);
 
 /** A guided turn's hex: one tile, twice as wide as it is tall, laid over the tile itself. */
 const GUIDED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
