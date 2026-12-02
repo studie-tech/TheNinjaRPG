@@ -63,7 +63,6 @@ export const availableRanks = (letterRank?: LetterRank | UserRank): UserRank[] =
     case "CHUNIN":
       return ["STUDENT", "GENIN", "CHUNIN"];
     case "JONIN":
-      return ["STUDENT", "GENIN", "CHUNIN", "JONIN"];
     case "A":
       return ["STUDENT", "GENIN", "CHUNIN", "JONIN"];
     case "S":
