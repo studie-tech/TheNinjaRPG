@@ -2273,9 +2273,10 @@ describeWithDatabase("Companion ownership, economy and generation", () => {
     }
   });
 
-  it("equips published pet jutsus and activated owned skills within rarity slots and the shared budget", async () => {
+  it("equips published pet jutsus and activated owned skills within rarity slots regardless of ability power", async () => {
     const database = await getTestDatabase();
-    await readyPet(database, { rank: 4, artRank: 4, experience: 100000 });
+    await readyPet(database, { rank: 1, artRank: 1, experience: 0 });
+    await database.update(petSpecies).set({ rarity: "COMMON" });
     await database
       .update(userData)
       .set({ rank: "CHUNIN", petExperience: 75 })
@@ -2292,7 +2293,7 @@ describeWithDatabase("Companion ownership, economy and generation", () => {
     await database
       .insert(skillTree)
       .values([
-        petSkillFixture(),
+        petSkillFixture({ tier: 3 }),
         petSkillFixture({ id: "inactive-skill", name: "Inactive Skill" }),
         petSkillFixture({ id: "foreign-skill", name: "Foreign Skill" }),
       ]);
@@ -2305,13 +2306,13 @@ describeWithDatabase("Companion ownership, economy and generation", () => {
     expect((await caller.getPet()).abilities.skills.map((entry) => entry.id)).toEqual([
       "pet-muscle",
     ]);
-    const valid = { petId, jutsuIds: ["pet-strike"], skillIds: ["pet-muscle"] };
+    const valid = { petId, jutsuIds: ["expensive-strike"], skillIds: ["pet-muscle"] };
     expect((await caller.updateAbilities(valid)).success).toBe(true);
     const saved = await readPet(database);
     for (const loadout of [
       { ...valid, skillIds: ["foreign-skill"] },
       { ...valid, skillIds: ["inactive-skill"] },
-      { ...valid, jutsuIds: ["expensive-strike"] },
+      { ...valid, jutsuIds: ["pet-strike", "expensive-strike"] },
       { ...valid, jutsuIds: ["pet-strike", "pet-strike"], skillIds: [] },
     ])
       expect((await caller.updateAbilities(loadout)).success).toBe(false);

@@ -1612,6 +1612,15 @@ it("offers a free gender setting before the cutoff and shows it read-only afterw
 });
 
 it("keeps the selected loadout and save action before compact searchable choices and enforces shared slots", async () => {
+  data.pet = { ...data.pet!, rank: 1, artRank: 1, experience: 0 };
+  data.abilities.jutsus = data.abilities.jutsus.map((entry) => ({
+    ...entry,
+    jutsuRank: "S",
+  }));
+  data.abilities.skills = data.abilities.skills.map((entry) => ({
+    ...entry,
+    tier: 3,
+  }));
   const view = mount();
   await view.findByRole("tab", { name: "Abilities" });
   selectTab(view, "Abilities");
@@ -1685,11 +1694,9 @@ it.each([...PetRarities])(
     expect(
       view.getByText(`0 / ${PET_ABILITY_SLOTS_BY_RARITY[rarity]} slots used`),
     ).toBeTruthy();
-    expect(
-      view.getByText(/slots from adoption. Evolving increases the power budget/),
-    ).toBeTruthy();
+    expect(view.getByText(/slots from adoption/)).toBeTruthy();
     expect(view.queryByRole("button", { name: /Unlock ability slot/ })).toBeNull();
-    expect(view.getByText("0 / 2 power budget")).toBeTruthy();
+    expect(view.queryByText(/power budget/)).toBeNull();
   },
 );
 

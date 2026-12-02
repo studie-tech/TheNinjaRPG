@@ -69,11 +69,7 @@ import { PetTasks } from "@/layout/PetTasks";
 import { QueryError } from "@/layout/QueryError";
 import DistributeStatsForm from "@/layout/StatsDistributionForm";
 import { actionStatusMessage, canAttemptAwakeAction } from "@/libs/actionReadiness";
-import {
-  getPetJutsuCost,
-  getPetSkillCost,
-  validatePetAbilities,
-} from "@/libs/pets/abilities";
+import { validatePetAbilities } from "@/libs/pets/abilities";
 import { PET_AURAS, PET_CHARACTERISTICS, PET_PALETTES } from "@/libs/pets/catalogue";
 import { isPetGenderEditable, PET_GENDER_EDIT_UNTIL_LABEL } from "@/libs/pets/gender";
 import { getPetPotentialTier } from "@/libs/pets/potential";
@@ -822,13 +818,11 @@ export function PetProfile() {
     ...data.abilities.jutsus.map((entry) => ({
       item: entry,
       field: "jutsuIds" as const,
-      cost: getPetJutsuCost(entry),
       label: `Jutsu · ${entry.jutsuRank} rank`,
     })),
     ...data.abilities.skills.map((entry) => ({
       item: entry,
       field: "skillIds" as const,
-      cost: getPetSkillCost(entry),
       label: `Skill · Tier ${entry.tier}`,
     })),
   ];
@@ -848,10 +842,6 @@ export function PetProfile() {
         a.item.name.localeCompare(b.item.name),
     );
   const abilityCount = abilities.jutsuIds.length + abilities.skillIds.length;
-  const abilityCost = selectedAbilityChoices.reduce(
-    (total, choice) => total + choice.cost,
-    0,
-  );
   const abilityError = validatePetAbilities({
     pet: { ...pet, ...abilities },
     owner: userData,
@@ -1330,16 +1320,13 @@ export function PetProfile() {
           >
             <p className="mb-3 text-sm">
               Choose published pet jutsu and your activated passive skills within your
-              companion's slots and power budget. Species rarity determines its slots;
-              pet rank and level determine availability. Unselect an ability to make
-              room. Jutsu start at level 1 and scale with your pet.
+              companion's slots. Species rarity determines its slots; pet rank and level
+              determine availability. Unselect an ability to make room. Jutsu start at
+              level 1 and scale with your pet.
             </p>
             <div className="mb-4 flex flex-wrap gap-2">
               <Badge variant="outline">
                 {abilityCount} / {data.abilityCapacity?.maxSlots ?? 0} slots used
-              </Badge>
-              <Badge variant="outline">
-                {abilityCost} / {data.abilityCapacity?.budget ?? 0} power budget
               </Badge>
             </div>
             {hasUnavailableAbilities && (
@@ -1443,7 +1430,7 @@ export function PetProfile() {
                       <Label htmlFor={id} className="grow leading-snug">
                         {choice.item.name}{" "}
                         <span className="text-muted-foreground mt-1 block text-xs font-normal">
-                          {choice.label} · {choice.cost} power
+                          {choice.label}
                         </span>
                       </Label>
                     </div>
@@ -1475,7 +1462,6 @@ export function PetProfile() {
               <p className="text-muted-foreground mt-3 text-sm">
                 {pet.species ? capitalizeFirstLetter(pet.species.rarity) : "These"}{" "}
                 companions have {data.abilityCapacity.maxSlots} slots from adoption.
-                Evolving increases the power budget.
               </p>
             )}
           </ContentBox>

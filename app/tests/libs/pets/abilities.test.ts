@@ -3,8 +3,6 @@ import { PetRarities } from "@/drizzle/constants";
 import type { Jutsu, SkillTree } from "@/drizzle/schema";
 import {
   getPetAbilityCapacity,
-  getPetJutsuCost,
-  getPetSkillCost,
   isPetJutsuAllowed,
   isPetSkillAllowed,
   type PetAbilityLoadout,
@@ -35,12 +33,14 @@ const validate = (
     skills,
   });
 
-describe("pet ability eligibility and shared power budget", () => {
-  it("grants every rarity slot immediately while retaining the independent rank power budget", () => {
+describe("pet ability eligibility and rarity slots", () => {
+  it("grants every rarity slot immediately regardless of pet rank", () => {
     for (const rank of [1, 10])
       expect(
         PetRarities.map(
-          (rarity) => getPetAbilityCapacity({ rank, species: { rarity } }).maxSlots,
+          (rarity) =>
+            getPetAbilityCapacity(pet({ rank, species: petSpeciesFixture({ rarity }) }))
+              .maxSlots,
         ),
       ).toEqual([2, 3, 4, 5, 6]);
     expect(validate()).toBeNull();
@@ -59,7 +59,7 @@ describe("pet ability eligibility and shared power budget", () => {
         jutsus,
         [],
       ),
-    ).toContain("power budget");
+    ).toBeNull();
     expect(validate({ species: null })).toContain("species is unavailable");
   });
 
@@ -79,16 +79,39 @@ describe("pet ability eligibility and shared power budget", () => {
     expect(selected.skills).toHaveLength(1);
   });
 
-  it("shares the rarity/tier budget between jutsus and skills", () => {
-    expect(getPetJutsuCost({ jutsuRank: "S" })).toBe(5);
-    expect(getPetJutsuCost({ jutsuRank: "H" })).toBe(Number.POSITIVE_INFINITY);
-    expect(getPetSkillCost({ tier: 3 })).toBe(3);
+  it("allows high-rank jutsus and high-tier skills to share all available slots", () => {
+    const jutsus = Array.from({ length: 3 }, (_, index) =>
+      petJutsuFixture({ id: `strike-${index}`, jutsuRank: "S" }),
+    );
+    const skills = Array.from({ length: 3 }, (_, index) =>
+      petSkillFixture({ id: `skill-${index}`, tier: 3 }),
+    );
+    const loadout = pet({
+      rank: 1,
+      experience: 0,
+      species: petSpeciesFixture({ rarity: "LEGENDARY" }),
+      jutsuIds: jutsus.map((entry) => entry.id),
+      skillIds: skills.map((entry) => entry.id),
+    });
+    expect(validate(loadout, jutsus, skills)).toBeNull();
     expect(
-      validate({}, [petJutsuFixture({ jutsuRank: "S" })], [petSkillFixture()]),
-    ).toContain("power budget");
+      selectPetBattleAbilities({
+        pet: loadout,
+        owner: { rank: "ELITE JONIN" },
+        jutsus,
+        skills: skills.map((skill) => ownedPetSkill(skill)),
+      }),
+    ).toEqual({
+      jutsus,
+      skills: skills.map((skill) => ownedPetSkill(skill)),
+    });
     expect(
-      validate({}, [petJutsuFixture({ jutsuRank: "A" })], [petSkillFixture()]),
-    ).toBeNull();
+      validate(
+        { ...loadout, species: petSpeciesFixture({ rarity: "EPIC" }) },
+        jutsus,
+        skills,
+      ),
+    ).toContain("slots");
   });
 
   it("rechecks published/active choices and rejects duplicate selections", () => {

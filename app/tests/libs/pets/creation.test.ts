@@ -29,14 +29,16 @@ describe("companion initialization from authored species", () => {
     }
   });
 
-  it("copies staff AI and only usable published defaults within initial rank and budget", () => {
+  it("copies staff AI and only usable published defaults within initial rank and rarity slots", () => {
     const rules = [AiRule.parse({ conditions: [], action: { type: "end_turn" } })];
     const jutsus = [
-      petJutsuFixture(),
+      petJutsuFixture({ jutsuRank: "S" }),
       petJutsuFixture({ id: "pvp", battleUsageType: "PVP" }),
       petJutsuFixture({ id: "hidden", hidden: true }),
       petJutsuFixture({ id: "human", jutsuType: "NORMAL" }),
       petJutsuFixture({ id: "advanced", requiredLevel: 2 }),
+      petJutsuFixture({ id: "second-strike", jutsuRank: "S" }),
+      petJutsuFixture({ id: "overflow", jutsuRank: "S" }),
     ];
     const species = petSpeciesFixture({
       defaultJutsuIds: jutsus.map((entry) => entry.id),
@@ -54,7 +56,7 @@ describe("companion initialization from authored species", () => {
     expect(pet).toMatchObject({
       ...appearance,
       name: "Nami",
-      jutsuIds: ["pet-strike"],
+      jutsuIds: ["pet-strike", "second-strike"],
       aiRules: rules,
       includeDefaultRules: false,
     });

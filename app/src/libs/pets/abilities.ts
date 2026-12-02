@@ -1,32 +1,17 @@
 /** Shared loadout eligibility for the pet editor, mutations and battle initiation. */
-import {
-  PET_ABILITY_POWER_BUDGET_BONUS,
-  PET_ABILITY_SLOTS_BY_RARITY,
-  PET_JUTSU_POWER_COST_BY_RANK,
-  PET_MIN_SKILL_POWER_COST,
-  type UserRank,
-} from "@/drizzle/constants";
+import { PET_ABILITY_SLOTS_BY_RARITY, type UserRank } from "@/drizzle/constants";
 import type { Jutsu, PetSpecies, SkillTree, UserPet } from "@/drizzle/schema";
 import type { CombatQueryUserSkill } from "@/libs/combat/types";
 import { getMaxPetRank, getPetLevel, getPetRank } from "@/libs/pets/progression";
 import { hasRequiredRank } from "@/libs/rank";
 import type { ZodAllTags } from "@/validators/combat";
 
-/** Species rarity grants slots immediately; rank limits the combined ability power. */
-export const getPetAbilityCapacity = (
-  pet: Pick<UserPet, "rank"> & { species: Pick<PetSpecies, "rarity"> | null },
-) => ({
+/** Species rarity determines the combined jutsu and passive skill capacity. */
+export const getPetAbilityCapacity = (pet: {
+  species: Pick<PetSpecies, "rarity"> | null;
+}) => ({
   maxSlots: pet.species ? PET_ABILITY_SLOTS_BY_RARITY[pet.species.rarity] : 0,
-  budget: pet.rank + PET_ABILITY_POWER_BUDGET_BONUS,
 });
-
-/** Ability-budget cost by jutsu rank; forbidden H-rank content cannot fit any budget. */
-export const getPetJutsuCost = (jutsu: Pick<Jutsu, "jutsuRank">) =>
-  PET_JUTSU_POWER_COST_BY_RANK[jutsu.jutsuRank];
-
-/** Passive skills spend their tier from the same budget as active jutsus. */
-export const getPetSkillCost = (skill: Pick<SkillTree, "tier">) =>
-  Math.max(PET_MIN_SKILL_POWER_COST, skill.tier);
 
 /** Catalog abilities may affect combatants without introducing new content dependencies. */
 const activeEffects = new Set<ZodAllTags["type"]>([
@@ -135,7 +120,7 @@ export const validatePetAbilities = ({
     pet.rank > getMaxPetRank(owner.rank)
   )
     return "Your rank does not support this pet's abilities.";
-  const { maxSlots, budget } = getPetAbilityCapacity(pet);
+  const { maxSlots } = getPetAbilityCapacity(pet);
   if (!pet.species) return "Your companion's species is unavailable.";
   if (
     new Set(pet.jutsuIds).size !== pet.jutsuIds.length ||
@@ -144,7 +129,6 @@ export const validatePetAbilities = ({
     return "Equip each ability only once.";
   if (pet.jutsuIds.length + pet.skillIds.length > maxSlots)
     return "This loadout exceeds your companion's rarity-based ability slots.";
-  let spent = 0;
   for (const id of pet.jutsuIds) {
     const jutsu = jutsus.find((entry) => entry.id === id);
     if (!jutsu) return "A selected companion jutsu is no longer available.";
@@ -156,22 +140,18 @@ export const validatePetAbilities = ({
       return `${jutsu.name} requires a higher pet rank or level.`;
     if (jutsu.requiredPetSpeciesId && jutsu.requiredPetSpeciesId !== pet.species.id)
       return `${jutsu.name} requires a different companion species.`;
-    spent += getPetJutsuCost(jutsu);
   }
   for (const id of pet.skillIds) {
     const skill = skills.find((entry) => entry.id === id);
     if (!skill) return "A selected skill is no longer activated by your character.";
     if (!isPetSkillAllowed(skill)) return `${skill.name} is not compatible with pets.`;
-    spent += getPetSkillCost(skill);
   }
-  return spent > budget
-    ? "This loadout exceeds your pet's ability power budget."
-    : null;
+  return null;
 };
 
 /**
  * Revalidate against initiation's frozen catalogue, keeping usable choices
- * when other content became unavailable. Saved jutsus take budget priority,
+ * when other content became unavailable. Saved jutsus take slot priority,
  * followed by skills; each rejected entry leaves room for later valid entries.
  */
 export const selectPetBattleAbilities = ({

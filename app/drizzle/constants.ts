@@ -753,18 +753,6 @@ export const PET_MAX_CONSUME_PETS = 1;
 export const PET_NAME_MAX_LENGTH = 40;
 export const PET_TASK_MIN_RANK = 5;
 export const PET_TASK_MAX_MINUTES = 7 * 24 * 60;
-/** Rarity grants slots immediately; progression still controls the shared power budget. */
-export const PET_ABILITY_POWER_BUDGET_BONUS = 1;
-export const PET_MIN_SKILL_POWER_COST = 1;
-/** H-rank techniques cannot fit a pet loadout, regardless of its power budget. */
-export const PET_JUTSU_POWER_COST_BY_RANK = {
-  D: 1,
-  C: 2,
-  B: 3,
-  A: 4,
-  S: 5,
-  H: Number.POSITIVE_INFINITY,
-} as const;
 export const PET_FEED_EXPERIENCE_BY_RARITY: Record<ItemRarity, number> = {
   COMMON: 500,
   RARE: 750,
