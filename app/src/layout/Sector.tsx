@@ -1440,17 +1440,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       const navPath =
         startU && goalU ? nav.pathFinder.getShortestPath(startU, goalU) : undefined;
       if (navPath && navPath.length > 1) {
-        const isCurrentTarget = routeTargetRef.current === requestTarget;
-        if (isCurrentTarget) {
-          routeTargetRef.current = crossDest;
+        if (requestTarget && routeTargetRef.current === requestTarget) {
+          // Advancing the route keeps its selection identity so transport recovery owns it too.
+          Object.assign(requestTarget, crossDest);
           pendingWorldTargetRef.current = null;
         }
         await animateWindowPath(navPath, location);
-        await reconcileCrossing(
-          await crossingPromise,
-          mutation,
-          isCurrentTarget ? crossDest : requestTarget,
-        );
+        await reconcileCrossing(await crossingPromise, mutation, requestTarget);
         return;
       }
     }
