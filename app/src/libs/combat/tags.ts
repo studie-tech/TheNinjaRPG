@@ -2884,11 +2884,14 @@ const getInfo = (
   msg: string,
 ): ActionEffect | undefined => {
   if (e.isNew && e.rounds) {
-    // If the effect is for pool adjustment, use purple; otherwise blue.
     const infoColor =
-      e.type === "increasepoolcost" || e.type === "decreasepoolcost"
-        ? "purple"
-        : "blue";
+      e.type === "reflect" || e.type === "parry" || e.type === "recoil"
+        ? "orange"
+        : e.type === "afterburn" || e.type === "wound"
+          ? "pink"
+          : e.type === "increasepoolcost" || e.type === "decreasepoolcost"
+            ? "purple"
+            : "blue";
     return {
       txt: isInstantJutsuEffect(e)
         ? `${target.username} ${msg} for ${e.rounds} round${e.rounds === 1 ? "" : "s"}, starting this round`
