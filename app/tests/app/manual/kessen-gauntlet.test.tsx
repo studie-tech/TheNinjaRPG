@@ -53,7 +53,7 @@ it("retains drafts until an explicit confirmed reload, including the same saved 
   const confirmDiscard = vi.fn((action: () => void) => action());
   vi.spyOn(guardHook, "useUnsavedChangesGuard").mockReturnValue({
     confirmDiscard,
-    dialog: null,
+    dialog: <></>,
   });
   const useQuery = vi.fn(() => ({ data, isPending: false, refetch }));
   Object.assign(vi.spyOn(client, "api" as never), {
