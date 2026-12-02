@@ -693,6 +693,8 @@ export const createCombatActors = (
       if (settle) heldForms.clear();
       for (const record of records.values()) {
         if (settle) {
+          // A seek before the first cue must let that cue play again on resume.
+          record.lastActionId = record.user.spriteAction?.id;
           record.action = undefined;
           record.actionAt = undefined;
           record.arrival = undefined;

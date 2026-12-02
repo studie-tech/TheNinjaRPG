@@ -117,6 +117,8 @@ export const createCharacterAnimation = (
           events.push(input.event);
       }
       if (!input.enabled) {
+        // Settled snapshots remember their destination, including before the first event.
+        seen = input.event?.id;
         // Released sheets stay cached for the next clips of any fighter; turning animation
         // off frees them (see createCombatActors).
         release();

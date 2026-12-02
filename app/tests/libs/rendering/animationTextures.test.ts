@@ -104,6 +104,65 @@ describe("animation texture ownership", () => {
 describe("character animation sheets", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("replays the first authored event after settling a snapshot without an event", async () => {
+    const texture = new Texture({
+      source: new BufferImageSource({
+        resource: new Uint8Array(512 * 128 * 4),
+        width: 512,
+        height: 128,
+      }),
+    });
+    vi.spyOn(Assets, "load").mockImplementation(async () => texture);
+    vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
+    const attack: CharacterAnimation = {
+      id: "rewind-attack",
+      name: "attack",
+      smallUrl: null,
+      url: "https://rewind-fighter.test/attack.png",
+      columns: 4,
+      rows: 1,
+      frameCount: 4,
+      fps: 8,
+      facing: "left",
+    };
+    const sprite = new Sprite(Texture.WHITE);
+    const fighter = createCharacterAnimation(sprite, 50, { attack });
+    const event = { id: "first-attack", actionKey: "attack" };
+    const frame = async (now: number, enabled: boolean, hasEvent = true) => {
+      fighter.render({
+        now,
+        moving: false,
+        facing: "left",
+        sourceFacing: "left",
+        reducedMotion: false,
+        enabled,
+        event: hasEvent ? event : undefined,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    try {
+      await frame(1000, true);
+      await frame(1016, true);
+      expect(fighter.isPlaying("attack")).toBe(true);
+      await frame(1100, false, false);
+      expect(fighter.isActing()).toBe(false);
+      await frame(1200, true);
+      await frame(1216, true);
+      expect(fighter.isPlaying("attack")).toBe(true);
+      await frame(1341, true);
+      expect(sprite.texture.frame.x).toBe(128);
+      await frame(1400, false);
+      await frame(1500, true);
+      await frame(1516, true);
+      expect(fighter.isActing()).toBe(false);
+    } finally {
+      fighter.dispose();
+      sprite.destroy();
+      clearUnusedAnimationTextures();
+      texture.destroy(true);
+    }
+  });
+
   it("keeps released sheets cached while another fighter is shown without animation", async () => {
     const load = vi.spyOn(Assets, "load").mockImplementation(
       async () =>

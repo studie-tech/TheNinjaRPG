@@ -101,6 +101,43 @@ const setup = async (isAi = true, spriteAppearance?: SpriteAppearance) => {
 };
 
 describe("combat actor reconciliation", () => {
+  it("replays the first strike after seeking to a snapshot without a cue", async () => {
+    const { actors, user, battle } = await setup(false, resolveSpriteAppearance({}));
+    const initial = structuredClone(battle);
+    const cue = {
+      id: "first-strike",
+      animation: "slash",
+      longitude: 4,
+      latitude: 1,
+    } as const;
+    const frame = (now: number) =>
+      actors.animate({ now, delta: 1 / 60, reducedMotion: false }, "viewer", undefined);
+    user.spriteAction = cue;
+    actors.sync({ battle });
+    frame(1000);
+    expect(actors.cue(user.userId, cue.id)).toBe(0);
+    expect(actors.isAnimating()).toBe(true);
+
+    actors.sync({ battle: initial });
+    actors.snap(true);
+    frame(1100);
+    expect(actors.isAnimating()).toBe(false);
+
+    actors.sync({ battle });
+    frame(1200);
+    expect(actors.cue(user.userId, cue.id)).toBe(0);
+    expect(actors.isAnimating()).toBe(true);
+    frame(1300);
+    expect(actors.cue(user.userId, cue.id)).toBeGreaterThan(0);
+    expect(actors.cue(user.userId, cue.id)).toBeLessThan(1);
+
+    actors.snap(true);
+    actors.sync({ battle });
+    frame(1400);
+    expect(actors.cue(user.userId, cue.id)).toBe(1);
+    expect(actors.isAnimating()).toBe(false);
+  });
+
   it("settles a seek's health trail and reaction, including knockout and revival", async () => {
     const { actors, user, battle, root, health } = await setup(
       false,
