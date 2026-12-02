@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { userData, village, war, warAlly } from "@/drizzle/schema";
+import { shrineRouter } from "@/server/api/routers/shrine";
 import { travelRouter } from "@/server/api/routers/travel";
 import { warRouter } from "@/server/api/routers/war";
 import { defaultWarRules } from "@/validators/war";
@@ -75,12 +76,17 @@ describeWithDatabase("objective visibility across war endpoints", () => {
   ])("shows %s the same objectives everywhere", async (_label, userId, expected) => {
     const db = await getTestDatabase();
     const travel = callerForDatabase(travelRouter, userId, db);
+    const shrine = callerForDatabase(shrineRouter, userId, db);
     const wars = callerForDatabase(warRouter, userId, db);
     const sector = await travel.getSectorData({ sector: 9 });
+    const sectorShrine = await shrine.getSectorShrine({ sector: 9 });
     const active = await wars.getActiveWars({ villageId: "" });
     const info = await wars.getObjectiveWarInfo({ warId: "w" });
 
     expect(sector.warData?.[0]?.objectiveState?.objectives).toHaveLength(expected);
+    expect(sectorShrine.warData?.[0]?.objectiveState?.objectives).toHaveLength(
+      expected,
+    );
     expect(active[0]?.objectiveState?.objectives).toHaveLength(expected);
     expect(info?.war.objectiveState?.objectives).toHaveLength(expected);
   });

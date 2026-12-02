@@ -64,7 +64,6 @@ export const findUserDataForGetSectorShrine = (
       villageId: true,
       sector: true,
       status: true,
-      rank: true,
       isElder: true,
     },
     where: eq(userData.userId, userId),
