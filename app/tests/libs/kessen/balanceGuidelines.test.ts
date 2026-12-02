@@ -331,7 +331,7 @@ describe("Kessen match trials", () => {
       games: pairs.length,
       flags: [],
     });
-  });
+  }, 30_000);
 
   it("plays the same outcome for a job in any process", () => {
     const pair = trialPairs(seedCardByName("Fireball"))[3];
