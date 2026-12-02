@@ -909,6 +909,7 @@ function KessenHall() {
             {hub.academy.graduated ? null : academyPanel}
             <CircuitMap
               circuit={hub.circuit}
+              mapImage={hub.mapImage}
               cards={catalog.cards}
               packs={catalog.packs}
               selectedKey={selectedNpc}

@@ -79,6 +79,7 @@ const playerCards = [
 const moderatorCards = ["recruitment", "resource_silos", "review", "rewards"];
 const contentCards = [
   "character_playground",
+  "kessen",
   "kessen/balance",
   "splash",
   "dungeon",

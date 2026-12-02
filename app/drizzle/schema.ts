@@ -61,6 +61,7 @@ import type {
 } from "@/validators/hunting";
 import type { CardData, KessenFaction } from "@/validators/itemCard";
 import type { FurnitureData, FurnitureVariantData } from "@/validators/itemFurniture";
+import type { KessenGauntletConfiguration } from "@/validators/kessenGauntlet";
 import type { MethodSize } from "@/validators/methodSize";
 import type { QuestContentType, QuestTrackerType } from "@/validators/objectives";
 import type { ZodPetSpeciesEffect } from "@/validators/petSpecies";
@@ -3308,6 +3309,7 @@ export const userData = mysqlTable(
     isWarCamp: boolean("isWarCamp").default(false).notNull(),
     /** AI templates drawn at random as caravan bandits, caravan guards and marker guards. */
     isCaravanAi: boolean("isCaravanAi").default(false).notNull(),
+    isGauntlet: boolean("isGauntlet").default(false).notNull(),
     /** One concurrent war attempt, separate from the character's ordinary quest run. */
     warMission: json("warMission").$type<WarMissionAttempt>(),
     inShrines: boolean("inShrines").default(false).notNull(),
@@ -9118,3 +9120,10 @@ export const tradeRouteMarkerRelations = relations(tradeRouteMarker, ({ one }) =
     references: [tradeRoute.id],
   }),
 }));
+
+/** Staff-authored Circuit artwork and opponents; matches snapshot their chosen opponent. */
+export const kessenGauntlet = mysqlTable("KessenGauntlet", {
+  id: varchar("id", { length: 191 }).primaryKey().notNull(),
+  revision: int("revision", { unsigned: true }).default(1).notNull(),
+  configuration: json("configuration").$type<KessenGauntletConfiguration>().notNull(),
+});

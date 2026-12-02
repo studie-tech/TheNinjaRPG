@@ -6,6 +6,7 @@
 
 import {
   IMG_KESSEN_NPC_PORTRAITS,
+  KESSEN_CIRCUIT_PIN_BOUNDS,
   KESSEN_COPY_LIMITS,
   type KessenTier,
 } from "@/drizzle/constants";
@@ -191,17 +192,11 @@ const MOMO_SPOTS: Record<DeckFaction, { x: number; y: number }> = {
 };
 
 /**
- * Safe inset of the pins, in percent of the map: a pin's portrait sits above its anchor
- * and its name plate below, so the vertical band leaves room for both inside the frame.
- */
-const PIN_INSET = { xMin: 9, xMax: 91, yMin: 13, yMax: 79 };
-
-/**
  * Map position of a Circuit entry, clamped to the safe inset; Momo follows the village
  * named in her location.
  */
 export const circuitPinPosition = (
-  entry: Pick<KessenCircuitEntry, "key" | "location">,
+  entry: Pick<KessenCircuitEntry, "key" | "location" | "position">,
 ) => {
   const village =
     entry.key === "momo"
@@ -211,10 +206,13 @@ export const circuitPinPosition = (
             .includes(KESSEN_FACTION_NAMES[faction].toLowerCase()),
         )
       : undefined;
-  const pin = village ? MOMO_SPOTS[village] : CIRCUIT_PINS[entry.key];
+  const pin = entry.position ??
+    (village
+      ? MOMO_SPOTS[village]
+      : CIRCUIT_PINS[entry.key as keyof typeof CIRCUIT_PINS]) ?? { x: 50, y: 50 };
   return {
-    x: clamp(pin.x, PIN_INSET.xMin, PIN_INSET.xMax),
-    y: clamp(pin.y, PIN_INSET.yMin, PIN_INSET.yMax),
+    x: clamp(pin.x, KESSEN_CIRCUIT_PIN_BOUNDS.x.min, KESSEN_CIRCUIT_PIN_BOUNDS.x.max),
+    y: clamp(pin.y, KESSEN_CIRCUIT_PIN_BOUNDS.y.min, KESSEN_CIRCUIT_PIN_BOUNDS.y.max),
   };
 };
 
@@ -556,6 +554,17 @@ export const whereToFind = (card: KessenCatalogEntry, context: KessenFindContext
       )
     ) {
       drops.push(`Wins against ${npcName(npc.key)}`);
+    }
+  }
+
+  if (card.kind !== "LEADER" && card.variant === "STANDARD") {
+    for (const entry of context.circuit) {
+      if (
+        entry.key.startsWith("gauntlet:") &&
+        entry.hasCardDrops &&
+        entry.dropCardIds?.includes(card.id)
+      )
+        drops.push(`Wins against ${entry.name}`);
     }
   }
 

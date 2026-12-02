@@ -141,13 +141,15 @@ export const NpcDetail = ({
   const activeHere = activeMatch?.npcKey === entry.key;
   const activeElsewhere = activeMatch !== null && !activeHere;
   const activeName = activeMatch
-    ? (kessenNpc(activeMatch.npcKey)?.name ?? activeMatch.npcKey)
+    ? (circuit.find((npc) => npc.key === activeMatch.npcKey)?.name ??
+      kessenNpc(activeMatch.npcKey)?.name ??
+      activeMatch.npcKey)
     : null;
   const activeState = activeMatch ? activeMatchStateText(activeMatch) : null;
   const pickMatchId =
     pendingPicks.find((pick) => pick.npcKey === entry.key)?.matchId ?? null;
   const wins = kessenWinText(entry);
-  const rematchPaysDrops = Boolean(npc?.standard.dropTable);
+  const rematchPaysDrops = Boolean(npc?.standard.dropTable || entry.hasCardDrops);
   // The rule of the match the mode switch would start; the server's `houseRule` is the
   // fallback when the NPC is missing from the bundled roster.
   const standardRule = npc ? npc.standard.houseRule : entry.houseRule;

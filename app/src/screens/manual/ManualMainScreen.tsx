@@ -92,6 +92,12 @@ export function ManualMainScreen() {
     { name: "balance", label: "Balance Data", img: IMG_MANUAL_BALANCE },
     { name: "staff", label: "Staff", img: IMG_MANUAL_STAFF },
     {
+      name: "kessen",
+      label: "Kessen Gauntlet",
+      img: IMG_KESSEN_MINIGAME_TILE,
+      visible: canEditContent,
+    },
+    {
       name: "kessen/balance",
       label: "Kessen Balance",
       img: IMG_KESSEN_MINIGAME_TILE,

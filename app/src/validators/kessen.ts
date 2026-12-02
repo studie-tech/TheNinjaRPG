@@ -13,7 +13,7 @@ import type {
   KessenAcademyProgress,
 } from "@/libs/kessen/academy";
 import { type DeckFaction, KESSEN_DECK_FACTIONS } from "@/libs/kessen/deck";
-import type { KessenNpcKey, KessenNpcMode } from "@/libs/kessen/npcs";
+import type { KessenNpc, KessenNpcKey, KessenNpcMode } from "@/libs/kessen/npcs";
 import type {
   KessenCard,
   KessenEvent,
@@ -132,6 +132,8 @@ export interface KessenMatchPayload {
   version: number;
   status: KessenMatchStatus;
   npcKey: KessenNpcKey;
+  opponent?: KessenNpc;
+  boardImage?: string;
   mode: KessenMode;
   /** The Academy lesson of a lesson match; null for every other match. */
   lesson: KessenAcademyLessonKey | null;
@@ -214,6 +216,9 @@ export interface KessenDeckRow {
 
 /** One NPC of the Circuit with the player's record against it. */
 export interface KessenCircuitEntry {
+  hasCardDrops?: boolean;
+  dropCardIds?: string[];
+  position?: { x: number; y: number };
   key: KessenNpcKey;
   name: string;
   title: string;
@@ -249,6 +254,7 @@ export interface KessenOwnedPack {
 
 /** Everything the Card Hall lobby needs for the signed-in player. */
 export interface KessenHub {
+  mapImage?: string;
   progress: {
     lessonCompleted: boolean;
     starterGranted: boolean;
@@ -308,6 +314,8 @@ export interface KessenHub {
  * list, one id per copy.
  */
 export interface KessenStoredMatch {
+  opponent?: KessenNpc;
+  boardImage?: string;
   engine: MatchState;
   mode: KessenMode;
   /** The Academy lesson of a lesson match; null for every other match. */

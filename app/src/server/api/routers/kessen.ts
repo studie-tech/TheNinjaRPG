@@ -32,6 +32,7 @@ import {
   loanerFaction,
 } from "@/libs/kessen/deck";
 import { actingSeats, applyAction, redactEvents, viewFor } from "@/libs/kessen/engine";
+import { EMPTY_KESSEN_GAUNTLET, gauntletNpcs } from "@/libs/kessen/gauntlet";
 import {
   homeFaction,
   KESSEN_CIRCUIT_MODES,
@@ -77,6 +78,11 @@ import {
   updateKessenMatchForTurn,
   updateKessenMatchResult,
 } from "@/queries/kessen";
+import {
+  findKessenGauntlet,
+  listKessenGauntletAi,
+  listKessenGauntletLeaders,
+} from "@/queries/kessenGauntlet";
 import { listActiveKessenMatchesForPlayers } from "@/queries/kessenPvp";
 import { fetchUser } from "@/queries/profile";
 import { fetchQuestTrackerState } from "@/queries/quests";
@@ -154,6 +160,9 @@ export const kessenRouter = createTRPCRouter({
         active,
         playerRows,
         choices,
+        gauntletRows,
+        gauntletAis,
+        gauntletLeaders,
       ] = await Promise.all([
         findKessenProgress(ctx.drizzle, userId),
         findKessenNpcProgressRows(ctx.drizzle, userId),
@@ -163,9 +172,18 @@ export const kessenRouter = createTRPCRouter({
         listActiveKessenMatches(ctx.drizzle, userId),
         findKessenPlayer(ctx.drizzle, userId),
         listKessenFirstWinChoices(ctx.drizzle, userId),
+        findKessenGauntlet(ctx.drizzle),
+        listKessenGauntletAi(ctx.drizzle),
+        listKessenGauntletLeaders(ctx.drizzle),
       ]);
       const counts = ownedCardCounts(ownedRows);
+      const configuration = gauntletRows[0]?.configuration ?? EMPTY_KESSEN_GAUNTLET;
       return buildHub({
+        mapImage: configuration.mapImage,
+        roster: [
+          ...KESSEN_NPCS,
+          ...gauntletNpcs(configuration, gauntletAis, gauntletLeaders),
+        ],
         now: new Date(),
         progress: progressRows[0] ?? null,
         npcRows,
@@ -200,7 +218,13 @@ export const kessenRouter = createTRPCRouter({
     .meta({ mcp: { description: "Start a Kessen match against a Circuit NPC" } })
     .input(
       z.object({
-        npcKey: z.enum(KessenNpcKeys),
+        npcKey: z.union([
+          z.enum(KessenNpcKeys),
+          z
+            .string()
+            .regex(/^gauntlet:[A-Za-z0-9_-]+$/)
+            .max(64),
+        ]),
         mode: z.enum(KESSEN_CIRCUIT_MODES),
         deck: kessenDeckSourceSchema,
         replaceActive: z.boolean().optional(),
@@ -221,6 +245,8 @@ export const kessenRouter = createTRPCRouter({
         deckRows,
         playerRows,
         questUser,
+        gauntletRows,
+        gauntletAis,
       ] = await Promise.all([
         listKessenCards(ctx.drizzle),
         listActiveKessenMatchesForPlayers(ctx.drizzle, [userId]),
@@ -236,13 +262,24 @@ export const kessenRouter = createTRPCRouter({
               rejectIsolatedPyramid: true,
             })
           : undefined,
+        findKessenGauntlet(ctx.drizzle),
+        !input.challenge && input.npcKey.startsWith("gauntlet:")
+          ? listKessenGauntletAi(ctx.drizzle)
+          : Promise.resolve([]),
       ]);
       const quest = input.challenge
         ? findTableChallenge(questUser?.user, input.challenge)
         : null;
       if (quest && "message" in quest) return errorResponse(quest.message);
       const mode = quest ? "standard" : input.mode;
-      const npc = kessenNpc(quest?.npcKey ?? input.npcKey) as KessenNpc;
+      const configuration = gauntletRows[0]?.configuration ?? EMPTY_KESSEN_GAUNTLET;
+      const npcKey = quest?.npcKey ?? input.npcKey;
+      const npc =
+        kessenNpc(npcKey) ??
+        gauntletNpcs(configuration, gauntletAis, kessenCatalogCards(catalogRows)).find(
+          (entry) => entry.key === npcKey,
+        );
+      if (!npc) return errorResponse("This opponent is no longer available.");
       const progress = progressRows[0] ?? null;
       const player = playerRows[0] ?? null;
       const home = homeFaction(
@@ -288,6 +325,7 @@ export const kessenRouter = createTRPCRouter({
           mode,
           lesson: null,
           challenge: quest ? input.challenge : null,
+          boardImage: configuration.boardImage,
           pool: npcMatchPool(
             npc,
             mode,
@@ -374,7 +412,8 @@ export const kessenRouter = createTRPCRouter({
       if (rejected) return { ...rejected, events: [] as KessenEvent[] };
       const match = row as KessenMatch;
       const stored = storedOf(match);
-      const npc = kessenNpc(match.npcKey ?? "") as KessenNpc;
+      const npc = stored.opponent ?? kessenNpc(match.npcKey ?? "");
+      if (!npc) return refuseTurn(match, "This opponent is no longer available.");
       const tier = match.tier as KessenTier;
 
       if (!actingSeats(stored.engine).includes(0))
@@ -650,6 +689,7 @@ const openNpcMatch = async (
   const ai = runNpcReplies(opening, input.npc, input.tier);
   const stored: KessenStoredMatch = {
     ...opening,
+    opponent: input.npc.key.startsWith("gauntlet:") ? input.npc : undefined,
     engine: ai.engine,
     plays: addPlays(opening.plays, ai.events),
   };
@@ -765,6 +805,8 @@ const toPayload = (row: KessenMatch): KessenMatchPayload => {
     version: row.version,
     status: retired ? "EXPIRED" : row.status,
     npcKey: row.npcKey as KessenNpcKey,
+    opponent: stored.opponent,
+    boardImage: stored.boardImage,
     mode: stored.mode,
     lesson: stored.lesson ?? null,
     tier: row.tier as KessenTier,
@@ -914,6 +956,8 @@ const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCas
 
 /** The Card Hall lobby from one snapshot of the player's Kessen rows; never writes. */
 const buildHub = (input: {
+  roster: readonly KessenNpc[];
+  mapImage: string;
   now: Date;
   progress: KessenProgress | null;
   npcRows: readonly KessenNpcProgress[];
@@ -937,11 +981,14 @@ const buildHub = (input: {
   const lessonsDone = academyLessonsCompleted(progress?.academy);
   const byNpc = new Map(input.npcRows.map((row) => [row.npcKey, row]));
   const sameDay = progress?.dayKey === dayKey;
-  const entries: KessenCircuitEntry[] = KESSEN_NPCS.map((npc) => {
+  const entries: KessenCircuitEntry[] = input.roster.map((npc) => {
     const record = byNpc.get(npc.key);
     return {
       key: npc.key,
       name: npc.name,
+      position: npc.position,
+      hasCardDrops: !!npc.standard.dropTable,
+      dropCardIds: npc.standard.deck.cards.map((card) => card.itemId),
       title: npc.title,
       location:
         npc.key === "momo"
@@ -982,6 +1029,7 @@ const buildHub = (input: {
     packs: input.packs,
     decks: input.decks,
     circuit: entries,
+    mapImage: input.mapImage,
     today: {
       rewarded: sameDay ? (progress?.rewardedToday ?? 0) : 0,
       rewardedCap: KESSEN_DAILY_REWARDED_MATCHES,

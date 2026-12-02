@@ -452,6 +452,9 @@ export const listPublicUserRows = (
       ...(input.isWarCamp !== undefined
         ? [eq(userData.isWarCamp, !!input.isWarCamp)]
         : []),
+      ...(input.isGauntlet !== undefined
+        ? [eq(userData.isGauntlet, input.isGauntlet)]
+        : []),
       ...(input.isCaravanAi !== undefined
         ? [eq(userData.isCaravanAi, !!input.isCaravanAi)]
         : []),
@@ -478,6 +481,7 @@ export const listPublicUserRows = (
       isEvent: true,
       isWarCamp: true,
       isCaravanAi: true,
+      isGauntlet: true,
       isOutlaw: true,
       isSummon: true,
       lastIp: true,

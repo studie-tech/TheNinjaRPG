@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { ManualKessenGauntletScreen } from "@/screens/manual/kessen/ManualKessenGauntletScreen";
 
-export default function ManualKessen() {
-  redirect("/kessen?tab=rules");
+export default function ManualKessenGauntlet() {
+  return <ManualKessenGauntletScreen />;
 }

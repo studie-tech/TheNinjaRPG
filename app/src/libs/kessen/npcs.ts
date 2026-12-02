@@ -25,7 +25,8 @@ import type { KessenCard, MatchRules } from "./types";
 const BLOOD_MOON_CARRY = 2;
 /** Keys of every NPC, Lemu included, in roster order. */
 export const KessenNpcKeys = KESSEN_NPC_KEYS;
-export type KessenNpcKey = (typeof KessenNpcKeys)[number];
+type BuiltinNpcKey = (typeof KessenNpcKeys)[number];
+export type KessenNpcKey = BuiltinNpcKey | `gauntlet:${string}`;
 
 /** The Circuit's matches: the standard match, or a champion's Ascended rematch. */
 export const KESSEN_CIRCUIT_MODES = ["standard", "ascended"] as const;
@@ -112,6 +113,7 @@ export interface KessenNpc {
   title: string;
   /** Where the NPC sits on the Circuit map. */
   location: string;
+  position?: { x: number; y: number };
   image: string;
   /** Portrait swapped in when the boss reveals its divine form. */
   divineImage: string | null;
@@ -215,10 +217,11 @@ const DEFAULT_AI: KessenNpcAiProfile = {
 };
 
 interface ChampionInput {
-  key: KessenNpcKey;
+  key: BuiltinNpcKey;
   name: string;
   title: string;
   location: string;
+  position?: { x: number; y: number };
   image: string;
   faction: DeckFaction;
   teaches: KessenKeyword[];
@@ -229,7 +232,7 @@ interface ChampionInput {
   aiProfile?: KessenNpcAiProfile;
 }
 
-const champion = (input: ChampionInput): KessenNpc => {
+const champion = (input: ChampionInput): KessenNpc & { key: BuiltinNpcKey } => {
   const deck = { leaderId: KESSEN_ALT_LEADERS[input.faction], cards: input.cards };
   return {
     key: input.key,
@@ -268,7 +271,7 @@ const paperBundle: KessenItemGrant = { itemId: KESSEN_PACK_IDS.paper, quantity: 
 const lacquerCase: KessenItemGrant = { itemId: KESSEN_PACK_IDS.lacquer, quantity: 1 };
 
 /** The Circuit roster in unlock order. */
-export const KESSEN_NPCS: readonly KessenNpc[] = [
+export const KESSEN_NPCS: readonly (KessenNpc & { key: BuiltinNpcKey })[] = [
   {
     key: "lemu",
     name: "Lemu",
