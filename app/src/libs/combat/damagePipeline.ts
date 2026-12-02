@@ -4,7 +4,6 @@ import {
   isPreBattleKeystoneFromType,
   OUT_OF_COMBAT_BASE_DAMAGE_INCREASE,
   OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION,
-  PARRY_MAX_PERCENTAGE,
 } from "@/drizzle/constants";
 import {
   damageBoostTypes,
@@ -20,6 +19,8 @@ import type {
   BattleUserState,
   CompleteBattle,
   Consequence,
+  DamageReductionSnapshot,
+  DamageReductionStages,
   ExtraState,
   PreBattleGearModifiers,
   UserEffect,
@@ -230,15 +231,6 @@ const allowBloodlineDamageModifier = (
   return true;
 };
 
-/** Normalize reduction effects to negative power for additive modifier stages. */
-const getSignedDrModifierPower = (effect: UserEffect): number => {
-  const { power } = getPower(effect);
-  if (effect.type === "decreasedamagetaken" || effect.type === "decreasedamagegiven") {
-    return -Math.abs(power);
-  }
-  return power;
-};
-
 export type DamagePacketModifierLists = {
   stage1PreBattleIncreases: UserEffect[];
   inBattleIncreases: UserEffect[];
@@ -367,8 +359,6 @@ export const buildDamagePacketModifierLists = (
 
 type DamagePacketComputeContext = {
   rawDamage: number;
-  /** Preview incoming damage without player defenses; retain the system's base normalization. */
-  ignoreDamageReduction?: boolean;
   damageEffect: UserEffect;
   usersEffects: UserEffect[];
   attackerId: string;
@@ -385,14 +375,12 @@ export const applyDiffuseToConsequences = ({
   effects,
   users,
   battle,
-  eligibilityById,
   actionEffects,
 }: {
   consequences: Map<string, Consequence>;
   effects: UserEffect[];
   users: BattleUserState[];
   battle: CompleteBattle;
-  eligibilityById: Map<string, DamageModifierEligibility>;
   actionEffects: ActionEffect[];
 }) => {
   if (!effects.length) return;
@@ -419,41 +407,19 @@ export const applyDiffuseToConsequences = ({
       const targetId = isReturnDamage ? consequence.userId : consequence.targetId;
       const attackerId = key === "reflect" ? consequence.targetId : consequence.userId;
       if (!effects.some((e) => e.targetId === targetId)) continue;
-      const isPrimary = key === "damage" || key === "residual";
-      const isPierce = consequence.types?.includes("pierce") ?? false;
       // Reflect is capped against the source hit before splitting the returned damage.
       const cappedDamage =
         key === "reflect"
           ? Math.min(originalDamage, (consequence.damage ?? 0) * REFLECT_CAP_RATIO)
           : originalDamage;
-      // Parry splits the complete packet, including static damage increases.
-      const parryFraction =
-        Math.min(PARRY_MAX_PERCENTAGE, consequence.parryPercentage ?? 0) / 100;
-      const damage =
-        isPrimary && source && !isPierce && !consequence.damageSource
-          ? computeDamagePacket({
-              rawDamage: consequence.baseDamageForModifiers ?? originalDamage,
-              damageEffect: source,
-              usersEffects: battle.usersEffects,
-              attackerId,
-              defenderId: targetId,
-              preBattleGearModifiers: battle.extraState.preBattleGearModifiers ?? {},
-              battleRound: battle.round,
-              modifierLists: buildDamagePacketModifierLists(
-                battle.usersEffects,
-                attackerId,
-                targetId,
-                eligibilityById,
-              ),
-              ignoreDamageReduction: true,
-            }).damage *
-            (1 - parryFraction)
-          : cappedDamage;
       packets.push({
         targetId,
         attackerId,
-        damage,
-        deferredDamage: cappedDamage,
+        damage: cappedDamage,
+        reduction:
+          key === "damage" || key === "residual"
+            ? consequence.damageReduction
+            : undefined,
         creditDamage: !isReturnDamage && !consequence.damageSource,
         creditEnmity: key !== "recoil",
         applyRemaining: (fraction) => {
@@ -502,7 +468,7 @@ export const applyDiffuseToConsequences = ({
 /** Resolve one raw damage packet through ordered modifiers, seals and damage floors. */
 export const computeDamagePacket = (
   ctx: DamagePacketComputeContext,
-): { damage: number } => {
+): { damage: number; snapshot: DamageReductionSnapshot } => {
   const {
     damageEffect,
     usersEffects,
@@ -511,7 +477,7 @@ export const computeDamagePacket = (
     preBattleGearModifiers,
     battleRound,
   } = ctx;
-  const originalModifierLists =
+  const lists =
     ctx.modifierLists ??
     buildDamagePacketModifierLists(
       usersEffects,
@@ -519,135 +485,181 @@ export const computeDamagePacket = (
       defenderId,
       buildDamageModifierEligibilityById(usersEffects, battleRound),
     );
-  const sealEffects = ctx.sealEffects ?? getActiveSealEffects(usersEffects);
-  const modifierLists = { ...originalModifierLists };
-  if (ctx.ignoreDamageReduction) {
-    modifierLists.stage1PreBattleDrEffects = [];
-    modifierLists.inCombatDrEffects = [];
-    modifierLists.staticDrEffects = [];
-    modifierLists.bloodlineDrEffects = [];
-  }
+  const seals = ctx.sealEffects ?? getActiveSealEffects(usersEffects);
   const attackerGear =
     preBattleGearModifiers[attackerId] ?? emptyPreBattleGearModifiers();
   const defenderGear =
     preBattleGearModifiers[defenderId] ?? emptyPreBattleGearModifiers();
-
-  const elementalPoints = (effects: UserEffect[], reduction = false) =>
+  const points = (effects: UserEffect[], checkSeal = false) =>
     effects.reduce((sum, effect) => {
+      if (checkSeal && sealCheck(effect, seals)) return sum;
       const { power } = getPower(effect);
-      return (
-        sum +
-        (reduction ? Math.abs(power) : power) * getEfficiencyRatio(damageEffect, effect)
-      );
+      if (checkSeal && !allowBloodlineDamageModifier(damageEffect, effect, power))
+        return sum;
+      return sum + power * getEfficiencyRatio(damageEffect, effect);
     }, 0);
-  let damage = ctx.rawDamage;
-
-  const applyPercentageIncreases = (effects: UserEffect[]) => {
-    for (const effect of effects) {
-      const ratio = getEfficiencyRatio(damageEffect, effect);
-      if (ratio === 0) continue;
+  const multiplier = (effects: UserEffect[], checkSeal = false) =>
+    effects.reduce((product, effect) => {
+      if (checkSeal && sealCheck(effect, seals)) return product;
       const { power } = getPower(effect);
-      damage *= 1 + (power / 100) * ratio;
-    }
+      if (checkSeal && !allowBloodlineDamageModifier(damageEffect, effect, power))
+        return product;
+      return product * (1 + (power / 100) * getEfficiencyRatio(damageEffect, effect));
+    }, 1);
+  const snapshot: DamageReductionSnapshot = {
+    baseDamage:
+      ctx.rawDamage *
+      multiplier(lists.stage1PreBattleIncreases) *
+      (1 +
+        (OUT_OF_COMBAT_BASE_DAMAGE_INCREASE +
+          attackerGear.incDamageGivenFromGear +
+          defenderGear.incDamageTakenFromGear +
+          points(lists.elementalGearIncreases)) /
+          100) *
+      multiplier(lists.inBattleIncreases),
+    staticIncrease: points(lists.staticIncEffects, true),
+    keystoneIncrease:
+      1 +
+      (attackerGear.incDamageGivenFromKeystone +
+        defenderGear.incDamageTakenFromKeystone +
+        points(lists.elementalKeystoneIncreases)) /
+        100,
+    bloodlineIncrease: multiplier(lists.bloodlineIncreases, true),
+    elements:
+      "elements" in damageEffect && damageEffect.elements?.length
+        ? damageEffect.elements
+        : ["None"],
+    allowBloodlineDamageDecrease:
+      !("allowBloodlineDamageDecrease" in damageEffect) ||
+      damageEffect.allowBloodlineDamageDecrease,
+    attacker: collectReductionStages(
+      lists,
+      "decreasedamagegiven",
+      attackerGear,
+      damageEffect,
+      seals,
+    ),
   };
-  const applyPercentageReductions = (effects: UserEffect[]) => {
-    for (const effect of effects) {
-      const ratio = getEfficiencyRatio(damageEffect, effect);
-      if (ratio === 0) continue;
-      const { power } = getPower(effect);
-      damage = applyPercentageDrMultiplier(damage, (Math.abs(power) / 100) * ratio);
-    }
+  return {
+    snapshot,
+    damage: resolveDamageReduction(
+      snapshot,
+      collectReductionStages(
+        lists,
+        "decreasedamagetaken",
+        defenderGear,
+        damageEffect,
+        seals,
+      ),
+    ),
   };
+};
 
-  applyPercentageIncreases(modifierLists.stage1PreBattleIncreases);
-
-  const incPoints =
-    OUT_OF_COMBAT_BASE_DAMAGE_INCREASE +
-    attackerGear.incDamageGivenFromGear +
-    defenderGear.incDamageTakenFromGear +
-    elementalPoints(modifierLists.elementalGearIncreases);
-  damage *= 1 + incPoints / 100;
-
-  applyPercentageIncreases(modifierLists.inBattleIncreases);
-
-  const baseDamageAfterBoosts = damage;
-
-  const systemDr = OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION;
-  const drPoints =
-    systemDr +
-    (ctx.ignoreDamageReduction
-      ? 0
-      : defenderGear.drTakenFromGear +
-        attackerGear.drGivenFromGear +
-        elementalPoints(modifierLists.elementalGearReductions, true));
-  damage = applyPercentageDrMultiplier(damage, drPoints / 100);
-
-  applyPercentageReductions(modifierLists.stage1PreBattleDrEffects);
-  applyPercentageReductions(modifierLists.inCombatDrEffects);
-
-  const baseDamageAfterSystemDr = applyPercentageDrMultiplier(
-    baseDamageAfterBoosts,
-    systemDr / 100,
+/** Re-evaluate only incoming defenses against the full source packet, before prorating its debt. */
+export const computeDiffuseRepaymentRatio = (
+  reduction: { snapshot: DamageReductionSnapshot; originalDamage: number },
+  effects: UserEffect[],
+  targetId: string,
+  gear: PreBattleGearModifiers,
+  eligibility: Map<string, DamageModifierEligibility>,
+  seals: UserEffect[],
+) => {
+  const lists = buildDamagePacketModifierLists(effects, "", targetId, eligibility);
+  const incoming = collectReductionStages(
+    lists,
+    "decreasedamagetaken",
+    gear,
+    reduction.snapshot,
+    seals,
   );
-  const minDamage = baseDamageAfterSystemDr * (1 - DMG_REDUCTION_CAP);
-  damage = Math.max(damage, minDamage);
+  return Math.min(
+    1,
+    resolveDamageReduction(reduction.snapshot, incoming) / reduction.originalDamage,
+  );
+};
 
-  let totalStaticIncrease = 0;
-  for (const effect of modifierLists.staticIncEffects) {
-    if (sealCheck(effect, sealEffects)) continue;
-    const ratio = getEfficiencyRatio(damageEffect, effect);
-    if (ratio === 0) continue;
-    const { power } = getPower(effect);
-    if (!allowBloodlineDamageModifier(damageEffect, effect, power)) continue;
-    totalStaticIncrease += power * ratio;
-  }
-  damage += totalStaticIncrease;
+/** Collect matching reduction stages without replaying offense or activation rolls. */
+const collectReductionStages = (
+  lists: DamagePacketModifierLists,
+  type: "decreasedamagegiven" | "decreasedamagetaken",
+  gear: PreBattleGearModifiers,
+  source: UserEffect | DamageReductionSnapshot,
+  seals: UserEffect[],
+): DamageReductionStages => {
+  const matches = (effect: UserEffect) =>
+    effect.type === type &&
+    (!("elements" in effect) ||
+      !effect.elements?.length ||
+      effect.elements.some((element) =>
+        ("elements" in source && source.elements?.length
+          ? source.elements
+          : ["None"]
+        ).includes(element),
+      ));
+  const powers = (effects: UserEffect[], checkSeal = false) =>
+    effects
+      .filter(matches)
+      .filter(
+        (effect) =>
+          !checkSeal ||
+          (!sealCheck(effect, seals) &&
+            (!isBloodlineDamageMod(effect) ||
+              !("allowBloodlineDamageDecrease" in source) ||
+              source.allowBloodlineDamageDecrease)),
+      )
+      .map((effect) => Math.abs(getPower(effect).power));
+  const points = (effects: UserEffect[], checkSeal = false) =>
+    powers(effects, checkSeal).reduce((sum, power) => sum + power, 0);
+  const multiplier = (effects: UserEffect[], checkSeal = false) =>
+    powers(effects, checkSeal).reduce(
+      (product, power) => product * Math.max(0, 1 - power / 100),
+      1,
+    );
+  const isIncoming = type === "decreasedamagetaken";
+  return {
+    gear:
+      (isIncoming ? gear.drTakenFromGear : gear.drGivenFromGear) +
+      points(lists.elementalGearReductions),
+    stage1: multiplier(lists.stage1PreBattleDrEffects),
+    combat: multiplier(lists.inCombatDrEffects),
+    static: points(lists.staticDrEffects, true),
+    keystone:
+      (isIncoming ? gear.drTakenFromKeystone : gear.drGivenFromKeystone) +
+      points(lists.elementalKeystoneReductions),
+    bloodline: multiplier(lists.bloodlineDrEffects, true),
+  };
+};
 
-  let totalStaticReduction = 0;
-  for (const effect of modifierLists.staticDrEffects) {
-    if (sealCheck(effect, sealEffects)) continue;
-    const ratio = getEfficiencyRatio(damageEffect, effect);
-    if (ratio === 0) continue;
-    const power = getSignedDrModifierPower(effect);
-    if (!allowBloodlineDamageModifier(damageEffect, effect, power)) continue;
-    totalStaticReduction += Math.abs(power) * ratio;
-  }
-  damage = Math.max(minDamage, damage - totalStaticReduction);
-
-  const keystoneIncPoints =
-    attackerGear.incDamageGivenFromKeystone +
-    defenderGear.incDamageTakenFromKeystone +
-    elementalPoints(modifierLists.elementalKeystoneIncreases);
-  damage *= 1 + keystoneIncPoints / 100;
-
-  const keystoneDrPoints =
-    defenderGear.drTakenFromKeystone +
-    attackerGear.drGivenFromKeystone +
-    elementalPoints(modifierLists.elementalKeystoneReductions, true);
-  if (!ctx.ignoreDamageReduction) {
-    damage = applyPercentageDrMultiplier(damage, keystoneDrPoints / 100);
-  }
-  damage = Math.max(minDamage, damage);
-
-  for (const effect of modifierLists.bloodlineIncreases) {
-    if (sealCheck(effect, sealEffects)) continue;
-    const ratio = getEfficiencyRatio(damageEffect, effect);
-    if (ratio === 0) continue;
-    const { power } = getPower(effect);
-    if (!allowBloodlineDamageModifier(damageEffect, effect, power)) continue;
-    damage *= 1 + (power / 100) * ratio;
-  }
-
-  for (const effect of modifierLists.bloodlineDrEffects) {
-    if (sealCheck(effect, sealEffects)) continue;
-    const ratio = getEfficiencyRatio(damageEffect, effect);
-    if (ratio === 0) continue;
-    const power = getSignedDrModifierPower(effect);
-    if (!allowBloodlineDamageModifier(damageEffect, effect, power)) continue;
-    damage = applyPercentageDrMultiplier(damage, (Math.abs(power) / 100) * ratio);
-  }
-
-  return { damage: Math.max(minDamage, damage) };
+/** Apply the shared reduction ordering and floor to frozen offensive stages. */
+const resolveDamageReduction = (
+  snapshot: DamageReductionSnapshot,
+  incoming: DamageReductionStages,
+) => {
+  const outgoing = snapshot.attacker;
+  const floor =
+    applyPercentageDrMultiplier(
+      snapshot.baseDamage,
+      OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION / 100,
+    ) *
+    (1 - DMG_REDUCTION_CAP);
+  let damage = applyPercentageDrMultiplier(
+    snapshot.baseDamage,
+    (OUT_OF_COMBAT_BASE_DAMAGE_REDUCTION + outgoing.gear + incoming.gear) / 100,
+  );
+  damage *= outgoing.stage1 * incoming.stage1 * outgoing.combat * incoming.combat;
+  damage = Math.max(floor, damage);
+  damage = Math.max(
+    floor,
+    damage + snapshot.staticIncrease - outgoing.static - incoming.static,
+  );
+  damage *= snapshot.keystoneIncrease;
+  damage = applyPercentageDrMultiplier(
+    damage,
+    (outgoing.keystone + incoming.keystone) / 100,
+  );
+  damage = Math.max(floor, damage) * snapshot.bloodlineIncrease;
+  damage *= outgoing.bloodline * incoming.bloodline;
+  return Math.max(floor, damage);
 };
 
 /**
@@ -711,7 +723,7 @@ export const applyDamageModifierPipelineToConsequences = ({
       curseBonusByUser.set(consequence.userId, curseBonus);
     }
     const rawDamage = consequence[damageKey] ?? 0;
-    const { damage } = computeDamagePacket({
+    const { damage, snapshot } = computeDamagePacket({
       rawDamage: rawDamage * curseBonus,
       damageEffect: dmgEffect,
       usersEffects,
@@ -724,7 +736,8 @@ export const applyDamageModifierPipelineToConsequences = ({
     });
 
     consequence[damageKey] = damage;
-    // Diffuse recomputes pre-DR lethality from the same boosted base.
+    consequence.damageReduction = { snapshot, originalDamage: damage };
+    // Preserve the boosted base for damage-derived effects.
     consequence.baseDamageForModifiers =
       (consequence.baseDamageForModifiers ?? rawDamage) * curseBonus;
   }

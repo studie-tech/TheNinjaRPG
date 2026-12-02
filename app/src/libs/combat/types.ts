@@ -250,6 +250,8 @@ export type CombatUserFields = {
     enmityUserId?: string;
     /** Actual caster, retained separately from controller quest credit. */
     sourceUserId: string;
+    /** Full-source mitigation is prorated to this debt, so flat DR applies only once. */
+    reduction?: { snapshot: DamageReductionSnapshot; originalDamage: number };
     remainingDamage: number;
     remainingTurns: number;
     lastAppliedRound: number;
@@ -736,6 +738,34 @@ export interface BattleState {
 export type EnmityDamageKey = (typeof HP_DAMAGE_KEYS)[number];
 
 /**
+ * Ordered reductions for one damage source: gear/keystone are percentage points,
+ * stage1/combat/bloodline are remaining-damage multipliers, and static is HP.
+ */
+export type DamageReductionStages = {
+  gear: number;
+  stage1: number;
+  combat: number;
+  static: number;
+  keystone: number;
+  bloodline: number;
+};
+
+/**
+ * Frozen offensive stages and outgoing reductions; incoming defenses remain live.
+ * baseDamage is HP after stage1/gear/combat boosts, before system or player reductions.
+ * staticIncrease is HP; keystoneIncrease and bloodlineIncrease are later-stage multipliers.
+ */
+export type DamageReductionSnapshot = {
+  baseDamage: number;
+  staticIncrease: number;
+  keystoneIncrease: number;
+  bloodlineIncrease: number;
+  elements: ElementName[];
+  allowBloodlineDamageDecrease: boolean;
+  attacker: DamageReductionStages;
+};
+
+/**
  * Battle Consequence, i.e. the permanent things that happen to a user as a result of an action
  */
 export type Consequence = {
@@ -750,6 +780,11 @@ export type Consequence = {
   instantKillDamage?: number;
   /** Base damage value used for additive percentage modifier calculations (e.g., increaseDamageGiven) */
   baseDamageForModifiers?: number;
+  /**
+   * originalDamage is full-source HP after normal DR, before Parry/Diffuse;
+   * repayment uses it to prorate full-source mitigation to the deferred portion.
+   */
+  damageReduction?: { snapshot: DamageReductionSnapshot; originalDamage: number };
   wound?: number;
   reflect?: number;
   /** Combined eligible Parry percentage, resolved once per direct hit. */

@@ -35,8 +35,8 @@ const generation = (
   calculation: "static" | "percentage" = "percentage",
 ) =>
   makeEffect(
-    "increaseaggro",
-    { power, calculation, aggroMode: "GENERATION" },
+    power < 0 ? "decreaseaggro" : "increaseaggro",
+    { power: Math.abs(power), calculation, aggroMode: "GENERATION" },
     {
       id: `generation-${creatorId}`,
       creatorId,
@@ -71,6 +71,111 @@ const repay = (
 };
 
 describe("Diffuse damage enmity", () => {
+  const elementalHits = (secondElement: "Fire" | "Water") =>
+    (["Fire", secondElement] as const).map((element, index) => {
+      const effect = hit();
+      effect.id = `elemental-hit-${index}`;
+      effect.elements = [element];
+      return effect;
+    });
+
+  it.each([10, -10, -60])(
+    "applies flat generation %i once across repayment recipes",
+    (power) => {
+      for (const element of ["Fire", "Water"] as const) {
+        const immediate = applyEffects(
+          battle([
+            ...elementalHits(element),
+            diffuse("defender"),
+            generation("attacker", power, "static"),
+          ]),
+          "attacker",
+        ).newBattle;
+        expect(user(immediate, "attacker").enmity).toBe(80 + power);
+        const paid = repay(immediate, "defender", [
+          generation("attacker", power, "static"),
+        ]);
+        expect(user(paid, "defender").curHealth).toBe(840);
+        expect(user(paid, "attacker").enmity).toBe(2 * (80 + power));
+      }
+    },
+  );
+
+  it("generates enmity from each recipe's current reduction with one flat modifier", () => {
+    const immediate = applyEffects(
+      battle([...elementalHits("Water"), diffuse("defender")]),
+      "attacker",
+    ).newBattle;
+    const paid = repay(immediate, "defender", [
+      generation("attacker", 10, "static"),
+      makeEffect(
+        "decreasedamagetaken",
+        { power: 50, calculation: "percentage", rounds: 3, elements: ["Fire"] },
+        {
+          targetId: "defender",
+          creatorId: "defender",
+          targetType: "user",
+          createdRound: 1,
+        },
+      ),
+    ]);
+    expect(user(paid, "defender").curHealth).toBe(860);
+    expect(user(paid, "attacker").enmity).toBe(150);
+    expect(user(paid, "attacker").damageDealt).toBe(140);
+  });
+
+  it.each([
+    { hp: 50, finalStand: false, remaining: 0, enmity: 140 },
+    { hp: 50, finalStand: true, remaining: 1, enmity: 139 },
+    { hp: 1, finalStand: true, remaining: 1, enmity: 80 },
+  ])(
+    "applies flat generation only to actual HP loss: %j",
+    ({ hp, finalStand, remaining, enmity }) => {
+      const immediate = applyEffects(
+        battle([...elementalHits("Water"), diffuse("defender")]),
+        "attacker",
+      ).newBattle;
+      user(immediate, "defender").curHealth = hp;
+      const paid = repay(immediate, "defender", [
+        generation("attacker", 10, "static"),
+        ...(finalStand
+          ? [
+              makeEffect(
+                "finalstand",
+                { rounds: 3 },
+                {
+                  targetId: "defender",
+                  creatorId: "defender",
+                  targetType: "user",
+                  createdRound: 1,
+                },
+              ),
+            ]
+          : []),
+      ]);
+      expect(user(paid, "defender").curHealth).toBe(remaining);
+      expect(user(paid, "attacker").enmity).toBe(enmity);
+    },
+  );
+
+  it.each(["duration", "round"] as const)(
+    "keeps debts with different repayment %s separate for flat generation",
+    (schedule) => {
+      const immediate = applyEffects(
+        battle([...elementalHits("Water"), diffuse("defender")]),
+        "attacker",
+      ).newBattle;
+      const second = user(immediate, "defender").diffuseDamage![1]!;
+      if (schedule === "duration") second.remainingTurns = 2;
+      else second.lastAppliedRound -= 1;
+      const paid = repay(immediate, "defender", [generation("attacker", 10, "static")]);
+      expect(user(paid, "defender").curHealth).toBe(
+        schedule === "duration" ? 860 : 840,
+      );
+      expect(user(paid, "attacker").enmity).toBe(schedule === "duration" ? 160 : 180);
+    },
+  );
+
   it("credits actual deferred HP loss once after serialization and effect expiry", () => {
     const immediate = applyEffects(
       battle([hit(), diffuse("defender")]),
@@ -117,25 +222,40 @@ describe("Diffuse damage enmity", () => {
     },
   );
 
-  it("retains distinct summons' debt ownership while crediting their controller's quests", () => {
-    const initial = battle([hit("summon-a"), hit("summon-b"), diffuse("defender")]);
-    for (const id of ["summon-a", "summon-b"])
-      initial.usersState.push(
-        makeBattleUser(id, {
-          direction: "left",
-          isSummon: true,
-          isAi: true,
-          controllerId: "attacker",
-          enmity: 0,
-        }),
+  it.each([0, 10])(
+    "retains distinct summons' debt ownership with flat generation %i",
+    (power) => {
+      const modifiers = ["summon-a", "summon-b"].map((id) =>
+        generation(id, power, "static"),
       );
-    const paid = repay(applyEffects(initial, "summon-a").newBattle);
-    expect(user(paid, "defender").curHealth).toBe(840);
-    expect(user(paid, "summon-a").enmity).toBe(80);
-    expect(user(paid, "summon-b").enmity).toBe(80);
-    expect(user(paid, "attacker").enmity).toBe(0);
-    expect(user(paid, "attacker").damageDealt).toBe(160);
-  });
+      const initial = battle([
+        hit("summon-a"),
+        hit("summon-b"),
+        diffuse("defender"),
+        ...modifiers,
+      ]);
+      for (const id of ["summon-a", "summon-b"])
+        initial.usersState.push(
+          makeBattleUser(id, {
+            direction: "left",
+            isSummon: true,
+            isAi: true,
+            controllerId: "attacker",
+            enmity: 0,
+          }),
+        );
+      const paid = repay(
+        applyEffects(initial, "summon-a").newBattle,
+        "defender",
+        modifiers,
+      );
+      expect(user(paid, "defender").curHealth).toBe(840);
+      expect(user(paid, "summon-a").enmity).toBe(80 + 2 * power);
+      expect(user(paid, "summon-b").enmity).toBe(80 + 2 * power);
+      expect(user(paid, "attacker").enmity).toBe(0);
+      expect(user(paid, "attacker").damageDealt).toBe(160);
+    },
+  );
 
   it("keeps quest credit after a summon departs without giving its threat to the controller", () => {
     const initial = battle([hit("summon"), diffuse("defender")]);

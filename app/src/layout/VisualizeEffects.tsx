@@ -665,7 +665,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
             {diffuseTurns === 1 ? "turn" : "turns"}
           </div>
           <div className="text-xs">
-            Next repayment: {nextDiffuseRepayment.toFixed(2)} HP
+            Next repayment: up to {nextDiffuseRepayment.toFixed(2)} HP
           </div>
         </div>
       )}

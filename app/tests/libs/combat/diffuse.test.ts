@@ -109,7 +109,7 @@ describe("Diffuse damage resolution", () => {
     const lethal = actionEffects.filter((e) => e.txt.includes("can't defer this hit"));
     expect(lethal).toEqual([
       {
-        txt: "defender's diffuse can't defer this hit (lethal before shields and damage reduction)",
+        txt: "defender's diffuse can't defer this hit (lethal after damage reduction, before shields)",
         color: "blue",
         types: ["diffuse"],
       },
@@ -135,7 +135,7 @@ describe("Diffuse damage resolution", () => {
     expect(debt(defender(newBattle))).toBe(0);
     expect(defender(newBattle).curHealth).toBe(0);
   });
-  it("checks lethality before shields and damage reduction", () => {
+  it("checks lethality after damage reduction and before shields", () => {
     const shield = makeEffect("shield", { power: 100, health: 100 }, runtime());
     const dr = makeEffect(
       "decreasedamagetaken",
@@ -143,11 +143,39 @@ describe("Diffuse damage resolution", () => {
       runtime(),
     );
     const { newBattle, actionEffects } = run([attack(), diffuse(), dr, shield], 80);
-    expect(debt(defender(newBattle))).toBe(0);
+    expect(debt(defender(newBattle))).toBeCloseTo(20);
     expect(defender(newBattle).curHealth).toBe(80);
     expect(actionEffects.some((e) => e.txt.includes("can't defer this hit"))).toBe(
-      true,
+      false,
     );
+  });
+  it.each([39, 40, 41, 79])(
+    "checks the post-reduction lethal boundary at %i HP",
+    (hp) => {
+      const dr = makeEffect(
+        "decreasedamagetaken",
+        { power: 50, calculation: "percentage", rounds: 3 },
+        runtime(),
+      );
+      const result = run([attack(), diffuse(), dr], hp);
+      expect(debt(defender(result.newBattle))).toBe(hp > 40 ? 20 : 0);
+      expect(defender(result.newBattle).curHealth).toBe(hp > 40 ? hp - 20 : 0);
+      expect(result.actionEffects.some((e) => e.txt.includes("can't defer"))).toBe(
+        hp <= 40,
+      );
+    },
+  );
+  it("does not use a shield to make a post-reduction lethal hit eligible", () => {
+    const dr = makeEffect(
+      "decreasedamagetaken",
+      { power: 50, calculation: "percentage", rounds: 3 },
+      runtime(),
+    );
+    const shield = makeEffect("shield", { power: 100, health: 100 }, runtime());
+    const result = run([attack(), diffuse(), dr, shield], 40);
+    expect(debt(defender(result.newBattle))).toBe(0);
+    expect(defender(result.newBattle).curHealth).toBe(40);
+    expect(result.actionEffects.some((e) => e.txt.includes("can't defer"))).toBe(true);
   });
   it("defers already reduced damage, then consumes shields", () => {
     const dr = makeEffect(
@@ -739,10 +767,10 @@ describe("Diffuse repayment and restrictions", () => {
     expect(debt(defender(result))).toBe(0);
   });
   it.each([
-    ["percentage", 50, 40],
-    ["static", 10, 40],
+    ["percentage", 50, 20],
+    ["static", 10, 35],
   ] as const)(
-    "keeps the stored repayment when %s DR becomes active",
+    "reduces the repayment when %s DR becomes active",
     (calculation, power, damage) => {
       const current = run([attack(), diffuse({ delayRounds: 1 })]).newBattle;
       current.round += 1;
@@ -754,6 +782,183 @@ describe("Diffuse repayment and restrictions", () => {
       expect(debt(defender(result))).toBe(0);
     },
   );
+  it.each(["percentage", "static"] as const)(
+    "prorates new %s DR over multiple ticks",
+    (calculation) => {
+      let current = run([attack(), diffuse({ delayRounds: 2 })]).newBattle;
+      current = JSON.parse(JSON.stringify(current)) as CompleteBattle;
+      current.usersEffects = [
+        makeEffect(
+          "decreasedamagetaken",
+          { power: calculation === "static" ? 20 : 50, calculation, rounds: 10 },
+          runtime(),
+        ),
+      ];
+      const expectedTick = calculation === "static" ? 15 : 10;
+      for (let tick = 0; tick < 2; tick += 1) {
+        current.round += 1;
+        const result = applyEffects(current, "defender");
+        current = result.newBattle;
+        expect(defender(current).curHealth).toBeCloseTo(
+          960 - (tick + 1) * expectedTick,
+        );
+        expect(
+          result.actionEffects.find((e) => e.txt.includes("diffuse damage"))?.hp
+            ?.amount,
+        ).toBeCloseTo(-expectedTick);
+      }
+      expect(debt(defender(current))).toBe(0);
+      expect(current.usersState[0]?.damageDealt).toBeCloseTo(40 + 2 * expectedTick);
+    },
+  );
+  it.each([false, true])(
+    "uses defensive Jutsu activation timing during repayment (instant=%s)",
+    (instant) => {
+      const current = run([attack(), diffuse({ delayRounds: 2 })]).newBattle;
+      current.round += 1;
+      current.usersEffects = [
+        makeEffect(
+          "decreasedamagetaken",
+          { power: 50, calculation: "percentage", rounds: 3, instant },
+          {
+            ...runtime(),
+            fromType: "jutsu",
+            createdRound: current.round,
+            isNew: true,
+            castThisRound: true,
+          },
+        ),
+      ];
+      const first = applyEffects(current, "defender").newBattle;
+      expect(defender(first).curHealth).toBe(instant ? 950 : 940);
+      first.round += 1;
+      const second = applyEffects(first, "defender").newBattle;
+      expect(defender(second).curHealth).toBe(instant ? 940 : 930);
+    },
+  );
+  it.each(["active", "sealed", "opted out"] as const)(
+    "respects %s bloodline reduction during repayment",
+    (mode) => {
+      const current = run([
+        attack({ allowBloodlineDamageDecrease: mode !== "opted out" }),
+        diffuse({ delayRounds: 1 }),
+      ]).newBattle;
+      current.round += 1;
+      current.usersEffects = [
+        makeEffect(
+          "decreasedamagetaken",
+          { power: 50, calculation: "percentage", rounds: 10 },
+          { ...runtime(), fromType: "bloodline", id: "bloodline-reduction" },
+        ),
+      ];
+      if (mode === "sealed")
+        current.usersEffects.push(
+          makeEffect(
+            "seal",
+            { power: 100, calculation: "static", rounds: 10 },
+            { ...runtime(), creatorId: "attacker" },
+          ),
+        );
+      const paid = applyEffects(current, "defender").newBattle;
+      expect(defender(paid).curHealth).toBe(mode === "active" ? 940 : 920);
+    },
+  );
+  it("preserves the full-source reduction cap for new flat defenses", () => {
+    const current = run([attack(), diffuse({ delayRounds: 1 })]).newBattle;
+    current.usersEffects = [
+      makeEffect(
+        "decreasedamagetaken",
+        { power: 1000, calculation: "static", rounds: 10 },
+        runtime(),
+      ),
+    ];
+    current.round += 1;
+    const paid = applyEffects(current, "defender").newBattle;
+    expect(defender(paid).curHealth).toBeCloseTo(956);
+  });
+  it("does not increase debt when incoming reduction expires", () => {
+    const dr = makeEffect(
+      "decreasedamagetaken",
+      { power: 50, calculation: "percentage", rounds: 10 },
+      runtime(),
+    );
+    const current = run([attack(), diffuse({ delayRounds: 1 }), dr]).newBattle;
+    expect(debt(defender(current))).toBe(20);
+    current.usersEffects = [];
+    current.round += 1;
+    const paid = applyEffects(current, "defender").newBattle;
+    expect(defender(paid).curHealth).toBe(960);
+  });
+  it("freezes offensive boosts and outgoing reductions while accepting new incoming defenses", () => {
+    const boost = makeEffect(
+      "increasedamagegiven",
+      { power: 100, calculation: "percentage", rounds: 10 },
+      runtime("attacker"),
+    );
+    const outgoing = makeEffect(
+      "decreasedamagegiven",
+      { power: 20, calculation: "percentage", rounds: 10 },
+      runtime("attacker"),
+    );
+    const current = run([
+      attack(),
+      diffuse({ delayRounds: 1 }),
+      boost,
+      outgoing,
+    ]).newBattle;
+    expect(debt(defender(current))).toBeCloseTo(64);
+    current.usersEffects = [
+      makeEffect(
+        "decreasedamagetaken",
+        { power: 50, calculation: "percentage", rounds: 10 },
+        runtime(),
+      ),
+      makeEffect(
+        "increasedamagegiven",
+        { power: 500, calculation: "percentage", rounds: 10 },
+        runtime("attacker"),
+      ),
+      makeEffect(
+        "decreasedamagegiven",
+        { power: 90, calculation: "percentage", rounds: 10 },
+        runtime("attacker"),
+      ),
+    ];
+    current.round += 1;
+    const paid = applyEffects(current, "defender").newBattle;
+    expect(defender(paid).curHealth).toBeCloseTo(904);
+  });
+  it.each(["Fire", "None"] as const)(
+    "retains separate source recipes for matching %s reductions",
+    (element) => {
+      const current = run([
+        attack({ id: "first", elements: element === "None" ? [] : [element] }),
+        attack({ id: "second", elements: ["Water"] }),
+        diffuse({ delayRounds: 1 }),
+      ]).newBattle;
+      expect(defender(current).diffuseDamage).toHaveLength(2);
+      current.usersEffects = [
+        makeEffect(
+          "decreasedamagetaken",
+          { power: 50, calculation: "percentage", rounds: 10, elements: [element] },
+          runtime(),
+        ),
+      ];
+      current.round += 1;
+      const paid = applyEffects(current, "defender").newBattle;
+      expect(defender(paid).curHealth).toBeCloseTo(860);
+    },
+  );
+  it("matches untyped incoming damage to None-scoped reduction before deferral", () => {
+    const dr = makeEffect(
+      "decreasedamagetaken",
+      { power: 50, calculation: "percentage", rounds: 10, elements: ["None"] },
+      runtime(),
+    );
+    const current = run([attack({ elements: [] }), diffuse(), dr], 50).newBattle;
+    expect(defender(current).curHealth).toBe(30);
+    expect(debt(defender(current))).toBe(20);
+  });
   it.each(["gear", "bloodline and static", "cap"] as const)(
     "preserves the source pipeline's %s reduction across repayment",
     (source) => {

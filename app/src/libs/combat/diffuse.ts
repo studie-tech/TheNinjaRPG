@@ -1,21 +1,20 @@
 import { DIFFUSE_MAX_PERCENTAGE } from "@/drizzle/constants";
 import { creditDamageEnmity } from "./aggro";
 import { applyFinalStandDamage, getPower } from "./tags";
-import type { ActionEffect, BattleUserState, UserEffect } from "./types";
+import type { ActionEffect, BattleUserState, Consequence, UserEffect } from "./types";
 import { creditDamageDealt, resolveDamageCreditUser } from "./util";
 
 export type DiffusePacket = {
   targetId: string;
   attackerId: string;
   damage: number;
-  /** Damage after the source's normal mitigation, before shields and absorption. */
-  deferredDamage: number;
+  reduction?: Consequence["damageReduction"];
   creditDamage: boolean;
   creditEnmity: boolean;
   applyRemaining: (fraction: number) => void;
 };
 
-/** Reject hits lethal before player defenses, then split the normally mitigated damage. */
+/** Split normally mitigated damage only when the hit is nonlethal before shields. */
 export const deferDiffuseDamage = (
   packets: DiffusePacket[],
   effects: UserEffect[],
@@ -38,9 +37,9 @@ export const deferDiffuseDamage = (
       )[0];
     if (effect?.type !== "diffuse") continue;
     if (total >= target.curHealth) {
-      // Explain the pre-defense lethality check that prevents deferral.
+      // Shields and absorption cannot make a lethal hit eligible for deferral.
       messages.push({
-        txt: `${target.username}'s diffuse can't defer this hit (lethal before shields and damage reduction)`,
+        txt: `${target.username}'s diffuse can't defer this hit (lethal after damage reduction, before shields)`,
         color: "blue",
         types: ["diffuse"],
       });
@@ -59,7 +58,7 @@ export const deferDiffuseDamage = (
         ? resolveDamageCreditUser(users, attacker).userId
         : packet.attackerId;
       const enmityUserId = packet.creditEnmity ? packet.attackerId : undefined;
-      const damage = packet.deferredDamage * fraction;
+      const damage = packet.damage * fraction;
       deferred += damage;
       const existing = debts.find(
         (debt) =>
@@ -68,7 +67,8 @@ export const deferDiffuseDamage = (
           debt.sourceUserId === packet.attackerId &&
           debt.remainingTurns === effect.delayRounds &&
           debt.lastAppliedRound === round &&
-          debt.creditDamage === packet.creditDamage,
+          debt.creditDamage === packet.creditDamage &&
+          JSON.stringify(debt.reduction) === JSON.stringify(packet.reduction),
       );
       if (existing) existing.remainingDamage += damage;
       else
@@ -76,6 +76,7 @@ export const deferDiffuseDamage = (
           attackerId,
           enmityUserId,
           sourceUserId: packet.attackerId,
+          reduction: packet.reduction,
           remainingDamage: damage,
           remainingTurns: effect.delayRounds,
           lastAppliedRound: round,
@@ -91,13 +92,14 @@ export const deferDiffuseDamage = (
   }
 };
 
-/** Debt ticks once per target round, bypassing mitigation but respecting Final Stand. */
+/** Debt ticks once per target round with current incoming reduction and Final Stand. */
 export const repayDiffuseDamage = (
   users: BattleUserState[],
   effects: UserEffect[],
   actorId: string,
   round: number,
   messages: ActionEffect[],
+  reduceDamage: (debt: NonNullable<BattleUserState["diffuseDamage"]>[number]) => number,
   onDamage?: (
     attackerId: string,
     targetId: string,
@@ -108,19 +110,40 @@ export const repayDiffuseDamage = (
 ) => {
   const target = users.find((u) => u.userId === actorId);
   if (!target?.diffuseDamage?.length || target.curHealth <= 0) return;
+  const enmityByDebt = new Map<string, { user: BattleUserState; healthLost: number }>();
   for (const debt of target.diffuseDamage) {
     if (debt.lastAppliedRound >= round || debt.remainingTurns <= 0) continue;
+    // Reduction recipes share generation only when ownership and repayment timing match.
+    const enmityKey = JSON.stringify([
+      debt.attackerId,
+      debt.enmityUserId,
+      debt.sourceUserId,
+      debt.remainingTurns,
+      debt.lastAppliedRound,
+      debt.creditDamage,
+    ]);
     const repayment = debt.remainingDamage / debt.remainingTurns;
     debt.remainingDamage -= repayment;
     debt.remainingTurns -= 1;
     debt.lastAppliedRound = round;
-    const damage = applyFinalStandDamage(effects, target, repayment, messages);
+    const damage = applyFinalStandDamage(
+      effects,
+      target,
+      repayment * reduceDamage(debt),
+      messages,
+    );
     const healthLost = Math.min(target.curHealth, damage);
     target.curHealth = Math.max(0, target.curHealth - damage);
     const attacker = users.find((u) => u.userId === debt.attackerId);
     if (attacker && debt.creditDamage) creditDamageDealt(attacker, target, damage);
     const enmityUser = users.find((u) => u.userId === debt.enmityUserId);
-    if (enmityUser) creditDamageEnmity(enmityUser, target, healthLost, effects);
+    if (enmityUser && healthLost > 0) {
+      const previous = enmityByDebt.get(enmityKey);
+      enmityByDebt.set(enmityKey, {
+        user: enmityUser,
+        healthLost: (previous?.healthLost ?? 0) + healthLost,
+      });
+    }
     onDamage?.(debt.sourceUserId, target.userId, damage, healthLost, debt.attackerId);
     messages.push({
       txt: `${target.username} takes ${damage.toFixed(2)} diffuse damage`,
@@ -128,6 +151,9 @@ export const repayDiffuseDamage = (
       types: ["diffuse"],
       hp: { userId: target.userId, amount: -damage },
     });
+  }
+  for (const { user, healthLost } of enmityByDebt.values()) {
+    creditDamageEnmity(user, target, healthLost, effects);
   }
   target.diffuseDamage = target.diffuseDamage.filter((debt) => debt.remainingTurns > 0);
 };

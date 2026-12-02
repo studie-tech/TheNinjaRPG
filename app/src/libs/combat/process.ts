@@ -34,6 +34,8 @@ import {
   applyDamageModifierPipelineToConsequences,
   applyDiffuseToConsequences,
   buildDamageModifierEligibilityById,
+  computeDiffuseRepaymentRatio,
+  emptyPreBattleGearModifiers,
 } from "./damagePipeline";
 import { repayDiffuseDamage } from "./diffuse";
 import { refreshMasteries, resetMasteriesToBase } from "./mastery";
@@ -550,6 +552,22 @@ export const applyEffects = (
     .sort(sortEffects)
     .forEach(resolve);
 
+  const sealEffects = getActiveSealEffects(usersEffects);
+  const diffuseEffects = usersEffects.filter(
+    (e) =>
+      e.type === "diffuse" &&
+      e.targetType === "user" &&
+      isEffectActive(e) &&
+      !sealCheck(e, sealEffects),
+  );
+  const diffuseTargets = new Set(diffuseEffects.map((e) => e.targetId));
+  const usersStateById = new Map(newUsersState.map((u) => [u.userId, u]));
+  const damageModifierEligibilityById = buildDamageModifierEligibilityById(
+    usersEffects,
+    battle.round,
+    usersStateById,
+  );
+
   // Resolve activation and prevention before Final Stand can protect debt repayment.
   repayDiffuseDamage(
     newUsersState,
@@ -557,6 +575,18 @@ export const applyEffects = (
     actorId,
     round,
     actionEffects,
+    (debt) =>
+      debt.reduction
+        ? computeDiffuseRepaymentRatio(
+            debt.reduction,
+            usersEffects,
+            actorId,
+            battle.extraState.preBattleGearModifiers?.[actorId] ??
+              emptyPreBattleGearModifiers(),
+            damageModifierEligibilityById,
+            sealEffects,
+          )
+        : 1,
     (userId, targetId, damage, healthLost, creditUserId) => {
       accumulateCurseDamage(
         newUsersEffects,
@@ -577,22 +607,6 @@ export const applyEffects = (
         );
       }
     },
-  );
-
-  const sealEffects = getActiveSealEffects(usersEffects);
-  const diffuseEffects = usersEffects.filter(
-    (e) =>
-      e.type === "diffuse" &&
-      e.targetType === "user" &&
-      isEffectActive(e) &&
-      !sealCheck(e, sealEffects),
-  );
-  const diffuseTargets = new Set(diffuseEffects.map((e) => e.targetId));
-  const usersStateById = new Map(newUsersState.map((u) => [u.userId, u]));
-  const damageModifierEligibilityById = buildDamageModifierEligibilityById(
-    usersEffects,
-    battle.round,
-    usersStateById,
   );
 
   // Consolidated damage pipeline: multiplicative inc buckets, shared sequential % DR, static DR, BL inc
@@ -719,7 +733,6 @@ export const applyEffects = (
     effects: diffuseEffects,
     users: newUsersState,
     battle,
-    eligibilityById: damageModifierEligibilityById,
     actionEffects,
   });
   postDamageModifierEffects

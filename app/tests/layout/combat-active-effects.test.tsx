@@ -2,11 +2,18 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import { getEffectMagnitude, getEffectPower } from "@/libs/combat/power";
+import { applyEffects } from "@/libs/combat/process";
 import { invertPower } from "@/libs/combat/tags";
 import type { GroundEffect } from "@/libs/combat/types";
 import { calcPoolCost } from "@/libs/combat/util";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
-import { makeBattleUser, makeCombatAction, makeEffect } from "../setup/combat";
+import {
+  makeBattleUser,
+  makeCombatAction,
+  makeCompleteBattle,
+  makeDamageEffect,
+  makeEffect,
+} from "../setup/combat";
 
 const userId = "holder";
 const runtime = { targetId: userId, creatorId: userId, fromType: "jutsu" as const };
@@ -111,6 +118,65 @@ describe("combat active effects", () => {
     expect(view.queryByText("Curse Healing")).toBeNull();
     expect(view.queryByText(/125\.00 HP stored/)).toBeNull();
     expect(view.queryByText(/Configured damage bonus:/)).toBeNull();
+  });
+
+  it("labels the next Diffuse repayment as an upper bound when defenses reduce it", () => {
+    const round = 3;
+    const effectRuntime = {
+      ...runtime,
+      targetType: "user" as const,
+      createdRound: round,
+      isNew: true,
+      castThisRound: true,
+      level: 0,
+    };
+    const deferred = applyEffects(
+      makeCompleteBattle({
+        round,
+        usersState: [makeBattleUser("attacker"), makeBattleUser(userId)],
+        usersEffects: [
+          makeDamageEffect({
+            ...effectRuntime,
+            creatorId: "attacker",
+            power: 100,
+            powerPerLevel: 0,
+            calculation: "static",
+            rounds: 0,
+          }),
+          makeEffect("diffuse", { power: 50, delayRounds: 1 }, effectRuntime),
+        ],
+      }),
+      "attacker",
+    ).newBattle;
+    deferred.round += 1;
+    deferred.usersEffects = [
+      makeEffect(
+        "decreasedamagetaken",
+        { power: 50, calculation: "percentage", rounds: 3 },
+        { ...effectRuntime, isNew: false, castThisRound: false },
+      ),
+    ];
+    const holder = deferred.usersState.find((user) => user.userId === userId)!;
+    expect(holder.diffuseDamage?.[0]?.remainingDamage).toBeCloseTo(40);
+    const view = render(
+      <VisualizeEffects
+        effects={deferred.usersEffects}
+        userId={userId}
+        diffuseDamage={holder.diffuseDamage}
+      />,
+    );
+    expect(view.getByText("Next repayment: up to 40.00 HP")).toBeTruthy();
+    const repaid = applyEffects(deferred, userId).newBattle;
+    const remaining = repaid.usersState.find((user) => user.userId === userId)!;
+    expect(holder.curHealth - remaining.curHealth).toBeCloseTo(20);
+    view.rerender(
+      <VisualizeEffects
+        effects={repaid.usersEffects}
+        userId={userId}
+        diffuseDamage={remaining.diffuseDamage}
+      />,
+    );
+    expect(view.queryByText("Deferred Damage")).toBeNull();
   });
 
   it.each([1, 2])("labels stored Curse healing with %s remaining rounds", (rounds) => {

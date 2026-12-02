@@ -194,7 +194,7 @@ it.each([
       const defender = result.usersState.find((u) => u.userId === "defender")!;
       const deferred =
         defender.diffuseDamage?.reduce((sum, d) => sum + d.remainingDamage, 0) ?? 0;
-      const expectedDeferred = health > 770 ? expectedDamage / 2 : 0;
+      const expectedDeferred = health > expectedDamage ? expectedDamage / 2 : 0;
       expect(deferred).toBeCloseTo(expectedDeferred);
       expect(defender.curHealth).toBeCloseTo(
         Math.max(0, health - expectedDamage + expectedDeferred),
