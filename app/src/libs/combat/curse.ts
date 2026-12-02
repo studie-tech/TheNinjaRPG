@@ -6,13 +6,19 @@ import type {
   EnmityDamageKey,
   UserEffect,
 } from "./types";
-import { canStackEffect, getEffectStackKey, isEffectEnabled } from "./util";
+import {
+  canStackEffect,
+  getEffectStackKey,
+  isEffectEnabled,
+  isInstantJutsuEffect,
+} from "./util";
 
 /** Multiply the holder's resolved Curse bonuses using the full context for ground seals. */
 export const getCurseDamageMultiplier = (
   effects: UserEffect[],
   userId: string,
   preventionEffects: UserEffect[],
+  round: number,
 ) => {
   let multiplier = 1;
   for (const effect of effects) {
@@ -20,6 +26,7 @@ export const getCurseDamageMultiplier = (
       effect.type === "curse" &&
       effect.targetId === userId &&
       effect.curseState &&
+      (effect.curseState.activatedRound < round || isInstantJutsuEffect(effect)) &&
       !effect.curseState.settled &&
       isEffectEnabled(effect, preventionEffects)
     ) {
@@ -58,7 +65,7 @@ export const accumulateCurseDamage = (
       effect.type !== "curse" ||
       !effect.curseState ||
       effect.curseState.settled ||
-      (effect.curseState.activatedRound >= round && !effect.curseState.ready) ||
+      (effect.curseState.activatedRound >= round && !isInstantJutsuEffect(effect)) ||
       (effect.targetId !== attackerId && effect.targetId !== targetId) ||
       !isEffectEnabled(effect, effects) ||
       !canStackEffect(effect, applied)

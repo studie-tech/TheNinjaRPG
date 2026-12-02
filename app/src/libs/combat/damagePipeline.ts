@@ -706,6 +706,7 @@ export const applyDamageModifierPipelineToConsequences = ({
         curseEffects ?? [],
         consequence.userId,
         usersEffects,
+        battleRound,
       );
       curseBonusByUser.set(consequence.userId, curseBonus);
     }

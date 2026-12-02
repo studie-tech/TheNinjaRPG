@@ -1657,7 +1657,7 @@ export const increasepoolcost = (effect: UserEffect, target: BattleUserState) =>
 export const decreasepoolcost = (effect: UserEffect, target: BattleUserState) =>
   pooladjust(invertPower(effect), target);
 
-/** Activate Curse, including casting-round accumulation for instant Jutsu. */
+/** Initialize Curse; instant Jutsu activate during the casting round. */
 export const curse = (
   effect: UserEffect,
   usersEffects: UserEffect[],
@@ -1670,7 +1670,6 @@ export const curse = (
   effect.curseState = {
     storedHealing: 0,
     activatedRound: effect.isNew ? round : effect.createdRound,
-    ready: isInstantJutsuEffect(effect),
   };
   return getInfo(
     target,
@@ -1679,7 +1678,7 @@ export const curse = (
   );
 };
 
-/** Consume a naturally expired Curse once, applying healing modifiers before the HP cap. */
+/** Consume a naturally expired Curse once, applying healing reductions before the HP cap. */
 export const settleCurse = (
   effect: UserEffect,
   target: BattleUserState,
@@ -1702,7 +1701,7 @@ export const settleCurse = (
   const consequences = new Map([[effect.id, consequence]]);
   const applied = new Set<string>();
   for (const modifier of usersEffects
-    .filter((e) => e.type === "increaseheal" || e.type === "decreaseheal")
+    .filter((e) => e.type === "decreaseheal")
     .sort(sortEffects)) {
     if (
       modifier.targetId !== target.userId ||
@@ -1712,9 +1711,7 @@ export const settleCurse = (
       continue;
     applied.add(getEffectStackKey(modifier));
     const resolved = { ...modifier };
-    if (resolved.type === "increaseheal")
-      increaseHealGiven(resolved, usersEffects, consequences, target);
-    else decreaseHealGiven(resolved, usersEffects, consequences, target);
+    decreaseHealGiven(resolved, usersEffects, consequences, target);
   }
   // Expiring maximum-pool effects change current HP before the payout cap is measured.
   applyPoolAdjustmentsToBase(target, usersEffects);

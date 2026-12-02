@@ -75,6 +75,9 @@ const expire = (battle: CompleteBattle) => {
       e.rounds = 1;
       e.castThisRound = false;
     });
+  return nextRound(battle);
+};
+const nextRound = (battle: CompleteBattle) => {
   battle.usersState.forEach((u) => {
     u.round = battle.round;
     u.actionPoints = 0;
@@ -359,7 +362,7 @@ describe("Curse", () => {
     expect(seal.rounds).toBe(0);
     expect(stored(battle)).toBe(1250);
   });
-  it("excludes instant kills on the casting action and collects on the next action", () => {
+  it("excludes instant kills throughout the casting round and collects next round", () => {
     const effect = mark();
     effect.isNew = true;
     effect.createdRound = 3;
@@ -368,6 +371,14 @@ describe("Curse", () => {
     let battle = applyEffects(initial, "attacker").newBattle;
     expect(stored(battle)).toBe(0);
     battle.usersEffects.push(instantKill("attacker", "another-enemy"));
+    battle = applyEffects(battle, "attacker").newBattle;
+    expect(stored(battle)).toBe(0);
+    battle.usersState.push(makeBattleUser("next-round-enemy", { curHealth: 700 }));
+    expect(nextRound(battle).progressRound).toBe(true);
+    battle.usersEffects.push({
+      ...instantKill("attacker", "next-round-enemy"),
+      createdRound: battle.round,
+    });
     battle = applyEffects(battle, "attacker").newBattle;
     expect(stored(battle)).toBe(175);
   });
@@ -489,18 +500,21 @@ describe("Curse", () => {
     expect(user(battle).curHealth).toBe(5000);
     expect(effect.curseState.storedHealing).toBe(0);
   });
-  it("applies healing increases at payout", () => {
-    const effect = mark();
-    effect.curseState = { storedHealing: 500, activatedRound: 1 };
-    const boost = makeEffect(
-      "increaseheal",
-      { power: 50, calculation: "percentage", rounds: 3 },
-      { targetId: "attacker", creatorId: "attacker", createdRound: 1 },
-    );
-    const battle = scenario([effect, boost]);
-    settleCurse(effect, user(battle), battle.usersEffects);
-    expect(user(battle).curHealth).toBe(5750);
-  });
+  it.each(["percentage", "static"] as const)(
+    "ignores %s healing increases at payout",
+    (calculation) => {
+      const effect = mark();
+      effect.curseState = { storedHealing: 500, activatedRound: 1 };
+      const boost = makeEffect(
+        "increaseheal",
+        { power: 50, calculation, rounds: 3 },
+        { targetId: "attacker", creatorId: "attacker", createdRound: 1 },
+      );
+      const battle = scenario([effect, boost]);
+      settleCurse(effect, user(battle), battle.usersEffects);
+      expect(user(battle).curHealth).toBe(5500);
+    },
+  );
   it("does not accumulate on its casting action", () => {
     const effect = mark();
     effect.isNew = true;
@@ -741,19 +755,37 @@ it("rejects activation when buff prevention is active", () => {
   expect(battle.usersEffects.some((e) => e.type === "curse")).toBe(false);
 });
 
-it("starts accumulating on the next action within the same round", () => {
-  const effect = mark();
-  effect.isNew = true;
-  effect.createdRound = 3;
-  let battle = applyEffects(scenario([effect, hit()]), "attacker").newBattle;
-  expect(stored(battle)).toBe(0);
-  battle.usersEffects.push(hit());
-  battle = applyEffects(battle, "attacker").newBattle;
-  expect(stored(battle)).toBe(250);
-});
+it.each([false, true])(
+  "uses Curse's Jutsu activation timing (instant: %s)",
+  (instant) => {
+    const effect = mark(50, "attacker", "curse-attacker", 50);
+    effect.isNew = true;
+    effect.castThisRound = true;
+    effect.createdRound = 3;
+    effect.fromType = "jutsu";
+    effect.instant = instant;
+    let battle = applyEffects(scenario([effect, hit()]), "attacker").newBattle;
+    expect(stored(battle)).toBe(instant ? 375 : 0);
+    expect(user(battle, "defender").curHealth).toBe(instant ? 3500 : 4000);
+    battle.usersEffects.push(hit());
+    battle = applyEffects(battle, "attacker").newBattle;
+    expect(stored(battle)).toBe(instant ? 750 : 0);
+    expect(user(battle, "defender").curHealth).toBe(instant ? 2000 : 3000);
+    expect(nextRound(battle).progressRound).toBe(true);
+    expect(battle.usersEffects.find((e) => e.type === "curse")!.rounds).toBe(
+      instant ? 2 : 3,
+    );
+    battle.usersEffects.push({ ...hit(), createdRound: battle.round });
+    battle = applyEffects(battle, "attacker").newBattle;
+    expect(user(battle, "defender").curHealth).toBe(instant ? 500 : 1500);
+    expect(stored(battle)).toBe(instant ? 1125 : 375);
+    expire(battle);
+    expect(user(battle).curHealth).toBe(instant ? 6125 : 5375);
+  },
+);
 
 it.each(["increaseheal", "decreaseheal"] as const)(
-  "keeps storage unchanged and applies %s to expiration payout",
+  "keeps storage unchanged and settles the expiration payout with %s",
   (type) => {
     const modifier = makeEffect(
       type,
@@ -772,7 +804,7 @@ it.each(["increaseheal", "decreaseheal"] as const)(
     expect(stored(battle)).toBe(500);
     const health = user(battle).curHealth;
     expire(battle);
-    expect(user(battle).curHealth - health).toBe(type === "increaseheal" ? 750 : 250);
+    expect(user(battle).curHealth - health).toBe(type === "increaseheal" ? 500 : 250);
   },
 );
 
@@ -871,24 +903,95 @@ it("blocks all Absorb pools while Curse is active", () => {
   expect(user(result).curStamina).toBe(10);
 });
 
-it("blocks Vamp on Curse's casting action", () => {
+it.each(["lifesteal", "absorb", "vamp"] as const)(
+  "blocks %s immediately for an instant Curse",
+  (type) => {
+    const effect = mark();
+    effect.createdRound = 3;
+    effect.isNew = true;
+    effect.castThisRound = true;
+    effect.fromType = "jutsu";
+    effect.instant = true;
+    const conversion = () =>
+      makeEffect(
+        type,
+        { power: 40, calculation: "percentage", rounds: type === "vamp" ? 0 : 3 },
+        {
+          creatorId: "attacker",
+          targetId: "attacker",
+          targetType: "user",
+          createdRound: type === "vamp" ? 3 : 1,
+          isNew: type === "vamp",
+        },
+      );
+    const attack = () => (type === "absorb" ? hit("defender", "attacker") : hit());
+    let battle = scenario([effect]);
+    for (let action = 0; action < 2; action++) {
+      user(battle).curHealth = 5000;
+      battle.usersEffects = battle.usersEffects.filter((e) => e.type === "curse");
+      battle.usersEffects.push(attack(), conversion());
+      battle = applyEffects(battle, "attacker").newBattle;
+      expect(user(battle).curHealth).toBe(type === "absorb" ? 4000 : 5000);
+      expect(stored(battle)).toBe((action + 1) * 250);
+    }
+  },
+);
+
+it("collects instant-kill damage on an instant Curse's casting action", () => {
   const effect = mark();
   effect.createdRound = 3;
   effect.isNew = true;
-  const vamp = makeEffect(
-    "vamp",
-    { power: 40, rounds: 0 },
-    {
-      creatorId: "attacker",
-      targetId: "attacker",
-      targetType: "user",
-      createdRound: 3,
-      isNew: true,
-    },
-  );
-  const battle = applyEffects(scenario([effect, hit(), vamp]), "attacker").newBattle;
-  expect(user(battle).curHealth).toBe(5000);
+  effect.castThisRound = true;
+  effect.fromType = "jutsu";
+  effect.instant = true;
+  const battle = applyEffects(scenario([effect, instantKill()]), "attacker").newBattle;
+  expect(stored(battle)).toBe(1250);
 });
+
+it.each(["lifesteal", "absorb", "vamp"] as const)(
+  "allows %s throughout Curse's casting round and blocks it next round",
+  (type) => {
+    const effect = mark();
+    effect.createdRound = 3;
+    effect.isNew = true;
+    effect.castThisRound = true;
+    const conversion = () =>
+      makeEffect(
+        type,
+        { power: 40, calculation: "percentage", rounds: type === "vamp" ? 0 : 3 },
+        {
+          creatorId: "attacker",
+          targetId: "attacker",
+          targetType: "user",
+          createdRound: type === "vamp" ? 3 : 1,
+          isNew: type === "vamp",
+        },
+      );
+    const attack = () => (type === "absorb" ? hit("defender", "attacker") : hit());
+    let battle = scenario([effect]);
+    for (let action = 0; action < 2; action++) {
+      const baseline = applyEffects(
+        scenario([attack(), conversion()]),
+        "attacker",
+      ).newBattle;
+      user(battle).curHealth = 5000;
+      battle.usersEffects = battle.usersEffects.filter((e) => e.type === "curse");
+      battle.usersEffects.push(attack(), conversion());
+      battle = applyEffects(battle, "attacker").newBattle;
+      expect(user(battle).curHealth).toBe(user(baseline).curHealth);
+      expect(stored(battle)).toBe(0);
+    }
+    nextRound(battle);
+    user(battle).curHealth = 5000;
+    battle.usersEffects = battle.usersEffects.filter((e) => e.type === "curse");
+    battle.usersEffects.push(
+      { ...attack(), createdRound: battle.round },
+      { ...conversion(), createdRound: battle.round },
+    );
+    battle = applyEffects(battle, "attacker").newBattle;
+    expect(user(battle).curHealth).toBe(type === "absorb" ? 4000 : 5000);
+  },
+);
 
 it("does not block the opponent's Lifesteal", () => {
   const lifesteal = makeEffect(
