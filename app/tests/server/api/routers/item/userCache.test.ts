@@ -19,6 +19,7 @@ import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import {
   HealTag,
   IncreaseJutsuSlots,
+  IncreasePetSlots,
   IncreaseRegenerationTag,
   NonCombatGainSkill,
 } from "@/validators/combat";
@@ -89,6 +90,15 @@ describeWithDatabase("confirmed consumption profile updates", () => {
         effects: [IncreaseJutsuSlots.parse({})],
       },
       {
+        id: "pet-slot",
+        itemType: "CONSUMABLE",
+        target: "SELF",
+        method: "SINGLE",
+        destroyOnUse: true,
+        preventBattleUsage: true,
+        effects: [IncreasePetSlots.parse({})],
+      },
+      {
         id: "meal",
         ...MEAL_ITEM_DEFAULTS,
         itemType: "MEAL",
@@ -117,6 +127,7 @@ describeWithDatabase("confirmed consumption profile updates", () => {
     { itemId: "heal", equipped: "NONE" },
     { itemId: "heal", equipped: "ITEM_1" },
     { itemId: "slot", equipped: "NONE" },
+    { itemId: "pet-slot", equipped: "NONE" },
     { itemId: "meal", equipped: "NONE" },
     { itemId: "skill", equipped: "NONE" },
     { itemId: "heal", equipped: "NONE", pendingCooking: true },
@@ -188,6 +199,7 @@ describeWithDatabase("confirmed consumption profile updates", () => {
           curChakra: saved.curChakra,
           curStamina: saved.curStamina,
           extraJutsuSlots: saved.extraJutsuSlots,
+          petSlots: saved.petSlots,
         });
         expect(cached.cookingExperience).toBe(saved.cookingExperience);
         expect(cached.cookingJobs).toEqual(await db.query.userCookingJob.findMany());

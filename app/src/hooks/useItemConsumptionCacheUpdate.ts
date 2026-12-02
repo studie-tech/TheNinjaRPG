@@ -55,7 +55,10 @@ export const useItemConsumptionCacheUpdate = () => {
               snapshot.buffs,
             ),
           ]),
-      ...(result?.petRewards?.length ? [utils.pets.getPet.invalidate()] : []),
+      // Slot grants change capacity and adoption restrictions in every selected pet view.
+      ...(result?.petRewards?.length || (result?.success && result.petSlotsChanged)
+        ? [utils.pets.getPet.invalidate()]
+        : []),
       // An unknown outcome may have opened a pack; other confirmed results leave the hall.
       ...(packReveal || !result
         ? [

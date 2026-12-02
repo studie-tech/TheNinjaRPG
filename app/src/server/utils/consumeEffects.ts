@@ -146,6 +146,10 @@ export const planConsumeEffects = (info: {
       messages.push(
         `You gained ${effect.power} extra jutsu slot${effect.power === 1 ? "" : "s"}!`,
       );
+    } else if (effect.type === "increasepetslots") {
+      messages.push(
+        `You gained ${effect.power} permanent companion collection slot${effect.power === 1 ? "" : "s"}!`,
+      );
     } else if (effect.type === "heal") {
       const parsedEffect = HealTag.parse(effect);
       const poolsAffects = parsedEffect.poolsAffected || ["Health"];

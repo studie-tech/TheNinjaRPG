@@ -276,6 +276,7 @@ export const getConsumedItemUserUpdate = ({
   updates,
   useritem,
   jutsuSlotIncrease,
+  petSlotIncrease,
   requiresProgressionRefresh,
   hasReward,
   hasPetReward,
@@ -292,6 +293,7 @@ export const getConsumedItemUserUpdate = ({
     Partial<UserData>;
   useritem: Pick<UserItem, "id" | "itemId" | "quantity">;
   jutsuSlotIncrease: number;
+  petSlotIncrease: number;
   requiresProgressionRefresh: boolean;
   hasReward: boolean;
   hasPetReward: boolean;
@@ -340,6 +342,7 @@ export const getConsumedItemUserUpdate = ({
       marriageSlots: Math.round(updates.marriageSlots),
       extraReskinSlots: Math.round(updates.extraReskinSlots),
       extraJutsuSlots: user.extraJutsuSlots + jutsuSlotIncrease,
+      petSlots: user.petSlots + petSlotIncrease,
     },
   };
 };

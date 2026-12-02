@@ -77,6 +77,7 @@ import {
 import { bloodrightSwapRefund } from "@/libs/bloodright";
 import { isFarmMarketSeed } from "@/libs/farming";
 import { getJutsuSlotIncreaseLimit } from "@/libs/jutsuSlots";
+import { getPetSlotIncreaseLimit } from "@/libs/petSlots";
 import { collapseRewards } from "@/libs/rewards";
 import { cacheItemIds, isRestrictedCacheReward } from "@/libs/weightedCache";
 import { characterDesignAssignmentGuard } from "@/queries/characterSprites";
@@ -1569,6 +1570,7 @@ export const executeUserPetForClaim = (
     extraReskinSlots: number;
   },
   jutsuSlotIncrease: number,
+  petSlotIncrease: number,
   grantedSageModeId: null | string,
   petReward: null | import("@/drizzle/schema").UserPetInsert,
   useritem: { quantity: number; itemId: string; item: { updatedAt: Date } },
@@ -1591,6 +1593,7 @@ export const executeUserPetForClaim = (
               ${userData.marriageSlots} = ${updates.marriageSlots},
               ${userData.extraReskinSlots} = ${updates.extraReskinSlots},
               ${jutsuSlotIncrease > 0 ? sql`${userData.extraJutsuSlots} = ${userData.extraJutsuSlots} + ${jutsuSlotIncrease},` : sql``}
+              ${petSlotIncrease > 0 ? sql`${userData.petSlots} = ${userData.petSlots} + ${petSlotIncrease},` : sql``}
               ${userData.sageModeId} = COALESCE(${userData.sageModeId}, ${grantedSageModeId}),
               ${petReward ? sql`${userData.petAcquisitions} = ${userData.petAcquisitions} + 1,` : sql``}
               ${petReward && !user.activePetId ? sql`${userData.activePetId} = ${petReward.id}, ${userData.petExperience} = 0,` : sql``}
@@ -1605,6 +1608,7 @@ export const executeUserPetForClaim = (
             AND ${userItem.quantity} > 0
             AND ${userItem.isInAuction} = FALSE
             ${jutsuSlotIncrease > 0 ? sql`AND ${lte(userData.extraJutsuSlots, getJutsuSlotIncreaseLimit(jutsuSlotIncrease))}` : sql``}
+            ${petSlotIncrease > 0 ? sql`AND ${lte(userData.petSlots, getPetSlotIncreaseLimit(petSlotIncrease))}` : sql``}
             ${
               grantedQuest
                 ? sql`AND NOT EXISTS (

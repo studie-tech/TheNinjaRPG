@@ -74,6 +74,7 @@ const NON_COMBAT_EFFECTS = new Set<string>([
   "marriageslotincrease",
   "noncombatincreasereskins",
   "increasejutsuslots",
+  "increasepetslots",
   "noncombatconsumereward",
   "noncombatgainskill",
   "noncombatquest",

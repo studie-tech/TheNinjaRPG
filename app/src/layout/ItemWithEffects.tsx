@@ -1281,7 +1281,9 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                                 ? activityBonusPowerLabel(parsedEffect)
                                 : parsedEffect.type === "increasejutsuslots"
                                   ? "Additional jutsu slots"
-                                  : "Effect Power"}
+                                  : parsedEffect.type === "increasepetslots"
+                                    ? "Additional pet slots"
+                                    : "Effect Power"}
                               :{" "}
                             </b>
                             {parsedEffect.power}
@@ -1316,6 +1318,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                           )}
                         {"powerPerLevel" in parsedEffect &&
                           parsedEffect.type !== "increasejutsuslots" &&
+                          parsedEffect.type !== "increasepetslots" &&
                           !isActivityBonus(parsedEffect) && (
                             <span>
                               <b>Effect Power / Lvl: </b>

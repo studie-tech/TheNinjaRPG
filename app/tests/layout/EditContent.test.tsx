@@ -40,6 +40,8 @@ import {
   DamageTag,
   getTagSchema,
   HealTag,
+  IncreaseJutsuSlots,
+  IncreasePetSlots,
   ItemValidator,
   JutsuValidatorRawSchema,
   NonCombatConsumeRewardTag,
@@ -2215,6 +2217,37 @@ describe("combat effect type changes", () => {
     expect(save.mock.calls[0]?.[0].data.effects[0]?.fortifyId).toBeUndefined();
     expect(save.mock.calls[0]?.[0].data.effects[0]?.fortifyEnabled).toBeUndefined();
   });
+});
+
+describe("permanent slot item drafts", () => {
+  withRadixBrowserGlobals();
+  it.each([
+    [IncreasePetSlots.parse({}), "Additional pet slots"],
+    [IncreaseJutsuSlots.parse({}), "Additional jutsu slots"],
+  ] as const)(
+    "validates and saves the visible %s quantity after correction",
+    async (effect, label) => {
+      const view = render(
+        <ItemCacheDraftForm item={{ ...cacheItem, effects: [effect] }} />,
+      );
+      const errors = vi.spyOn(toastHelpers, "showFormErrorsToast");
+      await act(async () => {});
+      fireEvent.input(view.getByRole("spinbutton", { name: label }), {
+        target: { value: "12" },
+      });
+      fireEvent.click(view.getByRole("button", { name: "Save item" }));
+      await waitFor(() => expect(errors).toHaveBeenCalledTimes(1));
+      expect(save).not.toHaveBeenCalled();
+      fireEvent.input(view.getByRole("spinbutton", { name: label }), {
+        target: { value: "2" },
+      });
+      fireEvent.click(view.getByRole("button", { name: "Save item" }));
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      expect(save.mock.calls[0]?.[0].data.effects).toMatchObject([
+        { type: effect.type, power: 2 },
+      ]);
+    },
+  );
 });
 
 describe("Special quest item drafts", () => {

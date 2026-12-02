@@ -151,6 +151,7 @@ export type CardPackReveal = z.infer<typeof cardPackRevealSchema>;
 
 /** Saved with the audit record so a transport retry returns the original result. */
 export const cacheConsumptionResponseSchema = z.object({
+  petSlotsChanged: z.boolean().optional(),
   success: z.literal(true),
   message: z.string(),
   actionNotice: z.string().optional(),

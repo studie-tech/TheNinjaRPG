@@ -164,6 +164,7 @@ import {
   type MasterySources,
   missingMasteryRequirement,
 } from "@/libs/mastery";
+import { getPetSlotIncreaseError } from "@/libs/petSlots";
 import { createPetFromSpecies } from "@/libs/pets/creation";
 import { getMaxPetRank, getPetCollectionCapacity } from "@/libs/pets/progression";
 import {
@@ -421,6 +422,7 @@ import type { QueryCondition } from "@/utils/typeutils";
 import { characterItemFields } from "@/validators/characterSprites";
 import {
   IncreaseJutsuSlots,
+  IncreasePetSlots,
   ItemValidator,
   NonCombatConsumeRewardTag,
   NonCombatQuestTag,
@@ -2493,6 +2495,7 @@ export const itemRouter = createTRPCRouter({
         inventoryChanges: z.array(inventoryQuantityChangeSchema).optional(),
         bloodlineRollsChanged: z.boolean().optional(),
         raidBuffsChanged: z.boolean().optional(),
+        petSlotsChanged: cacheConsumptionResponseSchema.shape.petSlotsChanged,
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -2605,6 +2608,27 @@ export const itemRouter = createTRPCRouter({
         if (slotError) return errorResponse(slotError);
       }
 
+      let petSlotIncrease = 0;
+      for (const effect of useritem.item.effects) {
+        if (effect.type !== "increasepetslots") continue;
+        const parsed = IncreasePetSlots.safeParse(effect);
+        if (
+          !parsed.success ||
+          !useritem.item.preventBattleUsage ||
+          !useritem.item.destroyOnUse ||
+          useritem.item.target !== "SELF" ||
+          useritem.item.method !== "SINGLE"
+        )
+          return errorResponse(
+            "This item has an invalid pet slot grant. Please contact staff.",
+          );
+        petSlotIncrease += parsed.data.power;
+      }
+      if (petSlotIncrease > 0) {
+        const slotError = getPetSlotIncreaseError(user.petSlots, petSlotIncrease);
+        if (slotError) return errorResponse(slotError);
+      }
+
       const questEffects = useritem.item.effects.filter(
         (effect) => effect.type === "noncombatquest",
       );
@@ -2702,7 +2726,7 @@ export const itemRouter = createTRPCRouter({
           return errorResponse(
             "This companion species is unavailable. Please contact staff.",
           );
-        petCapacity = getPetCollectionCapacity(user).slots;
+        petCapacity = getPetCollectionCapacity(user).slots + petSlotIncrease;
         if (pets.length >= petCapacity)
           return errorResponse(
             "Unlock another collection slot or release a companion before using this item.",
@@ -2880,6 +2904,7 @@ export const itemRouter = createTRPCRouter({
             user,
             updates,
             jutsuSlotIncrease,
+            petSlotIncrease,
             grantedSageModeId,
             petReward,
             useritem,
@@ -2895,7 +2920,9 @@ export const itemRouter = createTRPCRouter({
           return errorResponse(
             jutsuSlotIncrease > 0
               ? `Could not add jutsu slots: the item or account changed, or you reached the maximum of ${MAX_EXTRA_JUTSU_SLOTS} extra jutsu slots. Your item was not consumed. Refresh and try again.`
-              : "Item no longer available — please refresh and try again",
+              : petSlotIncrease > 0
+                ? "Could not add pet slots: the item or account changed, or your companion collection has all permanent slots. Your item was not consumed. Refresh and try again."
+                : "Item no longer available — please refresh and try again",
           );
         }
         if (grantedQuest) {
@@ -2993,11 +3020,13 @@ export const itemRouter = createTRPCRouter({
               (effect) => effect.type === "rollbloodline",
             ),
             raidBuffsChanged: false,
+            petSlotsChanged: petSlotIncrease > 0,
             ...getConsumedItemUserUpdate({
               user,
               updates,
               useritem,
               jutsuSlotIncrease,
+              petSlotIncrease,
               requiresProgressionRefresh:
                 updatedUser.requiresProgressionRefresh !== false,
               hasReward: !!grantedRewards,
