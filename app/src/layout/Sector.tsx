@@ -1516,10 +1516,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     void updateUsersList({ ...userData, ...data } as UserData, true, true);
   };
 
-  const refreshMovementPosition = async () => {
-    pendingCrossRef.current = null;
-    pendingWorldTargetRef.current = null;
-    setTarget(null);
+  const refreshMovementPosition = async (
+    requestTarget: TravelSnapshot["routeTarget"],
+  ) => {
+    // Drop the failed request, but retain any destination selected while it was pending.
+    if (routeTargetRef.current === requestTarget) {
+      pendingCrossRef.current = null;
+      pendingWorldTargetRef.current = null;
+      setTarget(null);
+    }
     await utils.profile.getUser.invalidate();
     if (!mountedRef.current) return;
     const freshUser = utils.profile.getUser.getData()?.userData;
@@ -1558,7 +1563,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Attacked (success without data) or rejected: re-sync from the server
       showMutationToast(res);
       if (res.userRecovery) await updateUser(res, { ...mutation, refetch: false });
-      await refreshMovementPosition();
+      await refreshMovementPosition(requestTarget);
     }
   };
 
@@ -1676,7 +1681,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         success: false,
         message: "Could not confirm your move. Please try again.",
       });
-      await refreshMovementPosition();
+      await refreshMovementPosition(context?.target ?? moveTargetRef.current);
     },
     // React Query stays pending until animation, reconciliation and any
     // crossing finish, preserving the ANBU auto-attack and movement gates.

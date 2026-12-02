@@ -379,7 +379,6 @@ export const updateUserDataForMoveInSector = (
   location: string,
   userId: string,
   sector: number,
-  moveUser: { updatedAt: Date },
   input: { curLongitude: number; curLatitude: number },
   villageId: undefined | null | string,
   readiness?: ActionReadinessWrite,
@@ -399,7 +398,8 @@ export const updateUserDataForMoveInSector = (
         eq(userData.userId, userId),
         readiness?.where ?? eq(userData.status, "AWAKE"),
         eq(userData.sector, sector),
-        eq(userData.updatedAt, moveUser.updatedAt),
+        // Ordinary walking only claims position and availability. Quest/profile writes may
+        // change updatedAt without affecting the move; recovery supplies its own snapshot guard.
         // Guard on the player's ACTUAL stored position (the raw input),
         // not the snapped walkable coordinate — otherwise a snapped move
         // never matches the row and the player is soft-locked.

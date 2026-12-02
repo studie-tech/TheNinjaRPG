@@ -1149,7 +1149,6 @@ export const travelRouter = createTRPCRouter({
           location,
           userId,
           sector,
-          moveUser,
           input,
           villageId,
           readiness,
