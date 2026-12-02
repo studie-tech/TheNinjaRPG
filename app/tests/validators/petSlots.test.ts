@@ -6,54 +6,14 @@ import {
   ItemValidator,
   SuperRefinePassiveEffects,
 } from "@/validators/combat";
+import { validItemInput } from "../setup/items";
 
-const scroll = {
-  name: "Pet slot scroll",
-  image: "scroll.webp",
-  description: "A permanent extra slot",
-  battleDescription: "",
-  hidden: false,
+const scroll = validItemInput({
   itemType: "CONSUMABLE",
-  target: "SELF",
-  method: "SINGLE",
   destroyOnUse: true,
   preventBattleUsage: true,
-  rarity: "COMMON",
-  slot: "NONE",
-  weaponType: "NONE",
-  stackSize: 1,
-  maxDurability: 100,
-  maxImbueNumber: 1,
-  chakraCost: 0,
-  healthCost: 0,
-  staminaCost: 0,
-  healthCostReducePerLvl: 0,
-  chakraCostReducePerLvl: 0,
-  staminaCostReducePerLvl: 0,
-  actionCostPerc: 100,
-  cooldown: 0,
-  range: 0,
-  maxEquips: 0,
-  cost: 1,
-  repsCost: 0,
-  seichiSilverCost: 0,
-  requiredNinjutsuMastery: null,
-  requiredGenjutsuMastery: null,
-  requiredTaijutsuMastery: null,
-  requiredBukijutsuMastery: null,
-  requiredBloodlineMastery: null,
-  requiredSageMastery: null,
-  requiredStrength: null,
-  requiredSpeed: null,
-  requiredIntelligence: null,
-  requiredWillpower: null,
-  expireFromStoreAt: null,
-  farmYieldItemId: null,
-  farmExtractSeedItemId: null,
-  crystalTargetTypes: null,
-  bloodlineId: null,
   effects: [IncreasePetSlots.parse({ power: 1 })],
-};
+});
 
 describe("IncreasePetSlots", () => {
   it("registers a permanent static self-only integer grant", () => {
