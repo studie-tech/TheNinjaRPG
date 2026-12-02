@@ -1,10 +1,11 @@
 "use client";
 
 import { useSetAtom } from "jotai";
-import { Flag } from "lucide-react";
+import { Flag, RefreshCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
@@ -55,10 +56,11 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
 
   const { data: userData } = useRequiredUserData();
   const userId = userData?.userId;
-  const { data } = api.combat.getBattle.useQuery(
+  const battleQuery = api.combat.getBattle.useQuery(
     { battleId: battleId },
-    { enabled: !!battleId },
+    { enabled: !!battleId, staleTime: 0 },
   );
+  const { data } = battleQuery;
   const {
     data: battleHistory,
     isPending: isLoadingHistory,
@@ -76,6 +78,11 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
   // Derived variables
   const battle = battleState?.battle;
   const versionId = battle?.version;
+  const refreshBattle = async () => {
+    const refreshed = await battleQuery.refetch();
+    if (refreshed.isSuccess)
+      await utils.combat.getBattleHistoryEntry.invalidate({ battleId });
+  };
 
   useEffect(() => {
     if (data?.battle && userData) {
@@ -238,10 +245,28 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
           </div>
         </TabsContent>
         <TabsContent value="replay">
-          {data?.battle && !data.result ? (
-            <p className="py-4 text-muted-foreground">
-              Replay is available after the battle finishes.
-            </p>
+          {battleQuery.isPending ? (
+            <Loader explanation="Loading Battle" />
+          ) : battleQuery.isError || (data?.battle && !data.result) ? (
+            <div className="flex flex-col items-start gap-2 py-4">
+              <p
+                role={battleQuery.isError ? "alert" : "status"}
+                className="text-muted-foreground"
+              >
+                {battleQuery.isError
+                  ? "Could not check whether the battle has finished."
+                  : "Replay is available after the battle finishes."}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={battleQuery.isFetching}
+                onClick={() => void refreshBattle()}
+              >
+                <RefreshCw className="mr-2 h-4 w-4" />
+                Refresh
+              </Button>
+            </div>
           ) : (
             <BattleReplay key={battleId} battleId={battleId} />
           )}

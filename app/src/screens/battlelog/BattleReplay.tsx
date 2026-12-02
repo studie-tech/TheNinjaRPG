@@ -20,6 +20,8 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
     { battleId },
     {
       getNextPageParam: (page) => page.nextCursor,
+      // Reopening playback recovers recordings cached before their final actions.
+      staleTime: 0,
     },
   );
   const { fetchNextPage } = query;
