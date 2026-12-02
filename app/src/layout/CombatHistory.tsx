@@ -5,15 +5,14 @@ import { api } from "@/app/_trpc/client";
 import { Switch } from "@/components/ui/switch";
 import { BATTLE_LOG_DEFAULT_LIMIT, BATTLE_LOG_FULL_LIMIT } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { CombatLogDescription, CombatLogEffect } from "@/layout/combatLogText";
 import ElementImage from "@/layout/ElementImage";
 import Loader from "@/layout/Loader";
 import type { ActionEffect, CombatResult } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
 import { groupBy } from "@/utils/grouping";
-import { parseHtml } from "@/utils/parse";
 import { getUserFederalStatus, hasGoldPerks } from "@/utils/paypal";
 import { canViewFullBattleLog } from "@/utils/permissions";
-import { insertComponentsIntoText } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 interface CombatHistoryProps {
@@ -182,7 +181,8 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
                   ) : null}
                   {userData?.showBattleDescription ? (
                     <p>
-                      #{entry.battleVersion}: {parseHtml(entry.description)}
+                      #{entry.battleVersion}:{" "}
+                      <CombatLogDescription description={entry.description} />
                     </p>
                   ) : (
                     ""
@@ -192,13 +192,13 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
                     const color =
                       LOG_EFFECT_TEXT_COLORS[effect.color] ??
                       "text-black group-data-[theme=dark]/combat-log:text-slate-100";
-                    const text = insertComponentsIntoText(
-                      effect.txt,
-                      STAT_KEYWORD_HIGHLIGHTS,
-                    );
                     return (
-                      <div key={effectKey} className={cn(color)}>
-                        - {text}{" "}
+                      <div
+                        key={effectKey}
+                        data-log-color={effect.color}
+                        className={cn(color)}
+                      >
+                        - <CombatLogEffect text={effect.txt} />{" "}
                         <div className="flex flex-row items-center gap-1 pl-2">
                           {effect.types?.map((t, i) => (
                             <ElementImage
@@ -222,6 +222,7 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
   // Show component
   return (
     <div
+      data-combat-log
       data-theme={isDarkLog ? "dark" : "light"}
       className={cn(
         "group/combat-log relative flex min-h-10 flex-col overflow-auto rounded-lg border pt-2",
@@ -266,23 +267,3 @@ const LOG_EFFECT_TEXT_COLORS: Record<ActionEffect["color"], string> = {
   pink: "text-pink-600",
   gray: "text-gray-600 group-data-[theme=dark]/combat-log:text-gray-300",
 };
-
-/** Stat words a battle log effect highlights wherever they appear. */
-const STAT_KEYWORD_HIGHLIGHTS: Record<string, React.ReactNode> = Object.fromEntries(
-  Object.entries({
-    Highest: "text-stone-500 group-data-[theme=dark]/combat-log:text-stone-400",
-    Taijutsu: "text-green-700 group-data-[theme=dark]/combat-log:text-green-400",
-    Bukijutsu: "text-red-600 group-data-[theme=dark]/combat-log:text-red-400",
-    Ninjutsu: "text-blue-600 group-data-[theme=dark]/combat-log:text-blue-400",
-    Genjutsu: "text-purple-600 group-data-[theme=dark]/combat-log:text-purple-400",
-    Strength: "text-blue-800 group-data-[theme=dark]/combat-log:text-blue-300",
-    Intelligence: "text-teal-700 group-data-[theme=dark]/combat-log:text-teal-300",
-    Willpower: "text-orange-700 group-data-[theme=dark]/combat-log:text-orange-400",
-    Speed: "text-cyan-700 group-data-[theme=dark]/combat-log:text-cyan-300",
-  }).map(([word, className]) => [
-    word,
-    <span key={word} className={className}>
-      {word}
-    </span>,
-  ]),
-);

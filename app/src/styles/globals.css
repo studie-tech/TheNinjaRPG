@@ -760,10 +760,10 @@
     }
   }
 
-  html:not([data-reading-palette]) .tnr-pixel-game [data-content-box] h1,
-  html:not([data-reading-palette]) .tnr-pixel-game [data-content-box] h2,
-  html:not([data-reading-palette]) .tnr-pixel-game [data-content-box] h3,
-  html:not([data-reading-palette]) .tnr-pixel-game [data-content-box-subtitle] {
+  html:not([data-reading-palette]):not([data-reading-contrast]) .tnr-pixel-game [data-content-box] h1,
+  html:not([data-reading-palette]):not([data-reading-contrast]) .tnr-pixel-game [data-content-box] h2,
+  html:not([data-reading-palette]):not([data-reading-contrast]) .tnr-pixel-game [data-content-box] h3,
+  html:not([data-reading-palette]):not([data-reading-contrast]) .tnr-pixel-game [data-content-box-subtitle] {
     color: rgb(248 250 252) !important;
   }
 
@@ -772,7 +772,7 @@
     padding-inline: 0 !important;
   }
 
-  html:not([data-reading-palette]) .tnr-pixel-game [data-content-box-inner] {
+  html:not([data-reading-palette]):not([data-reading-contrast]) .tnr-pixel-game [data-content-box-inner] {
     border-color: rgb(125 211 252 / 0.28) !important;
     background:
       linear-gradient(180deg, rgb(15 23 42 / 0.9), rgb(7 12 22 / 0.88)),
@@ -1097,4 +1097,273 @@ html[data-reading-palette] .tnr-pixel-game [data-content-box] :where(h1, h2, h3,
 /* The shared mobile bar owns Activity; keep its open panel clear of the raised center. */
 html[data-mobile-activity-nav="true"] [data-activity-dock]:not(:has([data-dodge-highlight="true"])) {
   bottom: calc(var(--game-bottom-nav-h, 0px) + 1rem);
+}
+
+/* Interface palette hues retain lightness steps for tinted backgrounds and text. */
+html[data-color-vision="protanopia"] {
+  --vision-red: 28 85%;
+  --vision-orange: 42 80%;
+  --vision-green: 212 75%;
+  --vision-blue: 270 55%;
+  --vision-yellow: 345 65%;
+  --vision-purple: 175 65%;
+  --vision-pink: 310 60%;
+  --vision-cyan: 195 70%;
+  --vision-teal: 155 55%;
+}
+html[data-color-vision="deuteranopia"] {
+  --vision-red: 32 90%;
+  --vision-orange: 48 85%;
+  --vision-green: 220 75%;
+  --vision-blue: 280 55%;
+  --vision-yellow: 350 70%;
+  --vision-purple: 175 60%;
+  --vision-pink: 315 65%;
+  --vision-cyan: 195 65%;
+  --vision-teal: 155 55%;
+}
+html[data-color-vision="tritanopia"] {
+  --vision-red: 355 70%;
+  --vision-orange: 20 75%;
+  --vision-green: 175 70%;
+  --vision-blue: 325 65%;
+  --vision-yellow: 40 75%;
+  --vision-purple: 285 55%;
+  --vision-pink: 345 55%;
+  --vision-cyan: 190 70%;
+  --vision-teal: 160 60%;
+}
+html[data-color-vision] {
+  --color-red-50: hsl(var(--vision-red) 97%);
+  --color-red-100: hsl(var(--vision-red) 94%);
+  --color-red-200: hsl(var(--vision-red) 86%);
+  --color-red-300: hsl(var(--vision-red) 75%);
+  --color-red-400: hsl(var(--vision-red) 64%);
+  --color-red-500: hsl(var(--vision-red) 45%);
+  --color-red-600: hsl(var(--vision-red) 36%);
+  --color-red-700: hsl(var(--vision-red) 28%);
+  --color-red-800: hsl(var(--vision-red) 22%);
+  --color-red-900: hsl(var(--vision-red) 17%);
+  --color-red-950: hsl(var(--vision-red) 10%);
+  --color-orange-50: hsl(var(--vision-orange) 97%);
+  --color-orange-100: hsl(var(--vision-orange) 94%);
+  --color-orange-200: hsl(var(--vision-orange) 86%);
+  --color-orange-300: hsl(var(--vision-orange) 75%);
+  --color-orange-400: hsl(var(--vision-orange) 64%);
+  --color-orange-500: hsl(var(--vision-orange) 45%);
+  --color-orange-600: hsl(var(--vision-orange) 36%);
+  --color-orange-700: hsl(var(--vision-orange) 28%);
+  --color-orange-800: hsl(var(--vision-orange) 22%);
+  --color-orange-900: hsl(var(--vision-orange) 17%);
+  --color-orange-950: hsl(var(--vision-orange) 10%);
+  --color-green-50: hsl(var(--vision-green) 97%);
+  --color-green-100: hsl(var(--vision-green) 94%);
+  --color-green-200: hsl(var(--vision-green) 86%);
+  --color-green-300: hsl(var(--vision-green) 75%);
+  --color-green-400: hsl(var(--vision-green) 64%);
+  --color-green-500: hsl(var(--vision-green) 45%);
+  --color-green-600: hsl(var(--vision-green) 36%);
+  --color-green-700: hsl(var(--vision-green) 28%);
+  --color-green-800: hsl(var(--vision-green) 22%);
+  --color-green-900: hsl(var(--vision-green) 17%);
+  --color-green-950: hsl(var(--vision-green) 10%);
+  --color-blue-50: hsl(var(--vision-blue) 97%);
+  --color-blue-100: hsl(var(--vision-blue) 94%);
+  --color-blue-200: hsl(var(--vision-blue) 86%);
+  --color-blue-300: hsl(var(--vision-blue) 75%);
+  --color-blue-400: hsl(var(--vision-blue) 64%);
+  --color-blue-500: hsl(var(--vision-blue) 45%);
+  --color-blue-600: hsl(var(--vision-blue) 36%);
+  --color-blue-700: hsl(var(--vision-blue) 28%);
+  --color-blue-800: hsl(var(--vision-blue) 22%);
+  --color-blue-900: hsl(var(--vision-blue) 17%);
+  --color-blue-950: hsl(var(--vision-blue) 10%);
+  --color-yellow-50: hsl(var(--vision-yellow) 97%);
+  --color-yellow-100: hsl(var(--vision-yellow) 94%);
+  --color-yellow-200: hsl(var(--vision-yellow) 86%);
+  --color-yellow-300: hsl(var(--vision-yellow) 75%);
+  --color-yellow-400: hsl(var(--vision-yellow) 64%);
+  --color-yellow-500: hsl(var(--vision-yellow) 45%);
+  --color-yellow-600: hsl(var(--vision-yellow) 36%);
+  --color-yellow-700: hsl(var(--vision-yellow) 28%);
+  --color-yellow-800: hsl(var(--vision-yellow) 22%);
+  --color-yellow-900: hsl(var(--vision-yellow) 17%);
+  --color-yellow-950: hsl(var(--vision-yellow) 10%);
+  --color-purple-50: hsl(var(--vision-purple) 97%);
+  --color-purple-100: hsl(var(--vision-purple) 94%);
+  --color-purple-200: hsl(var(--vision-purple) 86%);
+  --color-purple-300: hsl(var(--vision-purple) 75%);
+  --color-purple-400: hsl(var(--vision-purple) 64%);
+  --color-purple-500: hsl(var(--vision-purple) 45%);
+  --color-purple-600: hsl(var(--vision-purple) 36%);
+  --color-purple-700: hsl(var(--vision-purple) 28%);
+  --color-purple-800: hsl(var(--vision-purple) 22%);
+  --color-purple-900: hsl(var(--vision-purple) 17%);
+  --color-purple-950: hsl(var(--vision-purple) 10%);
+  --color-pink-50: hsl(var(--vision-pink) 97%);
+  --color-pink-100: hsl(var(--vision-pink) 94%);
+  --color-pink-200: hsl(var(--vision-pink) 86%);
+  --color-pink-300: hsl(var(--vision-pink) 75%);
+  --color-pink-400: hsl(var(--vision-pink) 64%);
+  --color-pink-500: hsl(var(--vision-pink) 45%);
+  --color-pink-600: hsl(var(--vision-pink) 36%);
+  --color-pink-700: hsl(var(--vision-pink) 28%);
+  --color-pink-800: hsl(var(--vision-pink) 22%);
+  --color-pink-900: hsl(var(--vision-pink) 17%);
+  --color-pink-950: hsl(var(--vision-pink) 10%);
+  --color-cyan-50: hsl(var(--vision-cyan) 97%);
+  --color-cyan-100: hsl(var(--vision-cyan) 94%);
+  --color-cyan-200: hsl(var(--vision-cyan) 86%);
+  --color-cyan-300: hsl(var(--vision-cyan) 75%);
+  --color-cyan-400: hsl(var(--vision-cyan) 64%);
+  --color-cyan-500: hsl(var(--vision-cyan) 45%);
+  --color-cyan-600: hsl(var(--vision-cyan) 36%);
+  --color-cyan-700: hsl(var(--vision-cyan) 28%);
+  --color-cyan-800: hsl(var(--vision-cyan) 22%);
+  --color-cyan-900: hsl(var(--vision-cyan) 17%);
+  --color-cyan-950: hsl(var(--vision-cyan) 10%);
+  --color-teal-50: hsl(var(--vision-teal) 97%);
+  --color-teal-100: hsl(var(--vision-teal) 94%);
+  --color-teal-200: hsl(var(--vision-teal) 86%);
+  --color-teal-300: hsl(var(--vision-teal) 75%);
+  --color-teal-400: hsl(var(--vision-teal) 64%);
+  --color-teal-500: hsl(var(--vision-teal) 45%);
+  --color-teal-600: hsl(var(--vision-teal) 36%);
+  --color-teal-700: hsl(var(--vision-teal) 28%);
+  --color-teal-800: hsl(var(--vision-teal) 22%);
+  --color-teal-900: hsl(var(--vision-teal) 17%);
+  --color-teal-950: hsl(var(--vision-teal) 10%);
+}
+/* Semantic controls use the same palette as fixed-color text and resource bars. */
+html[data-color-vision] {
+  --destructive: var(--vision-red) 30%;
+  --destructive-foreground: 0 0% 100%;
+  --success: var(--vision-green) 30%;
+  --warning: var(--vision-orange) 30%;
+  --link: var(--vision-blue) 30%;
+}
+html[data-color-vision]:not([data-reading-palette]) .tnr-pixel-game,
+html.dark[data-color-vision]:not([data-reading-palette]) {
+  --success: var(--vision-green) 75%;
+  --warning: var(--vision-orange) 75%;
+  --link: var(--vision-blue) 75%;
+}
+
+/* Contrast changes UI surfaces and text, independently of palette, layout and media.
+   Dark shells keep dark surfaces; reading palettes retain their selected background. */
+html[data-reading-contrast="high"] {
+  --contrast-background: 0 0% 100%;
+  --contrast-card: 0 0% 100%;
+  --contrast-text: 0 0% 0%;
+  --contrast-muted: 0 0% 20%;
+  --contrast-border: 0 0% 20%;
+}
+html[data-reading-contrast="soft"] {
+  --contrast-background: 40 20% 87%;
+  --contrast-card: 40 20% 91%;
+  --contrast-text: 220 10% 27%;
+  --contrast-muted: 220 10% 32%;
+  --contrast-border: 220 10% 45%;
+}
+html.dark[data-reading-contrast="high"]:not([data-reading-palette]) {
+  --contrast-background: 0 0% 0%;
+  --contrast-card: 0 0% 0%;
+  --contrast-text: 0 0% 100%;
+  --contrast-muted: 0 0% 90%;
+  --contrast-border: 0 0% 80%;
+}
+html.dark[data-reading-contrast="soft"]:not([data-reading-palette]) {
+  --contrast-background: 220 12% 18%;
+  --contrast-card: 220 12% 23%;
+  --contrast-text: 40 15% 88%;
+  --contrast-muted: 40 10% 78%;
+  --contrast-border: 220 10% 60%;
+}
+html[data-reading-contrast] {
+  --background: var(--reading-background, var(--contrast-background));
+  --card: var(--reading-card, var(--contrast-card));
+  --popover: var(--card);
+  --poppopover: var(--background);
+  --muted: var(--background);
+  --accent: var(--background);
+  --foreground: var(--contrast-text);
+  --card-foreground: var(--contrast-text);
+  --popover-foreground: var(--contrast-text);
+  --poppopover-foreground: var(--contrast-text);
+  --accent-foreground: var(--contrast-text);
+  --muted-foreground: var(--contrast-muted);
+  --border: var(--contrast-border);
+  --input: var(--contrast-border);
+  --ring: var(--contrast-text);
+}
+html[data-reading-contrast] [data-reading-surface],
+html[data-reading-contrast] [data-content-box-inner] {
+  background: hsl(var(--card)) !important;
+  color: hsl(var(--foreground)) !important;
+  border-color: hsl(var(--border)) !important;
+  box-shadow: none !important;
+}
+html[data-reading-contrast] [data-reading-surface] [data-reading-heading],
+html[data-reading-contrast] [data-content-box] :where(h1, h2, h3, [data-content-box-subtitle]) {
+  color: hsl(var(--foreground)) !important;
+}
+
+/* A battle log has its own theme, independent of the shell's light/dark choice. */
+[data-combat-log] {
+  --log-lightness: 28%;
+}
+[data-combat-log][data-theme="dark"] {
+  --log-lightness: 78%;
+}
+html[data-color-vision] [data-log-color="red"] {
+  color: hsl(var(--vision-red) var(--log-lightness)) !important;
+}
+html[data-color-vision] [data-log-color="green"] {
+  color: hsl(var(--vision-green) var(--log-lightness)) !important;
+}
+html[data-color-vision] [data-log-color="blue"] {
+  color: hsl(var(--vision-blue) var(--log-lightness)) !important;
+}
+html[data-color-vision] [data-log-color="yellow"] {
+  color: hsl(var(--vision-yellow) var(--log-lightness)) !important;
+}
+html[data-color-vision] [data-log-color="purple"] {
+  color: hsl(var(--vision-purple) var(--log-lightness)) !important;
+}
+html[data-color-vision] [data-log-color="orange"] {
+  color: hsl(var(--vision-orange) var(--log-lightness)) !important;
+}
+html[data-color-vision] [data-log-color="pink"] {
+  color: hsl(var(--vision-pink) var(--log-lightness)) !important;
+}
+/* Previews and live logs share independent surfaces, including without a color preset. */
+[data-combat-log][data-theme="dark"] [data-log-color="red"] { color: var(--color-red-400); }
+[data-combat-log][data-theme="dark"] [data-log-color="green"] { color: var(--color-green-400); }
+html[data-reading-contrast="high"] [data-combat-log] {
+  background: white !important;
+  color: black !important;
+  border-color: black !important;
+}
+html[data-reading-contrast="soft"] [data-combat-log] {
+  background: #e8e5de !important;
+  color: #414550 !important;
+}
+html[data-reading-contrast="high"] [data-combat-log][data-theme="dark"] {
+  background: black !important;
+  color: white !important;
+  border-color: white !important;
+}
+html[data-reading-contrast="soft"] [data-combat-log][data-theme="dark"] {
+  background: #303642 !important;
+  color: #dcdad4 !important;
+}
+html[data-combat-emphasis="bold"] [data-combat-keyword],
+html[data-combat-emphasis="both"] [data-combat-keyword] {
+  font-weight: 700;
+}
+html[data-combat-emphasis="underline"] [data-combat-keyword],
+html[data-combat-emphasis="both"] [data-combat-keyword] {
+  text-decoration: underline;
+  text-decoration-thickness: 0.1em;
+  text-underline-offset: 0.15em;
 }

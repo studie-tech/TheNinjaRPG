@@ -304,8 +304,9 @@ export function ProfileEdit() {
         {
           id: "reading",
           title: "Display settings",
-          description: "Adjust text size, fonts, spacing, and reading colors",
-          keywords: "accessibility font scale contrast",
+          description: "Text, color vision, contrast, and combat emphasis",
+          keywords:
+            "accessibility font scale contrast colorblind protanopia deuteranopia tritanopia underline bold",
           icon: Settings,
           content: <FontScaleSettings />,
         },

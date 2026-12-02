@@ -16,6 +16,10 @@ import {
 } from "@/libs/readingPreferences";
 
 const saved = {
+  ...DEFAULT_READING_PREFERENCES,
+  colorVision: "tritanopia",
+  contrast: "soft",
+  emphasis: "both",
   font: "atkinson",
   spacing: "wider",
   lineHeight: "spacious",
@@ -60,6 +64,11 @@ describe("reading preferences", () => {
         JSON.stringify({ ...saved, font: ["comic"], palette: "unknown" }),
       ),
     ).toEqual({ ...saved, font: "default", palette: "default" });
+    expect(parseReadingPreferences('{"font":"atkinson","palette":"cream"}')).toEqual({
+      ...DEFAULT_READING_PREFERENCES,
+      font: "atkinson",
+      palette: "cream",
+    });
   });
 
   it("keeps server markup stable without overwriting saved settings on mount", () => {

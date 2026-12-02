@@ -145,7 +145,7 @@ it("renders rounds newest first, with placeholders, separators and highlighted s
     "- Rival takes 40 Taijutsu damage from Highest Strength and Speed FireWater",
   ]);
   const highlighted = effects.flatMap((node) =>
-    Array.from(node.querySelectorAll(":scope > span")).map(
+    Array.from(node.querySelectorAll("span[data-log-color]")).map(
       (span) => `${span.textContent}:${span.className.split(" ")[0]}`,
     ),
   );
@@ -293,7 +293,13 @@ it("persists the log theme across saved and live views without resetting expande
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   expect(view.container.firstElementChild?.getAttribute("data-theme")).toBe("dark");
-  expect(view.getByText("#7: End Turn: Player waits")).toBeTruthy();
+  expect(
+    view.getByText(
+      (_, element) =>
+        element?.tagName === "P" &&
+        element.textContent === "#7: End Turn: Player waits",
+    ),
+  ).toBeTruthy();
   expect(window.localStorage.getItem("combatLogDarkMode")).toBe("true");
   view.unmount();
   const live = render(<CombatHistory battleId="another" battleVersion={9} />);
