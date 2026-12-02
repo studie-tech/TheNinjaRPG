@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { LetterRanks } from "@/drizzle/constants";
 import {
   getDiamondRestoreBloodlineId,
+  getDiamondSwapExclusion,
+  groupBloodlinesByRank,
   hasDiamondBloodlineSwaps,
   isDiamondSwapBloodline,
   resolveDiamondBloodlineRevert,
@@ -24,6 +26,38 @@ describe("Diamond bloodline eligibility", () => {
     expect(
       isDiamondSwapBloodline({ rank: "D", hidden: true, villageId: null }, user),
     ).toBe(false);
+  });
+});
+
+describe("Diamond swap exclusion", () => {
+  const user = { villageId: "leaf" };
+  it("names why a history bloodline is outside Diamond swaps", () => {
+    const reason = (
+      rank: "D" | "A" | "S" | "H",
+      hidden = false,
+      villageId: string | null = null,
+    ) => getDiamondSwapExclusion({ rank, hidden, villageId }, user);
+    expect(reason("H")).toBe("rank");
+    expect(reason("S", true, "sand")).toBe("rank");
+    expect(reason("D", true)).toBe("unreleased");
+    expect(reason("A", false, "sand")).toBe("village");
+    expect(reason("A", false, "leaf")).toBeUndefined();
+  });
+});
+
+describe("Bloodline rank groups", () => {
+  it("groups in rank order and leaves out empty ranks", () => {
+    const groups = groupBloodlinesByRank([
+      { id: "s1", rank: "S" as const },
+      { id: "d1", rank: "D" as const },
+      { id: "h1", rank: "H" as const },
+      { id: "d2", rank: "D" as const },
+    ]);
+    expect(groups.map((g) => [g.rank, g.lines.map((l) => l.id)])).toEqual([
+      ["D", ["d1", "d2"]],
+      ["S", ["s1"]],
+      ["H", ["h1"]],
+    ]);
   });
 });
 
