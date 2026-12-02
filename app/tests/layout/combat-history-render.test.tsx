@@ -170,6 +170,36 @@ it("renders rounds newest first, with placeholders, separators and highlighted s
   expect(rounds[0]!.querySelectorAll(":scope > div > div")).toHaveLength(0);
 });
 
+it("keeps return damage and damage-over-time colors on independently themed logs", () => {
+  historyEntries = [
+    entry(1, 1, "Tagged damage", [
+      { txt: "Attacker takes 30 reflect damage", color: "orange" },
+      { txt: "Attacker takes 20 parry damage", color: "orange" },
+      { txt: "Attacker takes 10 recoil damage", color: "orange" },
+      { txt: "Defender takes 15 afterburn damage", color: "pink" },
+      { txt: "Defender takes 25 wound damage", color: "pink" },
+      { txt: "Defender takes 100 damage", color: "red" },
+    ]),
+  ];
+  const view = render(<CombatHistory battleId="battle" battleVersion={1} />);
+  const surface = view.container.firstElementChild!;
+  const effects = Array.from(
+    view.container.querySelectorAll("ol > li > div > div > div"),
+  );
+  expect(surface.getAttribute("data-theme")).toBe("light");
+  expect(effects.map((effect) => effect.className)).toEqual([
+    ...Array(3).fill(
+      "text-orange-500 group-data-[theme=dark]/combat-log:text-amber-500",
+    ),
+    "text-pink-600",
+    "text-pink-600",
+    "text-red-700 group-data-[theme=dark]/combat-log:text-red-400",
+  ]);
+  fireEvent.click(view.getByRole("switch", { name: "Dark battle log" }));
+  expect(surface.getAttribute("data-theme")).toBe("dark");
+  expect(effects[3]!.className).toBe("text-pink-600");
+});
+
 it("renders a stat word repeated in one effect without duplicate keys", () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
   spies.push(consoleError);

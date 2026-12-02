@@ -262,8 +262,8 @@ const LOG_EFFECT_TEXT_COLORS: Record<ActionEffect["color"], string> = {
   blue: "text-blue-700 group-data-[theme=dark]/combat-log:text-blue-400",
   yellow: "text-yellow-800 group-data-[theme=dark]/combat-log:text-yellow-300",
   purple: "text-purple-700 group-data-[theme=dark]/combat-log:text-purple-400",
-  orange: "text-orange-700 group-data-[theme=dark]/combat-log:text-orange-400",
-  pink: "text-pink-700 group-data-[theme=dark]/combat-log:text-pink-400",
+  orange: "text-orange-500 group-data-[theme=dark]/combat-log:text-amber-500",
+  pink: "text-pink-600",
   gray: "text-gray-600 group-data-[theme=dark]/combat-log:text-gray-300",
 };
 

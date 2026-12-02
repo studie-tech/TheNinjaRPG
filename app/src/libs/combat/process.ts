@@ -971,7 +971,7 @@ const splitParriedDamage = (
     ]);
     actionEffects.push({
       txt: `Parry redirects ${returned.toFixed(2)} damage to the attacker`,
-      color: "red",
+      color: "orange",
     });
   }
   return parryReturns;
@@ -1204,7 +1204,7 @@ const applyConsequence = (
       if (!c.damageSource) creditDamageDealt(damageCreditUser, target, c.damage);
       actionEffects.push({
         txt: `${target.username} takes ${c.damage.toFixed(2)} ${c.damageSource ? `${c.damageSource} ` : ""}damage`,
-        color: "red",
+        color: c.damageSource ? "orange" : "red",
         types: c.types,
         hp: { userId: target.userId, amount: -c.damage },
       });
@@ -1236,7 +1236,7 @@ const applyConsequence = (
       creditDamageDealt(damageCreditUser, target, amount);
       actionEffects.push({
         txt: `${target.username} takes ${amount.toFixed(2)} ${key} damage`,
-        color: "red",
+        color: key === "wound" ? "pink" : "red",
         types: c.types,
         hp: { userId: target.userId, amount: -amount },
       });
@@ -1305,7 +1305,7 @@ const applyConsequence = (
       user.curHealth = Math.max(0, user.curHealth);
       actionEffects.push({
         txt: `${user.username} takes ${finalReflect.toFixed(2)} reflect damage`,
-        color: "red",
+        color: "orange",
         hp: { userId: user.userId, amount: -finalReflect },
       });
     }
@@ -1314,7 +1314,7 @@ const applyConsequence = (
       user.curHealth = Math.max(0, user.curHealth);
       actionEffects.push({
         txt: `${user.username} takes ${c.recoil.toFixed(2)} recoil damage`,
-        color: "red",
+        color: "orange",
         hp: { userId: user.userId, amount: -c.recoil },
       });
     }
@@ -1325,7 +1325,7 @@ const applyConsequence = (
       creditDamageDealt(damageCreditUser, target, c.afterburn);
       actionEffects.push({
         txt: `${target.username} takes ${c.afterburn.toFixed(2)} afterburn damage`,
-        color: "red",
+        color: "pink",
         hp: { userId: target.userId, amount: -c.afterburn },
       });
     }
