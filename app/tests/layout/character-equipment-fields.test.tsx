@@ -58,6 +58,62 @@ afterEach(async () => {
 });
 
 describe("staff equipment preview", () => {
+  it.each([false, true])(
+    "previews either physical hand without changing the item or variant draft (variant: %s)",
+    (isVariant) => {
+      const { result } = renderHook(() =>
+        useForm<Fields>({
+          defaultValues: {
+            characterProfile: isVariant ? null : "katana",
+            characterColor: null,
+            characterMaterialColors: null,
+          },
+        }),
+      );
+      const weapon = {
+        ...item,
+        slot: "HAND",
+        characterProfile: "katana",
+        characterMaterialColors: { metal: "silver" as const },
+      };
+      const variant = isVariant ? { name: "Inherited blade" } : undefined;
+      const view = render(
+        <CharacterEquipmentFields
+          control={result.current.control}
+          item={weapon}
+          variant={variant}
+        />,
+      );
+      const appearance = () =>
+        JSON.parse(view.getByTestId("appearance").textContent!) as SpriteAppearance;
+      const layer = () =>
+        appearance().layers.find((entry) => entry.profile === "katana")!;
+      const draft = structuredClone(result.current.getValues());
+      expect(layer()).toMatchObject({ slot: "HAND_1" });
+      expect(layer().mirror).toBeUndefined();
+      fireEvent.click(view.getByRole("button", { name: "Left hand" }));
+      expect(layer()).toMatchObject({ slot: "HAND_2", mirror: true });
+      expect(
+        view.getByRole("button", { name: "Left hand" }).getAttribute("aria-pressed"),
+      ).toBe("true");
+      fireEvent.click(view.getByRole("button", { name: "Female" }));
+      expect(appearance().body).toBe("female");
+      expect(layer()).toMatchObject({ slot: "HAND_2", mirror: true });
+      if (isVariant) expect(layer().materialColors).toEqual({ metal: "silver" });
+      view.rerender(
+        <CharacterEquipmentFields
+          control={result.current.control}
+          item={{ ...weapon, slot: "CHEST" }}
+          variant={variant}
+        />,
+      );
+      expect(view.queryByRole("group", { name: "Preview hand" })).toBeNull();
+      expect(layer().slot).toBe("CHEST");
+      expect(layer().mirror).toBeUndefined();
+      expect(result.current.getValues()).toEqual(draft);
+    },
+  );
+
   it("describes automatic base colour while retaining gray before a custom design default", async () => {
     const source = structuredClone(
       characterAssets.find((asset) => asset.id === "shirt")!,

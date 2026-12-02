@@ -24,6 +24,7 @@ import type {
   CharacterAnimationName,
   CharacterDirection,
   SpriteAppearance,
+  SpriteLayer,
 } from "@/validators/characterSprites";
 
 /**
@@ -184,24 +185,78 @@ export const createLayeredCharacter = async (
     body.texture = next.texture;
     return true;
   };
+  const heldLayers = [
+    ...new Set(parts.filter((part) => part.handed).map((part) => part.sourceLayer)),
+  ];
+  const heldByPose = new Map<CharacterAnimationName, Set<SpriteLayer>>();
+  /** Physical hand equipment owns its grips; a throw temporarily reserves the throwing hand. */
+  const heldFor = (animation: CharacterAnimationName) => {
+    const cached = heldByPose.get(animation);
+    if (cached) return cached;
+    const selected = new Set<SpriteLayer>();
+    const occupied = new Set<"left" | "right">();
+    const ranked = heldLayers
+      .map((layer) => {
+        const both =
+          characterCatalog.designs[layer.profile]?.twoHandedAnimations?.includes(
+            animation,
+          ) &&
+          parts.some(
+            (part) => part.sourceLayer === layer && part.authored.has(animation),
+          );
+        const physical = layer.slot === "HAND_1" || layer.slot === "HAND_2";
+        // Two-handed poses lead within each tier; utility silhouettes use unclaimed grips.
+        const priority = (physical ? 0 : 2) + (both ? 0 : 1);
+        return {
+          layer,
+          both,
+          priority: layer.slot === "THROWN" && animation === "throw" ? -1 : priority,
+        };
+      })
+      .sort((a, b) => a.priority - b.priority);
+    for (const { layer, both } of ranked) {
+      const hands: ("left" | "right")[] = both
+        ? ["left", "right"]
+        : [layer.mirror ? "left" : "right"];
+      if (hands.some((hand) => occupied.has(hand))) continue;
+      for (const hand of hands) occupied.add(hand);
+      selected.add(layer);
+    }
+    heldByPose.set(animation, selected);
+    return selected;
+  };
   const gripOwners = new Map<CharacterAnimationName, (typeof parts)[number]>();
   for (const part of parts.filter((part) => !part.primaryGrip))
     for (const state of characterCatalog.designs[part.layer.profile]
       ?.twoHandedAnimations ?? []) {
-      if (!part.authored.has(state) || gripOwners.has(state)) continue;
+      if (
+        !part.authored.has(state) ||
+        gripOwners.has(state) ||
+        !heldFor(state).has(part.sourceLayer)
+      )
+        continue;
       gripOwners.set(state, part);
     }
   const durations: Partial<Record<CharacterAnimationName, number>> = {};
   const poseOwners = new Map<CharacterAnimationName, (typeof parts)[number]>();
   // Every visible profile must agree on a pose; legacy gear stays attached to the neutral outfit.
-  const hasIdle = parts.every((part) => part.authored.has("idle"));
-  const hasCombatIdle = parts.every((part) => part.authored.has("combat"));
+  const hasIdle = parts.every(
+    (part) =>
+      (part.handed && !heldFor("idle").has(part.sourceLayer)) ||
+      part.authored.has("idle"),
+  );
+  const hasCombatIdle = parts.every(
+    (part) =>
+      (part.handed && !heldFor("combat").has(part.sourceLayer)) ||
+      part.authored.has("combat"),
+  );
   for (const part of parts.filter((part) => !part.primaryGrip))
     for (const [animation, directions] of Object.entries(
       characterCatalog.layouts[part.sheet.layout]!.clips,
     ))
       if (!["stand", "idle", "combat", "walk"].includes(animation)) {
         const state = animation as CharacterAnimationName;
+        if (part.handed && !heldFor(state).has(part.sourceLayer)) continue;
         durations[state] = Math.max(
           durations[state] ?? 0,
           ...directions.map(
@@ -242,6 +297,7 @@ export const createLayeredCharacter = async (
   let idleDuration = 1600 + Math.random() * 2000;
   const frameDuration = (animation: CharacterAnimationName) => {
     const durations = parts.flatMap((part) => {
+      if (part.handed && !heldFor(animation).has(part.sourceLayer)) return [];
       const layout = characterCatalog.layouts[part.sheet.layout];
       return layout?.clips[animation]
         ? [characterFrameDuration(animation, layout)]
@@ -255,9 +311,11 @@ export const createLayeredCharacter = async (
     Math.max(
       1,
       ...parts.flatMap((part) =>
-        (characterCatalog.layouts[part.sheet.layout]?.clips[animation] ?? []).map(
-          (frames) => frames.length,
-        ),
+        part.handed && !heldFor(animation).has(part.sourceLayer)
+          ? []
+          : (characterCatalog.layouts[part.sheet.layout]?.clips[animation] ?? []).map(
+              (frames) => frames.length,
+            ),
       ),
     );
   let paintedState: CharacterAnimationName | undefined,
@@ -394,7 +452,7 @@ export const createLayeredCharacter = async (
       const usePrimary =
         twoHanded && ownsPose && !!entry.sourceLayer.mirror && entry.handed;
       if (
-        (twoHanded && entry.handed && !ownsPose) ||
+        (entry.handed && !heldFor(sampleState).has(entry.sourceLayer)) ||
         entry.primaryGrip !== usePrimary
       ) {
         textures.push(null);

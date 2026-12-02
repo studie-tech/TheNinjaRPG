@@ -61,6 +61,7 @@ export const CharacterEquipmentFields = <
 }) => {
   const id = useId();
   const [body, setBody] = useState<CharacterBody>("male");
+  const [hand, setHand] = useState<"HAND_1" | "HAND_2">("HAND_1");
   const [animation, setAnimation] = useState<CharacterAnimationName>("idle");
   const [profile, color, materialColors] = useWatch({
     control,
@@ -119,6 +120,22 @@ export const CharacterEquipmentFields = <
               </Button>
             ))}
           </fieldset>
+          {item.slot === "HAND" && visual.profile !== "NONE" && (
+            <fieldset className="grid grid-cols-2 gap-1.5" aria-label="Preview hand">
+              {(["HAND_1", "HAND_2"] as const).map((value) => (
+                <Button
+                  key={value}
+                  type="button"
+                  size="sm"
+                  variant={hand === value ? "default" : "outline"}
+                  aria-pressed={hand === value}
+                  onClick={() => setHand(value)}
+                >
+                  {value === "HAND_1" ? "Right hand" : "Left hand"}
+                </Button>
+              ))}
+            </fieldset>
+          )}
           <div className="grid grid-cols-2 items-center gap-3 @[480px]:grid-cols-1">
             <CharacterPreview
               className="w-full max-w-64"
@@ -130,7 +147,12 @@ export const CharacterEquipmentFields = <
                 gender: body === "female" ? "Female" : "Male",
                 items: [
                   {
-                    equipped: item.slot && item.slot !== "NONE" ? item.slot : "ITEM",
+                    equipped:
+                      item.slot === "HAND"
+                        ? hand
+                        : item.slot && item.slot !== "NONE"
+                          ? item.slot
+                          : "ITEM",
                     item: previewItem,
                     activeVariant: previewVariant,
                   },
