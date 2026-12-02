@@ -300,6 +300,7 @@ const ReplayField = dynamic(() => import("@/screens/battlelog/BattleReplayField"
   loading: () => <Loader explanation="Loading Battlefield" />,
 });
 
+/** Show frozen equipment and keystone modifiers beside recorded active effects. */
 const GearModifiers = ({
   battle,
   userId,

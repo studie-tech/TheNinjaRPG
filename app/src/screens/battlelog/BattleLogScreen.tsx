@@ -78,6 +78,7 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
   // Derived variables
   const battle = battleState?.battle;
   const versionId = battle?.version;
+  /** Recheck completion on demand and refresh the matching saved outcome. */
   const refreshBattle = async () => {
     const refreshed = await battleQuery.refetch();
     if (refreshed.isSuccess)

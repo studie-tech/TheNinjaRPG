@@ -74,6 +74,7 @@ export const captureBattleReplay = (battle: CompleteBattle): ReturnedBattle => {
   });
 };
 
+/** Keep only changed public rows and removed IDs in each saved action. */
 const changes = <T>(before: T[], after: T[], key: (row: T) => string): Rows<T> => {
   const previous = new Map(before.map((row) => [key(row), JSON.stringify(row)]));
   const next = new Set(after.map(key));
@@ -82,6 +83,7 @@ const changes = <T>(before: T[], after: T[], key: (row: T) => string): Rows<T> =
     remove: before.map(key).filter((id) => !next.has(id)),
   };
 };
+/** Apply a recorded row delta without mutating earlier replay frames. */
 const apply = <T>(before: T[], delta: Rows<T>, key: (row: T) => string): T[] => {
   const rows = new Map(before.map((row) => [key(row), row]));
   for (const id of delta.remove) rows.delete(id);

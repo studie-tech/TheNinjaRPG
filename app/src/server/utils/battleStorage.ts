@@ -5,8 +5,8 @@ import type { ExtraState } from "@/libs/combat/types";
  * Every action and poll reads the whole battle row, and most of its bytes are catalogs
  * frozen at initiation. A row can keep them gzipped in `Battle.catalogs`, which shrinks each
  * read several times over while combat still loads its complete state in one query.
- * Turn updates rewrite only `revealedActions`, `dungeon` and `encounter` with JSON_SET, so
- * those, and every key not listed below, stay in the `extraState` JSON column. Rows without
+ * Turn updates rewrite `revealedActions`, `dungeon`, `encounter` and `replayVersion` with
+ * JSON_SET, so those, and every key not listed below, stay in `extraState`. Rows without
  * catalogs hold their whole state as JSON and read unchanged. SQL reaches only the JSON
  * columns: a data migration that reshapes content inside live battles' catalogs has to
  * decode `Battle.catalogs` in code.
