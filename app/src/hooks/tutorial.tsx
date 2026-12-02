@@ -18,6 +18,7 @@ import {
   getTutorialStepPath,
   isTutorialActive,
   TUTORIAL_ANY_PAGE,
+  TUTORIAL_COMBAT_TILE_ID,
   type TutorialCombatCoaching,
   type TutorialCombatGuidance,
   type TutorialTrigger,
@@ -395,6 +396,11 @@ export const useTutorialStep = () => {
     /** The step itself, without the words a fight or the way to it puts in its place. */
     lessonStep: staticStep,
     currentStep,
+    /** What a guided turn asks the player to tap on the battlefield, once they hold the action. */
+    combatTarget:
+      guidanceKind === "target" && guidanceActionId
+        ? { actionId: guidanceActionId, reason: guidanceReason }
+        : undefined,
     updateTutorialStep,
     handleNextStep,
     handleNextStepAsync,
@@ -531,7 +537,7 @@ const getGuidedCombatStep = (
         : guidance.reason === "end"
           ? "Tap your own character."
           : "Tap your opponent.",
-    elementIds: ["tutorial-combat-field"],
+    elementIds: [TUTORIAL_COMBAT_TILE_ID, "tutorial-combat-field"],
   };
 };
 

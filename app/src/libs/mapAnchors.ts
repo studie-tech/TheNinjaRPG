@@ -80,7 +80,12 @@ export const isOnCanvas = (point: MapAnchorPoint) =>
   point.foot <= point.height;
 
 /** A box over an anchor, in tiles. */
-export type AnchoredBox = { width: number; height: number };
+export type AnchoredBox = {
+  width: number;
+  height: number;
+  /** Laid over the tile itself, centred on it, rather than standing on it. */
+  isOnTile?: boolean;
+};
 
 /** Where such a box lies on the canvas: what stands on a tile rises from just below its centre. */
 export const anchoredRect = (point: MapAnchorPoint, box: AnchoredBox) => {
@@ -88,7 +93,10 @@ export const anchoredRect = (point: MapAnchorPoint, box: AnchoredBox) => {
   const height = point.tile * box.height;
   return {
     left: point.x - width / 2,
-    top: point.foot + point.tile * 0.25 - height,
+    // A tile's centre lies half a tile above where a figure on it stands.
+    top: box.isOnTile
+      ? point.foot - point.tile / 2 - height / 2
+      : point.foot + point.tile * 0.25 - height,
     width,
     height,
   };

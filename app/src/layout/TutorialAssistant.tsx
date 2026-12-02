@@ -69,6 +69,7 @@ import {
   getPanelPlaceOverDialog,
   getSpotlightPanel,
   getSpotlightScene,
+  getSpotlightShape,
   getUsableHighlightElement,
   HOSTED_PAGE_SELECTOR,
   isSameBox,
@@ -78,6 +79,7 @@ import {
   type SpotlightBox,
   type SpotlightMark,
   SpotlightMarks,
+  type SpotlightShape,
   trackLayout,
 } from "@/layout/tutorial/Spotlight";
 import { VillageChooser } from "@/layout/VillageChooser";
@@ -1469,6 +1471,7 @@ const PlayerTutorialAssistant: React.FC<
             marks={marks}
             ping={showPointer}
             pointer={showPointer}
+            shape={highlight.shape}
             holeClassName="pointer-events-none bg-transparent"
             onPress={isHighlightNext ? () => handleNextStep() : undefined}
           />
@@ -1661,6 +1664,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
           box={box}
           scene={box.scene}
           marks={marks}
+          shape={box.shape}
           holeClassName="pointer-events-none bg-transparent"
         />
       ) : null}
@@ -2118,6 +2122,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     height: number;
     /** The scene or panel the element is part of, which stays lit around it. */
     scene: SpotlightBox | null;
+    shape: SpotlightShape;
   } | null>(null);
   // Placement of the current highlight, keyed by step, element and width. One owner
   // decides where a highlight belongs, so scrolling never fights itself.
@@ -2443,12 +2448,14 @@ const useHighlightPlacement = <Step extends { id: string }>({
         width: rect.width,
         height: rect.height,
         scene: scene && clipToHostedPage(highlightInfo.element, scene),
+        shape: getSpotlightShape(highlightInfo.element),
       };
       setHighlight((prev) =>
         prev &&
         prev.stepId === next.stepId &&
         prev.elementId === next.elementId &&
         prev.isRevealed === next.isRevealed &&
+        prev.shape === next.shape &&
         isSameBox(prev, next) &&
         isSameOptionalBox(prev.scene, next.scene)
           ? prev

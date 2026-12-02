@@ -17,6 +17,7 @@ import { type CombatHit, combatHits, type HitSeverity } from "@/libs/combat/play
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
+import type { MapAnchors } from "@/libs/mapAnchors";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
 import { combatEffectRenditions } from "@/libs/rendering/combatEffectAssets";
 import {
@@ -105,6 +106,8 @@ export const createCombatScene = async (options: {
   staticActors?: boolean;
   /** Preview clock: consumes delta milliseconds and returns absolute scene milliseconds. */
   advance?: (deltaMs: number) => number;
+  /** What overlays hold on to; the field reports where its tiles lie as the camera moves. */
+  anchors?: MapAnchors;
 }) => {
   const initial = options.getSnapshot(),
     ratio = hexGridHeightRatio(initial.battle.width, initial.battle.height);
@@ -330,6 +333,41 @@ export const createCombatScene = async (options: {
           (camera.y + feedback.shake.y + transformation.shake.y) * s,
       );
     };
+    /**
+     * Report every tile an overlay holds on to in the canvas's CSS pixels, standing where a
+     * figure on it would, as the sector map reports its tiles. A field has no sectors, so a
+     * tile anchor's sector is not read.
+     */
+    const reportAnchors = () => {
+      const { anchors } = options;
+      if (!anchors) return;
+      const s = scale(),
+        { width, height } = game.renderer;
+      for (const [id, { anchor }] of anchors.wanted()) {
+        const tile =
+          anchor.kind === "tile"
+            ? data.grid.getHex({ col: anchor.x, row: anchor.y })
+            : undefined;
+        if (!tile) {
+          anchors.report(id, null);
+          continue;
+        }
+        const centre =
+          tile.y + (data.terrain.faceOffsets.get(`${tile.col},${tile.row}`) ?? 0);
+        anchors.report(id, {
+          x: world.position.x + tile.x * s,
+          foot: world.position.y - (centre - tile.height / 2) * s,
+          top: world.position.y - (centre + tile.height / 2) * s,
+          tile: tile.height * s,
+          width,
+          height,
+        });
+      }
+    };
+    if (options.anchors) {
+      const stop = options.anchors.onWanted(() => game.invalidate());
+      game.own(() => void stop());
+    }
     const tileAt = (x: number, y: number) =>
       hexTerrainAt(
         data.grid,
@@ -716,6 +754,7 @@ export const createCombatScene = async (options: {
         }
       }
       transform();
+      reportAnchors();
       const breeze = sampleWorldWind(sourceFrame, scale(), game.visualEffects.wind);
       art.animate(frame, scale(), null, breeze);
       const lightDate =

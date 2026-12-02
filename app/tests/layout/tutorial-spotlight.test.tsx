@@ -103,6 +103,17 @@ const stubHits = (hits: () => Element[]) =>
 describe("tutorial spotlight", () => {
   const box = { top: 100, left: 50, width: 120, height: 160 };
 
+  it("rings a map tile's hex and cuts the same hex from the dimmed page", () => {
+    stubHits(() => [document.body]);
+    render(<Spotlight box={box} pointer={false} shape="hex" />);
+    const ring = document.querySelector("[data-spotlight-keep] polygon");
+    expect(ring?.getAttribute("points")).toBe("0,50 25,0 75,0 100,50 75,100 25,100");
+    const hole = document.querySelector("mask polygon")?.getAttribute("points");
+    // The tile's box grown by the hole's padding, its corners on the box's mid-height.
+    expect(hole?.split(" ")[0]).toBe("42,180");
+    expect(document.querySelector("[data-spotlight-keep] .rounded-lg")).toBeNull();
+  });
+
   it("lights the element drawn at the hole, and only while the spotlight shows", () => {
     const wrapper = document.body.appendChild(document.createElement("div"));
     const card = place(wrapper.appendChild(document.createElement("button")), box);

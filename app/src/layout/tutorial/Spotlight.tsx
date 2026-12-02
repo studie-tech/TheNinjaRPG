@@ -43,6 +43,7 @@ export const Spotlight = ({
   ping = true,
   pointer = true,
   holeClassName,
+  shape = "rect",
   onPress,
   children,
 }: {
@@ -59,6 +60,8 @@ export const Spotlight = ({
   pointer?: boolean;
   /** Classes for the hole box (pointer events, background). */
   holeClassName?: string;
+  /** The hole's outline: a box, or the hex of a map tile. */
+  shape?: SpotlightShape;
   /** Takes the presses in the hole, for something shown rather than used. */
   onPress?: () => void;
   /** Rendered inside the ring, such as a button covering the hole. */
@@ -108,20 +111,35 @@ export const Spotlight = ({
     >
       <style>{SPOTLIT_STYLE}</style>
       {dim && (
-        <SpotlightDim box={box} scene={scene} extra={marks.map((mark) => mark.box)} />
+        <SpotlightDim
+          box={box}
+          shape={shape}
+          scene={scene}
+          extra={marks.map((mark) => mark.box)}
+        />
       )}
       {marks.map((mark) => (
         <SpotlightMarkRing key={mark.key} mark={mark} />
       ))}
       <div
         data-spotlight-keep
-        className={cn("absolute rounded-lg", holeClassName)}
+        className={cn("absolute", shape === "rect" && "rounded-lg", holeClassName)}
         style={spotlightHoleStyle(box)}
       >
-        {ping && (
-          <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
+        {shape === "hex" ? (
+          <HexRing ping={ping} />
+        ) : (
+          ping && (
+            <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
+          )
         )}
-        <div className="absolute inset-0 z-[1] rounded-lg border-[3px] border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.8)]">
+        <div
+          className={cn(
+            "absolute inset-0 z-[1]",
+            shape === "rect" &&
+              "rounded-lg border-[3px] border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.8)]",
+          )}
+        >
           {onPress && (
             // The lesson's Next button says the same to a keyboard or screen reader.
             <button
@@ -145,6 +163,32 @@ export const Spotlight = ({
   );
 };
 
+/** The amber ring of a hex hole, pulsing outward like the box ring's ping. */
+const HexRing = ({ ping }: { ping: boolean }) => (
+  <svg
+    className="pointer-events-none absolute inset-0 h-full w-full overflow-visible drop-shadow-[0_0_9px_rgba(245,158,11,0.8)]"
+    viewBox="0 0 100 100"
+    preserveAspectRatio="none"
+    aria-hidden="true"
+  >
+    {ping && (
+      <polygon
+        points={HEX_RING_POINTS}
+        className="animate-ping fill-none stroke-amber-300 [transform-box:fill-box] [transform-origin:center] motion-reduce:hidden"
+        strokeWidth={3}
+        vectorEffect="non-scaling-stroke"
+      />
+    )}
+    <polygon
+      points={HEX_RING_POINTS}
+      className="fill-none stroke-amber-400"
+      strokeWidth={3}
+      strokeLinejoin="round"
+      vectorEffect="non-scaling-stroke"
+    />
+  </svg>
+);
+
 /**
  * Dims the page around a highlight. A mask cut-out rather than a huge
  * box-shadow spread: Chrome stops painting shadows that large on a
@@ -152,10 +196,12 @@ export const Spotlight = ({
  */
 export const SpotlightDim = ({
   box,
+  shape = "rect",
   scene,
   extra = [],
 }: {
   box?: SpotlightBox;
+  shape?: SpotlightShape;
   /** A region lit as it is, without padding. */
   scene?: SpotlightBox | null;
   /** Further holes, for marked elements. */
@@ -170,7 +216,9 @@ export const SpotlightDim = ({
       <defs>
         <mask id={maskId}>
           <rect width="100%" height="100%" fill="white" />
-          {box ? (
+          {box && shape === "hex" ? (
+            <polygon points={hexPoints(box, HOLE_PADDING_PX)} fill="black" />
+          ) : box ? (
             <rect
               x={box.left - HOLE_PADDING_PX}
               y={box.top - HOLE_PADDING_PX}
@@ -715,6 +763,24 @@ export const setToastClearance = (source: string, top: number | null) => {
  * The outermost element whose box is `box`, found under the box's centre beneath the
  * spotlight's own `layer`: the highlighted element, or a wrapper drawn exactly around it.
  */
+/** The outline a spotlight on `element` takes, as the element marks it. */
+export const getSpotlightShape = (element: Element): SpotlightShape =>
+  element.getAttribute("data-spotlight-shape") === "hex" ? "hex" : "rect";
+
+/** The flat-topped hex filling `box` grown by `padding`, as SVG polygon points. */
+const hexPoints = (box: SpotlightBox, padding: number) => {
+  const left = box.left - padding,
+    top = box.top - padding,
+    width = box.width + padding * 2,
+    height = box.height + padding * 2;
+  return HEX_RING_POINTS.split(" ")
+    .map((point) => {
+      const [x = 0, y = 0] = point.split(",").map(Number);
+      return `${left + (width * x) / 100},${top + (height * y) / 100}`;
+    })
+    .join(" ");
+};
+
 const findBoxElement = (box: SpotlightBox, layer: Element | null) => {
   if (typeof document.elementsFromPoint !== "function") return null;
   const hits = document.elementsFromPoint(
@@ -805,6 +871,8 @@ const TRACK_LAYOUT_SETTLED_RUNS = 4;
 
 /** Space between a highlighted element and the edge of its hole. */
 const HOLE_PADDING_PX = 8;
+/** A flat-topped hex filling a 100 x 100 box, as the map's tiles lie. */
+const HEX_RING_POINTS = "0,50 25,0 75,0 100,50 75,100 25,100";
 /** Space lit around a panel. */
 const PANEL_PADDING_PX = 6;
 /** Largest panel lit as a whole, as a share of the screen. */
@@ -816,6 +884,8 @@ const MARK_PADDING_PX = 3;
 
 /** A highlighted element's viewport box. */
 export type SpotlightBox = TutorialScreenBox;
+/** The outline of a spotlight's hole. */
+export type SpotlightShape = "rect" | "hex";
 
 /** A marked element's box and name; `key` tells marks apart across measurements. */
 export interface SpotlightMark {

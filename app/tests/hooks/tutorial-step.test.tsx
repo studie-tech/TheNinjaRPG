@@ -190,7 +190,10 @@ describe("useTutorialStep combat subscriptions", () => {
     ]);
     act(() => store.set(UserContext.combatActionIdAtom, "owned-shuriken"));
     expect(result.current.currentStep?.title).toBe("Pick your target");
-    expect(result.current.currentStep?.elementIds).toEqual(["tutorial-combat-field"]);
+    expect(result.current.currentStep?.elementIds).toEqual([
+      "tutorial-combat-tile",
+      "tutorial-combat-field",
+    ]);
   });
 });
 

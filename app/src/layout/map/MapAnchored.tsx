@@ -22,6 +22,7 @@ export const MapAnchored = ({
   box,
   id,
   className,
+  shape,
   onPlaced,
   children,
 }: {
@@ -30,6 +31,8 @@ export const MapAnchored = ({
   box: AnchoredBox;
   id?: string;
   className?: string;
+  /** Marks the box as a map hex, so a tutorial spotlight on it rings the hex. */
+  shape?: "hex";
   /** Runs after each move, for anything outside that measures the box. */
   onPlaced?: () => void;
   children?: React.ReactNode;
@@ -48,7 +51,11 @@ export const MapAnchored = ({
       const shown = !!point && isOnCanvas(point);
       element.style.display = shown ? "" : "none";
       if (shown) {
-        const rect = anchoredRect(point, { width: box.width, height: box.height });
+        const rect = anchoredRect(point, {
+          width: box.width,
+          height: box.height,
+          isOnTile: box.isOnTile,
+        });
         element.style.left = `${rect.left}px`;
         element.style.top = `${rect.top}px`;
         element.style.width = `${rect.width}px`;
@@ -59,11 +66,12 @@ export const MapAnchored = ({
     place(null);
     if (!anchorKey) return;
     return anchors.follow(followId, JSON.parse(anchorKey) as MapAnchor, place);
-  }, [anchors, anchorKey, followId, box.width, box.height]);
+  }, [anchors, anchorKey, followId, box.width, box.height, box.isOnTile]);
   return (
     <div
       ref={ref}
       id={id}
+      data-spotlight-shape={shape}
       // What it holds is decoration; an empty box has nothing to hide from readers.
       aria-hidden={children ? "true" : undefined}
       className={cn("pointer-events-none absolute", className)}

@@ -2698,7 +2698,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
   // Speech leaves the player's character and the ground to tap in view.
   const storyTargetBox =
-    storyScene.target?.kind === "actor" ? STORY_FIGURE_BOX : STORY_TILE_BOX;
+    storyScene.target?.kind === "actor" ? STORY_FIGURE_BOX : MARKED_TILE_BOX;
   const speechAvoids: SpeechAvoid[] = [
     ...(userData
       ? [{ anchor: { kind: "actor" as const, key: `user:${userData.userId}` } }]
@@ -2824,19 +2824,21 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           aria-busy={!travel.isReady && !travel.error}
           className={!travel.isReady && !travel.error ? "min-h-60" : undefined}
         ></div>
-        {/* Lesson anchor kept over the viewer's objective marker, so guidance can point at it. */}
+        {/* Lesson anchors keep a hex on the tile of the viewer's objective marker, and of what
+            a story scene points at, so guidance rings the tile to tap. */}
         <MapAnchored
           anchors={mapAnchors}
           anchor={OBJECTIVE_ANCHOR}
-          box={{ width: 1.5, height: 2.5 }}
+          box={MARKED_TILE_BOX}
+          shape="hex"
           id="tutorial-objective-marker"
           onPlaced={announceTutorialLayout}
         />
-        {/* Lesson anchor kept over what a story scene points at: a figure or a tile. */}
         <MapAnchored
           anchors={mapAnchors}
           anchor={storyScene.target}
-          box={storyTargetBox}
+          box={MARKED_TILE_BOX}
+          shape="hex"
           id="tutorial-map-target"
           onPlaced={announceTutorialLayout}
         />
@@ -3210,9 +3212,10 @@ export default Sector;
  */
 const MAP_CLICK_BLOCK_AFTER_MODAL_MS = 400;
 
-/** What a lesson marks over a story's figure, with its control, and over its tile, in tiles. */
+/** What speech keeps clear of around a story's figure and its control, in tiles. */
 const STORY_FIGURE_BOX = { width: 2.2, height: 1.7 };
-const STORY_TILE_BOX = { width: 1.5, height: 1 };
+/** A marked tile's own hex, twice as wide as it is tall, laid over the tile itself. */
+const MARKED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
 const OBJECTIVE_ANCHOR: MapAnchor = { kind: "objective" };
 const announceTutorialLayout = () =>
   window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));

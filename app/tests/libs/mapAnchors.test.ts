@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "bun:test";
-import { createMapAnchors, isOnCanvas, type MapAnchorPoint } from "@/libs/mapAnchors";
+import {
+  anchoredRect,
+  createMapAnchors,
+  isOnCanvas,
+  type MapAnchorPoint,
+} from "@/libs/mapAnchors";
 
 const point = (patch: Partial<MapAnchorPoint> = {}): MapAnchorPoint => ({
   x: 100,
@@ -59,6 +64,17 @@ describe("map anchors", () => {
     stop();
     anchors.follow("glow", lemu, vi.fn());
     expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("lays a tile's own box over the tile, centred half a tile above where figures stand", () => {
+    expect(anchoredRect(point(), { width: 2, height: 1, isOnTile: true })).toEqual({
+      left: 60,
+      top: 80,
+      width: 80,
+      height: 40,
+    });
+    // What stands on a tile rises from just below its centre.
+    expect(anchoredRect(point(), { width: 1, height: 2 }).top).toBe(50);
   });
 
   it("knows when a point is off its canvas", () => {

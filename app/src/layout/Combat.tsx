@@ -25,6 +25,7 @@ import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { CombatResultScreen } from "@/layout/CombatResultScreen";
 import Loader from "@/layout/Loader";
 import { QuestUpdateModal } from "@/layout/Logbook";
+import { MapAnchored } from "@/layout/map/MapAnchored";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import WebGlError from "@/layout/WebGLError";
 import { getAudioPreference } from "@/libs/audioPreferences";
@@ -45,10 +46,12 @@ import {
   validateActionTarget,
 } from "@/libs/combat/targetValidation";
 import { getTurnControl, resolveControlledActorId } from "@/libs/combat/turn";
+import { getTutorialCombatTile } from "@/libs/combat/tutorialTile";
 import type { BattleState, CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { isBattleInLobby } from "@/libs/combat/util";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
+import { createMapAnchors } from "@/libs/mapAnchors";
 import { haptics } from "@/libs/native";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
@@ -58,7 +61,11 @@ import {
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
 import { showMutationToast } from "@/libs/toast";
-import { isTutorialActive } from "@/libs/tutorial";
+import {
+  isTutorialActive,
+  TUTORIAL_COMBAT_TILE_ID,
+  TUTORIAL_LAYOUT_EVENT,
+} from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { secondsFromNow } from "@/utils/time";
@@ -150,7 +157,12 @@ const Combat: React.FC<CombatProps> = (props) => {
   } | null>(null);
 
   // Tutorial step
-  const { currentStep, handleNextStepAsync } = useTutorialStep();
+  const { currentStep, handleNextStepAsync, combatTarget } = useTutorialStep();
+  // Overlays held over the field's tiles, such as the hex a guided turn marks.
+  const [fieldAnchors] = useState(createMapAnchors);
+  const [guidedTile, setGuidedTile] = useState<{ col: number; row: number } | null>(
+    null,
+  );
 
   // Mutation protection
 
@@ -356,6 +368,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         lightLayout,
         initialZoom: storedZoom,
         onZoom: setStoredZoom,
+        anchors: fieldAnchors,
         getSnapshot: () => {
           const snapshot = sceneSnapshot.current;
           if (!snapshot) throw new Error("Battlefield snapshot unavailable");
@@ -935,6 +948,40 @@ const Combat: React.FC<CombatProps> = (props) => {
         }
       : null;
   });
+  // The tile a guided turn marks, worked out on the field's own grid once it is drawn.
+  const targetReason = combatTarget?.reason;
+  const targetActionId = combatTarget?.actionId;
+  const guidedBattle = targetReason ? battleState.battle : undefined;
+  const guidedAction = targetActionId
+    ? (precomputedActions.find((entry) => entry.id === targetActionId) ?? props.action)
+    : undefined;
+  useEffect(() => {
+    const grid = combat.isReady ? combat.scene.current?.grid : undefined;
+    const next =
+      targetReason && guidedBattle && grid
+        ? getTutorialCombatTile({
+            battle: guidedBattle,
+            userId: props.userId,
+            reason: targetReason,
+            action: guidedAction,
+            actions: precomputedActions,
+            grid,
+            timeDiff,
+          })
+        : null;
+    setGuidedTile((previous) =>
+      previous?.col === next?.col && previous?.row === next?.row ? previous : next,
+    );
+  }, [
+    combat.isReady,
+    combat.scene,
+    targetReason,
+    guidedBattle,
+    guidedAction,
+    precomputedActions,
+    props.userId,
+    timeDiff,
+  ]);
   useEffect(() => {
     gridRef.current = combat.scene.current?.grid ?? null;
     const mount = mountRef.current;
@@ -1002,7 +1049,25 @@ const Combat: React.FC<CombatProps> = (props) => {
 
   return (
     <>
-      <div id="tutorial-combat-field" ref={mountRef} hidden={!!result}></div>
+      {/* The field stays lit around a tile a lesson marks on it. */}
+      <div className="relative" data-spotlight-scene hidden={!!result}>
+        <div id="tutorial-combat-field" ref={mountRef} hidden={!!result}></div>
+        <MapAnchored
+          anchors={fieldAnchors}
+          anchor={
+            guidedTile && {
+              kind: "tile",
+              sector: 0,
+              x: guidedTile.col,
+              y: guidedTile.row,
+            }
+          }
+          box={GUIDED_TILE_BOX}
+          shape="hex"
+          id={TUTORIAL_COMBAT_TILE_ID}
+          onPlaced={announceTutorialLayout}
+        />
+      </div>
 
       {!result &&
         (!hasGameAssets || !combat.isReady) &&
@@ -1082,6 +1147,11 @@ const Combat: React.FC<CombatProps> = (props) => {
 };
 
 export default Combat;
+
+/** A guided turn's hex: one tile, twice as wide as it is tall, laid over the tile itself. */
+const GUIDED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
+const announceTutorialLayout = () =>
+  window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
 
 /** Profile fields the battle reads, so unrelated profile writes leave the field and its controls alone. */
 const selectCombatViewer = (user: NonNullable<UserWithRelations>) => ({
