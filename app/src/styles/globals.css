@@ -7,33 +7,32 @@
 /* Soft reading palettes use light component variants even in the Pixel shell. */
 @custom-variant dark (&:where(.dark:not([data-reading-palette]), .dark:not([data-reading-palette]) *));
 
-/* Reading fonts are self-hosted and only downloaded once selected, so every option looks
-   the same on Windows, macOS, iOS, Android and Linux instead of depending on what the
-   device has installed. Licenses: fonts/atkinson, fonts/arimo, fonts/comic-neue OFL.txt. */
+/* Reading fonts load on selection from UploadThing through BunnyCDN.
+   Licenses: public/fonts/{atkinson,arimo,comic-neue}/OFL.txt. */
 @font-face {
   font-family: "Atkinson Hyperlegible";
-  src: url("/fonts/atkinson/AtkinsonHyperlegible-Regular.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIBolrjhzBPya1rwfCIqOTU0cV5xgsMeo3u") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Atkinson Hyperlegible";
-  src: url("/fonts/atkinson/AtkinsonHyperlegible-Bold.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEgupABLfKL5D7TAFe29bymSaPCIQ846MdzGg") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Atkinson Hyperlegible";
-  src: url("/fonts/atkinson/AtkinsonHyperlegible-Italic.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJl9ZUKYrWYxAsuC7ofQn9pM45OD0ERqkdBXJU") format("woff2");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
   font-family: "Atkinson Hyperlegible";
-  src: url("/fonts/atkinson/AtkinsonHyperlegible-BoldItalic.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2sQMNgnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8") format("woff2");
   font-weight: 700;
   font-style: italic;
   font-display: swap;
@@ -41,56 +40,56 @@
 
 @font-face {
   font-family: "TNR Reading Sans";
-  src: url("/fonts/arimo/arimo-latin-400-normal.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwNv2qHT2j854CWbaITZyegfXimvd7s16cO0h") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "TNR Reading Sans";
-  src: url("/fonts/arimo/arimo-latin-400-italic.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8mjGCdkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q") format("woff2");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
   font-family: "TNR Reading Sans";
-  src: url("/fonts/arimo/arimo-latin-700-normal.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGpvrpVRfoVrha0LP4mAS5KM7wtiZbUNXJxdC") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "TNR Reading Sans";
-  src: url("/fonts/arimo/arimo-latin-700-italic.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhkltreMfUBdnwAX5LTajlNc4mrgzi0RJtqpM") format("woff2");
   font-weight: 700;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
   font-family: "TNR Reading Comic";
-  src: url("/fonts/comic-neue/comic-neue-latin-400-normal.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6fJCe8DfT5pyNCaUruzhPtAJqb8Kj9mc1nlH") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "TNR Reading Comic";
-  src: url("/fonts/comic-neue/comic-neue-latin-400-italic.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy3BzvkukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp") format("woff2");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
   font-family: "TNR Reading Comic";
-  src: url("/fonts/comic-neue/comic-neue-latin-700-normal.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuAa6eQCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "TNR Reading Comic";
-  src: url("/fonts/comic-neue/comic-neue-latin-700-italic.woff2") format("woff2");
+  src: url("https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlvbEyDjhzBPya1rwfCIqOTU0cV5xgsMeo3u") format("woff2");
   font-weight: 700;
   font-style: italic;
   font-display: swap;

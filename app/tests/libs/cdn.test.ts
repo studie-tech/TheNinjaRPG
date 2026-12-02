@@ -34,11 +34,12 @@ describe("contentSecurityPolicy", () => {
     }
   });
 
-  it("is unchanged when no zone is configured", () => {
+  it("allows media fonts without a static-asset zone", () => {
     const csp = contentSecurityPolicy(undefined);
-    // media-src names uploadthing's zone already; nothing else gains a host.
     expect(csp).not.toContain("tnrprod");
-    expect(directive(csp, "font-src")).toBe("font-src 'self'");
+    expect(directive(csp, "font-src")).toBe(
+      "font-src 'self' https://uploadthing.b-cdn.net",
+    );
     expect(directive(csp, "script-src")).toContain("'self'");
   });
 

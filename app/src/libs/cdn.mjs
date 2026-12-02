@@ -38,7 +38,7 @@ export const contentSecurityPolicy = (origin) => {
   img-src * blob: data:;
   media-src 'self' https://uploadthing.b-cdn.net https://*.ufs.sh;
   connect-src *;
-  font-src 'self'${zone};
+  font-src 'self' https://uploadthing.b-cdn.net${zone};
   worker-src 'self' blob:${zone};
 `;
   return csp.replace(/\n/g, "");

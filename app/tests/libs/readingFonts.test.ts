@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { READING_OPTIONS } from "@/libs/readingPreferences";
+import { isBunnyCdnUrl } from "@/utils/image";
 
 const appRoot = path.resolve(import.meta.dirname, "../..");
 const css = readFileSync(path.join(appRoot, "src/styles/globals.css"), "utf8");
@@ -28,7 +29,7 @@ const firstFamily = (value: string) => {
 };
 
 describe("reading fonts", () => {
-  it("leads every font option with a self-hosted face, so no device falls back", () => {
+  it("serves every reading font from the media CDN", () => {
     const faces = fontFaces();
     const options = READING_OPTIONS.font.filter((option) => option.value !== "default");
     expect(options.length).toBeGreaterThan(0);
@@ -39,8 +40,12 @@ describe("reading fonts", () => {
       // Regular and bold, upright and italic, so headings and emphasis keep the face.
       expect(urls.length, `${option.value} uses ${family}`).toBeGreaterThanOrEqual(4);
       for (const url of urls) {
-        expect(url.startsWith("/fonts/"), url).toBe(true);
-        expect(existsSync(path.join(appRoot, "public", url)), url).toBe(true);
+        expect(isBunnyCdnUrl(url), url).toBe(true);
+        const source = new URL(url);
+        expect(source.protocol).toBe("https:");
+        expect(source.pathname.startsWith("/f/")).toBe(true);
+        expect(source.search).toBe("");
+        expect(source.hash).toBe("");
       }
     }
   });
