@@ -738,7 +738,7 @@ export const ConsumeTag = z.object({
 export const SiphonTag = ConsumeTag.extend({
   type: tagType("siphon"),
   description: msg(
-    "While active, convert a percentage of damage you take after existing shields absorb it into stacking temporary shields. New shields are granted after damage resolves. Excludes self-inflicted damage and recoil. Shares conversion and shield HP caps with Consume. Can be cleared. Not affected by heal modifiers.",
+    "While active, convert a percentage of incoming damage into stacking temporary shields. Includes damage absorbed by existing shields. New shields are granted after damage resolves. Excludes self-inflicted damage and recoil. Shares conversion and shield HP caps with Consume. Can be cleared. Not affected by heal modifiers.",
   ),
   rounds: z.coerce.number().int().min(1).max(100).prefault(3),
 });

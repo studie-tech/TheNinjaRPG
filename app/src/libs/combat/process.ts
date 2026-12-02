@@ -989,7 +989,7 @@ const accumulateShieldConversion = (
   });
 };
 
-/** Credit enemy-caused HP loss after mitigation and Final Stand, before healing; recoil and self-damage do not count. */
+/** Credit enemy-caused HP loss after mitigation and Final Stand; shield absorption is credited separately. */
 const accumulateSiphonShield = (
   shieldConversionsByUser: ShieldConversionsByUser,
   consequence: Consequence,
@@ -1058,6 +1058,19 @@ const mitigateConsequence = (
           const absorbed = Math.min(remainingDamage, shield.power);
           shield.power -= absorbed;
           remainingDamage -= absorbed;
+          // Siphon counts absorbed enemy damage as well as the HP loss credited later.
+          if (
+            target.userId === c.targetId &&
+            c.userId !== target.userId &&
+            c.damageSource !== "recoil"
+          ) {
+            accumulateShieldConversion(
+              shieldConversionsByUser,
+              target.userId,
+              absorbed,
+              "siphon",
+            );
+          }
           if (shield.power > 0) {
             actionEffects.push({
               txt: `${target.username}'s shield absorbs ${absorbed.toFixed(2)} damage. ${shield.power.toFixed(2)} remaining.`,
