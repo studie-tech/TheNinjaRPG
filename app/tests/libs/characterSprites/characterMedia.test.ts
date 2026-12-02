@@ -30,6 +30,51 @@ const material = {
   reference: 0.21586050011389926,
 };
 
+it("keeps detailed painted RGB palettes lossless and releases their unused depth", async () => {
+  const colors = 50000;
+  const header = Buffer.alloc(22);
+  header.write("CHR3");
+  header.writeUInt32LE(1, 4);
+  header.writeUInt32LE(1, 8);
+  header.writeUInt32LE(1, 12);
+  header.writeUInt32LE(1, 16);
+  header[20] = 128 | 64;
+  header[21] = 1;
+  const payload = Buffer.alloc(2 + colors * 3 + 4);
+  payload.writeUInt16LE(colors);
+  payload.set([100, 150, 200], 2 + (colors - 1) * 3);
+  payload.set([1, 0, colors & 255, colors >> 8], 2 + colors * 3);
+  const bytes = Buffer.concat([header, deflateSync(payload)]);
+  const decoded = await decodeCharacterMedia(bytes);
+  const painted = {
+    reference: 0.25,
+    original: true as const,
+    channels: "~0:49999,8:1",
+  };
+  expect(decoded.bands).toBe(1);
+  expect([...shadeCharacterMedia(decoded, painted)]).toEqual([100, 150, 200, 255]);
+  expect([
+    ...shadeCharacterMedia(decoded, { ...painted, tints: { fur: [0.4, 0.02, 0.01] } }),
+  ]).not.toEqual([100, 150, 200, 255]);
+  expect(() => shadeCharacterMedia(decoded, material)).toThrow("original palette");
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response(bytes));
+  const lease = acquireCharacterMedia(
+    `https://uploadthing.b-cdn.net/f/painted-${crypto.randomUUID()}.bin`,
+    true,
+  );
+  try {
+    expect((await lease.resource).depth.byteLength).toBe(0);
+    expect([...shadeCharacterMedia(await lease.resource, painted)]).toEqual([
+      100, 150, 200, 255,
+    ]);
+  } finally {
+    lease.release();
+    fetcher.mockRestore();
+  }
+});
+
 it("loads artwork and shared manifests without static AbortSignal helpers or native decompression", async () => {
   const native = globalThis.DecompressionStream;
   const timeout = vi

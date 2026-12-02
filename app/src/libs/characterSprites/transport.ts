@@ -6,7 +6,15 @@ import {
 } from "@/libs/characterSprites/catalog";
 import type { CharacterAssetSheet, CharacterConfig } from "@/validators/characterAsset";
 
-type PackedSheet = Omit<CharacterSheet, "image" | "depth" | "travel" | "offhand"> & {
+type PackedFourTone = Omit<NonNullable<CharacterSheet["fourTone"]>, "channels"> & {
+  channels?: number;
+};
+type PackedSheet = Omit<
+  CharacterSheet,
+  "image" | "depth" | "travel" | "offhand" | "fourTone" | "intensityTint"
+> & {
+  fourTone?: PackedFourTone | number;
+  intensityTint?: CharacterSheet["intensityTint"] | number;
   image: number;
   depth?: number;
   travel?: number;
@@ -18,7 +26,7 @@ export type PackedCharacterCatalog = Omit<
   CharacterCatalog,
   "entries" | "palettes" | "ensureProfiles"
 > & {
-  version: 1;
+  version: 1 | 2;
   entries: Record<string, number[]>;
   palettes: {
     channel: "skin" | "hair" | "eyes";
@@ -27,6 +35,9 @@ export type PackedCharacterCatalog = Omit<
   }[];
   images: string[];
   sheets: PackedSheet[];
+  masks?: string[];
+  fourTones?: PackedFourTone[];
+  intensityTints?: NonNullable<CharacterSheet["intensityTint"]>[];
 };
 
 /** Intern repeated image URLs and atlas descriptions without changing authored poses. */
@@ -35,40 +46,49 @@ export const packCharacterCatalog = (
 ): PackedCharacterCatalog => {
   const images: string[] = [];
   const sheets: PackedSheet[] = [];
-  const imageIds = new Map<string, number>();
-  const sheetIds = new Map<string, number>();
-  const image = (url: string) => {
-    let index = imageIds.get(url);
-    if (index === undefined) {
-      index = images.length;
-      imageIds.set(url, index);
-      images.push(url);
-    }
-    return index;
-  };
+  const masks: string[] = [];
+  const fourTones: PackedFourTone[] = [];
+  const intensityTints: NonNullable<CharacterSheet["intensityTint"]>[] = [];
+  const image = internTable(images),
+    mask = internTable(masks),
+    tone = internTable(fourTones),
+    tint = internTable(intensityTints),
+    atlas = internTable(sheets);
   const sheet = (source: CharacterSheet): number => {
-    const { image: url, depth, travel, offhand, ...metadata } = source;
+    const {
+      image: url,
+      depth,
+      travel,
+      offhand,
+      fourTone,
+      intensityTint,
+      ...metadata
+    } = source;
+    const { channels, ...lighting } = fourTone ?? { reference: 0 };
     const packed: PackedSheet = {
       ...metadata,
       image: image(url),
+      ...(fourTone
+        ? {
+            fourTone: tone({
+              ...lighting,
+              ...(channels !== undefined ? { channels: mask(channels) } : {}),
+            }),
+          }
+        : {}),
+      ...(intensityTint ? { intensityTint: tint(intensityTint) } : {}),
       ...(depth ? { depth: image(depth) } : {}),
       ...(offhand ? { offhand: sheet(offhand) } : {}),
       ...(travel ? { travel: sheet(travel) } : {}),
     };
-    const key = JSON.stringify(packed);
-    let index = sheetIds.get(key);
-    if (index === undefined) {
-      index = sheets.length;
-      sheetIds.set(key, index);
-      sheets.push(packed);
-    }
-    return index;
+    return atlas(packed);
   };
+  const entries = Object.fromEntries(
+    Object.entries(catalog.entries).map(([key, parts]) => [key, parts.map(sheet)]),
+  );
   return {
-    version: 1,
-    entries: Object.fromEntries(
-      Object.entries(catalog.entries).map(([key, parts]) => [key, parts.map(sheet)]),
-    ),
+    version: fourTones.length || intensityTints.length ? 2 : 1,
+    entries,
     layouts: catalog.layouts,
     designs: catalog.designs,
     palettes: (catalog.palettes ?? []).map((palette) => ({
@@ -80,6 +100,9 @@ export const packCharacterCatalog = (
     })),
     images,
     sheets,
+    ...(masks.length ? { masks } : {}),
+    ...(fourTones.length ? { fourTones } : {}),
+    ...(intensityTints.length ? { intensityTints } : {}),
   };
 };
 
@@ -91,7 +114,8 @@ export const unpackCharacterCatalog = (
 ): CharacterCatalog => {
   const cached = decodedCatalogs.get(packed);
   if (cached) return cached;
-  if (packed.version !== 1) throw new Error("Unsupported character catalog format");
+  if (packed.version !== 1 && packed.version !== 2)
+    throw new Error("Unsupported character catalog format");
   const images = (index: number) => {
     const url = packed.images[index];
     if (url === undefined) throw new Error("Missing character image reference");
@@ -104,12 +128,29 @@ export const unpackCharacterCatalog = (
     return value;
   };
   for (const source of packed.sheets) {
-    const { image, depth, travel, offhand, ...metadata } = source;
+    const { image, depth, travel, offhand, fourTone, intensityTint, ...metadata } =
+      source;
+    const lighting =
+      typeof fourTone === "number" ? packed.fourTones?.[fourTone] : fourTone;
+    const tint =
+      typeof intensityTint === "number"
+        ? packed.intensityTints?.[intensityTint]
+        : intensityTint;
+    if (fourTone !== undefined && !lighting)
+      throw new Error("Missing character lighting reference");
+    if (intensityTint !== undefined && !tint)
+      throw new Error("Missing character tint reference");
+    const channels =
+      lighting?.channels === undefined ? undefined : packed.masks?.[lighting.channels];
+    if (lighting?.channels !== undefined && channels === undefined)
+      throw new Error("Missing character dye mask reference");
     if (!packed.layouts[metadata.layout])
       throw new Error("Missing character layout reference");
     sheets.push({
       ...metadata,
       image: images(image),
+      ...(lighting ? { fourTone: { ...lighting, channels } } : {}),
+      ...(tint ? { intensityTint: tint } : {}),
       ...(depth !== undefined ? { depth: images(depth) } : {}),
       ...(offhand !== undefined ? { offhand: sheet(offhand) } : {}),
       ...(travel !== undefined ? { travel: sheet(travel) } : {}),
@@ -131,6 +172,21 @@ export const unpackCharacterCatalog = (
   };
   decodedCatalogs.set(packed, catalog);
   return catalog;
+};
+
+/** Use shared values for repeated image, atlas and colour metadata without changing their order. */
+const internTable = <T>(values: T[]) => {
+  const indexes = new Map<string, number>();
+  return (value: T) => {
+    const key = JSON.stringify(value);
+    let index = indexes.get(key);
+    if (index === undefined) {
+      index = values.length;
+      indexes.set(key, index);
+      values.push(value);
+    }
+    return index;
+  };
 };
 
 /** Pack editor definitions through the same atlas tables as scene delivery. */

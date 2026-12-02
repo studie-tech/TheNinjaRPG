@@ -18,6 +18,7 @@ import publicationFixtures from "./fixtures/characterPublicationMigration.json";
 const publications = publicationFixtures.map((row) => ({
   ...row,
   manifest: characterManifestReferenceValidator.parse(row.manifest),
+  publishedManifest: characterManifestReferenceValidator.parse(row.publishedManifest),
 }));
 
 const migration = await readFile(
@@ -25,6 +26,8 @@ const migration = await readFile(
   "utf8",
 );
 const bundled = new Map(characterSeedAssets().map((asset) => [asset.id, asset]));
+/** Migration targets stay fixed when the bundled catalog receives later publications. */
+const published = new Map(publications.map((row) => [row.id, row.publishedManifest]));
 const customDefinitions = unpackCharacterDesigns(
   JSON.parse(
     gunzipSync(
@@ -65,7 +68,7 @@ describeWithDatabase("fitted character publication migration", () => {
       const saved = savedById.get(previous.id);
       expect(saved).toEqual({
         ...previous,
-        characterManifest: bundled.get(previous.id)!.characterManifest,
+        characterManifest: published.get(previous.id) ?? null,
         image: bundled.get(previous.id)!.image,
         updatedAt: saved!.updatedAt,
       });
@@ -99,7 +102,7 @@ describeWithDatabase("fitted character publication migration", () => {
       if (previous.id === poster!.id)
         expect(saved).toMatchObject({
           image: previous.image,
-          characterManifest: bundled.get(previous.id)!.characterManifest,
+          characterManifest: published.get(previous.id) ?? null,
         });
       else expect(saved).toEqual(previous);
     }
@@ -122,7 +125,7 @@ describeWithDatabase("fitted character publication migration", () => {
       }),
     ).toMatchObject({
       image,
-      characterManifest: bundled.get(previous.id)!.characterManifest,
+      characterManifest: published.get(previous.id) ?? null,
     });
   });
 

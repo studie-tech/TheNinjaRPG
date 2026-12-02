@@ -1,8 +1,10 @@
+import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import { withAbortTimeout } from "@/utils/http";
 import { textureImageUrl } from "@/utils/image";
 import type { CharacterAssetSheet } from "@/validators/characterAsset";
 import { characterMediaUrlValidator } from "@/validators/characterAsset";
+import { characterMaterials } from "@/validators/characterSprites";
 
 const MAX_PIXELS = 2048 * 2048;
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -19,9 +21,11 @@ export const decodeCharacterMedia = async (
     height = header.getUint32(8, true);
   const count = header.getUint32(12, true),
     base = header.getUint32(16, true);
-  const mode = bytes[20]! & 127,
+  // Flags 128/64 select wide shade IDs and lossless single-band painted palettes.
+  const mode = bytes[20]! & 63,
     uniform = bytes[21]!,
-    wide = !!(bytes[20]! & 128);
+    wide = !!(bytes[20]! & 128),
+    bands = bytes[20]! & 64 ? 1 : 4;
   const size = width * height;
   if (
     !width ||
@@ -38,12 +42,12 @@ export const decodeCharacterMedia = async (
   const chunks: Uint8Array[] = [];
   let length = 0;
   const prefix: number[] = [];
-  let paletteBytes = 49151;
+  let paletteBytes = bands === 1 ? 196607 : 49151;
   const append = (value: Uint8Array) => {
     for (let i = 0; prefix.length < 2 && i < value.length; i++) prefix.push(value[i]!);
     if (prefix.length === 2) {
       const colors = prefix[0]! | (prefix[1]! << 8);
-      if (!colors || colors > 16383)
+      if (!colors || colors > (bands === 1 ? 65535 : 16383))
         throw new Error("Invalid character material palette");
       paletteBytes = 2 + colors * 3;
     }
@@ -160,14 +164,21 @@ export const decodeCharacterMedia = async (
     const shade = shadeStart + seen * (wide ? 2 : 1);
     const code = body[shade]! | (wide ? body[shade + 1]! << 8 : 0);
     if (!code) throw new Error("Character surface is missing its shade");
-    if (code > (albedo.length / 3) * 4)
+    if (code > (albedo.length / 3) * bands)
       throw new Error("Character shade is outside its material palette");
     indexes[i] = code;
     seen++;
   }
   if (seen !== count || cursor !== shadeStart)
     throw new Error("Invalid character artwork length");
-  return { width, height, depth: pixels, indexes, albedo };
+  return {
+    width,
+    height,
+    depth: pixels,
+    indexes,
+    albedo,
+    ...(bands === 1 ? { bands } : {}),
+  };
 };
 
 /** Apply dye ramps to immutable shade IDs without downloading another image or tinting fixed details. */
@@ -176,37 +187,66 @@ export const shadeCharacterMedia = (
   material: NonNullable<CharacterAssetSheet["fourTone"]>,
   tint?: [number, number, number],
 ) => {
-  const lookup = new Uint8Array(((source.albedo.length / 3) * 4 + 1) * 4);
+  const channels = characterDyeMask(material.channels);
+  // Painted palettes use all 16 index bits for RGB, retaining gradients without quantization.
+  const bands = source.bands ?? 4;
+  if (bands === 1 && !material.original)
+    throw new Error("Painted character artwork requires its original palette");
+  if (material.channels && channels.length !== source.albedo.length / 3)
+    throw new Error("Character dye mask does not match its material palette");
+  const lookup = new Uint8Array(((source.albedo.length / 3) * bands + 1) * 4);
   for (let index = 0; index < source.albedo.length / 3; index++) {
+    const surface = characterMaterials[(channels.charCodeAt(index) || 48) - 49];
+    const selectedTint = (surface && material.tints?.[surface]) || tint;
+    if (material.original && !selectedTint) {
+      for (let band = 0; band < bands; band++) {
+        const offset = (1 + index * bands + band) * 4;
+        lookup.set(source.albedo.subarray(index * 3, index * 3 + 3), offset);
+        lookup[offset + 3] = 255;
+      }
+      continue;
+    }
     const base = [0, 1, 2].map((channel) =>
       linear(source.albedo[index * 3 + channel]!),
     );
+    const reference = (surface && material.references?.[surface]) ?? material.reference;
     const factor = Math.max(
       0.45,
       Math.min(
         1.45,
         (base[0]! * 0.2126 + base[1]! * 0.7152 + base[2]! * 0.0722) /
-          Math.max(0.01, material.reference),
+          Math.max(0.01, reference),
       ),
     );
-    for (let band = 0; band < 4; band++) {
+    for (let band = 0; band < bands; band++) {
       const t = band / 3,
-        offset = (1 + index * 4 + band) * 4;
+        offset = (1 + index * bands + band) * 4;
       for (const channel of [0, 1, 2] as const)
-        lookup[offset + channel] = srgb(
-          (tint ? tint[channel] * factor : base[channel]!) *
-            (0.42 + 0.75 * t) *
-            ([0.83, 0.79, 1.09][channel]! * (1 - t) + [1.07, 1.025, 0.9][channel]! * t),
-        );
+        lookup[offset + channel] = material.original
+          ? selectedTint
+            ? srgb(
+                (selectedTint[channel] *
+                  (base[0]! * 0.2126 + base[1]! * 0.7152 + base[2]! * 0.0722)) /
+                  Math.max(0.01, reference),
+              )
+            : source.albedo[index * 3 + channel]!
+          : srgb(
+              (selectedTint ? selectedTint[channel] * factor : base[channel]!) *
+                (0.42 + 0.75 * t) *
+                ([0.83, 0.79, 1.09][channel]! * (1 - t) +
+                  [1.07, 1.025, 0.9][channel]! * t),
+            );
       lookup[offset + 3] = 255;
     }
   }
   const pixels = new Uint8Array(source.indexes.length * 4);
   const colors = new Uint32Array(lookup.buffer),
     output = new Uint32Array(pixels.buffer);
+  // Keep the palette bound outside the hot pixel loop.
+  const maxCode = (source.albedo.length / 3) * bands;
   for (let i = 0; i < source.indexes.length; i++) {
     const code = source.indexes[i]!;
-    if (code > (source.albedo.length / 3) * 4)
+    if (code > maxCode)
       throw new Error("Character shade is outside its material palette");
     output[i] = colors[code]!;
   }
@@ -214,8 +254,9 @@ export const shadeCharacterMedia = (
 };
 
 const media = createLeaseCache<CharacterMedia>({
-  load: (url) =>
+  load: (key) =>
     withAbortTimeout(async (signal) => {
+      const [url, painted] = JSON.parse(key) as [string, boolean];
       characterMediaUrlValidator.parse(url);
       const response = await fetch(textureImageUrl(url, 0), {
         signal,
@@ -243,7 +284,9 @@ const media = createLeaseCache<CharacterMedia>({
         bytes.set(chunk, offset);
         offset += chunk.length;
       }
-      return decodeCharacterMedia(bytes);
+      const source = await decodeCharacterMedia(bytes);
+      // Painted layers use draw order; do not retain their unused placeholder depth buffer.
+      return painted ? { ...source, depth: new Uint8Array(0) } : source;
     }, 30_000),
   unload: () => Promise.resolve(),
   bytes: (source) =>
@@ -252,7 +295,8 @@ const media = createLeaseCache<CharacterMedia>({
 });
 
 /** Scene and thumbnail leases share immutable downloads and decoded depth across every dye. */
-export const acquireCharacterMedia = (url: string) => media.acquire(url);
+export const acquireCharacterMedia = (url: string, painted = false) =>
+  media.acquire(JSON.stringify([url, painted]));
 
 const linear = (byte: number) => {
   const v = byte / 255;
@@ -273,4 +317,6 @@ export type CharacterMedia = {
   depth: Uint8Array;
   indexes: Uint8Array | Uint16Array;
   albedo: Uint8Array;
+  /** Painted RGB palettes have one entry per colour instead of four lighting bands. */
+  bands?: 1;
 };

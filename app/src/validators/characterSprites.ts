@@ -17,8 +17,17 @@ export const characterColors = [
 ] as const;
 /** Atlas body keys selected by the player's gender or a staff preview recipe. */
 export const characterBodyStyles = ["male", "female"] as const;
-/** Independently coloured parts retain their authored silhouettes and alpha. */
-export const characterMaterials = ["cloth", "metal", "wood", "trim"] as const;
+/** Stable atlas channel order: append materials without renumbering published colour masks. */
+export const characterMaterials = [
+  "cloth",
+  "metal",
+  "wood",
+  "trim",
+  "secondary",
+  "leather",
+  "gem",
+  "fur",
+] as const;
 export const characterColorValidator = z
   .string()
   .min(1)

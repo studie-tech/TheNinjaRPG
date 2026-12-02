@@ -19,7 +19,9 @@ export const CharacterThumbnail = ({
 }) => {
   const id = useId();
   if (
-    Object.values(config.variants).some((sheets) => sheets.some((sheet) => sheet.depth))
+    Object.values(config.variants).some((sheets) =>
+      sheets.some((sheet) => sheet.depth || sheet.fourTone),
+    )
   )
     return (
       <CharacterDepthThumbnail

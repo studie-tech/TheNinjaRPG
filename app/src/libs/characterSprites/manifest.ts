@@ -85,6 +85,8 @@ export const decodeCharacterManifest = (
     defaultColor,
     defaultEyes,
     twoHandedAnimations,
+    materialLabels,
+    materialPalette,
   } = parsed.metadata;
   const metadata = {
     category,
@@ -92,6 +94,8 @@ export const decodeCharacterManifest = (
     ...(replacesBodyParts ? { replacesBodyParts } : {}),
     defaultColor,
     defaultEyes,
+    ...(materialLabels ? { materialLabels } : {}),
+    ...(materialPalette ? { materialPalette } : {}),
     ...(twoHandedAnimations ? { twoHandedAnimations } : {}),
   };
   if (canonicalJson(catalog.designs[id]) !== canonicalJson(metadata))

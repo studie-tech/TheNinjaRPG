@@ -183,16 +183,10 @@ describe("staff equipment preview", () => {
     expect(item.characterProfile).toBe("plate");
   });
 
-  it("previews material inheritance and offers only complete palettes on both bodies", async () => {
+  it("previews material inheritance with independent palettes on both bodies", async () => {
     const source = structuredClone(
       characterAssets.find((asset) => asset.id === "plate")!,
     );
-    for (const sheets of Object.values(source.characterConfig.variants)) {
-      sheets.forEach((sheet, index) => {
-        sheet.part = `metal_${index}`;
-        sheet.material = "metal";
-      });
-    }
     delete source.characterConfig.variants["female/red/blue"];
     vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
       data: [source],
@@ -220,8 +214,8 @@ describe("staff equipment preview", () => {
       appearance().layers.find((layer) => layer.profile === "plate")?.materialColors,
     ).toEqual({ metal: "gold" });
     fireEvent.click(view.getByText("Individual colours"));
-    expect(view.queryByRole("button", { name: "Metal colour: Red" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "Metal colour: Silver" }));
+    expect(view.getByRole("button", { name: "Plate colour: Red" })).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Plate colour: Silver" }));
     expect(result.current.getValues("characterMaterialColors")).toEqual({
       metal: "silver",
     });
@@ -229,7 +223,7 @@ describe("staff equipment preview", () => {
       appearance().layers.find((layer) => layer.profile === "plate")?.materialColors,
     ).toEqual({ metal: "silver" });
     fireEvent.click(
-      view.getByRole("button", { name: "Metal colour: Inherit item material" }),
+      view.getByRole("button", { name: "Plate colour: Inherit item material" }),
     );
     expect(
       appearance().layers.find((layer) => layer.profile === "plate")?.materialColors,

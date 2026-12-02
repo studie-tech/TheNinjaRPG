@@ -1,4 +1,5 @@
 import { resolveCharacterVariantSheets } from "@/libs/characterSprites/catalog";
+import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import type { CharacterConfig } from "@/validators/characterAsset";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type {
@@ -10,6 +11,7 @@ import {
   characterAnimationNames,
   characterDyeRegions,
   characterDyeZones,
+  characterMaterials,
 } from "@/validators/characterSprites";
 
 /** Display authored design names consistently in wardrobe cards and equipment editors. */
@@ -26,31 +28,57 @@ export const characterDesignColors = (
   material?: CharacterMaterial,
 ) => {
   const colors = bodies.map((body) => {
-    const required = (
-      config.variants[`${body}/${config.defaultColor}/${config.defaultEyes}`] ?? []
-    ).filter((sheet) => !material || sheet.material === material);
-    return new Set(
-      Object.entries(config.variants)
-        .filter(
-          ([key, sheets]) =>
-            key.startsWith(`${body}/`) &&
-            key.endsWith(`/${config.defaultEyes}`) &&
-            required.length > 0 &&
-            required.every((part) =>
-              sheets.some((sheet) =>
-                part.part
-                  ? sheet.part === part.part && sheet.material === part.material
-                  : !material || sheet.material === material,
-              ),
+    const sheets =
+      config.variants[`${body}/${config.defaultColor}/${config.defaultEyes}`] ?? [];
+    const mapped =
+      material &&
+      sheets.some((sheet) =>
+        characterDyeMask(sheet.fourTone?.channels).includes(
+          String(characterMaterials.indexOf(material) + 1),
+        ),
+      );
+    const required = sheets.filter(
+      (sheet) =>
+        !material || (!sheet.fourTone?.channels && sheet.material === material),
+    );
+    const variantColors = Object.entries(config.variants)
+      .filter(
+        ([key, sheets]) =>
+          key.startsWith(`${body}/`) &&
+          key.endsWith(`/${config.defaultEyes}`) &&
+          required.length > 0 &&
+          required.every((part) =>
+            sheets.some((sheet) =>
+              part.part
+                ? sheet.part === part.part && sheet.material === part.material
+                : !material || sheet.material === material,
             ),
-        )
-        .map(([key]) => key.split("/")[1]!),
+          ),
+      )
+      .map(([key]) => key.split("/")[1]!);
+    return new Set(
+      mapped
+        ? Object.keys(config.materialPalette ?? {}).filter(
+            (color) => !required.length || variantColors.includes(color),
+          )
+        : variantColors,
     );
   });
   return [...(colors[0] ?? [])]
     .filter((color) => colors.every((set) => set.has(color)))
     .sort();
 };
+
+/** Name physical surfaces consistently in item, variant and wardrobe colour controls. */
+export const characterMaterialLabel = (
+  config: CharacterConfig,
+  channel: CharacterMaterial | (typeof characterDyeZones)[number],
+) =>
+  config.materialLabels?.[channel as CharacterMaterial] ??
+  ({ secondary: "Secondary fabric", leather: "Leather", gem: "Gemstone" }[
+    channel as "secondary" | "leather" | "gem"
+  ] ||
+    channel.charAt(0).toUpperCase() + channel.slice(1));
 
 /** Display authored poses separately from the renderer's neutral-pose substitutions. */
 export const characterDesignCoverage = (

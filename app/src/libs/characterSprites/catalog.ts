@@ -1,3 +1,4 @@
+import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import type {
   CharacterAssetSheet,
@@ -12,7 +13,11 @@ import type {
   SpriteAppearance,
   SpriteLayer,
 } from "@/validators/characterSprites";
-import { characterDyeRegions, characterDyeZones } from "@/validators/characterSprites";
+import {
+  characterDyeRegions,
+  characterDyeZones,
+  characterMaterials,
+} from "@/validators/characterSprites";
 
 /** Authored attack columns share one clock across weapons, bodies and clothing. */
 export const CHARACTER_ATTACK_FRAME_MS = 80;
@@ -55,6 +60,8 @@ export type CharacterCatalog = {
       | "defaultColor"
       | "defaultEyes"
       | "twoHandedAnimations"
+      | "materialLabels"
+      | "materialPalette"
       | "preview"
       | "map"
     >
@@ -130,6 +137,8 @@ export const buildCharacterCatalog = (
         : {}),
       defaultColor: config.defaultColor,
       defaultEyes: config.defaultEyes,
+      ...(config.materialLabels ? { materialLabels: config.materialLabels } : {}),
+      ...(config.materialPalette ? { materialPalette: config.materialPalette } : {}),
       ...(config.twoHandedAnimations
         ? { twoHandedAnimations: config.twoHandedAnimations }
         : {}),
@@ -381,10 +390,12 @@ export const spriteLayerSheets = (
 
 /** Resolve base and material palettes together, retaining the eyes of the selected base. */
 export const resolveCharacterVariantSheets = <
-  T extends Pick<CharacterSheet, "part" | "material" | "bodyRegions">,
+  T extends Pick<CharacterSheet, "part" | "material" | "bodyRegions"> & DyeAtlas,
 >(
   sheetsFor: (color: string, eyes: string) => T[] | undefined,
-  defaults: Pick<CharacterConfig, "defaultColor" | "defaultEyes"> | undefined,
+  defaults:
+    | Pick<CharacterConfig, "defaultColor" | "defaultEyes" | "materialPalette">
+    | undefined,
   selection: Pick<SpriteLayer, "color" | "eyes" | "materialColors">,
 ): (T & { dyeRegions?: readonly number[] })[] | undefined => {
   const defaultEyes = defaults?.defaultEyes ?? "blue";
@@ -393,6 +404,29 @@ export const resolveCharacterVariantSheets = <
   const requested = sheetsFor(color, eyes);
   const base = requested ?? sheetsFor(defaults?.defaultColor ?? "gray", defaultEyes);
   const baseEyes = requested ? eyes : defaultEyes;
+  // Resolve only the small colour table; each atlas still shades in one pixel pass.
+  const dyeAtlas = (atlas: DyeAtlas, clothColor?: string): DyeAtlas => {
+    if (!defaults?.materialPalette || (!clothColor && !selection.materialColors))
+      return atlas;
+    const fourTone = atlas.fourTone;
+    const tints = { ...fourTone?.tints };
+    for (const code of new Set(characterDyeMask(fourTone?.channels))) {
+      const channel = characterMaterials[Number(code) - 1];
+      if (!channel) continue;
+      const color =
+        (channel === "cloth" && clothColor) || selection.materialColors?.[channel];
+      const tint = color && defaults?.materialPalette?.[color];
+      if (tint) tints[channel] = tint;
+    }
+    return {
+      ...atlas,
+      ...(fourTone?.channels && Object.keys(tints).length
+        ? { fourTone: { ...fourTone, tints } }
+        : {}),
+      ...(atlas.offhand ? { offhand: dyeAtlas(atlas.offhand, clothColor) } : {}),
+      ...(atlas.travel ? { travel: dyeAtlas(atlas.travel, clothColor) } : {}),
+    };
+  };
   return base?.flatMap((sheet) => {
     const paletteSheet = (color: string) =>
       sheetsFor(color, baseEyes)?.find(
@@ -400,15 +434,25 @@ export const resolveCharacterVariantSheets = <
           candidate.part === sheet.part && candidate.material === sheet.material,
       );
     const materialColor = sheet.material && selection.materialColors?.[sheet.material];
-    const selected =
-      (materialColor && sheet.part && paletteSheet(materialColor)) || sheet;
+    const mapped = !!sheet.fourTone?.channels;
+    const selected = mapped
+      ? { ...sheet, ...dyeAtlas(sheet) }
+      : (materialColor && sheet.part && paletteSheet(materialColor)) || sheet;
     if (sheet.material !== "cloth" || !sheet.bodyRegions || !sheet.part)
       return [selected];
     // Region masks split only cloth: exposed skin and fixed details keep their own palettes.
     const palettes = new Map<string, { sheet: T; regions: number[] }>();
     for (const zone of characterDyeZones) {
       const color = selection.materialColors?.[zone];
-      const candidate = color && paletteSheet(color);
+      if (mapped && color === selection.materialColors?.cloth) continue;
+      const candidate =
+        color &&
+        (mapped
+          ? defaults?.materialPalette?.[color] && {
+              ...sheet,
+              ...dyeAtlas(sheet, color),
+            }
+          : paletteSheet(color));
       if (!color || !candidate || candidate === selected) continue;
       const group = palettes.get(color) ?? { sheet: candidate, regions: [] };
       group.regions.push(...characterDyeRegions[zone]);
@@ -430,6 +474,13 @@ export const resolveCharacterVariantSheets = <
       ...zones,
     ];
   });
+};
+
+/** Atlas geometry is opaque to dye selection, which also serves editable and packed layouts. */
+type DyeAtlas = {
+  fourTone?: CharacterAssetSheet["fourTone"];
+  travel?: DyeAtlas;
+  offhand?: DyeAtlas;
 };
 
 /** Authored pose duration shared by sampling and retained actor updates. */
