@@ -215,7 +215,7 @@ describeWithDatabase("awardRecruitRankMilestones", () => {
     expect((await recruiterRow()).reputationPointsTotal).toBe(26);
   });
 
-  it("pays Elite Jonin once across Elder and Jonin round trips in any direction", async () => {
+  it("pays Elite Jonin once across rank changes in any direction", async () => {
     await insertReferral(true);
     await award("JONIN");
     for (const rank of [

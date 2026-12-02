@@ -58,7 +58,7 @@ describe("Kage seat change after a challenge", () => {
       ],
     });
 
-  it("seats a winning challenger, so only they lose an elder rank", () => {
+  it("seats a winning challenger, so only they leave the Elder council", () => {
     const battle = kageBattle(100, 0);
 
     expect(didUserTakeKageSeat(battle, "challenger")).toBe(true);

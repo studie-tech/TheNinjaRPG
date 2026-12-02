@@ -62,7 +62,7 @@ describeWithDatabase("staff kage takeover", () => {
     expect(logs).toHaveLength(1);
   });
 
-  it("uses canonical recovery for the SQL-conditional takeover rank", async () => {
+  it("uses canonical recovery for the incoming Kage office", async () => {
     const db = await getTestDatabase();
     await fetchUpdatedUser({ client: db, userId: "staff" });
     const result = await (await callerFor(kageRouter, "staff")).takeKage({

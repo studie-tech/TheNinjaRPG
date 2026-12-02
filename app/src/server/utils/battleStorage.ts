@@ -78,7 +78,16 @@ export const unpackBattleExtraState = (
 ): ExtraState =>
   catalogs
     ? {
-        ...(JSON.parse(gunzipSync(catalogs).toString("utf8")) as Partial<ExtraState>),
+        ...(JSON.parse(
+          // SQL migrations cannot rewrite gzip. Battles captured with an Elder rank
+          // keep Jonin requirements, rewards and profile baselines until settlement.
+          gunzipSync(catalogs)
+            .toString("utf8")
+            .replace(
+              /"(rank|requiredRank|reward_rank)"\s*:\s*"ELDER"/g,
+              '"$1":"JONIN"',
+            ),
+        ) as Partial<ExtraState>),
         ...extraState,
       }
     : extraState;

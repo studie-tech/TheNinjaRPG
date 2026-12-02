@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { gzipSync } from "node:zlib";
 import type { ExtraState } from "@/libs/combat/types";
 import {
   packBattleExtraState,
@@ -53,5 +54,37 @@ describe("battle storage", () => {
     const stored = packBattleExtraState(extraState, true);
     const json = { ...stored.extraState, settings: [] } as ExtraState;
     expect(unpackBattleExtraState(json, stored.catalogs).settings).toEqual([]);
+  });
+  it("decodes frozen Elder rank contracts without changing title or description strings", () => {
+    const catalogs = {
+      profileCacheSnapshots: { hero: { rank: "ELDER" } },
+      jutsus: {
+        j1: {
+          requiredRank: "ELDER",
+          name: "ELDER",
+          description: 'A "rank": "ELDER" title',
+        },
+      },
+      userQuests: {
+        hero: [{ quest: { content: { reward: { reward_rank: "ELDER" } } } }],
+      },
+    };
+    const result = unpackBattleExtraState(
+      {} as ExtraState,
+      gzipSync(JSON.stringify(catalogs)),
+    );
+    expect(result).toEqual({
+      profileCacheSnapshots: { hero: { rank: "JONIN" } },
+      jutsus: {
+        j1: {
+          requiredRank: "JONIN",
+          name: "ELDER",
+          description: catalogs.jutsus.j1.description,
+        },
+      },
+      userQuests: {
+        hero: [{ quest: { content: { reward: { reward_rank: "JONIN" } } } }],
+      },
+    } as unknown as ExtraState);
   });
 });
