@@ -738,9 +738,9 @@ export interface BattleState {
 export type EnmityDamageKey = (typeof HP_DAMAGE_KEYS)[number];
 
 /**
- * Battle Consequence, i.e. the permanent things that happen to a user as a result of an action
+ * Ordered reductions for one damage source: gear/keystone are percentage points,
+ * stage1/combat/bloodline are remaining-damage multipliers, and static is HP.
  */
-/** Ordered reduction stages captured for one damage source. */
 export type DamageReductionStages = {
   gear: number;
   stage1: number;
@@ -750,7 +750,11 @@ export type DamageReductionStages = {
   bloodline: number;
 };
 
-/** Frozen offensive stages and outgoing reductions; incoming defenses remain live. */
+/**
+ * Frozen offensive stages and outgoing reductions; incoming defenses remain live.
+ * baseDamage is HP after stage1/gear/combat boosts, before system or player reductions.
+ * staticIncrease is HP; keystoneIncrease and bloodlineIncrease are later-stage multipliers.
+ */
 export type DamageReductionSnapshot = {
   baseDamage: number;
   staticIncrease: number;
@@ -761,6 +765,9 @@ export type DamageReductionSnapshot = {
   attacker: DamageReductionStages;
 };
 
+/**
+ * Battle Consequence, i.e. the permanent things that happen to a user as a result of an action
+ */
 export type Consequence = {
   userId: string;
   targetId: string;
@@ -773,6 +780,10 @@ export type Consequence = {
   instantKillDamage?: number;
   /** Base damage value used for additive percentage modifier calculations (e.g., increaseDamageGiven) */
   baseDamageForModifiers?: number;
+  /**
+   * originalDamage is full-source HP after normal DR, before Parry/Diffuse;
+   * repayment uses it to prorate full-source mitigation to the deferred portion.
+   */
   damageReduction?: { snapshot: DamageReductionSnapshot; originalDamage: number };
   wound?: number;
   reflect?: number;
