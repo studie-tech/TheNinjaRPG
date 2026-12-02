@@ -1275,6 +1275,16 @@ export const buildCombatTrackerTasks = (
 export const wasDefeated = (u: BattleUserState): boolean =>
   !u.fledBattle && !stillInBattle(u);
 
+/** The win counter each battle type advances; only open-world COMBAT wins are quest PvP kills. */
+export const WIN_TRACKER_TASKS: Partial<
+  Record<BattleType, CombatQuestTrackerTask["task"]>
+> = {
+  COMBAT: "pvp_kills",
+  ARENA: "arena_kills",
+  RANDOM_ENCOUNTER: "random_encounter_wins",
+  SPARRING: "spars_won",
+};
+
 /**
  * Whether a battle can pay out the PvP Energy reward for the given user: a non-sparring
  * PvP battle type with at least one human, non-summon opponent on the other side. Shared

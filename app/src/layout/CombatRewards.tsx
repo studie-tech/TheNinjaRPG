@@ -10,11 +10,14 @@ export function CombatRewards({
   isOutlaw,
   showPvpEnergy,
   isQuest,
+  countsForPvpKillQuests = true,
 }: {
   result: CombatResult;
   isOutlaw: boolean;
   showPvpEnergy: boolean;
   isQuest: boolean;
+  /** False when this battle type does not advance `pvp_kills` quest objectives. */
+  countsForPvpKillQuests?: boolean;
 }) {
   const gains: [string, number][] = [
     ["Experience Points", result.experience],
@@ -92,6 +95,12 @@ export function CombatRewards({
       {(result.weeklyPvpKills ?? 0) > 0 && (
         <p>
           Weekly PvP kills: <strong>+{result.weeklyPvpKills}</strong>
+        </p>
+      )}
+      {(result.weeklyPvpKills ?? 0) > 0 && !countsForPvpKillQuests && (
+        <p className="text-muted-foreground text-sm sm:col-span-2">
+          This win counts for the weekly PvP ranking, but not for PvP kill quests or
+          village missions. Only open-world PvP wins count there.
         </p>
       )}
       {result.seichiSilver > 0 && (

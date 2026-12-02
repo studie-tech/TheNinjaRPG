@@ -7,7 +7,11 @@ import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { CombatRewards } from "@/layout/CombatRewards";
 import { HuntingBoard } from "@/layout/HuntingBoard";
 import Link from "@/layout/Link";
-import { isPvpEnergyRewardBattle, sendsToHospital } from "@/libs/combat/settlement";
+import {
+  isPvpEnergyRewardBattle,
+  sendsToHospital,
+  WIN_TRACKER_TASKS,
+} from "@/libs/combat/settlement";
 import type { BattleState, CombatResult, ReturnedBattle } from "@/libs/combat/types";
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
@@ -94,6 +98,9 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             result={result}
             isOutlaw={!!userData?.isOutlaw}
             isQuest={battleType === "QUEST"}
+            countsForPvpKillQuests={
+              !!battleType && WIN_TRACKER_TASKS[battleType] === "pvp_kills"
+            }
             showPvpEnergy={
               !!battleRef.current &&
               isPvpEnergyRewardBattle(battleRef.current, props.userId)
