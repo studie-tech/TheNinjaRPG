@@ -110,8 +110,18 @@ export const repayDiffuseDamage = (
 ) => {
   const target = users.find((u) => u.userId === actorId);
   if (!target?.diffuseDamage?.length || target.curHealth <= 0) return;
+  const enmityByDebt = new Map<string, { user: BattleUserState; healthLost: number }>();
   for (const debt of target.diffuseDamage) {
     if (debt.lastAppliedRound >= round || debt.remainingTurns <= 0) continue;
+    // Reduction recipes share generation only when ownership and repayment timing match.
+    const enmityKey = JSON.stringify([
+      debt.attackerId,
+      debt.enmityUserId,
+      debt.sourceUserId,
+      debt.remainingTurns,
+      debt.lastAppliedRound,
+      debt.creditDamage,
+    ]);
     const repayment = debt.remainingDamage / debt.remainingTurns;
     debt.remainingDamage -= repayment;
     debt.remainingTurns -= 1;
@@ -127,7 +137,13 @@ export const repayDiffuseDamage = (
     const attacker = users.find((u) => u.userId === debt.attackerId);
     if (attacker && debt.creditDamage) creditDamageDealt(attacker, target, damage);
     const enmityUser = users.find((u) => u.userId === debt.enmityUserId);
-    if (enmityUser) creditDamageEnmity(enmityUser, target, healthLost, effects);
+    if (enmityUser && healthLost > 0) {
+      const previous = enmityByDebt.get(enmityKey);
+      enmityByDebt.set(enmityKey, {
+        user: enmityUser,
+        healthLost: (previous?.healthLost ?? 0) + healthLost,
+      });
+    }
     onDamage?.(debt.sourceUserId, target.userId, damage, healthLost, debt.attackerId);
     messages.push({
       txt: `${target.username} takes ${damage.toFixed(2)} diffuse damage`,
@@ -135,6 +151,9 @@ export const repayDiffuseDamage = (
       types: ["diffuse"],
       hp: { userId: target.userId, amount: -damage },
     });
+  }
+  for (const { user, healthLost } of enmityByDebt.values()) {
+    creditDamageEnmity(user, target, healthLost, effects);
   }
   target.diffuseDamage = target.diffuseDamage.filter((debt) => debt.remainingTurns > 0);
 };
