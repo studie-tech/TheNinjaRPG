@@ -601,7 +601,6 @@ export const selectUserJutsuForFetchJutsuTimers = (
       finishTraining: userJutsu.finishTraining,
       senseiId: userData.senseiId,
       rank: userData.rank,
-      isElder: userData.isElder,
     })
     .from(userJutsu)
     .innerJoin(jutsu, eq(userJutsu.jutsuId, jutsu.id))
