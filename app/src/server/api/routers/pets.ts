@@ -130,7 +130,7 @@ const feedPetSchema = petSelectionSchema.extend({
   expectedQuantity: z.number().int().positive(),
 });
 
-/** Bound request size; owner access, duplicates and the combined budget are validated against live content. */
+/** Bound request size; owner access, duplicates and rarity-based slots are validated against live content. */
 const updatePetAbilitiesSchema = petSelectionSchema.extend({
   jutsuIds: z.array(z.string().min(1).max(191)).max(PET_MAX_ABILITY_SLOTS),
   skillIds: z.array(z.string().min(1).max(191)).max(PET_MAX_ABILITY_SLOTS),
@@ -472,7 +472,7 @@ export const petsRouter = createTRPCRouter({
         : changedResponse();
     }),
 
-  /** Equip published pet jutsus and activated skills within the companion's shared budget. */
+  /** Equip published pet jutsus and activated skills within the companion's rarity-based slots. */
   updateAbilities: protectedProcedure
     .input(updatePetAbilitiesSchema)
     .output(userDeltaResponseSchema)
