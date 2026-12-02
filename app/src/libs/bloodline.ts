@@ -132,14 +132,36 @@ export const getBloodlineSwapAllowance = (
   };
 };
 
+/** Why a bloodline is outside Diamond swaps: its rank, unreleased, or another village's. */
+export type DiamondSwapExclusion = "rank" | "unreleased" | "village";
+
+/** The reason Diamond support cannot pick this bloodline, or `undefined` when it can. */
+export const getDiamondSwapExclusion = (
+  line: Pick<Bloodline, "rank" | "hidden" | "villageId">,
+  user: Pick<UserData, "villageId">,
+): DiamondSwapExclusion | undefined => {
+  if (!(DIAMOND_BLOODLINE_RANKS as readonly LetterRank[]).includes(line.rank)) {
+    return "rank";
+  }
+  if (line.hidden) return "unreleased";
+  if (line.villageId && line.villageId !== user.villageId) return "village";
+  return undefined;
+};
+
 /** Released D–A bloodlines open to the player's village, as Diamond support may pick. */
 export const isDiamondSwapBloodline = (
   line: Pick<Bloodline, "rank" | "hidden" | "villageId">,
   user: Pick<UserData, "villageId">,
+) => getDiamondSwapExclusion(line, user) === undefined;
+
+/** Bloodlines grouped by rank in `LetterRanks` order, leaving out empty ranks. */
+export const groupBloodlinesByRank = <T extends Pick<Bloodline, "rank">>(
+  lines: readonly T[],
 ) =>
-  !line.hidden &&
-  (DIAMOND_BLOODLINE_RANKS as readonly LetterRank[]).includes(line.rank) &&
-  (!line.villageId || line.villageId === user.villageId);
+  LetterRanks.map((rank) => ({
+    rank,
+    lines: lines.filter((line) => line.rank === rank),
+  })).filter((group) => group.lines.length > 0);
 
 /**
  * Whether a Diamond swap should remember the current bloodline as the one to restore.

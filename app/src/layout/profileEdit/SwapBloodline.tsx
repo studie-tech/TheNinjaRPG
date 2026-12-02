@@ -1,13 +1,15 @@
 "use client";
-import { Gem } from "lucide-react";
+import { Gem, History } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Input } from "@/components/ui/input";
 import {
+  BLOODLINE_SWAP_COOLDOWN_HOURS,
   BLOODLINE_SWAP_FREE_DAYS,
   COST_SWAP_BLOODLINE,
   DIAMOND_BLOODLINE_RANKS,
+  type LetterRank,
 } from "@/drizzle/constants";
 import type { Bloodline } from "@/drizzle/schema";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -16,13 +18,17 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { RepPurchaseConfirmModal } from "@/layout/RepPurchaseConfirmModal";
 import {
+  type DiamondSwapExclusion,
   getDiamondRestoreBloodlineId,
+  getDiamondSwapExclusion,
   getFreeBloodlineSwaps,
+  groupBloodlinesByRank,
   hasDiamondBloodlineSwaps,
 } from "@/libs/bloodline";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { getUserFederalStatus } from "@/utils/paypal";
+import { isStaffMember } from "@/utils/permissions";
 import { DAY_S, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -35,10 +41,25 @@ const TILE_SIZE = "[--bloodline-tile:5rem] @2xl:[--bloodline-tile:6.5rem]";
 const TILE_MIN = "max(var(--bloodline-tile),var(--bloodline-word))";
 // Spelled out in full so Tailwind finds the class; keep it in step with TILE_MIN.
 const BLOODLINE_GRID = `grid grid-cols-[repeat(auto-fill,minmax(max(var(--bloodline-tile),var(--bloodline-word)),1fr))] ${TILE_SIZE}`;
+// The same columns, but empty ones collapse so a group's few tiles fill its width.
+const PACKED_GRID = `grid grid-cols-[repeat(auto-fit,minmax(max(var(--bloodline-tile),var(--bloodline-word)),1fr))] ${TILE_SIZE}`;
+
+const DIAMOND_RANK_RANGE = `${DIAMOND_BLOODLINE_RANKS.at(0)}–${DIAMOND_BLOODLINE_RANKS.at(-1)}`;
+
+/**
+ * Why a D–A history group is outside Diamond swaps. H and S rank need no note: the section
+ * heading and text already say Diamond never reaches them.
+ */
+const EXCLUSION_LABEL: Record<Exclude<DiamondSwapExclusion, "rank">, string> = {
+  unreleased: "unreleased",
+  village: "another village's bloodline",
+};
 
 /**
  * Swap bloodline: owned bloodlines for everyone, plus any D–A bloodline for Diamond
- * supporters, reverted when Diamond support ends.
+ * supporters, reverted when Diamond support ends. For Diamond supporters the history
+ * section lists only what Diamond cannot reach (H and S rank, unreleased, other villages),
+ * so the free Diamond picks and the paid history swaps never share a grid.
  */
 export const SwapBloodline: React.FC = () => {
   // State
@@ -53,6 +74,7 @@ export const SwapBloodline: React.FC = () => {
     bloodlineId: u.bloodlineId,
     diamondBloodlineActive: u.diamondBloodlineActive,
     preDiamondBloodlineId: u.preDiamondBloodlineId,
+    villageId: u.villageId,
   }));
   const [bloodline, setBloodline] = useState<Bloodline | undefined>(undefined);
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -159,6 +181,34 @@ export const SwapBloodline: React.FC = () => {
       line.id !== userData.bloodlineId &&
       (!search || line.name.toLowerCase().includes(search)),
   );
+  // History swaps: the current bloodline cannot be swapped to. Diamond supporters see only
+  // the bloodlines Diamond cannot reach here; the rest are free in the Diamond list.
+  const swappableHistory =
+    bloodlines?.filter((line) => line.id !== userData.bloodlineId) ?? [];
+  const historyLines = isDiamond
+    ? swappableHistory.filter((line) => getDiamondSwapExclusion(line, userData))
+    : swappableHistory;
+  const historyInDiamond = swappableHistory.length - historyLines.length;
+  const historyCost = isStaffMember(userData)
+    ? "free for staff"
+    : isFreeSwap
+      ? "uses your free monthly swap"
+      : `costs ${COST_SWAP_BLOODLINE} reputation points`;
+  const exclusionNote = (rank: LetterRank) => {
+    if (!isDiamond) return undefined;
+    const reasons = new Set(
+      historyLines
+        .filter((line) => line.rank === rank)
+        .map((line) => getDiamondSwapExclusion(line, userData))
+        .filter(
+          (reason): reason is keyof typeof EXCLUSION_LABEL =>
+            reason === "unreleased" || reason === "village",
+        ),
+    );
+    return (
+      [...reasons].map((reason) => EXCLUSION_LABEL[reason]).join(", ") || undefined
+    );
+  };
 
   // Show component
   return (
@@ -190,42 +240,14 @@ export const SwapBloodline: React.FC = () => {
           />
           {isLoadingDiamondLines && <Loader explanation="Loading bloodlines" />}
           {visibleDiamondLines && (
-            <div className={cn("flex flex-wrap gap-x-4 gap-y-3 text-xs", TILE_SIZE)}>
-              {DIAMOND_BLOODLINE_RANKS.map((rank) => {
-                const lines = visibleDiamondLines.filter((line) => line.rank === rank);
-                if (lines.length === 0) return null;
-                return (
-                  <div
-                    key={rank}
-                    className="max-w-full min-w-0"
-                    style={rankGroupStyle(lines.length)}
-                  >
-                    <p className="mb-1 font-semibold text-sm">
-                      {rank} rank{" "}
-                      <span className="font-normal text-muted-foreground">
-                        ({lines.length})
-                      </span>
-                    </p>
-                    <ActionSelector
-                      items={lines}
-                      gridClassNameOverwrite={BLOODLINE_GRID}
-                      showBgColor={false}
-                      showLabels={true}
-                      selectedId={diamondLine?.id}
-                      onClick={(id) => {
-                        if (id === diamondLine?.id) {
-                          setDiamondLine(undefined);
-                          setIsDiamondOpen(false);
-                        } else {
-                          setDiamondLine(lines.find((line) => line.id === id));
-                          setIsDiamondOpen(true);
-                        }
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
+            <RankGroups
+              groups={groupBloodlinesByRank(visibleDiamondLines)}
+              selectedId={diamondLine?.id}
+              onSelect={(line) => {
+                setDiamondLine(line);
+                setIsDiamondOpen(!!line);
+              }}
+            />
           )}
           {visibleDiamondLines?.length === 0 && (
             <p className="text-sm">
@@ -236,53 +258,86 @@ export const SwapBloodline: React.FC = () => {
           )}
         </section>
       )}
-      {isDiamond && <h3 className="pt-2 font-semibold">Your bloodline history</h3>}
-      {/* Free Swap Timer */}
-      {hasFreeSwapEligibility && swapInfo && !swapInfo.isFree && freeSwapResetTime && (
-        <div className="mb-4 rounded-lg bg-slate-100 p-4 dark:bg-slate-800">
-          <div className="space-y-2 text-center">
-            <p className="text-muted-foreground text-sm">
-              You have used your free bloodline swap. You must wait for the{" "}
-              {BLOODLINE_SWAP_FREE_DAYS}-day reset or pay reputation points.
-            </p>
-            <p className="font-semibold text-lg">
-              Next free bloodline swap available:{" "}
-              <Countdown targetDate={freeSwapResetTime} />
-            </p>
-          </div>
-        </div>
-      )}
-      {!isDisabled && !isFetching && bloodlines && (
-        <ActionSelector
-          items={bloodlines}
-          gridClassNameOverwrite={BLOODLINE_GRID}
-          showBgColor={false}
-          showLabels={true}
-          onClick={(id) => {
-            if (id === bloodline?.id) {
-              setBloodline(undefined);
-              setIsOpen(false);
-            } else {
-              setBloodline(bloodlines?.find((b) => b.id === id));
-              setIsOpen(true);
-            }
-          }}
-        />
-      )}
-      {isFetching && <Loader explanation="Loading bloodlines" />}
-      {isDisabled && (
-        <div>
+      <section
+        aria-labelledby="history-bloodline-swaps"
+        className={cn(
+          "space-y-3 rounded-lg border p-3",
+          isDiamond && "border-amber-500/60 bg-amber-50/60 dark:bg-amber-950/20",
+        )}
+      >
+        <h3
+          id="history-bloodline-swaps"
+          className="flex items-center gap-2 font-semibold"
+        >
+          <History
+            className={cn("h-5 w-5", isDiamond && "text-amber-600 dark:text-amber-400")}
+          />
           {isDiamond
-            ? "No bloodlines in your history yet."
-            : "You do not have any bloodlines available to swap to."}{" "}
-          Go{" "}
-          <Link className="font-bold" href="/travel">
-            travel
-          </Link>{" "}
-          to the wake island location, and get bloodlines in the science building to
-          build your history.
-        </div>
-      )}
+            ? "Outside Diamond: your bloodline history"
+            : "Your bloodline history"}
+        </h3>
+        <p className="text-muted-foreground text-sm">
+          {isDiamond
+            ? `Diamond swaps only reach released ${DIAMOND_RANK_RANGE} rank bloodlines open to your village, so H and S rank bloodlines are never in the list above. You can still swap back to any bloodline you have owned: it ${historyCost} and waits ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours after any bloodline change.`
+            : `Swap back to any bloodline you have owned: it ${historyCost} and waits ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours after any bloodline change.`}
+        </p>
+        {/* Free Swap Timer */}
+        {hasFreeSwapEligibility &&
+          swapInfo &&
+          !swapInfo.isFree &&
+          freeSwapResetTime && (
+            <div className="rounded-lg bg-slate-100 p-3 text-center dark:bg-slate-800">
+              <p className="text-muted-foreground text-sm">
+                You have used your free bloodline swap. You must wait for the{" "}
+                {BLOODLINE_SWAP_FREE_DAYS}-day reset or pay reputation points.
+              </p>
+              <p className="font-semibold">
+                Next free bloodline swap available:{" "}
+                <Countdown targetDate={freeSwapResetTime} />
+              </p>
+            </div>
+          )}
+        {isFetching && <Loader explanation="Loading bloodlines" />}
+        {!isFetching && historyLines.length > 0 && (
+          <RankGroups
+            groups={groupBloodlinesByRank(historyLines)}
+            selectedId={bloodline?.id}
+            packed={isDiamond}
+            note={exclusionNote}
+            onSelect={(line) => {
+              setBloodline(line);
+              setIsOpen(!!line);
+            }}
+          />
+        )}
+        {!isFetching && isDiamond && historyInDiamond > 0 && (
+          <p className="text-sm">
+            {historyLines.length > 0 ? "The other " : "All "}
+            {historyInDiamond === 1
+              ? "bloodline you own is"
+              : `${historyInDiamond} bloodlines you own are`}{" "}
+            in the Diamond list above, where swapping to them is free.
+          </p>
+        )}
+        {!isFetching && !isDisabled && swappableHistory.length === 0 && (
+          <p className="text-sm">
+            Your current bloodline is the only one in your history.
+          </p>
+        )}
+        {isDisabled && !isFetching && (
+          <p className="text-sm">
+            {isDiamond
+              ? "No bloodlines in your history yet."
+              : "You do not have any bloodlines available to swap to."}{" "}
+            Go{" "}
+            <Link className="font-bold" href="/travel">
+              travel
+            </Link>{" "}
+            to the wake island location, and get bloodlines in the science building to
+            build your history.
+          </p>
+        )}
+      </section>
       <RepPurchaseConfirmModal
         item={bloodline}
         cost={COST_SWAP_BLOODLINE}
@@ -315,6 +370,54 @@ export const SwapBloodline: React.FC = () => {
   );
 };
 
+/**
+ * Rank groups of bloodline tiles. Short groups share a row when they fit side by side; a
+ * group may carry a note after its heading, such as why Diamond cannot reach it.
+ */
+const RankGroups: React.FC<{
+  groups: { rank: LetterRank; lines: Bloodline[] }[];
+  selectedId: string | undefined;
+  packed?: boolean;
+  note?: (rank: LetterRank) => string | undefined;
+  onSelect: (line: Bloodline | undefined) => void;
+}> = ({ groups, selectedId, packed = false, note, onSelect }) => (
+  <div className={cn("flex flex-wrap gap-x-4 gap-y-3 text-xs", TILE_SIZE)}>
+    {groups.map(({ rank, lines }) => {
+      const groupNote = note?.(rank);
+      return (
+        <div
+          key={rank}
+          className="max-w-full min-w-0"
+          style={rankGroupStyle(lines.length, packed)}
+        >
+          <p className="mb-1 font-semibold text-sm">
+            {rank} rank{" "}
+            <span className="font-normal text-muted-foreground">({lines.length})</span>
+            {groupNote && (
+              <span className="font-normal text-amber-700 text-xs dark:text-amber-400">
+                {" "}
+                · {groupNote}
+              </span>
+            )}
+          </p>
+          <ActionSelector
+            items={lines}
+            gridClassNameOverwrite={packed ? PACKED_GRID : BLOODLINE_GRID}
+            showBgColor={false}
+            showLabels={true}
+            selectedId={selectedId}
+            onClick={(id) =>
+              onSelect(
+                id === selectedId ? undefined : lines.find((line) => line.id === id),
+              )
+            }
+          />
+        </div>
+      );
+    })}
+  </div>
+);
+
 /** The longest word across the names as `--bloodline-word`, in `ch` of the tile labels. */
 const longestWordStyle = (lines: readonly { name: string }[]) => {
   const longest = Math.max(
@@ -326,8 +429,13 @@ const longestWordStyle = (lines: readonly { name: string }[]) => {
 
 /**
  * A rank group asks for room for all its tiles and grows in proportion to them, so short
- * ranks share a row when they fit side by side instead of leaving it half empty.
+ * ranks share a row when they fit side by side instead of leaving it half empty. Packed
+ * groups (the short history) fill their width with their few tiles, but grow at most a
+ * third past the smallest tile, so a lone tile never turns huge.
  */
-const rankGroupStyle = (count: number): React.CSSProperties => ({
+const rankGroupStyle = (count: number, packed: boolean): React.CSSProperties => ({
   flex: `${count} 1 calc(${count} * (${TILE_MIN} + 0.25rem))`,
+  ...(packed && {
+    maxWidth: `min(100%, calc(${count} * (1.35 * ${TILE_MIN} + 0.25rem)))`,
+  }),
 });
