@@ -36,9 +36,9 @@ import type {
   CharacterBody,
 } from "@/validators/characterSprites";
 import {
-  characterAnimationNames,
   characterColors,
   characterMaterials,
+  characterPreviewAnimationNames,
 } from "@/validators/characterSprites";
 
 /** Edit one design's variants and layers while previewing unsaved artwork with the game renderer. */
@@ -327,7 +327,7 @@ export function CharacterAssetEditor({
             <CharacterSelect
               label="Preview animation"
               value={animation}
-              values={characterAnimationNames.map((value) => ({
+              values={characterPreviewAnimationNames.map((value) => ({
                 id: value,
                 name: characterAnimationLabels[value],
               }))}

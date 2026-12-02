@@ -34,6 +34,13 @@ it("round-trips a layered recipe with dyes, disabled equipment and left-hand att
     ),
   ).toBe(true);
 });
+it("imports source thrust recipes using the supported melee swing", () => {
+  const recipe = { ...defaultCharacterPlaygroundRecipe(), animation: "thrust" };
+  expect(parseCharacterPlaygroundRecipe(JSON.stringify(recipe), catalog)).toEqual({
+    ...recipe,
+    animation: "slash",
+  });
+});
 it("rejects unknown references, duplicate slots and oversized imported recipes", () => {
   const recipe = defaultCharacterPlaygroundRecipe();
   expect(() =>

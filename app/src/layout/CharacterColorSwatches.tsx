@@ -45,6 +45,10 @@ export function CharacterColorSwatches({
             style={{
               backgroundColor:
                 skin && color === "black" ? "#69452e" : (swatches[color] ?? color),
+              backgroundImage:
+                color === "original"
+                  ? "conic-gradient(#963c4b 0deg 90deg, #c7a55c 90deg 180deg, #365b82 180deg 270deg, #3e6961 270deg)"
+                  : undefined,
             }}
             onClick={() => onChange(color)}
           >
@@ -73,4 +77,5 @@ const swatches: Record<string, string> = {
   olive: "#bc9667",
   ivory: "#f2dfcb",
   AUTO: "transparent",
+  original: "transparent",
 };

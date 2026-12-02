@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { json, mysqlTable, varchar } from "drizzle-orm/mysql-core";
 import sharp from "sharp";
 import { actionLog, gameAsset, item, itemVariant, userData } from "@/drizzle/schema";
@@ -52,6 +52,8 @@ import {
   runRawSql,
 } from "../setup/testDatabase";
 
+import itemAppearanceMigration from "./fixtures/itemAppearanceMigration.json";
+
 const bundledAssets = characterSeedAssets();
 const manifestReferences = new Map(
   bundledAssets.map((asset) => [asset.characterManifest.url, asset.characterManifest]),
@@ -93,6 +95,234 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
   }, 30_000);
 
   afterEach(() => vi.restoreAllMocks());
+
+  /** Seed the reviewed content and existing destinations; the migration owns new definitions. */
+  const insertAppearanceContent = async () => {
+    const database = await getTestDatabase();
+    const targets = new Set(
+      itemAppearanceMigration.flatMap((row) =>
+        "characterProfile" in row.set ? [row.set.characterProfile] : [],
+      ),
+    );
+    const created = new Set([
+      "kitsune-armor",
+      "rugged-flak-jacket",
+      "paired-daggers",
+      "paired-katana",
+    ]);
+    await database
+      .insert(gameAsset)
+      .values(
+        bundledAssets.filter(
+          (asset) => targets.has(asset.id) && !created.has(asset.id),
+        ),
+      );
+    await insertItems(
+      itemAppearanceMigration
+        .filter((row) => row.kind === "Item")
+        .map((row) => ({
+          ...row.before,
+          updatedAt: new Date(`${row.before.updatedAt.replace(" ", "T")}Z`),
+        })),
+    );
+    for (const row of itemAppearanceMigration.filter(
+      (row) => row.kind === "ItemVariant",
+    )) {
+      if (!row.before.itemId) throw new Error("Variant fixture requires its parent");
+      await database.insert(itemVariant).values({
+        ...row.before,
+        itemId: row.before.itemId,
+        costType: "MONEY",
+        updatedAt: new Date(`${row.before.updatedAt.replace(" ", "T")}Z`),
+      });
+    }
+  };
+
+  /** Read the item and variant results together so both inheritance levels are checked. */
+  const readAppearanceContent = async () => {
+    const database = await getTestDatabase();
+    const ids = itemAppearanceMigration.map((row) => row.before.id);
+    const [items, variants] = await Promise.all([
+      database.query.item.findMany({ where: inArray(item.id, ids) }),
+      database.query.itemVariant.findMany({ where: inArray(itemVariant.id, ids) }),
+    ]);
+    return new Map([...items, ...variants].map((row) => [row.id, row]));
+  };
+
+  it("migrates every reviewed appearance and preserves unrelated content on repeated runs", async () => {
+    await insertAppearanceContent();
+    const before = await readAppearanceContent();
+    const migration = await readFile(
+      new URL("../../drizzle/migrations/0202_rich_elektra.sql", import.meta.url),
+      "utf8",
+    );
+    await runRawSql(migration);
+    const database = await getTestDatabase();
+    const createdIds = [
+      "kitsune-armor",
+      "rugged-flak-jacket",
+      "paired-daggers",
+      "paired-katana",
+    ].sort();
+    // SQL NULL keeps published definitions eligible for configuration CAS guards; JSON null does not.
+    const publishedOnly = await database
+      .select({ id: gameAsset.id })
+      .from(gameAsset)
+      .where(and(inArray(gameAsset.id, createdIds), isNull(gameAsset.characterConfig)))
+      .orderBy(gameAsset.id);
+    expect(publishedOnly.map((asset) => asset.id)).toEqual(createdIds);
+    const after = await readAppearanceContent();
+    expect(after.size).toBe(itemAppearanceMigration.length);
+    for (const row of itemAppearanceMigration) {
+      const saved = after.get(row.before.id);
+      expect(saved).toMatchObject(row.set);
+      const unchanged = Object.fromEntries(
+        Object.entries(before.get(row.before.id) ?? {}).filter(
+          ([field]) => field !== "updatedAt" && !(field in row.set),
+        ),
+      );
+      expect(saved).toMatchObject(unchanged);
+    }
+    await runRawSql(migration);
+    expect(await readAppearanceContent()).toEqual(after);
+  });
+
+  it("leaves revised content, custom dyes and conflicting destination definitions untouched", async () => {
+    await insertAppearanceContent();
+    const database = await getTestDatabase();
+    const ring = "nTr00p6uwLbooR3P67QJ-";
+    const spear = "-LzgdTM1yTjlezOyjd-6H";
+    const bloodthorn = "yVNeLzxHSFkNpTPnlm7yQ";
+    const fire = "sXaqXBYXGHvK75D7Bpo1h";
+    const daggers = "3EioEk3tLF0SzQTEZPsSm";
+    const knife = "ACz3MvMZeKArhqCiWQPlv";
+    await Promise.all([
+      database.update(item).set({ characterColor: "red" }).where(eq(item.id, ring)),
+      database
+        .update(item)
+        .set({
+          description: "Staff-authored appearance intent",
+          characterMaterialColors: { metal: "gold" },
+        })
+        .where(eq(item.id, spear)),
+      database
+        .update(item)
+        .set({ updatedAt: new Date("2030-01-01T00:00:00Z") })
+        .where(eq(item.id, bloodthorn)),
+      database
+        .update(item)
+        .set({ characterMaterialColors: { metal: "red" } })
+        .where(eq(item.id, fire)),
+      database
+        .update(item)
+        .set({ image: "https://example.com/staff-authored-knife.webp" })
+        .where(eq(item.id, knife)),
+      database.insert(gameAsset).values({
+        ...bundledAssets.find((asset) => asset.id === "dagger")!,
+        id: "paired-daggers",
+        name: "Staff paired blades",
+      }),
+    ]);
+    const before = await readAppearanceContent();
+    const migration = await readFile(
+      new URL("../../drizzle/migrations/0202_rich_elektra.sql", import.meta.url),
+      "utf8",
+    );
+    await runRawSql(migration);
+    const after = await readAppearanceContent();
+    for (const id of [ring, spear, bloodthorn, fire, daggers, knife])
+      expect(after.get(id)).toEqual(before.get(id));
+    expect(
+      await database.query.gameAsset.findFirst({
+        where: eq(gameAsset.id, "paired-daggers"),
+      }),
+    ).toMatchObject({ name: "Staff paired blades" });
+    expect(after.get("u9mXSgVW_QjkRzCejGXZ1")).toMatchObject({
+      characterProfile: "weapon-c8b41947d7",
+      characterColor: "gray",
+    });
+    expect(after.get("xFyTBqje5M1_68EqRRoBu")).toMatchObject({
+      characterProfile: "weapon-a40f5c2bc7",
+    });
+  });
+
+  it.each(["bytes", "url"] as const)(
+    "preserves item and variant assignments when the destination manifest %s changes",
+    async (field) => {
+      await insertAppearanceContent();
+      const database = await getTestDatabase();
+      const destination = bundledAssets.find(
+        (asset) => asset.id === "weapon-a40f5c2bc7",
+      )!;
+      const reference = {
+        ...destination.characterManifest,
+        ...(field === "bytes"
+          ? { bytes: destination.characterManifest.bytes + 1 }
+          : { url: destination.characterManifest.url.replace("/f/", "/f/staff-") }),
+      };
+      await database
+        .update(gameAsset)
+        .set({ characterManifest: reference })
+        .where(eq(gameAsset.id, destination.id));
+      const definition = await database.query.gameAsset.findFirst({
+        where: eq(gameAsset.id, destination.id),
+      });
+      const before = await readAppearanceContent();
+      const migration = await readFile(
+        new URL("../../drizzle/migrations/0202_rich_elektra.sql", import.meta.url),
+        "utf8",
+      );
+      await runRawSql(migration);
+      const after = await readAppearanceContent();
+      for (const id of ["-LzgdTM1yTjlezOyjd-6H", "xFyTBqje5M1_68EqRRoBu"])
+        expect(after.get(id)).toEqual(before.get(id));
+      expect(
+        await database.query.gameAsset.findFirst({
+          where: eq(gameAsset.id, destination.id),
+        }),
+      ).toEqual(definition);
+    },
+  );
+
+  it("preserves assignments when a matching destination manifest also has inline staff artwork", async () => {
+    await insertAppearanceContent();
+    const database = await getTestDatabase();
+    const profiles = itemAppearanceMigration.flatMap((row) =>
+      "characterProfile" in row.set && row.set.characterProfile
+        ? [row.set.characterProfile]
+        : [],
+    );
+    const configuration = customCharacterConfig("shirt");
+    await database
+      .insert(gameAsset)
+      .values(
+        bundledAssets
+          .filter((asset) => profiles.includes(asset.id))
+          .map((asset) => ({ ...asset, characterConfig: configuration })),
+      )
+      .onDuplicateKeyUpdate({ set: { characterConfig: configuration } });
+    const before = await readAppearanceContent();
+    const definitions = await database.query.gameAsset.findMany({
+      where: inArray(gameAsset.id, profiles),
+      orderBy: gameAsset.id,
+    });
+    const migration = await readFile(
+      new URL("../../drizzle/migrations/0202_rich_elektra.sql", import.meta.url),
+      "utf8",
+    );
+    await runRawSql(migration);
+    const after = await readAppearanceContent();
+    for (const row of itemAppearanceMigration)
+      if ("characterProfile" in row.set)
+        expect(after.get(row.before.id)).toEqual(before.get(row.before.id));
+      else expect(after.get(row.before.id)).toMatchObject(row.set);
+    expect(
+      await database.query.gameAsset.findMany({
+        where: inArray(gameAsset.id, profiles),
+        orderBy: gameAsset.id,
+      }),
+    ).toEqual(definitions);
+  });
 
   it("backfills the complete catalog through the deployment migration and preserves staff edits on rerun", async () => {
     const migration = await readFile(

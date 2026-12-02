@@ -38,8 +38,8 @@ import type {
   CharacterBody,
 } from "@/validators/characterSprites";
 import {
-  characterAnimationNames,
   characterMaterials,
+  characterPreviewAnimationNames,
 } from "@/validators/characterSprites";
 
 /** Preview item and variant drafts with explicit inheritance, shared wardrobe controls and the game resolver. */
@@ -146,7 +146,7 @@ export const CharacterEquipmentFields = <
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {characterAnimationNames.map((value) => (
+                  {characterPreviewAnimationNames.map((value) => (
                     <SelectItem key={value} value={value}>
                       {characterAnimationLabels[value]}
                     </SelectItem>

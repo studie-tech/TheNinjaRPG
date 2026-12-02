@@ -83,6 +83,32 @@ it("fingerprints visual definitions identically across transport and ignores pre
   );
 });
 
+it("rejects missing movement companions without caching an invisible preview", async () => {
+  const { base, manifest, index } = await fixture();
+  const original = manifest.catalog;
+  const damaged = unpackCharacterCatalog(structuredClone(original));
+  for (const sheets of Object.values(damaged.entries))
+    for (const sheet of sheets) delete sheet.travel;
+  manifest.catalog = packCharacterCatalog(damaged);
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (input) =>
+      new Response(JSON.stringify(String(input).endsWith("-index") ? index : manifest)),
+  );
+  await expect(
+    loadCharacterPreviewCatalog(base, appearance, "idle", new AbortController().signal),
+  ).rejects.toThrow("Movement previews require matching movement artwork");
+  manifest.catalog = original;
+  const catalog = await loadCharacterPreviewCatalog(
+    base,
+    appearance,
+    "idle",
+    new AbortController().signal,
+  );
+  expect(
+    spriteLayerSheets(catalog, appearance, appearance.layers[0]!, "travel"),
+  ).not.toHaveLength(0);
+});
+
 it("requests only the chosen immutable clip and retains native colour decoding metadata", async () => {
   const { base, manifest, url, index } = await fixture();
   const fetch = vi

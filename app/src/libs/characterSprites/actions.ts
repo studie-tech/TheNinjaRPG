@@ -25,7 +25,6 @@ export const spriteActionAnimation = (
   )
     return "throw";
   if (weapon === "FIST_WEAPON") return "punch";
-  if (["DAGGER", "POLEARM", "STAFF"].includes(weapon ?? "")) return "thrust";
   if (weapon && weapon !== "NONE") return "slash";
   if (
     action.id === "basicAttack" ||
@@ -34,3 +33,8 @@ export const spriteActionAnimation = (
     return "punch";
   return "spellcast";
 };
+
+/** Use a supported weapon grip when a preview requests the incompatible source thrust pose. */
+export const characterPreviewAnimation = (
+  animation: CharacterAnimationName,
+): CharacterAnimationName => (animation === "thrust" ? "slash" : animation);

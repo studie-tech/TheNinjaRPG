@@ -1,5 +1,8 @@
 import { expect, it } from "bun:test";
-import { spriteActionAnimation } from "@/libs/characterSprites/actions";
+import {
+  characterPreviewAnimation,
+  spriteActionAnimation,
+} from "@/libs/characterSprites/actions";
 
 it("selects attack families from combat semantics and the captured equipment appearance", () => {
   const action = { id: "weapon", type: "item", effects: [] };
@@ -28,9 +31,8 @@ it("selects attack families from combat semantics and the captured equipment app
   expect(spriteActionAnimation({ ...action, data: { weaponType: "SWORD" } })).toBe(
     "slash",
   );
-  expect(spriteActionAnimation({ ...action, data: { weaponType: "POLEARM" } })).toBe(
-    "thrust",
-  );
+  for (const weaponType of ["DAGGER", "POLEARM", "STAFF"])
+    expect(spriteActionAnimation({ ...action, data: { weaponType } })).toBe("slash");
   expect(spriteActionAnimation({ ...action, id: "defensiveStance" })).toBe("block");
   expect(spriteActionAnimation({ ...action, id: "wait" })).toBe("idle");
   expect(
@@ -40,4 +42,11 @@ it("selects attack families from combat semantics and the captured equipment app
       data: { statClassification: "Ninjutsu" },
     }),
   ).toBe("spellcast");
+});
+
+/** Explicit preview requests must use the same compatible attack as gameplay. */
+it("maps the incompatible source thrust to the supported melee swing in previews", () => {
+  expect(characterPreviewAnimation("thrust")).toBe("slash");
+  for (const animation of ["walk", "slash", "shoot", "crossbow", "throw"] as const)
+    expect(characterPreviewAnimation(animation)).toBe(animation);
 });

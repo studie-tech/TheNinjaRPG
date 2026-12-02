@@ -137,6 +137,14 @@ export const loadCharacterPreviewCatalog = async (
             throw new Error(
               "Character preview must supply only the requested animation for both bodies.",
             );
+          // Movement-mode previews select companions; accepting a missing one would hide that piece.
+          if (
+            ["stand", "idle", "walk"].includes(animation) &&
+            Object.values(variants)
+              .flat()
+              .some((sheet) => !sheet.travel?.layout.clips[animation])
+          )
+            throw new Error("Movement previews require matching movement artwork.");
           signal.throwIfAborted();
           const bytes = JSON.stringify(manifest).length;
           held = { manifest, catalog, bytes };
