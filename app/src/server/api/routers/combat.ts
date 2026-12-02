@@ -491,7 +491,7 @@ export const combatRouter = createTRPCRouter({
           // keep the fetched value: the next timeout poll reads updatedAt > roundStartAt
           // as "the actor already acted" and would skip the idle actor's effects tick.
           if (!shouldTickEffects) settledBattle.updatedAt = fetchedUpdatedAt;
-          if (!history.length)
+          if (!history.length && settledBattle.extraState.replayVersion !== undefined)
             history.push({
               battleRound: actionRound,
               battleVersion: fetchedVersion,

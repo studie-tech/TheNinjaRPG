@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import * as nextServer from "next/server";
 import {
   actionLog,
@@ -327,7 +327,10 @@ describeWithDatabase("combat sprite animation delivery", () => {
         .curHealth,
     ).toBeLessThan(enemy.curHealth);
     const logs = await db.query.battleAction.findMany({
-      where: eq(battleAction.battleId, saved.id),
+      where: and(
+        eq(battleAction.battleId, saved.id),
+        ne(battleAction.actionId, "start"),
+      ),
       orderBy: (row, { asc }) => asc(row.battleVersion),
     });
     expect(logs.map((row) => row.actionId).slice(0, 3)).toEqual([
@@ -599,7 +602,10 @@ const startBattle = async ({
   };
   const logs = () =>
     db.query.battleAction.findMany({
-      where: eq(battleAction.battleId, saved.id),
+      where: and(
+        eq(battleAction.battleId, saved.id),
+        ne(battleAction.actionId, "start"),
+      ),
       orderBy: (row, { asc }) => asc(row.battleVersion),
     });
   return { db, api, saved, npc, player, perform, logs };

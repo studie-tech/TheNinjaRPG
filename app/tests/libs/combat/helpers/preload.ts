@@ -252,7 +252,7 @@ export const fakeInitiationClient = (
       },
     }),
     insert: (table: object) => ({
-      values: async (value: unknown) => {
+      values: (value: unknown) => {
         onWrite?.();
         if (table === battle) {
           // Combat reads the row back with its compressed catalogs folded in.
@@ -264,7 +264,9 @@ export const fakeInitiationClient = (
             extraState: unpackBattleExtraState(row.extraState, catalogs),
           };
         }
-        return { rowsAffected: 1 };
+        return Object.assign(Promise.resolve({ rowsAffected: 1 }), {
+          onDuplicateKeyUpdate: async () => ({ rowsAffected: 1 }),
+        });
       },
     }),
     update: () => ({
