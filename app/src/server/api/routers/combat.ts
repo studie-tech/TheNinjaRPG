@@ -3582,6 +3582,7 @@ export const initiateBattle = async (
    */
   const createBattle = async (client: DrizzleClient) => {
     extraState.replayVersion = -1;
+    extraState.replayCapturedAt = Date.now();
     const initialBattle: CompleteBattle = {
       id: battleId,
       battleType,
@@ -3673,7 +3674,7 @@ export const initiateBattle = async (
           replay: {
             format: 2,
             kind: "start",
-            state: captureBattleReplay(initialBattle),
+            state: captureBattleReplay(initialBattle, extraState.replayCapturedAt),
           },
         },
       ]),

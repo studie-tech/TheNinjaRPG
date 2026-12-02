@@ -12,7 +12,7 @@ import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/r
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
 import { BattleReplay } from "@/screens/battlelog/BattleReplay";
 import * as ReplayField from "@/screens/battlelog/BattleReplayField";
-import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
+import { makeBattleUser, makeCompleteBattle, makeEffect } from "../setup/combat";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -129,6 +129,85 @@ it("rechecks a cached live battle on return and refreshes an earlier partial rec
     expect(reads.filter((path) => path === "combat.getBattleReplay")).toHaveLength(1),
   );
   expect(reads.filter((path) => path === "combat.getBattle")).toHaveLength(1);
+});
+
+it("keeps persisted timed stat buffs and health maxima visible after their real expiry", async () => {
+  const at = Date.now();
+  let now = at;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const battle = makeCompleteBattle({
+    version: 1,
+    updatedAt: new Date(at),
+    usersState: [makeBattleUser("hero", { curHealth: 100, maxHealth: 100 })],
+    usersEffects: [
+      makeEffect(
+        "increasestat",
+        { direction: "offence", power: 20, powerPerLevel: 0, rounds: undefined },
+        {
+          id: "meal",
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at + 60000,
+        },
+      ),
+      makeEffect(
+        "increasemaxpools",
+        {
+          power: 20,
+          calculation: "percentage",
+          poolsAffected: ["Health"],
+          rounds: undefined,
+        },
+        {
+          id: "raid",
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at + 60000,
+        },
+      ),
+    ],
+  });
+  const start = {
+    format: 2 as const,
+    kind: "start" as const,
+    state: captureBattleReplay(battle),
+  };
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.curHealth = 90;
+  const final = recorder.record(battle, 1);
+  recorder.finish(battle, true);
+  const entries = JSON.parse(
+    JSON.stringify(
+      [start, final].map((replay, index) => ({
+        id: `action-${index}`,
+        userId: "hero",
+        battleVersion: index === 0 ? -1 : 1,
+        battleRound: 1,
+        description: "Recorded action",
+        appliedEffects: [],
+        replay,
+      })),
+    ),
+  );
+  const trpc = fakeTrpcClient(() => ({ entries, nextCursor: undefined }));
+  const screen = () => (
+    <TrpcTestProviders client={trpc} queryClient={queryClient}>
+      <BattleReplay battleId={battleId} />
+    </TrpcTestProviders>
+  );
+  const view = render(screen());
+  await waitFor(() => expect(view.getByText("Stats")).toBeTruthy());
+  expect(view.getByText("100 / 120 HP")).toBeTruthy();
+  expect(view.getByText("+20%")).toBeTruthy();
+  now = at + 120000;
+  view.rerender(screen());
+  expect(view.getByText("Stats")).toBeTruthy();
+  expect(view.getByText("100 / 120 HP")).toBeTruthy();
+  expect(view.getByText("+20%")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Next action" }));
+  expect(view.getByText("Stats")).toBeTruthy();
+  expect(view.getByText("90 / 120 HP")).toBeTruthy();
 });
 
 it("labels the presented action and waits for the final presentation before announcing the end", async () => {

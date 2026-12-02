@@ -30,7 +30,10 @@ export type BattleReplayRecord =
     };
 
 /** Capture only public rendering state, never loadouts, stats, quests or future waves. */
-export const captureBattleReplay = (battle: CompleteBattle): ReturnedBattle => {
+export const captureBattleReplay = (
+  battle: CompleteBattle,
+  capturedAt = Date.now(),
+): ReturnedBattle => {
   // No controller matches the empty spectator identity; use the combat privacy boundary.
   const usersState = maskUsersState(battle.usersState, "");
   return structuredClone({
@@ -48,7 +51,12 @@ export const captureBattleReplay = (battle: CompleteBattle): ReturnedBattle => {
     rewardScaling: 1,
     forceKeepPools: false,
     usersState,
-    usersEffects: maskBattleEffects(battle.usersEffects, battle, ""),
+    usersEffects: maskBattleEffects(battle.usersEffects, battle, "").map((effect) => {
+      if (!effect.timedBuffExpiresAt) return effect;
+      // Playback uses the captured lifetime, independent of the viewer's clock.
+      const { timedBuffExpiresAt, ...recorded } = effect;
+      return timedBuffExpiresAt <= capturedAt ? { ...recorded, rounds: 0 } : recorded;
+    }),
     groundEffects: maskBattleEffects(battle.groundEffects, battle, ""),
     extraState: {
       ...createEmptyExtraState(),
@@ -125,10 +133,15 @@ const apply = <T extends object>(before: Map<string, T>, delta: Rows<T> = {}) =>
 
 /** Record exact public state changes while combat is already processing in memory. */
 export const createBattleReplayRecorder = (battle: CompleteBattle) => {
-  let previous = captureBattleReplay(battle);
+  // Lobby writes also change updatedAt; only the recorded capture time is a baseline.
+  let previous = captureBattleReplay(battle, battle.extraState.replayCapturedAt);
   let previousVersion = battle.extraState.replayVersion ?? -1;
   let last:
-    | { record: Extract<BattleReplayRecord, { kind: "step" }>; before: ReturnedBattle }
+    | {
+        record: Extract<BattleReplayRecord, { kind: "step" }>;
+        before: ReturnedBattle;
+        capturedAt: number;
+      }
     | undefined;
   const delta = (before: ReturnedBattle, next: ReturnedBattle) => ({
     fields: changedFields(
@@ -165,25 +178,30 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
       state: CompleteBattle,
       version = previousVersion + 1,
     ): BattleReplayRecord => {
-      const next = captureBattleReplay(state);
+      const capturedAt = Date.now();
+      const next = captureBattleReplay(state, capturedAt);
       const record: Extract<BattleReplayRecord, { kind: "step" }> = {
         format: 2,
         kind: "step",
         previousVersion,
         ...delta(previous, next),
       };
-      last = { record, before: previous };
+      last = { record, before: previous, capturedAt };
       previous = next;
       previousVersion = version;
       state.extraState.replayVersion = version;
+      state.extraState.replayCapturedAt = capturedAt;
       return record;
     },
     /** Include wave arrivals, visual expiry and settlement performed after the final action. */
     finish: (state: CompleteBattle, complete: boolean) => {
       if (last)
-        Object.assign(last.record, delta(last.before, captureBattleReplay(state)), {
-          complete: complete || undefined,
-        });
+        // The battle CAS already saved this action's capture time before settlement.
+        Object.assign(
+          last.record,
+          delta(last.before, captureBattleReplay(state, last.capturedAt)),
+          { complete: complete || undefined },
+        );
     },
   };
 };

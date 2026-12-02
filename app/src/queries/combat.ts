@@ -1960,7 +1960,13 @@ export const updateBattleForUpdateBattleState = (
  */
 const turnExtraStateUpdate = (extraState: import("@/libs/combat/types").ExtraState) => {
   const changes = (
-    ["revealedActions", "dungeon", "encounter", "replayVersion"] as const
+    [
+      "revealedActions",
+      "dungeon",
+      "encounter",
+      "replayVersion",
+      "replayCapturedAt",
+    ] as const
   ).flatMap((key) =>
     extraState[key]
       ? [sql`${`$.${key}`}, CAST(${JSON.stringify(extraState[key])} AS JSON)`]

@@ -4,8 +4,29 @@ import type { BattleAction } from "@/drizzle/schema";
 import {
   insertBattleActionForCreateAction,
   selectMpvpBattleQueueForCreateAction,
+  updateBattleForUpdateBattleState,
 } from "@/queries/combat";
 import type { DrizzleClient } from "@/server/db";
+import { makeCompleteBattle } from "../setup/combat";
+
+it("persists the replay capture clock with the version-guarded turn update", () => {
+  const client = drizzle(async () => ({ rows: [] })) as unknown as DrizzleClient;
+  const capturedAt = Date.now();
+  const battle = makeCompleteBattle({
+    version: 3,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    roundStartAt: new Date(),
+    activeUserId: "hero",
+    extraState: { replayVersion: 2, replayCapturedAt: capturedAt },
+  });
+  const query = updateBattleForUpdateBattleState(client, battle, 2).toSQL();
+  expect(query.sql).toContain("JSON_SET(`Battle`.`extraState`");
+  expect(query.sql).toContain("`Battle`.`version` = ?");
+  expect(query.params).toContain("$.replayVersion");
+  expect(query.params).toContain("$.replayCapturedAt");
+  expect(query.params).toContain(JSON.stringify(capturedAt));
+});
 
 it("serializes guarded clan action recordings in BattleAction column order", () => {
   const client = drizzle(async () => ({ rows: [] })) as unknown as DrizzleClient;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import { type Clan, clan, type Village, village } from "@/drizzle/schema";
 import type { BattleReplayRecord } from "@/libs/combat/replay";
 import {
@@ -7,7 +7,12 @@ import {
   rebuildBattleReplay,
 } from "@/libs/combat/replay";
 import { cleanse, clear } from "@/libs/combat/tags";
-import { createEmptyExtraState } from "@/libs/combat/util";
+import {
+  createEmptyExtraState,
+  getEffectiveMaxPool,
+  isEffectActive,
+} from "@/libs/combat/util";
+import { createCombatMaxPoolCache } from "@/libs/rendering/combatMaxPools";
 import {
   makeBattleUser,
   makeCompleteBattle,
@@ -40,6 +45,113 @@ const entry = (battleVersion: number, replay: BattleReplayRecord | null) => ({
 
 /** Exercise the JSON persistence boundary, including omitted undefined properties. */
 const stored = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+it("freezes timed buffs per saved frame and records expiry between action requests", () => {
+  const at = Date.now();
+  let now = at;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const battle = setup();
+    // PvP lobbies start in the future; this is independent of the recorded clock.
+    battle.updatedAt = new Date(at + 180000);
+    battle.extraState.replayCapturedAt = at;
+    battle.usersEffects = [
+      makeEffect(
+        "increasestat",
+        { power: 20, powerPerLevel: 0, rounds: undefined },
+        {
+          id: "meal",
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at + 60000,
+        },
+      ),
+      makeEffect(
+        "increasemaxpools",
+        {
+          power: 20,
+          calculation: "percentage",
+          poolsAffected: ["Health"],
+          rounds: undefined,
+        },
+        {
+          id: "raid",
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at + 60000,
+        },
+      ),
+      makeEffect(
+        "increasestat",
+        { power: 50, rounds: undefined },
+        {
+          id: "expired",
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at - 1,
+        },
+      ),
+    ];
+    const start = entry(-1, {
+      format: 2,
+      kind: "start",
+      state: captureBattleReplay(battle),
+    });
+    const recorder = createBattleReplayRecorder(battle);
+    battle.usersState[0]!.curHealth = 50;
+    const first = entry(1, recorder.record(battle, 1));
+    now = at + 90000;
+    recorder.finish(battle, false);
+    expect(battle.extraState.replayCapturedAt).toBe(at);
+
+    // A new request loads the saved battle after the real buff deadline.
+    now = at + 120000;
+    // Lobby readiness can save updatedAt without recording another frame.
+    battle.updatedAt = new Date(now);
+    const nextRecorder = createBattleReplayRecorder(battle);
+    const expired = entry(2, nextRecorder.record(battle, 2));
+    nextRecorder.finish(battle, true);
+    expect(battle.extraState.replayCapturedAt).toBe(now);
+    expect(stored(expired.replay)).toEqual({
+      format: 2,
+      kind: "step",
+      previousVersion: 1,
+      complete: true,
+      effects: {
+        meal: { set: { rounds: 0 } },
+        raid: { set: { rounds: 0 } },
+      },
+    });
+    const persisted = stored([start, first, expired]);
+    const getMaxPools = createCombatMaxPoolCache();
+    for (now of [at - 120000, at, at + 86400000]) {
+      const frames = rebuildBattleReplay(persisted)!;
+      expect(frames.map((frame) => frame.usersEffects.map(isEffectActive))).toEqual([
+        [true, true, false],
+        [true, true, false],
+        [false, false, false],
+      ]);
+      for (const [index, frame] of frames.entries()) {
+        const user = frame.usersState[0]!;
+        const max = index < 2 ? 120 : 100;
+        expect(getEffectiveMaxPool(user, frame.usersEffects, "Health")).toBe(max);
+        expect(getMaxPools(user, frame, frame.usersEffects).health).toBe(max);
+      }
+    }
+    expect(battle.usersEffects[0]!.timedBuffExpiresAt).toBe(at + 60000);
+    expect(battle.usersEffects[0]!.rounds).toBeUndefined();
+    expect(JSON.stringify(persisted)).not.toContain("timedBuffExpiresAt");
+    expect(JSON.stringify(persisted)).not.toContain("replayCapturedAt");
+    expect(stored(first.replay)).toEqual({
+      format: 2,
+      kind: "step",
+      previousVersion: -1,
+      users: { hero: { set: { curHealth: 50 } } },
+    });
+  } finally {
+    clock.mockRestore();
+  }
+});
 
 it("stores only changed properties and omits unchanged battle and gear fields", () => {
   const battle = setup();
