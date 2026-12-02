@@ -240,6 +240,7 @@ export const createCombatActors = (
           artRoot,
           art: null,
           spriteAnimation: undefined,
+          settledSpriteEventId: user.spriteAnimationEvent?.id,
           signature,
           user,
           tile: previous?.tile ?? tile,
@@ -288,7 +289,7 @@ export const createCombatActors = (
                   avatar.description.size,
                   current.user.spriteAnimations!,
                   {
-                    initialEventId: current.user.spriteAnimationEvent?.id,
+                    initialEventId: current.settledSpriteEventId,
                     maxTextureSize: game.renderer.gl.getParameter(
                       game.renderer.gl.MAX_TEXTURE_SIZE,
                     ),
@@ -696,6 +697,7 @@ export const createCombatActors = (
         if (settle) {
           // A seek before the first cue must let that cue play again on resume.
           record.lastActionId = record.user.spriteAction?.id;
+          record.settledSpriteEventId = record.user.spriteAnimationEvent?.id;
           record.action = undefined;
           record.actionAt = undefined;
           record.arrival = undefined;
@@ -948,6 +950,8 @@ type Fighter = {
   artRoot: Container;
   art: Awaited<ReturnType<typeof createWorldSprites>> | null;
   spriteAnimation?: ReturnType<typeof createCharacterAnimation>;
+  /** Snapshot cue already settled before artwork finishes loading. */
+  settledSpriteEventId?: string;
   signature: string;
   user: ReturnedUserState;
   tile: TerrainHex;

@@ -11,6 +11,7 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import { acquireAnimationTexture } from "@/libs/rendering/animationTextures";
+import * as characterAnimation from "@/libs/rendering/characterAnimation";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
 import * as characters from "@/libs/rendering/primitives/character";
 import type { GameRenderer } from "@/libs/rendering/runtime";
@@ -18,6 +19,7 @@ import { createCombatActors } from "@/libs/rendering/scenes/combatActors";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 import { customCharacterCatalog as characterCatalog } from "../../setup/customCharacters";
+import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
 let sequence = 0;
@@ -101,6 +103,132 @@ const setup = async (isAi = true, spriteAppearance?: SpriteAppearance) => {
 };
 
 describe("combat actor reconciliation", () => {
+  it.each([
+    {
+      name: "suppresses the initial snapshot cue",
+      initialEventId: "initial",
+      updates: [],
+      acting: false,
+    },
+    {
+      name: "plays an ordinary cue received during loading",
+      initialEventId: undefined,
+      updates: [{ id: "ordinary", settle: false }],
+      acting: true,
+    },
+    {
+      name: "suppresses a seek destination received during loading",
+      initialEventId: undefined,
+      updates: [{ id: "seek", settle: true }],
+      acting: false,
+    },
+    {
+      name: "plays an ordinary cue after a seek during loading",
+      initialEventId: undefined,
+      updates: [
+        { id: "seek", settle: true },
+        { id: "ordinary", settle: false },
+      ],
+      acting: true,
+    },
+    {
+      name: "replays the first cue after seeking before it during loading",
+      initialEventId: "first",
+      updates: [
+        { id: undefined, settle: true },
+        { id: "first", settle: false },
+      ],
+      acting: true,
+    },
+  ])("$name when portrait artwork is pending", async (testCase) => {
+    const artwork = deferred<Texture>();
+    const texture = new Texture({
+      source: new BufferImageSource({
+        resource: new Uint8Array(256 * 128 * 4),
+        width: 256,
+        height: 128,
+      }),
+    });
+    vi.spyOn(Assets, "load").mockImplementation(async (input) =>
+      JSON.stringify(input).includes("held-actor") ? artwork.promise : texture,
+    );
+    const createAnimation = vi.spyOn(characterAnimation, "createCharacterAnimation");
+    const owned = new Set<() => void>(),
+      stage = new Container();
+    const game = {
+      own: (cleanup: () => void) => owned.add(cleanup),
+      disown: (cleanup: () => void) => owned.delete(cleanup),
+      isDisposed: () => false,
+      invalidate: () => {},
+      signal: new AbortController().signal,
+      visualEffects: { spriteAnimations: true },
+      renderer: {
+        resolution: 1,
+        gl: { MAX_TEXTURE_SIZE: 1, getParameter: () => 4096 },
+      },
+    } as unknown as GameRenderer;
+    cleanups.push(() => {
+      stage.destroy({ children: true, texture: false, textureSource: false });
+      for (const cleanup of owned) cleanup();
+    });
+    const user = makeBattleUser("actor", {
+      longitude: 3,
+      latitude: 1,
+      avatar: `https://example.com/held-actor-${sequence++}.png`,
+      isAi: true,
+      isOriginal: true,
+      spriteAnimations: {
+        slash: {
+          id: `slash-${sequence}`,
+          name: "slash",
+          url: `https://example.com/slash-${sequence}.png`,
+          smallUrl: null,
+          columns: 2,
+          rows: 1,
+          frameCount: 2,
+          fps: 4,
+          facing: "left",
+        },
+      },
+      spriteAnimationEvent: testCase.initialEventId
+        ? { id: testCase.initialEventId, actionKey: "slash" }
+        : undefined,
+    });
+    const battle = makeCompleteBattle({
+      usersState: [user],
+      usersEffects: [],
+      width: 12,
+      height: 10,
+    }) as unknown as ReturnedBattle;
+    const actors = createCombatActors(
+      game,
+      getBattleGrid(40, battle, { x: -20, y: -20 }),
+      () => {},
+    );
+    stage.addChild(actors.container);
+    actors.sync({ battle });
+    for (const update of testCase.updates) {
+      user.spriteAnimationEvent = update.id
+        ? { id: update.id, actionKey: "slash" }
+        : undefined;
+      actors.sync({ battle });
+      if (update.settle) actors.snap(true);
+    }
+    expect(createAnimation).not.toHaveBeenCalled();
+    artwork.resolve(texture);
+    await actors.ready();
+    const frame = (now: number) =>
+      actors.animate({ now, delta: 1 / 60, reducedMotion: false }, "viewer", undefined);
+    frame(1000);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    frame(1016);
+    expect(createAnimation).toHaveBeenCalledTimes(1);
+    const animation = createAnimation.mock.results[0]!.value as ReturnType<
+      typeof characterAnimation.createCharacterAnimation
+    >;
+    expect(animation.isActing()).toBe(testCase.acting);
+  });
+
   it("replays the first strike after seeking to a snapshot without a cue", async () => {
     const { actors, user, battle } = await setup(false, resolveSpriteAppearance({}));
     const initial = structuredClone(battle);
