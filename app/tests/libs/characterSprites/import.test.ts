@@ -20,7 +20,7 @@ describe("character imports", () => {
       expect(characterConfigValidator.safeParse(asset.characterConfig).success).toBe(
         true,
       );
-  }, 60_000);
+  }, 30_000);
 
   it("requires the configured default variant for both bodies", () => {
     const config = structuredClone(
