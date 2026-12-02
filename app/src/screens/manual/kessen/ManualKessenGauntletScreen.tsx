@@ -30,6 +30,7 @@ import type {
   KessenGauntletConfiguration,
   KessenGauntletOpponent,
 } from "@/validators/kessenGauntlet";
+import { kessenGauntletImageSchema } from "@/validators/kessenGauntlet";
 
 /** Staff controls for Circuit artwork, map placement and Gauntlet decks. */
 export function ManualKessenGauntletScreen() {
@@ -198,12 +199,10 @@ function GauntletEditor({
                 }}
               />
               <Image
-                src={
-                  draft[field] ||
-                  (field === "mapImage"
-                    ? KESSEN_IMAGES.circuitMap
-                    : KESSEN_IMAGES.board)
-                }
+                src={previewImage(
+                  draft[field],
+                  field === "mapImage" ? KESSEN_IMAGES.circuitMap : KESSEN_IMAGES.board,
+                )}
                 alt={
                   field === "mapImage"
                     ? "Circuit map preview"
@@ -264,7 +263,7 @@ function GauntletEditor({
           circuit={preview}
           cards={catalog.cards}
           packs={catalog.packs}
-          mapImage={draft.mapImage}
+          mapImage={previewImage(draft.mapImage, KESSEN_IMAGES.circuitMap)}
           onSelect={() => undefined}
         />
         {message && (
@@ -482,3 +481,7 @@ function OpponentEditor({
     </section>
   );
 }
+
+/** Keep incomplete URL edits out of Next Image until they name accepted game media. */
+const previewImage = (value: string, fallback: string) =>
+  value && kessenGauntletImageSchema.safeParse(value).success ? value : fallback;

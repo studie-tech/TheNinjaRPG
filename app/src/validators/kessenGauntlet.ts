@@ -2,7 +2,7 @@ import { z } from "zod";
 import { KessenTiers } from "@/drizzle/constants";
 
 /** Staff artwork must use the game's media storage, which Image serves through Bunny. */
-const mediaUrl = z
+export const kessenGauntletImageSchema = z
   .string()
   .max(2048)
   .refine((value) => {
@@ -40,8 +40,8 @@ export const kessenGauntletOpponentSchema = z.object({
 
 export const kessenGauntletConfigurationSchema = z
   .object({
-    mapImage: mediaUrl,
-    boardImage: mediaUrl,
+    mapImage: kessenGauntletImageSchema,
+    boardImage: kessenGauntletImageSchema,
     opponents: z.array(kessenGauntletOpponentSchema).max(30),
   })
   .superRefine((value, ctx) => {

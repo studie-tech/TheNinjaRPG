@@ -66,6 +66,12 @@ it("retains drafts until an explicit confirmed reload, including the same saved 
   });
   const view = render(<ManualKessenGauntletScreen />);
   fireEvent.change(view.getByLabelText("Circuit map background"), {
+    target: { value: "https:" },
+  });
+  expect(view.getByAltText("Circuit map preview").getAttribute("src")).toContain(
+    "kessen-pCfiLTiQHD",
+  );
+  fireEvent.change(view.getByLabelText("Circuit map background"), {
     target: { value: "https://uploadthing.b-cdn.net/f/draft.webp" },
   });
   view.rerender(<ManualKessenGauntletScreen />);
