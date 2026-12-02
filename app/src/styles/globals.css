@@ -969,9 +969,7 @@
 
 /* Opt-in rules override utility and rich-text styles, including portalled dialogs.
    Removing the attributes restores each component's original typography.
-   Each option names a self-hosted face first: system fonts such as Comic Sans and Arial
-   are missing on Android, iOS and Linux, where the old stacks silently fell back to
-   Atkinson or to the device font the game already used. */
+   Each option leads with a self-hosted face for consistent device coverage. */
 html[data-reading-font="atkinson"] {
   --reading-font: "Atkinson Hyperlegible", Arial, sans-serif;
 }
