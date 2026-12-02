@@ -3,15 +3,18 @@
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import ContentBox from "@/layout/ContentBox";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import JutsuFiltering, { getFilter, useFiltering } from "@/layout/JutsuFiltering";
 import ListLoader from "@/layout/ListLoader";
+import NavTabs from "@/layout/NavTabs";
 import { useInfinitePagination } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
 
 /** Render the manual jutsu reskins screen independently of its route adapter. */
 export function ManualJutsuReskinsScreen() {
+  const [section, setSection] = useState("variants");
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   const [lastVariant, setLastVariant] = useState<HTMLDivElement | null>(null);
 
@@ -29,6 +32,7 @@ export function ManualJutsuReskinsScreen() {
   } = api.jutsu.getAll.useInfiniteQuery(
     { limit: 10, ...getFilter(state), linkedReskins: "only" },
     {
+      enabled: section === "variants" && state.cf.isReady,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       placeholderData: (previousData) => previousData,
     },
@@ -36,7 +40,7 @@ export function ManualJutsuReskinsScreen() {
   const allVariants = variants?.pages.flatMap((page) => page.data);
   useInfinitePagination({
     fetchNextPage: fetchNextVariants,
-    hasNextPage: hasNextVariants,
+    hasNextPage: section === "variants" && state.cf.isReady && hasNextVariants,
     lastElement: lastVariant,
   });
   const { mutate: removeVariant, isPending: isRemovingVariant } =
@@ -57,12 +61,17 @@ export function ManualJutsuReskinsScreen() {
   } = api.jutsu.getAllReskins.useInfiniteQuery(
     { limit: 10, ...getFilter(state) },
     {
+      enabled: section === "players" && state.cf.isReady,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       placeholderData: (previousData) => previousData,
     },
   );
   const allReskins = reskins?.pages.flatMap((page) => page.data);
-  useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
+  useInfinitePagination({
+    fetchNextPage,
+    hasNextPage: section === "players" && state.cf.isReady && hasNextPage,
+    lastElement,
+  });
 
   // Transform reskin data to jutsu-like objects for ItemWithEffects. Reskins whose
   // base jutsu was deleted have no mechanics to show; staff re-point them from the
@@ -92,7 +101,7 @@ export function ManualJutsuReskinsScreen() {
   });
 
   return (
-    <>
+    <Tabs value={section} onValueChange={setSection}>
       <ContentBox
         title="Jutsu Reskins"
         subtitle="Variants and Customizations"
@@ -109,75 +118,85 @@ export function ManualJutsuReskinsScreen() {
           bloodline reskin, and players create their own reskins to personalize their
           jutsu&apos;s name, description, and battle text.
         </p>
-        <p className="pt-4">
-          Reskin variants are listed here rather than in the main jutsu database. The
-          filter applies to both lists below.
-        </p>
+        <div className="pt-4">
+          <NavTabs
+            accessibleTabs
+            label="Jutsu reskin lists"
+            current={section}
+            onChange={setSection}
+            options={["variants", "players"]}
+            labels={{ variants: "Reskin Variants", players: "Player Reskins" }}
+          />
+        </div>
       </ContentBox>
-      <ContentBox
-        title="Reskin Variants"
-        subtitle="Staff-made, with their parent jutsu's mechanics"
-        initialBreak={true}
-      >
-        {allVariants?.map((jutsu, i) => (
-          <div
-            key={jutsu.id}
-            ref={i === allVariants.length - 1 ? setLastVariant : null}
-          >
-            <ItemWithEffects
-              item={jutsu}
-              detailHref={`/manual/jutsu/${jutsu.id}`}
-              onDelete={(id: string) => removeVariant({ id })}
-              showEdit="jutsu"
-              showCopy="jutsu"
-              showStatistic="jutsu"
-            />
-          </div>
-        ))}
-        {!isFetchingVariants && allVariants?.length === 0 && (
-          <div>No reskin variants found given the search criteria.</div>
-        )}
-        <ListLoader
-          initialLoading={isPendingVariants}
-          loading={isFetchingVariants || isRemovingVariant}
-          explanation="Loading data"
-        />
-      </ContentBox>
-      <ContentBox
-        title="Player Reskins"
-        subtitle="Community customizations"
-        initialBreak={true}
-      >
-        {transformedReskins?.map(({ item, isOrphaned }, i) => (
-          <div
-            key={item.id}
-            ref={i === transformedReskins.length - 1 ? setLastElement : null}
-          >
-            <ItemWithEffects
-              item={item}
-              showEdit="jutsu/reskins"
-              notice={
-                isOrphaned && (
-                  <Alert variant="destructive">
-                    <AlertDescription>
-                      Orphaned: the base jutsu of this reskin was deleted. Edit it to
-                      assign another base jutsu.
-                    </AlertDescription>
-                  </Alert>
-                )
-              }
-            />
-          </div>
-        ))}
-        {!isFetching && transformedReskins?.length === 0 && (
-          <div>No reskins found given the search criteria.</div>
-        )}
-        <ListLoader
-          initialLoading={isPending}
-          loading={isFetching}
-          explanation="Loading data"
-        />
-      </ContentBox>
-    </>
+      <TabsContent value="variants" className="mt-0">
+        <ContentBox
+          title="Reskin Variants"
+          subtitle="Staff-made, with their parent jutsu's mechanics"
+          initialBreak={true}
+        >
+          {allVariants?.map((jutsu, i) => (
+            <div
+              key={jutsu.id}
+              ref={i === allVariants.length - 1 ? setLastVariant : null}
+            >
+              <ItemWithEffects
+                item={jutsu}
+                detailHref={`/manual/jutsu/${jutsu.id}`}
+                onDelete={(id: string) => removeVariant({ id })}
+                showEdit="jutsu"
+                showCopy="jutsu"
+                showStatistic="jutsu"
+              />
+            </div>
+          ))}
+          {!isFetchingVariants && allVariants?.length === 0 && (
+            <div>No reskin variants found given the search criteria.</div>
+          )}
+          <ListLoader
+            initialLoading={isPendingVariants}
+            loading={isFetchingVariants || isRemovingVariant}
+            explanation="Loading data"
+          />
+        </ContentBox>
+      </TabsContent>
+      <TabsContent value="players" className="mt-0">
+        <ContentBox
+          title="Player Reskins"
+          subtitle="Community customizations"
+          initialBreak={true}
+        >
+          {transformedReskins?.map(({ item, isOrphaned }, i) => (
+            <div
+              key={item.id}
+              ref={i === transformedReskins.length - 1 ? setLastElement : null}
+            >
+              <ItemWithEffects
+                item={item}
+                showEdit="jutsu/reskins"
+                notice={
+                  isOrphaned && (
+                    <Alert variant="destructive">
+                      <AlertDescription>
+                        Orphaned: the base jutsu of this reskin was deleted. Edit it to
+                        assign another base jutsu.
+                      </AlertDescription>
+                    </Alert>
+                  )
+                }
+              />
+            </div>
+          ))}
+          {!isFetching && transformedReskins?.length === 0 && (
+            <div>No reskins found given the search criteria.</div>
+          )}
+          <ListLoader
+            initialLoading={isPending}
+            loading={isFetching}
+            explanation="Loading data"
+          />
+        </ContentBox>
+      </TabsContent>
+    </Tabs>
   );
 }
