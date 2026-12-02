@@ -105,6 +105,7 @@ export const getSectorUserUpdate = (
             level: user.level,
             experience: user.experience,
             rank: user.rank,
+            isElder: user.isElder,
             updatedAt: user.updatedAt,
             immunityUntil: user.immunityUntil,
             robImmunityUntil: user.robImmunityUntil,
@@ -127,6 +128,7 @@ const sectorPresenceFields = [
   "level",
   "experience",
   "rank",
+  "isElder",
   "curHealth",
   "maxHealth",
 ] as const;

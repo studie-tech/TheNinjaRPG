@@ -95,8 +95,30 @@ export const fetchKageReplacement = async (
   return elders[randomInt(elders.length)];
 };
 
-/** Build the `village` update for `resignKage`, using predicates on `id`. */
+/**
+ * Transfer a resignation's tenure and the incoming human's Elder office together.
+ * Drizzle's MySQL update builder cannot update both joined tables in one statement.
+ */
 export const updateVillageForResignKage = (
+  client: Pick<DrizzleClient, "execute">,
+  replacement: { userId: string },
+  currentVillage: { id: string; kageId: string; leaderUpdatedAt: Date },
+) =>
+  client.execute(sql`
+  UPDATE ${village}
+  INNER JOIN ${userData} ON ${userData.userId} = ${replacement.userId}
+    AND ${userData.villageId} = ${village.id}
+  SET ${village.kageId} = ${replacement.userId},
+      ${village.leaderUpdatedAt} = ${new Date()},
+      ${village.kageSchedule} = NULL,
+      ${userData.isElder} = CASE WHEN ${userData.isAi} THEN ${userData.isElder} ELSE false END
+  WHERE ${village.id} = ${currentVillage.id}
+    AND ${village.kageId} = ${currentVillage.kageId}
+    AND ${village.leaderUpdatedAt} = ${currentVillage.leaderUpdatedAt}
+`);
+
+/** Build the `village` appointment inside the caller's nomination transaction. */
+export const updateVillageForNominateKage = (
   client: Pick<DrizzleClient, "update">,
   elder: { userId: string },
   user: { villageId: string },

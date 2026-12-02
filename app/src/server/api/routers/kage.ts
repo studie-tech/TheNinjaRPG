@@ -40,6 +40,7 @@ import {
   selectUserDataForUpgradeStructure,
   updateUserDataForSendKagePrestige,
   updateVillageElderVoteForNominateKage,
+  updateVillageForNominateKage,
   updateVillageForPayStructureMaintenance,
   updateVillageForResignKage,
   updateVillageForTakeKage,
@@ -121,10 +122,11 @@ export const kageRouter = createTRPCRouter({
       if (user.villageId !== villageId) return errorResponse("Wrong village");
       if (user.userId !== uVillage.kageId) return errorResponse("Not kage");
       // Update
-      await updateVillageForResignKage(ctx.drizzle, elder, {
-        villageId: user.villageId,
-      });
-      if (!elder.isAi) await clearKageCandidateElderPosition(ctx.drizzle, elder);
+      const succession = await updateVillageForResignKage(ctx.drizzle, elder, uVillage);
+      if (!succession.rowsAffected)
+        return errorResponse(
+          "Leadership or the replacement changed. Please try again.",
+        );
       return { success: true, message: "You have resigned as kage" };
     }),
 
@@ -555,7 +557,7 @@ export const kageRouter = createTRPCRouter({
           }
           if (candidate.isElder) await clearKageCandidateElderPosition(tx, candidate);
           const leaderUpdatedAt = new Date();
-          await updateVillageForResignKage(tx, candidate, input, leaderUpdatedAt);
+          await updateVillageForNominateKage(tx, candidate, input, leaderUpdatedAt);
           return {
             success: true,
             message: `${candidate.username} appointed Kage. Publish a schedule within ${KAGE_DEFENSE_SETUP_HOURS} hours.`,

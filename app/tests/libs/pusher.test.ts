@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { Pusher } from "@/libs/pusher";
+import { Pusher, updateUserOnMap } from "@/libs/pusher";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -48,3 +48,27 @@ it("sends nothing for an empty channel list", async () => {
   await new Pusher("app", "key", "secret", "").trigger([], "event", { type: "clan" });
   expect(bodies()).toEqual([]);
 });
+
+it.each([true, false, undefined])(
+  "forwards defined Elder office in map presence (%s)",
+  async (isElder) => {
+    const bodies = sentBodies();
+    await updateUserOnMap(new Pusher("app", "key", "secret", ""), 7, {
+      userId: "walker",
+      sector: 7,
+      longitude: 1,
+      latitude: 2,
+      location: null,
+      level: 50,
+      experience: 100,
+      rank: "JONIN",
+      status: "AWAKE",
+      isElder,
+    });
+    const presence = JSON.parse(String(bodies()[0]?.data));
+    if (isElder === undefined) expect(presence).not.toHaveProperty("isElder");
+    else expect(presence.isElder).toBe(isElder);
+    expect(presence).not.toHaveProperty("username");
+    expect(presence).not.toHaveProperty("avatar");
+  },
+);

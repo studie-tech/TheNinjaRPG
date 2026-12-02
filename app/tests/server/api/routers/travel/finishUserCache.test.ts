@@ -196,7 +196,7 @@ describeWithDatabase("confirmed arrival profile updates", () => {
       expect(before.questPlacements).toEqual([]);
       await db
         .update(userData)
-        .set({ longitude: 6, latitude: 7, location: "Moved" })
+        .set({ longitude: 6, latitude: 7, location: "Moved", isElder: true })
         .where(eq(userData.userId, userId));
       if (scenery.includes("NPC")) {
         await db

@@ -2223,6 +2223,7 @@ export const updateVillageForUpdateKage = (
   WHERE ${village.id} = ${challenger.villageId}
     AND ${village.kageId} = ${match.kageId}
     AND ${village.leaderUpdatedAt} = ${new Date(match.tenure)}
+    AND ${userData.villageId} = ${challenger.villageId}
 `);
 
 /** Build the `userItemImbuement` deletion for `updateKage`, using predicates on `userItemId`. */

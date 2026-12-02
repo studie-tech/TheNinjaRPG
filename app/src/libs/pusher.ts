@@ -131,6 +131,7 @@ export const updateUserOnMap = async (
     level: number;
     experience: number;
     rank: UserRank;
+    isElder?: boolean;
     status: UserStatus;
     stealthActive?: boolean;
   },
@@ -147,6 +148,7 @@ export const updateUserOnMap = async (
     level: user.level,
     experience: user.experience,
     rank: user.rank,
+    ...(user.isElder !== undefined ? { isElder: user.isElder } : {}),
     stealthActive: user?.stealthActive ?? false,
     ...(user.curHealth ? { curHealth: user.curHealth } : {}),
     ...(user.maxHealth ? { maxHealth: user.maxHealth } : {}),

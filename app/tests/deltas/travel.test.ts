@@ -138,3 +138,32 @@ it("leaves the snapshot untouched without arrivals or when the viewer cannot sco
   } as SectorData;
   expect(addSectorArrivals(guarded, [row("newcomer", 1, 1)], new Map())).toBe(guarded);
 });
+
+it.each([true, false, undefined])(
+  "retains defined live Elder office without replacing masked identities (%s)",
+  (isElder) => {
+    const shown = {
+      ...row("shown", 1, 1),
+      isElder: !isElder,
+      username: "Mercenary",
+      isMasked: true,
+    };
+    const live = {
+      ...shown,
+      isElder,
+      username: "Hidden name",
+      isMasked: false,
+      allianceStatus: "NEUTRAL",
+    } as SectorUser;
+    const next = addSectorArrivals(
+      snapshot([shown]),
+      [row("arrival", 2, 2)],
+      new Map([["shown", live]]),
+    );
+    expect(next.users[0]).toMatchObject({
+      username: "Mercenary",
+      isMasked: true,
+      isElder: isElder ?? shown.isElder,
+    });
+  },
+);
