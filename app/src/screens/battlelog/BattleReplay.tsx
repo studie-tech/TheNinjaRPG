@@ -126,7 +126,7 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
     );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       {!complete && (
         <p role="status" className="text-muted-foreground text-sm">
           This recording stops before battle completion. Only saved actions are shown.
@@ -231,6 +231,7 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
         actorId={entries[position]?.userId}
         animate={playing && position > 0 && position < last + 1}
       />
+      {/* At 432px, the classic centre column fits two readable fighter panels. */}
       <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
         {battle.usersState.map((user) => {
           const health = Math.max(0, getEffectiveCurPool(user, "Health"));
