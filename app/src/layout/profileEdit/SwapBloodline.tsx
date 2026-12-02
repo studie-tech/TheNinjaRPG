@@ -28,7 +28,7 @@ import {
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { getUserFederalStatus } from "@/utils/paypal";
-import { isStaffMember } from "@/utils/permissions";
+import { canChangeContent, getContentRole, isStaffMember } from "@/utils/permissions";
 import { DAY_S, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -75,6 +75,8 @@ export const SwapBloodline: React.FC = () => {
     diamondBloodlineActive: u.diamondBloodlineActive,
     preDiamondBloodlineId: u.preDiamondBloodlineId,
     villageId: u.villageId,
+    role: u.role,
+    playsAsPlayer: u.playsAsPlayer,
   }));
   const [bloodline, setBloodline] = useState<Bloodline | undefined>(undefined);
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -157,7 +159,11 @@ export const SwapBloodline: React.FC = () => {
   const freeSwapResetTime = getFreeSwapResetTime();
 
   // Derived data
-  const hasAvailableSwaps = bloodlines && bloodlines.length > 0;
+  // Match ActionSelector visibility so group counts and empty states describe its tiles.
+  const visibleHistory = bloodlines?.filter(
+    (line) => !line.hidden || canChangeContent(getContentRole(userData)),
+  );
+  const hasAvailableSwaps = visibleHistory && visibleHistory.length > 0;
   const isDisabled = !hasAvailableSwaps;
   const isFreeSwap = hasFreeSwapAvailable;
   // The bloodline a Diamond supporter returns to when Diamond support ends.
@@ -175,7 +181,10 @@ export const SwapBloodline: React.FC = () => {
         "your previous bloodline")
       : "no bloodline";
   const search = diamondSearch.trim().toLowerCase();
-  const tileStyle = longestWordStyle([...(bloodlines ?? []), ...(diamondLines ?? [])]);
+  const tileStyle = longestWordStyle([
+    ...(visibleHistory ?? []),
+    ...(diamondLines ?? []),
+  ]);
   const visibleDiamondLines = diamondLines?.filter(
     (line) =>
       line.id !== userData.bloodlineId &&
@@ -184,7 +193,7 @@ export const SwapBloodline: React.FC = () => {
   // History swaps: the current bloodline cannot be swapped to. Diamond supporters see only
   // the bloodlines Diamond cannot reach here; the rest are free in the Diamond list.
   const swappableHistory =
-    bloodlines?.filter((line) => line.id !== userData.bloodlineId) ?? [];
+    visibleHistory?.filter((line) => line.id !== userData.bloodlineId) ?? [];
   const historyLines = isDiamond
     ? swappableHistory.filter((line) => getDiamondSwapExclusion(line, userData))
     : swappableHistory;
