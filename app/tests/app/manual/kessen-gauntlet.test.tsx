@@ -19,7 +19,11 @@ import {
 import { mockUserContextValue } from "../../setup/userContext";
 
 beforeEach(() => {
-  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
+  installBrowserGlobals({
+    resizeObserver: true,
+    scrollIntoView: true,
+    animationFrame: true,
+  });
   mockUserContextValue({ data: { role: "CONTENT" } });
   vi.spyOn(roleHook, "useRequireRole").mockReturnValue({ hasAccess: true } as never);
   vi.spyOn(Link, "default").mockImplementation(({ children, href }) => (
@@ -169,6 +173,74 @@ it("limits map coordinates to positions the Circuit map can display", () => {
   expect([x.min, x.max]).toEqual(["9", "91"]);
   expect([y.min, y.max]).toEqual(["13", "79"]);
 });
+
+it("saves fractional map coordinates without rejecting their native step", () => {
+  mockQueries();
+  const mutate = vi.fn();
+  vi.spyOn(saveHook, "useKessenGauntlet").mockReturnValue({
+    isPending: false,
+    mutate,
+  } as never);
+  const view = render(<ManualKessenGauntletScreen />);
+  fireEvent.click(view.getByRole("button", { name: /Opponent 1: Challenger/ }));
+  for (const [label, value] of [
+    ["Map X (%)", "32.5"],
+    ["Map Y (%)", "45.5"],
+  ] as const) {
+    const input = view.getByLabelText(label) as HTMLInputElement;
+    fireEvent.input(input, { target: { value } });
+    expect(input.validity.valid).toBe(true);
+  }
+  fireEvent.click(view.getByRole("button", { name: "Save Gauntlet" }));
+  expect(mutate).toHaveBeenCalledWith(
+    {
+      revision: 1,
+      configuration: {
+        ...data.configuration,
+        opponents: [{ ...data.configuration.opponents[0], x: 32.5, y: 45.5 }],
+      },
+    },
+    expect.anything(),
+  );
+});
+
+it.each([
+  ["Map X (%)", "8", "26"],
+  ["Map Y (%)", "", "22"],
+  ["Copies of card 1", "1.5", "1"],
+])(
+  "reveals a collapsed invalid %s before allowing a save",
+  async (label, value, correction) => {
+    mockQueries();
+    const mutate = vi.fn();
+    vi.spyOn(saveHook, "useKessenGauntlet").mockReturnValue({
+      isPending: false,
+      mutate,
+    } as never);
+    const view = render(<ManualKessenGauntletScreen />);
+    const opponent = view.getByRole("button", { name: /Opponent 1: Challenger/ });
+    const reportValidity = vi.spyOn(HTMLInputElement.prototype, "reportValidity");
+    fireEvent.click(opponent);
+    fireEvent.input(view.getByLabelText(label), { target: { value } });
+    fireEvent.click(opponent);
+    expect(view.queryByLabelText(label)).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Save Gauntlet" }));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(opponent.getAttribute("aria-expanded")).toBe("true");
+    expect(view.getByRole("alert").textContent).toContain(`Opponent 1, ${label}`);
+    expect(view.getByRole("alert").textContent).toContain(
+      "Please enter a valid number.",
+    );
+    await waitFor(() => expect(reportValidity).toHaveBeenCalled());
+    expect((view.getByLabelText(label) as HTMLInputElement).validity.valid).toBe(false);
+    fireEvent.input(view.getByLabelText(label), { target: { value: correction } });
+    fireEvent.change(view.getByLabelText("Location"), {
+      target: { value: "Corrected draft" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Save Gauntlet" }));
+    expect(mutate).toHaveBeenCalledTimes(1);
+  },
+);
 
 it.each([false, true])(
   "locks edits and actions until reload settles (isError=%s)",

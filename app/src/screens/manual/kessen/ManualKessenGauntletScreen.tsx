@@ -2,11 +2,11 @@
 
 import { Plus, Save, Trash2 } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NumberInput } from "@/components/ui/number-input";
+import { NumberInput, validateNumberInputs } from "@/components/ui/number-input";
 import { KESSEN_CIRCUIT_PIN_BOUNDS, KessenTiers } from "@/drizzle/constants";
 import { useKessenGauntlet } from "@/hooks/kessen/useKessenGauntlet";
 import { useRequireRole } from "@/hooks/useRequireRole";
@@ -33,7 +33,10 @@ import type {
   KessenGauntletConfiguration,
   KessenGauntletOpponent,
 } from "@/validators/kessenGauntlet";
-import { kessenGauntletImageSchema } from "@/validators/kessenGauntlet";
+import {
+  kessenGauntletConfigurationSchema,
+  kessenGauntletImageSchema,
+} from "@/validators/kessenGauntlet";
 
 /** Staff controls for Circuit artwork, map placement and Gauntlet decks. */
 export function ManualKessenGauntletScreen() {
@@ -98,6 +101,7 @@ function GauntletEditor({
   const [uploading, setUploading] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [openOpponent, setOpenOpponent] = useState("");
+  const opponentsRef = useRef<HTMLDivElement>(null);
   const save = useKessenGauntlet();
   const busy = save.isPending || uploading || reloading;
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.configuration);
@@ -154,6 +158,54 @@ function GauntletEditor({
         },
       ],
     }));
+  };
+  const submit = () => {
+    setMessage(null);
+    // Closed opponents unmount their inputs, so validate the complete draft as well.
+    const parsed = kessenGauntletConfigurationSchema.safeParse(draft);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      if (!issue) return;
+      const index = issue.path[0] === "opponents" ? issue.path[1] : undefined;
+      const labels: Record<string, string> = {
+        mapImage: "Circuit map background",
+        boardImage: "Match background",
+        aiId: "Gauntlet AI",
+        location: "Location",
+        tier: "Difficulty",
+        leaderId: "Leader",
+        x: "Map X (%)",
+        y: "Map Y (%)",
+      };
+      const field = typeof index === "number" ? issue.path[2] : issue.path[0];
+      const label =
+        field === "cards" && typeof issue.path[3] === "number"
+          ? `${issue.path[4] === "count" ? "Copies of card" : "Card"} ${issue.path[3] + 1}`
+          : (labels[String(field)] ?? String(field));
+      setMessage(
+        `${typeof index === "number" ? `Opponent ${index + 1}, ` : ""}${label}: ${
+          issue.code === "invalid_type" && issue.expected === "number"
+            ? "Please enter a valid number."
+            : issue.message
+        }`,
+      );
+      if (typeof index === "number") {
+        setOpenOpponent(String(index));
+        requestAnimationFrame(() => validateNumberInputs(opponentsRef.current));
+      }
+      return;
+    }
+    if (!validateNumberInputs(opponentsRef.current)) return;
+    save.mutate(
+      { revision: data.revision, configuration: parsed.data },
+      {
+        onSuccess: (result) => {
+          showMutationToast(result);
+          if (!result.success) setMessage(result.message);
+        },
+        onError: (error) => setMessage(error.message),
+      },
+    );
   };
   return (
     <>
@@ -226,7 +278,7 @@ function GauntletEditor({
         {data.ais.length === 0 && (
           <p>Enable Gauntlet AI on an AI opponent to add it here.</p>
         )}
-        <div className="grid gap-4">
+        <div className="grid gap-4" ref={opponentsRef}>
           {draft.opponents.map((opponent, index) => (
             <OpponentEditor
               key={index}
@@ -272,22 +324,7 @@ function GauntletEditor({
           </p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            disabled={busy || !dirty}
-            onClick={() => {
-              setMessage(null);
-              save.mutate(
-                { revision: data.revision, configuration: draft },
-                {
-                  onSuccess: (result) => {
-                    showMutationToast(result);
-                    if (!result.success) setMessage(result.message);
-                  },
-                  onError: (error) => setMessage(error.message),
-                },
-              );
-            }}
-          >
+          <Button disabled={busy || !dirty} onClick={submit}>
             <Save className="mr-2 size-4" />
             {save.isPending ? "Saving…" : "Save Gauntlet"}
           </Button>
@@ -428,6 +465,7 @@ function OpponentEditor({
             <NumberInput
               id={`${prefix}-${axis}`}
               value={opponent[axis]}
+              step="any"
               min={KESSEN_CIRCUIT_PIN_BOUNDS[axis].min}
               max={KESSEN_CIRCUIT_PIN_BOUNDS[axis].max}
               disabled={disabled}
