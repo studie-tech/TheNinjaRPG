@@ -240,7 +240,7 @@ const maskBattleExtraState = (battle: Battle, userId: string): ReturnedExtraStat
 };
 
 /** Preserve visible effects while removing private equipment/skill sources and grants. */
-const maskBattleEffects = <T extends BattleEffect>(
+export const maskBattleEffects = <T extends BattleEffect>(
   effects: T[] | undefined,
   battle: Battle,
   userId: string,

@@ -10,7 +10,7 @@ import {
 } from "@/deltas/combat";
 import {
   aiProfile,
-  type BattleAction,
+  type BattleLogEntry,
   battle,
   battleAction,
   battleHistory,
@@ -254,7 +254,7 @@ describeWithDatabase("lethal combat history", () => {
       version: response.battleUpdate.version,
       finished: true,
     });
-    expect(superjson.deserialize<BattleAction[]>(notification.logEntries!)).toEqual(
+    expect(superjson.deserialize<BattleLogEntry[]>(notification.logEntries!)).toEqual(
       response.logEntries,
     );
   });
@@ -280,7 +280,7 @@ describeWithDatabase("lethal combat history", () => {
       .reverse()
       .find(([channel]) => channel === snapshot.id)?.[2] as BattleUpdate;
     expect(notification).toMatchObject({ version: response.battleUpdate.version });
-    expect(superjson.deserialize<BattleAction[]>(notification.logEntries!)).toEqual(
+    expect(superjson.deserialize<BattleLogEntry[]>(notification.logEntries!)).toEqual(
       response.logEntries,
     );
   });
@@ -328,9 +328,9 @@ describeWithDatabase("lethal combat history", () => {
       );
       if (oversized) expect(notification.logEntries).toBeNull();
       else {
-        expect(superjson.deserialize<BattleAction[]>(notification.logEntries!)).toEqual(
-          response.logEntries,
-        );
+        expect(
+          superjson.deserialize<BattleLogEntry[]>(notification.logEntries!),
+        ).toEqual(response.logEntries);
         const stateUpdate = superjson.deserialize<CombatStateUpdate>(
           notification.stateUpdate!,
         );

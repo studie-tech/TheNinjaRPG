@@ -5,6 +5,7 @@ import { Flag } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { type CombatLayoutComponentId, useCombatPreferences } from "@/hooks/combat";
@@ -17,6 +18,7 @@ import Loader from "@/layout/Loader";
 import ReportUser from "@/layout/Report";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import type { BattleState } from "@/libs/combat/types";
+import { BattleReplay } from "@/screens/battlelog/BattleReplay";
 import { useRequiredUserData, userBattleAtom } from "@/utils/UserContext";
 
 /** Renders the embedded battle viewer while preserving live-combat layout preferences. */
@@ -26,6 +28,10 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
   const config = useCombatPreferences();
   const [battleState, setBattleState] = useState<BattleState | undefined>(undefined);
   const battleId = params.battleid;
+  const [tab, setTab] = useState("log");
+  useEffect(() => {
+    if (window.location.hash.startsWith("#replay")) setTab("replay");
+  }, [battleId]);
   const utils = api.useUtils();
   const setBattleAtom = useSetAtom(userBattleAtom);
   // The battlefield reuses a held catalog, refreshing it for later scenes; a cold cache
@@ -219,11 +225,28 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
       defaultBackHref="/profile"
       topRightContent={battleHistory && <BattleResultSummary entry={battleHistory} />}
     >
-      <div className="flex flex-col gap-1">
-        {spectateLayoutOrder.map((id) => (
-          <div key={id}>{renderComponent(id)}</div>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="log">Log</TabsTrigger>
+          <TabsTrigger value="replay">Replay</TabsTrigger>
+        </TabsList>
+        <TabsContent value="log">
+          <div className="flex flex-col gap-1">
+            {spectateLayoutOrder.map((id) => (
+              <div key={id}>{renderComponent(id)}</div>
+            ))}
+          </div>
+        </TabsContent>
+        <TabsContent value="replay">
+          {data?.battle && !data.result ? (
+            <p className="py-4 text-muted-foreground">
+              Replay is available after the battle finishes.
+            </p>
+          ) : (
+            <BattleReplay key={battleId} battleId={battleId} />
+          )}
+        </TabsContent>
+      </Tabs>
     </ContentBox>
   );
 }

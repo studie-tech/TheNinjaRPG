@@ -8,7 +8,7 @@ import {
   MasteryNames,
   REGEN_SECONDS,
 } from "@/drizzle/constants";
-import type { BattleAction, UserData, UserTitle } from "@/drizzle/schema";
+import type { BattleLogEntry, UserData, UserTitle } from "@/drizzle/schema";
 import { BATTLE_LOG_PAGE_SIZE } from "@/libs/combat/log";
 import { maskBattle } from "@/libs/combat/masking";
 import type {
@@ -560,11 +560,11 @@ export const getAutoCombatPreferencePatch = (
  * Return undefined when completeness cannot be proved so callers refetch.
  */
 export const mergeBattleEntries = (
-  previous: BattleAction[] | undefined,
-  incoming: BattleAction[],
+  previous: BattleLogEntry[] | undefined,
+  incoming: BattleLogEntry[],
   input: RouterInputs["combat"]["getBattleEntries"],
   nextVersion: number,
-): BattleAction[] | undefined => {
+): BattleLogEntry[] | undefined => {
   const version = input.refreshKey;
   const limit = input.limit ?? BATTLE_LOG_PAGE_SIZE;
   const targetVersion = (previous ?? []).reduce(

@@ -32,6 +32,7 @@ import {
   villageDutyBattleActorId,
 } from "@/libs/combat/participants";
 import type { CombatQuestTrackerTask } from "@/libs/combat/quests";
+import type { BattleReplayRecord } from "@/libs/combat/replay";
 import {
   buildCombatTrackerTasks,
   calcBattleResult,
@@ -621,6 +622,7 @@ export const createAction = async (
   client: DrizzleClient,
   newBattle: Battle,
   history: {
+    replay?: BattleReplayRecord;
     battleRound: number;
     appliedEffects: ActionEffect[];
     description: string;
@@ -645,6 +647,7 @@ export const createAction = async (
         actionId: entry.actionId ?? "unknown",
         userId: entry.userId ?? "unknown",
         description: entry.description,
+        replay: entry.replay ?? null,
         // Health tags only pace the live replay; the log keeps its text.
         appliedEffects: entry.appliedEffects.map(({ hp: _, ...effect }) => effect),
       };
@@ -657,10 +660,10 @@ export const createAction = async (
       selectMpvpBattleQueueForCreateAction(client, entry, newBattle),
     );
     await insertBattleActionForCreateAction(client, selections);
-    return actions;
+    return actions.map(({ replay: _, ...entry }) => entry);
   }
   await insertBattleActionForCreateAction2(client, actions);
-  return actions;
+  return actions.map(({ replay: _, ...entry }) => entry);
 };
 
 /** Commit the scheduled match receipt with battle deletion, before orphan recovery can see it. */

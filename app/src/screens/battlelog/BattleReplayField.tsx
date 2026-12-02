@@ -1,0 +1,112 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+import { api } from "@/app/_trpc/client";
+import { Button } from "@/components/ui/button";
+import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useGameScene } from "@/hooks/game-scene";
+import Loader from "@/layout/Loader";
+import type { ReturnedBattle } from "@/libs/combat/types";
+import { getBattleGrid } from "@/libs/combat/util";
+import {
+  type CombatSceneSnapshot,
+  createCombatScene,
+} from "@/libs/rendering/scenes/combat";
+
+/** The combat scene without combat drivers, subscriptions, inputs or tutorial effects. */
+export default function BattleReplayField({
+  battle,
+  animate,
+  actorId,
+  assetIds,
+  onPresent,
+}: {
+  battle: ReturnedBattle;
+  animate: boolean;
+  actorId?: string;
+  assetIds: string[];
+  onPresent: (logVersion?: number) => void;
+}) {
+  const mount = useRef<HTMLDivElement>(null);
+  const presented = useRef(onPresent);
+  const snapshot = useRef<CombatSceneSnapshot | null>(null);
+  const loadCatalog = useCharacterCatalogLoader({ preload: true });
+  const ids = assetIds;
+  const assets = api.misc.getAllGameAssetNames.useQuery({ ids });
+  // The target stored in the actor's public cue uses the combat board's own coordinates.
+  const actor = battle.usersState.find((user) => user.userId === actorId);
+  const cue = actor?.spriteAction;
+  const target =
+    cue && getBattleGrid(1, battle).getHex({ col: cue.longitude, row: cue.latitude });
+  useLayoutEffect(() => {
+    presented.current = onPresent;
+    snapshot.current = {
+      battle,
+      userId: "",
+      actions: [],
+      timeDiff: 0,
+      assets: assets.data ?? [],
+      requestedIds: new Set(ids),
+      active: animate,
+      sound: false,
+      volume: 0,
+      showGridNumbers: true,
+      showHexOutlines: true,
+      inspect: false,
+      targetTiles: target ? [target] : [],
+    };
+  });
+  const scene = useGameScene(
+    "combat",
+    mount,
+    async (element, signal, onError) =>
+      createCombatScene({
+        mount: element,
+        signal,
+        onError,
+        characterCatalog: await loadCatalog(),
+        getSnapshot: () => {
+          if (!snapshot.current) throw new Error("Replay snapshot unavailable");
+          return snapshot.current;
+        },
+        onPresent: ({ logVersion }) => presented.current(logVersion),
+        onTap: () => {},
+        onHover: () => {},
+        onZoom: () => {},
+        play: () => {},
+        initialZoom: 1,
+        lightLayout: false,
+        interactive: false,
+        showInitialAppearance: false,
+      }),
+    battle.id,
+    !!assets.data,
+  );
+  useLayoutEffect(() => {
+    if (scene.isReady) presented.current();
+  }, [scene.isReady]);
+  useLayoutEffect(() => {
+    if (scene.error || assets.isError) presented.current();
+  }, [scene.error, assets.isError, battle.version]);
+  useLayoutEffect(() => {
+    scene.scene.current?.refresh();
+  }, [battle, animate, assets.data, scene.isReady]);
+  return (
+    <div className="overflow-hidden rounded-md border">
+      <div ref={mount} />
+      {assets.isError ? (
+        <div role="alert" className="p-3">
+          Could not load replay artwork.{" "}
+          <Button onClick={() => void assets.refetch()}>Retry</Button>
+        </div>
+      ) : scene.error ? (
+        <p role="alert" className="p-3">
+          The battlefield could not be displayed. The recorded HP, effects and action
+          text remain available below.
+        </p>
+      ) : (
+        !scene.isReady && <Loader explanation="Loading Battlefield" />
+      )}
+    </div>
+  );
+}

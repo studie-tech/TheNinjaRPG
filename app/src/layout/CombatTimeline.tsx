@@ -26,7 +26,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { BattleAction } from "@/drizzle/schema";
+import type { BattleLogEntry } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import ContentImage from "@/layout/ContentImage";
 import { CombatLogDescription, CombatLogEffect } from "@/layout/combatLogText";
@@ -84,7 +84,7 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
   const battleId = battle.id;
   const battleVersion = battle.version;
   const [selected, setSelected] = useState<{
-    entry: BattleAction;
+    entry: BattleLogEntry;
     actionItem: GenericObject;
   } | null>(null);
   const [limit, setLimit] = useState(TIMELINE_PAGE_SIZE);

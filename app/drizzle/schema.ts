@@ -24,6 +24,7 @@ import {
   varchar,
 } from "drizzle-orm/mysql-core";
 import * as consts from "@/drizzle/constants";
+import type { BattleReplayRecord } from "@/libs/combat/replay";
 import type {
   ActionEffect,
   BattleUserState,
@@ -689,6 +690,7 @@ export const battleAction = mysqlTable(
     userId: varchar("userId", { length: 191 }).default("unknown").notNull(),
     description: text("description").notNull(),
     appliedEffects: json("appliedEffects").$type<ActionEffect[]>().notNull(),
+    replay: json("replay").$type<BattleReplayRecord>(),
   },
   (table) => {
     return {
@@ -709,6 +711,8 @@ export const battleAction = mysqlTable(
   },
 );
 export type BattleAction = InferSelectModel<typeof battleAction>;
+/** Public log payload; saved replay data is fetched separately. */
+export type BattleLogEntry = Omit<BattleAction, "replay">;
 
 export const battleActionRelations = relations(battleAction, ({ one }) => ({
   battle: one(battle, {

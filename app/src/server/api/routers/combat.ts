@@ -59,7 +59,7 @@ import type { VillageDutyShift } from "@/drizzle/schema";
 import {
   type AiProfile,
   type AiTransformation,
-  type BattleAction,
+  type BattleLogEntry,
   battleAction,
   battleHistory,
   type GameSetting,
@@ -128,6 +128,7 @@ import { createCombatPlaybackRecorder } from "@/libs/combat/playback";
 import { applyEffects, checkFriendlyFire } from "@/libs/combat/process";
 import { addQuestStartingEffects } from "@/libs/combat/questEffects";
 import { filterCombatQuests } from "@/libs/combat/quests";
+import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import {
   replaceLoadoutParticipant,
@@ -227,6 +228,7 @@ import {
 } from "@/queries/bloodright";
 import {
   buildQueuedTrainingClaim,
+  deleteBattleActionsByBattleId,
   deleteBattleById,
   deleteBattleHistoryByBattleId,
   executeResultsForListOngoingBattles,
@@ -241,6 +243,7 @@ import {
   insertTrainingLogForInitiateBattle,
   listBattleActionForGetBattleEntries,
   listBattleHistoryForGetBattleHistory,
+  listBattleReplay,
   listJutsuForInitiateBattle2,
   listJutsuForInitiateBattle3,
   listRaidParticipationForInitiateBattle,
@@ -394,6 +397,7 @@ export const combatRouter = createTRPCRouter({
             }
           );
         }
+        const replay = createBattleReplayRecorder(userBattle);
         const stateBaseline = captureCombatStateUpdate(userBattle);
 
         const spawnedWave = advanceEncounterWave(
@@ -465,6 +469,7 @@ export const combatRouter = createTRPCRouter({
           history.push({
             battleRound: actionRound,
             appliedEffects: [...expiredEffects, ...actionEffects],
+            replay: replay.record(newBattle, fetchedVersion),
             description: `${activeUser.username} stands and does nothing. `,
             battleVersion: fetchedVersion,
             actionId: "wait",
@@ -474,6 +479,7 @@ export const combatRouter = createTRPCRouter({
           history.push({
             battleRound: actionRound,
             appliedEffects: expiredEffects,
+            replay: replay.record(settledBattle, fetchedVersion),
             description: "Battlefield effects expire.",
             battleVersion: fetchedVersion,
             actionId: "wait",
@@ -485,6 +491,14 @@ export const combatRouter = createTRPCRouter({
           // keep the fetched value: the next timeout poll reads updatedAt > roundStartAt
           // as "the actor already acted" and would skip the idle actor's effects tick.
           if (!shouldTickEffects) settledBattle.updatedAt = fetchedUpdatedAt;
+          if (!history.length)
+            history.push({
+              battleRound: actionRound,
+              battleVersion: fetchedVersion,
+              appliedEffects: [],
+              description: "Battlefield advances.",
+              replay: replay.record(settledBattle, fetchedVersion),
+            });
           const claim = await updateBattle(
             ctx.drizzle,
             result,
@@ -496,6 +510,7 @@ export const combatRouter = createTRPCRouter({
           if (!claim && attempts < 3) continue;
           if (!claim) throw new Error("Battle version changed");
           const { finishBattle } = claim;
+          replay.finish(settledBattle, claim.battleOver);
           const [logEntries] = await Promise.all([
             createAction(ctx.drizzle, settledBattle, history),
             finishBattle(),
@@ -532,6 +547,23 @@ export const combatRouter = createTRPCRouter({
         return { battle: newMaskedBattle, result: result };
       }
     }),
+  getBattleReplay: protectedProcedure
+    .input(
+      z.object({ battleId: z.string(), cursor: z.number().int().min(-2).nullish() }),
+    )
+    .query(async ({ ctx, input }) => {
+      const entries = await listBattleReplay(
+        ctx.drizzle,
+        input.battleId,
+        input.cursor ?? -2,
+      );
+      const hasMore = entries.length > 100;
+      const page = entries.slice(0, 100);
+      return {
+        entries: page,
+        nextCursor: hasMore ? page.at(-1)?.battleVersion : undefined,
+      };
+    }),
   getBattleEntries: protectedProcedure
     .meta({ mcp: { description: "Get battle action log entries" } })
     .input(
@@ -558,7 +590,10 @@ export const combatRouter = createTRPCRouter({
       const basicActionIds = [...AdjustableBasicActions, "flee", "wait"];
 
       // Build where conditions
-      const conditions = [eq(battleAction.battleId, input.battleId)];
+      const conditions = [
+        eq(battleAction.battleId, input.battleId),
+        ne(battleAction.actionId, "start"),
+      ];
       if (filter === "user") {
         conditions.push(eq(battleAction.userId, ctx.userId));
       } else if (filter === "opponents") {
@@ -702,6 +737,7 @@ export const combatRouter = createTRPCRouter({
               : "Battle state changed. Choose your action again.",
         };
       }
+      const replay = createBattleReplayRecorder(battle);
       const stateBaseline = captureCombatStateUpdate(battle);
       advanceEncounterWave(battle, !!dungeonBattleOutcome(battle));
       // Create the grid for the battle
@@ -858,6 +894,7 @@ export const combatRouter = createTRPCRouter({
         // Round expiry can change the battlefield without an action description.
         if (description || actionEffects.length) {
           history.push({
+            replay: replay.record(newBattle, newBattle.version + nActions),
             battleRound: actionRound,
             appliedEffects: actionEffects,
             description: description || "Battlefield effects expire.",
@@ -889,6 +926,7 @@ export const combatRouter = createTRPCRouter({
           history.push({
             battleRound: actionRound,
             appliedEffects: [],
+            replay: replay.record(newBattle, newBattle.version + nActions),
             description: transformedForm.transformation?.log ?? "",
             battleVersion: newBattle.version + nActions,
             actionId: "unknown",
@@ -991,6 +1029,7 @@ export const combatRouter = createTRPCRouter({
                 : {}),
             };
           const { battleOver, finishBattle } = claim;
+          replay.finish(newBattle, battleOver);
           const [logEntries, { updatedQuestIds }] = await Promise.all([
             createAction(db, newBattle, history),
             ...settlementWrites(db, pusher, newBattle, result, suid, battleOver),
@@ -1368,6 +1407,7 @@ export const combatRouter = createTRPCRouter({
         }
       }
 
+      const replay = createBattleReplayRecorder(userBattle);
       // Mutate
       userBattle.updatedAt = new Date();
       userBattle.version = userBattle.version + 1;
@@ -1520,6 +1560,7 @@ export const combatRouter = createTRPCRouter({
                 .map((jutsu) => jutsu.id);
       }
 
+      const replayRecord = replay.record(userBattle, userBattle.version - 1);
       // Mutate
       const result = await updateBattleForUpdateCombatLoadout(
         ctx.drizzle,
@@ -1528,6 +1569,17 @@ export const combatRouter = createTRPCRouter({
       );
 
       if (result.rowsAffected > 0) {
+        await createAction(ctx.drizzle, userBattle, [
+          {
+            battleVersion: userBattle.version - 1,
+            battleRound: userBattle.round,
+            userId: ctx.userId,
+            actionId: "loadout",
+            appliedEffects: [],
+            description: `${user.username} changes their battle loadout.`,
+            replay: replayRecord,
+          },
+        ]);
         announceLobbyChange(userBattle);
         return {
           success: true,
@@ -1927,7 +1979,7 @@ const settleBattleGuardMembership = async (
 const notifyBattleLogs = (
   pusher: ReturnType<typeof getServerPusher>,
   battle: { id: string; version: number },
-  logEntries: BattleAction[],
+  logEntries: BattleLogEntry[],
   finished: boolean,
   stateUpdate?: CombatStateUpdate,
 ) => {
@@ -3518,6 +3570,26 @@ export const initiateBattle = async (
    * Other battles dispatch independent writes together and settle all siblings before cleanup.
    */
   const createBattle = async (client: DrizzleClient) => {
+    extraState.replayVersion = -1;
+    const initialBattle: CompleteBattle = {
+      id: battleId,
+      battleType,
+      background,
+      usersState,
+      usersEffects: userEffects,
+      groundEffects,
+      width: gridSize.width,
+      height: gridSize.height,
+      extraState,
+      version: 1,
+      round: 1,
+      activeUserId: activeUserId ?? null,
+      createdAt: startTime,
+      updatedAt: startTime,
+      roundStartAt: startTime,
+      rewardScaling,
+      forceKeepPools: info.forceKeepPools ?? false,
+    };
     const writes = [
       insertBattleForCreateBattle(
         client,
@@ -3580,6 +3652,20 @@ export const initiateBattle = async (
         longitude,
         latitude,
       ),
+      createAction(client, initialBattle, [
+        {
+          battleRound: 0,
+          battleVersion: -1,
+          description: "Battle begins.",
+          appliedEffects: [],
+          actionId: "start",
+          replay: {
+            format: 1,
+            kind: "start",
+            state: captureBattleReplay(initialBattle),
+          },
+        },
+      ]),
       ...(battleType === "TOURNAMENT"
         ? [updateTournamentMatchForCreateBattle(client, battleId, userIds, targetIds)]
         : []),
@@ -3758,6 +3844,7 @@ export const initiateBattle = async (
         : undefined,
       deleteBattleById(client, battleId),
       deleteBattleHistoryByBattleId(client, battleId),
+      deleteBattleActionsByBattleId(client, battleId),
     ]);
     if (result.failed) throw result.failed.reason;
     const failure = errorResponse("Attack failed, did the target move?");
