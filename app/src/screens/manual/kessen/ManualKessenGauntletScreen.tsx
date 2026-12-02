@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Save, Trash2 } from "lucide-react";
+import type { Dispatch, SetStateAction } from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { KessenTiers } from "@/drizzle/constants";
 import { useKessenGauntlet } from "@/hooks/kessen/useKessenGauntlet";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import Accordion from "@/layout/Accordion";
 import ContentBox from "@/layout/ContentBox";
 import { EnumField, Field } from "@/layout/cardEditorFields";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
@@ -21,6 +23,7 @@ import Loader from "@/layout/Loader";
 import { SearchSelect } from "@/layout/SearchSelect";
 import { catalogById, starterDeck, validateDeck } from "@/libs/kessen/deck";
 import { gauntletNpcs } from "@/libs/kessen/gauntlet";
+import { KESSEN_NPCS } from "@/libs/kessen/npcs";
 import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
@@ -93,8 +96,10 @@ function GauntletEditor({
   const [draft, setDraft] = useState(data.configuration);
   const [message, setMessage] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const [openOpponent, setOpenOpponent] = useState("");
   const save = useKessenGauntlet();
-  const busy = save.isPending || uploading;
+  const busy = save.isPending || uploading || reloading;
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.configuration);
   const { confirmDiscard, dialog } = useUnsavedChangesGuard(dirty);
   const updateOpponent = (index: number, patch: Partial<KessenGauntletOpponent>) =>
@@ -104,7 +109,7 @@ function GauntletEditor({
         at === index ? { ...opponent, ...patch } : opponent,
       ),
     }));
-  const roster = gauntletNpcs(draft, data.ais, catalog.cards);
+  const roster = [...KESSEN_NPCS, ...gauntletNpcs(draft, data.ais, catalog.cards)];
   const preview: KessenCircuitEntry[] = roster.map((npc) => ({
     key: npc.key,
     name: npc.name,
@@ -112,10 +117,10 @@ function GauntletEditor({
     location: npc.location,
     image: npc.image,
     faction: npc.faction,
-    boss: false,
-    champion: false,
+    boss: npc.boss,
+    champion: npc.champion,
     tier: npc.standard.tier,
-    ascendedTier: null,
+    ascendedTier: npc.ascended?.tier ?? null,
     lockReason: null,
     ascendedLockReason: null,
     wins: 0,
@@ -132,6 +137,7 @@ function GauntletEditor({
       (entry) => !draft.opponents.some((opponent) => opponent.aiId === entry.userId),
     );
     if (!ai) return;
+    setOpenOpponent(String(draft.opponents.length));
     const deck = starterDeck("AKIKAZE");
     setDraft((current) => ({
       ...current,
@@ -229,13 +235,16 @@ function GauntletEditor({
               ais={data.ais}
               catalog={catalog}
               disabled={busy}
+              selected={openOpponent}
+              onSelect={setOpenOpponent}
               onChange={(patch) => updateOpponent(index, patch)}
-              onRemove={() =>
+              onRemove={() => {
+                setOpenOpponent("");
                 setDraft((current) => ({
                   ...current,
                   opponents: current.opponents.filter((_, at) => at !== index),
-                }))
-              }
+                }));
+              }}
             />
           ))}
         </div>
@@ -257,15 +266,6 @@ function GauntletEditor({
           Gauntlet matches use the usual daily Ryo limits. Card drops follow their
           difficulty and deck. Additional opponents grant no first-win items.
         </p>
-      </ContentBox>
-      <ContentBox title="Map preview" initialBreak>
-        <CircuitMap
-          circuit={preview}
-          cards={catalog.cards}
-          packs={catalog.packs}
-          mapImage={previewImage(draft.mapImage, KESSEN_IMAGES.circuitMap)}
-          onSelect={() => undefined}
-        />
         {message && (
           <p role="alert" className="mt-3">
             {message}
@@ -294,11 +294,25 @@ function GauntletEditor({
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() => confirmDiscard(() => void onReload())}
+            onClick={() =>
+              confirmDiscard(() => {
+                setReloading(true);
+                void onReload().finally(() => setReloading(false));
+              })
+            }
           >
-            Reload configuration
+            {reloading ? "Reloading…" : "Reload configuration"}
           </Button>
         </div>
+      </ContentBox>
+      <ContentBox title="Map preview" initialBreak>
+        <CircuitMap
+          circuit={preview}
+          cards={catalog.cards}
+          packs={catalog.packs}
+          mapImage={previewImage(draft.mapImage, KESSEN_IMAGES.circuitMap)}
+          onSelect={() => undefined}
+        />
       </ContentBox>
     </>
   );
@@ -310,6 +324,8 @@ function OpponentEditor({
   ais,
   catalog,
   disabled,
+  selected,
+  onSelect,
   onChange,
   onRemove,
 }: {
@@ -318,6 +334,8 @@ function OpponentEditor({
   ais: { userId: string; username: string }[];
   catalog: KessenCatalog;
   disabled: boolean;
+  selected: string;
+  onSelect: Dispatch<SetStateAction<string>>;
   onChange: (patch: Partial<KessenGauntletOpponent>) => void;
   onRemove: () => void;
 }) {
@@ -340,12 +358,17 @@ function OpponentEditor({
   );
   const prefix = `opponent-${index}`;
   return (
-    <section
-      className="@container rounded-md border p-3"
-      aria-label={`Opponent ${index + 1}`}
+    <Accordion
+      className="@container pb-3"
+      title={`Opponent ${index + 1}: ${ais.find((ai) => ai.userId === opponent.aiId)?.username ?? "Choose Gauntlet AI"}`}
+      selectionKey={String(index)}
+      selectedTitle={selected}
+      onClick={onSelect}
+      collapsible
+      unselectedSubtitle={validation.ok ? "Deck is valid." : "Deck needs attention."}
+      selectedSubtitle={validation.ok ? "Deck is valid." : "Deck needs attention."}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="font-semibold">Opponent {index + 1}</h3>
+      <div className="mb-3 flex justify-end">
         <Button
           variant="destructive"
           size="sm"
@@ -358,14 +381,17 @@ function OpponentEditor({
       </div>
       {/* Two fields fit above 432px at the game's root font size. */}
       <div className="grid gap-3 @xl:grid-cols-2">
-        <SearchSelect
-          label="Gauntlet AI"
-          value={opponent.aiId}
-          options={ais.map((ai) => ({ value: ai.userId, label: ai.username }))}
-          placeholder="Choose Gauntlet AI"
-          disabled={disabled}
-          onChange={(aiId) => onChange({ aiId })}
-        />
+        <Field id={`${prefix}-ai`} label="Gauntlet AI">
+          <SearchSelect
+            id={`${prefix}-ai`}
+            label="Gauntlet AI"
+            value={opponent.aiId}
+            options={ais.map((ai) => ({ value: ai.userId, label: ai.username }))}
+            placeholder="Choose Gauntlet AI"
+            disabled={disabled}
+            onChange={(aiId) => onChange({ aiId })}
+          />
+        </Field>
         <EnumField
           id={`${prefix}-tier`}
           label="Difficulty"
@@ -382,14 +408,17 @@ function OpponentEditor({
             onChange={(event) => onChange({ location: event.target.value })}
           />
         </Field>
-        <SearchSelect
-          label="Leader"
-          value={opponent.leaderId}
-          options={leaders.map((card) => ({ value: card.id, label: card.name }))}
-          placeholder="Choose leader"
-          disabled={disabled}
-          onChange={(leaderId) => onChange({ leaderId })}
-        />
+        <Field id={`${prefix}-leader`} label="Leader">
+          <SearchSelect
+            id={`${prefix}-leader`}
+            label="Leader"
+            value={opponent.leaderId}
+            options={leaders.map((card) => ({ value: card.id, label: card.name }))}
+            placeholder="Choose leader"
+            disabled={disabled}
+            onChange={(leaderId) => onChange({ leaderId })}
+          />
+        </Field>
         {(["x", "y"] as const).map((axis) => (
           <Field
             key={axis}
@@ -478,7 +507,7 @@ function OpponentEditor({
           ? "Deck is valid."
           : validation.errors.map((error) => error.message).join(" ")}
       </p>
-    </section>
+    </Accordion>
   );
 }
 

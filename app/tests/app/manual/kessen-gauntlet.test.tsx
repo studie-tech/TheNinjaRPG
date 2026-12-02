@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import * as saveHook from "@/hooks/kessen/useKessenGauntlet";
 import * as roleHook from "@/hooks/useRequireRole";
@@ -7,8 +7,11 @@ import * as guardHook from "@/hooks/useUnsavedChangesGuard";
 import * as ContentBox from "@/layout/ContentBox";
 import * as CircuitMap from "@/layout/kessen/hub/CircuitMap";
 import * as Link from "@/layout/Link";
+import { starterDeck } from "@/libs/kessen/deck";
+import { KESSEN_NPCS } from "@/libs/kessen/npcs";
 import { ManualKessenGauntletScreen } from "@/screens/manual/kessen/ManualKessenGauntletScreen";
 import * as upload from "@/utils/uploadthing";
+import { KESSEN_SEED_CATALOG } from "../../libs/kessen/fixtures/catalog";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -95,3 +98,134 @@ it("retains drafts until an explicit confirmed reload, including the same saved 
   );
   expect(refetch).toHaveBeenCalledTimes(1);
 });
+
+const data = {
+  revision: 1,
+  configuration: {
+    mapImage: "",
+    boardImage: "",
+    opponents: [
+      {
+        aiId: "gauntlet-ai",
+        location: "East gate",
+        tier: "GENIN" as const,
+        x: 26,
+        y: 22,
+        ...starterDeck("AKIKAZE"),
+      },
+    ],
+  },
+  ais: [{ userId: "gauntlet-ai", username: "Challenger", avatar: null, npcTitle: "" }],
+};
+
+it("previews every Circuit opponent and keeps labeled, collapsible decks before the save controls and map", () => {
+  mockQueries();
+  const map = vi.spyOn(CircuitMap, "CircuitMap");
+  const view = render(<ManualKessenGauntletScreen />);
+  const circuit = map.mock.calls.at(-1)![0].circuit;
+  expect(circuit.map((npc) => npc.key)).toEqual([
+    ...KESSEN_NPCS.map((npc) => npc.key),
+    "gauntlet:gauntlet-ai",
+  ]);
+  expect(circuit.find((npc) => npc.key === "gauntlet:gauntlet-ai")?.position).toEqual({
+    x: 26,
+    y: 22,
+  });
+  const opponent = view.getByRole("button", { name: /Opponent 1: Challenger/ });
+  expect(opponent.textContent).toContain("Deck is valid.");
+  expect(opponent.getAttribute("aria-expanded")).toBe("false");
+  expect(view.queryByLabelText("Location")).toBeNull();
+  fireEvent.click(opponent);
+  expect(view.getByText("Gauntlet AI", { selector: "label" }).getAttribute("for")).toBe(
+    view.getByRole("combobox", { name: "Gauntlet AI" }).id,
+  );
+  expect(view.getByText("Leader", { selector: "label" }).getAttribute("for")).toBe(
+    view.getByRole("combobox", { name: "Leader" }).id,
+  );
+  fireEvent.change(view.getByLabelText("Location"), {
+    target: { value: "Draft location" },
+  });
+  fireEvent.click(opponent);
+  fireEvent.click(opponent);
+  expect((view.getByLabelText("Location") as HTMLInputElement).value).toBe(
+    "Draft location",
+  );
+  const save = view.getByRole("button", { name: "Save Gauntlet" });
+  const preview = view.getByRole("heading", { name: "Map preview" });
+  expect(
+    save.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Remove card 1" }));
+  fireEvent.click(opponent);
+  expect(opponent.textContent).toContain("Deck needs attention.");
+});
+
+it.each([false, true])(
+  "locks edits and actions until reload settles (isError=%s)",
+  async (isError) => {
+    let settle!: (result: { isError: boolean }) => void;
+    const refetch = vi.fn(
+      () =>
+        new Promise<{ isError: boolean }>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    mockQueries(refetch);
+    const view = render(<ManualKessenGauntletScreen />);
+    fireEvent.click(view.getByRole("button", { name: /Opponent 1: Challenger/ }));
+    fireEvent.change(view.getByLabelText("Location"), {
+      target: { value: "Draft location" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Reload configuration" }));
+    expect(
+      view.getByRole("button", { name: "Reloading…" }).hasAttribute("disabled"),
+    ).toBe(true);
+    for (const control of view.container.querySelectorAll(
+      "input, button[role='combobox']",
+    )) {
+      expect(control.hasAttribute("disabled")).toBe(true);
+    }
+    for (const name of [
+      "Save Gauntlet",
+      "Add opponent",
+      "Add card",
+      "Remove opponent 1",
+      "Remove card 1",
+    ]) {
+      expect(view.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
+    }
+    await act(async () => settle({ isError }));
+    expect(
+      view
+        .getByRole("button", { name: "Reload configuration" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    if (!isError)
+      fireEvent.click(view.getByRole("button", { name: /Opponent 1: Challenger/ }));
+    expect((view.getByLabelText("Location") as HTMLInputElement).value).toBe(
+      isError ? "Draft location" : "East gate",
+    );
+    expect(view.getByLabelText("Location").hasAttribute("disabled")).toBe(false);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  },
+);
+
+const mockQueries = (
+  refetch: () => Promise<{ isError: boolean }> = async () => ({ isError: false }),
+) => {
+  vi.spyOn(guardHook, "useUnsavedChangesGuard").mockReturnValue({
+    confirmDiscard: (action: () => void) => action(),
+    dialog: <></>,
+  });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    kessenGauntlet: { get: { useQuery: () => ({ data, isPending: false, refetch }) } },
+    kessen: {
+      getCatalog: {
+        useQuery: () => ({
+          data: { cards: KESSEN_SEED_CATALOG, packs: [] },
+          isPending: false,
+        }),
+      },
+    },
+  });
+};
