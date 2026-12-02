@@ -48,13 +48,15 @@ describeWithDatabase("Elder position migration", () => {
         [
           JSON.stringify({
             reward_rank: "ELDER",
-            reward_packages: [{ rewards: { reward_rank: "ELDER" } }],
+            description: "ELDER",
+            name: "ELDER",
+            reward_packages: [{ name: "ELDER", rewards: { reward_rank: "ELDER" } }],
           }),
         ],
       );
       const fighters = [
         { userId: "first", rank: "JONIN" },
-        { userId: "second", rank: "ELDER", level: 100 },
+        { userId: "second", rank: "ELDER", level: 100, username: "ELDER" },
       ];
       await query(
         "INSERT INTO Battle (id, background, battleType, usersState, usersEffects, groundEffects, extraState) VALUES ('battle', 'default', 'COMBAT', ?, '[]', '[]', ?)",
@@ -62,10 +64,53 @@ describeWithDatabase("Elder position migration", () => {
           JSON.stringify(fighters),
           JSON.stringify({
             balanceParticipants: [{ userId: "second", rank: "ELDER" }],
+            jutsus: {
+              elder: { requiredRank: "ELDER", description: "ELDER", name: "ELDER" },
+            },
+            questData: [
+              {
+                reward_rank: "ELDER",
+                objectives: [{ description: "ELDER", text: "ELDER" }],
+              },
+            ],
+            profileCacheSnapshots: { second: { rank: "ELDER" } },
           }),
         ],
       );
+      const quest = {
+        reward: { reward_rank: "ELDER", reward_items: [{ ids: ["ELDER"], number: 1 }] },
+        objectives: [
+          {
+            description: "ELDER",
+            nextObjectiveId: [{ text: "ELDER" }],
+            reward_rank: "ELDER",
+          },
+        ],
+        description: '"rank": "ELDER"',
+      };
+      await query(
+        "INSERT INTO Quest (id, name, questType, content) VALUES ('quest', 'ELDER', 'story', ?)",
+        [JSON.stringify(quest)],
+      );
       await query(migration);
+      const [quests] = await query<RowDataPacket[]>("SELECT name, content FROM Quest");
+      expect(quests[0]).toMatchObject({
+        name: "ELDER",
+        content: {
+          ...quest,
+          reward: {
+            reward_rank: "JONIN",
+            reward_items: [{ ids: ["ELDER"], number: 1 }],
+          },
+          objectives: [
+            {
+              description: "ELDER",
+              nextObjectiveId: [{ text: "ELDER" }],
+              reward_rank: "JONIN",
+            },
+          ],
+        },
+      });
       const [users] = await query<RowDataPacket[]>(
         "SELECT userId, `rank`, isElder FROM UserData ORDER BY userId",
       );
@@ -93,13 +138,25 @@ describeWithDatabase("Elder position migration", () => {
       );
       expect(packages[0]?.rewards).toEqual({
         reward_rank: "JONIN",
-        reward_packages: [{ rewards: { reward_rank: "JONIN" } }],
+        description: "ELDER",
+        name: "ELDER",
+        reward_packages: [{ name: "ELDER", rewards: { reward_rank: "JONIN" } }],
       });
       const [battles] = await query<RowDataPacket[]>(
         "SELECT usersState, extraState FROM Battle",
       );
       expect(battles[0]?.extraState).toEqual({
         balanceParticipants: [{ userId: "second", rank: "JONIN" }],
+        jutsus: {
+          elder: { requiredRank: "JONIN", description: "ELDER", name: "ELDER" },
+        },
+        questData: [
+          {
+            reward_rank: "JONIN",
+            objectives: [{ description: "ELDER", text: "ELDER" }],
+          },
+        ],
+        profileCacheSnapshots: { second: { rank: "JONIN" } },
       });
       expect(battles[0]?.usersState).toEqual([
         fighters[0],

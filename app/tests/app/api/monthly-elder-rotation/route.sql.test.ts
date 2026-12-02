@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { GET } from "@/app/api/monthly-elder-rotation/route";
 import { actionLog, clan, userData, village } from "@/drizzle/schema";
 import * as gamesettings from "@/libs/gamesettings";
+import * as elderQueries from "@/queries/elder";
 import { insertClans, insertUsers } from "../../../setup/factories";
 import { timerClaimFixture } from "../../../setup/gameTimers";
 import { resetServerModuleStubs, stubCronAuth } from "../../../setup/serverModules";
@@ -88,6 +89,31 @@ describeWithDatabase("monthly elder rotation log", () => {
     vi.restoreAllMocks();
     resetServerModuleStubs();
     setSystemTime();
+  });
+
+  it("skips a nominee who becomes Kage after the village snapshot and records the lost appointment", async () => {
+    const db = await getTestDatabase();
+    const readVillages = elderQueries.listVillageForHandleCutoff;
+    vi.spyOn(elderQueries, "listVillageForHandleCutoff").mockImplementation(((client) =>
+      (async () => {
+        const villages = await readVillages(client);
+        await db
+          .update(village)
+          .set({ kageId: "renominated" })
+          .where(eq(village.id, "rotation-village"));
+        return villages;
+      })()) as typeof readVillages);
+    expect((await GET(request())).status).toBe(200);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "renominated") }),
+    ).toMatchObject({ isElder: false });
+    const logs = await db.query.actionLog.findMany({
+      where: eq(actionLog.userId, "renominated"),
+    });
+    expect(logs.some((log) => log.relatedMsg?.includes("promoted"))).toBe(false);
+    expect(logs.find((log) => log.relatedMsg?.includes("skipped"))?.changes).toContain(
+      "Reason: Eligibility changed before appointment",
+    );
   });
 
   it("logs demotions, promotions and skipped nominees with the rank changes", async () => {

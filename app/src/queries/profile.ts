@@ -1123,7 +1123,7 @@ export const insertActionLogForUpdateUser = (
 /** Build the `userData` update for `updateUser`, setting `userId`, using predicates on `userId`. */
 export const updateUserDataForUpdateUser = (
   client: Pick<DrizzleClient, "update">,
-  target: { userId: string; isElder: boolean },
+  target: { userId: string; isElder: boolean; villageId: string | null },
   usernameChanged: false | true,
   input: {
     data: {
@@ -1147,7 +1147,7 @@ export const updateUserDataForUpdateUser = (
   staffAccountChanged: false | true,
   rankedLpChanged: false | true,
   roleChanged: false | true,
-  village: {
+  targetVillage: {
     type: "VILLAGE" | "OUTLAW" | "SAFEZONE" | "HIDEOUT" | "STRONGHOLD";
     sector: number;
   },
@@ -1184,14 +1184,32 @@ export const updateUserDataForUpdateUser = (
       ...(roleChanged ? { role: input.data.role } : {}),
       ...(villageChanged
         ? {
-            isOutlaw: village.type === "OUTLAW",
-            sector: village.sector,
+            isOutlaw: targetVillage.type === "OUTLAW",
+            sector: targetVillage.sector,
             longitude: ALLIANCEHALL_LONG,
             latitude: ALLIANCEHALL_LAT,
           }
         : {}),
     })
-    .where(eq(userData.userId, target.userId));
+    .where(
+      and(
+        eq(userData.userId, target.userId),
+        // An appointment must still belong to the village whose office was reviewed.
+        input.data.isElder === true && !target.isElder
+          ? and(
+              isNull(userData.anbuId),
+              target.villageId
+                ? eq(userData.villageId, target.villageId)
+                : isNull(userData.villageId),
+              sql`NOT EXISTS (SELECT 1 FROM ${village} WHERE ${village.id} = ${target.villageId} AND ${village.kageId} = ${userData.userId})`,
+            )
+          : undefined,
+        // A village move cannot silently remove an office granted while the form was open.
+        villageChanged && input.data.isElder !== false
+          ? eq(userData.isElder, false)
+          : undefined,
+      ),
+    );
 
 /** Build the `actionLog` insert for `updateUser`. */
 export const insertActionLogForUpdateUser2 = (
@@ -2345,18 +2363,23 @@ export const updateUserDataForFetchUpdatedUserOnce = (
     );
 
 /**
- * Build the `village` update for `fetchUpdatedUserOnce`, setting `kageId` and
- * `leaderUpdatedAt`, using predicates on `id`.
+ * Assign the replacement Kage and clear a human successor's Elder office together.
+ * AI fallback offices are retained. Drizzle's MySQL update builder cannot update
+ * both joined tables in one statement.
  */
 export const updateVillageForFetchUpdatedUserOnce = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   elder: { userId: string },
   previousVillageId: string,
 ) =>
-  client
-    .update(village)
-    .set({ kageId: elder.userId, leaderUpdatedAt: new Date() })
-    .where(eq(village.id, previousVillageId));
+  client.execute(sql`
+  UPDATE ${village}
+  INNER JOIN ${userData} ON ${userData.userId} = ${elder.userId}
+  SET ${village.kageId} = ${elder.userId},
+      ${village.leaderUpdatedAt} = ${new Date()},
+      ${userData.isElder} = IF(${userData.isAi}, ${userData.isElder}, false)
+  WHERE ${village.id} = ${previousVillageId}
+`);
 
 /** Build the `userData` update for `fetchUpdatedUserOnce`, setting `villagePrestige`, using predicates on `userId`. */
 export const updateUserDataForFetchUpdatedUserOnce2 = (

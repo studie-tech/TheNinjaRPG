@@ -39,7 +39,6 @@ import {
   listVillageElderVoteForInitiateKageRemovalVote,
   selectUserDataForUpgradeStructure,
   updateUserDataForSendKagePrestige,
-  updateUserDataForTakeKage,
   updateVillageElderVoteForNominateKage,
   updateVillageForPayStructureMaintenance,
   updateVillageForResignKage,
@@ -198,22 +197,20 @@ export const kageRouter = createTRPCRouter({
       if (user.village?.type !== "VILLAGE") return errorResponse("Only for villages");
       if (!canTakeKage(user.role)) return errorResponse("Not staff");
       // Update
-      const [result] = await Promise.all([
-        updateVillageForTakeKage(ctx.drizzle, user),
-        // The outgoing kage keeps their village prestige: a staff takeover is an
-        // administrative action and must not cost the displaced player anything.
-        updateUserDataForTakeKage(ctx.drizzle, user),
-        insertActionLogForTakeKage(
-          ctx.drizzle,
-          ctx,
-          {
-            userId: user.userId,
-            village: { name: user.village.name, kageId: user.village.kageId },
-          },
-          input,
-        ),
-      ]);
-      if (result.rowsAffected === 0) return errorResponse("No village found");
+      const result = await updateVillageForTakeKage(ctx.drizzle, user);
+      if (result.rowsAffected === 0)
+        return errorResponse(
+          "Village or ANBU membership changed. Reload and try again",
+        );
+      await insertActionLogForTakeKage(
+        ctx.drizzle,
+        ctx,
+        {
+          userId: user.userId,
+          village: { name: user.village.name, kageId: user.village.kageId },
+        },
+        input,
+      );
       return { success: true, message: "You have taken the kage position" };
     }),
   upsertNotice: protectedProcedure

@@ -169,31 +169,26 @@ export const insertActionLogForSendKagePrestige = (
     relatedValue: input.amount,
   });
 
-/** Build the `village` update for `takeKage`, using predicates on `id`. */
+/**
+ * Assign staff leadership and clear the incoming Kage's Elder office atomically.
+ * Drizzle's MySQL update builder cannot update both joined tables in one statement.
+ */
 export const updateVillageForTakeKage = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   user: { userId: string; villageId: null | string },
 ) =>
-  client
-    .update(village)
-    .set({ kageId: user.userId, leaderUpdatedAt: new Date(), kageSchedule: null })
-    .where(eq(village.id, user.villageId ?? ""));
-
-/** Build the `userData` update for `takeKage`, setting `isElder` and `villagePrestige`, using predicates on `userId`. */
-export const updateUserDataForTakeKage = (
-  client: Pick<DrizzleClient, "update">,
-  user: { villagePrestige: number; userId: string },
-) =>
-  client
-    .update(userData)
-    .set({
-      isElder: false,
-      villagePrestige:
-        user.villagePrestige > KAGE_DEFAULT_PRESTIGE
-          ? user.villagePrestige
-          : KAGE_DEFAULT_PRESTIGE,
-    })
-    .where(eq(userData.userId, user.userId));
+  client.execute(sql`
+  UPDATE ${village}
+  INNER JOIN ${userData} ON ${userData.userId} = ${user.userId}
+    AND ${userData.villageId} = ${village.id}
+  SET ${village.kageId} = ${user.userId},
+      ${village.leaderUpdatedAt} = ${new Date()},
+      ${village.kageSchedule} = NULL,
+      ${userData.isElder} = false,
+      ${userData.villagePrestige} = GREATEST(${userData.villagePrestige}, ${KAGE_DEFAULT_PRESTIGE})
+  WHERE ${village.id} = ${user.villageId ?? ""}
+    AND ${userData.anbuId} IS NULL
+`);
 
 /** Build the `actionLog` insert for `takeKage`. */
 export const insertActionLogForTakeKage = (

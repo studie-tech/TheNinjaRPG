@@ -288,7 +288,13 @@ export const assignUserToAnbu = (
   client
     .update(userData)
     .set({ anbuId })
-    .where(and(eq(userData.userId, userId), isNull(userData.anbuId)));
+    .where(
+      and(
+        eq(userData.userId, userId),
+        isNull(userData.anbuId),
+        eq(userData.isElder, false),
+      ),
+    );
 
 /** Build the `anbuSquad` insert for `createSquad`. */
 export const insertAnbuSquadForCreateSquad = (
@@ -467,6 +473,7 @@ export const executeAcceptAnbuRequest = (
         AND ${anbuSquad.memberCount} < ${ANBU_MAX_MEMBERS}
         AND ${userData.userId} = ${accept.requesterId}
         AND ${userData.anbuId} IS NULL
+        AND ${userData.isElder} = false
         AND ${userData.villageId} = ${anbuSquad.villageId}
     `);
 

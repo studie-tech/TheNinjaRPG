@@ -58,6 +58,7 @@ describeWithDatabase("staff kage takeover", () => {
     expect(storedVillage?.kageId).toBe("staff");
     expect(outgoing?.villagePrestige).toBe(OUTGOING_KAGE_PRESTIGE);
     expect(staff?.rank).toBe("JONIN");
+    expect(staff?.isElder).toBe(false);
     expect(staff?.villagePrestige).toBe(KAGE_DEFAULT_PRESTIGE);
     expect(logs).toHaveLength(1);
   });

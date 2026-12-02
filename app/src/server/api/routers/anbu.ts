@@ -229,7 +229,9 @@ export const anbuRouter = createTRPCRouter({
       const anbuId = nanoid();
       const leaderClaim = await assignUserToAnbu(ctx.drizzle, anbuId, leader.userId);
       if (leaderClaim.rowsAffected === 0) {
-        return errorResponse("Leader already in a squad");
+        return errorResponse(
+          "Leader joined a squad or became Elder. Reload and try again",
+        );
       }
       try {
         await insertAnbuSquadForCreateSquad(
@@ -769,6 +771,7 @@ export async function acceptAnbuRequest(args: {
     return errorResponse("You can only accept pending requests");
   }
   if (requester.anbuId) return errorResponse("Requester already in a squad");
+  if (requester.isElder) return errorResponse("Elder cannot join ANBU");
   if (requester.villageId !== squad.villageId) return errorResponse("!= village");
   if (!hasRequiredRank(requester.rank, ANBU_MEMBER_RANK_REQUIREMENT)) {
     return errorResponse(`Rank must be at least ${ANBU_MEMBER_RANK_REQUIREMENT}`);
@@ -1039,6 +1042,7 @@ const describeLostAnbuAccept = async (client: DrizzleClient, requestId: string) 
   ]);
   if (request?.status !== "PENDING") return "You can only accept pending requests";
   if (requester?.anbuId) return "Requester already in a squad";
+  if (requester?.isElder) return "Elder cannot join ANBU";
   if (!squad || (squad.memberCount ?? 0) >= ANBU_MAX_MEMBERS) return "Squad is full";
   return "Request could not be accepted, please try again";
 };

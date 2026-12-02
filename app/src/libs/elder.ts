@@ -53,6 +53,7 @@ export const resolveElderRotation = (
     elderNomineeId: string | null;
   }[],
   nominees: ElderNominee[],
+  failedAppointments: ReadonlySet<string> = new Set(),
 ) => {
   const nomineeById = new Map(nominees.map((n) => [n.userId, n]));
   const logs: ElderRotationLogEntry[] = elders.map((elder) => ({
@@ -70,7 +71,11 @@ export const resolveElderRotation = (
     if (!nomineeId) continue;
     const nominee = nomineeById.get(nomineeId);
     const username = nominee?.username ?? nomineeId;
-    const reason = getElderNomineeSkipReason(nominee, clan);
+    const reason =
+      getElderNomineeSkipReason(nominee, clan) ??
+      (failedAppointments.has(nomineeId)
+        ? "Eligibility changed before appointment"
+        : undefined);
     if (!reason) toPromote.push(nomineeId);
     logs.push({
       userId: nomineeId,

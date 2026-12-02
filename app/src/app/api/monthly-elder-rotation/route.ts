@@ -166,19 +166,42 @@ async function handleRotation() {
             : [];
 
         // Determine all users to promote and the log of what happened to everyone
-        const { toPromote, logs } = resolveElderRotation(
-          elders,
-          [...eligibleByVillage.values()].flat(),
-          nominees.map((nominee) => ({
-            ...nominee,
-            isKage: villages.some((v) => v.kageId === nominee.userId),
-          })),
-        );
+        const eligibleClans = [...eligibleByVillage.values()].flat();
+        const candidates = nominees.map((nominee) => ({
+          ...nominee,
+          isKage: villages.some((v) => v.kageId === nominee.userId),
+        }));
+        const rotation = resolveElderRotation(elders, eligibleClans, candidates);
 
         // Promote all valid nominees, reset clan fields and log the outcome. One
         // statement at a time: a PlanetScale transaction session rejects overlapping
         // statements ("transaction in use"), aborting the transaction.
-        if (toPromote.length > 0) await updateUserDataForHandleRotation2(tx, toPromote);
+        let logs = rotation.logs;
+        if (rotation.toPromote.length > 0) {
+          const promoted = await updateUserDataForHandleRotation2(
+            tx,
+            rotation.toPromote,
+            eligibleClans,
+          );
+          if (promoted.rowsAffected !== rotation.toPromote.length) {
+            // Only a lost eligibility guard needs reconciliation; report actual appointments.
+            const currentNominees = await listUserDataForHandleRotation(
+              tx,
+              allNomineeIds,
+            );
+            const seated = new Set(
+              currentNominees
+                .filter((nominee) => nominee.isElder)
+                .map((nominee) => nominee.userId),
+            );
+            logs = resolveElderRotation(
+              elders,
+              eligibleClans,
+              candidates,
+              new Set(rotation.toPromote.filter((id) => !seated.has(id))),
+            ).logs;
+          }
+        }
         await updateClanForHandleRotation(tx, villageIds);
         if (logs.length > 0) await insertActionLogForHandleRotation(tx, logs);
       }),

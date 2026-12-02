@@ -199,6 +199,98 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     );
   });
 
+  it("rejects an ANBU join during reason moderation before any form changes", async () => {
+    const db = await getTestDatabase();
+    const before = await inventory();
+    vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+      async () => {
+        await db
+          .update(userData)
+          .set({ anbuId: "new-squad" })
+          .where(eq(userData.userId, OWNER));
+        return { allowUpdate: true, comment: "" };
+      },
+    );
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ isElder: true, username: "Renamed", items: [], jutsus: [] }),
+    });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("eligibility changed");
+    expect(await inventory()).toEqual(before);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+    ).toMatchObject({
+      isElder: false,
+      anbuId: "new-squad",
+      username: "InvOwner",
+      staffAccount: true,
+    });
+    expect(await db.query.actionLog.findMany()).toHaveLength(0);
+  });
+
+  it("rejects a village move if an Elder appointment commits during reason moderation", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(village)
+      .values({ id: "destination", sector: 2, name: "Destination", kageId: "other" });
+    vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+      async () => {
+        await db
+          .update(userData)
+          .set({ isElder: true })
+          .where(eq(userData.userId, OWNER));
+        return { allowUpdate: true, comment: "" };
+      },
+    );
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ villageId: "destination", items: [] }),
+    });
+    expect(result.success).toBe(false);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+    ).toMatchObject({
+      isElder: true,
+      villageId: "inventory-village",
+      staffAccount: true,
+    });
+    expect((await inventory()).items).toHaveLength(1);
+    expect(await db.query.actionLog.findMany()).toHaveLength(0);
+  });
+
+  it.each([undefined, false])(
+    "requires explicit Elder removal when changing village (isElder %s)",
+    async (isElder) => {
+      const db = await getTestDatabase();
+      await db
+        .insert(village)
+        .values({ id: "destination", sector: 2, name: "Destination", kageId: "other" });
+      await db
+        .update(userData)
+        .set({ isElder: true })
+        .where(eq(userData.userId, OWNER));
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({
+          villageId: "destination",
+          ...(isElder !== undefined ? { isElder } : {}),
+        }),
+      });
+      expect(result.success).toBe(isElder === false);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+      ).toMatchObject({
+        villageId: isElder === false ? "destination" : "inventory-village",
+        isElder: isElder !== false,
+      });
+      const logs = await db.query.actionLog.findMany();
+      expect(logs).toHaveLength(isElder === false ? 1 : 0);
+      if (isElder === false)
+        expect(JSON.stringify(logs[0]?.changes)).toContain("isElder");
+    },
+  );
+
   it("rejects an unauthorized Elder appointment before writing", async () => {
     const db = await getTestDatabase();
     await db.update(userData).set({ role: "USER" }).where(eq(userData.userId, STAFF));

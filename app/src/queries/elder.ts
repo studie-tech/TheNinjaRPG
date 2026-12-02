@@ -1,7 +1,7 @@
 /**
  * Database access for elder; authorization and transaction scopes stay in callers.
  */
-import { and, desc, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   actionLog,
@@ -235,18 +235,45 @@ export const listUserDataForHandleRotation = (
       isBanned: true,
       rank: true,
       anbuId: true,
+      isElder: true,
     },
   });
 
-/** Build the `userData` update for `handleRotation`, setting `isElder`, using predicates on `userId`. */
+/**
+ * Seat nominees only while their clan, village, rank and offices remain eligible.
+ * Drizzle's MySQL update builder cannot join the village row for this atomic guard.
+ */
 export const updateUserDataForHandleRotation2 = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   toPromote: string[],
+  clans: {
+    id: string;
+    villageId: string | null;
+    elderNomineeId: string | null;
+    leaderId: string;
+  }[],
 ) =>
-  client
-    .update(userData)
-    .set({ isElder: true })
-    .where(inArray(userData.userId, toPromote));
+  client.execute(sql`
+  UPDATE ${userData}
+  INNER JOIN ${village} ON ${village.id} = ${userData.villageId}
+  SET ${userData.isElder} = true
+  WHERE ${or(
+    ...clans
+      .filter((entry) => toPromote.includes(entry.elderNomineeId || entry.leaderId))
+      .map((entry) =>
+        and(
+          eq(userData.userId, entry.elderNomineeId || entry.leaderId),
+          eq(userData.clanId, entry.id),
+          eq(userData.villageId, entry.villageId ?? ""),
+        ),
+      ),
+  )}
+    AND ${userData.isElder} = false
+    AND ${userData.isBanned} = false
+    AND ${userData.anbuId} IS NULL
+    AND ${userData.rank} IN ('JONIN', 'ELITE JONIN')
+    AND ${village.kageId} <> ${userData.userId}
+`);
 
 /** Build the `actionLog` insert for `handleRotation`. */
 export const insertActionLogForHandleRotation = (

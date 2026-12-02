@@ -192,6 +192,26 @@ describeWithDatabase("ANBU request acceptance", () => {
     });
   });
 
+  it("keeps the request and squad unchanged when the applicant becomes Elder before acceptance", async () => {
+    const db = await getTestDatabase();
+    const raced = beforeStatements(db, anbuSquad, [
+      () =>
+        db
+          .update(userData)
+          .set({ isElder: true })
+          .where(eq(userData.userId, "applicant")),
+    ]);
+    expect(await accept(raced)).toEqual({
+      success: false,
+      message: "Elder cannot join ANBU",
+    });
+    expect(await state()).toMatchObject({
+      memberCount: 1,
+      applicantSquad: null,
+      status: "PENDING",
+    });
+  });
+
   it("makes an eligible applicant lead a leaderless squad and redirects its requests", async () => {
     const db = await getTestDatabase();
     await db.update(anbuSquad).set({ leaderId: null }).where(eq(anbuSquad.id, "squad"));
