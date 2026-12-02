@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import { CombatRewards, HuntingRewards } from "@/layout/CombatRewards";
+import { WIN_TRACKER_TASKS } from "@/libs/combat/settlement";
 import type { CombatResult } from "@/libs/combat/types";
 import type { HuntingReceipt } from "@/validators/hunting";
 
@@ -151,6 +152,48 @@ it("keeps quest and eligible PvP Energy explanations tied to their battle contex
   );
   expect(view.container.textContent).toContain("No battle rewards.");
   expect(view.container.textContent).not.toContain("Quest Energy");
+});
+
+it("explains weekly kills that do not advance PvP kill quests", () => {
+  const note = "not for PvP kill quests or village missions";
+  const result = combatResult({ pvpExperience: 3, weeklyPvpKills: 1 });
+  const view = render(
+    <CombatRewards
+      result={result}
+      isOutlaw={false}
+      showPvpEnergy={false}
+      isQuest={false}
+    />,
+  );
+  expect(view.container.textContent).toContain("Weekly PvP kills: +1");
+  expect(view.container.textContent).not.toContain(note);
+  view.rerender(
+    <CombatRewards
+      result={result}
+      isOutlaw={false}
+      showPvpEnergy={false}
+      isQuest={false}
+      countsForPvpKillQuests={false}
+    />,
+  );
+  expect(view.container.textContent).toContain("Weekly PvP kills: +1");
+  expect(view.container.textContent).toContain(note);
+  view.rerender(
+    <CombatRewards
+      result={{ ...result, weeklyPvpKills: 0 }}
+      isOutlaw={false}
+      showPvpEnergy={false}
+      isQuest={false}
+      countsForPvpKillQuests={false}
+    />,
+  );
+  expect(view.container.textContent).not.toContain(note);
+});
+
+it("advances PvP kill quests only from open-world combat wins", () => {
+  expect(WIN_TRACKER_TASKS.COMBAT).toBe("pvp_kills");
+  for (const battleType of ["VILLAGE_PROTECTOR", "SHRINE_WAR", "RANKED_PVP"] as const)
+    expect(WIN_TRACKER_TASKS[battleType]).toBeUndefined();
 });
 
 it("renders a persisted hunting receipt once and retains additional combat rewards", () => {

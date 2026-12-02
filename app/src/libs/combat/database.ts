@@ -1,7 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { buildCombatProfileUpdate, canCacheCombatCompletion } from "@/deltas/combat";
-import type { BattleType } from "@/drizzle/constants";
 import {
   BALANCE_EXCLUSION_IDS,
   ENERGY_PVP_LOSS_REWARD,
@@ -44,6 +43,7 @@ import {
   hydrateUserForQuests,
   isPvpEnergyRewardBattle,
   villageDutyVictory,
+  WIN_TRACKER_TASKS,
 } from "@/libs/combat/settlement";
 import type {
   ActionEffect,
@@ -1849,14 +1849,6 @@ export const updateUser = async (
     }
   }
   return { updatedQuestIds };
-};
-
-/** The win counter each battle type advances. */
-const WIN_TRACKER_TASKS: Partial<Record<BattleType, CombatQuestTrackerTask["task"]>> = {
-  COMBAT: "pvp_kills",
-  ARENA: "arena_kills",
-  RANDOM_ENCOUNTER: "random_encounter_wins",
-  SPARRING: "spars_won",
 };
 
 /** Charge the war-torn death penalty to equipped, durable non-consumables. */
