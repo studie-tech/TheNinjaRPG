@@ -24,7 +24,7 @@ export const kessenGauntletImageSchema = z
   }, "Use an uploaded game media URL without resize parameters.");
 
 export const kessenGauntletOpponentSchema = z.object({
-  aiId: z.string().min(1).max(182),
+  aiId: z.string().min(1).max(55),
   location: z.string().trim().min(1).max(191),
   tier: z.enum(KessenTiers),
   x: z.number().min(5).max(95),

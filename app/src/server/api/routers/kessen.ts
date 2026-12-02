@@ -223,7 +223,7 @@ export const kessenRouter = createTRPCRouter({
           z
             .string()
             .regex(/^gauntlet:[A-Za-z0-9_-]+$/)
-            .max(191),
+            .max(64),
         ]),
         mode: z.enum(KESSEN_CIRCUIT_MODES),
         deck: kessenDeckSourceSchema,

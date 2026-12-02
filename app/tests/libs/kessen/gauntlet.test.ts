@@ -55,3 +55,13 @@ it("accepts only game media URLs and bounded, unique opponents", () => {
     }).success,
   ).toBe(false);
 });
+
+it("rejects AI identifiers that would exceed persisted NPC keys", () => {
+  const opponent = { ...configuration.opponents[0]!, aiId: "a".repeat(56) };
+  expect(
+    kessenGauntletConfigurationSchema.safeParse({
+      ...configuration,
+      opponents: [opponent],
+    }).success,
+  ).toBe(false);
+});
