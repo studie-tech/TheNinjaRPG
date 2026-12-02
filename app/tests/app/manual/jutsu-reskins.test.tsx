@@ -88,6 +88,13 @@ it("lists reskin variants and player reskins on the reskins page", async () => {
   const variants = view.getByRole("region", { name: "Reskin Variants" });
   const players = view.getByRole("region", { name: "Player Reskins" });
   await waitFor(() => expect(within(variants).getByText("Variant jutsu")).toBeTruthy());
+  expect(ItemWithEffects.default).toHaveBeenCalledWith(
+    expect.objectContaining({
+      item: expect.objectContaining({ id: "variant" }),
+      showCopy: "jutsu",
+    }),
+    undefined,
+  );
   expect(within(variants).queryByText("Base jutsu")).toBeNull();
   await waitFor(() => expect(within(players).getByText("Player reskin")).toBeTruthy());
   expect(requests).toContainEqual({

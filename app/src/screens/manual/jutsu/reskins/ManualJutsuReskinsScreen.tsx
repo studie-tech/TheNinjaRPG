@@ -129,6 +129,7 @@ export function ManualJutsuReskinsScreen() {
               detailHref={`/manual/jutsu/${jutsu.id}`}
               onDelete={(id: string) => removeVariant({ id })}
               showEdit="jutsu"
+              showCopy="jutsu"
               showStatistic="jutsu"
             />
           </div>
