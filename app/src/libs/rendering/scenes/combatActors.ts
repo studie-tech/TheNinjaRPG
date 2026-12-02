@@ -103,7 +103,7 @@ export const createCombatActors = (
   let spriteAnimationsShown = true;
   const shadow = createSoftShadowTexture();
   game.own(() => shadow.destroy(true));
-  const sync = (next: CombatActorSnapshot) => {
+  const sync = (next: CombatActorSnapshot, seek = false) => {
     snapshot = next;
     const wanted = new Set(next.battle.usersState.map((user) => user.userId));
     for (const [id, record] of records)
@@ -129,7 +129,8 @@ export const createCombatActors = (
       const parts = combatActorParts(user, tile, next.battle);
       const signature = JSON.stringify(parts);
       if (!record || record.signature !== signature) {
-        if (!record && (user.curHealth <= 0 || user.fledBattle)) continue;
+        // Recorded seeks also restore tombstones for fighters never shown on this scene.
+        if (!record && !seek && (user.curHealth <= 0 || user.fledBattle)) continue;
         const previous = record;
         const previousPosition = previous
           ? { x: previous.root.x, y: previous.root.y }

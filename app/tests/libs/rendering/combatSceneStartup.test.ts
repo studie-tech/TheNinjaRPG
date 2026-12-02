@@ -177,6 +177,63 @@ describe("combat scene startup", () => {
     },
   );
 
+  it("shows the same later-wave tombstone after a direct seek and sequential playback", async () => {
+    const createActors = vi.spyOn(combatActors, "createCombatActors");
+    const fixture = start();
+    fixture.fighterArt.resolve(Texture.WHITE);
+    const scene = await fixture.scene;
+    fixture.tick();
+    const actors = createActors.mock.results[0]!.value as ReturnType<
+      typeof combatActors.createCombatActors
+    >;
+    const original = fixture.snapshot().battle;
+    const later = makeBattleUser("later-wave", {
+      isAi: true,
+      isOriginal: true,
+      longitude: 6,
+      latitude: 5,
+    });
+    const arrived = {
+      ...original,
+      version: (original.version ?? 0) + 1,
+      usersState: [...original.usersState, later],
+    } as typeof original;
+    const defeated = {
+      ...arrived,
+      version: arrived.version + 1,
+      usersState: [...original.usersState, { ...later, curHealth: 0 }],
+    };
+    const present = async (battle: typeof original, seek = false) => {
+      fixture.patchSnapshot({ battle, active: false });
+      if (seek) scene.seek();
+      else scene.refresh();
+      fixture.tick();
+      await actors.ready();
+      fixture.tick();
+    };
+    // Live catch-up keeps its first-sighting guard for fighters already defeated.
+    await present(defeated);
+    expect(actors.container.getChildByLabel(later.userId)).toBeNull();
+    await present(arrived);
+    await present(defeated);
+    const tombstone = () =>
+      actors.container
+        .getChildByLabel(later.userId)
+        ?.getChildByLabel("tombstone", true);
+    expect(tombstone()?.visible).toBe(true);
+    const position = actors.position(later.userId)?.clone();
+
+    await present(original, true);
+    expect(actors.container.getChildByLabel(later.userId)).toBeNull();
+    await present(defeated, true);
+    expect(tombstone()?.visible).toBe(true);
+    expect(actors.position(later.userId)).toMatchObject({
+      x: position?.x,
+      y: position?.y,
+    });
+    expect(actors.isAnimating()).toBe(false);
+  });
+
   it("seeks in place without movement or strike cues, then resumes animated movement", async () => {
     const createActors = vi.spyOn(combatActors, "createCombatActors");
     const fixture = start();

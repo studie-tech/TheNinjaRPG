@@ -408,11 +408,14 @@ export const createCombatScene = async (options: {
       ).then(() => preloads.dispose());
     };
     const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
-      actors.sync({
-        battle: snapshot.battle,
-        viewer: snapshot.viewer,
-        aggro: snapshot.aggro,
-      });
+      actors.sync(
+        {
+          battle: snapshot.battle,
+          viewer: snapshot.viewer,
+          aggro: snapshot.aggro,
+        },
+        seek,
+      );
       fadeSceneryNearPositions(
         art.entries,
         data.grid,
