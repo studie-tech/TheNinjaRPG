@@ -79,3 +79,4 @@ UPDATE `UserTitle` SET `effects` = CAST(REPLACE(CAST(`effects` AS CHAR), '"ELDER
 WHERE JSON_SEARCH(`effects`, 'one', 'ELDER') IS NOT NULL;
 UPDATE `War` SET `rules` = CAST(REPLACE(CAST(`rules` AS CHAR), '"ELDER"', '"JONIN"') AS JSON)
 WHERE JSON_SEARCH(`rules`, 'one', 'ELDER') IS NOT NULL;
+CREATE INDEX `UserData_isElder_idx` ON `UserData` (`isElder`);
