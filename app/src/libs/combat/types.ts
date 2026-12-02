@@ -250,6 +250,8 @@ export type CombatUserFields = {
     enmityUserId?: string;
     /** Actual caster, retained separately from controller quest credit. */
     sourceUserId: string;
+    /** Full-source mitigation is prorated to this debt, so flat DR applies only once. */
+    reduction?: { snapshot: DamageReductionSnapshot; originalDamage: number };
     remainingDamage: number;
     remainingTurns: number;
     lastAppliedRound: number;
@@ -738,6 +740,27 @@ export type EnmityDamageKey = (typeof HP_DAMAGE_KEYS)[number];
 /**
  * Battle Consequence, i.e. the permanent things that happen to a user as a result of an action
  */
+/** Ordered reduction stages captured for one damage source. */
+export type DamageReductionStages = {
+  gear: number;
+  stage1: number;
+  combat: number;
+  static: number;
+  keystone: number;
+  bloodline: number;
+};
+
+/** Frozen offensive stages and outgoing reductions; incoming defenses remain live. */
+export type DamageReductionSnapshot = {
+  baseDamage: number;
+  staticIncrease: number;
+  keystoneIncrease: number;
+  bloodlineIncrease: number;
+  elements: ElementName[];
+  allowBloodlineDamageDecrease: boolean;
+  attacker: DamageReductionStages;
+};
+
 export type Consequence = {
   userId: string;
   targetId: string;
@@ -750,6 +773,7 @@ export type Consequence = {
   instantKillDamage?: number;
   /** Base damage value used for additive percentage modifier calculations (e.g., increaseDamageGiven) */
   baseDamageForModifiers?: number;
+  damageReduction?: { snapshot: DamageReductionSnapshot; originalDamage: number };
   wound?: number;
   reflect?: number;
   /** Combined eligible Parry percentage, resolved once per direct hit. */
