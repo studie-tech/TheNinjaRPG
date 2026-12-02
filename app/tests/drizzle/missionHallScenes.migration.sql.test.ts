@@ -13,7 +13,7 @@ import {
 } from "../setup/testDatabase";
 
 const migration = await readFile(
-  new URL("../../drizzle/migrations/0202_sticky_crusher_hogan.sql", import.meta.url),
+  new URL("../../drizzle/migrations/0203_common_ken_ellis.sql", import.meta.url),
   "utf8",
 );
 const statements = migration
