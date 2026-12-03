@@ -58,6 +58,7 @@ const models = createLeaseCache({
   bytes: (entry) => entry.bytes,
   idleBudget: 32 * 1024 * 1024,
   idleLimit: 48,
+  maxConcurrentLoads: 4,
 });
 
 /** Share immutable decoded models; consumers clone instances and retain a lease while using them. */
