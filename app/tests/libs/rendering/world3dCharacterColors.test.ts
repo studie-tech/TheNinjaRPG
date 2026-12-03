@@ -1,0 +1,147 @@
+import { describe, expect, it } from "bun:test";
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DataTexture,
+  MeshStandardMaterial,
+  SRGBColorSpace,
+} from "three";
+import { shadeCharacterMedia } from "@/libs/characterSprites/characterMedia";
+import {
+  colorCharacterGeometry,
+  colorCharacterPixels,
+  createCharacterColorMaterial,
+} from "@/libs/rendering/world3d/characterColors";
+
+const mask = {
+  version: 1 as const,
+  width: 2,
+  height: 1,
+  surface: 4,
+  region: 1,
+  reference: 0.25,
+  channels: ["16"],
+};
+
+describe("3D character colours", () => {
+  it("keeps identity, cloth regions, leather and fixed details independent on owned geometry", () => {
+    const source = new BufferGeometry();
+    source.setAttribute(
+      "color",
+      new BufferAttribute(new Uint16Array(18).fill(20000), 3, true),
+    );
+    for (const [name, values] of [
+      ["_surface", [1, 2, 3, 4, 4, 8]],
+      ["_body_region", [0, 0, 0, 1, 1, 1]],
+      ["_dye_channel", [0, 0, 0, 1, 6, 2]],
+      ["_dye_shade", [1, 0.5, 1.2, 1.1, 0.8, 1]],
+    ] as const)
+      source.setAttribute(name, new BufferAttribute(new Float32Array(values), 1));
+    const geometry = source.clone();
+    colorCharacterGeometry(geometry, {
+      skin: [0.8, 0.4, 0.2],
+      hair: [0.1, 0.2, 0.3],
+      eyes: [1, 0, 0],
+      base: [0, 0, 1],
+      materials: { cloth: [1, 0, 0], leather: [0.2, 0.1, 0.05] },
+      regions: { 1: [0, 1, 0] },
+    });
+    const color = geometry.getAttribute("color");
+    expect(color.getX(0)).toBeCloseTo(0.8);
+    expect(color.getZ(1)).toBeCloseTo(0.15);
+    expect(color.getX(2)).toBeCloseTo(1.2);
+    expect(color.getY(3)).toBeCloseTo(1.1);
+    expect(color.getX(4)).toBeCloseTo(0.16);
+    expect(color.getX(5)).toBeCloseTo(20000 / 65535);
+    expect(Array.from(source.getAttribute("color").array)).toEqual(
+      Array(18).fill(20000),
+    );
+  });
+
+  it("matches painted palette intensity and preserves texture alpha", () => {
+    const source = new Uint8Array([128, 96, 64, 32, 240, 180, 90, 128]);
+    const target = [0.2, 0.4, 0.6] as const;
+    const pixels = colorCharacterPixels(
+      source,
+      { ...mask, surface: 3, original: true, channels: ["00"] },
+      { eyes: target },
+    );
+    const expected = shadeCharacterMedia(
+      {
+        width: 2,
+        height: 1,
+        depth: new Uint8Array(),
+        indexes: new Uint8Array([1, 2]),
+        albedo: new Uint8Array([128, 96, 64, 240, 180, 90]),
+        bands: 1,
+      },
+      { original: true, reference: 0.25 },
+      [...target],
+    );
+    for (const at of [0, 1, 2, 4, 5, 6])
+      expect(Math.abs((pixels[at] ?? 0) - (expected[at] ?? 0))).toBeLessThanOrEqual(1);
+    expect(pixels[3]).toBe(32);
+    expect(pixels[7]).toBe(128);
+    expect(Array.from(source)).toEqual([128, 96, 64, 32, 240, 180, 90, 128]);
+  });
+
+  it("uses regional fabric dyes without recolouring leather or fixed texture surfaces", () => {
+    const source = new Uint8Array([128, 128, 128, 255, 128, 128, 128, 200]);
+    const selection = {
+      regions: { 1: [1, 0, 0] as const },
+      materials: { leather: [0, 0, 1] as const },
+    };
+    const pixels = colorCharacterPixels(source, mask, selection);
+    expect(pixels[0]).toBeGreaterThan(200);
+    expect(pixels[1]).toBe(0);
+    expect(pixels[4]).toBe(0);
+    expect(pixels[6]).toBeGreaterThan(200);
+    expect(colorCharacterPixels(source, { ...mask, surface: 8 }, selection)).toEqual(
+      source,
+    );
+  });
+
+  it("rejects mismatched and oversized embedded masks before recolouring", () => {
+    const source = new Uint8Array(8);
+    expect(() =>
+      colorCharacterPixels(source, { ...mask, channels: ["1"] }, {}),
+    ).toThrow("does not match");
+    expect(() =>
+      colorCharacterPixels(source, { ...mask, channels: ["~1:65535"] }, {}),
+    ).toThrow("too long");
+    expect(() =>
+      colorCharacterPixels(source, { ...mask, channels: ["19"] }, {}),
+    ).toThrow("Invalid character dye mask");
+    expect(() => colorCharacterPixels(source, { ...mask, width: 8192 }, {})).toThrow(
+      "invalid",
+    );
+  });
+
+  it("releases derived palettes exactly once without disposing or changing leased materials", () => {
+    const texture = new DataTexture(
+      new Uint8Array([128, 128, 128, 255, 128, 128, 128, 255]),
+      2,
+      1,
+    );
+    texture.colorSpace = SRGBColorSpace;
+    const source = new MeshStandardMaterial({ map: texture });
+    source.userData.characterDyes = mask;
+    const a = createCharacterColorMaterial(source, { base: [1, 0, 0] });
+    const b = createCharacterColorMaterial(source, { base: [0, 0, 1] });
+    expect(a.material).not.toBe(source);
+    expect(b.material.map).not.toBe(a.material.map);
+    let sharedDisposals = 0,
+      ownedDisposals = 0;
+    source.addEventListener("dispose", () => sharedDisposals++);
+    texture.addEventListener("dispose", () => sharedDisposals++);
+    a.material.addEventListener("dispose", () => ownedDisposals++);
+    a.material.map?.addEventListener("dispose", () => ownedDisposals++);
+    a.dispose();
+    a.dispose();
+    expect(ownedDisposals).toBe(2);
+    expect(sharedDisposals).toBe(0);
+    expect(source.map).toBe(texture);
+    expect(source.color.toArray()).toEqual([1, 1, 1]);
+    b.dispose();
+  });
+});
