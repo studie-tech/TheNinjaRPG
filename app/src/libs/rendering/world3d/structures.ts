@@ -3,16 +3,10 @@ import { Group, Mesh } from "three";
 import type { VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
-import published from "@/libs/rendering/world3d/structures.json";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
-import { transformImageUrl } from "@/utils/image";
-
-const byArtwork = new Map(
-  Object.values(published.structures).map((entry) => [
-    `${entry.route}:${transformImageUrl(entry.sourceImage)}`,
-    entry.model,
-  ]),
-);
+import {
+  worldStructureLayout,
+  worldStructureMatrix,
+} from "@/libs/rendering/world3d/structureLayout";
 
 /** Load authored structure identities in parallel and place cloned models on their physical foundations. */
 export const createWorldStructures = async (
@@ -35,21 +29,19 @@ export const createWorldStructures = async (
   signal.addEventListener("abort", dispose, { once: true });
   try {
     const missing = await Promise.all(
-      structures.map(async (structure) => {
-        const tile = grid.getHex({ col: structure.longitude, row: structure.latitude });
-        const model = byArtwork.get(
-          `${structure.route}:${transformImageUrl(structure.image).split(/[?#]/)[0]}`,
-        );
-        if (!tile || !model) return 1;
-        const lease = acquireModelMedia(model);
+      worldStructureLayout(structures, grid).map(async (site) => {
+        const definition = site.definition;
+        if (!definition) return 1;
+        const lease = acquireModelMedia(definition.model);
         leases.push(lease);
         try {
           const source = await lease.resource;
           signal.throwIfAborted();
-          const instance = source.scene.clone(true);
-          const point = worldGroundPoint(tile, tile.width);
-          instance.position.set(point.x, worldGroundHeight(tile), point.z);
-          instance.userData.structureId = structure.id;
+          const instance = new Group();
+          instance.add(source.scene.clone(true));
+          instance.applyMatrix4(worldStructureMatrix(site.point, definition.entrance));
+          instance.userData.structureId = site.structureIds[0];
+          instance.userData.structureIds = site.structureIds;
           instance.traverse((object) => {
             if (!(object instanceof Mesh)) return;
             object.castShadow = true;
