@@ -1,13 +1,27 @@
 import { expect, it } from "bun:test";
 import { drizzle } from "drizzle-orm/mysql-proxy";
-import type { BattleAction } from "@/drizzle/schema";
+import { type BattleAction, battleAction } from "@/drizzle/schema";
 import {
   insertBattleActionForCreateAction,
+  listBattleReplay,
   selectMpvpBattleQueueForCreateAction,
   updateBattleForUpdateBattleState,
 } from "@/queries/combat";
 import type { DrizzleClient } from "@/server/db";
 import { makeCompleteBattle } from "../setup/combat";
+
+it("bounds replay tail reads by battle and exclusive version in chronological index order", () => {
+  const client = drizzle(async () => ({ rows: [] }), {
+    schema: { battleAction },
+  }) as unknown as DrizzleClient;
+  const query = listBattleReplay(client, "recording", 203).toSQL();
+  expect(query.sql).toContain("`battleAction`.`battleId` = ?");
+  expect(query.sql).toContain("`battleAction`.`battleVersion` > ?");
+  expect(query.sql).toContain(
+    "order by `battleAction`.`battleVersion` asc, `battleAction`.`battleRound` asc limit ?",
+  );
+  expect(query.params).toEqual(["recording", 203, 101]);
+});
 
 it("persists the replay capture clock with the version-guarded turn update", () => {
   const client = drizzle(async () => ({ rows: [] })) as unknown as DrizzleClient;

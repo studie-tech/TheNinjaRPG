@@ -3,7 +3,7 @@
 import {
   Pause,
   Play,
-  RefreshCw,
+  Radio,
   RotateCcw,
   Share2,
   SkipBack,
@@ -11,9 +11,10 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { useBattleReplay } from "@/hooks/useBattleReplay";
+import CombatHistory from "@/layout/CombatHistory";
 import { CombatLogDescription, CombatLogEffect } from "@/layout/combatLogText";
 import Loader from "@/layout/Loader";
 import { VisualizeEffects } from "@/layout/VisualizeEffects";
@@ -30,31 +31,20 @@ export const BattleReplay = ({
   battleId: string;
   onRefresh?: () => Promise<unknown>;
 }) => {
-  const query = api.combat.getBattleReplay.useInfiniteQuery(
-    { battleId },
-    {
-      getNextPageParam: (page) => page.nextCursor,
-      // Reopening playback recovers recordings cached before their final actions.
-      staleTime: 0,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-    },
-  );
+  const { query, entries, complete, sync, isSyncing, syncError, isLiveConnected } =
+    useBattleReplay(battleId);
   const { fetchNextPage } = query;
   const [index, setIndex] = useState(0);
   const [presentedIndex, setPresentedIndex] = useState(0);
+  const [hasPresented, setHasPresented] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+  const [seenLast, setSeenLast] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [shareMessage, setShareMessage] = useState("");
   const [seek, setSeek] = useState(0);
-  const entries = useMemo(
-    () => query.data?.pages.flatMap((page) => page.entries) ?? [],
-    [query.data],
-  );
   const frames = useMemo(() => rebuildBattleReplay(entries), [entries]);
-  const finalRecord = entries.at(-1)?.replay;
-  const complete =
-    !query.hasNextPage && finalRecord?.kind === "step" && finalRecord.complete;
   const last = Math.max(0, (frames?.length ?? 0) - 1);
   const position = Math.min(index, last);
   const desiredBattle = frames?.[position];
@@ -90,55 +80,104 @@ export const BattleReplay = ({
               0,
             );
       setPresentedIndex(Math.max(0, shown));
+      setHasPresented(true);
     },
     [position, entries],
   );
 
+  // Ordinary live visits start at the edge; shared action links and finished fights stay paused.
   useEffect(() => {
+    if (initialized || query.isPending || query.hasNextPage || !frames?.length) return;
     const match = /^#replay(?:=(\d+))?$/.exec(window.location.hash);
-    setIndex(Math.min(Number(match?.[1] ?? 0), 100000));
-  }, []);
+    const follow = !match && !complete;
+    const initial = follow ? last : Math.min(Number(match?.[1] ?? 0), last);
+    setIndex(initial);
+    setPresentedIndex(initial);
+    setSeenLast(last);
+    setFollowing(follow);
+    setPlaying(follow);
+    setSeek((value) => value + 1);
+    setInitialized(true);
+  }, [initialized, query.isPending, query.hasNextPage, frames, complete, last]);
   useEffect(() => {
-    if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError)
-      void fetchNextPage();
+    if (
+      !initialized ||
+      !hasPresented ||
+      !playing ||
+      position >= last ||
+      presentedIndex !== position
+    )
+      return;
+    // Live actions begin as soon as the preceding frame is presented; recorded playback uses the chosen pace.
+    const timer = setTimeout(
+      () => setIndex(position + 1),
+      following ? 0 : 3000 / speed,
+    );
+    return () => clearTimeout(timer);
   }, [
-    query.hasNextPage,
-    query.isFetchingNextPage,
-    query.isFetchNextPageError,
-    query.fetchNextPage,
+    initialized,
+    hasPresented,
+    playing,
+    following,
+    position,
+    presentedIndex,
+    last,
+    speed,
   ]);
   useEffect(() => {
-    if (!playing || position >= last || presentedIndex !== position) return;
-    const timer = setTimeout(() => setIndex(position + 1), 3000 / speed);
-    return () => clearTimeout(timer);
-  }, [playing, position, presentedIndex, last, speed]);
+    if (complete) void onRefresh?.();
+  }, [complete, onRefresh]);
+  useEffect(() => {
+    if (
+      initialized &&
+      playing &&
+      !complete &&
+      position === last &&
+      presentedIndex === position
+    ) {
+      setFollowing(true);
+      setSeenLast(last);
+    }
+  }, [initialized, playing, complete, position, presentedIndex, last]);
   const jump = (next: number) => {
+    setInitialized(true);
     setPlaying(false);
+    setFollowing(false);
+    if (following || !initialized) setSeenLast(last);
     setIndex(Math.max(0, Math.min(last, next)));
     // Scrubbing renders a static frame immediately rather than queuing earlier animations.
     setSeek((value) => value + 1);
   };
 
-  /** Load newly saved actions without advancing combat or moving the selected frame. */
-  const refresh = async () => {
-    jump(visiblePosition);
-    await Promise.all([query.refetch(), onRefresh?.()]);
+  const followLive = () => {
+    jump(last);
+    setPresentedIndex(last);
+    setSeenLast(last);
+    setFollowing(!complete);
+    setPlaying(!complete);
+    void sync();
   };
-  const refreshButton = (
-    <Button
-      variant="outline"
-      disabled={query.isFetching}
-      onClick={() => void refresh()}
-    >
-      <RefreshCw className="mr-1 h-4 w-4" />
-      Refresh
-    </Button>
-  );
+  const togglePlayback = () => {
+    setInitialized(true);
+    if (!initialized) setSeenLast(last);
+    if (playing && (!complete || visiblePosition < last)) {
+      jump(visiblePosition);
+    } else {
+      const atLiveEdge = !complete && position === last;
+      if (complete && position === last) jump(0);
+      setPresentedIndex(complete && position === last ? 0 : position);
+      setFollowing(atLiveEdge);
+      setPlaying(true);
+    }
+  };
+  const newActions = following ? 0 : Math.max(0, last - seenLast);
+  const isPlaying = playing && (!complete || visiblePosition < last);
 
   if (query.isError && !query.data)
     return (
       <div role="alert">
-        Could not load the replay. <Button onClick={() => void refresh()}>Retry</Button>
+        Could not load the replay.{" "}
+        <Button onClick={() => void query.refetch()}>Retry</Button>
       </div>
     );
   if (query.isPending || (query.hasNextPage && !battle))
@@ -152,136 +191,206 @@ export const BattleReplay = ({
     );
   if (!battle || !desiredBattle || !frames)
     return (
-      <div className="flex flex-col items-start gap-2 py-4">
-        <p className="text-muted-foreground">
-          Replay unavailable. This battle has no usable recording, or its action log has
-          expired. Battles started before replay recording can still be read in the Log
-          tab.
+      <div className="flex flex-col gap-3">
+        <p className="text-muted-foreground text-sm">
+          This battle has no usable recording, or its recording has expired. Its saved
+          action history is shown below.
         </p>
-        {refreshButton}
+        <CombatHistory battleId={battleId} />
       </div>
     );
 
   return (
     <div className="@container flex flex-col gap-3">
-      {query.isRefetchError && (
-        <p role="alert" className="text-destructive text-sm">
-          Could not refresh the replay. Saved actions are still shown.
-        </p>
+      {(query.isRefetchError || syncError || query.isFetchNextPageError) && (
+        <div
+          role="alert"
+          className="text-destructive flex flex-wrap items-center justify-between gap-2 text-sm"
+        >
+          <span>Could not load new actions. Saved actions are still available.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={query.isFetching || isSyncing}
+            onClick={() =>
+              void (query.isFetchNextPageError
+                ? fetchNextPage()
+                : query.isRefetchError
+                  ? query.refetch()
+                  : sync())
+            }
+          >
+            Retry
+          </Button>
+        </div>
       )}
-      {query.hasNextPage &&
-        (query.isFetchNextPageError ? (
-          <div role="alert" className="text-destructive text-sm">
-            Could not load more saved actions. Saved actions are still shown.{" "}
-            <Button disabled={query.isFetching} onClick={() => void fetchNextPage()}>
-              Retry
+      <section
+        aria-label="Playback controls"
+        className="bg-background/50 rounded-md border p-3"
+      >
+        <div className="mb-2 flex min-h-9 flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="font-medium tabular-nums">
+            {visiblePosition === 0
+              ? "Battle start"
+              : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`}
+          </span>
+          <div role="status" className="text-muted-foreground flex items-center gap-2">
+            {query.hasNextPage ? (
+              "Loading actions…"
+            ) : complete ? (
+              visiblePosition === last ? (
+                "Battle finished"
+              ) : (
+                "Recorded battle"
+              )
+            ) : following ? (
+              <>
+                <span className="size-2 rounded-full bg-green-600" />
+                {isLiveConnected
+                  ? position === last
+                    ? "Live · Waiting for action"
+                    : "Live"
+                  : "Live updates disconnected"}
+              </>
+            ) : playing ? (
+              "Playing recording"
+            ) : (
+              "Paused from live"
+            )}
+          </div>
+        </div>
+        <input
+          aria-label="Replay action"
+          type="range"
+          min={0}
+          max={last}
+          value={position}
+          onChange={(event) => jump(Number(event.target.value))}
+          className="accent-primary mb-3 block h-6 w-full cursor-pointer"
+        />
+        {/* At 504px, stepping and playback tools fit beside each other, including the live action button. */}
+        <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className="size-11"
+              aria-label="Previous action"
+              title="Previous action"
+              onClick={() => jump(position - 1)}
+              disabled={position === 0}
+            >
+              <SkipBack className="size-5" />
+            </Button>
+            <Button
+              className="h-11 min-w-24 gap-2"
+              aria-label={isPlaying ? "Pause replay" : "Play replay"}
+              onClick={togglePlayback}
+              disabled={complete && last === 0}
+            >
+              {isPlaying ? <Pause className="size-5" /> : <Play className="size-5" />}
+              {isPlaying ? "Pause" : "Play"}
+            </Button>
+            <Button
+              variant="outline"
+              className="size-11"
+              aria-label="Next action"
+              title="Next action"
+              onClick={() => jump(position + 1)}
+              disabled={position === last}
+            >
+              <SkipForward className="size-5" />
+            </Button>
+            {((!complete && !following) || newActions > 0) && (
+              <Button
+                variant={newActions > 0 ? "default" : "outline"}
+                className="ml-auto h-11 min-w-0 gap-1 px-2"
+                aria-label={complete ? "Go to latest action" : "Go live"}
+                title={
+                  newActions > 0
+                    ? `${newActions} new actions · ${complete ? "Go to latest action" : "Go live"}`
+                    : "Go live"
+                }
+                onClick={followLive}
+              >
+                <Radio className="size-4 shrink-0" />
+                <span className="truncate">
+                  {newActions > 0
+                    ? `${newActions} new · ${complete ? "Latest" : "Live"}`
+                    : "Go live"}
+                </span>
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              className="size-11"
+              aria-label="Restart replay"
+              title="Restart replay"
+              onClick={() => jump(0)}
+              disabled={position === 0}
+            >
+              <RotateCcw className="size-4" />
+            </Button>
+            <label className="text-muted-foreground flex h-11 items-center gap-2 text-sm">
+              Speed
+              <select
+                aria-label="Playback speed"
+                className="bg-background text-foreground h-11 rounded-md border px-2"
+                value={speed}
+                onChange={(event) => setSpeed(Number(event.target.value))}
+              >
+                {[0.5, 1, 2, 4].map((value) => (
+                  <option key={value} value={value}>
+                    {value}×
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              variant="ghost"
+              className="ml-auto h-11 gap-2"
+              aria-label="Share replay"
+              title="Share selected action"
+              onClick={async () => {
+                const url = new URL(window.location.href);
+                url.hash = `replay=${visiblePosition}`;
+                window.history.replaceState(null, "", url);
+                try {
+                  await navigator.clipboard.writeText(url.href);
+                  setShareMessage("Replay link copied.");
+                } catch {
+                  setShareMessage("Copy the replay link from your address bar.");
+                }
+              }}
+            >
+              <Share2 className="size-4" />
+              <span>Share</span>
             </Button>
           </div>
-        ) : (
-          <p role="status" className="text-muted-foreground text-sm">
-            Loading more saved actions...
+        </div>
+        {newActions > 0 && (
+          <p role="status" className="sr-only">
+            {newActions} new {newActions === 1 ? "action" : "actions"} available. Your
+            position is unchanged.
           </p>
-        ))}
-      {!complete && (
-        <p role="status" className="text-muted-foreground text-sm">
-          Only saved actions are shown. Refresh to check for more.
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          aria-label="Restart replay"
-          onClick={() => jump(0)}
-          disabled={position === 0}
-        >
-          <RotateCcw className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="outline"
-          aria-label="Previous action"
-          onClick={() => jump(position - 1)}
-          disabled={position === 0}
-        >
-          <SkipBack className="h-4 w-4" />
-        </Button>
-        <Button
-          aria-label={playing && position < last ? "Pause replay" : "Play replay"}
-          disabled={last === 0}
-          onClick={() => {
-            if (position === last) jump(0);
-            setPresentedIndex(position === last ? 0 : position);
-            setPlaying((value) => !value || position === last);
-          }}
-        >
-          {playing && position < last ? (
-            <Pause className="h-4 w-4" />
-          ) : (
-            <Play className="h-4 w-4" />
-          )}
-        </Button>
-        <Button
-          variant="outline"
-          aria-label="Next action"
-          onClick={() => jump(position + 1)}
-          disabled={position === last}
-        >
-          <SkipForward className="h-4 w-4" />
-        </Button>
-        <label className="flex items-center gap-1 text-sm">
-          Speed
-          <select
-            className="rounded border bg-background p-1"
-            value={speed}
-            onChange={(event) => setSpeed(Number(event.target.value))}
+        )}
+        {!complete && !isLiveConnected && (
+          <Button
+            size="sm"
+            variant="link"
+            disabled={isSyncing}
+            onClick={() => void sync()}
           >
-            {[0.5, 1, 2, 4].map((value) => (
-              <option key={value} value={value}>
-                {value}×
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          variant="outline"
-          onClick={async () => {
-            const url = new URL(window.location.href);
-            url.hash = `replay=${position}`;
-            window.history.replaceState(null, "", url);
-            try {
-              await navigator.clipboard.writeText(url.href);
-              setShareMessage("Replay link copied.");
-            } catch {
-              setShareMessage("Copy the replay link from your address bar.");
-            }
-          }}
-        >
-          <Share2 className="mr-1 h-4 w-4" />
-          Share
-        </Button>
-        {!complete && refreshButton}
-      </div>
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <span>
-          {visiblePosition === 0
-            ? "Battle start"
-            : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`}
-        </span>
-        <span role="status">
-          {shareMessage ||
-            (!query.hasNextPage && visiblePosition === last && last > 0
-              ? "End of recording"
-              : "")}
-        </span>
-      </div>
-      <input
-        aria-label="Replay action"
-        type="range"
-        min={0}
-        max={last}
-        value={position}
-        onChange={(event) => jump(Number(event.target.value))}
-        className="w-full"
-      />
+            Check for updates
+          </Button>
+        )}
+        {shareMessage && (
+          <p role="status" className="text-muted-foreground mt-2 text-sm">
+            {shareMessage}
+          </p>
+        )}
+      </section>
       <ReplayField
         key={battleId}
         seek={seek}

@@ -120,7 +120,6 @@ const targets = [
 
 // Functions the compiler still skips, as "path#function". Fix one and remove it here.
 const compilerExceptions = [
-  "screens/battlelog/BattleLogScreen.tsx#BattleLogScreen",
   "app/[shell]/error.tsx#ErrorBoundary",
   "screens/forum/manage/ForumManagementScreen.tsx#ForumRestrictions",
   "screens/forum/manage/ForumManagementScreen.tsx#ForumStaff",
