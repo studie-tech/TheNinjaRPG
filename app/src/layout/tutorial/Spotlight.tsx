@@ -180,7 +180,7 @@ const HexRing = ({
   ping: boolean;
   pin?: PinCutout;
 }) => {
-  const maskId = `hex-ring-${useId().replace(/[^\w-]/g, "")}`;
+  const maskId = useId();
   const mask = pin ? `url(#${maskId})` : undefined;
   const pingScale = (side: number) =>
     1 + (SPOTLIGHT_PING_PX * 2) / (side + HOLE_PADDING_PX * 2);

@@ -63,10 +63,13 @@ describe("story spotlight", () => {
           document.querySelector("[data-spotlight-keep] mask ellipse[fill='black']"),
         ).not.toBeNull(),
       );
+      const maskId = document
+        .querySelector("[data-spotlight-keep] mask ellipse")
+        ?.closest("mask")?.id;
       for (const ring of document.querySelectorAll(
         "[data-spotlight-keep] svg > polygon",
       ))
-        expect(ring.getAttribute("mask")).toMatch(/^url\(#hex-ring-/);
+        expect(ring.getAttribute("mask")).toBe(`url(#${maskId})`);
     } finally {
       target.remove();
     }

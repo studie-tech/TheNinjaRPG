@@ -51,7 +51,7 @@ import type { BattleState, CombatAction, ReturnedBattle } from "@/libs/combat/ty
 import { isBattleInLobby } from "@/libs/combat/util";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
-import { createMapAnchors } from "@/libs/mapAnchors";
+import { createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { haptics } from "@/libs/native";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
@@ -1060,7 +1060,7 @@ const Combat: React.FC<CombatProps> = (props) => {
               y: guidedTile.row,
             }
           }
-          box={GUIDED_TILE_BOX}
+          box={TILE_HEX_BOX}
           shape="hex"
           pin={targetReason === "move" ? undefined : GUIDED_TILE_FIGURE}
           id={TUTORIAL_COMBAT_TILE_ID}
@@ -1153,8 +1153,6 @@ const isSameTile = (
   b: { col: number; row: number } | null,
 ) => (a && b ? a.col === b.col && a.row === b.row : a === b);
 
-/** A guided turn's hex: one tile, twice as wide as it is tall, laid over the tile itself. */
-const GUIDED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
 /** A combatant standing on a guided hex, in tiles from the hex's front edge: its ring passes behind them. */
 const GUIDED_TILE_FIGURE = { width: 0.6, height: 1.45, isFigure: true };
 const announceTutorialLayout = () =>

@@ -87,6 +87,9 @@ export type AnchoredBox = {
   isOnTile?: boolean;
 };
 
+/** A tile's own hex, twice as wide as it is tall, laid over the tile itself. */
+export const TILE_HEX_BOX: AnchoredBox = { width: 2, height: 1, isOnTile: true };
+
 /** Where such a box lies on the canvas: what stands on a tile rises from just below its centre. */
 export const anchoredRect = (point: MapAnchorPoint, box: AnchoredBox) => {
   const width = point.tile * box.width;

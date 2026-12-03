@@ -68,7 +68,7 @@ import { expandedWorldAtom } from "@/libs/expandedWorld";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { findHex, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
-import { createMapAnchors, type MapAnchor } from "@/libs/mapAnchors";
+import { createMapAnchors, type MapAnchor, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { getQuestMapLocations, groupMapLocations } from "@/libs/mapLocations";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import {
@@ -2725,7 +2725,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
   // Speech leaves the player's character and the ground to tap in view.
   const storyTargetBox =
-    storyScene.target?.kind === "actor" ? STORY_FIGURE_BOX : MARKED_TILE_BOX;
+    storyScene.target?.kind === "actor" ? STORY_FIGURE_BOX : TILE_HEX_BOX;
   const speechAvoids: SpeechAvoid[] = [
     ...(userData
       ? [{ anchor: { kind: "actor" as const, key: `user:${userData.userId}` } }]
@@ -2856,7 +2856,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         <MapAnchored
           anchors={mapAnchors}
           anchor={OBJECTIVE_ANCHOR}
-          box={MARKED_TILE_BOX}
+          box={TILE_HEX_BOX}
           shape="hex"
           pin={OBJECTIVE_PIN}
           id={TUTORIAL_OBJECTIVE_MARKER_ID}
@@ -2865,7 +2865,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         <MapAnchored
           anchors={mapAnchors}
           anchor={storyScene.target}
-          box={MARKED_TILE_BOX}
+          box={TILE_HEX_BOX}
           shape="hex"
           id="tutorial-map-target"
           onPlaced={announceTutorialLayout}
@@ -3242,8 +3242,6 @@ const MAP_CLICK_BLOCK_AFTER_MODAL_MS = 400;
 
 /** What speech keeps clear of around a story's figure and its control, in tiles. */
 const STORY_FIGURE_BOX = { width: 2.2, height: 1.7 };
-/** A marked tile's own hex, twice as wide as it is tall, laid over the tile itself. */
-const MARKED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
 const OBJECTIVE_ANCHOR: MapAnchor = { kind: "objective" };
 /** The objective's pin in tiles, which stands in front of the hex ringed around its tile. */
 const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
