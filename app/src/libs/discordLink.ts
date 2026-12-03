@@ -5,6 +5,7 @@ import {
   DISCORD_UNLINK_COOLDOWN_DAYS,
   type UserRank,
   UserRanks,
+  VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
 import { addDays } from "@/utils/time";
 
@@ -263,4 +264,21 @@ export const discordRankRoleId = (
       ? rankRoleIds[key.slice(OUTLAW_PREFIX.length)]
       : undefined)
   );
+};
+
+/**
+ * The village whose `DISCORD_VILLAGE_ROLE_IDS` role a character gets: its own village when
+ * that is mapped, else the Syndicate for outlaws (hideouts and strongholds have no role of
+ * their own). Stored as the link's `syncedVillageId` checkpoint, so an outlaw switching to
+ * the Syndicate fallback shows up as a mismatch while everyone else keeps their village id.
+ */
+export const discordRoleVillageId = (
+  villageRoleIds: Record<string, string>,
+  character: { villageId: string | null; isOutlaw: boolean },
+): string | null => {
+  if (character.villageId && villageRoleIds[character.villageId])
+    return character.villageId;
+  if (character.isOutlaw && villageRoleIds[VILLAGE_SYNDICATE_ID])
+    return VILLAGE_SYNDICATE_ID;
+  return character.villageId;
 };

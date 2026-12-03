@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as clerk from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { GET as authorizeDiscord } from "@/app/api/discord/authorize/route";
-import { DISCORD_INDEFINITE_SANCTION_DAYS } from "@/drizzle/constants";
+import {
+  DISCORD_INDEFINITE_SANCTION_DAYS,
+  VILLAGE_SYNDICATE_ID,
+} from "@/drizzle/constants";
 import {
   actionLog,
   discordLink,
@@ -48,6 +51,7 @@ const DAY = 86_400_000;
 const GUILD = "2222222222222222222";
 const VILLAGE_ROLE = "5555555555555555555";
 const VERIFIED_ROLE = "6666666666666666666";
+const SYNDICATE_ROLE = "5555555555555555556";
 const STUDENT_ROLE = "8888888888888888881";
 const CHUNIN_ROLE = "8888888888888888883";
 const LOWER_OUTLAW_ROLE = "8888888888888888884";
@@ -920,6 +924,77 @@ describeWithDatabase("Discord links (SQL)", () => {
       expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
     },
   );
+
+  it("gives existing outlaw links outside a mapped village the Syndicate role", async () => {
+    process.env.DISCORD_VILLAGE_ROLE_IDS = JSON.stringify({
+      "village-a": VILLAGE_ROLE,
+      [VILLAGE_SYNDICATE_ID]: SYNDICATE_ROLE,
+    });
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ villageId: "hideout-x", isOutlaw: true })
+      .where(eq(userData.userId, "user-a"));
+    await database
+      .update(userData)
+      .set({ villageId: "village-c" })
+      .where(eq(userData.userId, "user-b"));
+    // Checkpoints as the sync stored them before the fallback: the raw village id.
+    const syncedBefore = (username: string, level: number, village: string) => ({
+      syncedLevel: level,
+      syncedUsername: username,
+      syncedVillageId: village,
+      syncedRank: STUDENT_ROLE,
+      syncedAt: new Date(),
+    });
+    await insertDiscordLink(database, {
+      ...linkValues("user-a", OLD_DISCORD),
+      ...syncedBefore("Alpha", 20, "hideout-x"),
+    });
+    await insertDiscordLink(database, {
+      ...linkValues("user-b", OTHER_DISCORD),
+      ...syncedBefore("Bravo", 30, "village-c"),
+    });
+    guildMember = { nick: "Alpha", roles: [VERIFIED_ROLE, STUDENT_ROLE] };
+
+    // Only the outlaw is picked up; the unmapped village character stays in sync.
+    expect(
+      (await fetchLinksNeedingSync(database, 10)).map((link) => link.userId),
+    ).toEqual(["user-a"]);
+    await reconcileDiscordLinks(database);
+    expect(
+      calls
+        .filter((call) => call.method === "PUT" && call.path.includes("/roles/"))
+        .map((call) => call.path.split("/roles/")[1]),
+    ).toEqual([SYNDICATE_ROLE]);
+    expect(
+      (
+        await database.query.discordLink.findFirst({
+          where: eq(discordLink.userId, "user-a"),
+        })
+      )?.syncedVillageId,
+    ).toBe(VILLAGE_SYNDICATE_ID);
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+
+    // Moving to a village with its own role swaps the Syndicate role for it.
+    guildMember = {
+      nick: "Alpha",
+      roles: [VERIFIED_ROLE, SYNDICATE_ROLE, STUDENT_ROLE],
+    };
+    await database
+      .update(userData)
+      .set({ villageId: "village-a", isOutlaw: false })
+      .where(eq(userData.userId, "user-a"));
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(1);
+    calls = [];
+    await reconcileDiscordLinks(database);
+    expect(
+      calls
+        .filter((call) => call.path.includes("/roles/"))
+        .map((call) => `${call.method} ${call.path.split("/roles/")[1]}`),
+    ).toEqual([`PUT ${VILLAGE_ROLE}`, `DELETE ${SYNDICATE_ROLE}`]);
+    expect(await fetchLinksNeedingSync(database, 10)).toHaveLength(0);
+  });
 
   it("swaps the rank role on a promotion and for an outlaw rank", async () => {
     const database = await getTestDatabase();

@@ -165,7 +165,8 @@ change lack them until their next Discord sign-in; those players get the consent
 3. `@everyone`: remove *View Channels* everywhere except a `#verify` channel that explains
    the steps and links to `https://www.theninja-rpg.com/discord/link`. Grant *View Channels*
    to Verified Ninja.
-4. Create one role per village and put their ids in `DISCORD_VILLAGE_ROLE_IDS`.
+4. Create one role per village and put their ids in `DISCORD_VILLAGE_ROLE_IDS`. Outlaws whose
+   own village has no role (clan hideouts and strongholds) get the Syndicate village's role.
 5. Create the rank roles (below) and put their ids in `DISCORD_RANK_ROLE_IDS`.
 
 ### Rank roles
