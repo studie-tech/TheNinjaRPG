@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "structures": {
+    "akikaze/academy": {
+      "route": "/academy",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-academy-c5bc2de727c4d6043bae3801.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8aKlnLkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "sha256": "adbce5bcf228480257b35c7469c3cd0ce81b7f02fdfd5d30590163ebd3e2f15d",
+        "bytes": 65327,
+        "decodedBytes": 180976
+      }
+    },
+    "akikaze/hospital": {
+      "route": "/hospital",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-hospital-747de8d63cbdd7b9309b5855.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwX6kP9T2j854CWbaITZyegfXimvd7s16cO0h",
+        "sha256": "449e4980a898997d38bf7283ee06b7bbbbc0b2edf2b1c4ff981f19bcc3af61f3",
+        "bytes": 54778,
+        "decodedBytes": 154544
+      }
+    }
+  }
+}
