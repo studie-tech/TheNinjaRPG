@@ -75,6 +75,137 @@ afterEach(() => {
 });
 
 describe("layered character actors", () => {
+  it.each(["male", "female"] as const)(
+    "reserves physical grips before utility silhouettes and restores them after a throw for %s",
+    async (body) => {
+      const { game } = gameFixture();
+      const layout: CharacterLayout = {
+        cell: 128,
+        columns: 8,
+        clips: Object.fromEntries(
+          ["stand", "walk", "slash", "shoot", "throw"].map((state) => [
+            state,
+            [
+              [0, 1],
+              [8, 9],
+              [16, 17],
+              [24, 25],
+            ],
+          ]),
+        ),
+      };
+      const atlas = (image: string) => ({
+        image: `https://example.com/${image}.webp`,
+        z: 0,
+        layout: 0,
+      });
+      const profiles = ["body", "sword", "shield", "utility", "pair", "bow", "star"];
+      game.characterCatalog = {
+        layouts: [layout],
+        designs: Object.fromEntries(
+          profiles.map((id) => [
+            id,
+            {
+              category: "equipment" as const,
+              replacementSlots: [],
+              defaultColor: "gray",
+              defaultEyes: "blue",
+              ...(id === "pair"
+                ? {
+                    twoHandedAnimations: [
+                      "stand",
+                      "walk",
+                      "slash",
+                      "shoot",
+                      "throw",
+                    ] as const,
+                  }
+                : {}),
+              ...(id === "bow" ? { twoHandedAnimations: ["shoot"] as const } : {}),
+            },
+          ]),
+        ),
+        entries: Object.fromEntries(
+          profiles.map((id) => [
+            `${id}/${body}/gray/blue`,
+            [
+              {
+                ...atlas(id),
+                ...(id === "body" ? {} : { offhand: atlas(`${id}-left`) }),
+              },
+            ],
+          ]),
+        ),
+      };
+      for (const utility of ["utility", "pair", "star"]) {
+        const appearance: SpriteAppearance = {
+          version: 1,
+          body,
+          layers: [
+            { profile: "body", color: "gray" },
+            // Utility order cannot let a paired silhouette steal the equipped hands.
+            {
+              profile: utility,
+              color: "gray",
+              slot: utility === "star" ? "THROWN" : "ITEM_1",
+            },
+            { profile: "sword", color: "gray", slot: "HAND_1" },
+            { profile: "shield", color: "gray", slot: "HAND_2", mirror: true },
+          ],
+        };
+        const actor = await characters.createLayeredCharacter(game, appearance);
+        const isVisible = (name: string) =>
+          actor.layers.some(
+            (part) => part.image === atlas(name).image && part.sprite.visible,
+          );
+        for (const direction of [0, 1, 2, 3, 4, 5] as const) {
+          actor.render(frame(1000), "walk", direction, true);
+          expect(isVisible("sword")).toBe(true);
+          expect(isVisible("shield-left")).toBe(true);
+          expect(isVisible(utility)).toBe(false);
+          actor.render(frame(2000), "throw", direction, true);
+          expect(isVisible("sword")).toBe(utility !== "star");
+          expect(isVisible("shield-left")).toBe(true);
+          expect(isVisible(utility)).toBe(utility === "star");
+          actor.render(frame(3000), "walk", direction, true);
+          expect(isVisible("sword")).toBe(true);
+          expect(isVisible("shield-left")).toBe(true);
+          expect(isVisible(utility)).toBe(false);
+        }
+        appearance.layers[3] = {
+          profile: "bow",
+          color: "gray",
+          slot: "HAND_2",
+          mirror: true,
+        };
+        const ranged = await characters.createLayeredCharacter(game, appearance);
+        ranged.render(frame(4000), "shoot", 3, true);
+        expect(
+          ranged.layers.filter((part) => part.sprite.visible).map((part) => part.image),
+        ).toEqual([atlas("body").image, atlas("bow").image]);
+        if (utility === "star") {
+          const carryOnly = structuredClone(layout);
+          delete carryOnly.clips.shoot;
+          game.characterCatalog.layouts.push(carryOnly);
+          const bow = game.characterCatalog.entries[`bow/${body}/gray/blue`]![0]!;
+          bow.layout = 1;
+          bow.offhand!.layout = 1;
+          const fallback = await characters.createLayeredCharacter(game, appearance);
+          fallback.render(frame(5000), "shoot", 3, true);
+          expect(
+            fallback.layers
+              .filter((part) => part.sprite.visible)
+              .map((part) => part.image),
+          ).toEqual([
+            atlas("body").image,
+            atlas("sword").image,
+            atlas("bow-left").image,
+          ]);
+        }
+      }
+    },
+  );
+
   it.each(["baked", "projected", "physical"] as const)(
     "uses shared ground shadows on maps and material shadows in %s lighting",
     async (kind) => {
