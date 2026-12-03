@@ -1223,7 +1223,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
         {isGuest && <div className="mb-4">{publicUserIntro(profile.username)}</div>}
         <div className="grid grid-cols-2">
           <div>
-            <b>General</b>
+            <h2 className="font-bold">General</h2>
             <p>
               Lvl. {profile.level} {showUserRank(profile)}
             </p>
@@ -1232,7 +1232,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
             <p>Account Status: {accountStatus}</p>
             <p>Gender: {profile.gender}</p>
             <br />
-            <b>Associations</b>
+            <h2 className="font-bold">Associations</h2>
             <p>Clan: {profile.clan?.name || "None"}</p>
             <p>ANBU: {profile.anbuSquad?.name || "None"}</p>
             <p>
@@ -1257,7 +1257,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               )}
             </p>
             <br />
-            <b>Experience</b>
+            <h2 className="font-bold">Experience</h2>
             <p>Experience: {profile.experience}</p>
             <p>
               PvP Bracket: {getExpBracket(profile.experience, profile.rank)}/
@@ -1286,13 +1286,13 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               />
             )}
             <br />
-            <b>Special</b>
+            <h2 className="font-bold">Special</h2>
             <p>Reputation points: {visibleReputationPoints}</p>
             <p>Federal Support: {profile.federalStatus.toLowerCase()}</p>
             {userData && canSeeSecretData(userData.role) && (
               <div>
                 <br />
-                <b>Information</b>
+                <h2 className="font-bold">Information</h2>
                 <p>Too fast infractions: {profile.movedTooFastCount}</p>
                 {!profile.isAi && <PlayerTurnOrder userId={profile.userId} />}
                 {canSeeIps(userData.role) && (

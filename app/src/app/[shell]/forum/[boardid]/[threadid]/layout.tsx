@@ -3,6 +3,7 @@ import { buildMetadata, metadataPublicationTime, noindexMetadata } from "@/libs/
 import { fetchThread } from "@/queries/forum";
 import { getPageForumContext } from "@/screens/forum/pageData";
 import { drizzleDB } from "@/server/db";
+import { stripHtmlPreview } from "@/utils/string";
 
 /** Expose only published, publicly readable topics and derive the canonical URL from their actual board. */
 export async function generateMetadata(props: {
@@ -19,10 +20,11 @@ export async function generateMetadata(props: {
   if (!thread || thread.deletedAt || !thread.isApproved || !board)
     return noindexMetadata("Thread Not Found");
   const date = metadataPublicationTime(thread.createdAt);
+  const title = stripHtmlPreview(thread.title) || "Forum discussion";
   return buildMetadata({
-    title: thread.title,
+    title,
     titleContext: date,
-    description: `${board.name} forum, ${date}: ${thread.title}. Read ${thread.nPosts} ${
+    description: `${board.name} forum, ${date}: ${title}. Read ${thread.nPosts} ${
       thread.nPosts === 1 ? "post" : "posts"
     } in this TheNinja-RPG community discussion.`,
     // Built from the thread's own boardId rather than the requested one. Any board id

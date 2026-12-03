@@ -78,7 +78,7 @@ export const PublicUserSkeleton: React.FC<PublicUserSkeletonProps> = ({
               // loaded panel always renders it -- omitting it would leave the
               // placeholder a row short and shift everything below it on load.
               <div>
-                <b>General</b>
+                <h2 className="font-bold">General</h2>
                 <p>
                   Lvl. {seed.level} {showUserRank(seed)}
                 </p>

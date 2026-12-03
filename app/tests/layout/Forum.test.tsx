@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useController } from "react-hook-form";
-import { ForumComposer, ForumSearch } from "@/layout/Forum";
+import { ForumComposer, ForumSearch, ForumTopicList } from "@/layout/Forum";
 import * as Review from "@/layout/LazyPublishingReview";
 import { PublishingReview } from "@/layout/PublishingReview";
 import * as RichInput from "@/layout/RichInput";
@@ -157,4 +157,30 @@ it("blocks a second submission while the first one is still being checked and se
   finish(true);
   await waitFor(() => expect(post.disabled).toBe(false));
   expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+it("renders legacy rich-text titles as plain topic names and selection labels", () => {
+  const view = render(
+    <ForumTopicList
+      threads={
+        [
+          {
+            id: "legacy",
+            boardId: "news",
+            title: "<h2>Heavenly &amp; Earthly</h2>",
+            nPosts: 1,
+            updatedAt: new Date("2026-12-03T18:00:00Z"),
+          },
+        ] as never
+      }
+      selectable
+      selected={[]}
+      onSelect={() => {}}
+    />,
+  );
+  expect(view.getByRole("link", { name: "Heavenly & Earthly" })).toBeTruthy();
+  expect(
+    view.getByRole("checkbox", { name: "Select Heavenly & Earthly" }),
+  ).toBeTruthy();
+  expect(view.container.textContent).not.toContain("<h2>");
 });

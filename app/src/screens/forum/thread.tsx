@@ -31,6 +31,7 @@ import RichInput from "@/layout/RichInput";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
+import { stripHtmlPreview } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Coordinate stable post links, visible read positions, drafts and confirmed-removal cache reconciliation. */
@@ -289,7 +290,7 @@ export default function Thread({
     ));
   return (
     <ContentBox
-      title={thread?.title ?? "Forum discussion"}
+      title={stripHtmlPreview(thread?.title ?? null) || "Forum discussion"}
       subtitle={
         board ? (
           <Link href={`/forum/${board.id}`} className="hover:underline">

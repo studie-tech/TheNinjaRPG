@@ -41,5 +41,6 @@ it("shows a guest one box titled with the player, with the intro inside it", () 
   expect(view.container.querySelector("section > p")?.textContent).toBe(
     "Lvl. 12 Genin",
   );
+  expect(view.getByRole("heading", { level: 2, name: "General" })).toBeTruthy();
   expect(view.getByText("Create a free account")).toBeTruthy();
 });

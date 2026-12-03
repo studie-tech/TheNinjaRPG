@@ -300,6 +300,21 @@ export const parseHtml = (html: string) => {
       return null;
     }
 
+    if (node.type === "text") {
+      // Cleaner markers describe unavailable historical media, while code examples
+      // and markers embedded in real URLs must retain their literal meaning.
+      let ancestor = node.parent;
+      while (ancestor) {
+        if (ancestor.name === "code" || ancestor.name === "pre") return undefined;
+        ancestor = ancestor.parent;
+      }
+      return node.data?.replace(
+        /(^|[^\w/%?=#-])\[UNREACHABLE_(URL|IMG)\](?=$|[^\w/])/gi,
+        (_marker, prefix: string, kind: string) =>
+          `${prefix}${kind.toUpperCase() === "IMG" ? "Image unavailable" : "Original link unavailable"}`,
+      );
+    }
+
     if (node.type === "tag") {
       switch (node.name) {
         case "a":
