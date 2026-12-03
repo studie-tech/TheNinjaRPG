@@ -804,10 +804,6 @@ export const setToastClearance = (source: string, top: number | null) => {
     root.setProperty(TOAST_TOP_PROPERTY, `${Math.max(...toastClearances.values())}px`);
 };
 
-/**
- * The outermost element whose box is `box`, found under the box's centre beneath the
- * spotlight's own `layer`: the highlighted element, or a wrapper drawn exactly around it.
- */
 /** The outline a spotlight on `element` takes, as the element marks it. */
 export const getSpotlightShape = (element: Element): SpotlightShape =>
   element.getAttribute("data-spotlight-shape") === "hex" ? "hex" : "rect";
@@ -870,6 +866,10 @@ const hexPoints = (box: SpotlightBox, padding: number) => {
     .join(" ");
 };
 
+/**
+ * The outermost element whose box is `box`, found under the box's centre beneath the
+ * spotlight's own `layer`: the highlighted element, or a wrapper drawn exactly around it.
+ */
 const findBoxElement = (box: SpotlightBox, layer: Element | null) => {
   if (typeof document.elementsFromPoint !== "function") return null;
   const hits = document.elementsFromPoint(
