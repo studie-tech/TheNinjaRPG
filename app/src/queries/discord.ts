@@ -21,7 +21,11 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
-import { ActiveBanStates, DISCORD_INDEFINITE_SANCTION_DAYS } from "@/drizzle/constants";
+import {
+  ActiveBanStates,
+  DISCORD_INDEFINITE_SANCTION_DAYS,
+  VILLAGE_SYNDICATE_ID,
+} from "@/drizzle/constants";
 import {
   actionLog,
   type DiscordLink,
@@ -573,6 +577,7 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
   refreshBefore: Date,
   sanctioned: SQL<unknown>,
   hasPrimary: SQL<unknown>,
+  villageRoleIds: Record<string, string>,
   rankRoleIds: Record<string, string>,
   limit: number,
 ) => {
@@ -585,6 +590,14 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
   const rankRoleId = roleCases.length
     ? sql`CASE ${rankKey} ${sql.join(roleCases, sql` `)} ELSE NULL END`
     : sql`NULL`;
+  // Mirrors discordRoleVillageId.
+  const mappedVillageIds = Object.keys(villageRoleIds);
+  const roleVillageId = villageRoleIds[VILLAGE_SYNDICATE_ID]
+    ? sql`CASE WHEN ${userData.villageId} IN (${sql.join(
+        mappedVillageIds.map((id) => sql`${id}`),
+        sql`, `,
+      )}) THEN ${userData.villageId} WHEN ${userData.isOutlaw} THEN ${VILLAGE_SYNDICATE_ID} ELSE ${userData.villageId} END`
+    : sql`${userData.villageId}`;
   return client
     .select({
       userId: discordLink.userId,
@@ -605,7 +618,7 @@ export const selectDiscordLinkForFetchLinksNeedingSync = (
           eq(discordLink.isPrimary, true),
           or(
             sql`NOT (${discordLink.syncedUsername} <=> ${userData.username})`,
-            sql`NOT (${discordLink.syncedVillageId} <=> ${userData.villageId})`,
+            sql`NOT (${discordLink.syncedVillageId} <=> ${roleVillageId})`,
             sql`NOT (${discordLink.syncedLevel} <=> ${userData.level})`,
             sql`NOT (${discordLink.syncedRank} <=> ${rankRoleId})`,
           ),

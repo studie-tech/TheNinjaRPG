@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { DISCORD_MIN_ACCOUNT_AGE_DAYS } from "@/drizzle/constants";
+import {
+  DISCORD_MIN_ACCOUNT_AGE_DAYS,
+  VILLAGE_SYNDICATE_ID,
+} from "@/drizzle/constants";
 import {
   DiscordLinkResults,
   describeDiscordLinkResult,
@@ -7,6 +10,7 @@ import {
   discordNicknameFor,
   discordRankRoleId,
   discordRankRoleKey,
+  discordRoleVillageId,
   discordSnowflakeCreatedAt,
   isDiscordLinkResult,
   maskName,
@@ -118,5 +122,39 @@ describe("discord rank roles", () => {
     expect(normalizeDiscordRankRoleKey("Warlord")).toBe("OUTLAW ELITE JONIN");
     expect(normalizeDiscordRankRoleKey("NONE")).toBeNull();
     expect(normalizeDiscordRankRoleKey("Kage")).toBeNull();
+  });
+});
+
+describe("discord village roles", () => {
+  const roles = { "village-a": "1", [VILLAGE_SYNDICATE_ID]: "2" };
+
+  it("gives outlaws without a village role of their own the Syndicate's", () => {
+    expect(
+      discordRoleVillageId(roles, { villageId: "village-a", isOutlaw: false }),
+    ).toBe("village-a");
+    expect(discordRoleVillageId(roles, { villageId: "hideout", isOutlaw: true })).toBe(
+      VILLAGE_SYNDICATE_ID,
+    );
+    expect(
+      discordRoleVillageId(roles, { villageId: VILLAGE_SYNDICATE_ID, isOutlaw: true }),
+    ).toBe(VILLAGE_SYNDICATE_ID);
+    expect(discordRoleVillageId(roles, { villageId: null, isOutlaw: true })).toBe(
+      VILLAGE_SYNDICATE_ID,
+    );
+  });
+
+  it("keeps the own village id when no fallback applies", () => {
+    expect(
+      discordRoleVillageId(roles, { villageId: "village-b", isOutlaw: false }),
+    ).toBe("village-b");
+    expect(
+      discordRoleVillageId(roles, { villageId: null, isOutlaw: false }),
+    ).toBeNull();
+    expect(
+      discordRoleVillageId(
+        { "village-a": "1" },
+        { villageId: "hideout", isOutlaw: true },
+      ),
+    ).toBe("hideout");
   });
 });

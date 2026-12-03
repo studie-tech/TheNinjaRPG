@@ -13,6 +13,7 @@ import {
   discordNicknameFor,
   discordRankRoleId,
   discordRankRoleKey,
+  discordRoleVillageId,
 } from "@/libs/discordLink";
 import {
   fetchDiscordAccountLinks,
@@ -168,12 +169,18 @@ const managedRoles = (config: DiscordConfig) =>
     ].filter((role): role is string => !!role),
   );
 
+/** The character's village role; outlaws without one of their own get the Syndicate's. */
+const villageRoleId = (config: DiscordConfig, character: SyncCharacter) => {
+  const villageId = discordRoleVillageId(config.villageRoleIds, character);
+  return villageId ? config.villageRoleIds[villageId] : undefined;
+};
+
 /** Verified, village and rank roles to apply for the primary character. */
 const desiredRoles = (config: DiscordConfig, character: SyncCharacter) => [
   ...new Set(
     [
       config.verifiedRoleId,
-      character.villageId ? config.villageRoleIds[character.villageId] : undefined,
+      villageRoleId(config, character),
       discordRankRoleId(config.rankRoleIds, discordRankRoleKey(character)),
     ].filter((role): role is string => !!role),
   ),
@@ -292,10 +299,11 @@ export const syncDiscordAccount = async (
   // Checkpoint the resolved role so mapping changes also trigger the next hourly sync.
   const rankRoleId =
     discordRankRoleId(config.rankRoleIds, discordRankRoleKey(character)) ?? null;
+  const roleVillageId = discordRoleVillageId(config.villageRoleIds, character);
   const needsMember =
     force ||
     primary.syncedUsername !== character.username ||
-    primary.syncedVillageId !== character.villageId ||
+    primary.syncedVillageId !== roleVillageId ||
     primary.syncedRank !== rankRoleId ||
     update.syncedBanned === false;
   if (needsMember) {
@@ -341,7 +349,7 @@ export const syncDiscordAccount = async (
     }
     if (applied) {
       update.syncedUsername = character.username;
-      update.syncedVillageId = character.villageId;
+      update.syncedVillageId = roleVillageId;
       update.syncedRank = rankRoleId;
     }
   }
@@ -487,6 +495,7 @@ export const fetchLinksNeedingSync = (
     refreshBefore,
     sanctioned,
     hasPrimary,
+    config?.villageRoleIds ?? {},
     config?.rankRoleIds ?? {},
     limit,
   );
