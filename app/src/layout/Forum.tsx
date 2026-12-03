@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import ContentImageSelector from "@/layout/ContentImageSelector";
 import { ForumAttachments } from "@/layout/ForumAttachments";
+import { LazyPublishingReview } from "@/layout/LazyPublishingReview";
 import Link from "@/layout/Link";
 import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
@@ -250,6 +251,8 @@ export const ForumComposer = ({
   defaultKind = "DISCUSSION",
   onSubmit,
   uploads = true,
+  publishingKind,
+  relatedArticles,
 }: {
   draftKey: string;
   title?: boolean;
@@ -258,6 +261,8 @@ export const ForumComposer = ({
   coverImage?: boolean;
   defaultKind?: "DISCUSSION" | "QUESTION";
   uploads?: boolean;
+  publishingKind?: "guide" | "news";
+  relatedArticles?: { title: string; href: string }[];
   onSubmit: (
     values: Omit<Draft, "tags" | "image"> & {
       tags: string[];
@@ -378,7 +383,11 @@ export const ForumComposer = ({
       id="forum-composer"
     >
       <h3 className="font-semibold">
-        {title ? "Start a discussion" : "Write a reply"}
+        {publishingKind === "news"
+          ? "Write a news announcement"
+          : title
+            ? "Start a discussion"
+            : "Write a reply"}
       </h3>
       {recovery && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
@@ -415,37 +424,43 @@ export const ForumComposer = ({
               id={`${fieldPrefix}-1`}
               {...form.register("title")}
               maxLength={88}
-              placeholder="What would you like to discuss?"
+              placeholder={
+                publishingKind === "news"
+                  ? "What changed?"
+                  : "What would you like to discuss?"
+              }
               disabled={isBlocked}
             />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="text-sm">
-              <span id={`${fieldPrefix}-kind`}>Discussion type</span>
-              <Controller
-                control={form.control}
-                name="kind"
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    disabled={isBlocked}
-                  >
-                    <SelectTrigger
-                      aria-labelledby={`${fieldPrefix}-kind`}
-                      className="mt-1 h-10"
-                      onBlur={field.onBlur}
+            {publishingKind !== "news" && (
+              <div className="text-sm">
+                <span id={`${fieldPrefix}-kind`}>Discussion type</span>
+                <Controller
+                  control={form.control}
+                  name="kind"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={isBlocked}
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="DISCUSSION">Discussion</SelectItem>
-                      <SelectItem value="QUESTION">Question</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
+                      <SelectTrigger
+                        aria-labelledby={`${fieldPrefix}-kind`}
+                        className="mt-1 h-10"
+                        onBlur={field.onBlur}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="DISCUSSION">Discussion</SelectItem>
+                        <SelectItem value="QUESTION">Question</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </div>
+            )}
             <label className="text-sm" htmlFor={`${fieldPrefix}-2`}>
               Tags
               <Input
@@ -502,6 +517,14 @@ export const ForumComposer = ({
             form.setValue("content", content, { shouldDirty: true })
           }
           disabled={isBlocked || uploading}
+        />
+      )}
+      {title && publishingKind && (
+        <LazyPublishingReview
+          kind={publishingKind}
+          title={values.title ?? ""}
+          content={values.content ?? ""}
+          relatedArticles={relatedArticles}
         />
       )}
       {error && (

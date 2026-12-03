@@ -30,9 +30,7 @@ export const useGuideEditForm = (article: GuideArticle, refetch: () => void) => 
       const next = {
         ...toFormValues(article),
         ...data,
-        faq: (data.faq ?? []).filter(
-          (item) => item.question.trim() && item.answer.trim(),
-        ),
+        faq: data.faq ?? [],
       };
       const diff = calculateContentDiff(toFormValues(article), next);
       if (diff.length > 0) {

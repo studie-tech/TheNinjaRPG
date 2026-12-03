@@ -2,16 +2,14 @@ import { notFound, redirect } from "next/navigation";
 import { GuideArticleView } from "@/layout/GuideArticleView";
 import { BloodlineCatalog, FarmCatalog } from "@/layout/GuideCatalog";
 import { GuideStructuredData } from "@/layout/GuideStructuredData";
+import { guideDescription } from "@/libs/guide/snippets";
 import { stripSiteName } from "@/libs/seo";
 import {
   fetchBloodlineCatalog,
   fetchFarmCatalog,
   fetchNeighborGuides,
 } from "@/queries/guide";
-import {
-  getGuide,
-  guideDescription,
-} from "@/screens/guide/GuideArticleScreen.metadata";
+import { getGuide } from "@/screens/guide/GuideArticleScreen.metadata";
 import { drizzleDB } from "@/server/db";
 
 /** Render the guide screen independently of its route adapter. */

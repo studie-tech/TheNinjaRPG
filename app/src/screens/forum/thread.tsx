@@ -3,7 +3,7 @@
 import { CheckCircle2, Link2, LockKeyhole, Quote, ThumbsUp } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import ContentBox from "@/layout/ContentBox";
 import { ForumComposer, ForumNavigation, ForumWatchButton } from "@/layout/Forum";
 import { ForumRestructureTools, ForumTopicTools } from "@/layout/ForumModeration";
 import { ForumPoll, ForumTopicExtras } from "@/layout/ForumPoll";
+import { LazyPublishingReview } from "@/layout/LazyPublishingReview";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Pagination from "@/layout/Pagination";
@@ -524,6 +525,7 @@ function ForumPost({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const form = useForm({ defaultValues: { content: post.content } });
+  const editedContent = useWatch({ control: form.control, name: "content" });
   const edit = api.forum.editPost.useMutation();
   const remove = api.comments.deleteForumComment.useMutation();
   const moderation = api.forum.moderatePost.useMutation();
@@ -628,6 +630,14 @@ function ForumPost({
               disabled={edit.isPending}
               autoFocus={false}
             />
+            {number === 1 &&
+              (board.name === "News" || board.name === "Shinobi University") && (
+                <LazyPublishingReview
+                  kind={board.name === "News" ? "news" : "guide"}
+                  title={thread.title}
+                  content={editedContent ?? ""}
+                />
+              )}
             {!own && (
               <label className="block text-sm" htmlFor={`${fieldPrefix}-1`}>
                 Edit reason
