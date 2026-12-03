@@ -68,6 +68,7 @@ import {
   elementalseal,
   finalStand,
   flee,
+  getEffectInfoColor,
   heal,
   immunity,
   increaseCooldown,
@@ -866,7 +867,7 @@ const applyGroundEffects = ({
         if (e.isNew && e.castThisRound && actor && e.type !== "visual" && e.rounds) {
           const txt = `${actor.username} marked the ground with ${e.type} for the next ${e.rounds} rounds`;
           if (!actionEffects.find((ae) => ae.txt === txt)) {
-            actionEffects.push({ txt, color: "blue" });
+            actionEffects.push({ txt, color: getEffectInfoColor(e.type) });
           }
         }
         // Apply all other ground effects to user
