@@ -220,4 +220,23 @@ describeWithDatabase("completed event pass configuration changes", () => {
       )?.currentDay,
     ).toBe(2);
   });
+
+  it("lists an event pass only between its dates, as a claim accepts it", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(activityStreakRouter, "pass-user");
+    await db
+      .update(activityStreakConfig)
+      .set({ startDate: hoursAgo(96), endDate: hoursAgo(1) })
+      .where(eq(activityStreakConfig.id, "pass"));
+    expect((await caller.getUserStreaks()).streaks).toHaveLength(0);
+    expect(await caller.claimStreakDay({ configId: "pass" })).toMatchObject({
+      success: false,
+      message: "This event pass has expired",
+    });
+    await db
+      .update(activityStreakConfig)
+      .set({ endDate: new Date(Date.now() + 60 * 60 * 1000) })
+      .where(eq(activityStreakConfig.id, "pass"));
+    expect((await caller.getUserStreaks()).streaks[0]?.canClaimToday).toBe(true);
+  });
 });

@@ -114,8 +114,13 @@ export const activityStreakRouter = createTRPCRouter({
             eventPassCompletedAt,
           );
 
-          // Skip deactivated configs - users cannot claim these
+          // Skip deactivated configs and event passes outside their dates - users cannot claim these
           if (!config.isActive) return null;
+          if (
+            config.streakType === "EVENT_PASS" &&
+            !isWithinDateRange(config.startDate, config.endDate)
+          )
+            return null;
 
           const {
             isPassCompleted,
