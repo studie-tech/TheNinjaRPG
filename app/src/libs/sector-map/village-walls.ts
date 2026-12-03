@@ -10,6 +10,15 @@ import {
 
 export const VILLAGE_STRUCTURE_FOOTPRINT_RADIUS = 1;
 export const VILLAGE_WALL_CLEARANCE = 1;
+/** Corner pairs connect the wall plan's vertex IDs to each terrain hex's outline. */
+export const VILLAGE_WALL_CORNERS = [
+  [2, 3],
+  [5, 0],
+  [3, 4],
+  [1, 2],
+  [4, 5],
+  [0, 1],
+] as const;
 export const VILLAGE_STRUCTURE_BORDER_MARGIN =
   VILLAGE_STRUCTURE_FOOTPRINT_RADIUS + VILLAGE_WALL_CLEARANCE + 1;
 

@@ -9,6 +9,11 @@
         "sha256": "adbce5bcf228480257b35c7469c3cd0ce81b7f02fdfd5d30590163ebd3e2f15d",
         "bytes": 65327,
         "decodedBytes": 180976
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
       }
     },
     "akikaze/hospital": {
@@ -19,6 +24,56 @@
         "sha256": "449e4980a898997d38bf7283ee06b7bbbbc0b2edf2b1c4ff981f19bcc3af61f3",
         "bytes": 54778,
         "decodedBytes": 154544
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
+    },
+    "akikaze/home": {
+      "route": "/home",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-home-1c8ca7f46112add6f610f1b6.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.623
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIg5tyOxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+        "sha256": "a3214b32954c47e44e50756a49a3e5ff713cc7dc52ca4f68caf8215fc0f2ca5c",
+        "bytes": 43330,
+        "decodedBytes": 115844
+      }
+    },
+    "akikaze/ramenshop": {
+      "route": "/ramenshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-ramenshop-cf6deb1a068cd5ab3837e52b.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.822
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzwS09qemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "sha256": "fb15d599823b7b49d252a8ef0ca89cbf8b6d8b4bd588e078d62cbb040b578167",
+        "bytes": 35990,
+        "decodedBytes": 104380
+      }
+    },
+    "akikaze/itemshop": {
+      "route": "/itemshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-itemshop-f9fcdd4cf0477b1a3155d5b4.webp",
+      "entrance": {
+        "x": 0.75,
+        "y": 0,
+        "z": 3.922
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJu37KRtCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "sha256": "4f88e7bd1a0866d99af946f91dcaba47e512165c683d028ba7a4721d032363cc",
+        "bytes": 37334,
+        "decodedBytes": 109080
       }
     }
   }

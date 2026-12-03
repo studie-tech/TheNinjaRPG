@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { createHexGrid } from "@/libs/hexgrid";
 import {
   buildWorldTerrain,
+  WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
@@ -29,7 +30,9 @@ describe("physical hex terrain", () => {
           z = data.solid.positions[offset + 2];
         if (x === undefined || z === undefined)
           throw new Error("Missing triangle vertex");
-        expect(Math.hypot(x - center.x, z - center.z)).toBeLessThan(1.00001);
+        expect(Math.hypot(x - center.x, z - center.z)).toBeLessThan(
+          WORLD_HEX_RADIUS + 0.00001,
+        );
       }
     }
   });
@@ -39,7 +42,7 @@ describe("physical hex terrain", () => {
     for (let index = 0; index < 6; index++) {
       const a = corners[index]!,
         b = corners[(index + 1) % 6]!;
-      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(1, 6);
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(WORLD_HEX_RADIUS, 6);
     }
   });
 
