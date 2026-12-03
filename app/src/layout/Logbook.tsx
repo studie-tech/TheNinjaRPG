@@ -697,14 +697,13 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     quest.content.objectives?.some((_, index) => include(index)) && (
       <div
         className={cn(
-          "grid grid-cols-1 gap-4",
           // Consecutive quests show only their active objective, so it gets the full width.
           props.compact ||
             tierOrDaily ||
             quest.consecutiveObjectives ||
             quest.content.objectives.length === 1
-            ? "sm:grid-cols-1"
-            : "sm:grid-cols-2",
+            ? "grid grid-cols-1 gap-4"
+            : OBJECTIVE_GRID,
           showScene ? "px-3 pb-3" : "",
         )}
       >
@@ -1001,6 +1000,13 @@ const QuestStoryLinks: React.FC<{
     </div>
   );
 };
+
+/**
+ * Lays out objective cards in as many columns as keep each card's title and goal bar on
+ * their own lines; a lone card takes the full width.
+ */
+export const OBJECTIVE_GRID =
+  "grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))]";
 
 /** A quest's objective cards, hiding those not yet relevant. Callers own the grid around them. */
 export const QuestObjectives: React.FC<{

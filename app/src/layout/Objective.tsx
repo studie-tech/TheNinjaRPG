@@ -211,220 +211,224 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
 
   // Show the objective
   return (
-    <div className={`flex flex-row ${props.grayedOut ? "opacity-30 grayscale" : ""}`}>
-      <div className="flex basis-1/4 items-center justify-center">
-        <Image
-          className="w-full max-w-30 self-start"
-          alt={parsed.task}
-          src={image}
-          width={60}
-          height={60}
-        />
-      </div>
-      <div className="basis-3/4">
-        <div className="flex flex-row items-center gap-2 pr-3">
-          <p className="grow pl-2 font-bold">
-            {titlePrefix}
-            {title}
-          </p>
-          {objective.description && objective.description !== "" && (
-            <>
-              <button
-                type="button"
-                aria-label="Objective details"
-                className="shrink-0 rounded-full hover:text-orange-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => setModalOpen(true)}
-              >
-                <CircleHelp className="h-5 w-5" aria-hidden="true" />
-              </button>
-              {modalOpen && (
-                <Modal
-                  title="Objective Details"
-                  setIsOpen={() => setModalOpen(false)}
-                  isOpen={modalOpen}
-                >
-                  <div data-reading-text>{parseHtml(objective.description)}</div>
-                </Modal>
-              )}
-            </>
-          )}
+    // Below @xs (240px) a quarter-width badge would squeeze the title and goal bar, so
+    // the badge shrinks to an icon instead.
+    <div className={cn("@container", props.grayedOut && "opacity-30 grayscale")}>
+      <div className="flex flex-row">
+        <div className="flex w-10 shrink-0 items-start justify-center @xs:basis-1/4 @xs:items-center">
+          <Image
+            className="w-full max-w-30 self-start"
+            alt={parsed.task}
+            src={image}
+            width={60}
+            height={60}
+          />
         </div>
-        <hr className="my-0" />
-        <div className="pl-2">
-          {goalTarget !== undefined && (
-            <div className="flex flex-row items-center gap-2 pr-3">
-              <div className="grow">
-                {goalTarget > 0 && (
-                  <StatusBar
-                    key={`${tracker.id}-${objective.id}-${value}-${goalTarget}`}
-                    title="Goal"
-                    tooltip="Status points"
-                    color={getStatusColor(tier, done)}
-                    showText={true}
-                    current={Math.min(value, goalTarget)}
-                    total={goalTarget}
-                  />
+        <div className="min-w-0 grow @xs:basis-3/4">
+          <div className="flex flex-row items-center gap-2 pr-3">
+            <p className="grow pl-2 font-bold">
+              {titlePrefix}
+              {title}
+            </p>
+            {objective.description && objective.description !== "" && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Objective details"
+                  className="shrink-0 rounded-full hover:text-orange-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => setModalOpen(true)}
+                >
+                  <CircleHelp className="h-5 w-5" aria-hidden="true" />
+                </button>
+                {modalOpen && (
+                  <Modal
+                    title="Objective Details"
+                    setIsOpen={() => setModalOpen(false)}
+                    isOpen={modalOpen}
+                  >
+                    <div data-reading-text>{parseHtml(objective.description)}</div>
+                  </Modal>
                 )}
-              </div>
-              {indicatorIcons}
-            </div>
-          )}
-          {located && (
-            <div className="flex flex-row items-center gap-2 pr-3">
-              <div className="grow">
-                {!("hideLocation" in parsed && parsed.hideLocation) && (
-                  <>
-                    <div>
-                      <b>Sector: </b>{" "}
-                      {offersTravel ? (
-                        <Link
-                          className="text-orange-600 underline dark:text-orange-400"
-                          href={travelHref}
-                          onClick={onTravel}
-                          aria-label={
-                            located.longitude !== undefined &&
-                            located.latitude !== undefined
-                              ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
-                              : `Auto travel to sector ${located.sector}`
-                          }
-                        >
-                          {located.sector}
-                        </Link>
-                      ) : (
-                        located.sector
-                      )}
-                    </div>
-                    <div>
-                      <b>Position:</b> [{located.longitude}, {located.latitude}]
-                    </div>
-                    {!done && !props.grayedOut && offersTravel && (
-                      <Button asChild size="sm" className="my-1">
-                        <Link
-                          href={located ? getTravelHref(located, true) : travelHref}
-                          onClick={onTravel}
-                        >
-                          <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Take me there
-                        </Link>
-                      </Button>
-                    )}
-                  </>
-                )}
-                {"hideLocation" in parsed && parsed.hideLocation && (
-                  <div>
-                    <b>Location:</b> hidden
-                  </div>
-                )}
-                <Reward info={parsed} />
-                {isTimeEventCountdown && (
-                  <div>
-                    <b>Time left:</b> {isTimeEventCountdown}
-                  </div>
-                )}
-              </div>
-              <div>{indicatorIcons}</div>
-            </div>
-          )}
-          {canClaim && (
-            <div className="mt-2 pr-3">
-              <Button
-                id="tutorial-objective-claim"
-                size="sm"
-                // A claim names every reward, so a long one wraps in a narrow column.
-                className="h-auto min-h-8 w-full py-1.5 text-left text-balance whitespace-normal"
-                onClick={checkRewards}
-              >
-                <Gift className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
-                {getRewardClaimLabel(collapseRewards(rewardPayloads(parsed)))}
-              </Button>
-            </div>
-          )}
-          {props.questType === "pvp" &&
-            parsed.task === "pvp_kills" &&
-            !done &&
-            !props.grayedOut && (
-              <p className="mt-2 pr-3 text-sm">
-                <PvpWinLocations />
-              </p>
+              </>
             )}
-          {/* Point to the page that progresses the objective, e.g. Home > Farm for seeds */}
-          {actionGuide && !done && !props.grayedOut && (
-            <div className="@container mt-2 pr-3">
-              <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
-                <p className="grow text-sm">{actionGuide.hint}</p>
-                <Button asChild size="sm" className="shrink-0">
-                  <Link href={actionGuide.href}>
-                    <Sprout className="mr-2 h-4 w-4" aria-hidden="true" />
-                    {actionGuide.label}
-                  </Link>
+          </div>
+          <hr className="my-0" />
+          <div className="pl-2">
+            {goalTarget !== undefined && (
+              <div className="flex flex-row items-center gap-2 pr-3">
+                <div className="grow">
+                  {goalTarget > 0 && (
+                    <StatusBar
+                      key={`${tracker.id}-${objective.id}-${value}-${goalTarget}`}
+                      title="Goal"
+                      tooltip="Status points"
+                      color={getStatusColor(tier, done)}
+                      showText={true}
+                      current={Math.min(value, goalTarget)}
+                      total={goalTarget}
+                    />
+                  )}
+                </div>
+                {indicatorIcons}
+              </div>
+            )}
+            {located && (
+              <div className="flex flex-row items-center gap-2 pr-3">
+                <div className="grow">
+                  {!("hideLocation" in parsed && parsed.hideLocation) && (
+                    <>
+                      <div>
+                        <b>Sector: </b>{" "}
+                        {offersTravel ? (
+                          <Link
+                            className="text-orange-600 underline dark:text-orange-400"
+                            href={travelHref}
+                            onClick={onTravel}
+                            aria-label={
+                              located.longitude !== undefined &&
+                              located.latitude !== undefined
+                                ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
+                                : `Auto travel to sector ${located.sector}`
+                            }
+                          >
+                            {located.sector}
+                          </Link>
+                        ) : (
+                          located.sector
+                        )}
+                      </div>
+                      <div>
+                        <b>Position:</b> [{located.longitude}, {located.latitude}]
+                      </div>
+                      {!done && !props.grayedOut && offersTravel && (
+                        <Button asChild size="sm" className="my-1">
+                          <Link
+                            href={located ? getTravelHref(located, true) : travelHref}
+                            onClick={onTravel}
+                          >
+                            <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Take me there
+                          </Link>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {"hideLocation" in parsed && parsed.hideLocation && (
+                    <div>
+                      <b>Location:</b> hidden
+                    </div>
+                  )}
+                  <Reward info={parsed} />
+                  {isTimeEventCountdown && (
+                    <div>
+                      <b>Time left:</b> {isTimeEventCountdown}
+                    </div>
+                  )}
+                </div>
+                <div>{indicatorIcons}</div>
+              </div>
+            )}
+            {canClaim && (
+              <div className="mt-2 pr-3">
+                <Button
+                  id="tutorial-objective-claim"
+                  size="sm"
+                  // A claim names every reward, so a long one wraps in a narrow column.
+                  className="h-auto min-h-8 w-full py-1.5 text-left text-balance whitespace-normal"
+                  onClick={checkRewards}
+                >
+                  <Gift className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
+                  {getRewardClaimLabel(collapseRewards(rewardPayloads(parsed)))}
                 </Button>
               </div>
-            </div>
-          )}
-          {parsed.task === "win_tower_defense" && !done && !props.grayedOut && (
-            <QuestChallengeAction
-              questId={tracker.id}
-              objective={{ ...parsed, ...located }}
-              page="/towerDefense"
-              label="Take position"
-            >
-              Hold your ground through {parsed.waves === 1 ? "wave" : "waves"}{" "}
-              {parsed.startWave}
-              {parsed.waves > 1 ? `–${parsed.startWave + parsed.waves - 1}` : ""}{" "}
-              against enemies with {parsed.enemyHealth}% health and {parsed.enemyDamage}
-              % damage.
-            </QuestChallengeAction>
-          )}
-          {parsed.task === "win_chakra_storm" && !done && !props.grayedOut && (
-            <QuestChallengeAction
-              questId={tracker.id}
-              objective={{ ...parsed, ...located }}
-              page="/chakraStorm"
-              label="Enter the storm"
-            >
-              Survive {parsed.surviveMinutes}{" "}
-              {parsed.surviveMinutes === 1 ? "minute" : "minutes"} of the Chakra Storm
-              in {CHAKRA_STORM_STAGE_NAMES[parsed.stage]}.
-            </QuestChallengeAction>
-          )}
-          {parsed.task === "win_silent_blade" && !done && !props.grayedOut && (
-            <QuestChallengeAction
-              questId={tracker.id}
-              objective={{ ...parsed, ...located }}
-              page="/silentBlade"
-              label="Infiltrate"
-            >
-              Clear contract {parsed.contract} of{" "}
-              {SILENT_BLADE_REGION_NAMES[parsed.region]}
-              {parsed.ghost ? " without anyone raising the alarm" : ""}.
-            </QuestChallengeAction>
-          )}
-          {parsed.task === "win_kessen_challenge" && !done && !props.grayedOut && (
-            <QuestChallengeAction
-              questId={tracker.id}
-              objective={{ ...parsed, ...located }}
-              page="/kessen"
-              label="Take a seat"
-            >
-              Win a Kessen match against {KESSEN_NPC_NAMES[parsed.npcKey]}, played at{" "}
-              {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
-            </QuestChallengeAction>
-          )}
-          {/* Retry button for lost start_battle objectives that are still open */}
-          {canRetryBattle && (
-            <div className="mt-2 flex flex-row items-center justify-end">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => retryBattle({ questId: tracker.id })}
-                disabled={isRetrying}
-                className="flex items-center gap-2"
+            )}
+            {props.questType === "pvp" &&
+              parsed.task === "pvp_kills" &&
+              !done &&
+              !props.grayedOut && (
+                <p className="mt-2 pr-3 text-sm">
+                  <PvpWinLocations />
+                </p>
+              )}
+            {/* Point to the page that progresses the objective, e.g. Home > Farm for seeds */}
+            {actionGuide && !done && !props.grayedOut && (
+              <div className="@container mt-2 pr-3">
+                <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
+                  <p className="grow text-sm">{actionGuide.hint}</p>
+                  <Button asChild size="sm" className="shrink-0">
+                    <Link href={actionGuide.href}>
+                      <Sprout className="mr-2 h-4 w-4" aria-hidden="true" />
+                      {actionGuide.label}
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            )}
+            {parsed.task === "win_tower_defense" && !done && !props.grayedOut && (
+              <QuestChallengeAction
+                questId={tracker.id}
+                objective={{ ...parsed, ...located }}
+                page="/towerDefense"
+                label="Take position"
               >
-                <RotateCcw className="h-4 w-4" />
-                {isRetrying ? "Retrying..." : "Retry Battle"}
-              </Button>
-            </div>
-          )}
+                Hold your ground through {parsed.waves === 1 ? "wave" : "waves"}{" "}
+                {parsed.startWave}
+                {parsed.waves > 1 ? `–${parsed.startWave + parsed.waves - 1}` : ""}{" "}
+                against enemies with {parsed.enemyHealth}% health and{" "}
+                {parsed.enemyDamage}% damage.
+              </QuestChallengeAction>
+            )}
+            {parsed.task === "win_chakra_storm" && !done && !props.grayedOut && (
+              <QuestChallengeAction
+                questId={tracker.id}
+                objective={{ ...parsed, ...located }}
+                page="/chakraStorm"
+                label="Enter the storm"
+              >
+                Survive {parsed.surviveMinutes}{" "}
+                {parsed.surviveMinutes === 1 ? "minute" : "minutes"} of the Chakra Storm
+                in {CHAKRA_STORM_STAGE_NAMES[parsed.stage]}.
+              </QuestChallengeAction>
+            )}
+            {parsed.task === "win_silent_blade" && !done && !props.grayedOut && (
+              <QuestChallengeAction
+                questId={tracker.id}
+                objective={{ ...parsed, ...located }}
+                page="/silentBlade"
+                label="Infiltrate"
+              >
+                Clear contract {parsed.contract} of{" "}
+                {SILENT_BLADE_REGION_NAMES[parsed.region]}
+                {parsed.ghost ? " without anyone raising the alarm" : ""}.
+              </QuestChallengeAction>
+            )}
+            {parsed.task === "win_kessen_challenge" && !done && !props.grayedOut && (
+              <QuestChallengeAction
+                questId={tracker.id}
+                objective={{ ...parsed, ...located }}
+                page="/kessen"
+                label="Take a seat"
+              >
+                Win a Kessen match against {KESSEN_NPC_NAMES[parsed.npcKey]}, played at{" "}
+                {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
+              </QuestChallengeAction>
+            )}
+            {/* Retry button for lost start_battle objectives that are still open */}
+            {canRetryBattle && (
+              <div className="mt-2 flex flex-row items-center justify-end">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => retryBattle({ questId: tracker.id })}
+                  disabled={isRetrying}
+                  className="flex items-center gap-2"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  {isRetrying ? "Retrying..." : "Retry Battle"}
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

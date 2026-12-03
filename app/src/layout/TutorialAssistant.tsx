@@ -49,7 +49,7 @@ import { ActivityDock } from "@/layout/ActivityDock";
 import { SETTINGS_HREF } from "@/layout/GameSettings";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
-import { QuestObjectives, useCheckRewards } from "@/layout/Logbook";
+import { OBJECTIVE_GRID, QuestObjectives, useCheckRewards } from "@/layout/Logbook";
 import { StorySpotlight, useStoryDockCard } from "@/layout/StoryDock";
 import {
   ExpressTrialsScreen,
@@ -1996,7 +1996,7 @@ const PostTutorialQuestObjectives: React.FC<{
   checkRewards: ReturnType<typeof useCheckRewards>["checkRewards"];
 }> = ({ postTutorialQuest, userData, checkRewards }) => (
   <>
-    <div className="grid grid-cols-2 gap-4">
+    <div className={OBJECTIVE_GRID}>
       <QuestObjectives
         quest={postTutorialQuest.userQuest.quest}
         tracker={postTutorialQuest.tracker}
