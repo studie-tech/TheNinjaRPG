@@ -229,8 +229,9 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `image` = VALUES(`image`), `des
 UPDATE `Quest` SET `content` = JSON_SET(`content`, '$.reward.reward_exp', 100)
 WHERE `questType` = 'errand' AND JSON_EXTRACT(`content`, '$.reward.reward_exp') = 0;
 
--- Mission Hall errands, crimes and missions: every scene shows who is speaking, over a
--- background of where it happens, with objective text that says what the player does.
+-- Mission Hall errands, crimes and missions: every scene shows who is speaking, or whom
+-- the player is fighting, over a background of where it happens, with objective text
+-- that says what the player does.
 -- Each update is guarded on the objective ids it edits, so a quest restructured since is
 -- left alone. The scene art they use is created wherever it is missing.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `frames`, `speed`, `hidden`, `folder`, `licenseDetails`) VALUES
@@ -282,7 +283,12 @@ INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `frames`, `speed`
 ('xSuCTLGL_YqzCCrifDlFM', 'Dim Alleyway', 'SCENE_BACKGROUND', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJdijLMoP62PI3ciLaYzgVX8FopBADxSrGmvQl', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJdijLMoP62PI3ciLaYzgVX8FopBADxSrGmvQl', 1, 1, 0, '', 'TNR'),
 ('xqugvFDL-jfUrvpRPZceK', 'DM Cartographer', 'SCENE_CHARACTER', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJGc4tiHRfoVrha0LP4mAS5KM7wtiZbUNXJxdC', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 1, 1, 1, 'dmissions', 'AI generated, created for TNR by staff'),
 ('xsikTqetvzo5OXKdTicK6', 'DM Road Merchant', 'SCENE_CHARACTER', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJexCaO9yV3OvUJQExAi0bGoIZDF74LqSnHRdp', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 1, 1, 1, 'dmissions', 'AI generated, created for TNR by staff'),
-('yluYOGmz5e0Hqujb426fZ', 'Hyorin Village Street', 'SCENE_BACKGROUND', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJwCOm9rT2j854CWbaITZyegfXimvd7s16cO0h', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJwCOm9rT2j854CWbaITZyegfXimvd7s16cO0h', 1, 1, 0, 'hyorin', 'Generated for TNR, internal use')
+('yluYOGmz5e0Hqujb426fZ', 'Hyorin Village Street', 'SCENE_BACKGROUND', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJwCOm9rT2j854CWbaITZyegfXimvd7s16cO0h', 'https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJwCOm9rT2j854CWbaITZyegfXimvd7s16cO0h', 1, 1, 0, 'hyorin', 'Generated for TNR, internal use'),
+('UNUM1Yni7BO_Sirzm0qfu', 'Runaway Goat', 'SCENE_CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ26JT46nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 1, 1, 1, 'dmissions', 'TNR generated art'),
+('E9wsBtWJ9sVTlAF2xMgrb', 'Syndicate Thief', 'SCENE_CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvYqkoxEmSnXwslYEpV1yOeNL8gMtqhjPdf36', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 1, 1, 1, 'dmissions', 'TNR generated art'),
+('tHhO3D9p7lVxwm8Fi8iJh', 'Blacksteel Rogue', 'SCENE_CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJun2D6jjCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 1, 1, 1, 'dmissions', 'TNR generated art'),
+('H6mwKDl4YOK2n8kkS4Vpp', 'Road Marauder', 'SCENE_CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjS8UAJ4XzPI8f1v96qBot0Q3wsUp2nxu7SMb', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 1, 1, 1, 'dmissions', 'TNR generated art'),
+('WXJ40Th7FGctfEePTb9cl', 'Filing Squad Leader', 'SCENE_CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJn2CHVnmojJ0EqeDCvBrNmZaXVdY97gSpOWiA', 'https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp', 1, 1, 1, 'dmissions', 'TNR generated art')
 ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
 
 -- Akasumi's Broken Gate
@@ -512,9 +518,9 @@ UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.objectives[0].description', '<i>The watch captain meets you on the wall, the night''s log in hand.</i> <br> <br> "Three nights running, someone has been up here, and gone by the time my watch turns. Follow them and find out who. Come back with a name or a bruise; either one is proof."',
     '$.objectives[0].sceneCharacters', JSON_ARRAY('EESU8a5LifbN16jSor4ng'),
     '$.objectives[1].sceneBackground', 'rsQ_tLEA9hJ0iKPSfDU3v',
-    '$.objectives[1].sceneCharacters', JSON_ARRAY('EESU8a5LifbN16jSor4ng'),
+    '$.objectives[1].sceneCharacters', JSON_ARRAY('E9wsBtWJ9sVTlAF2xMgrb'),
     '$.objectives[2].sceneCharacters', JSON_ARRAY('EESU8a5LifbN16jSor4ng'),
-    '$.objectives[3].sceneCharacters', JSON_ARRAY('EESU8a5LifbN16jSor4ng'))
+    '$.objectives[3].sceneCharacters', JSON_ARRAY('EESU8a5LifbN16jSor4ng', 'E9wsBtWJ9sVTlAF2xMgrb'))
 WHERE `id` = 'XYVozogbr0kYY-k0VbTKA'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[0].id')) = 'd1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[1].id')) = 'b1'
@@ -549,8 +555,8 @@ UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.objectives[2].sceneBackground', 'Fm2kvTLoc_tMlp7-imYFJ',
     '$.objectives[2].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6'),
     '$.objectives[3].sceneBackground', 'Fm2kvTLoc_tMlp7-imYFJ',
-    '$.objectives[3].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6'),
-    '$.objectives[4].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6'))
+    '$.objectives[3].sceneCharacters', JSON_ARRAY('UNUM1Yni7BO_Sirzm0qfu'),
+    '$.objectives[4].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6', 'UNUM1Yni7BO_Sirzm0qfu'))
 WHERE `id` = 'zDy-5u2yvLl_AtQmVDKwB'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[0].id')) = 'd1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[1].id')) = 'm1'
@@ -600,7 +606,9 @@ WHERE `id` = 'LK9kvaTvX0nUThUJM1FWZ';
 UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6'),
     '$.objectives[3].sceneBackground', '7XdeP3QA1DqHqttxvg2iS',
-    '$.objectives[5].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6'))
+    '$.objectives[5].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6'),
+    '$.objectives[2].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6', 'H6mwKDl4YOK2n8kkS4Vpp'),
+    '$.objectives[3].sceneCharacters', JSON_ARRAY('H6mwKDl4YOK2n8kkS4Vpp'))
 WHERE `id` = '8C7MyiuvZjU0ueyWx8EF5'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[3].id')) = 'b1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[5].id')) = 'w1';
@@ -609,7 +617,8 @@ WHERE `id` = '8C7MyiuvZjU0ueyWx8EF5'
 UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.sceneCharacters', JSON_ARRAY('XsLLy8awDAtaE6hXVIi_0'),
     '$.objectives[1].sceneBackground', 'nLhC3A8Tf2QHY8bJr-HA9',
-    '$.objectives[3].sceneCharacters', JSON_ARRAY('XsLLy8awDAtaE6hXVIi_0'))
+    '$.objectives[3].sceneCharacters', JSON_ARRAY('XsLLy8awDAtaE6hXVIi_0'),
+    '$.objectives[1].sceneCharacters', JSON_ARRAY('WXJ40Th7FGctfEePTb9cl'))
 WHERE `id` = 'SkDKiQMLXLt0t0i6GrxlY'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[1].id')) = 'b1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[3].id')) = 'w1';
@@ -652,7 +661,9 @@ UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.objectives[0].description', 'More blacksteel debris flagged in the wilds, Sora says. Salvage it. And listen: every team that lingers over a shard reports company. Do not linger unarmed.',
     '$.objectives[1].sceneBackground', 'm4oDyw_A3S0dlMjWB0no5',
     '$.objectives[2].sceneBackground', 'm4oDyw_A3S0dlMjWB0no5',
-    '$.objectives[3].sceneBackground', 'm4oDyw_A3S0dlMjWB0no5')
+    '$.objectives[3].sceneBackground', 'm4oDyw_A3S0dlMjWB0no5',
+    '$.objectives[2].sceneCharacters', JSON_ARRAY('tHhO3D9p7lVxwm8Fi8iJh'),
+    '$.objectives[3].sceneCharacters', JSON_ARRAY('tHhO3D9p7lVxwm8Fi8iJh'))
 WHERE `id` = 'QAVR7mWpXvrVawLgbRgMo'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[0].id')) = 'd1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[1].id')) = 'c1'
@@ -662,7 +673,8 @@ WHERE `id` = 'QAVR7mWpXvrVawLgbRgMo'
 -- Case Contract: Courier Intercept
 UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.objectives[0].description', 'A courier left an hour ago carrying crates under a seal we did not issue, Sora says. Stop the escort and seize the cargo. Expect a fight.',
-    '$.objectives[1].sceneBackground', '7XdeP3QA1DqHqttxvg2iS')
+    '$.objectives[1].sceneBackground', '7XdeP3QA1DqHqttxvg2iS',
+    '$.objectives[1].sceneCharacters', JSON_ARRAY('tHhO3D9p7lVxwm8Fi8iJh'))
 WHERE `id` = 'eqFwr5m6GUP0ME5T6leh4'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[0].id')) = 'd1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[1].id')) = 'b1';
@@ -688,7 +700,8 @@ WHERE `id` = 'mlds_FSavrGG0emDImut8'
 -- Case Contract: Site Sweep
 UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.objectives[0].description', 'The raid site with the violet scoring is not empty, Sora says. Two hostiles minimum, holding ground. Clear it so recovery can work.',
-    '$.objectives[1].sceneBackground', 'm4oDyw_A3S0dlMjWB0no5')
+    '$.objectives[1].sceneBackground', 'm4oDyw_A3S0dlMjWB0no5',
+    '$.objectives[1].sceneCharacters', JSON_ARRAY('tHhO3D9p7lVxwm8Fi8iJh'))
 WHERE `id` = 'scRI7XJ6AcmsUNxWdjBpG'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[0].id')) = 'd1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[1].id')) = 'b1';

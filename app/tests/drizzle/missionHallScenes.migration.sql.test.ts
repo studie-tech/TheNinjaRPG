@@ -167,3 +167,64 @@ describeWithDatabase("village errands", () => {
     }
   });
 });
+
+describeWithDatabase("Mission Hall fights", () => {
+  const NIGHT_WATCH = "XYVozogbr0kYY-k0VbTKA";
+  const CAPTAIN = "EESU8a5LifbN16jSor4ng";
+
+  beforeEach(async () => {
+    await resetTables(quest, gameAsset);
+    await insertQuests([
+      {
+        id: NIGHT_WATCH,
+        name: "Night Watch Shadow",
+        questType: "mission" as const,
+        questRank: "D" as const,
+        consecutiveObjectives: true,
+        content: {
+          sceneBackground: "",
+          sceneCharacters: [],
+          objectives: [
+            { id: "d1", task: "dialog", description: "", nextObjectiveId: [] },
+            { id: "b1", task: "defeat_opponents", description: "" },
+            { id: "r1", task: "reset_quest", description: "" },
+            { id: "w1", task: "win_quest", description: "" },
+          ].map((objective) => ({
+            ...objective,
+            sceneBackground: "",
+            sceneCharacters: [],
+          })),
+        } as never,
+      },
+    ]);
+    if (sceneArt) await runRawSql(sceneArt);
+    await runRawSql(update(NIGHT_WATCH));
+  });
+
+  it("shows whom the player fights, and both of them once the prowler is caught", async () => {
+    const database = await getTestDatabase();
+    const row = await database.query.quest.findFirst({
+      where: eq(quest.id, NIGHT_WATCH),
+    });
+    const casts = z
+      .object({
+        objectives: z.array(z.object({ sceneCharacters: z.array(z.string()) })),
+      })
+      .parse(row?.content)
+      .objectives.map((objective) => objective.sceneCharacters);
+    const [briefing, fight, setback, caught] = casts;
+    expect(briefing).toEqual([CAPTAIN]);
+    expect(setback).toEqual([CAPTAIN]);
+    const thief = fight?.[0];
+    expect(fight).toEqual([thief!]);
+    expect(thief).not.toBe(CAPTAIN);
+    expect(caught).toEqual([CAPTAIN, thief!]);
+    const art = await database.query.gameAsset.findMany({
+      where: inArray(gameAsset.id, [CAPTAIN, thief!]),
+    });
+    expect(art.map((entry) => entry.type)).toEqual([
+      "SCENE_CHARACTER",
+      "SCENE_CHARACTER",
+    ]);
+  });
+});
