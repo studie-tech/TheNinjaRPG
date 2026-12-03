@@ -14,10 +14,12 @@ import {
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
+  getSpotlightShape,
   getUsableHighlightElement,
   isSameBox,
   Spotlight,
   type SpotlightBox,
+  type SpotlightShape,
   trackLayout,
 } from "@/layout/tutorial/Spotlight";
 import { cn } from "@/libs/shadui";
@@ -130,6 +132,8 @@ export const StorySpotlight: React.FC<{
   const isFull = !!pointing?.isFull;
   const idsKey = pointing?.ids.join(",") ?? "";
   const [box, setBox] = useState<SpotlightBox | null>(null);
+  // A map tile is ringed as its hex, like the tutorial's own spotlight.
+  const [shape, setShape] = useState<SpotlightShape>("rect");
   const setPointedId = useSetAtom(storyPointedIdAtom);
   const scrolledTo = useRef<string>(undefined);
   useEffect(() => {
@@ -157,6 +161,7 @@ export const StorySpotlight: React.FC<{
         ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
         : null;
       setBox((prev) => (prev && next && isSameBox(prev, next) ? prev : next));
+      setShape(element ? getSpotlightShape(element) : "rect");
       setPointedId(element?.id);
       return element ?? null;
     });
@@ -173,7 +178,9 @@ export const StorySpotlight: React.FC<{
       setPointedId(undefined);
     };
   }, [isPointing, isFull, idsKey, pathname, setPointedId]);
-  return box ? <Spotlight box={box} dim={false} pointer={isFull} /> : null;
+  return box ? (
+    <Spotlight box={box} dim={false} pointer={isFull} shape={shape} />
+  ) : null;
 };
 
 /** The button that opens the game menu on a phone, where the main and location menus wait. */
