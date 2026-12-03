@@ -32,11 +32,54 @@ import type { sbRankedLevelSchema } from "@/validators/silentBlade";
  */
 export function SilentBladeLeaderboardScreen() {
   return (
-    <Suspense fallback={<Loader explanation="Loading leaderboard..." />}>
+    <Suspense fallback={<SilentBladeLeaderboardSkeleton />}>
       <Boards />
     </Suspense>
   );
 }
+
+/** Preserve the standings heading, back navigation and contract sections during prerendering. */
+const SilentBladeLeaderboardSkeleton = () => (
+  <>
+    <ContentBox
+      title="Village Standings"
+      subtitle="Silent Blade"
+      defaultBackHref="/silentBlade"
+    >
+      <SilentBladeStandings standings={undefined} isLoading />
+    </ContentBox>
+    <ContentBox
+      title="Daily Contract"
+      subtitle="Silent Blade"
+      initialBreak
+      padding={false}
+    >
+      <BoardIntro
+        id="sb-daily-board"
+        tone="sky"
+        icon={<CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-sky-500" />}
+        text={DAILY_BOARD_DESCRIPTION}
+        countdown={null}
+      />
+      <Loader explanation="Loading leaderboard..." />
+    </ContentBox>
+    <ContentBox
+      title="Elusive Contract"
+      subtitle="Silent Blade"
+      initialBreak
+      padding={false}
+    >
+      <BoardIntro
+        id="sb-elusive-board"
+        tone="rose"
+        icon={<Target className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />}
+        text={ELUSIVE_BOARD_DESCRIPTION}
+        countdown={null}
+      />
+      <Loader explanation="Loading leaderboard..." />
+    </ContentBox>
+  </>
+);
 
 const Boards = () => {
   const searchParams = useSearchParams();
@@ -107,7 +150,7 @@ const Boards = () => {
           id="sb-daily-board"
           tone="sky"
           icon={<CalendarDays className="mt-0.5 h-5 w-5 shrink-0 text-sky-500" />}
-          text="Everyone plays the same camp each day. Most stars first, then the fastest."
+          text={DAILY_BOARD_DESCRIPTION}
           playLabel={user && day === today ? "Play today's contract" : undefined}
           countdown={
             day === today ? (
@@ -118,8 +161,10 @@ const Boards = () => {
             ) : null
           }
         />
-        {day && (
+        {day ? (
           <Board level={{ kind: "daily", day }} canPlay={!!user && day === today} />
+        ) : (
+          <Loader explanation="Loading leaderboard..." />
         )}
       </ContentBox>
       <ContentBox
@@ -136,7 +181,7 @@ const Boards = () => {
           id="sb-elusive-board"
           tone="rose"
           icon={<Target className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />}
-          text="One attempt each, all week, at the same captain. Most stars first, then the fastest."
+          text={ELUSIVE_BOARD_DESCRIPTION}
           rules={elusive ? <SbModifierChips modifiers={elusive.modifiers} /> : null}
           playLabel={canHunt ? "Hunt the target" : undefined}
           countdown={
@@ -146,11 +191,20 @@ const Boards = () => {
             </>
           }
         />
-        {week && <Board level={{ kind: "elusive", week }} canPlay={canHunt} />}
+        {week ? (
+          <Board level={{ kind: "elusive", week }} canPlay={canHunt} />
+        ) : (
+          <Loader explanation="Loading leaderboard..." />
+        )}
       </ContentBox>
     </>
   );
 };
+
+const DAILY_BOARD_DESCRIPTION =
+  "Everyone plays the same camp each day. Most stars first, then the fastest.";
+const ELUSIVE_BOARD_DESCRIPTION =
+  "One attempt each, all week, at the same captain. Most stars first, then the fastest.";
 
 /** What a board ranks and how to join it. */
 const BoardIntro = (props: {
