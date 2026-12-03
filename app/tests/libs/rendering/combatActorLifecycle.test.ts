@@ -500,6 +500,85 @@ describe("combat actor reconciliation", () => {
     expect(actors.cue(user.userId, "strike")).toBe(1);
     expect(actors.cue(user.userId, "another")).toBe(1);
   });
+  it("waits for strike sheets and never reacquires them after the cue expires", async () => {
+    const create = characters.createLayeredCharacter;
+    let loaded = false;
+    const ready = vi.fn((animation: string) => animation !== "slash" || loaded);
+    vi.spyOn(characters, "createLayeredCharacter").mockImplementation(
+      async (...args) => ({
+        ...(await create(...args)),
+        readyFor: ready,
+      }),
+    );
+    const { actors, user, battle } = await setup(false, resolveSpriteAppearance({}));
+    const frame = (now: number) =>
+      actors.animate(
+        { now, delta: 1 / 60, reducedMotion: false },
+        user.userId,
+        undefined,
+      );
+    user.spriteAction = {
+      id: "cold-strike",
+      animation: "slash",
+      longitude: 5,
+      latitude: 1,
+    };
+    actors.sync({ battle });
+    frame(1000);
+    frame(3000);
+    expect(actors.cue(user.userId, "cold-strike")).toBe(0);
+    loaded = true;
+    frame(3100);
+    expect(actors.cue(user.userId, "cold-strike")).toBe(0);
+    frame(3200);
+    expect(actors.cue(user.userId, "cold-strike")).toBeGreaterThan(0);
+    frame(6000);
+    ready.mockClear();
+    frame(7000);
+    frame(8000);
+    expect(ready.mock.calls.some(([animation]) => animation === "slash")).toBe(false);
+    expect(actors.cue(user.userId, "cold-strike")).toBe(1);
+  });
+  it("keeps a defeated fighter visible until its death sheets can start their clock", async () => {
+    const create = characters.createLayeredCharacter;
+    let loaded = false;
+    const ready = vi.fn(
+      (animation: string) => !["die", "hurt"].includes(animation) || loaded,
+    );
+    vi.spyOn(characters, "createLayeredCharacter").mockImplementation(
+      async (...args) => ({
+        ...(await create(...args)),
+        readyFor: ready,
+      }),
+    );
+    const { actors, user, battle, root } = await setup(
+      false,
+      resolveSpriteAppearance({}),
+    );
+    const figure = root
+      .getChildByLabel("combat-art")!
+      .children[0]!.getChildByLabel("avatar", true)!;
+    const frame = (now: number) =>
+      actors.animate(
+        { now, delta: 1 / 60, reducedMotion: false },
+        user.userId,
+        undefined,
+      );
+    user.curHealth = 0;
+    actors.sync({ battle });
+    frame(1000);
+    frame(5000);
+    expect(figure.visible).toBe(true);
+    loaded = true;
+    frame(5100);
+    expect(figure.visible).toBe(true);
+    frame(10000);
+    expect(figure.visible).toBe(false);
+    ready.mockClear();
+    frame(11000);
+    frame(12000);
+    expect(ready).not.toHaveBeenCalled();
+  });
   it("throws a struck fighter along the blow and settles back", async () => {
     const { actors, user, root } = await setup();
     const art = root.getChildByLabel("combat-art")!;

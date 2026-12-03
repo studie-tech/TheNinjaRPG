@@ -74,6 +74,8 @@ beforeEach(() => {
       render: draw,
       durations: {},
       hasHeadgear: false,
+      readyFor: () => true,
+      subscribeLayers: () => () => {},
       layers: [],
     }));
 });
@@ -207,13 +209,22 @@ describe("character preview", () => {
         () =>
           new Promise((resolve) => {
             finishFirst = () =>
-              resolve({ ...first, durations: {}, hasHeadgear: false, layers: [] });
+              resolve({
+                ...first,
+                durations: {},
+                hasHeadgear: false,
+                layers: [],
+                readyFor: () => true,
+                subscribeLayers: () => () => {},
+              });
           }),
       )
       .mockImplementationOnce(async () => ({
         ...second,
         durations: {},
         hasHeadgear: false,
+        readyFor: () => true,
+        subscribeLayers: () => () => {},
         layers: [],
       }));
     const view = render(<CharacterPreview user={{}} />);
