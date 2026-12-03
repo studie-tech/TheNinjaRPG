@@ -1,0 +1,86 @@
+import { describe, expect, it } from "bun:test";
+import { createHexGrid } from "@/libs/hexgrid";
+import {
+  buildWorldTerrain,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
+
+const terrain = (width = 2, height = 1) =>
+  createHexGrid(40, width, height, { x: 0, y: 0 }).map((tile) => {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground")!;
+    tile.terrace = 0;
+    tile.level = 0.5;
+    return tile;
+  });
+
+describe("physical hex terrain", () => {
+  it("keeps every triangle inside its owning hex across translated rows and columns", () => {
+    const grid = terrain(7, 5);
+    const data = buildWorldTerrain(grid);
+    for (const [triangle, owner] of data.solid.tileIndices.entries()) {
+      const tile = data.tiles[owner];
+      if (!tile) throw new Error("Missing triangle owner");
+      const center = worldGroundPoint(tile, tile.width);
+      for (let vertex = 0; vertex < 3; vertex++) {
+        const offset = triangle * 9 + vertex * 3;
+        const x = data.solid.positions[offset],
+          z = data.solid.positions[offset + 2];
+        if (x === undefined || z === undefined)
+          throw new Error("Missing triangle vertex");
+        expect(Math.hypot(x - center.x, z - center.z)).toBeLessThan(1.00001);
+      }
+    }
+  });
+  it("recovers regular hexes from the compressed map projection", () => {
+    const tile = terrain(1).toArray()[0]!;
+    const corners = tile.corners.map((point) => worldGroundPoint(point, tile.width));
+    for (let index = 0; index < 6; index++) {
+      const a = corners[index]!,
+        b = corners[(index + 1) % 6]!;
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(1, 6);
+    }
+  });
+
+  it("omits hidden faces between neighbours and keeps triangle owners for picking", () => {
+    const data = buildWorldTerrain(terrain());
+    expect(data.solid.tileIndices.length).toBe(12 + 10 * 2);
+    expect(data.solid.positions.length).toBe(data.solid.tileIndices.length * 9);
+    expect(data.solid.colours.length).toBe(data.solid.positions.length);
+    expect(new Set(data.solid.tileIndices)).toEqual(new Set([0, 1]));
+    expect(data.water.positions.length).toBe(0);
+  });
+
+  it("builds upward top normals and exposes a cliff only on the higher tile", () => {
+    const grid = terrain();
+    const first = grid.toArray()[0]!;
+    first.terrace = 2;
+    const data = buildWorldTerrain(grid);
+    const p = data.solid.positions;
+    const normalY =
+      (p[5]! - p[2]!) * (p[6]! - p[0]!) - (p[3]! - p[0]!) * (p[8]! - p[2]!);
+    expect(normalY).toBeGreaterThan(0);
+    expect(p[1]).toBeCloseTo(worldGroundHeight(first), 6);
+    expect(data.solid.tileIndices.length).toBe(12 + 10 * 2 + 2);
+  });
+
+  it("keeps water above a separately coloured seabed and anchors actors at its surface", () => {
+    const grid = terrain(1);
+    const tile = grid.toArray()[0]!;
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean")!;
+    tile.terrace = -3;
+    const data = buildWorldTerrain(grid);
+    expect(data.water.tileIndices.length).toBe(6);
+    expect(data.water.positions[1]).toBeCloseTo(worldGroundHeight(tile), 6);
+    expect(data.solid.positions[1]).toBeLessThan(data.water.positions[1]!);
+    expect(data.solid.positions.every(Number.isFinite)).toBe(true);
+  });
+
+  it("handles an empty grid without invalid bounds or allocation assumptions", () => {
+    const data = buildWorldTerrain(createHexGrid(0, 0, 0));
+    expect(data.solid.positions.length).toBe(0);
+    expect(data.water.positions.length).toBe(0);
+    expect(data.tiles.length).toBe(0);
+  });
+});
