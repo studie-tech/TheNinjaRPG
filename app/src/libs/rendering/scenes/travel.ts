@@ -1072,6 +1072,7 @@ export const createTravelScene = async (options: {
             tile.height / 2 +
             entry.position.y,
         };
+        // Halfway between the viewer and the middle of the focus, from its foot to its top.
         const focus = snapshot.cameraFocus && anchorStance(snapshot.cameraFocus);
         const target = focus
           ? {

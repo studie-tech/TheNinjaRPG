@@ -678,6 +678,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Objectives the map shows without a marker: those a structure stands for, and a
   // lesson's conversation on the map.
   // The travel scene reconciles its actors when this set's identity changes.
+  // Joined, so the set below keeps its identity while the ids stay the same.
   const lessonDialogIds = getMapConversationObjectiveIds(
     props.isActive ? currentStep : undefined,
   ).join();

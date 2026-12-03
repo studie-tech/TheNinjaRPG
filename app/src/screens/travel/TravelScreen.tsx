@@ -63,6 +63,7 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
       latitude: searchParams.get("latitude") ?? undefined,
     });
     router.replace("/travel", { scroll: false });
+    // Read once and cleared without subscribing: only the link just followed may skip asking.
     const confirmedHref = store.get(confirmedTravelHrefAtom);
     store.set(confirmedTravelHrefAtom, null);
     if (parsed.success)

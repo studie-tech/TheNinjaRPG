@@ -272,6 +272,8 @@ const TutorialCompletionSync: React.FC = () => {
     if (arrivedStep !== undefined) updateTutorialStep({ step: arrivedStep });
   }, [arrivedStep, updateTutorialStep]);
   const { mutate: saveStep } = api.profile.updateTutorialStep.useMutation({
+    // The catch-up is automatic; a transport failure retries on the next mount.
+    meta: { handlesTransportError: true },
     onSuccess: async (data) => {
       if (data.success && data.userPatch?.tutorialStep !== undefined) {
         await updateUser({ tutorialStep: data.userPatch.tutorialStep });

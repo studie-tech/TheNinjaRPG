@@ -112,7 +112,6 @@ function mockApi() {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
-vi.mock("@/utils/routing", () => ({ usePublicPathname: () => "/profile" }));
 vi.mock("@/libs/tutorialSteps", () => {
   const step = {
     id: "welcome",
@@ -201,6 +200,8 @@ beforeEach(() => {
   // The assistant re-places Lemu's portrait whenever its dock resizes.
   installBrowserGlobals({ resizeObserver: true, animationFrame: () => 0 });
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
+  // A spy, not a module mock: Bun keeps those for later suites such as the travel page's.
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/profile");
   // Bun shares modules between suites; restore Objective after each test.
   vi.spyOn(objective, "Objective").mockImplementation(() => null);
   vi.spyOn(logbook, "QuestObjectives").mockImplementation(() => null);
