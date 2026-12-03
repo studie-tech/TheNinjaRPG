@@ -286,7 +286,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                           <Link
                             className="text-orange-600 underline dark:text-orange-400"
                             href={travelHref}
-                            onClick={onTravel}
+                            onNavigate={onTravel}
                             aria-label={
                               located.longitude !== undefined &&
                               located.latitude !== undefined
@@ -307,7 +307,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                         <Button asChild size="sm" className="my-1">
                           <Link
                             href={travelHref}
-                            onClick={() => {
+                            onNavigate={() => {
                               setConfirmedTravelHref(travelHref);
                               onTravel?.();
                             }}

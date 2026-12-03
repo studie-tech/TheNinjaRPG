@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import {
@@ -11,6 +12,7 @@ import {
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
+import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
 const procedure = {
@@ -546,13 +548,22 @@ describe("quest update travel", () => {
       updateUser: vi.fn(),
     } as never);
     const onClose = vi.fn();
-    render(<logbook.QuestUpdateModal questId="errand" onClose={onClose} />);
+    const router = testRouter("quest-update-travel");
+    render(
+      <RouterContext.Provider value={router as never}>
+        <logbook.QuestUpdateModal questId="errand" onClose={onClose} />
+      </RouterContext.Provider>,
+    );
     const travel = screen.getByRole("link", { name: "Take me there" });
     expect(travel.getAttribute("href")).toBe(
       "/travel?sector=177&longitude=7&latitude=9",
     );
     getDefaultStore().set(confirmedTravelHrefAtom, null);
+    fireEvent.click(travel, { metaKey: true });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBeNull();
     fireEvent.click(travel);
+    expect(router.push).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBe(
       "/travel?sector=177&longitude=7&latitude=9",

@@ -355,7 +355,7 @@ export const QuestTeams = ({
                 <Button asChild variant="secondary" size="sm">
                   <Link
                     href={travelHref}
-                    onClick={() => {
+                    onNavigate={() => {
                       setConfirmedTravelHref(travelHref);
                       onTravel?.();
                     }}
