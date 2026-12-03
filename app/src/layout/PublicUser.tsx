@@ -149,6 +149,7 @@ export interface PublicUserSeed {
   username: string;
   level: number;
   rank: UserRank;
+  isElder?: boolean;
   isOutlaw: boolean;
   avatar: string | null;
   /** Appended in brackets by the loaded render, so the seeded subtitle must match. */
@@ -762,7 +763,11 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       <ContentBox
         title={title}
         defaultBackHref={defaultBackHref}
-        subtitle={subtitle ?? `Profile: ${profileName}`}
+        subtitle={
+          initialProfile
+            ? `Lvl. ${profile.level} ${showUserRank(profile)}${profile.village?.name ? ` of ${profile.village.name}` : ""}`
+            : (subtitle ?? `Profile: ${profileName}`)
+        }
         initialBreak={initialBreak}
         topRightContent={
           <div className="flex flex-row flex-wrap items-center gap-1 [&_svg]:block">

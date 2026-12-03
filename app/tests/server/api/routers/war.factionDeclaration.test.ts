@@ -157,7 +157,8 @@ const seedElderVote = async () => {
     userId: `elder-${index}`,
     username: `Elder${index}`,
     villageId: FACTION,
-    rank: "ELDER" as const,
+    rank: "JONIN" as const,
+    isElder: true,
   }));
   await insertUsers(elders);
   return elders;

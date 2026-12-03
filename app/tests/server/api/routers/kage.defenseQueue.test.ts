@@ -1482,7 +1482,7 @@ describeWithDatabase("scheduled Kage defenses", () => {
     ]);
     await db
       .update(userData)
-      .set({ rank: "ELDER" })
+      .set({ rank: "JONIN", isElder: true })
       .where(eq(userData.userId, "second"));
     expect(
       (

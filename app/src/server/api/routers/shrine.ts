@@ -266,7 +266,7 @@ export const shrineRouter = createTRPCRouter({
         return errorResponse("You can only activate boosts for your own village");
       }
       if (!user.village) return errorResponse("Village not found");
-      if (!isKage(user) && user.rank !== "ELDER") {
+      if (!isKage(user) && !user.isElder) {
         return errorResponse("Only the Kage or Elders can activate boosts");
       }
       if (!hasShrine) {
@@ -583,7 +583,7 @@ export const shrineRouter = createTRPCRouter({
         return errorResponse("You can only set boost templates for your own village");
       }
       if (!user.village) return errorResponse("Village not found");
-      if (!isKage(user) && user.rank !== "ELDER") {
+      if (!isKage(user) && !user.isElder) {
         return errorResponse("Only the Kage or Elders can set boost templates");
       }
       if (!hasShrine) {

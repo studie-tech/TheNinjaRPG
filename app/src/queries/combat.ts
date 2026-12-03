@@ -2204,26 +2204,27 @@ export const updateKageDefendedChallengesForCompleteKageDefense = (
       ),
     );
 
-/** Build the `village` update for `updateKage`, using predicates on `id`, `kageId`, `leaderUpdatedAt`. */
+/**
+ * Move the defeated tenure and remove the challenger's Elder office atomically.
+ * Drizzle's MySQL update builder cannot update both joined tables in one statement.
+ */
 export const updateVillageForUpdateKage = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   challenger: { userId: string; villageId: string },
   match: { kageId: string; tenure: string },
 ) =>
-  client
-    .update(village)
-    .set({
-      kageId: challenger.userId,
-      leaderUpdatedAt: new Date(),
-      kageSchedule: null,
-    })
-    .where(
-      and(
-        eq(village.id, challenger.villageId),
-        eq(village.kageId, match.kageId),
-        eq(village.leaderUpdatedAt, new Date(match.tenure)),
-      ),
-    );
+  client.execute(sql`
+  UPDATE ${village}
+  INNER JOIN ${userData} ON ${userData.userId} = ${challenger.userId}
+  SET ${village.kageId} = ${challenger.userId},
+      ${village.leaderUpdatedAt} = ${new Date()},
+      ${village.kageSchedule} = NULL,
+      ${userData.isElder} = false
+  WHERE ${village.id} = ${challenger.villageId}
+    AND ${village.kageId} = ${match.kageId}
+    AND ${village.leaderUpdatedAt} = ${new Date(match.tenure)}
+    AND ${userData.villageId} = ${challenger.villageId}
+`);
 
 /** Build the `userItemImbuement` deletion for `updateKage`, using predicates on `userItemId`. */
 export const deleteUserItemImbuementForUpdateKage = (
@@ -2707,7 +2708,6 @@ export const updateUserDataForUpdateUser2 = (
     villageId: null | string;
   },
   updatedQuestData: import("@/validators/objectives").QuestTrackerType[],
-  tookKageSeat: false | true,
   isIsolated: boolean,
   confirmPetReward = false,
 ) =>
@@ -2785,11 +2785,6 @@ export const updateUserDataForUpdateUser2 = (
             rankedStreak: result.didWin ? sql`${userData.rankedStreak} + 1` : 0,
             rankedWins: sql`rankedWins + ${result.didWin ? 1 : 0}`,
             rankedBattles: sql`rankedBattles + 1`,
-          }
-        : {}),
-      ...(tookKageSeat
-        ? {
-            rank: sql`CASE WHEN ${userData.rank} = 'ELDER' THEN 'JONIN' ELSE ${userData.rank} END`,
           }
         : {}),
       ...(!isIsolated && sendsToHospital(curBattle, result.curHealth)

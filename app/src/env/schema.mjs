@@ -57,7 +57,7 @@ export const serverSchema = z.object({
   DISCORD_VERIFIED_ROLE_ID: z.string().optional(),
   // JSON object of TNR village id to Discord role id, e.g. {"<villageId>":"<roleId>"}
   DISCORD_VILLAGE_ROLE_IDS: z.string().optional(),
-  // JSON object of rank (STUDENT, GENIN, CHUNIN, JONIN, ELDER, ELITE JONIN, or OUTLAW <rank>)
+  // JSON object of rank (STUDENT, GENIN, CHUNIN, JONIN, ELITE JONIN, or OUTLAW <rank>)
   // to Discord role id, e.g. {"GENIN":"<roleId>","OUTLAW CHUNIN":"<roleId>"}
   DISCORD_RANK_ROLE_IDS: z.string().optional(),
   // Key for the stored OAuth tokens: 32 bytes as base64 or 64 hex characters

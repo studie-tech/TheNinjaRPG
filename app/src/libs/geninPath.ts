@@ -86,7 +86,7 @@ export const isStalledPlayer = (
 };
 
 /** Ranks at or past the end of the Genin path. */
-const PROMOTED_RANKS: UserRank[] = ["CHUNIN", "JONIN", "ELITE JONIN", "ELDER"];
+const PROMOTED_RANKS: UserRank[] = ["CHUNIN", "JONIN", "ELITE JONIN"];
 
 /** A quest bounding the path: the tutorial's graduation quest or a quest awarding Chunin. */
 export type GeninPathQuest = {

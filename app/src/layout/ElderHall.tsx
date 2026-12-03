@@ -128,7 +128,7 @@ export const ElderHall: React.FC<{
     });
 
   // Derived
-  const isElder = user.rank === "ELDER";
+  const isElder = user.isElder;
   const isKage = user.userId === villageData?.villageData.kageId;
   const pendingVotes = elderVotes?.filter((v) => v.status === "PENDING") ?? [];
   const pendingWarVotes = pendingVotes.filter((v) => v.type === "WAR_DECLARATION");

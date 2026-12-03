@@ -2,17 +2,21 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { PET_SANCTUARY_NAME, VILLAGE_DUTY_SLOTS_PER_LEVEL } from "@/drizzle/constants";
 import {
+  aiProfile,
   bloodline,
   conversation,
   forumBoard,
   forumSection,
   guideArticle,
   item,
+  userData,
+  userJutsu,
   village,
   villageStructure,
 } from "@/drizzle/schema";
 import { SYSTEM_GUIDE_ARTICLES } from "@/libs/guide/articles";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
+import { seedAI } from "../../drizzle/seeds/ai";
 import { seedForum } from "../../drizzle/seeds/forum";
 import { seedGuides } from "../../drizzle/seeds/guide";
 import { seedVillages } from "../../drizzle/seeds/village";
@@ -46,18 +50,44 @@ describeWithDatabase("content seeds", () => {
   beforeEach(async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     await resetTables(
+      aiProfile,
       bloodline,
       conversation,
       forumBoard,
       forumSection,
       guideArticle,
       item,
+      userData,
+      userJutsu,
       village,
       villageStructure,
     );
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  it("reloads the AI catalog with elder offices separate from rank", async () => {
+    const database = await getTestDatabase();
+    await seedAI(database);
+    await seedAI(database);
+
+    const ais = await database.query.userData.findMany({
+      where: eq(userData.isAi, true),
+    });
+    expect(ais).toHaveLength(100);
+    expect(ais.filter((ai) => ai.isElder)).toEqual([
+      expect.objectContaining({
+        userId: "aQ3jbTM2JG0_1fFEyHYTa",
+        username: "  Abyxion Nine Tails",
+        rank: "JONIN",
+        isElder: true,
+        level: 100,
+        strength: 12521700,
+        effects: [],
+      }),
+    ]);
+    expect(await database.query.userJutsu.findFirst()).toBeDefined();
+  });
 
   it("stores every system guide with its hosted cover", async () => {
     await seedGuides(await getTestDatabase());

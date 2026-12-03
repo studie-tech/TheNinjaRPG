@@ -3194,6 +3194,7 @@ export const userData = mysqlTable(
     /** One attempt-bound profession delegation; the companion returns when results are collected. */
     petTask: json("petTask").$type<PetTask>(),
     rank: mysqlEnum("rank", consts.UserRanks).default("STUDENT").notNull(),
+    isElder: boolean("isElder").default(false).notNull(),
     isOutlaw: boolean("isOutlaw").default(false).notNull(),
     level: int("level").default(1).notNull(),
     villageId: varchar("villageId", { length: 191 }),
@@ -3580,6 +3581,7 @@ export const userData = mysqlTable(
         table.diamondBloodlineActive,
       ),
       rankIdx: index("UserData_rank_idx").on(table.rank),
+      isElderIdx: index("UserData_isElder_idx").on(table.isElder),
       roleIdx: index("UserData_role_idx").on(table.role),
       clanIdIdx: index("UserData_clanId_idx").on(table.clanId),
       anbuIdIdx: index("UserData_anbuId_idx").on(table.anbuId),

@@ -435,7 +435,7 @@ export const listUserDataForRemoveAbsentKage = (
   v: { id: string },
 ) =>
   client.query.userData.findMany({
-    where: and(eq(userData.villageId, v.id), eq(userData.rank, "ELDER")),
+    where: and(eq(userData.villageId, v.id), eq(userData.isElder, true)),
     orderBy: [asc(userData.isAi), asc(userData.userId)],
   });
 

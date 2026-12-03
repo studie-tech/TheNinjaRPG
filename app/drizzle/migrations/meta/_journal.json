@@ -1429,6 +1429,13 @@
       "when": 1796218885169,
       "tag": "0204_common_silvermane",
       "breakpoints": false
+    },
+    {
+      "idx": 205,
+      "version": "5",
+      "when": 1796277962398,
+      "tag": "0205_square_carmella_unuscione",
+      "breakpoints": false
     }
   ]
 }

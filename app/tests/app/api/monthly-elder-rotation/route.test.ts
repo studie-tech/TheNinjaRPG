@@ -50,7 +50,7 @@ beforeEach(() => {
     },
   });
   vi.spyOn(elderQueries, "listVillageForHandleCutoff").mockResolvedValue([
-    { id: "village", name: "Village" },
+    { id: "village", name: "Village", kageId: "kage" },
   ]);
   vi.spyOn(elderQueries, "listClanForHandleRotation").mockResolvedValue([
     {
@@ -80,6 +80,7 @@ beforeEach(() => {
         isBanned: false,
         rank: "JONIN",
         anbuId: null,
+        isElder: false,
       },
     ]),
   );
@@ -117,6 +118,7 @@ it("runs the rotation's transaction statements one at a time", async () => {
   expect(elderQueries.updateUserDataForHandleRotation2).toHaveBeenCalledWith(
     expect.anything(),
     ["nominee"],
+    expect.arrayContaining([expect.objectContaining({ id: "clan" })]),
   );
 });
 

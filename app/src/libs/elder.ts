@@ -18,11 +18,11 @@ type ElderNominee = {
   isBanned: boolean;
   rank: string;
   anbuId: string | null;
+  isKage?: boolean;
 };
 
 /**
- * Why a clan's nominee cannot become elder, or undefined when they can. Demotions
- * run first, so an elder renominated by their clan is a JONIN by this point.
+ * Why a clan's nominee cannot become elder, or undefined when they can.
  */
 export const getElderNomineeSkipReason = (
   nominee: ElderNominee | undefined,
@@ -33,7 +33,9 @@ export const getElderNomineeSkipReason = (
   if (nominee.villageId !== clan.villageId) return "Left the village";
   if (nominee.clanId !== clan.id) return "Left the clan";
   if (nominee.anbuId !== null) return "In ANBU";
-  if (nominee.rank !== "JONIN") return `Rank is ${nominee.rank}, not JONIN`;
+  if (nominee.isKage) return "Already Kage";
+  if (!["JONIN", "ELITE JONIN"].includes(nominee.rank))
+    return `Rank is ${nominee.rank}, requires at least JONIN`;
   return undefined;
 };
 
@@ -51,6 +53,7 @@ export const resolveElderRotation = (
     elderNomineeId: string | null;
   }[],
   nominees: ElderNominee[],
+  failedAppointments: ReadonlySet<string> = new Set(),
 ) => {
   const nomineeById = new Map(nominees.map((n) => [n.userId, n]));
   const logs: ElderRotationLogEntry[] = elders.map((elder) => ({
@@ -58,7 +61,7 @@ export const resolveElderRotation = (
     villageId: elder.villageId,
     message: `${elder.username} demoted from elder`,
     changes: [
-      `Demoted from elder to JONIN: ${elder.username} (${elder.userId})`,
+      `Removed from Elder position: ${elder.username} (${elder.userId})`,
       "Reason: Monthly elder rotation",
     ],
   }));
@@ -68,7 +71,11 @@ export const resolveElderRotation = (
     if (!nomineeId) continue;
     const nominee = nomineeById.get(nomineeId);
     const username = nominee?.username ?? nomineeId;
-    const reason = getElderNomineeSkipReason(nominee, clan);
+    const reason =
+      getElderNomineeSkipReason(nominee, clan) ??
+      (failedAppointments.has(nomineeId)
+        ? "Eligibility changed before appointment"
+        : undefined);
     if (!reason) toPromote.push(nomineeId);
     logs.push({
       userId: nomineeId,

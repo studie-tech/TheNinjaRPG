@@ -35,8 +35,8 @@ export const getPetRank = (rank: number) =>
 
 /**
  * Highest companion evolution supported by the owner's actual character rank.
- * Elite Jonin is the top shinobi rank. Elder is a village office held by Jonin,
- * who return to JONIN when they leave it, so it carries Jonin progression.
+ * Elite Jonin is the top shinobi rank. Elder is an independent village office,
+ * so appointment and removal preserve companion progression.
  */
 export const getMaxPetRank = (ownerRank: UserRank) =>
   ownerRank === "NONE"

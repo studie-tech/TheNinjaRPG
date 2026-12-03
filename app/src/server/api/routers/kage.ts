@@ -22,6 +22,7 @@ import {
   insertVillageElderVoteEntryForCastElderVoteEntry,
 } from "@/queries/elder";
 import {
+  clearKageCandidateElderPosition,
   executeResultForUpgradeStructure,
   fetchElders,
   fetchKageReplacement,
@@ -37,10 +38,9 @@ import {
   listVillageElderVoteForGetRemovalHistory,
   listVillageElderVoteForInitiateKageRemovalVote,
   selectUserDataForUpgradeStructure,
-  setKageCandidateToJonin,
   updateUserDataForSendKagePrestige,
-  updateUserDataForTakeKage,
   updateVillageElderVoteForNominateKage,
+  updateVillageForNominateKage,
   updateVillageForPayStructureMaintenance,
   updateVillageForResignKage,
   updateVillageForTakeKage,
@@ -122,9 +122,11 @@ export const kageRouter = createTRPCRouter({
       if (user.villageId !== villageId) return errorResponse("Wrong village");
       if (user.userId !== uVillage.kageId) return errorResponse("Not kage");
       // Update
-      await updateVillageForResignKage(ctx.drizzle, elder, {
-        villageId: user.villageId,
-      });
+      const succession = await updateVillageForResignKage(ctx.drizzle, elder, uVillage);
+      if (!succession.rowsAffected)
+        return errorResponse(
+          "Leadership or the replacement changed. Please try again.",
+        );
       return { success: true, message: "You have resigned as kage" };
     }),
 
@@ -145,7 +147,7 @@ export const kageRouter = createTRPCRouter({
       // Derived
       const previousSent = records.reduce((acc, curr) => acc + curr.relatedValue, 0);
       // Guards
-      if (user.rank !== "ELDER") return errorResponse("Must be an elder");
+      if (!user.isElder) return errorResponse("Must be an elder");
       if (user.villageId !== kage.villageId) return errorResponse("Wrong village");
       if (!kageVillage || kageVillage.id !== user.villageId) {
         return errorResponse("Can only send prestige to your kage");
@@ -197,22 +199,20 @@ export const kageRouter = createTRPCRouter({
       if (user.village?.type !== "VILLAGE") return errorResponse("Only for villages");
       if (!canTakeKage(user.role)) return errorResponse("Not staff");
       // Update
-      const [result] = await Promise.all([
-        updateVillageForTakeKage(ctx.drizzle, user),
-        // The outgoing kage keeps their village prestige: a staff takeover is an
-        // administrative action and must not cost the displaced player anything.
-        updateUserDataForTakeKage(ctx.drizzle, user),
-        insertActionLogForTakeKage(
-          ctx.drizzle,
-          ctx,
-          {
-            userId: user.userId,
-            village: { name: user.village.name, kageId: user.village.kageId },
-          },
-          input,
-        ),
-      ]);
-      if (result.rowsAffected === 0) return errorResponse("No village found");
+      const result = await updateVillageForTakeKage(ctx.drizzle, user);
+      if (result.rowsAffected === 0)
+        return errorResponse(
+          "Village or ANBU membership changed. Reload and try again",
+        );
+      await insertActionLogForTakeKage(
+        ctx.drizzle,
+        ctx,
+        {
+          userId: user.userId,
+          village: { name: user.village.name, kageId: user.village.kageId },
+        },
+        input,
+      );
       return { success: true, message: "You have taken the kage position" };
     }),
   upsertNotice: protectedProcedure
@@ -555,9 +555,9 @@ export const kageRouter = createTRPCRouter({
             if (!claim.rowsAffected)
               return errorResponse("A successor has already been nominated");
           }
-          if (candidate.rank === "ELDER") await setKageCandidateToJonin(tx, candidate);
+          if (candidate.isElder) await clearKageCandidateElderPosition(tx, candidate);
           const leaderUpdatedAt = new Date();
-          await updateVillageForResignKage(tx, candidate, input, leaderUpdatedAt);
+          await updateVillageForNominateKage(tx, candidate, input, leaderUpdatedAt);
           return {
             success: true,
             message: `${candidate.username} appointed Kage. Publish a schedule within ${KAGE_DEFENSE_SETUP_HOURS} hours.`,
@@ -566,7 +566,7 @@ export const kageRouter = createTRPCRouter({
               candidateUserId: candidate.userId,
               leaderUpdatedAt,
               ctxUserId: ctx.userId,
-              candidateRank: candidate.rank,
+              candidateIsElder: candidate.isElder,
             }),
           };
         },

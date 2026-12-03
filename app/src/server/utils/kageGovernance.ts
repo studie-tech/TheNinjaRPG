@@ -95,12 +95,12 @@ export const settleKageRemoval = async (
 
 /** Holds an elder seat in the village, matching `listEligibleKageRemovalElders`. */
 export const isServingElder = <
-  T extends Pick<UserData, "rank" | "isAi" | "isBanned" | "villageId">,
+  T extends Pick<UserData, "isElder" | "isAi" | "isBanned" | "villageId">,
 >(
   user: T | null | undefined,
   villageId: string,
 ): user is T =>
-  user?.rank === "ELDER" &&
+  user?.isElder === true &&
   !user.isAi &&
   !user.isBanned &&
   user.villageId === villageId;

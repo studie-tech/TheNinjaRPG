@@ -6,7 +6,7 @@ export const getAcceptRequestUserUpdate = ({
   userRank,
   senseiId,
 }: {
-  userRank: "NONE" | "STUDENT" | "GENIN" | "CHUNIN" | "JONIN" | "ELITE JONIN" | "ELDER";
+  userRank: "NONE" | "STUDENT" | "GENIN" | "CHUNIN" | "JONIN" | "ELITE JONIN";
   senseiId: string;
 }) => ({
   userPatch: userRank === "GENIN" ? { senseiId } : {},

@@ -215,7 +215,7 @@ describeWithDatabase("recruit rank milestones end to end", () => {
     // Already an Elder: the backfill or an earlier promotion recorded the lower milestones.
     await database
       .update(userData)
-      .set({ rank: "ELDER" })
+      .set({ rank: "JONIN", isElder: true })
       .where(eq(userData.userId, "recruit-fresh"));
     await database.insert(recruitRankMilestone).values(
       (["GENIN", "CHUNIN", "JONIN"] as const).map((rank) => ({
@@ -240,7 +240,7 @@ describeWithDatabase("recruit rank milestones end to end", () => {
     await moveTo("ELITE JONIN");
     await database
       .update(userData)
-      .set({ rank: "ELDER" })
+      .set({ rank: "JONIN", isElder: true })
       .where(eq(userData.userId, "recruit-fresh"));
     await moveTo("ELITE JONIN");
     await moveTo("JONIN");
@@ -301,7 +301,8 @@ describeWithDatabase("recruit referral backfill migration", () => {
         username: "b3",
         recruiterId: RECRUITER,
         lastIp: "192.0.2.11",
-        rank: "ELDER",
+        rank: "JONIN",
+        isElder: true,
       },
       // No IP left to check; placeholders never match each other.
       {

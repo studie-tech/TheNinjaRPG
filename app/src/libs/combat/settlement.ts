@@ -997,7 +997,7 @@ const getWarHealthTier = (
   if (village?.kageId === fighter.userId) {
     return { recover: WAR_HEALTH_KAGE_RECOVER, remove: WAR_HEALTH_KAGE_REMOVE };
   }
-  if (fighter.rank === "ELDER") {
+  if (fighter.isElder) {
     return { recover: WAR_HEALTH_ELDER_RECOVER, remove: WAR_HEALTH_ELDER_REMOVE };
   }
   if (fighter.isOutlaw && checkCoLeader(fighter.userId, clan)) {
@@ -1350,19 +1350,3 @@ export const getKageChallengeParticipants = (
 };
 
 type KageChallengeSide = BattleUserState & { villageId: string };
-
-/**
- * Whether the given user takes the kage seat as a result of this battle: only a
- * winning Kage challenger does. A kage cannot also be an elder, so this gates the
- * ELDER to JONIN rank change applied during settlement; the defending kage and a
- * losing challenger keep their rank.
- */
-export const didUserTakeKageSeat = (
-  battle: Pick<CompleteBattle, "battleType" | "usersState" | "usersEffects">,
-  userId: string,
-): boolean => {
-  const participants = getKageChallengeParticipants(battle);
-  if (!participants) return false;
-  const { challenger, kage } = participants;
-  return challenger.userId === userId && didKageChallengerWin(challenger, kage);
-};

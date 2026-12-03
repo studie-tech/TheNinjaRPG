@@ -85,6 +85,7 @@ describe("useUserEditForm form entries", () => {
       { id: "username", type: "text" },
       { id: "role", type: "str_array", values: ["USER", "MODERATOR"] },
       { id: "rank", type: "str_array", values: UserRanks },
+      { id: "isElder", label: "Elder position", type: "boolean" },
       {
         id: "bloodlineId",
         type: "db_values",

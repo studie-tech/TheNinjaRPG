@@ -35,7 +35,8 @@ export const userReviewSchema = z.object({
 });
 export type UserReviewSchema = z.infer<typeof userReviewSchema>;
 
-export type AdditionalContext = UserCard & {
+export type AdditionalContext = Omit<UserCard, "isElder"> & {
+  isElder?: boolean;
   authorId?: string;
   content: string;
   createdAt: Date;

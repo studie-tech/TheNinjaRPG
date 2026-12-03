@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { GET } from "@/app/api/monthly-elder-rotation/route";
 import { actionLog, clan, userData, village } from "@/drizzle/schema";
 import * as gamesettings from "@/libs/gamesettings";
+import * as elderQueries from "@/queries/elder";
 import { insertClans, insertUsers } from "../../../setup/factories";
 import { timerClaimFixture } from "../../../setup/gameTimers";
 import { resetServerModuleStubs, stubCronAuth } from "../../../setup/serverModules";
@@ -58,8 +59,13 @@ describeWithDatabase("monthly elder rotation log", () => {
     );
     await insertUsers(
       [
-        { userId: "renominated", rank: "ELDER" as const, clanId: "kept" },
-        { userId: "retiring", rank: "ELDER" as const, clanId: "kept" },
+        {
+          userId: "renominated",
+          rank: "JONIN" as const,
+          isElder: true,
+          clanId: "kept",
+        },
+        { userId: "retiring", rank: "JONIN" as const, isElder: true, clanId: "kept" },
         {
           userId: "banned-nominee",
           rank: "JONIN" as const,
@@ -85,18 +91,46 @@ describeWithDatabase("monthly elder rotation log", () => {
     setSystemTime();
   });
 
+  it("skips a nominee who becomes Kage after the village snapshot and records the lost appointment", async () => {
+    const db = await getTestDatabase();
+    const readVillages = elderQueries.listVillageForHandleCutoff;
+    vi.spyOn(elderQueries, "listVillageForHandleCutoff").mockImplementation(((client) =>
+      (async () => {
+        const villages = await readVillages(client);
+        await db
+          .update(village)
+          .set({ kageId: "renominated" })
+          .where(eq(village.id, "rotation-village"));
+        return villages;
+      })()) as typeof readVillages);
+    expect((await GET(request())).status).toBe(200);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "renominated") }),
+    ).toMatchObject({ isElder: false });
+    const logs = await db.query.actionLog.findMany({
+      where: eq(actionLog.userId, "renominated"),
+    });
+    expect(logs.some((log) => log.relatedMsg?.includes("promoted"))).toBe(false);
+    expect(logs.find((log) => log.relatedMsg?.includes("skipped"))?.changes).toContain(
+      "Reason: Eligibility changed before appointment",
+    );
+  });
+
   it("logs demotions, promotions and skipped nominees with the rank changes", async () => {
     expect((await GET(request())).status).toBe(200);
     const db = await getTestDatabase();
     const users = await db.query.userData.findMany({
-      columns: { userId: true, rank: true },
+      columns: { userId: true, rank: true, isElder: true },
     });
     expect(Object.fromEntries(users.map((user) => [user.userId, user.rank]))).toEqual({
-      renominated: "ELDER",
+      renominated: "JONIN",
       retiring: "JONIN",
       "banned-nominee": "JONIN",
       "anbu-leader": "JONIN",
     });
+    expect(users.filter((user) => user.isElder).map((user) => user.userId)).toEqual([
+      "renominated",
+    ]);
     const rows = await db.query.actionLog.findMany({
       where: eq(actionLog.tableName, "village"),
     });

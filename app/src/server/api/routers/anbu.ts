@@ -220,7 +220,7 @@ export const anbuRouter = createTRPCRouter({
       if (leader.anbuId) return errorResponse("Leader already in a squad");
       if (leader.isAi) return errorResponse("AI cannot be leader");
       if (leader.userId === village.kageId) return errorResponse("Cannot choose kage");
-      if (leader.rank === "ELDER") return errorResponse("Cannot choose elder");
+      if (leader.isElder) return errorResponse("Cannot choose elder");
       if (!hasRequiredRank(leader.rank, ANBU_LEADER_RANK_REQUIREMENT)) {
         return errorResponse("Leader rank too low");
       }
@@ -229,7 +229,9 @@ export const anbuRouter = createTRPCRouter({
       const anbuId = nanoid();
       const leaderClaim = await assignUserToAnbu(ctx.drizzle, anbuId, leader.userId);
       if (leaderClaim.rowsAffected === 0) {
-        return errorResponse("Leader already in a squad");
+        return errorResponse(
+          "Leader joined a squad or became Elder. Reload and try again",
+        );
       }
       try {
         await insertAnbuSquadForCreateSquad(
@@ -359,7 +361,7 @@ export const anbuRouter = createTRPCRouter({
         return errorResponse("Wrong village");
       }
       if (!isKage && !isElder && !canStaffEdit) return errorResponse("Not allowed");
-      if (member.rank === "ELDER") return errorResponse("Cannot promote elder");
+      if (member.isElder) return errorResponse("Cannot promote elder");
       if (member.anbuId !== squad.id) return errorResponse("Not in ANBU");
       if (!hasRequiredRank(member.rank, ANBU_LEADER_RANK_REQUIREMENT)) {
         return errorResponse("Leader rank too low");
@@ -769,6 +771,7 @@ export async function acceptAnbuRequest(args: {
     return errorResponse("You can only accept pending requests");
   }
   if (requester.anbuId) return errorResponse("Requester already in a squad");
+  if (requester.isElder) return errorResponse("Elder cannot join ANBU");
   if (requester.villageId !== squad.villageId) return errorResponse("!= village");
   if (!hasRequiredRank(requester.rank, ANBU_MEMBER_RANK_REQUIREMENT)) {
     return errorResponse(`Rank must be at least ${ANBU_MEMBER_RANK_REQUIREMENT}`);
@@ -1010,7 +1013,7 @@ const getConvenienceStatus = (
   squad: Pick<AnbuSquad, "id" | "leaderId" | "villageId"> | null = null,
 ) => {
   const isKage = user?.userId === user?.village?.kageId;
-  const isElder = user?.rank === "ELDER";
+  const isElder = user?.isElder;
   const inSquad = user?.anbuId === squad?.id;
   const isLeader = inSquad && user?.userId === squad?.leaderId;
   const village = user?.village;
@@ -1039,6 +1042,7 @@ const describeLostAnbuAccept = async (client: DrizzleClient, requestId: string) 
   ]);
   if (request?.status !== "PENDING") return "You can only accept pending requests";
   if (requester?.anbuId) return "Requester already in a squad";
+  if (requester?.isElder) return "Elder cannot join ANBU";
   if (!squad || (squad.memberCount ?? 0) >= ANBU_MAX_MEMBERS) return "Squad is full";
   return "Request could not be accepted, please try again";
 };

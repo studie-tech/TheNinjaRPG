@@ -149,7 +149,7 @@ export const upgradeTradeRoute = (
         WHERE ${userData.userId} = ${input.userId}
           AND ${userData.villageId} = ${input.villageId}
           AND ${userData.isBanned} = FALSE
-          AND (${village.kageId} = ${input.userId} OR (${userData.rank} = 'ELDER' AND ${userData.isAi} = FALSE))
+          AND (${village.kageId} = ${input.userId} OR (${userData.isElder} = TRUE AND ${userData.isAi} = FALSE))
           ${input.clanId ? sql`AND ${userData.clanId} = ${input.clanId}` : sql``}
       )
   `);

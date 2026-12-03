@@ -12,6 +12,7 @@ export const userSummaryColumns = {
   avatar: true,
   level: true,
   rank: true,
+  isElder: true,
 } as const;
 
 /** Summary plus the light avatar variant. */

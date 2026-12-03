@@ -259,8 +259,7 @@ export const villageRouter = createTRPCRouter({
         );
       if (target.clanId)
         return errorResponse("This player must leave their clan before being expelled");
-      if (target.rank === "ELDER")
-        return errorResponse("Village elders cannot be expelled");
+      if (target.isElder) return errorResponse("Village elders cannot be expelled");
       if (!hasRequiredRank(target.rank, VILLAGE_LEAVE_REQUIRED_RANK))
         return errorResponse(
           `Players must be at least ${VILLAGE_LEAVE_REQUIRED_RANK.toLowerCase()} to be expelled`,

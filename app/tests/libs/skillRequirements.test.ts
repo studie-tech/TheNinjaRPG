@@ -109,7 +109,7 @@ describe("activated skill use requirements", () => {
       "",
     );
     for (const [requirements, warning] of [
-      [{ requiredRank: "ELDER" }, "rank"],
+      [{ requiredRank: "ELITE JONIN" }, "rank"],
       [{ requiredLevel: 51 }, "level"],
       [{ villageId: "other" }, "village"],
       [{ bloodlineId: "other" }, "bloodline"],

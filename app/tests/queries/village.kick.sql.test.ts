@@ -89,14 +89,19 @@ describeWithDatabase("Kage village expulsion", () => {
 
   it("protects elders and ranks below the village-leaving requirement without consuming the cooldown", async () => {
     const db = await getTestDatabase();
-    for (const rank of ["ELDER", "NONE", "STUDENT", "GENIN"] as const) {
-      await db.update(userData).set({ rank }).where(eq(userData.userId, "member"));
+    for (const member of [
+      { rank: "JONIN", isElder: true },
+      { rank: "NONE", isElder: false },
+      { rank: "STUDENT", isElder: false },
+      { rank: "GENIN", isElder: false },
+    ] as const) {
+      await db.update(userData).set(member).where(eq(userData.userId, "member"));
       expect(
         (await kickVillageMember(db, "kage", "member", "home", NOW, REASON))
           .rowsAffected,
       ).toBe(0);
       expect(await requireUser("member")).toMatchObject({
-        rank,
+        ...member,
         villageId: "home",
         isOutlaw: false,
       });

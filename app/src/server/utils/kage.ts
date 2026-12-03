@@ -10,7 +10,7 @@ import {
   KAGE_DEFENSE_SLOT_MINUTES,
 } from "@/drizzle/constants";
 import type { KageDefendedChallenge } from "@/drizzle/schema";
-import { setKageCandidateToJonin } from "@/queries/kage";
+import { clearKageCandidateElderPosition } from "@/queries/kage";
 import {
   findVillageForLoadKageDefense,
   findVillageForReadKageDefensePublic,
@@ -499,8 +499,8 @@ const removeAbsentKage = async (client: DrizzleClient, hall: KageDefenseHall) =>
     v,
   );
   if (!succession.rowsAffected) return;
-  if (replacement?.rank === "ELDER" && !replacement.isAi)
-    await setKageCandidateToJonin(client, replacement);
+  if (replacement?.isElder && !replacement.isAi)
+    await clearKageCandidateElderPosition(client, replacement);
   await updateKageDefendedChallengesForRemoveAbsentKage(client, now, v);
   const successor = replacement
     ? `${replacement.username} of the Elder Council is now Kage.`

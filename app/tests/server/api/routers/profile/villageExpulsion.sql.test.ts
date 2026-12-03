@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import { KAGE_PRESTIGE_REQUIREMENT, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
   actionLog,
   clan,
@@ -102,6 +102,75 @@ describeWithDatabase("village expulsion clan cleanup", () => {
     expect(
       await db.query.clan.findFirst({ where: eq(clan.id, "old-clan") }),
     ).toMatchObject({ leaderId: "remaining" });
+  });
+
+  it.each([false, true])(
+    "replaces an expelled Kage and preserves only an AI fallback office (AI %s)",
+    async (isAi) => {
+      const db = await getTestDatabase();
+      await db
+        .update(village)
+        .set({ kageId: "expelled" })
+        .where(eq(village.id, "old-village"));
+      await db
+        .update(userData)
+        .set({ status: "AWAKE", battleId: null })
+        .where(eq(userData.userId, "expelled"));
+      await db
+        .update(userData)
+        .set({ isElder: true, isAi, villagePrestige: KAGE_PRESTIGE_REQUIREMENT })
+        .where(eq(userData.userId, "remaining"));
+      await fetchUpdatedUser({ client: db, userId: "expelled" });
+      expect(
+        await db.query.village.findFirst({ where: eq(village.id, "old-village") }),
+      ).toMatchObject({ kageId: "remaining" });
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "remaining") }),
+      ).toMatchObject({ isElder: isAi });
+    },
+  );
+
+  it("preserves a successor's office after they move to another village during expulsion", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(village)
+      .set({ kageId: "expelled" })
+      .where(eq(village.id, "old-village"));
+    await db
+      .update(userData)
+      .set({ status: "AWAKE", battleId: null })
+      .where(eq(userData.userId, "expelled"));
+    await db
+      .update(userData)
+      .set({ isElder: true, villagePrestige: KAGE_PRESTIGE_REQUIREMENT })
+      .where(eq(userData.userId, "remaining"));
+    const before = await db.query.village.findFirst({
+      where: eq(village.id, "old-village"),
+    });
+    const client = beforeStatements(
+      db,
+      village,
+      [
+        async () => {
+          // Selection has finished: the successor moves and receives an office before assignment.
+          await db
+            .update(userData)
+            .set({ villageId: "new-village", isElder: true })
+            .where(eq(userData.userId, "remaining"));
+        },
+      ],
+      { operations: ["execute"] },
+    );
+    await fetchUpdatedUser({ client, userId: "expelled" });
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "remaining") }),
+    ).toMatchObject({ villageId: "new-village", isElder: true });
+    expect(
+      await db.query.village.findFirst({ where: eq(village.id, "old-village") }),
+    ).toMatchObject({ kageId: "expelled", leaderUpdatedAt: before?.leaderUpdatedAt });
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "expelled") }),
+    ).toMatchObject({ isOutlaw: true, villageId: VILLAGE_SYNDICATE_ID });
   });
 
   it.each(["OUTLAW", "HIDEOUT", "STRONGHOLD"] as const)(

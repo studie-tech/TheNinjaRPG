@@ -643,7 +643,7 @@ export const SYSTEM_GUIDE_ARTICLES: GuideSeedArticle[] = [
     ],
     content: [
       p(
-        `Rank is not the same as level. Level comes from experience; rank is an exam (or equivalent) that unlocks systems. The live rank list is Student, Genin, Chunin, Jonin, Elite Jonin, plus Elder and None for special accounts.`,
+        `Rank is not the same as level. Level comes from experience; rank is an exam (or equivalent) that unlocks systems. The live rank list is Student, Genin, Chunin, Jonin, Elite Jonin, plus None for special accounts. Elder is a village position held alongside a shinobi rank.`,
       ),
       h2("What changes at each rank"),
       ul([

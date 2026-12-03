@@ -66,6 +66,7 @@ const sectorUserColumns = {
   level: true,
   experience: true,
   rank: true,
+  isElder: true,
   isOutlaw: true,
   isBanned: true,
   immunityUntil: true,

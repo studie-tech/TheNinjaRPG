@@ -9,27 +9,20 @@ export const getKageDefenseCheckInUserUpdate = () => ({
 
 /**
  * Project the saved village leader, revision and cleared schedule. A nominated caller moving
- * from elder leadership receives the confirmed Jonin rank.
+ * from elder leadership has their Elder position cleared.
  */
 export const getNominateKageUserUpdate = ({
   inputVillageId,
   candidateUserId,
   leaderUpdatedAt,
   ctxUserId,
-  candidateRank,
+  candidateIsElder,
 }: {
   inputVillageId: string;
   candidateUserId: string;
   leaderUpdatedAt: Date;
   ctxUserId: string;
-  candidateRank:
-    | "NONE"
-    | "STUDENT"
-    | "GENIN"
-    | "CHUNIN"
-    | "JONIN"
-    | "ELITE JONIN"
-    | "ELDER";
+  candidateIsElder: boolean;
 }) => ({
   userPatch: {
     village: {
@@ -38,9 +31,7 @@ export const getNominateKageUserUpdate = ({
       leaderUpdatedAt,
       kageSchedule: null,
     },
-    ...(candidateUserId === ctxUserId && candidateRank === "ELDER"
-      ? { rank: "JONIN" as const }
-      : {}),
+    ...(candidateUserId === ctxUserId && candidateIsElder ? { isElder: false } : {}),
   },
 });
 

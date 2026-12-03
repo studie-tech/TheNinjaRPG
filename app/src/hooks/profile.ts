@@ -117,6 +117,7 @@ export const useUserEditForm = (
     formData.push({ id: "role", type: "str_array", values: canEditUserRoles });
   if (canEditRank) {
     formData.push({ id: "rank", type: "str_array", values: UserRanks });
+    formData.push({ id: "isElder", label: "Elder position", type: "boolean" });
   }
   if (canEditBloodline)
     formData.push(

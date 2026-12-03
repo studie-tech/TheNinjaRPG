@@ -35,7 +35,8 @@ describeWithDatabase("staff kage takeover", () => {
       {
         userId: "staff",
         villageId: "takeover-village",
-        rank: "ELDER",
+        rank: "JONIN",
+        isElder: true,
         role: "CONTENT",
         villagePrestige: 0,
       },
@@ -57,11 +58,12 @@ describeWithDatabase("staff kage takeover", () => {
     expect(storedVillage?.kageId).toBe("staff");
     expect(outgoing?.villagePrestige).toBe(OUTGOING_KAGE_PRESTIGE);
     expect(staff?.rank).toBe("JONIN");
+    expect(staff?.isElder).toBe(false);
     expect(staff?.villagePrestige).toBe(KAGE_DEFAULT_PRESTIGE);
     expect(logs).toHaveLength(1);
   });
 
-  it("uses canonical recovery for the SQL-conditional takeover rank", async () => {
+  it("uses canonical recovery for the incoming Kage office", async () => {
     const db = await getTestDatabase();
     await fetchUpdatedUser({ client: db, userId: "staff" });
     const result = await (await callerFor(kageRouter, "staff")).takeKage({

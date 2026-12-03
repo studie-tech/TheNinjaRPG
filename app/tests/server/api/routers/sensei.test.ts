@@ -62,6 +62,7 @@ describeWithDatabase("sensei students", () => {
     for (const student of listed)
       expect(Object.keys(student).sort()).toEqual([
         "avatar",
+        "isElder",
         "level",
         "rank",
         "userId",

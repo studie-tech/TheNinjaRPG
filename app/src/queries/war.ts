@@ -1871,7 +1871,7 @@ export const listUserDataForDeclareVillageWarOrRaid = (
     columns: { userId: true },
     where: and(
       eq(userData.villageId, input.userVillageId),
-      eq(userData.rank, "ELDER"),
+      eq(userData.isElder, true),
       eq(userData.isAi, false),
     ),
   });
@@ -1952,7 +1952,7 @@ export const selectUserDataForCancelWarDeclaration = (
     .select({ userId: userData.userId })
     .from(userData)
     .where(
-      and(eq(userData.villageId, input.userVillageId), eq(userData.rank, "ELDER")),
+      and(eq(userData.villageId, input.userVillageId), eq(userData.isElder, true)),
     );
 
 /**
@@ -1994,7 +1994,7 @@ export const selectUserDataForVoteOnWarDeclaration = (
     .where(
       and(
         eq(userData.villageId, input.userVillageId),
-        eq(userData.rank, "ELDER"),
+        eq(userData.isElder, true),
         eq(userData.isAi, false),
       ),
     );

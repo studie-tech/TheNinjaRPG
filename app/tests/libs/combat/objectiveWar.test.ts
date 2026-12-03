@@ -115,7 +115,7 @@ it("does not record an extra death when the losing player settles", async () => 
 it("credits a mercenary to the hiring side with ANBU weighting from the battle snapshot", async () => {
   const { hero, battle, client } = fixture();
   hero.villageId = "neutral";
-  hero.rank = "ELDER";
+  hero.isElder = true;
   battle.extraState.wars.w!.warMercenaries = [
     { userId: hero.userId, sideVillageId: "a" },
   ];

@@ -74,7 +74,7 @@ export const KageHall: React.FC<{
 
   // Derived
   const isKage = user.userId === village?.villageData.kageId;
-  const isElder = user.rank === "ELDER";
+  const isElder = user.isElder;
 
   // Schema for prestige sending
   const prestigeSchema = createPrestigeTransferSchema(user.villagePrestige ?? 0);

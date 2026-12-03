@@ -47,10 +47,10 @@ describe("companion progression", () => {
 
   it("enforces the exact owner rank hierarchy and accepted current art", () => {
     expect(
-      ["STUDENT", "GENIN", "CHUNIN", "JONIN", "ELITE JONIN", "ELDER", "NONE"].map(
-        (rank) => getMaxPetRank(rank as Parameters<typeof getMaxPetRank>[0]),
+      ["STUDENT", "GENIN", "CHUNIN", "JONIN", "ELITE JONIN", "NONE"].map((rank) =>
+        getMaxPetRank(rank as Parameters<typeof getMaxPetRank>[0]),
       ),
-    ).toEqual([1, 3, 5, 7, 10, 7, 0]);
+    ).toEqual([1, 3, 5, 7, 10, 0]);
     expect(PET_RANKS.some((entry) => (entry.minUserRank as string) === "ELDER")).toBe(
       false,
     );
@@ -58,7 +58,7 @@ describe("companion progression", () => {
     expect(
       petRankUpBlockMessage(
         { ...ready, rank: 7, artRank: 7, experience: 637500 },
-        { rank: "ELDER" },
+        { ...{ rank: "JONIN" as const, isElder: true } },
       ),
     ).toContain("ELITE JONIN");
     expect(

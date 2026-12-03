@@ -414,6 +414,7 @@ const searchUserResultSchema = z.object({
   username: usernameFormatSchema,
   avatar: z.url().nullish(),
   rank: z.enum(UserRanks),
+  isElder: z.boolean().optional(),
   level: z.number(),
   federalStatus: z.enum(FederalStatuses),
   role: z.enum(UserRoles).optional(),

@@ -691,20 +691,17 @@ export const UserRanks = [
   "CHUNIN",
   "JONIN",
   "ELITE JONIN",
-  "ELDER",
   "NONE",
 ] as const;
 export type UserRank = (typeof UserRanks)[number];
 /**
- * The shinobi progression, lowest first. UserRanks keeps the stored enum order; Elders are
- * chosen from Jonin and rank below Elite Jonin.
+ * The shinobi progression, lowest first. Village offices do not affect progression.
  */
 export const USER_RANK_ORDER: UserRank[] = [
   "STUDENT",
   "GENIN",
   "CHUNIN",
   "JONIN",
-  "ELDER",
   "ELITE JONIN",
 ];
 
@@ -1776,9 +1773,7 @@ export const MAX_LINK_PROMOTION_POINTS = 500;
 export const MAX_MASS_EXPERIENCE_AWARD = 100000;
 
 // Reputation points a recruiter receives the first time an eligible recruit reaches each rank,
-// in rank order. Reaching a rank also reaches every milestone below it. Elder is not on the
-// ladder: Elders are chosen from Jonin and rank below Elite Jonin (see hasRequiredRank), so an
-// Elder holds the milestones up to Jonin and never Elite Jonin.
+// in rank order. Reaching a rank also reaches every milestone below it.
 export const RECRUIT_RANK_MILESTONES = [
   { rank: "GENIN", reputation: 1 },
   { rank: "CHUNIN", reputation: 5 },
@@ -1845,11 +1840,6 @@ export const USER_CAPS: Record<
     GENS_CAP: MAX_GENS_CAP,
     STATS_CAP: MAX_STATS_CAP,
     LVL_CAP: MAX_PLAYER_LEVEL,
-  },
-  ELDER: {
-    GENS_CAP: JONIN_GENS_CAP,
-    STATS_CAP: JONIN_STATS_CAP,
-    LVL_CAP: MAX_EXPERIENCE_LEVEL,
   },
   NONE: {
     GENS_CAP: JONIN_GENS_CAP,
@@ -2051,7 +2041,7 @@ export const VILLAGE_REDUCED_GAINS_FACTOR = 0.5;
 export const HORIZON_MAX_LEVEL = 10;
 export const VILLAGE_SYNDICATE_ID = "ryBk0qD4EgvPPyav2K4OC";
 /** Ranks eligible to enroll and provide a village duty defender. */
-export const VILLAGE_DUTY_RANKS = ["CHUNIN", "JONIN", "ELITE JONIN", "ELDER"] as const;
+export const VILLAGE_DUTY_RANKS = ["CHUNIN", "JONIN", "ELITE JONIN"] as const;
 /** Minimum rank used by the enrollment UI and in-memory eligibility checks. */
 export const VILLAGE_DUTY_MIN_RANK = VILLAGE_DUTY_RANKS[0];
 /** Patrol capacity contributed by each Village Protectors level. */

@@ -1,7 +1,7 @@
 /**
  * Database access for elder; authorization and transaction scopes stay in callers.
  */
-import { and, desc, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   actionLog,
@@ -101,14 +101,14 @@ export const fetchExpiredElderVotes = async (client: DrizzleClient) => {
   });
 };
 
-/** Build the `userData` selection for `processExpiredElderVotes`, using predicates on `rank` and `isAi`. */
+/** Build the `userData` selection for `processExpiredElderVotes`, using predicates on `isElder` and `isAi`. */
 export const selectUserDataForProcessExpiredElderVotes = (
   client: Pick<DrizzleClient, "select">,
 ) =>
   client
     .select({ userId: userData.userId, villageId: userData.villageId })
     .from(userData)
-    .where(and(eq(userData.rank, "ELDER"), eq(userData.isAi, false)));
+    .where(and(eq(userData.isElder, true), eq(userData.isAi, false)));
 
 /** Build the `village` listing for `processExpiredElderVotes`. */
 export const listVillageForProcessExpiredElderVotes = (
@@ -139,7 +139,7 @@ export const updateVillageElderVoteForRejectWarDeclaration = (
 export const listVillageForHandleCutoff = (client: Pick<DrizzleClient, "query">) =>
   client.query.village.findMany({
     where: eq(village.type, "VILLAGE"),
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, kageId: true },
   });
 
 /** Build the `clan` listing for `handleCutoff`, using predicates on `villageId`. */
@@ -200,23 +200,23 @@ export const listClanForHandleRotation = (client: Pick<DrizzleClient, "query">) 
     },
   });
 
-/** Build the `userData` update for `handleRotation`, setting `rank`, using predicates on `villageId` and `rank`. */
+/** Build the `userData` update for `handleRotation`, setting `isElder`, using predicates on `villageId` and `isElder`. */
 export const updateUserDataForHandleRotation = (
   client: Pick<DrizzleClient, "update">,
   villageIds: string[],
 ) =>
   client
     .update(userData)
-    .set({ rank: "JONIN" })
-    .where(and(inArray(userData.villageId, villageIds), eq(userData.rank, "ELDER")));
+    .set({ isElder: false })
+    .where(and(inArray(userData.villageId, villageIds), eq(userData.isElder, true)));
 
-/** Build the `userData` listing of current elders for `handleRotation`, using predicates on `villageId` and `rank`. */
+/** Build the `userData` listing of current elders for `handleRotation`, using predicates on `villageId` and `isElder`. */
 export const listUserDataForHandleRotationElders = (
   client: Pick<DrizzleClient, "query">,
   villageIds: string[],
 ) =>
   client.query.userData.findMany({
-    where: and(inArray(userData.villageId, villageIds), eq(userData.rank, "ELDER")),
+    where: and(inArray(userData.villageId, villageIds), eq(userData.isElder, true)),
     columns: { userId: true, username: true, villageId: true },
   });
 
@@ -235,18 +235,45 @@ export const listUserDataForHandleRotation = (
       isBanned: true,
       rank: true,
       anbuId: true,
+      isElder: true,
     },
   });
 
-/** Build the `userData` update for `handleRotation`, setting `rank`, using predicates on `userId`. */
+/**
+ * Seat nominees only while their clan, village, rank and offices remain eligible.
+ * Drizzle's MySQL update builder cannot join the village row for this atomic guard.
+ */
 export const updateUserDataForHandleRotation2 = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   toPromote: string[],
+  clans: {
+    id: string;
+    villageId: string | null;
+    elderNomineeId: string | null;
+    leaderId: string;
+  }[],
 ) =>
-  client
-    .update(userData)
-    .set({ rank: "ELDER" })
-    .where(inArray(userData.userId, toPromote));
+  client.execute(sql`
+  UPDATE ${userData}
+  INNER JOIN ${village} ON ${village.id} = ${userData.villageId}
+  SET ${userData.isElder} = true
+  WHERE ${or(
+    ...clans
+      .filter((entry) => toPromote.includes(entry.elderNomineeId || entry.leaderId))
+      .map((entry) =>
+        and(
+          eq(userData.userId, entry.elderNomineeId || entry.leaderId),
+          eq(userData.clanId, entry.id),
+          eq(userData.villageId, entry.villageId ?? ""),
+        ),
+      ),
+  )}
+    AND ${userData.isElder} = false
+    AND ${userData.isBanned} = false
+    AND ${userData.anbuId} IS NULL
+    AND ${userData.rank} IN ('JONIN', 'ELITE JONIN')
+    AND ${village.kageId} <> ${userData.userId}
+`);
 
 /** Build the `actionLog` insert for `handleRotation`. */
 export const insertActionLogForHandleRotation = (

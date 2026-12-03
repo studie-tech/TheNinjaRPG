@@ -908,7 +908,13 @@ describe("objective war townhall health", () => {
   });
 
   describe("war room offers", () => {
-    const person = { username: "Kage", level: 100, rank: "ELDER", village: null };
+    const person = {
+      username: "Kage",
+      level: 100,
+      rank: "JONIN",
+      isElder: true,
+      village: null,
+    };
     const offer = (id: string, relatedId: string, senderId: string) => ({
       id,
       relatedId,

@@ -1,7 +1,10 @@
 import { expect, it } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getCombatAdmissionUserUpdate } from "@/deltas/combat";
-import { getKageDefenseCheckInUserUpdate } from "@/deltas/kage";
+import {
+  getKageDefenseCheckInUserUpdate,
+  getNominateKageUserUpdate,
+} from "@/deltas/kage";
 import type { UserCache } from "@/deltas/profile";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
@@ -153,4 +156,20 @@ it("keeps failed defense responses without a known feature projection eligible f
   } finally {
     test.close();
   }
+});
+
+it("retains the independent Elder removal in the nomination response contract", () => {
+  const result = userDeltaResponseSchema.parse({
+    success: true,
+    message: "Appointed",
+    ...getNominateKageUserUpdate({
+      inputVillageId: "village",
+      candidateUserId: "elder",
+      ctxUserId: "elder",
+      candidateIsElder: true,
+      leaderUpdatedAt: new Date(),
+    }),
+  });
+  expect(result.userPatch).toMatchObject({ isElder: false });
+  expect(result.userPatch).not.toHaveProperty("rank");
 });

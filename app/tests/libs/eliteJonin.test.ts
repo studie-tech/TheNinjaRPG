@@ -59,7 +59,6 @@ describe("Elite Jonin progression", () => {
       lvl_cap: 100,
     });
     expect(getUserCaps("CHUNIN")).toEqual(getUserCaps("JONIN"));
-    expect(getUserCaps("ELDER")).toEqual(getUserCaps("JONIN"));
     expect(getUserCaps("ELITE JONIN")).toEqual({
       stats_cap: 1_500_000,
       gens_cap: 600_000,
@@ -91,8 +90,8 @@ describe("Elite Jonin progression", () => {
       eliteJoninExamBlockMessage({ ...cappedJonin, rank: "CHUNIN" }),
     ).not.toBeNull();
     expect(
-      eliteJoninExamBlockMessage({ ...cappedJonin, rank: "ELDER" }),
-    ).not.toBeNull();
+      eliteJoninExamBlockMessage({ ...cappedJonin, ...{ isElder: true } }),
+    ).toBeNull();
     expect(eliteJoninExamBlockMessage({ ...cappedJonin, level: 99 })).not.toBeNull();
     expect(eliteJoninExamBlockMessage({ ...cappedJonin, level: 101 })).not.toBeNull();
   });

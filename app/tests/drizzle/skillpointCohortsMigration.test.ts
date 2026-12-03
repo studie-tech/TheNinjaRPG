@@ -131,7 +131,7 @@ describeWithDatabase("skill-point cohort migration", () => {
     for (const row of rows) expect(row.skillPoints).toBe(initialPoints + 5);
   });
 
-  it.each(["CHUNIN", "JONIN", "ELITE JONIN", "ELDER"] as const)(
+  it.each(["CHUNIN", "JONIN", "ELITE JONIN"] as const)(
     "adjusts player %s points while excluding AI and unpromoted users",
     async (rank) => {
       await insertUsers([

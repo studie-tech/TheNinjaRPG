@@ -23,6 +23,7 @@ const poster = (
   avatar: null,
   level: 50,
   rank: "JONIN",
+  isElder: false,
   isOutlaw: false,
   role,
   federalStatus,

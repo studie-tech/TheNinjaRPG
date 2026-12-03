@@ -467,7 +467,7 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
             return (
               <Post
                 key={`context-${context.userId}-${createdAt.getTime()}`}
-                user={context}
+                user={{ ...context, isElder: context.isElder ?? false }}
               >
                 {context.content}
                 <p className="absolute right-2 bottom-0 text-gray-600 text-xs italic">

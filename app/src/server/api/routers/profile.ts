@@ -1451,6 +1451,17 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("Not allowed to change rank");
       }
 
+      const elderChanged =
+        input.data.isElder !== undefined && input.data.isElder !== target.isElder;
+      if (elderChanged && !canEditRank(user.role))
+        return errorResponse("Not allowed to change Elder position");
+      if (elderChanged && input.data.isElder && target.anbuId)
+        return errorResponse("Leave ANBU before becoming Elder");
+      if (elderChanged && input.data.isElder && village.kageId === target.userId)
+        return errorResponse("The Kage cannot also serve as Elder");
+      if (villageChanged && (input.data.isElder ?? target.isElder))
+        return errorResponse("Remove the Elder position before changing village");
+
       const staffAccountChanged =
         input.data.staffAccount !== undefined &&
         input.data.staffAccount !== target.staffAccount;
@@ -1533,8 +1544,33 @@ export const profileRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
 
-      // Update database
+      const profileUpdate = updateUserDataForUpdateUser(
+        ctx.drizzle,
+        target,
+        usernameChanged,
+        input,
+        bloodlineChanged,
+        villageChanged,
+        rankChanged,
+        bloodlineReskinChanged,
+        sageModeChanged,
+        staffAccountChanged,
+        rankedLpChanged,
+        roleChanged,
+        village,
+      );
+      const guardEligibility =
+        (elderChanged && input.data.isElder === true) || villageChanged;
+      if (guardEligibility) {
+        // A lost office guard must reject before inventory changes and the success log.
+        const updated = await profileUpdate;
+        if (updated.rowsAffected === 0)
+          return errorResponse(
+            "The character's village or office eligibility changed. Reload and try again",
+          );
+      }
       await Promise.all([
+        ...(!guardEligibility ? [profileUpdate] : []),
         applyUserContentChanges({
           client: ctx.drizzle,
           userId: target.userId,
@@ -1543,21 +1579,6 @@ export const profileRouter = createTRPCRouter({
           insertedJutsuIds: contentChanges.insertedJutsuIds,
           insertedItemIds: contentChanges.insertedItemIds,
         }),
-        updateUserDataForUpdateUser(
-          ctx.drizzle,
-          target,
-          usernameChanged,
-          input,
-          bloodlineChanged,
-          villageChanged,
-          rankChanged,
-          bloodlineReskinChanged,
-          sageModeChanged,
-          staffAccountChanged,
-          rankedLpChanged,
-          roleChanged,
-          village,
-        ),
         insertActionLogForUpdateUser2(ctx.drizzle, ctx, diff, target, input),
       ]);
       if (target.isAi) await invalidateOverworldSectorPlacements();
@@ -1569,7 +1590,7 @@ export const profileRouter = createTRPCRouter({
           rank: input.data.rank,
         });
       }
-      if (usernameChanged || villageChanged)
+      if (usernameChanged || villageChanged || elderChanged)
         scheduleDiscordSync(ctx.drizzle, target.userId);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),

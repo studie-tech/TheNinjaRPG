@@ -104,6 +104,7 @@ describeWithDatabase("travel.getSectorData player visibility", () => {
         "level",
         "experience",
         "rank",
+        "isElder",
         "isOutlaw",
         "isBanned",
         "immunityUntil",

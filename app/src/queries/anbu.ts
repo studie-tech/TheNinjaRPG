@@ -64,6 +64,7 @@ export const fetchAnbuActor = async ({
       villagePrestige: true,
       anbuId: true,
       rank: true,
+      isElder: true,
       role: true,
       isBanned: true,
       isSilenced: true,
@@ -92,6 +93,7 @@ export const fetchAnbuMember = async (client: DrizzleClient, userId: string) =>
       villageId: true,
       anbuId: true,
       rank: true,
+      isElder: true,
       isAi: true,
     },
     where: eq(userData.userId, userId),
@@ -139,6 +141,7 @@ export const fetchAnbuRequester = (client: DrizzleClient, requestId: string) =>
       villageId: true,
       anbuId: true,
       rank: true,
+      isElder: true,
       isAi: true,
     },
     where: inArray(
@@ -285,7 +288,13 @@ export const assignUserToAnbu = (
   client
     .update(userData)
     .set({ anbuId })
-    .where(and(eq(userData.userId, userId), isNull(userData.anbuId)));
+    .where(
+      and(
+        eq(userData.userId, userId),
+        isNull(userData.anbuId),
+        eq(userData.isElder, false),
+      ),
+    );
 
 /** Build the `anbuSquad` insert for `createSquad`. */
 export const insertAnbuSquadForCreateSquad = (
@@ -464,6 +473,7 @@ export const executeAcceptAnbuRequest = (
         AND ${anbuSquad.memberCount} < ${ANBU_MAX_MEMBERS}
         AND ${userData.userId} = ${accept.requesterId}
         AND ${userData.anbuId} IS NULL
+        AND ${userData.isElder} = false
         AND ${userData.villageId} = ${anbuSquad.villageId}
     `);
 

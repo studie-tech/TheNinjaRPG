@@ -444,7 +444,7 @@ describe("ANBU router request permissions and concurrency", () => {
   });
 
   for (const [label, actor] of [
-    ["same-village elder", { rank: "ELDER" }],
+    ["same-village elder", { rank: "JONIN", isElder: true }],
     ["staff editor", { villageId: "village-2", role: "CONTENT" }],
   ] as const) {
     it(`allows a ${label} through the accept authorization guard`, async () => {

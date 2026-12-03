@@ -268,7 +268,7 @@ export const KageDefense = ({ user }: { user: NonNullable<UserWithRelations> }) 
           {!hall.kageId && hall.schedule?.vacancy && (
             <div className="space-y-2 rounded border p-3">
               <p>{hall.schedule.vacancy.reason}. Queue priority is retained.</p>
-              {user.rank === "ELDER" && (
+              {user.isElder && (
                 <>
                   <UserSearchSelect
                     useFormMethods={nomineeForm}
