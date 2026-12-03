@@ -30,6 +30,7 @@ import {
   protectedProcedure,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { optimizeAvatarImage } from "@/server/utils/avatarImages";
 import { canChangeContent } from "@/utils/permissions";
 import { mediaHistoryQuerySchema } from "@/validators/mediaHistory";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -192,7 +193,7 @@ export const createUserAvatar = async (
     disable_safety_checker,
     aspect_ratio: "1:1",
   });
-  const avatarUrl = avatar.data?.ufsUrl;
+  const avatarUrl = avatar.data ? await optimizeAvatarImage(avatar.data) : undefined;
   // Create thumbnail
   const thumbnailUrl = await createThumbnail(avatarUrl);
   return { avatarUrl, thumbnailUrl };

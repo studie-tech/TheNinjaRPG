@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { historicalAvatar, userData } from "@/drizzle/schema";
 import * as replicate from "@/libs/replicate";
 import { avatarRouter } from "@/server/api/routers/avatar";
+import * as avatarImages from "@/server/utils/avatarImages";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
 import {
@@ -33,6 +34,7 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       error: null,
     } as Awaited<ReturnType<typeof replicate.fastTxt2imgReplicate>>);
     vi.spyOn(replicate, "createThumbnail").mockResolvedValue(avatarLight);
+    vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(avatar);
   };
 
   it("returns generated URLs and the confirmed debit without rereading the user", async () => {
@@ -57,6 +59,8 @@ describeWithDatabase("Avatar cache reconciliation", () => {
       counted.client,
     ).createAvatar();
     expect(result.success).toBe(true);
+    expect(avatarImages.optimizeAvatarImage).toHaveBeenCalledWith({ ufsUrl: avatar });
+    expect(replicate.createThumbnail).toHaveBeenCalledWith(avatar);
     expect(result.userPatch).toEqual({ avatar, avatarLight });
     expect(result.userDelta).toEqual({ reputationPoints: -1 });
     expect(counted.getReads()).toBe(1);
@@ -90,6 +94,35 @@ describeWithDatabase("Avatar cache reconciliation", () => {
     expect(result.success).toBe(true);
     expect(result.userPatch).toEqual({ avatar, avatarLight: null });
     expect(result.userDelta).toEqual({ reputationPoints: -1 });
+  });
+
+  it("stores the optimized generation URL in both the profile and avatar history", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ reputationPoints: 1 })
+      .where(eq(userData.userId, userId));
+    stubGeneration();
+    const optimized = "https://ui0arpl8sm.ufs.sh/f/generated-optimized.webp";
+    vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(optimized);
+    const result = await callerForDatabase(
+      avatarRouter,
+      userId,
+      database,
+    ).createAvatar();
+    expect(result.userPatch).toEqual({ avatar: optimized, avatarLight });
+    expect(replicate.createThumbnail).toHaveBeenCalledWith(optimized);
+    expect(
+      (await database.query.userData.findFirst({ where: eq(userData.userId, userId) }))
+        ?.avatar,
+    ).toBe(optimized);
+    expect(
+      (
+        await database.query.historicalAvatar.findFirst({
+          where: eq(historicalAvatar.userId, userId),
+        })
+      )?.avatar,
+    ).toBe(optimized);
   });
 
   it("confirms no profile change or history write when the generated file upload fails", async () => {

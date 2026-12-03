@@ -12,6 +12,7 @@ import * as moderator from "@/libs/moderator";
 import * as replicate from "@/libs/replicate";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { uploadRouter } from "@/server/api/routers/upload";
+import * as avatarImages from "@/server/utils/avatarImages";
 import {
   MAX_INLINE_IMAGE_BYTES,
   prepareImageUpload,
@@ -288,6 +289,23 @@ describe("authenticated image uploads", () => {
     expect(
       (await api().image({ ...input, destination: "avatarNormalUploader" })).userPatch,
     ).toBeUndefined();
+  });
+
+  it("uses the optimized avatar for API upload history, thumbnail and confirmed profile patch", async () => {
+    const avatar = "https://ui0arpl8sm.ufs.sh/f/optimized.webp";
+    vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(avatar);
+    const result = await api().image({ ...input, destination: "avatarNormalUploader" });
+    expect(result.fileUrl).toBe(avatar);
+    expect(result.userPatch).toEqual({
+      avatar,
+      avatarLight: "https://example.com/thumb.png",
+    });
+    expect(writes).toHaveLength(2);
+    expect(
+      writes.every(({ values }) => (values as { avatar: string }).avatar === avatar),
+    ).toBe(true);
+    expect(replicate.createThumbnail).toHaveBeenCalledWith(avatar);
+    expect(moderator.classifyNsfwImage).toHaveBeenCalledWith(stored.ufsUrl, true);
   });
 
   it.each(["anbuUploader", "clanUploader", "tournamentUploader"] as const)(

@@ -14,6 +14,7 @@ import {
 } from "@/queries/avatar";
 import { findUserById, insertUserUploadForTavernUploader } from "@/queries/profile";
 import type { DrizzleClient } from "@/server/db";
+import { optimizeAvatarImage } from "@/server/utils/avatarImages";
 import { claimTavernImageUpload } from "@/server/utils/tavernUploads";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { canChangeContent } from "@/utils/permissions";
@@ -188,9 +189,12 @@ export const completeImageUpload = async (
         : route === "tournamentUploader"
           ? "tournament-image"
           : userId;
+  const avatarUrl = route.startsWith("avatar")
+    ? await optimizeAvatarImage(file)
+    : moderation.fileUrl;
   const userPatch = getGeneratedAvatarPatch(
-    moderation.fileUrl,
-    await createThumbnail(moderation.fileUrl),
+    avatarUrl,
+    await createThumbnail(avatarUrl),
   );
   const [, userUpdate] = await Promise.all([
     insertHistoricalAvatarForUploadHistoricalAvatar(
@@ -204,6 +208,7 @@ export const completeImageUpload = async (
   if (historyUserId !== userId) return moderation;
   return {
     ...moderation,
+    fileUrl: avatarUrl,
     userPatch: userUpdate.rowsAffected === 1 ? userPatch : undefined,
   };
 };

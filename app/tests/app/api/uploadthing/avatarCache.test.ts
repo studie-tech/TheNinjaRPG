@@ -8,6 +8,7 @@ import { historicalAvatar, historicalSoundEffect, userData } from "@/drizzle/sch
 import * as moderator from "@/libs/moderator";
 import * as replicate from "@/libs/replicate";
 import { servedUfsUrl } from "@/libs/uploadthing";
+import * as avatarImages from "@/server/utils/avatarImages";
 import * as tavernUploads from "@/server/utils/tavernUploads";
 import { restoreEnvAfterEach } from "../../../setup/env";
 import { insertUsers } from "../../../setup/factories";
@@ -63,6 +64,7 @@ describeWithDatabase("uploaded avatar cache responses", () => {
       reason: "",
     });
     vi.spyOn(replicate, "createThumbnail").mockResolvedValue(avatarLight);
+    vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(servedUfsUrl(file));
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = input instanceof Request ? input.url : String(input);
       if (!url.endsWith("/v6/deleteFiles"))
@@ -307,13 +309,15 @@ describeWithDatabase("uploaded avatar cache responses", () => {
   ] as const)(
     "%s returns exactly the confirmed pair without reading the user",
     async (endpoint) => {
+      const optimized = "https://ui0arpl8sm.ufs.sh/f/optimized-avatar.webp";
+      vi.spyOn(avatarImages, "optimizeAvatarImage").mockResolvedValue(optimized);
       const database = await getTestDatabase();
       const counted = countUserReads(database);
       stubDatabase(counted.client);
       const result = await callback(endpoint);
       expect(result).toEqual({
-        fileUrl: servedUfsUrl(file),
-        userPatch: { avatar: servedUfsUrl(file), avatarLight },
+        fileUrl: optimized,
+        userPatch: { avatar: optimized, avatarLight },
       });
       expect(counted.getReads()).toBe(0);
       expect(counted.getUserWrites()).toBe(1);
@@ -327,7 +331,8 @@ describeWithDatabase("uploaded avatar cache responses", () => {
       });
       expect(history).toHaveLength(1);
       expect(history[0]).toMatchObject({ ...saved, done: true, status: "succeeded" });
-      expect(replicate.createThumbnail).toHaveBeenCalledWith(servedUfsUrl(file));
+      expect(replicate.createThumbnail).toHaveBeenCalledWith(optimized);
+      expect(avatarImages.optimizeAvatarImage).toHaveBeenCalledWith(file);
     },
   );
 
@@ -391,6 +396,7 @@ describeWithDatabase("uploaded avatar cache responses", () => {
       expect(counted.getUserWrites()).toBe(0);
       expect(await database.query.historicalAvatar.findMany()).toHaveLength(0);
       expect(replicate.createThumbnail).not.toHaveBeenCalled();
+      expect(avatarImages.optimizeAvatarImage).not.toHaveBeenCalled();
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     },
   );
