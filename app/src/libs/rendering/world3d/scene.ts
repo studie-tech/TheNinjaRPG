@@ -43,7 +43,7 @@ export const createWorldScene = (options: {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
-  camera.position.set(30, 40, 35);
+  camera.position.set(30, 40, -35);
   const controls = new OrbitControls(camera, canvas);
   controls.listenToKeyEvents(canvas);
   controls.minPolarAngle = 0.15;
@@ -136,7 +136,7 @@ export const createWorldScene = (options: {
       const size = bounds.getSize(new Vector3());
       const center = bounds.getCenter(new Vector3());
       controls.target.copy(center);
-      camera.position.copy(center).add(new Vector3(30, 40, 35));
+      camera.position.copy(center).add(new Vector3(30, 40, -35));
       controls.update();
       camera.updateMatrixWorld(true);
       const projected = bounds

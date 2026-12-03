@@ -40,6 +40,7 @@ import {
   getVillageWallDecorationClearanceKeys,
   getVillageWallFoundationKeys,
   selectVillageWallTowerVertices,
+  VILLAGE_WALL_CORNERS,
   type VillageWallPlan,
 } from "@/libs/sector-map/village-walls";
 import { aleaUint32 } from "@/utils/math";
@@ -821,7 +822,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const verticesById = new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
   for (const edge of plan.edges) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     for (const [index, corner] of corners.entries()) {
       const point = tile.corners[corner];
@@ -862,7 +863,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const jambs = new Map<string, { x: number; y: number }>();
   for (const [edgeIndex, edge] of plan.edges.entries()) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     const span = gateSpans.get(edgeIndex);
     const roofedGate = !!span && !steepEdges.has(edgeIndex);
@@ -960,15 +961,6 @@ export const decorationShadowShape = (key: string): WorldShadowShape =>
       : /dojo|house|shrine|market/.test(key)
         ? "building"
         : "column";
-
-const WALL_CORNERS = [
-  [2, 3],
-  [5, 0],
-  [3, 4],
-  [1, 2],
-  [4, 5],
-  [0, 1],
-] as const;
 
 /**
  * Placement/dimensions use Y-up world units; size is height and groundY orders depth.
