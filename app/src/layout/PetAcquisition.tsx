@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, PawPrint, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, PawPrint, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,7 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { PetAppearanceButton } from "@/layout/PetAppearanceButton";
+import { PetPortraitPending } from "@/layout/PetPortraitPending";
 import { QueryError } from "@/layout/QueryError";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
@@ -348,6 +349,12 @@ export function PetAcquisition() {
     data.remainingGenerations <= 0 &&
     !isBusy &&
     (pet.generationStatus !== "GENERATING" || canRetry);
+  // Painting runs from the request until the image lands or a stalled attempt can retry.
+  const isPainting =
+    !!pet &&
+    !appearanceReady &&
+    !needsAppearanceSupport &&
+    (generate.isPending || (pet.generationStatus === "GENERATING" && !canRetry));
 
   return (
     <ContentBox id="tutorial-pet-acquisition" title="Meet your companion" initialBreak>
@@ -436,43 +443,66 @@ export function PetAcquisition() {
         </p>
       )}
       {/* Keep artwork recovery available even when the collection is full. */}
-      {pet && (!appearanceReady || acquiredPetId) && (
-        <div
-          className={`bg-muted/30 mb-4 flex rounded border ${appearanceReady ? "items-start gap-3 p-3" : "flex-col gap-4 p-4 sm:flex-row sm:items-center"}`}
+      {pet && (!appearanceReady || acquiredPetId) ? (
+        <section
+          aria-label={`${pet.name}'s bond`}
+          className="bg-muted/30 mb-4 flex flex-col gap-4 rounded border p-4 sm:flex-row sm:items-start"
         >
-          <div
-            className={`bg-background flex shrink-0 items-center justify-center rounded border ${appearanceReady ? "h-16 w-16" : "h-24 w-24"}`}
-          >
-            {pet.avatar ? (
-              <Image
-                src={pet.avatar}
-                alt={pet.name}
-                width={96}
-                height={96}
-                className="h-full w-full object-contain"
-              />
+          {isPainting ? (
+            <PetPortraitPending className="h-28 w-28 self-center sm:self-start" />
+          ) : (
+            <div className="bg-background flex h-28 w-28 shrink-0 items-center justify-center self-center rounded border sm:self-start">
+              {pet.avatar ? (
+                <Image
+                  src={pet.avatar}
+                  alt={pet.name}
+                  width={112}
+                  height={112}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <PawPrint
+                  className="text-muted-foreground h-12 w-12"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
+          )}
+          <div className="min-w-0 grow space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-semibold break-words">{pet.name}</h3>
+              <Badge variant="outline">{getPetRank(pet.rank).name}</Badge>
+            </div>
+            {isPainting ? (
+              <div className="space-y-2" role="status">
+                <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  <li className="flex items-center gap-1.5">
+                    <Check className="h-4 w-4 text-green-700" aria-hidden="true" />
+                    Bond formed
+                  </li>
+                  <li className="flex items-center gap-1.5 font-semibold">
+                    <Sparkles
+                      className="text-primary h-4 w-4 animate-pulse"
+                      aria-hidden="true"
+                    />
+                    Painting {pet.name}&apos;s portrait
+                  </li>
+                </ol>
+                <p className="text-muted-foreground text-sm">
+                  This can take a few minutes. You can leave this page: the portrait
+                  finishes on its own and appears on {pet.name}&apos;s profile.
+                </p>
+              </div>
+            ) : appearanceReady ? (
+              <p role="status">{pet.name} is ready to join you.</p>
             ) : (
-              <PawPrint
-                className="text-muted-foreground h-12 w-12"
-                aria-hidden="true"
-              />
-            )}
-          </div>
-          <div className="min-w-0 grow space-y-2">
-            <h3 className="font-semibold break-words">
-              {pet.name} · {getPetRank(pet.rank).name}
-            </h3>
-            {!appearanceReady && (
               <p className="text-sm">
                 {needsAppearanceSupport
                   ? "Your companion is saved, but its appearance is unfinished."
-                  : (pet.generationStatus === "GENERATING" && !canRetry) ||
-                      generate.isPending
-                    ? "Your companion's image is being created. You can safely return to your pet profile while it finishes."
-                    : "Your companion has been claimed. Its appearance must be ready to train and earn experience."}
+                  : "Your companion has been claimed. Its appearance must be ready to train and earn experience."}
               </p>
             )}
-            {!appearanceReady && (
+            {!appearanceReady && !isPainting && (
               <p className="text-muted-foreground text-sm">
                 {data.remainingGenerations} / {data.generationLimit} image attempts
                 remain for this rank. Only an accepted image uses an attempt, and
@@ -480,13 +510,11 @@ export function PetAcquisition() {
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              {!acquiredPetId && (
-                <Button variant="outline" asChild>
-                  <Link href={`/profile?tab=pet&petId=${encodeURIComponent(pet.id)}`}>
-                    View companion
-                  </Link>
-                </Button>
-              )}
+              <Button variant={acquiredPetId ? "default" : "outline"} asChild>
+                <Link href={`/profile?tab=pet&petId=${encodeURIComponent(pet.id)}`}>
+                  {acquiredPetId ? "Open pet profile" : "View companion"}
+                </Link>
+              </Button>
               {needsAppearanceSupport ? (
                 <p className="text-sm">
                   <Link href="/support" className="underline">
@@ -509,8 +537,24 @@ export function PetAcquisition() {
                   {generate.isPending ? "Creating appearance..." : "Retry appearance"}
                 </PetAppearanceButton>
               ) : null}
+              {acquiredPetId && data.canAcquire && (
+                <Button
+                  variant="outline"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setAcquiredPetId(null);
+                    setName("");
+                    setGender(null);
+                    setSelection(emptySelection);
+                    setStage(0);
+                  }}
+                >
+                  Meet another companion
+                </Button>
+              )}
             </div>
             {!appearanceReady &&
+              !isPainting &&
               data.remainingGenerations > 0 &&
               retryAt &&
               !canRetry && (
@@ -520,27 +564,15 @@ export function PetAcquisition() {
                 </p>
               )}
           </div>
-        </div>
-      )}
-      {isBusy && (
+        </section>
+      ) : isBusy ? (
         <div className="mb-4" aria-live="polite">
-          <Loader
-            explanation={
-              generate.isPending
-                ? "Creating your companion's unique image. This can take a few minutes..."
-                : "Forming your new bond..."
-            }
-          />
+          <Loader explanation="Forming your new bond..." />
         </div>
-      )}
-      {acquiredPetId ? (
-        <div className="space-y-3">
-          <p>
-            {appearanceReady
-              ? "Your new companion is ready to join you."
-              : "Your bond is saved. You can finish your companion's appearance from its profile."}
-          </p>
-          <div className="flex flex-wrap gap-2">
+      ) : (
+        acquiredPetId && (
+          <div className="mb-4 space-y-3">
+            <p>Your bond is saved.</p>
             <Button asChild>
               <Link
                 href={`/profile?tab=pet&petId=${encodeURIComponent(acquiredPetId)}`}
@@ -548,24 +580,10 @@ export function PetAcquisition() {
                 Open pet profile
               </Link>
             </Button>
-            {data.canAcquire && (
-              <Button
-                variant="outline"
-                disabled={isBusy}
-                onClick={() => {
-                  setAcquiredPetId(null);
-                  setName("");
-                  setGender(null);
-                  setSelection(emptySelection);
-                  setStage(0);
-                }}
-              >
-                Meet another companion
-              </Button>
-            )}
           </div>
-        </div>
-      ) : (
+        )
+      )}
+      {acquiredPetId ? null : (
         <>
           {isCollectionFull && data.options.species.length > 0 && (
             <Button

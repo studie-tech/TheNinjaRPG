@@ -150,14 +150,11 @@ it("keeps a successful adoption intact while its claimed species leaves the dail
     expect(profile.getAttribute("href")).toBe("/profile?tab=pet&petId=new-companion");
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
     await queryClient.invalidateQueries();
-    await view.findByText(/0 \/ 3 image attempts/);
+    await view.findByText(/Painting Miso's portrait/);
+    expect(view.getByText("Bond formed")).toBeDefined();
     expect(view.queryByRole("link", { name: "Contact support" })).toBeNull();
-    expect(view.getByText(/Your companion's image is being created/)).toBeDefined();
-    expect(
-      view.getByText(
-        "Creating your companion's unique image. This can take a few minutes...",
-      ),
-    ).toBeDefined();
+    // Attempts matter once an image fails, not while the first one is painted.
+    expect(view.queryByText(/image attempts/)).toBeNull();
     expect(view.queryByRole("alert")?.textContent ?? null).toBeNull();
     expect(acquire).toHaveBeenCalledTimes(1);
     expect(acquire).toHaveBeenCalledWith({
@@ -171,7 +168,7 @@ it("keeps a successful adoption intact while its claimed species leaves the dail
       auraIndex: options.auras[0]!.index,
     });
     finishGeneration();
-    await view.findByText("Your new companion is ready to join you.");
+    await view.findByText("Miso is ready to join you.");
     expect(view.queryByRole("alert")?.textContent ?? null).toBeNull();
     expect(acquire).toHaveBeenCalledTimes(1);
   } finally {
@@ -676,7 +673,7 @@ for (const generationStatus of ["PENDING", "FAILED", "GENERATING"]) {
       expect(view.queryByRole("group", { name: "Species" })).toBeNull();
       expect(view.queryByRole("button", { name: /Release/ })).toBeNull();
       if (generationStatus === "GENERATING") {
-        expect(view.getByText(/Your companion's image is being created/)).toBeDefined();
+        expect(view.getByText(/Painting Miso's portrait/)).toBeDefined();
         expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
       } else {
         fireEvent.click(view.getByRole("button", { name: "Retry appearance" }));
@@ -795,7 +792,7 @@ it.each(["FAILED", "READY"])(
       generationRetryAt: new Date(Date.now() + 60_000),
     });
     try {
-      await view.findByText(/Your companion's image is being created/);
+      await view.findByText(/Painting Miso's portrait/);
       expect(view.queryByRole("link", { name: "Contact support" })).toBeNull();
       expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
       expect(view.queryByText(/Appearance retry available in/)).toBeNull();
@@ -811,9 +808,7 @@ it.each(["FAILED", "READY"])(
         await view.findByRole("link", { name: "Contact support" });
       } else {
         await waitFor(() =>
-          expect(
-            view.queryByText(/Your companion's image is being created/),
-          ).toBeNull(),
+          expect(view.queryByText(/Painting Miso's portrait/)).toBeNull(),
         );
         expect(view.queryByRole("link", { name: "Contact support" })).toBeNull();
         expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
@@ -842,7 +837,7 @@ it("offers support once an exhausted generation lease has expired", async () => 
   });
   try {
     await view.findByRole("link", { name: "Contact support" });
-    expect(view.queryByText(/Your companion's image is being created/)).toBeNull();
+    expect(view.queryByText(/Painting Miso's portrait/)).toBeNull();
     expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
   } finally {
     queryClient.clear();
