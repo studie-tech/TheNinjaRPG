@@ -9,6 +9,7 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import DistributeStatsForm from "@/layout/StatsDistributionForm";
 import { experienceAssignmentBlockMessage, levelUpBlockMessage } from "@/libs/profile";
+import { getStoryDockItem } from "@/libs/storyGuidance";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialActive } from "@/libs/tutorial";
 import { useRequiredUserData } from "@/utils/UserContext";
@@ -77,6 +78,8 @@ export function AssignExperienceScreen() {
           )
         }
         includeMasteries={!isTutorialActive(userData)}
+        // While the story walks the player to their next level, the presets lead.
+        initialTab={isStoryLevelUp(userData) ? "Simple" : undefined}
         id="tutorial-unassigned-stats-contentbox"
         userData={userData}
         onAccept={submitStats}
@@ -110,3 +113,9 @@ const LevelReady: React.FC<{ nextLevel: number }> = ({ nextLevel }) => (
 
 // Alias the procedure so its action name is not interpreted as a React hook.
 const allocateExperience = api.profile.useUnusedExperiencePoints;
+
+/** Whether the story dock is leading the player to assign experience and take a level. */
+const isStoryLevelUp = (userData: Parameters<typeof getStoryDockItem>[0]) => {
+  const kind = getStoryDockItem(userData)?.kind;
+  return kind === "assignXp" || kind === "levelUp";
+};

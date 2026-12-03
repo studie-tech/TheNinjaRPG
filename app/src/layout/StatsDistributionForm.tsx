@@ -63,6 +63,8 @@ interface StatDistributionProps {
     data: AssignableUserStats,
   ) => void | Promise<void> | Promise<boolean | undefined>;
   includeMasteries?: boolean;
+  /** The mode the form opens in; masteries otherwise open Advanced, where they are placed. */
+  initialTab?: "Simple" | "Advanced";
   forceUseAll?: boolean;
   isRedistribution?: boolean;
   showWrapper?: boolean;
@@ -87,6 +89,7 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
   const {
     id,
     includeMasteries = false,
+    initialTab,
     forceUseAll,
     isRedistribution,
     userData,
@@ -106,7 +109,9 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
 
   // Tab state - force Advanced mode for redistribution
   const [tab, setTab] = useState<"Simple" | "Advanced">(
-    isRedistribution || includeMasteries ? "Advanced" : "Simple",
+    isRedistribution
+      ? "Advanced"
+      : (initialTab ?? (includeMasteries ? "Advanced" : "Simple")),
   );
 
   // Tutorial hook
