@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { acquireModelMedia, readModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from "three";
+import {
+  acquireModelMedia,
+  modelMediaRetainedBytes,
+  readModelMedia,
+} from "@/libs/rendering/world3d/modelMedia";
 
 const fixture = () => {
   const json = JSON.stringify({
@@ -33,6 +38,21 @@ const fixture = () => {
 };
 
 describe("3D model delivery", () => {
+  it("reserves decoded atlas pixels once across shared maps, including mipmaps", () => {
+    const image = { width: 4096, height: 4096 };
+    const map = new Texture();
+    map.image = image;
+    const duplicate = map.clone();
+    const root = new Group();
+    const material = new MeshStandardMaterial({ map, roughnessMap: duplicate });
+    root.add(
+      new Mesh(new BoxGeometry(), material),
+      new Mesh(new BoxGeometry(), material),
+    );
+    const bytes = modelMediaRetainedBytes({ scenes: [root] }, 1024);
+    expect(bytes).toBeCloseTo(4096 + 4096 * 4096 * 4 * (4 / 3), 5);
+  });
+
   it("shares decoded immutable media between independent consumer leases", async () => {
     const source = fixture(),
       fetch = globalThis.fetch;

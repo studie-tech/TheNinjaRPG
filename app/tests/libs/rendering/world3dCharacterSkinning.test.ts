@@ -1,0 +1,140 @@
+import { describe, expect, it } from "bun:test";
+import {
+  Bone,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Matrix4,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+  Vector4,
+} from "three";
+import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
+import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
+
+const garment = () => {
+  const root = new Group();
+  const bones = Array.from({ length: 8 }, (_, index) => {
+    const bone = new Bone();
+    bone.name = `joint-${index}`;
+    root.add(bone);
+    return bone;
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new BufferAttribute(new Uint8Array([0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(new Float32Array(12).fill(0.125), 4),
+  );
+  geometry.setAttribute(
+    "joints_1",
+    new BufferAttribute(new Uint8Array([4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7]), 4),
+  );
+  geometry.setAttribute(
+    "weights_1",
+    new BufferAttribute(new Float32Array(12).fill(0.125), 4),
+  );
+  const material = new MeshStandardMaterial();
+  const mesh = new SkinnedMesh(geometry, material);
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  mesh.bind(new Skeleton(bones), new Matrix4());
+  return { root, mesh, material, bones };
+};
+
+describe("3D eight-influence garments", () => {
+  it("remaps additional joints and validates their rest pose without modifying the source", () => {
+    const c = garment();
+    const canonical = new Skeleton([...c.bones].reverse());
+    const geometry = characterPartGeometry(c.mesh, c.root, canonical);
+    expect(geometry.getAttribute("skinIndex").getX(0)).toBe(7);
+    expect(geometry.getAttribute("skinIndex1").getW(0)).toBe(0);
+    expect(geometry.getAttribute("skinWeight1").getW(0)).toBe(0.125);
+    expect(c.mesh.geometry.hasAttribute("skinIndex1")).toBe(false);
+    canonical.boneInverses[7]?.makeTranslation(1, 0, 0);
+    expect(() => characterPartGeometry(c.mesh, c.root, canonical)).toThrow(
+      "canonical rest pose",
+    );
+    geometry.dispose();
+  });
+
+  it("uses every influence for batched posed vertices, bounds, normals and shadow passes", () => {
+    const c = garment();
+    const piece = { root: c.root, meshes: [c.mesh, c.mesh], attachments: [] };
+    const actor = createCharacterModel(c.root, [piece]);
+    actor.root.position.set(13, 2, -7);
+    for (const [index, bone] of actor.skeleton.bones.entries()) bone.position.x = index;
+    actor.root.updateMatrixWorld(true);
+    const meshes: SkinnedMesh[] = [];
+    actor.root.traverseVisible((object) => {
+      if (object instanceof SkinnedMesh) meshes.push(object);
+    });
+    expect(meshes).toHaveLength(1);
+    const mesh = meshes[0];
+    if (!mesh || Array.isArray(mesh.material)) throw new Error("Missing garment");
+    // The mean of all eight translated joints is 3.5; the primary set alone gives 0.75.
+    const vertex = mesh.applyBoneTransform(0, new Vector3());
+    expect(vertex.x).toBeCloseTo(3.5, 6);
+    expect(mesh.localToWorld(vertex).distanceTo(new Vector3(16.5, 2, -7))).toBeLessThan(
+      1e-6,
+    );
+    const direction = mesh.applyBoneTransform(0, new Vector4(0, 1, 0, 0));
+    expect(direction.toArray()).toEqual([0, 1, 0, 0]);
+    mesh.computeBoundingBox();
+    expect(mesh.boundingBox?.max.x).toBeCloseTo(4.5, 6);
+    const shader = {
+      vertexShader:
+        "#include <skinning_pars_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>",
+    };
+    for (const material of [
+      mesh.material,
+      mesh.customDepthMaterial,
+      mesh.customDistanceMaterial,
+    ]) {
+      if (!material) throw new Error("Missing deformation pass");
+      const program = { ...shader };
+      // Only the shader source is needed by the hook; compilation is covered by browser renders.
+      material.onBeforeCompile(
+        program as Parameters<typeof material.onBeforeCompile>[0],
+        {} as Parameters<typeof material.onBeforeCompile>[1],
+      );
+      expect(program.vertexShader).toContain("skinMatrix += characterExtraSkin");
+      expect(program.vertexShader).toContain(
+        "skinned += characterExtraSkin * skinVertex",
+      );
+    }
+    let derivedDisposals = 0,
+      sourceDisposals = 0;
+    mesh.material.addEventListener("dispose", () => derivedDisposals++);
+    c.material.addEventListener("dispose", () => sourceDisposals++);
+    actor.dispose();
+    actor.dispose();
+    expect(derivedDisposals).toBe(1);
+    expect(sourceDisposals).toBe(0);
+  });
+
+  it("rejects incomplete or unavailable extra influences before assembly", () => {
+    const c = garment();
+    c.mesh.geometry.getAttribute("joints_1").setW(0, 99);
+    expect(() =>
+      createCharacterModel(c.root, [
+        { root: c.root, meshes: [c.mesh], attachments: [] },
+      ]),
+    ).toThrow("unavailable joint");
+    c.mesh.geometry.deleteAttribute("weights_1");
+    expect(() =>
+      createCharacterModel(c.root, [
+        { root: c.root, meshes: [c.mesh], attachments: [] },
+      ]),
+    ).toThrow("incomplete");
+  });
+});
