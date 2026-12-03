@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
-import { buildMetadata } from "@/libs/seo";
+import { noindexMetadata } from "@/libs/seo";
 
-export const metadata: Metadata = buildMetadata({
-  title: "Awards",
-  description:
-    "Awards handed out in TheNinja-RPG for tournaments, events and community contributions.",
-  path: "/manual/awards",
-});
+// The reward ledger is a player utility, not a public game reference.
+export const metadata: Metadata = noindexMetadata("User Rewards");
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;

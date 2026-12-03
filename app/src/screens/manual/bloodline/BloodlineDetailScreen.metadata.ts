@@ -3,6 +3,7 @@ import { cache } from "react";
 import { buildMetadata, metaDescription, noindexMetadata } from "@/libs/seo";
 import { fetchBloodline } from "@/queries/bloodline";
 import { drizzleDB } from "@/server/db";
+import { indefiniteArticle } from "@/utils/string";
 
 type Props = { params: Promise<{ bloodlineid: string }> };
 
@@ -25,7 +26,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     title: `${name} - ${bloodline.rank} Rank Bloodline`,
     description: metaDescription(
       bloodline.description,
-      `${name} is a ${bloodline.rank}-rank bloodline in TheNinja-RPG.`,
+      `${name} is ${indefiniteArticle(bloodline.rank)} ${bloodline.rank}-rank bloodline in TheNinja-RPG.`,
     ),
     path: `/manual/bloodline/${bloodlineid}`,
     image: bloodline.image || undefined,

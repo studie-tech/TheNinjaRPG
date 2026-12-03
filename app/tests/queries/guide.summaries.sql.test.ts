@@ -1,6 +1,10 @@
 import { beforeEach, expect, it } from "bun:test";
 import { guideArticle } from "@/drizzle/schema";
-import { fetchPublishedGuides, listGuideArticleForGetAll } from "@/queries/guide";
+import {
+  fetchGuideForContent,
+  fetchPublishedGuides,
+  listGuideArticleForGetAll,
+} from "@/queries/guide";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -48,6 +52,30 @@ describeWithDatabase("guide hub summaries", () => {
       published: true,
     });
   });
+
+  it.each(["bloodline", "item", "jutsu"] as const)(
+    "links only the published guide for a matching %s entry",
+    async (type) => {
+      const db = await getTestDatabase();
+      const relatedField = {
+        bloodline: "relatedBloodlineId",
+        item: "relatedItemId",
+        jutsu: "relatedJutsuId",
+      }[type];
+      await db
+        .insert(guideArticle)
+        .values([
+          guide("linked", { [relatedField]: "entry" }),
+          guide("hidden", { [relatedField]: "draft-entry", published: false }),
+        ]);
+      expect(await fetchGuideForContent(db, type, "entry")).toEqual({
+        slug: "linked",
+        title: "Guide linked",
+      });
+      expect(await fetchGuideForContent(db, type, "draft-entry")).toBeUndefined();
+      expect(await fetchGuideForContent(db, type, "missing")).toBeUndefined();
+    },
+  );
 
   it("lists drafts for staff with the same card fields", async () => {
     const guides = await listGuideArticleForGetAll(await getTestDatabase());

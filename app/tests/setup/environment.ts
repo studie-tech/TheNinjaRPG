@@ -1,4 +1,9 @@
 /** Load before application imports so a fresh checkout needs no service credentials. */
+import { AsyncLocalStorage } from "node:async_hooks";
+
+// Next's routing test helpers share React's server renderer and expect its Node runtime.
+Object.defineProperty(globalThis, "AsyncLocalStorage", { value: AsyncLocalStorage });
+
 const environment = process.env as Record<string, string | undefined>;
 environment.NODE_ENV = "test";
 

@@ -7,8 +7,24 @@ import {
   formatEnumLabel,
   humanizeConstant,
   humanizeIdentifier,
+  indefiniteArticle,
   stripHtmlPreview,
 } from "@/utils/string";
+
+describe("content indefinite articles", () => {
+  it.each([
+    ["epic", "an"],
+    ["uncommon", "an"],
+    ["legendary", "a"],
+    ["A", "an"],
+    ["S", "an"],
+    ["H", "an"],
+    ["B", "a"],
+    ["C", "a"],
+  ])("describes %s content using %s", (word, article) => {
+    expect(indefiniteArticle(word)).toBe(article);
+  });
+});
 
 describe("stripHtmlPreview", () => {
   it("separates block text and collapses whitespace", () => {

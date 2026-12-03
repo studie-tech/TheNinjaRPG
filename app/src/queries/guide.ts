@@ -142,17 +142,20 @@ export const fetchBloodlineCatalog = async (client: DrizzleClient) => {
     .map((row) => ({ ...row, guideSlug: guideByBloodline.get(row.id) ?? null }));
 };
 
-/** The published guide written for one bloodline, if any, for the encyclopedia page. */
-export const fetchGuideForBloodline = async (
-  client: DrizzleClient,
-  bloodlineId: string,
+/** Build the published guide lookup for an encyclopedia entry, without loading its body. */
+export const fetchGuideForContent = (
+  client: Pick<DrizzleClient, "query">,
+  type: "bloodline" | "item" | "jutsu",
+  id: string,
 ) => {
-  return await client.query.guideArticle.findFirst({
+  const column = {
+    bloodline: guideArticle.relatedBloodlineId,
+    item: guideArticle.relatedItemId,
+    jutsu: guideArticle.relatedJutsuId,
+  }[type];
+  return client.query.guideArticle.findFirst({
     columns: { slug: true, title: true },
-    where: and(
-      eq(guideArticle.published, true),
-      eq(guideArticle.relatedBloodlineId, bloodlineId),
-    ),
+    where: and(eq(guideArticle.published, true), eq(column, id)),
   });
 };
 

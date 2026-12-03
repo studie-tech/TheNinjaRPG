@@ -3,7 +3,7 @@ import { cache } from "react";
 import { buildMetadata, metaDescription, noindexMetadata } from "@/libs/seo";
 import { fetchJutsu } from "@/queries/jutsu";
 import { drizzleDB } from "@/server/db";
-import { capitalizeFirstLetter } from "@/utils/string";
+import { capitalizeFirstLetter, indefiniteArticle } from "@/utils/string";
 
 type Props = { params: Promise<{ jutsuid: string }> };
 
@@ -28,7 +28,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     title: `${name} - ${jutsu.jutsuRank} Rank ${type} Jutsu`,
     description: metaDescription(
       jutsu.description,
-      `${name} is a ${jutsu.jutsuRank}-rank ${type.toLowerCase()} jutsu in TheNinja-RPG.`,
+      `${name} is ${indefiniteArticle(jutsu.jutsuRank)} ${jutsu.jutsuRank}-rank ${type.toLowerCase()} jutsu in TheNinja-RPG.`,
     ),
     path: `/manual/jutsu/${jutsuid}`,
     image: jutsu.image || undefined,

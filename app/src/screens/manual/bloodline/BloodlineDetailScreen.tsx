@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import ContentDetail from "@/layout/ContentDetail";
-import { fetchGuideForBloodline } from "@/queries/guide";
+import { fetchGuideForContent } from "@/queries/guide";
 import { getBloodline } from "@/screens/manual/bloodline/BloodlineDetailScreen.metadata";
 import { drizzleDB } from "@/server/db";
 
@@ -11,7 +11,7 @@ export async function BloodlineDetailScreen(props: Props) {
   // from the first query and the two can share a round-trip.
   const [bloodline, guide] = await Promise.all([
     getBloodline(bloodlineid),
-    fetchGuideForBloodline(drizzleDB, bloodlineid),
+    fetchGuideForContent(drizzleDB, "bloodline", bloodlineid),
   ]);
   if (!bloodline) notFound();
   return (

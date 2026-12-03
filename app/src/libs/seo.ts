@@ -60,14 +60,20 @@ export const stripSiteName = (title: string) => {
 /**
  * metaDescription
  * - Turns stored content descriptions, which may contain HTML and long prose, into a
- *   single-line snippet that fits a search result without being truncated by Google.
+ *   readable single-line snippet bounded to 160 characters.
  * @param text - Raw description text
  * @param prefix - Optional lead-in placed before the description
  */
 export const metaDescription = (text: string, prefix?: string) => {
   const clean = htmlToPlainText(text);
-  const full = prefix ? `${prefix} ${clean}` : clean;
-  return full.length > 160 ? `${full.slice(0, 157).trimEnd()}...` : full;
+  const full = prefix ? `${prefix} ${clean}`.trim() : clean;
+  if (full.length <= 160) return full;
+  let snippet = full.slice(0, 157);
+  const wordBoundary = snippet.lastIndexOf(" ");
+  if (/\S/.test(full[157] ?? "") && wordBoundary > 0) {
+    snippet = snippet.slice(0, wordBoundary);
+  }
+  return `${snippet.replace(/[\s.,;:!?…]+$/u, "")}...`;
 };
 
 interface BuildMetadataInput {
