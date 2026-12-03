@@ -106,7 +106,7 @@ export const createCharacterPreviewScene = async (options: {
     show: async (
       appearance: SpriteAppearance,
       animation: CharacterAnimationName,
-      catalog: CharacterCatalog | Promise<CharacterCatalog>,
+      catalog: CharacterCatalog | Promise<CharacterCatalog> | undefined,
       focus: "body" | "head" = "body",
     ) => {
       const id = ++request;
@@ -117,6 +117,7 @@ export const createCharacterPreviewScene = async (options: {
       try {
         // The appearance owns its catalog load and failure, independently of renderer readiness.
         const base = await catalog;
+        if (!base) throw new Error("Character catalog unavailable");
         if (id !== request || scope.isDisposed()) {
           scope.dispose();
           return;

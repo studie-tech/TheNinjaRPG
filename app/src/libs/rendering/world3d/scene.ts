@@ -15,29 +15,36 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { baseRenderResolution } from "@/libs/rendering/renderQuality";
+import { readRenderQuality, subscribeRenderQuality } from "@/libs/visualEffects";
 
 /** A scene-owned 3D canvas renders on demand and releases its context on cancellation. */
 export const createWorldScene = (options: {
   mount: HTMLElement;
   signal: AbortSignal;
   onError: (error: unknown) => void;
+  presentation?: "world" | "portrait";
 }) => {
   options.signal.throwIfAborted();
+  const portrait = options.presentation === "portrait";
   const renderer = new WebGLRenderer({
     antialias: true,
-    alpha: false,
+    alpha: portrait,
     powerPreference: "low-power",
   });
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
   canvas.setAttribute(
     "aria-label",
-    "Three-dimensional world map. Drag to rotate; scroll or pinch to zoom.",
+    portrait
+      ? "Three-dimensional character appearance"
+      : "Three-dimensional world map. Drag to rotate; scroll or pinch to zoom.",
   );
-  canvas.style.cssText = "display:block;width:100%;touch-action:none";
+  canvas.style.cssText = `display:block;width:100%;touch-action:${portrait ? "auto" : "none"}`;
   const scene = new Scene();
-  scene.background = new Color("#d0d5c4");
-  scene.fog = new FogExp2("#d0d5c4", 0.004);
+  if (!portrait) {
+    scene.background = new Color("#d0d5c4");
+    scene.fog = new FogExp2("#d0d5c4", 0.004);
+  }
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
@@ -45,7 +52,12 @@ export const createWorldScene = (options: {
   const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
   camera.position.set(30, 40, -35);
   const controls = new OrbitControls(camera, canvas);
-  controls.listenToKeyEvents(canvas);
+  if (!portrait) controls.listenToKeyEvents(canvas);
+  controls.enabled = !portrait;
+  if (portrait) {
+    canvas.style.touchAction = "auto";
+    canvas.tabIndex = -1;
+  }
   controls.minPolarAngle = 0.15;
   controls.maxPolarAngle = Math.PI * 0.46;
   controls.minZoom = 0.5;
@@ -54,7 +66,7 @@ export const createWorldScene = (options: {
   const sun = new DirectionalLight("#fff0ce", 3);
   sun.position.set(-25, 45, 20);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(portrait ? 512 : 2048, portrait ? 512 : 2048);
   sun.shadow.normalBias = 0.035;
   sun.shadow.bias = -0.0002;
   scene.add(sun, sun.target, new HemisphereLight("#c5deeb", "#6e7353", 2));
@@ -83,7 +95,7 @@ export const createWorldScene = (options: {
   };
   const resize = () => {
     const width = Math.max(1, options.mount.clientWidth);
-    height = Math.max(300, Math.min(640, width * 0.8));
+    height = portrait ? width * 1.25 : Math.max(300, Math.min(640, width * 0.8));
     const aspect = width / height;
     const span = Math.max(framing.height, framing.width / aspect);
     camera.left = (-span * aspect) / 2;
@@ -93,7 +105,7 @@ export const createWorldScene = (options: {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(
       baseRenderResolution({
-        quality: "auto",
+        quality: readRenderQuality(),
         width,
         height,
         devicePixelRatio: window.devicePixelRatio,
@@ -104,6 +116,7 @@ export const createWorldScene = (options: {
     invalidate();
   };
   const observer = new ResizeObserver(resize);
+  const unsubscribeQuality = subscribeRenderQuality(resize);
   observer.observe(options.mount);
   controls.addEventListener("change", invalidate);
   document.addEventListener("visibilitychange", invalidate);
@@ -113,6 +126,7 @@ export const createWorldScene = (options: {
     disposed = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
+    unsubscribeQuality();
     controls.dispose();
     document.removeEventListener("visibilitychange", invalidate);
     options.signal.removeEventListener("abort", dispose);
@@ -144,7 +158,7 @@ export const createWorldScene = (options: {
         .applyMatrix4(camera.matrixWorldInverse)
         .getSize(new Vector3());
       framing = { width: projected.x * 1.12, height: projected.y * 1.12 };
-      const reach = Math.max(size.x, size.z) * 0.7;
+      const reach = Math.max(size.x, size.z, portrait ? size.y : 0) * 0.7;
       Object.assign(sun.shadow.camera, {
         left: -reach,
         right: reach,
