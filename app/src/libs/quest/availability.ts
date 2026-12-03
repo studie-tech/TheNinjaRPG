@@ -227,8 +227,12 @@ export const isAvailableUserQuests = (
     maxCompletes === QUEST_LIMIT_UNLIMITED ||
     !questAndUserQuestInfo.previousCompletes ||
     questAndUserQuestInfo.previousCompletes < maxCompletes;
+  // Lifetime attempt cap. Like the completion cap above, it only applies to one-shot quests:
+  // previousAttempts is never reset, so on a period-capped quest it would lock the quest for good
+  // once it reached maxAttempts, even after the period resets.
   const eventAttemptsCheck =
     ignorePreviousAttempts ||
+    questAndUserQuestInfo.retryDelay !== "none" ||
     maxAttempts === QUEST_LIMIT_UNLIMITED ||
     !QuestTypesWithMaxAttempts.includes(questAndUserQuestInfo.questType) ||
     !questAndUserQuestInfo.previousAttempts ||
