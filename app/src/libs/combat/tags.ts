@@ -2878,20 +2878,23 @@ export const getLowerGenerals = (
   ];
 };
 
+/** Log color for an effect announcement, shared by user-targeted and ground-placed effects. */
+export const getEffectInfoColor = (type: string): ActionEffect["color"] =>
+  type === "reflect" || type === "parry" || type === "recoil"
+    ? "orange"
+    : type === "afterburn" || type === "wound"
+      ? "pink"
+      : type === "increasepoolcost" || type === "decreasepoolcost"
+        ? "purple"
+        : "blue";
+
 const getInfo = (
   target: BattleUserState,
   e: UserEffect,
   msg: string,
 ): ActionEffect | undefined => {
   if (e.isNew && e.rounds) {
-    const infoColor =
-      e.type === "reflect" || e.type === "parry" || e.type === "recoil"
-        ? "orange"
-        : e.type === "afterburn" || e.type === "wound"
-          ? "pink"
-          : e.type === "increasepoolcost" || e.type === "decreasepoolcost"
-            ? "purple"
-            : "blue";
+    const infoColor = getEffectInfoColor(e.type);
     return {
       txt: isInstantJutsuEffect(e)
         ? `${target.username} ${msg} this round and for the next ${e.rounds} round${e.rounds === 1 ? "" : "s"}`

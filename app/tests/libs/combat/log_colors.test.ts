@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import { applyEffects } from "@/libs/combat/process";
 import { afterburn, parry, recoil, reflect, wound } from "@/libs/combat/tags";
+import type { GroundEffect } from "@/libs/combat/types";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 
 const cases = [
@@ -69,5 +70,38 @@ it.each(cases)(
     expect(
       actionEffects.find((entry) => /takes [\d.]+ damage$/.test(entry.txt)),
     ).toMatchObject({ color: "red" });
+  },
+);
+
+it.each([...cases, ["stun", undefined, "blue", "defender"]] as const)(
+  "colors %s placed on the ground like its on-person announcement",
+  (type, _handler, color) => {
+    const ground = makeEffect(
+      type,
+      type === "stun"
+        ? { power: 25, rounds: 3 }
+        : { power: 25, calculation: "percentage", rounds: 3 },
+      {
+        creatorId: "attacker",
+        createdRound: 1,
+        isNew: true,
+        castThisRound: true,
+        longitude: 4,
+        latitude: 0,
+      },
+    ) as unknown as GroundEffect;
+    const { actionEffects } = applyEffects(
+      makeCompleteBattle({
+        usersState: [makeBattleUser("attacker"), makeBattleUser("defender")],
+        groundEffects: [ground],
+      }),
+      "attacker",
+    );
+    expect(
+      actionEffects.find((entry) => entry.txt.includes("marked the ground")),
+    ).toMatchObject({
+      txt: `attacker marked the ground with ${type} for the next 3 rounds`,
+      color,
+    });
   },
 );
