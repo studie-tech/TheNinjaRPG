@@ -1,7 +1,20 @@
 import type { Material, Object3D } from "three";
-import { Group, Matrix4, Mesh, Skeleton, SkinnedMesh } from "three";
+import {
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+} from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { batchCharacterMeshes } from "@/libs/rendering/world3d/characterBatch";
+import {
+  type CharacterModelColors,
+  colorCharacterGeometry,
+  createCharacterColorMaterial,
+} from "@/libs/rendering/world3d/characterColors";
+import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
 
 /**
@@ -40,24 +53,53 @@ export const createCharacterModel = (
   const outfit = new Group();
   root.add(outfit);
   const owned: ReturnType<typeof characterPartGeometry>[] = [];
+  const colored = new Map<CharacterModelColors, Map<Material, Material>>();
+  const releaseColors: (() => void)[] = [];
   let batch: ReturnType<typeof batchCharacterMeshes> | undefined;
+  let releaseSkinning: (() => void) | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     root.removeFromParent();
     batch?.dispose();
+    releaseSkinning?.();
     for (const geometry of owned) geometry.dispose();
+    for (const release of releaseColors) release();
     skeleton.dispose();
   };
-  const materials = (source: Material | Material[]) =>
-    Array.isArray(source) ? source.map(resolveMaterial) : resolveMaterial(source);
+  const material = (source: Material, colors?: CharacterModelColors) => {
+    if (!colors || !(source instanceof MeshStandardMaterial))
+      return resolveMaterial(source);
+    let cache = colored.get(colors);
+    if (!cache) {
+      cache = new Map();
+      colored.set(colors, cache);
+    }
+    let result = cache.get(source);
+    if (!result) {
+      const derived = createCharacterColorMaterial(source, colors);
+      releaseColors.push(derived.dispose);
+      // Only lease-owned materials may be canonicalized; derived palettes belong to this actor.
+      result = derived.material === source ? resolveMaterial(source) : derived.material;
+      cache.set(source, result);
+    }
+    return result;
+  };
+  const materials = (source: Material | Material[], colors?: CharacterModelColors) =>
+    Array.isArray(source)
+      ? source.map((entry) => material(entry, colors))
+      : material(source, colors);
   try {
     for (const piece of pieces) {
       for (const source of piece.meshes) {
         const geometry = characterPartGeometry(source, piece.root, skeleton);
         owned.push(geometry);
-        const mesh = new SkinnedMesh(geometry, materials(source.material));
+        if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
+        const mesh = new SkinnedMesh(
+          geometry,
+          materials(source.material, piece.colors),
+        );
         outfit.add(mesh);
         mesh.bind(skeleton, new Matrix4());
         mesh.castShadow = true;
@@ -71,7 +113,12 @@ export const createCharacterModel = (
           if (object instanceof SkinnedMesh)
             throw new Error("Rigid equipment cannot contain a separate skin");
           if (!(object instanceof Mesh)) return;
-          object.material = materials(object.material);
+          if (piece.colors && object.geometry.getAttribute("color")) {
+            object.geometry = object.geometry.clone();
+            owned.push(object.geometry);
+            colorCharacterGeometry(object.geometry, piece.colors);
+          }
+          object.material = materials(object.material, piece.colors);
           object.castShadow = true;
           object.receiveShadow = true;
         });
@@ -79,6 +126,7 @@ export const createCharacterModel = (
       }
     }
     batch = batchCharacterMeshes(outfit);
+    releaseSkinning = configureCharacterSkinning(outfit);
     return { root, skeleton, dispose };
   } catch (error) {
     dispose();
@@ -92,4 +140,6 @@ export type CharacterModelPiece = {
   meshes: readonly SkinnedMesh[];
   /** Each node's transform is expressed relative to its named attachment bone. */
   attachments: readonly { node: Object3D; bone: string }[];
+  /** Resolved linear palette values; omitted selections retain the model's original albedo. */
+  colors?: CharacterModelColors;
 };

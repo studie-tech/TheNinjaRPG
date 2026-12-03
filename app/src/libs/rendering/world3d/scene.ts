@@ -132,11 +132,11 @@ export const createWorldScene = (options: {
     invalidate,
     dispose,
     /** Fit the camera and directional shadow volume to the same physical scene bounds. */
-    fit: (bounds: Box3) => {
+    fit: (bounds: Box3, cameraOffset = new Vector3(30, 40, -35)) => {
       const size = bounds.getSize(new Vector3());
       const center = bounds.getCenter(new Vector3());
       controls.target.copy(center);
-      camera.position.copy(center).add(new Vector3(30, 40, -35));
+      camera.position.copy(center).add(cameraOffset);
       controls.update();
       camera.updateMatrixWorld(true);
       const projected = bounds

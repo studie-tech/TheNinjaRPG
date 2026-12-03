@@ -40,14 +40,7 @@ export const shadeCharacterMedia = (
       linear(source.albedo[index * 3 + channel]!),
     );
     const reference = (surface && material.references?.[surface]) ?? material.reference;
-    const factor = Math.max(
-      0.45,
-      Math.min(
-        1.45,
-        (base[0]! * 0.2126 + base[1]! * 0.7152 + base[2]! * 0.0722) /
-          Math.max(0.01, reference),
-      ),
-    );
+    const factor = characterDyeIntensity(base, reference);
     for (let band = 0; band < bands; band++) {
       const t = band / 3,
         offset = (1 + index * bands + band) * 4;
@@ -102,6 +95,18 @@ export const CHARACTER_ART_IDLE_BUDGET =
   16 *
   1024 *
   1024;
+
+/** Preserve source material contrast when a sprite palette or model texture receives a dye. */
+export const characterDyeIntensity = (
+  linearRgb: readonly number[],
+  reference: number,
+  original = false,
+) => {
+  const [red = 0, green = 0, blue = 0] = linearRgb;
+  const ratio =
+    (red * 0.2126 + green * 0.7152 + blue * 0.0722) / Math.max(0.01, reference);
+  return original ? ratio : Math.max(0.45, Math.min(1.45, ratio));
+};
 
 const media = createLeaseCache<CharacterMedia>({
   load: (key) =>
