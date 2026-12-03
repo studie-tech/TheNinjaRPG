@@ -7,6 +7,7 @@ import type { UserData } from "@/drizzle/schema";
 import {
   filterQuestTrackersForDbPersist,
   getNewTrackers,
+  getUserQuests,
   hasOpenTask,
 } from "@/libs/quest";
 import {
@@ -65,9 +66,18 @@ const recordOpenTask = async (
   for (let attempt = 0; attempt < 2; attempt++) {
     const user = await fetchTaskUser(client, userId);
     if (!user || !hasOpenTask(user, task)) return;
+    const quests = getUserQuests(user);
+    const before = taskProgress(quests, user.questData, task);
     const { trackers, consequences, notifications } = getNewTrackers(user, [
       { task, increment: 1 },
     ]);
+    // An objective further along a consecutive quest is open but not reached yet.
+    if (
+      !consequences.length &&
+      !notifications.length &&
+      taskProgress(quests, trackers, task) === before
+    )
+      return;
     user.questData = filterQuestTrackersForDbPersist(trackers, user, true);
     const recorded = await handleQuestConsequences(
       client,
@@ -83,6 +93,25 @@ const recordOpenTask = async (
   }
   return undefined;
 };
+
+/** The progress of every goal asking for the task, comparable across one evaluation. */
+const taskProgress = (
+  quests: ReturnType<typeof getUserQuests>,
+  trackers: UserData["questData"],
+  task: OnboardingEventTask | OnboardingRequestTask,
+) =>
+  JSON.stringify(
+    quests.flatMap((quest) =>
+      quest.content.objectives
+        .filter((objective) => objective.task === task)
+        .map((objective) => {
+          const goal = trackers
+            ?.find((tracker) => tracker.id === quest.id)
+            ?.goals.find((entry) => entry.id === objective.id);
+          return [goal?.value ?? 0, !!goal?.done];
+        }),
+    ),
+  );
 
 /**
  * The player's quest context without a profile refresh: the sparse quest read the user

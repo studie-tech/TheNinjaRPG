@@ -21,7 +21,7 @@ import {
   getUnchangedClanUserUpdate,
   getUpgradeHideoutToStrongholdUserUpdate,
 } from "@/deltas/clan";
-import { withOnboardingQuestPatch } from "@/deltas/quests";
+import { getOnboardingTaskUserUpdate } from "@/deltas/quests";
 import {
   ASSASSIN_MAX_PER_FACTION,
   CLAN_ASSASSIN_SLOTS,
@@ -593,13 +593,11 @@ export const clanRouter = createTRPCRouter({
         route: `/clanhall`,
         routeText: `To ${user.isOutlaw ? "faction" : "clan"}`,
       });
-      return withOnboardingQuestPatch(
-        {
-          success: true,
-          message: `User requested to join ${user.isOutlaw ? "faction" : "clan"}`,
-        },
-        questData,
-      );
+      return {
+        success: true,
+        message: `User requested to join ${user.isOutlaw ? "faction" : "clan"}`,
+        ...getOnboardingTaskUserUpdate(questData),
+      };
     }),
   rejectRequest: protectedProcedure
     .meta({ mcp: { description: "Reject clan join request" } })

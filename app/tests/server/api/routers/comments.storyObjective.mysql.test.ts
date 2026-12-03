@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
 import { BLACKSTEEL_CHAPTERS } from "@/drizzle/constants";
 import {
   conversation,
@@ -95,5 +96,28 @@ describeWithDatabase("a message that finishes a story objective", () => {
       ?.find((tracker) => tracker.id === QUEST_ID)
       ?.goals.find((entry) => entry.id === "hello");
     expect(goal?.done).toBe(true);
+    expect(result.userDelta).toEqual({});
+  });
+
+  it("confirms an unchanged profile when the message advances no objective", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({
+        questData: [
+          { id: QUEST_ID, goals: [{ id: "hello", done: true, value: 1 }] },
+        ] as never,
+      })
+      .where(eq(userData.userId, "greeter"));
+    const api = await callerFor(commentsRouter, "greeter");
+    const result = await api.createConversationComment({
+      object_id: "private-convo",
+      comment: "Hello again!",
+      quoteIds: null,
+      senderId: null,
+    });
+    expect(result.success).toBe(true);
+    expect(result.userPatch).toBeUndefined();
+    expect(result.userDelta).toEqual({});
   });
 });

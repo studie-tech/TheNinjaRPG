@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import { after } from "next/server";
 import { z } from "zod";
-import { withOnboardingQuestPatch } from "@/deltas/quests";
+import { getOnboardingTaskUserUpdate } from "@/deltas/quests";
 import {
   IMG_AVATAR_DEFAULT,
   type SupportTicketStatus,
@@ -682,10 +682,12 @@ export const commentsRouter = createTRPCRouter({
         task: "send_message",
         questData: user.questData,
       });
-      return withOnboardingQuestPatch(
-        { success: true, message: "Comment posted", commentId: commentId },
-        questData,
-      );
+      return {
+        success: true,
+        message: "Comment posted",
+        commentId: commentId,
+        ...getOnboardingTaskUserUpdate(questData),
+      };
     }),
   reactConversationComment: protectedProcedure
     .meta({ mcp: { description: "Add emoji reaction to a message" } })

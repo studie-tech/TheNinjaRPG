@@ -91,6 +91,32 @@ describeWithDatabase("recordOnboardingTask", () => {
     expect(writes.filter((statement) => /userdata/i.test(statement))).toEqual([]);
   });
 
+  it("writes nothing when the objective asking for the task is not reached yet", async () => {
+    await seed();
+    await insertQuests([
+      {
+        id: "chapter-quest",
+        consecutiveObjectives: true,
+        content: {
+          objectives: [
+            { ...objective("bank_deposit", 2), nextObjectiveId: "send_message" },
+            objective("send_message", 1),
+          ] as never,
+        },
+      },
+    ]);
+    await insertQuestHistory([{ userId: USER_ID, questId: "chapter-quest" }]);
+    const client = await getTestDatabase();
+    const before = await requireUser(USER_ID);
+    const { result, statements } = await recordQueries(() =>
+      recordOnboardingTask({ client, userId: USER_ID, task: "send_message" }),
+    );
+    expect(result).toBeUndefined();
+    const writes = statements.filter((statement) => !/^\s*select\b/i.test(statement));
+    expect(writes.filter((statement) => /userdata/i.test(statement))).toEqual([]);
+    expect((await requireUser(USER_ID)).updatedAt).toEqual(before.updatedAt);
+  });
+
   it("skips the quest read when no story quest has an open goal", async () => {
     await seed();
     const { client, reads } = countingClient(await getTestDatabase());

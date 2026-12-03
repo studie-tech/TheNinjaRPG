@@ -497,3 +497,11 @@ export const withOnboardingQuestPatch = <
   questData: QuestTrackerType[] | null | undefined,
 ): T =>
   questData ? { ...update, userPatch: { ...update.userPatch, questData } } : update;
+
+/**
+ * Confirm that a story-onboarding action whose own write leaves the profile alone changed
+ * nothing but the trackers it advanced, so the client keeps its profile without a read.
+ */
+export const getOnboardingTaskUserUpdate = (
+  questData: QuestTrackerType[] | null | undefined,
+) => withOnboardingQuestPatch({ userDelta: {} }, questData);
