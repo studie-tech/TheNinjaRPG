@@ -59,7 +59,7 @@ export const useBattleReplay = (battleId: string) => {
               state.refreshResults = false;
               await utils.combat.getBattleHistoryEntry.invalidate(input);
             }
-            return;
+            continue;
           }
           // Initial pagination owns its pending reads and retries. The queued signal runs afterward.
           if (!data || data.pages.at(-1)?.nextCursor !== undefined) return;
@@ -158,7 +158,8 @@ export const useBattleReplay = (battleId: string) => {
   }, [complete, sync]);
   useEffect(() => {
     setIsLiveConnected(false);
-    if (complete || !pusher) return;
+    // Fighter outcomes can commit independently after the recording completes.
+    if (!pusher) return;
     const existing = pusher.channel(battleId);
     const channel = existing ?? pusher.subscribe(battleId);
     const changed = (payload?: { finished?: boolean }) =>
@@ -180,7 +181,7 @@ export const useBattleReplay = (battleId: string) => {
       pusher.connection.unbind("state_change", connectionChanged);
       if (!existing) pusher.unsubscribe(battleId);
     };
-  }, [battleId, complete, pusher, sync]);
+  }, [battleId, pusher, sync]);
 
   return { query, entries, complete, sync, isSyncing, syncError, isLiveConnected };
 };

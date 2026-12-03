@@ -203,6 +203,76 @@ it("refreshes partial fighter results on settlement without rereading them on or
   expect(reads).not.toContain("combat.getBattleHistory");
 });
 
+it.each(["idle", "pending"])(
+  "keeps completed results current after a late settlement with the header %s",
+  async (headerRead) => {
+    window.location.hash = "#replay=1";
+    vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+    let available = makeRecording().slice(0, 2);
+    let attackerOutcome: "Won" | null = null;
+    let defenderOutcome: "Lost" | null = null;
+    let heldHeader: Promise<unknown> | undefined;
+    const historyRow = () => ({
+      createdAt: new Date(),
+      attacker: { userId: "hero", username: "Hero" },
+      defender: { userId: "opponent", username: "Opponent" },
+      attackerOutcome,
+      defenderOutcome,
+    });
+    const { view, reads } = setup({
+      readReplay: () => ({ entries: available, nextCursor: undefined }),
+      readHistory: () => heldHeader ?? historyRow(),
+    });
+    await waitFor(() => expect(view.getByText("Action 1 / 1 · Round 2")).toBeTruthy());
+    available = makeRecording(true);
+    defenderOutcome = "Lost";
+    await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
+    await waitFor(() => {
+      expect(view.getByText("Recorded battle")).toBeTruthy();
+      expect(within(view.getByTestId("battle-header")).getByText("Lost")).toBeTruthy();
+    });
+    const replayReads = reads.filter(
+      (path) => path === "combat.getBattleReplay",
+    ).length;
+    const historyReads = reads.filter(
+      (path) => path === "combat.getBattleHistoryEntry",
+    ).length;
+    const pendingHeader = deferred<unknown>();
+    const staleHeader = historyRow();
+    if (headerRead === "pending") {
+      heldHeader = pendingHeader.promise;
+      await act(async () =>
+        socketHandlers.get("event")!({ finished: true, version: 4 }),
+      );
+      await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+    }
+    attackerOutcome = "Won";
+    await act(async () => socketHandlers.get("event")!({ finished: true, version: 3 }));
+    heldHeader = undefined;
+    if (headerRead === "pending")
+      await act(async () => pendingHeader.resolve(staleHeader));
+    await waitFor(() =>
+      expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy(),
+    );
+    expect(view.getByText("Recorded battle")).toBeTruthy();
+    expect(reads.filter((path) => path === "combat.getBattleReplay")).toHaveLength(
+      replayReads,
+    );
+    expect(
+      reads.filter((path) => path === "combat.getBattleHistoryEntry"),
+    ).toHaveLength(historyReads + (headerRead === "pending" ? 2 : 1));
+    await act(async () => socketHandlers.get("event")!({ version: 4 }));
+    expect(reads.filter((path) => path === "combat.getBattleReplay")).toHaveLength(
+      replayReads,
+    );
+    expect(
+      reads.filter((path) => path === "combat.getBattleHistoryEntry"),
+    ).toHaveLength(historyReads + (headerRead === "pending" ? 2 : 1));
+    view.unmount();
+    expect(socketHandlers.has("event")).toBe(false);
+  },
+);
+
 it.each(["subscription", "focus"])(
   "recovers a missed partial settlement on %s without requiring a new action",
   async (recovery) => {

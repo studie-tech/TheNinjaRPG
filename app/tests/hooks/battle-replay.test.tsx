@@ -213,6 +213,9 @@ it("retains the recording on update failure and retries the tail explicitly", as
     await test.result.current.sync();
   });
   expect(test.read.mock.calls.length).toBe(before);
+  expect(test.unsubscribe).not.toHaveBeenCalled();
+  test.unmount();
+  expect(test.unsubscribe).toHaveBeenCalledWith("recording");
 });
 
 it("recovers on focus once per recovery window and replaces an overlapping final row", async () => {
