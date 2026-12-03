@@ -14,6 +14,7 @@ import Link from "@/layout/Link";
 import type { InfiniteThreads } from "@/libs/forum";
 import { useInfinitePagination } from "@/libs/pagination";
 import { parseHtml } from "@/utils/parse";
+import { forumTitleText } from "@/utils/string";
 
 interface FancyForumThreadsProps {
   board_name: string;
@@ -109,7 +110,7 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
                 className={`m-2 rounded-md border-2 bg-popover p-3`}
               >
                 <div>
-                  <h2 className="font-bold">{thread.title}</h2>
+                  <h2 className="font-bold">{forumTitleText(thread.title)}</h2>
                   <p className="pb-1 font-bold italic" suppressHydrationWarning>
                     By {thread.user?.username ?? "Unknown"} on{" "}
                     {thread.createdAt.toLocaleDateString()}

@@ -221,6 +221,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
     showActivityEvents,
     showBloodlineHistory,
   } = props;
+  const SectionHeading = initialBreak ? "h3" : "h2";
   // Get state
   const [showEditModal, setShowEditModal] = useState(false);
   const [isUserQuestDeletionPending, setIsUserQuestDeletionPending] = useState(false);
@@ -1223,7 +1224,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
         {isGuest && <div className="mb-4">{publicUserIntro(profile.username)}</div>}
         <div className="grid grid-cols-2">
           <div>
-            <b>General</b>
+            <SectionHeading className="font-bold">General</SectionHeading>
             <p>
               Lvl. {profile.level} {showUserRank(profile)}
             </p>
@@ -1232,7 +1233,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
             <p>Account Status: {accountStatus}</p>
             <p>Gender: {profile.gender}</p>
             <br />
-            <b>Associations</b>
+            <SectionHeading className="font-bold">Associations</SectionHeading>
             <p>Clan: {profile.clan?.name || "None"}</p>
             <p>ANBU: {profile.anbuSquad?.name || "None"}</p>
             <p>
@@ -1257,7 +1258,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               )}
             </p>
             <br />
-            <b>Experience</b>
+            <SectionHeading className="font-bold">Experience</SectionHeading>
             <p>Experience: {profile.experience}</p>
             <p>
               PvP Bracket: {getExpBracket(profile.experience, profile.rank)}/
@@ -1286,13 +1287,13 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               />
             )}
             <br />
-            <b>Special</b>
+            <SectionHeading className="font-bold">Special</SectionHeading>
             <p>Reputation points: {visibleReputationPoints}</p>
             <p>Federal Support: {profile.federalStatus.toLowerCase()}</p>
             {userData && canSeeSecretData(userData.role) && (
               <div>
                 <br />
-                <b>Information</b>
+                <SectionHeading className="font-bold">Information</SectionHeading>
                 <p>Too fast infractions: {profile.movedTooFastCount}</p>
                 {!profile.isAi && <PlayerTurnOrder userId={profile.userId} />}
                 {canSeeIps(userData.role) && (

@@ -56,6 +56,37 @@ describe("parseHtml during server rendering", () => {
     expect(html).not.toContain("<img");
   });
 
+  it("explains standalone cleaner markers without inventing working links", () => {
+    const html = render(
+      "<p>Details: [UNREACHABLE_URL].</p><blockquote>[unreachable_img]</blockquote>",
+    );
+    expect(html).toContain("Details: Original link unavailable.");
+    expect(html).toContain("Image unavailable");
+    expect(html).not.toContain("UNREACHABLE");
+    expect(html).not.toContain("<a");
+  });
+
+  it("preserves literal code and real URL text containing cleaner markers", () => {
+    const html = render(
+      "<p>https://example.com/[UNREACHABLE_URL] /guide/[UNREACHABLE_IMG]</p><pre><span>[UNREACHABLE_URL]</span></pre><code>[UNREACHABLE_IMG]</code>",
+    );
+    expect(html).toContain("https://example.com/[UNREACHABLE_URL]");
+    expect(html).toContain("/guide/[UNREACHABLE_IMG]");
+    expect(html).toContain("<span>[UNREACHABLE_URL]</span>");
+    expect(html).toContain("<code>[UNREACHABLE_IMG]</code>");
+    expect(html).not.toContain("unavailable");
+  });
+
+  it("preserves markers anywhere inside complete literal URLs", () => {
+    const html = render(
+      "<p>https://example.com/archive.[UNREACHABLE_URL] www.example.com/archive.[UNREACHABLE_IMG] /archive.[UNREACHABLE_URL]</p>",
+    );
+    expect(html).toContain("https://example.com/archive.[UNREACHABLE_URL]");
+    expect(html).toContain("www.example.com/archive.[UNREACHABLE_IMG]");
+    expect(html).toContain("/archive.[UNREACHABLE_URL]");
+    expect(html).not.toContain("unavailable");
+  });
+
   it("renders a blockquote without needing a DOM", () => {
     expect([typeof window, typeof document, typeof DOMParser]).toEqual([
       "undefined",

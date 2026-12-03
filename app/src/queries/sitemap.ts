@@ -1,7 +1,7 @@
 /**
  * Database access for sitemap; authorization and transaction scopes stay in callers.
  */
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import {
   bloodline,
   forumThread,
@@ -48,7 +48,7 @@ export const selectGuideArticleForGuideEntries = (
     .from(guideArticle)
     .where(eq(guideArticle.published, true));
 
-/** Build the `forumThread` selection for `umThreadForForumEntries`. */
+/** Include only published discussions with visible posts in the forum sitemap. */
 export const selectForumThreadForForumEntries = (
   client: Pick<DrizzleClient, "select">,
   MAX_THREADS: 10000,
@@ -60,7 +60,13 @@ export const selectForumThreadForForumEntries = (
       updatedAt: forumThread.updatedAt,
     })
     .from(forumThread)
-    .where(and(isNull(forumThread.deletedAt), eq(forumThread.isApproved, true)))
+    .where(
+      and(
+        isNull(forumThread.deletedAt),
+        eq(forumThread.isApproved, true),
+        gt(forumThread.nPosts, 0),
+      ),
+    )
     .orderBy(desc(forumThread.updatedAt))
     .limit(MAX_THREADS);
 
