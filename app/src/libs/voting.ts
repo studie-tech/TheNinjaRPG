@@ -12,6 +12,8 @@ export const getVotingLink = (
       return `https://www.arena-top100.com/index.php?a=in&u=Terriator&incentive=${current.secret}-arenaTop100`;
     case "topWebGames":
       return `https://topwebgames.com/game/theninja-rpg-core4/vote?uid=${current.secret}-topWebGames`;
+    case "webGameCharts":
+      return `https://webgamecharts.com/vote/theninja-rpg?u=${encodeURIComponent(current.secret)}`;
     case "shinobiRank":
       return `https://shinobirank.com/vote/theninja-rpg?u=${encodeURIComponent(current.secret)}`;
     case "topRankinGames":

@@ -76,6 +76,7 @@ export const ACTIVE_VOTING_SITES = [
   "topWebGames",
   "topRankinGames",
   "shinobiRank",
+  "webGameCharts",
 ] as const;
 /** Player-facing names of the voting sites; the ids stay the vote column keys. */
 export const VOTING_SITE_NAMES: Record<(typeof ACTIVE_VOTING_SITES)[number], string> = {
@@ -84,6 +85,7 @@ export const VOTING_SITE_NAMES: Record<(typeof ACTIVE_VOTING_SITES)[number], str
   topWebGames: "Top Web Games",
   topRankinGames: "TopRankinGames",
   shinobiRank: "Shinobi Rank",
+  webGameCharts: "Web Game Charts",
 };
 /** Reputation credited once a day for voting on every active site. */
 export const VOTE_REWARD_REPUTATION = 1;

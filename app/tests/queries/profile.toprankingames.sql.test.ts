@@ -85,6 +85,9 @@ describeWithDatabase("TopRankinGames vote recording", () => {
       {
         userId: "voter",
         secret: "vote-token",
+        webGameCharts: true,
+        webGameChartsVoteId: "webgamecharts-other-provider",
+        webGameChartsVotedAt: today,
         shinobiRank: true,
         shinobiRankVoteId: "other-provider",
         shinobiRankVotedAt: today,
@@ -170,6 +173,7 @@ describeWithDatabase("TopRankinGames vote recording", () => {
     expect((await caller.claimVotes()).success).toBe(true);
     expect((await resetDailyVotes()).status).toBe(200);
     const afterReset = await readVote();
+    await database.update(userVote).set({ webGameCharts: true });
     await database.update(userVote).set({ shinobiRank: true });
     for (const site of ["mmohub", "arenaTop100", "topWebGames"]) {
       await updateUserVoteForHandleVote(database, site, today, afterReset!.secret);

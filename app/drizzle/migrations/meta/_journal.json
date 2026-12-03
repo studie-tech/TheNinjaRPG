@@ -1450,6 +1450,13 @@
       "when": 1796291044461,
       "tag": "0207_curvy_katie_power",
       "breakpoints": false
+    },
+    {
+      "idx": 208,
+      "version": "5",
+      "when": 1796299287540,
+      "tag": "0208_fluffy_frank_castle",
+      "breakpoints": false
     }
   ]
 }
