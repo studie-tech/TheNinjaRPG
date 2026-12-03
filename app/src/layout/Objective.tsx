@@ -1,5 +1,6 @@
 "use client";
 
+import { useSetAtom } from "jotai";
 import {
   Check,
   CircleHelp,
@@ -28,6 +29,7 @@ import Modal from "@/layout/Modal";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import StatusBar from "@/layout/StatusBar";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import {
   canRetryQuestBattle,
@@ -79,6 +81,7 @@ interface ObjectiveProps {
 export const Objective: React.FC<ObjectiveProps> = (props) => {
   const [modalOpen, setModalOpen] = useState(false);
   const onTravel = useContext(ObjectiveTravelContext) ?? undefined;
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: u.role,
     status: u.status,
@@ -303,8 +306,11 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                       {!done && !props.grayedOut && offersTravel && (
                         <Button asChild size="sm" className="my-1">
                           <Link
-                            href={located ? getTravelHref(located, true) : travelHref}
-                            onClick={onTravel}
+                            href={travelHref}
+                            onClick={() => {
+                              setConfirmedTravelHref(travelHref);
+                              onTravel?.();
+                            }}
                           >
                             <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
                             Take me there

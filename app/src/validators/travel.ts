@@ -46,20 +46,20 @@ export type TravelLocation = z.infer<typeof travelLocationSchema>;
 export type TravelRequest = TravelLocation & { confirmed?: boolean };
 
 /**
- * The travel page's link to a place. A control that already says where it goes, such as
- * "Take me there", passes `confirmed` and starts the trip; a bare location asks first.
+ * The travel page's link to a place. The page asks before setting out unless the control
+ * that followed it recorded it in `confirmedTravelHrefAtom`.
  */
-export const getTravelHref = (
-  location: { sector?: number; longitude?: number; latitude?: number },
-  confirmed = false,
-) => {
+export const getTravelHref = (location: {
+  sector?: number;
+  longitude?: number;
+  latitude?: number;
+}) => {
   if (location.sector === undefined) return "/travel";
   const params = new URLSearchParams({ sector: String(location.sector) });
   if (location.longitude !== undefined && location.latitude !== undefined) {
     params.set("longitude", String(location.longitude));
     params.set("latitude", String(location.latitude));
   }
-  if (confirmed) params.set("confirmed", "1");
   return `/travel?${params}`;
 };
 

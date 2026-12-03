@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/drizzle/constants";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { mockUserContextValue } from "../setup/userContext";
 
 const procedure = {
@@ -547,9 +549,13 @@ describe("quest update travel", () => {
     render(<logbook.QuestUpdateModal questId="errand" onClose={onClose} />);
     const travel = screen.getByRole("link", { name: "Take me there" });
     expect(travel.getAttribute("href")).toBe(
-      "/travel?sector=177&longitude=7&latitude=9&confirmed=1",
+      "/travel?sector=177&longitude=7&latitude=9",
     );
+    getDefaultStore().set(confirmedTravelHrefAtom, null);
     fireEvent.click(travel);
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBe(
+      "/travel?sector=177&longitude=7&latitude=9",
+    );
   });
 });

@@ -15,6 +15,7 @@ import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
 import type { StoryDockCard } from "@/layout/StoryDock";
 import { chatPanelAtom } from "@/libs/chatPanel";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import { sceneCharactersAtom } from "@/libs/questScene";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
@@ -125,6 +126,7 @@ beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, animationFrame: () => 0 });
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
   getDefaultStore().set(sceneCharactersAtom, []);
+  getDefaultStore().set(confirmedTravelHrefAtom, null);
   for (const fn of [
     state.push,
     state.replace,
@@ -1516,7 +1518,10 @@ describe("quest steps", () => {
       expect(view.queryByRole("button", { name: label })).toBeNull();
       act(() => vi.advanceTimersByTime(60_000));
       fireEvent.click(view.getByRole("button", { name: label }));
-      expect(state.push).toHaveBeenCalledWith(`/travel?sector=${sector}&confirmed=1`);
+      expect(state.push).toHaveBeenCalledWith(`/travel?sector=${sector}`);
+      expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBe(
+        `/travel?sector=${sector}`,
+      );
       cleanup();
     }
     vi.useRealTimers();
@@ -1934,7 +1939,10 @@ describe("quest steps", () => {
     act(() => vi.advanceTimersByTime(60_000));
     fireEvent.click(home.getByRole("button", { name: "Walk to the marker" }));
     expect(state.push).toHaveBeenCalledWith(
-      "/travel?sector=1335&longitude=5&latitude=6&confirmed=1",
+      "/travel?sector=1335&longitude=5&latitude=6",
+    );
+    expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBe(
+      "/travel?sector=1335&longitude=5&latitude=6",
     );
     vi.useRealTimers();
   });

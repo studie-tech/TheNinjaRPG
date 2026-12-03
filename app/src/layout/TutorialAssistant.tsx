@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   ArrowRight,
   Gift,
@@ -84,6 +84,7 @@ import {
   trackLayout,
 } from "@/layout/tutorial/Spotlight";
 import { VillageChooser } from "@/layout/VillageChooser";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { isBrowserAuthPath } from "@/libs/native/deepLink";
 import {
   canRetryQuestBattle,
@@ -892,6 +893,7 @@ const PlayerTutorialAssistant: React.FC<
   const isModalDialogOpen = useIsModalDialogOpen();
   const isScenePlaying = useAtomValue(storyScenePlayingAtom);
   const spokenStep = useAtomValue(spokenStepAtom);
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
 
   // A lost lesson fight the player can start again from the lesson itself.
   const retryQuestId = (() => {
@@ -931,10 +933,10 @@ const PlayerTutorialAssistant: React.FC<
       ? { ...claim, questId: relatedQuest.userQuest.questId }
       : undefined;
 
-  // Where the related quest wants the player to go next, for a one-tap trip there
-  const autoTravelHref = (() => {
-    if (!currentTutorialStep?.autoTravelLabel) return;
-    if (currentTutorialStep.wayHref) return currentTutorialStep.wayHref;
+  // Where the related quest wants the player to go next, for a one-tap trip that starts
+  // at once; a step's way to a page is an ordinary link.
+  const confirmedTravelHref = (() => {
+    if (!currentTutorialStep?.autoTravelLabel || currentTutorialStep.wayHref) return;
     // A travel step names its sector; finding the spot there is the next lesson.
     if (
       currentTutorialStep.advanceOn === "travelArrive" &&
@@ -942,7 +944,7 @@ const PlayerTutorialAssistant: React.FC<
     ) {
       // Nothing to start while already on the way.
       if (userData?.status !== "AWAKE") return;
-      return getTravelHref({ sector: currentTutorialStep.relatedValue }, true);
+      return getTravelHref({ sector: currentTutorialStep.relatedValue });
     }
     if (!activeRelatedObjective || !relatedQuest) return;
     // The tracker holds the location instantiated for this player, which the
@@ -957,8 +959,11 @@ const PlayerTutorialAssistant: React.FC<
       goal?.latitude ?? ("latitude" in objective ? objective.latitude : undefined);
     if (sector === undefined || longitude === undefined || latitude === undefined)
       return;
-    return getTravelHref({ sector, longitude, latitude }, true);
+    return getTravelHref({ sector, longitude, latitude });
   })();
+  const autoTravelHref = currentTutorialStep?.autoTravelLabel
+    ? currentTutorialStep.wayHref || confirmedTravelHref
+    : undefined;
 
   // The starter quest can be further along than the step expects (a player
   // who came back after the trials changed, or whose action landed while
@@ -1310,6 +1315,7 @@ const PlayerTutorialAssistant: React.FC<
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              if (confirmedTravelHref) setConfirmedTravelHref(confirmedTravelHref);
               router.push(autoTravelHref);
             }}
           >

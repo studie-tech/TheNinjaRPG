@@ -188,8 +188,8 @@ export function TravelView({
     showSector,
   } = session;
   const hasUser = !!userData;
-  // A requested trip starts as its confirmation's Travel does. A link that named where it
-  // goes already confirmed the trip, so it starts at once unless the player cannot set out.
+  // A requested trip starts as its confirmation's Travel does. A trip the control that
+  // named it already confirmed starts at once unless the player cannot set out.
   const canStartRequestedTravel =
     !admissionRecovery && canAttemptAwakeAction(userData) && !isStartingTravel;
   const startRequestedTravel = () => {

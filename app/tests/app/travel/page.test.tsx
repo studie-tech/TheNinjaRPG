@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import { type ReactNode, useMemo, useState } from "react";
@@ -19,6 +20,7 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as UserContext from "@/utils/UserContext";
@@ -693,6 +695,30 @@ it.each([
       expect(view.queryByRole("dialog", { name: "Auto Travel" })).toBeNull();
       expect(session!.locationRequest).toBeNull();
     }
+  },
+);
+
+it.each([
+  ["a pasted link", "sector=1539&confirmed=1", null],
+  ["another place's confirmation", "sector=1539", "/travel?sector=1540"],
+  ["the control that named it", "sector=1539", "/travel?sector=1539"],
+] as const)(
+  "asks before a trip from %s unless its control confirmed it",
+  async (_, params, confirmedHref) => {
+    getDefaultStore().set(confirmedTravelHrefAtom, confirmedHref);
+    vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+      new URLSearchParams(params) as never,
+    );
+    const view = render(
+      <TravelNavigationHarness>
+        <TravelScreen immersive />
+      </TravelNavigationHarness>,
+    );
+    await act(async () => {});
+    const startsAtOnce = confirmedHref === "/travel?sector=1539";
+    expect(!!view.queryByRole("dialog", { name: "Auto Travel" })).toBe(!startsAtOnce);
+    expect(mutation.mutate).toHaveBeenCalledTimes(startsAtOnce ? 1 : 0);
+    expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBeNull();
   },
 );
 
