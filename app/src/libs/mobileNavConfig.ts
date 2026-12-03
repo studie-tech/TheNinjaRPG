@@ -54,7 +54,7 @@ export const MOBILE_NAV_OPTIONS: MobileNavOption[] = [
   { id: "inbox", name: "Inbox", href: "/inbox", icon: Inbox },
   { id: "travel", name: "Travel", href: "/travel", icon: Compass },
   { id: "tavern", name: "Tavern", href: "/tavern", icon: MessagesSquare },
-  { id: "settings", name: "Settings", href: "/profile/edit", icon: Cog },
+  { id: "settings", name: "Settings", href: "/profile?tab=edit", icon: Cog },
   { id: "items", name: "Items", href: "/items", icon: Package },
 ];
 

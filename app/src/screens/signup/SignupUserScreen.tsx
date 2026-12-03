@@ -22,7 +22,6 @@ export function SignupUserScreen() {
       <ContentBox
         title="Browser Not Supported"
         subtitle="WebGL is required to play this game"
-        alreadyHasH1
         defaultBackHref="/"
       >
         <WebGLUnsupported />
@@ -34,7 +33,7 @@ export function SignupUserScreen() {
     <ContentBox
       title="Create Account"
       subtitle="Choose how you want to join the ninja world."
-      alreadyHasH1
+      alreadyHasH1={pathname !== "/signup"}
       defaultBackHref="/"
     >
       {pathname === "/signup" && <NativeSignIn />}

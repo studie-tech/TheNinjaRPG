@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { buildMetadata, noindexMetadata } from "@/libs/seo";
+import { buildMetadata, metadataPublicationTime, noindexMetadata } from "@/libs/seo";
 import { fetchThread } from "@/queries/forum";
 import { getPageForumContext } from "@/screens/forum/pageData";
 import { drizzleDB } from "@/server/db";
@@ -18,11 +18,13 @@ export async function generateMetadata(props: {
   );
   if (!thread || thread.deletedAt || !thread.isApproved || !board)
     return noindexMetadata("Thread Not Found");
+  const date = metadataPublicationTime(thread.createdAt);
   return buildMetadata({
     title: thread.title,
-    description: `${thread.title} - a discussion with ${thread.nPosts} ${
+    titleContext: date,
+    description: `${board.name} forum, ${date}: ${thread.title}. Read ${thread.nPosts} ${
       thread.nPosts === 1 ? "post" : "posts"
-    }${board ? ` in the ${board.name} board` : ""} on the TheNinja-RPG community forums.`,
+    } in this TheNinja-RPG community discussion.`,
     // Built from the thread's own boardId rather than the requested one. Any board id
     // resolves this route, so pairing a real thread with an unrelated board would
     // otherwise mint unlimited URLs that each declare themselves canonical.

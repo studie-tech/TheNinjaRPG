@@ -23,13 +23,20 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const jutsu = await getJutsu(jutsuid);
   if (!jutsu) return noindexMetadata("Jutsu Not Found");
   const name = jutsu.name.trim();
-  const type = capitalizeFirstLetter(jutsu.jutsuType);
+  const type =
+    jutsu.jutsuType === "AI"
+      ? "AI"
+      : capitalizeFirstLetter(jutsu.jutsuType).toLowerCase();
+  const description = metaDescription(
+    jutsu.description,
+    `${name} is ${indefiniteArticle(jutsu.jutsuRank)} ${jutsu.jutsuRank}-rank ${type} jutsu in TheNinja-RPG.`,
+  );
   return buildMetadata({
-    title: `${name} - ${jutsu.jutsuRank} Rank ${type} Jutsu`,
-    description: metaDescription(
-      jutsu.description,
-      `${name} is ${indefiniteArticle(jutsu.jutsuRank)} ${jutsu.jutsuRank}-rank ${type.toLowerCase()} jutsu in TheNinja-RPG.`,
-    ),
+    title: `${name} - Jutsu`,
+    description:
+      description.length < 50
+        ? `${description} View targeting, effects and requirements in the jutsu reference.`
+        : description,
     path: `/manual/jutsu/${jutsuid}`,
     image: jutsu.image || undefined,
     type: "article",

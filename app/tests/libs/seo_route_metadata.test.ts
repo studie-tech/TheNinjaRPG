@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { isProfileIndexable, profileIndexCutoff } from "@/libs/profileIndexing";
 import {
   buildMetadata,
+  metaTitle,
   noindexMetadata,
   SITE_DESCRIPTION,
   SITE_TITLE,
@@ -140,6 +141,34 @@ describe("buildMetadata", () => {
         noindex: true,
       }).alternates,
     ).toEqual({ canonical: null });
+  });
+});
+
+describe("search snippet budgets", () => {
+  it("reserves the brand and identifying context when shortening a long title", () => {
+    const title = metaTitle(
+      "A long recurring forum announcement ".repeat(4),
+      "2026-12-03 · News",
+    );
+    expect(title.length).toBeLessThanOrEqual(70);
+    expect(title).toEndWith(" · 2026-12-03 · News | TheNinja-RPG");
+    expect(title).toContain("…");
+    expect(metaTitle("News &amp; Events")).toBe("News & Events | TheNinja-RPG");
+  });
+
+  it("uses the bounded final snippets for search, OpenGraph and Twitter", () => {
+    const metadata = buildMetadata({
+      title: "A very long title ".repeat(10),
+      description: "A complete sentence about this page. ".repeat(20),
+      path: "/guide/example",
+    });
+    const title = (metadata.title as { absolute: string }).absolute;
+    expect(title.length).toBeLessThanOrEqual(70);
+    expect(metadata.description!.length).toBeLessThanOrEqual(160);
+    expect(metadata.openGraph?.title).toBe(title);
+    expect(metadata.twitter?.title).toBe(title);
+    expect(metadata.openGraph?.description).toBe(metadata.description!);
+    expect(metadata.twitter?.description).toBe(metadata.description!);
   });
 });
 

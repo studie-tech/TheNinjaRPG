@@ -76,9 +76,32 @@ export const metaDescription = (text: string, prefix?: string) => {
   return `${snippet.replace(/[\s.,;:!?…]+$/u, "")}...`;
 };
 
+/** Fit a search title around its brand and optional identifying context. */
+export const metaTitle = (title: string, context?: string) => {
+  const suffix = ` | ${SITE_NAME}`;
+  const clean = htmlToPlainText(stripSiteName(title));
+  // Context survives truncation so recurring topics retain their publication context.
+  const detail = context ? ` · ${htmlToPlainText(context).slice(0, 30)}` : "";
+  const budget = 70 - suffix.length - detail.length;
+  let heading = clean;
+  if (heading.length > budget) {
+    heading = heading.slice(0, budget - 1).trimEnd();
+    const boundary = heading.lastIndexOf(" ");
+    if (boundary > budget / 2) heading = heading.slice(0, boundary);
+    heading = `${heading.replace(/[\s.,;:!?…–—-]+$/u, "")}…`;
+  }
+  return `${heading}${detail}${suffix}`;
+};
+
+/** Publication identity for entries posted seconds apart with the same authored title. */
+export const metadataPublicationTime = (date: Date) =>
+  `${date.toISOString().slice(0, 19).replace("T", " ")} UTC`;
+
 interface BuildMetadataInput {
-  /** Page title, without the site-name suffix; the root template appends that. */
+  /** Page title; the shared formatter appends the site name within a 70-character budget. */
   title: string;
+  /** Identifying context retained when a long title is shortened. */
+  titleContext?: string;
   /** Meta description. Aim for 120-160 characters so Google shows it in full. */
   description: string;
   /** Site-relative canonical path, e.g. "/manual/bloodline". */
@@ -107,6 +130,7 @@ const NOINDEX_ROBOTS: Metadata["robots"] = { index: false };
  */
 export const buildMetadata = ({
   title,
+  titleContext,
   description,
   path,
   image,
@@ -122,16 +146,17 @@ export const buildMetadata = ({
   // Built with `absolute` rather than relying on the root title.template: a segment
   // layout that sets a plain string title (e.g. /manual) replaces the template for all
   // of its children, which would drop the brand suffix from nested pages.
-  const fullTitle = `${stripSiteName(title)} | ${SITE_NAME}`;
+  const fullTitle = metaTitle(title, titleContext);
+  const snippet = metaDescription(description);
   return {
     title: { absolute: fullTitle },
-    description,
+    description: snippet,
     // A noindex page must not name a canonical: see noindexMetadata below for why.
     alternates: { canonical: noindex ? null : url },
     ...(noindex ? { robots: NOINDEX_ROBOTS } : {}),
     openGraph: {
       title: fullTitle,
-      description,
+      description: snippet,
       url,
       siteName: SITE_NAME,
       images,
@@ -141,7 +166,7 @@ export const buildMetadata = ({
     twitter: {
       card: "summary_large_image",
       title: fullTitle,
-      description,
+      description: snippet,
       images,
     },
   };
@@ -158,7 +183,7 @@ export const buildMetadata = ({
  * @param title - Page title
  */
 export const noindexMetadata = (title: string): Metadata => ({
-  title: { absolute: `${stripSiteName(title)} | ${SITE_NAME}` },
+  title: { absolute: metaTitle(title) },
   robots: NOINDEX_ROBOTS,
   // Next resolves each metadata key against the nearest ancestor that declares it, so
   // omitting `alternates` here does not mean "no canonical" -- it means the parent

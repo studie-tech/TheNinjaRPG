@@ -164,7 +164,7 @@ describe("mobile game navigation cookie settings", () => {
       ["Village", "/village"],
       ["Items", "/items"],
       ["Tavern", "/tavern"],
-      ["Settings", "/profile/edit"],
+      ["Settings", "/profile?tab=edit"],
     ]);
     expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
   });

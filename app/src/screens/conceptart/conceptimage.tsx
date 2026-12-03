@@ -40,7 +40,10 @@ const ConceptBox_ConceptImage: React.FC<ConceptBox_ConceptImageProps> = (props) 
         title="Concept Art"
         subtitle={`Created by ${seed.creator || "unknown"}`}
       >
-        <p className="mb-3">{seed.prompt}</p>
+        <h2 className="mb-3 text-lg font-semibold">Artwork prompt</h2>
+        <p className="mb-3">
+          {seed.prompt || "No prompt was provided for this artwork."}
+        </p>
         <Loader explanation="Fetching media" />
       </ContentBox>
     );
@@ -61,7 +64,7 @@ const ConceptBox_ConceptImage: React.FC<ConceptBox_ConceptImageProps> = (props) 
             >
               <AvatarImage
                 href={image.user.avatar}
-                alt={image.userId}
+                alt={image.user.username}
                 size={100}
                 hover_effect={true}
                 priority
@@ -71,6 +74,7 @@ const ConceptBox_ConceptImage: React.FC<ConceptBox_ConceptImageProps> = (props) 
         )
       }
     >
+      {image && <h2 className="mb-3 text-lg font-semibold">Artwork details</h2>}
       {image && (
         <ConceptImage
           key={image.id}

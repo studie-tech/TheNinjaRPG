@@ -288,7 +288,7 @@ export const findIndexableConceptImage = (
   });
 
 /**
- * Build the indexable concept-image prompt and author-name lookup shared by metadata
+ * Build the indexable concept-image publication and author lookup shared by metadata
  * and the server-rendered preview.
  */
 export const findIndexableConceptImageMetadata = (
@@ -296,7 +296,7 @@ export const findIndexableConceptImageMetadata = (
   id: string,
 ) =>
   client.query.conceptImage.findFirst({
-    columns: { prompt: true },
+    columns: { prompt: true, createdAt: true },
     with: { user: { columns: { username: true } } },
     where: and(eq(conceptImage.id, id), indexableConceptArt),
   });

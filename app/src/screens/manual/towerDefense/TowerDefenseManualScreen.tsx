@@ -15,6 +15,7 @@ export function TowerDefenseManualScreen() {
       subtitle="Hold the line for as many waves as you can"
       defaultBackHref="/manual"
     >
+      <h2 className="mb-3 text-lg font-semibold">Play and compare your results</h2>
       <ImageLinkGrid
         priority
         entries={[

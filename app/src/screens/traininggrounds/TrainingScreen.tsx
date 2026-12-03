@@ -1046,7 +1046,7 @@ const StatsTraining: React.FC<
                 Each element has its own cap and adds no character XP. Fully mastering
                 it unlocks an additional element with a {ELEMENTAL_MASTERY_BOOST}%
                 damage boost; select one in{" "}
-                <Link href="/profile/edit" className="underline">
+                <Link href="/profile?tab=edit" className="underline">
                   Combat Preferences
                 </Link>
                 .{" "}

@@ -43,7 +43,7 @@ export function AccountDeletionInformationScreen() {
           <ol className="list-decimal space-y-2 pl-5">
             <li>
               Sign in on the website and open{" "}
-              <Link href="/profile/edit" className="underline underline-offset-4">
+              <Link href="/profile?tab=edit" className="underline underline-offset-4">
                 Settings
               </Link>
               .
