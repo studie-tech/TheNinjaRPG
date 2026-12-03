@@ -1,0 +1,1 @@
+ALTER TABLE `BattleAction` ADD `replay` json;
