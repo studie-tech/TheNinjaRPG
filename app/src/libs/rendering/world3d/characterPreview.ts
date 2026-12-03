@@ -1,4 +1,4 @@
-import { AnimationMixer, Box3, LoopOnce, Vector3 } from "three";
+import { type AnimationAction, AnimationMixer, Box3, LoopOnce, Vector3 } from "three";
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
   CHARACTER_ATTACK_FRAME_MS,
@@ -31,6 +31,7 @@ export const createCharacterModelPreviewScene = async (options: {
     | {
         actor: Awaited<ReturnType<typeof loadCharacterModelAppearance>>;
         mixer: AnimationMixer;
+        action: AnimationAction;
         animation: CharacterAnimationName;
         frameMs: number;
       }
@@ -69,6 +70,8 @@ export const createCharacterModelPreviewScene = async (options: {
           ? elapsed
           : 0;
       shown.actor.root.rotation.y = facings[inspection?.direction ?? direction] ?? 0;
+      // Inspection can sample backwards after a clamped fall reached its final pose.
+      shown.action.paused = false;
       shown.mixer.setTime(time);
       game.invalidate();
       if (
@@ -181,6 +184,7 @@ export const createCharacterModelPreviewScene = async (options: {
         shown = {
           actor,
           mixer,
+          action,
           animation,
           frameMs:
             animation === "idle" ? CHARACTER_IDLE_FRAME_MS : CHARACTER_ATTACK_FRAME_MS,
