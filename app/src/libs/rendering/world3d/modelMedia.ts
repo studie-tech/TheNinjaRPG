@@ -2,40 +2,57 @@ import { LoadingManager, type Material, Mesh, Texture } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
+import {
+  readBoundedWorldMedia,
+  readWorldMediaResource,
+  type WorldMediaReference,
+} from "@/libs/rendering/world3d/mediaResource";
 import { preserveModelSkinWeights } from "@/libs/rendering/world3d/modelSkinWeights";
+import { createModelTexturePlugin } from "@/libs/rendering/world3d/modelTexturePlugin";
+import {
+  isSharedModelTexture,
+  type ModelTextureReference,
+} from "@/libs/rendering/world3d/modelTextures";
 import { withAbortTimeout } from "@/utils/http";
-import { textureImageUrl } from "@/utils/image";
-import { characterMediaUrlValidator } from "@/validators/characterAsset";
 
-const held = new Map<string, { model: GLTF; bytes: number }>();
+const held = new Map<string, { model: GLTF; bytes: number; dispose: () => void }>();
 const manager = new LoadingManager();
 manager.setURLModifier((url) => {
   if (!url.startsWith("blob:") && !url.startsWith("data:"))
     throw new Error("World models must embed their resources");
   return url;
 });
-const loader = new GLTFLoader(manager)
-  .setMeshoptDecoder(MeshoptDecoder)
-  .register(preserveModelSkinWeights);
-
 const models = createLeaseCache({
   load: (key: string) =>
     withAbortTimeout(async (signal) => {
       const reference = JSON.parse(key) as ModelMediaReference;
       const bytes = await readModelMedia(reference, signal);
-      const model = await loader.parseAsync(bytes.buffer, "");
-      if (signal.aborted) {
-        disposeModel(model);
+      const textures = createModelTexturePlugin(reference.textures ?? [], signal);
+      let model: GLTF | undefined;
+      try {
+        model = await new GLTFLoader(manager)
+          .setMeshoptDecoder(MeshoptDecoder)
+          .register(preserveModelSkinWeights)
+          .register(textures.register)
+          .parseAsync(bytes.buffer, "");
         signal.throwIfAborted();
+        const loaded = model;
+        // Reserve decoded buffers, scene objects and retained parser data, not just transfer size.
+        const entry = {
+          model,
+          bytes: modelMediaRetainedBytes(model, bytes.byteLength),
+          dispose: () => textures.dispose(disposeModel(loaded)),
+        };
+        held.set(key, entry);
+        return entry;
+      } catch (error) {
+        textures.dispose(model && disposeModel(model));
+        throw error;
       }
-      // Reserve decoded buffers, scene objects and retained parser data, not just transfer size.
-      const entry = { model, bytes: modelMediaRetainedBytes(model, bytes.byteLength) };
-      held.set(key, entry);
-      return entry;
     }, 30_000),
   unload: async (key: string) => {
     const entry = held.get(key);
-    if (entry) disposeModel(entry.model);
+    entry?.dispose();
     held.delete(key);
   },
   bytes: (entry) => entry.bytes,
@@ -51,6 +68,15 @@ export const acquireModelMedia = (reference: ModelMediaReference) => {
       sha256: reference.sha256,
       bytes: reference.bytes,
       decodedBytes: reference.decodedBytes,
+      textures: reference.textures
+        ?.map((texture) => ({
+          url: texture.url,
+          sha256: texture.sha256,
+          bytes: texture.bytes,
+          width: texture.width,
+          height: texture.height,
+        }))
+        .sort((a, b) => a.sha256.localeCompare(b.sha256)),
     }),
   );
   return {
@@ -64,35 +90,16 @@ export const readModelMedia = async (
   reference: ModelMediaReference,
   signal: AbortSignal,
 ) => {
-  characterMediaUrlValidator.parse(reference.url);
   if (
-    !Number.isSafeInteger(reference.bytes) ||
-    reference.bytes <= 0 ||
-    reference.bytes > 8 * 1024 * 1024 ||
     !Number.isSafeInteger(reference.decodedBytes) ||
     reference.decodedBytes < 20 ||
-    reference.decodedBytes > 32 * 1024 * 1024 ||
-    !/^[a-f0-9]{64}$/.test(reference.sha256)
+    reference.decodedBytes > 32 * 1024 * 1024
   )
     throw new Error("Invalid world model reference");
-  signal.throwIfAborted();
-  const response = await fetch(textureImageUrl(reference.url, 0), {
-    signal,
-    redirect: "error",
-  });
-  if (response.status !== 200 || !response.body)
-    throw new Error("Could not load world model");
-  const packed = await readBounded(response.body, reference.bytes);
-  const digest = await crypto.subtle.digest("SHA-256", packed);
-  const hash = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-  if (packed.byteLength !== reference.bytes || hash !== reference.sha256)
-    throw new Error("World model does not match its published revision");
-  signal.throwIfAborted();
+  const packed = await readWorldMediaResource(reference, signal);
   let bytes: Uint8Array<ArrayBuffer>;
   if (typeof DecompressionStream !== "undefined") {
-    bytes = await readBounded(
+    bytes = await readBoundedWorldMedia(
       new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")),
       reference.decodedBytes,
     );
@@ -122,20 +129,6 @@ export const readModelMedia = async (
   if (bytes.length !== reference.decodedBytes)
     throw new Error("World model decoded size does not match its reference");
   return bytes;
-};
-
-const readBounded = async (stream: ReadableStream<Uint8Array>, limit: number) => {
-  let size = 0;
-  const bounded = stream.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform: (chunk, controller) => {
-        size += chunk.length;
-        if (size > limit) throw new Error("World model exceeds its size limit");
-        controller.enqueue(chunk);
-      },
-    }),
-  );
-  return new Uint8Array(await new Response(bounded).arrayBuffer());
 };
 
 /** Count unique decoded bitmaps, including mipmaps, instead of treating compressed PNG bytes as VRAM. */
@@ -183,18 +176,18 @@ const disposeModel = (model: GLTF) => {
   for (const texture of textures) {
     if (
       typeof ImageBitmap !== "undefined" &&
+      !isSharedModelTexture(texture) &&
       texture.source.data instanceof ImageBitmap
     )
       images.add(texture.source.data);
     texture.dispose();
   }
   for (const image of images) image.close();
+  return textures;
 };
 
-export type ModelMediaReference = {
-  url: string;
+export type ModelMediaReference = WorldMediaReference & {
   /** Digest and sizes describe immutable, raw gzip delivery and its decoded GLB. */
-  sha256: string;
-  bytes: number;
   decodedBytes: number;
+  textures?: readonly ModelTextureReference[];
 };
