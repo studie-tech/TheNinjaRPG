@@ -183,6 +183,53 @@ describe("isAvailableUserQuests — period cap vs lifetime cap", () => {
     ).toBe(false);
   });
 
+  it.each(["daily", "weekly", "monthly"] as const)(
+    "repeatable quest (%s) ignores the lifetime attempt cap after a period reset",
+    (retryDelay) => {
+      // Regression (ticket UrjRkVYlhP): a daily battle pyramid with 100/100 lifetime attempts
+      // stayed locked with "Quest has been attempted too many times" after the daily reset.
+      const result = isAvailableUserQuests(
+        {
+          ...repeatable,
+          retryDelay,
+          maxCompletes: 100,
+          previousAttempts: 100,
+          previousCompletes: 100,
+          periodCompletes: 8,
+          periodStartAt: priorPeriod,
+        },
+        user,
+      );
+      expect(result.check).toBe(true);
+      expect(result.message).not.toContain("attempted too many times");
+    },
+  );
+
+  it("repeatable quest at the lifetime attempt cap is still limited by its period cap", () => {
+    const result = isAvailableUserQuests(
+      {
+        ...repeatable,
+        previousAttempts: 100,
+        previousCompletes: 100,
+        periodCompletes: 1,
+        periodStartAt: new Date(),
+      },
+      user,
+    );
+    expect(result.check).toBe(false);
+    expect(result.message).toContain("Quest limit for this period reached");
+    expect(result.message).not.toContain("attempted too many times");
+  });
+
+  it("one-shot quest (retryDelay none) keeps its lifetime attempt cap", () => {
+    expect(
+      isAvailableUserQuests(
+        { ...repeatable, retryDelay: "none", previousAttempts: 100 },
+        user,
+      ).message,
+    ).toContain("Quest has been attempted too many times");
+  });
+
   it("one-shot quest (retryDelay none) keeps its lifetime cap", () => {
     expect(
       isAvailableUserQuests(
