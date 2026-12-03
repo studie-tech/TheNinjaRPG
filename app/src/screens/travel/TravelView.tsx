@@ -916,7 +916,6 @@ export function TravelView({
                   You are about to move from {describeSector(userData.sector)} to{" "}
                   {describeSector(targetSector)}.{" "}
                   <p className="py-2">
-                    The travel time is estimated to be{" "}
                     {describeGlobalTravelTime(
                       calcGlobalTravelTime(userData.sector, targetSector, globe),
                     )}
