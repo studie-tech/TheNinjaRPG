@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import {
+  IMG_URL_ASSISTANT,
+  LEMU_SCENE_CHARACTER_IDS,
+  TUTORIAL_STARTER_QUEST_ID,
+} from "@/drizzle/constants";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { mockUserContextValue } from "../setup/userContext";
@@ -399,5 +404,106 @@ describe("logbook earlier dialogue", () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     expect(screen.queryByText("first words")).toBeNull();
+  });
+});
+
+describe("quest scene cast", () => {
+  const sceneCharacters = () =>
+    screen.getAllByAltText("Character").map((image) => ({
+      src: decodeURIComponent(image.getAttribute("src") ?? ""),
+      left: (image.parentElement as HTMLElement).style.left,
+    }));
+
+  it("spreads a cast across the scene instead of stacking it", () => {
+    render(
+      <logbook.QuestDialogScene
+        background="https://example.test/hall.webp"
+        characters={["https://example.test/a.webp", "https://example.test/b.webp"]}
+      />,
+    );
+    expect(sceneCharacters().map(({ left }) => left)).toEqual(["0%", "60%"]);
+  });
+
+  const scout = {
+    id: "scout",
+    type: "SCENE_CHARACTER",
+    image: "https://example.test/scout.webp",
+  };
+  const takashi = {
+    id: LEMU_SCENE_CHARACTER_IDS[1] ?? "",
+    type: "SCENE_CHARACTER",
+    image: "https://example.test/takashi.webp",
+  };
+  const stranger = {
+    id: "stranger",
+    type: "SCENE_CHARACTER",
+    image: "https://example.test/stranger.webp",
+  };
+
+  /** Render an Academy Trials dialog naming `cast`, in a quest whose own cast is a stranger. */
+  const renderTrialsScene = (cast: string[]) => {
+    mockUserContextValue({
+      data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+      prepareUserUpdate: () => 1,
+      updateUser: vi.fn(),
+    } as never);
+    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
+      getSceneAssets: {
+        useQuery: ({ assetIds }: { assetIds: string[] }) => ({
+          data: [scout, stranger, takashi].filter((asset) =>
+            assetIds.includes(asset.id),
+          ),
+        }),
+      },
+    };
+    render(
+      <logbook.LogbookEntry
+        userQuest={
+          {
+            id: TUTORIAL_STARTER_QUEST_ID,
+            questId: TUTORIAL_STARTER_QUEST_ID,
+            quest: {
+              id: TUTORIAL_STARTER_QUEST_ID,
+              name: "Academy Trials",
+              questType: "starter",
+              description: "",
+              consecutiveObjectives: true,
+              content: {
+                sceneCharacters: [stranger.id],
+                objectives: [
+                  {
+                    id: "brief",
+                    task: "dialog",
+                    description: "A scout bursts in.",
+                    sceneCharacters: cast,
+                    nextObjectiveId: [{ text: "I'll find it.", nextObjectiveId: "go" }],
+                  },
+                ],
+                reward: {},
+              },
+            },
+            startedAt: new Date(0),
+            completed: 0,
+          } as never
+        }
+        tracker={{ id: TUTORIAL_STARTER_QUEST_ID, goals: [] } as never}
+        hideTitle
+        showScene
+      />,
+    );
+    return sceneCharacters().map(({ src }) => src);
+  };
+
+  it("opens an Academy Trials scene with Lemu, then the rest of its cast", () => {
+    const cast = renderTrialsScene([takashi.id, scout.id]);
+    expect(cast).toHaveLength(2);
+    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
+    expect(cast[1]).toContain("scout.webp");
+  });
+
+  it("leaves Lemu alone in a trials scene whose objective names no cast", () => {
+    const cast = renderTrialsScene([]);
+    expect(cast).toHaveLength(1);
+    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
   });
 });

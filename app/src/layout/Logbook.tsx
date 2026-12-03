@@ -413,7 +413,11 @@ export const QuestDialogScene: React.FC<QuestDialogSceneProps> = ({
         height={341}
       />
       {characters.map((character, index) => (
-        <div key={`${character}-${index}`} className="absolute bottom-0 w-2/5">
+        <div
+          key={`${character}-${index}`}
+          className="absolute bottom-0 w-2/5"
+          style={{ left: getSceneCharacterLeft(index, characters.length) }}
+        >
           <Image
             src={character}
             alt="Character"
@@ -467,7 +471,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const quest = userQuest.quest;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
   const missionOrCrime = ["mission", "crime"].includes(quest.questType);
-  // Lemu teaches the Academy Trials, so their scenes show her whoever the content names.
+  // Lemu teaches the Academy Trials, so each of their scenes opens with her.
   const isTrialsQuest =
     quest.id === TUTORIAL_STARTER_QUEST_ID || quest.id === TUTORIAL_GENIN_EXAM_QUEST_ID;
   const rewardMultiplier =
@@ -508,7 +512,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // - If not consecutive objectives, use background & scene from quest
   // - If consecutive objectives, use background & scene from active objective
   // - If no background or scene, use default background & scene from quest
-  // - For starter quests, use the assistant image instead of quest characters
+  // - The Academy Trials draw Lemu with her current portrait, ahead of the rest of the cast
   const activeObjective = getActiveObjective(quest, tracker);
   // The reward just earned is claimed before the conversation moves on; an answer would
   // collect it unseen.
@@ -550,15 +554,14 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     } else if (quest.content.sceneBackground) {
       assetIds.push(quest.content.sceneBackground);
     }
-    if (!isTrialsQuest) {
-      if (
-        activeObjective?.sceneCharacters &&
-        activeObjective.sceneCharacters.length > 0
-      ) {
-        assetIds.push(...activeObjective.sceneCharacters);
-      } else {
-        assetIds.push(...(quest.content.sceneCharacters || []));
-      }
+    // A trials scene adds to Lemu only whom its objective names, never the quest's cast.
+    if (
+      activeObjective?.sceneCharacters &&
+      activeObjective.sceneCharacters.length > 0
+    ) {
+      assetIds.push(...activeObjective.sceneCharacters);
+    } else if (!isTrialsQuest) {
+      assetIds.push(...(quest.content.sceneCharacters || []));
     }
     if (activeObjective?.description) {
       shownText = activeObjective.description;
@@ -582,14 +585,21 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const background =
     gameAssets?.filter((asset) => asset.type === "SCENE_BACKGROUND")?.[0]?.image ||
     IMG_SCENE_BACKGROUND;
-  // Lemu is drawn with her current portrait wherever a scene names her.
+  // The cast stands in the order the content names it. Lemu is drawn with her current
+  // portrait wherever a scene names her, and leads every Academy Trials scene.
+  const cast = (gameAssets ?? [])
+    .filter((asset) => asset.type === "SCENE_CHARACTER")
+    .sort((a, b) => assetIds.indexOf(a.id) - assetIds.indexOf(b.id));
   const characters = isTrialsQuest
-    ? [IMG_URL_ASSISTANT]
-    : gameAssets
-        ?.filter((asset) => asset.type === "SCENE_CHARACTER")
-        .map((asset) =>
-          LEMU_SCENE_CHARACTER_IDS.includes(asset.id) ? IMG_URL_ASSISTANT : asset.image,
-        ) || [];
+    ? [
+        IMG_URL_ASSISTANT,
+        ...cast
+          .filter((asset) => !LEMU_SCENE_CHARACTER_IDS.includes(asset.id))
+          .map((asset) => asset.image),
+      ]
+    : cast.map((asset) =>
+        LEMU_SCENE_CHARACTER_IDS.includes(asset.id) ? IMG_URL_ASSISTANT : asset.image,
+      );
 
   // Mutations
   const { checkRewards, isCheckingRewards } = useCheckRewards();
@@ -1152,3 +1162,7 @@ const selectQuestProgress = (user: NonNullable<UserWithRelations>) => ({
   userQuests: user.userQuests,
   questData: user.questData,
 });
+
+/** Where a scene character stands: one on the left, a cast spread from edge to edge. */
+const getSceneCharacterLeft = (index: number, count: number) =>
+  count > 1 ? `${(index * 60) / (count - 1)}%` : undefined;
