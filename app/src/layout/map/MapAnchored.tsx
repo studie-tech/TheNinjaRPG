@@ -34,8 +34,11 @@ export const MapAnchored = ({
   className?: string;
   /** Marks the box as a map hex, so a tutorial spotlight on it rings the hex. */
   shape?: "hex";
-  /** A map pin standing on the hex, in tiles from its tip: a ring around the hex passes behind it. */
-  pin?: { width: number; height: number };
+  /**
+   * A map pin standing on the hex, in tiles from its tip: a ring around the hex passes behind
+   * it. A figure keeps its width down to its foot, where a pin narrows to a point.
+   */
+  pin?: { width: number; height: number; isFigure?: boolean };
   /** Runs after each move, for anything outside that measures the box. */
   onPlaced?: () => void;
   children?: React.ReactNode;
@@ -49,6 +52,7 @@ export const MapAnchored = ({
   const anchorKey = anchor ? JSON.stringify(anchor) : "";
   const pinWidth = pin?.width;
   const pinHeight = pin?.height;
+  const isFigure = !!pin?.isFigure;
   useEffect(() => {
     const element = ref.current;
     const place = (point: Parameters<Parameters<MapAnchors["follow"]>[2]>[0]) => {
@@ -75,8 +79,9 @@ export const MapAnchored = ({
             height / rect.height,
           ]
             .map((share) => share.toFixed(3))
+            .concat(isFigure ? ["figure"] : [])
             .join(",");
-        }
+        } else delete element.dataset.spotlightPin;
       }
       onPlacedRef.current?.();
     };
@@ -92,6 +97,7 @@ export const MapAnchored = ({
     box.isOnTile,
     pinWidth,
     pinHeight,
+    isFigure,
   ]);
   return (
     <div

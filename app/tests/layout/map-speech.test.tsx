@@ -118,3 +118,24 @@ it("keeps a box over something on the map and hides it off the map", () => {
   frame(anchors, { objective: point({ x: -50 }) });
   expect(box.style.display).toBe("none");
 });
+
+it("marks a figure standing on a ringed hex, and drops the mark once nothing stands there", () => {
+  const anchors = createMapAnchors();
+  const anchored = (pin?: { width: number; height: number; isFigure?: boolean }) => (
+    <MapAnchored
+      anchors={anchors}
+      anchor={{ kind: "objective" }}
+      box={{ width: 2, height: 1, isOnTile: true }}
+      shape="hex"
+      pin={pin}
+      id="target"
+    />
+  );
+  const view = render(anchored({ width: 0.6, height: 1.45, isFigure: true }));
+  const box = view.container.querySelector<HTMLElement>("#target")!;
+  frame(anchors, { objective: point() });
+  expect(box.dataset.spotlightPin).toBe("0.350,-0.450,0.300,1.450,figure");
+  view.rerender(anchored());
+  frame(anchors, { objective: point() });
+  expect(box.dataset.spotlightPin).toBeUndefined();
+});

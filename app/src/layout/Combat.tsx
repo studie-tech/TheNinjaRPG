@@ -1062,6 +1062,7 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
           box={GUIDED_TILE_BOX}
           shape="hex"
+          pin={targetReason === "move" ? undefined : GUIDED_TILE_FIGURE}
           id={TUTORIAL_COMBAT_TILE_ID}
           onPlaced={announceTutorialLayout}
         />
@@ -1154,6 +1155,8 @@ const isSameTile = (
 
 /** A guided turn's hex: one tile, twice as wide as it is tall, laid over the tile itself. */
 const GUIDED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
+/** A combatant standing on a guided hex, in tiles from the hex's front edge: its ring passes behind them. */
+const GUIDED_TILE_FIGURE = { width: 0.6, height: 1.45, isFigure: true };
 const announceTutorialLayout = () =>
   window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
 

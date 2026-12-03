@@ -810,21 +810,27 @@ export const getSpotlightShape = (element: Element): SpotlightShape =>
 
 /**
  * Where a map pin standing on a ringed hex stands, as an element marks it: `left,top,width,
- * height` in shares of the element's box, with the pin's tip at the bottom.
+ * height` in shares of the element's box, with the pin's tip at the bottom, and `,figure`
+ * after them for a figure standing there instead.
  */
 export const getSpotlightPin = (element: Element) =>
   element.getAttribute("data-spotlight-pin") ?? undefined;
 
 /**
  * A marked pin in the hex ring's 100 x 100 view of the padded hole: a round head as wide as
- * the pin, and the point below it.
+ * the pin, and the point below it, or for a figure a body as wide as the head down to its foot.
  */
 const getPinCutout = (
   pin: string | undefined,
   box: SpotlightBox,
 ): PinCutout | undefined => {
-  const parts = pin?.split(",").map(Number);
-  if (!parts || parts.length !== 4 || parts.some((part) => !Number.isFinite(part)))
+  const fields = pin?.split(",") ?? [];
+  const isFigure = fields[4] === "figure";
+  const parts = fields.slice(0, 4).map(Number);
+  if (
+    fields.length !== (isFigure ? 5 : 4) ||
+    parts.some((part) => !Number.isFinite(part))
+  )
     return undefined;
   const [left = 0, top = 0, width = 0, height = 0] = parts;
   const holeWidth = box.width + HOLE_PADDING_PX * 2;
@@ -845,7 +851,12 @@ const getPinCutout = (
     tip: [
       [x(centreX - radius), y(headY)],
       [x(centreX + radius), y(headY)],
-      [x(centreX), y(tipY)],
+      ...(isFigure
+        ? [
+            [x(centreX + radius), y(tipY)],
+            [x(centreX - radius), y(tipY)],
+          ]
+        : [[x(centreX), y(tipY)]]),
     ]
       .map((point) => point.join(","))
       .join(" "),

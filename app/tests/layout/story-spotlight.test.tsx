@@ -72,6 +72,23 @@ describe("story spotlight", () => {
     }
   });
 
+  it("keeps a figure standing on the tile in front of its ring", async () => {
+    const target = ringTarget("hex", "0.35,-0.45,0.3,1.45,figure");
+    try {
+      await waitFor(() =>
+        expect(
+          document.querySelector("[data-spotlight-keep] mask polygon[fill='black']"),
+        ).not.toBeNull(),
+      );
+      const body = document.querySelector(
+        "[data-spotlight-keep] mask polygon[fill='black']",
+      );
+      expect(body?.getAttribute("points")?.split(" ")).toHaveLength(4);
+    } finally {
+      target.remove();
+    }
+  });
+
   it("rings a control as a box", async () => {
     const target = ringTarget();
     try {
