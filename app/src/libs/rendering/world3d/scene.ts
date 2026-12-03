@@ -29,6 +29,7 @@ export const createWorldScene = (options: {
     powerPreference: "low-power",
   });
   const canvas = renderer.domElement;
+  canvas.tabIndex = 0;
   canvas.setAttribute(
     "aria-label",
     "Three-dimensional world map. Drag to rotate; scroll or pinch to zoom.",
@@ -44,6 +45,7 @@ export const createWorldScene = (options: {
   const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
   camera.position.set(30, 40, 35);
   const controls = new OrbitControls(camera, canvas);
+  controls.listenToKeyEvents(canvas);
   controls.minPolarAngle = 0.15;
   controls.maxPolarAngle = Math.PI * 0.46;
   controls.minZoom = 0.5;
@@ -62,6 +64,11 @@ export const createWorldScene = (options: {
     frame = 0,
     framing = { width: 40, height: 30 };
   let height = 400;
+  const contextLost = (event: Event) => {
+    event.preventDefault();
+    if (!disposed) options.onError(new Error("The 3D graphics context was lost"));
+  };
+  canvas.addEventListener("webglcontextlost", contextLost);
   const render = () => {
     frame = 0;
     if (disposed || document.hidden) return;
@@ -109,6 +116,7 @@ export const createWorldScene = (options: {
     controls.dispose();
     document.removeEventListener("visibilitychange", invalidate);
     options.signal.removeEventListener("abort", dispose);
+    canvas.removeEventListener("webglcontextlost", contextLost);
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
