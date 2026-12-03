@@ -20,7 +20,7 @@ import type {
 } from "@/validators/characterSprites";
 
 /**
- * Preview drafts and saved appearances with the same renderer and atlas leases as the maps.
+ * Preview saved appearances as rigged models; unsaved atlas edits retain their supplied catalog.
  * One renderer serves the component's lifetime: a recipe change keeps the current figure on
  * screen until its replacement loads. Load failures leave the surrounding form usable.
  */
@@ -47,7 +47,8 @@ export const CharacterPreview = ({
   inspection?: CharacterPreviewInspection;
 }) => {
   const animation = characterPreviewAnimation(requestedAnimation);
-  const loadCharacterCatalog = useCharacterCatalogLoader({ preload: !catalog });
+  const loadCharacterCatalog = useCharacterCatalogLoader({ preload: false });
+  const usesModel = !catalog;
   const mount = useRef<HTMLDivElement>(null);
   const [retry, setRetry] = useState(0);
   const [rendererAttempt, setRendererAttempt] = useState(0);
@@ -60,6 +61,12 @@ export const CharacterPreview = ({
     "character-preview",
     mount,
     async (element, signal, onError) => {
+      if (usesModel) {
+        const { createCharacterModelPreviewScene } = await import(
+          "@/libs/rendering/world3d/characterPreview"
+        );
+        return createCharacterModelPreviewScene({ mount: element, signal, onError });
+      }
       const { createCharacterPreviewScene } = await import(
         "@/libs/rendering/scenes/characterPreview"
       );
@@ -70,7 +77,7 @@ export const CharacterPreview = ({
         characterResolution: resolution,
       });
     },
-    `${resolution ?? "device"}:${rendererAttempt}`,
+    `${usesModel}:${resolution ?? "device"}:${rendererAttempt}`,
   );
   const { scene: sceneRef, isReady } = preview;
   useEffect(() => {
@@ -84,7 +91,7 @@ export const CharacterPreview = ({
       .show(
         JSON.parse(signature),
         animation,
-        catalog ?? loadCharacterCatalog(),
+        usesModel ? undefined : (catalog ?? loadCharacterCatalog()),
         allowHeadZoom ? focus : "body",
       )
       .then(
@@ -115,6 +122,7 @@ export const CharacterPreview = ({
     focus,
     allowHeadZoom,
     retry,
+    usesModel,
   ]);
   useEffect(() => {
     if (isReady) sceneRef.current?.setInspection(inspection);
