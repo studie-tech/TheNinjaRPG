@@ -278,7 +278,25 @@ export const parseHtml = (html: string) => {
 
     if (node.type === "tag") {
       switch (node.name) {
+        case "a":
+          // The link cleaner leaves markers in stored rich text. Keep the label or
+          // embedded media, without turning a marker into a relative page URL.
+          if (isUnavailableContentUrl(node.attribs?.href)) {
+            return React.createElement(
+              React.Fragment,
+              { key: index },
+              processNodes(node.children ?? [], transform),
+            );
+          }
+          return undefined;
         case "img":
+          if (isUnavailableContentUrl(node.attribs?.src)) {
+            return React.createElement(
+              "span",
+              { key: index },
+              node.attribs?.alt || "Image unavailable",
+            );
+          }
           return tryTransformImageNode(node);
         case "h1":
         case "h2":
@@ -339,6 +357,10 @@ export const parseHtml = (html: string) => {
 
 /** parseHtml as a component, for consumers that load the parser on demand. */
 export const ParsedHtml = ({ html }: { html: string }) => parseHtml(html);
+
+/** Markers are not destinations, including percent-encoded stored variants. */
+const isUnavailableContentUrl = (value?: string) =>
+  /^(?:\[|%5b)UNREACHABLE_(?:URL|IMG)(?:\]|%5d)$/i.test(value?.trim() ?? "");
 
 /** Element names that never take children. */
 const VOID_ELEMENTS = new Set([

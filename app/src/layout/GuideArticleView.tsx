@@ -59,6 +59,12 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
           ) : undefined
         }
       >
+        <p className="text-muted-foreground mb-3 text-sm">
+          Updated{" "}
+          <time dateTime={new Date(article.updatedAt).toISOString()}>
+            {new Date(article.updatedAt).toISOString().slice(0, 10)}
+          </time>
+        </p>
         {article.image && (
           <Image
             src={article.image}

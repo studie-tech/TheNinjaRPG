@@ -4,6 +4,7 @@ import { IMG_MANUAL_BLOODLINE, IMG_MANUAL_ITEM } from "@/drizzle/constants";
 import type { GuideSeedArticle } from "@/libs/guide/articles";
 import { slugifyGuideTitle } from "@/libs/guide/html";
 import { htmlToPlainText } from "@/utils/sanitize";
+import { indefiniteArticle } from "@/utils/string";
 
 interface NamedEntity {
   id: string;
@@ -26,16 +27,6 @@ const heading = (text: string) => `<h2>${escapeUTF8(text)}</h2>`;
 const link = (href: string, label: string) =>
   `<a href="${escapeUTF8(href)}">${escapeUTF8(label)}</a>`;
 
-/**
- * Indefinite article for a word or a letter grade. A single letter is read by its name,
- * so "an A-rank" and "an S-rank" but "a B-rank".
- */
-const articleFor = (word: string) => {
-  const w = word.trim();
-  if (w.length === 1) return /^[aefhilmnorsx]$/i.test(w) ? "an" : "a";
-  return /^[aeiou]/i.test(w) ? "an" : "a";
-};
-
 export const isGuideworthyEntityName = (name: string) =>
   !/^qa\b/i.test(name.trim()) && !/\s-\s*copy$/i.test(name.trim());
 
@@ -54,16 +45,16 @@ export const generateBloodlineGuide = (
     slug,
     title: `${bloodline.name} Bloodline`,
     subtitle: `${rank}-rank bloodline`,
-    excerpt: `${bloodline.name} is ${articleFor(rank)} ${rank}-rank bloodline in TheNinja-RPG. Roll or buy it on Wake Island, then read the live effects in game data.`,
+    excerpt: `${bloodline.name} is ${indefiniteArticle(rank)} ${rank}-rank bloodline in TheNinja-RPG. Roll or buy it on Wake Island, then read the live effects in game data.`,
     seoTitle: `${bloodline.name} Bloodline Guide`,
-    seoDescription: `${bloodline.name} is ${articleFor(rank)} ${rank}-rank bloodline in TheNinja-RPG. How to obtain it on Wake Island and where to read its jutsu and tags.`,
+    seoDescription: `${bloodline.name} is ${indefiniteArticle(rank)} ${rank}-rank bloodline in TheNinja-RPG. How to obtain it on Wake Island and where to read its jutsu and tags.`,
     category: "bloodlines" satisfies GuideCategory,
     image: bloodline.image || IMG_MANUAL_BLOODLINE,
     sortOrder: 80,
     published: true,
     content: [
       paragraph(
-        `${escapeUTF8(bloodline.name)} is ${articleFor(rank)} ${escapeUTF8(rank)}-rank bloodline in TheNinja-RPG. This page is the how-to: where to get it and how it plays. Numbers stay on the encyclopedia.`,
+        `${escapeUTF8(bloodline.name)} is ${indefiniteArticle(rank)} ${escapeUTF8(rank)}-rank bloodline in TheNinja-RPG. This page is the how-to: where to get it and how it plays. Numbers stay on the encyclopedia.`,
       ),
       loreParagraph(bloodline.description),
       heading("How to obtain"),
@@ -89,7 +80,7 @@ export const generateItemGuide = (item: ItemEntity): GuideSeedArticle => {
     slug,
     title: item.name,
     subtitle: `${rarity} item`,
-    excerpt: `${item.name} is ${articleFor(String(rarity))} ${String(rarity).toLowerCase()} item in TheNinja-RPG. Stats stay on the item encyclopedia page.`,
+    excerpt: `${item.name} is ${indefiniteArticle(String(rarity))} ${String(rarity).toLowerCase()} item in TheNinja-RPG. Stats stay on the item encyclopedia page.`,
     seoTitle: `${item.name} Guide`,
     seoDescription: `${item.name} in TheNinja-RPG: what it is, how players use it, and a link to live item data.`,
     category: "farming" satisfies GuideCategory,
@@ -102,7 +93,7 @@ export const generateItemGuide = (item: ItemEntity): GuideSeedArticle => {
     published: false,
     content: [
       paragraph(
-        `${escapeUTF8(item.name)} is listed in TheNinja-RPG as ${articleFor(String(rarity))} ${escapeUTF8(String(rarity).toLowerCase())} item. Use this page for context; the live stack size, cost and tags are on the encyclopedia.`,
+        `${escapeUTF8(item.name)} is listed in TheNinja-RPG as ${indefiniteArticle(String(rarity))} ${escapeUTF8(String(rarity).toLowerCase())} item. Use this page for context; the live stack size, cost and tags are on the encyclopedia.`,
       ),
       loreParagraph(item.description),
       heading("In game data"),

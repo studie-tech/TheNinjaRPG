@@ -51,7 +51,6 @@ const STATIC_ROUTES: {
   { path: "/manual/damage_calcs", priority: 0.5, changeFrequency: "monthly" },
   { path: "/manual/badge", priority: 0.5, changeFrequency: "monthly" },
   { path: "/manual/asset", priority: 0.4, changeFrequency: "monthly" },
-  { path: "/manual/awards", priority: 0.4, changeFrequency: "weekly" },
   { path: "/manual/pvp_rank", priority: 0.5, changeFrequency: "daily" },
   { path: "/manual/activityStreak", priority: 0.4, changeFrequency: "monthly" },
   { path: "/manual/towerDefense", priority: 0.4, changeFrequency: "monthly" },

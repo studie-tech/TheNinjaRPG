@@ -27,6 +27,35 @@ afterAll(() => {
 const render = (html: string) => renderToString(<div>{parseHtml(html)}</div>);
 
 describe("parseHtml during server rendering", () => {
+  it("unwraps unavailable link destinations while preserving labels and formatting", () => {
+    const html = render(
+      '<p>Read <a href="[UNREACHABLE_URL]"><strong>the announcement</strong></a>.</p>',
+    );
+    expect(html).toContain("<strong>the announcement</strong>");
+    expect(html).not.toContain("<a");
+    expect(html).not.toContain("UNREACHABLE");
+  });
+
+  it("drops empty unavailable embeds and handles encoded marker destinations", () => {
+    const html = render(
+      '<a class="asp-embed-link" href="[UNREACHABLE_URL]"></a><a href="%5BUNREACHABLE_URL%5D">Label</a>',
+    );
+    expect(html).toBe("<div>Label</div>");
+  });
+
+  it("does not rewrite valid links that mention a marker in their path", () => {
+    expect(render('<a href="/guide/[UNREACHABLE_URL]">Example</a>')).toContain(
+      'href="/guide/[UNREACHABLE_URL]"',
+    );
+    expect(render('<a href="#combat">Combat</a>')).toContain('href="#combat"');
+  });
+
+  it("shows image alternative text without requesting an unavailable marker", () => {
+    const html = render('<img src="[UNREACHABLE_URL]" alt="Combat map">');
+    expect(html).toContain("Combat map");
+    expect(html).not.toContain("<img");
+  });
+
   it("renders a blockquote without needing a DOM", () => {
     expect([typeof window, typeof document, typeof DOMParser]).toEqual([
       "undefined",

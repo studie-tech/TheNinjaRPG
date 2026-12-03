@@ -49,4 +49,16 @@ describe("metaDescription", () => {
     expect(result.length).toBeLessThanOrEqual(160);
     expect(result.endsWith("...")).toBe(true);
   });
+
+  it("keeps words whole and replaces trailing punctuation with one ellipsis", () => {
+    const opening = `${"word ".repeat(29)}complete.`;
+    const result = metaDescription(`${opening} ${"continuation ".repeat(20)}`);
+    expect(result).toBe(`${opening.slice(0, -1)}...`);
+    expect(result.length).toBeLessThanOrEqual(160);
+  });
+
+  it("preserves concise text and handles an overlong token", () => {
+    expect(metaDescription("Ready.", "A guide.")).toBe("A guide. Ready.");
+    expect(metaDescription("x".repeat(200))).toBe(`${"x".repeat(157)}...`);
+  });
 });

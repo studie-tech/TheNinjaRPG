@@ -21,6 +21,13 @@ export const capitalizeFirstLetter = (string: string) => {
   return string.charAt(0).toUpperCase() + string.slice(1).toLowerCase();
 };
 
+/** Indefinite article for content rarities or a rank letter read by its name. */
+export const indefiniteArticle = (word: string) => {
+  const value = word.trim();
+  if (value.length === 1) return /^[aefhilmnorsx]$/i.test(value) ? "an" : "a";
+  return /^[aeiou]/i.test(value) ? "an" : "a";
+};
+
 /**
  * Readable words for a constant such as "CONTENT-ADMIN" or "ACTIVITY_STREAK_RECURRING".
  * Text that is not an upper-case constant, e.g. a staff-written reason, is returned as is.

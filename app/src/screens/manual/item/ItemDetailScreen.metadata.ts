@@ -3,7 +3,7 @@ import { cache } from "react";
 import { buildMetadata, metaDescription, noindexMetadata } from "@/libs/seo";
 import { fetchItem } from "@/queries/item";
 import { drizzleDB } from "@/server/db";
-import { capitalizeFirstLetter } from "@/utils/string";
+import { capitalizeFirstLetter, indefiniteArticle } from "@/utils/string";
 
 type Props = { params: Promise<{ itemid: string }> };
 
@@ -28,7 +28,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     title: `${name} - ${rarity} ${type}`,
     description: metaDescription(
       item.description,
-      `${name} is a ${rarity.toLowerCase()} ${type.toLowerCase()} in TheNinja-RPG.`,
+      `${name} is ${indefiniteArticle(rarity)} ${rarity.toLowerCase()} ${type.toLowerCase()} in TheNinja-RPG.`,
     ),
     path: `/manual/item/${itemid}`,
     image: item.image || undefined,
