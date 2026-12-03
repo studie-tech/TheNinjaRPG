@@ -62,9 +62,9 @@ import {
 } from "@/libs/rendering/scenes/combat";
 import { showMutationToast } from "@/libs/toast";
 import {
+  announceTutorialLayout,
   isTutorialActive,
   TUTORIAL_COMBAT_TILE_ID,
-  TUTORIAL_LAYOUT_EVENT,
 } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
@@ -1155,8 +1155,6 @@ const isSameTile = (
 
 /** A combatant standing on a guided hex, in tiles from the hex's front edge: its ring passes behind them. */
 const GUIDED_TILE_FIGURE = { width: 0.6, height: 1.45, isFigure: true };
-const announceTutorialLayout = () =>
-  window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
 
 /** Profile fields the battle reads, so unrelated profile writes leave the field and its controls alone. */
 const selectCombatViewer = (user: NonNullable<UserWithRelations>) => ({

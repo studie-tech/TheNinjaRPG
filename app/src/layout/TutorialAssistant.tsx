@@ -2189,7 +2189,9 @@ const useHighlightPlacement = <Step extends { id: string }>({
       setPanelDodgesHighlight(place.side);
     }
     placementRef.current.gaveWay = true;
-    placementRef.current.dialogTop = getDialogTop(element);
+    placementRef.current.dialogTop =
+      element.closest<HTMLElement>(OPEN_DIALOG_SELECTOR)?.getBoundingClientRect().top ??
+      null;
   };
 
   /** Moves the dock off a dialog's words and controls, to where it covers fewest of them. */
@@ -2750,11 +2752,6 @@ const useIsModalDialogOpen = () =>
 /** Height of the controls the lesson will offer later (see `pendingFooter`). */
 const getPendingFooterHeight = (dock: Element) =>
   dock.querySelector<HTMLElement>("[data-tutorial-pending-footer]")?.offsetHeight ?? 0;
-
-/** The top of the open dialog holding a target, or null for a target on the page. */
-const getDialogTop = (element: Element) =>
-  element.closest<HTMLElement>(OPEN_DIALOG_SELECTOR)?.getBoundingClientRect().top ??
-  null;
 
 /**
  * What highlighted controls are kept clear of: the dock with its Activity header, and at the

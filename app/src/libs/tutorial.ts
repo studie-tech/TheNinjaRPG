@@ -288,6 +288,10 @@ export const canPositionTutorialHighlight = (
  */
 export const TUTORIAL_LAYOUT_EVENT = "tutorial-layout-change";
 
+/** Tells the tutorial that a target it may point at has moved. */
+export const announceTutorialLayout = () =>
+  window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
+
 export type TutorialScreenBox = {
   top: number;
   left: number;

@@ -131,11 +131,11 @@ import {
   SECTOR_ARRIVAL_BATCH_MS,
 } from "@/libs/travel";
 import {
+  announceTutorialLayout,
   getMapConversationObjectiveIds,
   isTutorialActive,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
-  TUTORIAL_LAYOUT_EVENT,
   TUTORIAL_OBJECTIVE_MARKER_ID,
 } from "@/libs/tutorial";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
@@ -3245,8 +3245,6 @@ const STORY_FIGURE_BOX = { width: 2.2, height: 1.7 };
 const OBJECTIVE_ANCHOR: MapAnchor = { kind: "objective" };
 /** The objective's pin in tiles, which stands in front of the hex ringed around its tile. */
 const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
-const announceTutorialLayout = () =>
-  window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
 /** Whether a lesson asks the player to tap their objective's marker on the map. */
 const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
   !!step?.elementIds?.includes(TUTORIAL_OBJECTIVE_MARKER_ID);
