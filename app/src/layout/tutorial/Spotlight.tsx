@@ -130,7 +130,7 @@ export const Spotlight = ({
         style={spotlightHoleStyle(box)}
       >
         {shape === "hex" ? (
-          <HexRing ping={ping} pin={getPinCutout(pin, box)} />
+          <HexRing box={box} ping={ping} pin={getPinCutout(pin, box)} />
         ) : (
           ping && (
             <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
@@ -167,12 +167,23 @@ export const Spotlight = ({
 };
 
 /**
- * The amber ring of a hex hole, pulsing outward like the box ring's ping. A pin standing on
- * the hex is cut out of it, so the ring passes behind the pin.
+ * The amber ring of a hex hole, pulsing the box ring's fixed 10px outward: its scale is set
+ * per axis from the hole's size. A pin standing on the hex is cut out of it, so the ring
+ * passes behind the pin.
  */
-const HexRing = ({ ping, pin }: { ping: boolean; pin?: PinCutout }) => {
+const HexRing = ({
+  box,
+  ping,
+  pin,
+}: {
+  box: SpotlightBox;
+  ping: boolean;
+  pin?: PinCutout;
+}) => {
   const maskId = `hex-ring-${useId().replace(/[^\w-]/g, "")}`;
   const mask = pin ? `url(#${maskId})` : undefined;
+  const pingScale = (side: number) =>
+    1 + (SPOTLIGHT_PING_PX * 2) / (side + HOLE_PADDING_PX * 2);
   return (
     <svg
       className="pointer-events-none absolute inset-0 h-full w-full overflow-visible drop-shadow-[0_0_9px_rgba(245,158,11,0.8)]"
@@ -200,7 +211,13 @@ const HexRing = ({ ping, pin }: { ping: boolean; pin?: PinCutout }) => {
         <polygon
           points={HEX_RING_POINTS}
           mask={mask}
-          className="animate-ping fill-none stroke-amber-300 [transform-box:fill-box] [transform-origin:center] motion-reduce:hidden"
+          className="animate-spotlight-hex-ping fill-none stroke-amber-300 [transform-box:fill-box] [transform-origin:center] motion-reduce:hidden"
+          style={
+            {
+              "--hex-ping-x": pingScale(box.width),
+              "--hex-ping-y": pingScale(box.height),
+            } as CSSProperties
+          }
           strokeWidth={3}
           vectorEffect="non-scaling-stroke"
         />
@@ -943,6 +960,8 @@ const TRACK_LAYOUT_SETTLED_RUNS = 4;
 
 /** Space between a highlighted element and the edge of its hole. */
 const HOLE_PADDING_PX = 8;
+/** How far a hex ring's pulse spreads, matching the box ring's `spotlight-ping`. */
+const SPOTLIGHT_PING_PX = 10;
 /** A flat-topped hex filling a 100 x 100 box, as the map's tiles lie. */
 const HEX_RING_POINTS = "0,50 25,0 75,0 100,50 75,100 25,100";
 /** Space lit around a panel. */
