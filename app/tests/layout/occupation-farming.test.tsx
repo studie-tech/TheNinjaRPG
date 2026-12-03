@@ -6,7 +6,11 @@ import * as FarmCanvas from "@/layout/FarmCanvas";
 import * as FarmHUD from "@/layout/FarmHUD";
 import OccupationFarming from "@/layout/OccupationFarming";
 import type { FarmPlotState, FarmStateResponse } from "@/validators/farming";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 import { testRouter } from "../setup/router";
 
 const refetch = vi.fn(async () => undefined);
@@ -83,14 +87,8 @@ const newFarm = {
 
 // Later suites read these browser APIs, so each stub is undone after its test.
 const stubbedProperties: (() => void)[] = [];
-const stubProperty = (target: object, key: string, value: unknown) => {
-  const descriptor = Object.getOwnPropertyDescriptor(target, key);
-  Object.defineProperty(target, key, { configurable: true, writable: true, value });
-  stubbedProperties.push(() => {
-    if (descriptor) Object.defineProperty(target, key, descriptor);
-    else Reflect.deleteProperty(target, key);
-  });
-};
+const stubProperty = (target: object, key: string, value: unknown) =>
+  stubbedProperties.push(swapProperty(target, key, value));
 
 beforeEach(() => {
   vi.clearAllMocks();

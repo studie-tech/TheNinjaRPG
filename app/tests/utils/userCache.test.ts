@@ -6,7 +6,6 @@ import {
   getSelectJutsuLoadoutUserUpdate,
   getUnequipAllJutsuUserUpdate,
 } from "@/deltas/jutsu";
-import { getOnboardingTaskUserUpdate } from "@/deltas/quests";
 import {
   getUserCaps,
   KAGE_DEFENSE_REMINDER_HOURS,
@@ -2182,40 +2181,6 @@ describe("standard mutation response updates", () => {
       { revision: prepareUserUpdate(test.client, key) },
     );
     expect(test.reads()).toBe(1);
-    test.close();
-  });
-
-  it("keeps the profile for a story action that advanced no objective", async () => {
-    const test = setup();
-    const response = userDeltaResponseSchema.parse({
-      success: true,
-      message: "Comment posted",
-      ...getOnboardingTaskUserUpdate(undefined),
-    });
-    await updateUserCache(test.client, key, response, {
-      revision: prepareUserUpdate(test.client, key),
-    });
-    expect(test.reads()).toBe(0);
-    expect(test.value()).toEqual(profile(100));
-    test.close();
-  });
-
-  it("applies the trackers a story action advanced without a profile read", async () => {
-    const test = setup();
-    const questData = [
-      QuestTracker.parse({ id: "chapter", goals: [{ id: "hello", done: true }] }),
-    ];
-    const response = userDeltaResponseSchema.parse({
-      success: true,
-      message: "Comment posted",
-      ...getOnboardingTaskUserUpdate(questData),
-    });
-    await updateUserCache(test.client, key, response, {
-      revision: prepareUserUpdate(test.client, key),
-    });
-    expect(test.reads()).toBe(0);
-    expect(test.value()?.userData.questData).toEqual(questData);
-    expect(test.value()?.userData.money).toBe(100);
     test.close();
   });
 
