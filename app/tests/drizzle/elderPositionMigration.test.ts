@@ -1,7 +1,24 @@
-import { expect, it } from "bun:test";
+import { expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
 import type { RowDataPacket } from "mysql2/promise";
+import {
+  actionLog,
+  contentProposal,
+  contentProposalBasis,
+  contentProposalChange,
+  jutsu,
+  userData,
+} from "@/drizzle/schema";
+import * as socials from "@/libs/socials";
+import { contentReviewRouter } from "@/server/api/routers/contentReview";
+import { insertJutsus, insertUsers } from "../setup/factories";
 import { readMigration, withMigrationSandbox } from "../setup/migrations";
-import { describeWithDatabase } from "../setup/testDatabase";
+import {
+  callerFor,
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../setup/testDatabase";
 
 const migration = await readMigration("0205_square_carmella_unuscione.sql");
 const baseline = [
@@ -9,6 +26,7 @@ const baseline = [
   "AiProfile",
   "Battle",
   "Bloodline",
+  "ContentProposalChange",
   "DataBattleAction",
   "DataBattleTurnOrder",
   "Dungeon",
@@ -163,5 +181,148 @@ describeWithDatabase("Elder position migration", () => {
         { ...fighters[1], rank: "JONIN", isElder: true },
       ]);
     });
+  });
+
+  it("keeps migrated Jutsu proposals reversible without changing Jonin values or prose", async () => {
+    await resetTables(
+      actionLog,
+      contentProposal,
+      contentProposalBasis,
+      contentProposalChange,
+      jutsu,
+      userData,
+    );
+    const database = await getTestDatabase();
+    await insertUsers([{ userId: "migration-editor", role: "CONTENT-ADMIN" }]);
+    const fixtures = [
+      { id: "elder-before", before: "ELDER", after: "JONIN", restored: "JONIN" },
+      { id: "elder-applied", before: "CHUNIN", after: "ELDER", restored: "CHUNIN" },
+      { id: "ordinary-jonin", before: "CHUNIN", after: "JONIN", restored: "CHUNIN" },
+    ];
+    const description = 'ELDER: "requiredRank": "ELDER"';
+    const discord = vi
+      .spyOn(socials, "callDiscordContent")
+      .mockResolvedValue(undefined);
+    try {
+      await withMigrationSandbox({ snapshot: "0202", baseline }, async ({ query }) => {
+        for (const fixture of fixtures) {
+          await query(
+            "INSERT INTO ContentProposalChange (id, proposalId, entityType, entityId, `before`, `after`, applied) VALUES (?, ?, 'JUTSU', ?, ?, ?, ?)",
+            [
+              fixture.id,
+              fixture.id,
+              fixture.id,
+              JSON.stringify({ requiredRank: fixture.before, description }),
+              JSON.stringify({ requiredRank: fixture.after, description: "Applied" }),
+              JSON.stringify({ requiredRank: fixture.after, description: "Applied" }),
+            ],
+          );
+        }
+        const otherPayloads = [
+          {
+            entityType: "AI",
+            value: { rank: "ELDER", username: "ELDER" },
+            expected: { rank: "JONIN", username: "ELDER" },
+          },
+          {
+            entityType: "QUEST",
+            value: {
+              content: {
+                reward: { reward_rank: "ELDER" },
+                objectives: [{ reward_rank: "ELDER", description }],
+              },
+            },
+            expected: {
+              content: {
+                reward: { reward_rank: "JONIN" },
+                objectives: [{ reward_rank: "JONIN", description }],
+              },
+            },
+          },
+        ];
+        for (const { entityType, value } of otherPayloads) {
+          await query(
+            "INSERT INTO ContentProposalChange (id, proposalId, entityType, `before`, `after`, applied) VALUES (?, ?, ?, ?, ?, NULL)",
+            [
+              entityType,
+              entityType,
+              entityType,
+              JSON.stringify(value),
+              JSON.stringify(value),
+            ],
+          );
+        }
+        await query(migration);
+        for (const { entityType, expected } of otherPayloads) {
+          const [rows] = await query<RowDataPacket[]>(
+            "SELECT `before`, `after`, applied FROM ContentProposalChange WHERE id = ?",
+            [entityType],
+          );
+          expect(rows[0]).toMatchObject({
+            before: expected,
+            after: expected,
+            applied: null,
+          });
+        }
+        const [changes] = await query<
+          (RowDataPacket & {
+            id: string;
+            before: Record<string, unknown>;
+            after: Record<string, unknown>;
+            applied: Record<string, unknown>;
+          })[]
+        >(
+          "SELECT id, `before`, `after`, applied FROM ContentProposalChange ORDER BY id",
+        );
+        await insertJutsus(
+          fixtures.map(({ id }) => ({
+            id,
+            requiredRank: "JONIN",
+            description: "Applied",
+            hidden: true,
+          })),
+        );
+        const reviewer = await callerFor(contentReviewRouter, "migration-editor");
+        for (const fixture of fixtures) {
+          const change = changes.find(({ id }) => id === fixture.id)!;
+          await database.insert(contentProposal).values({
+            id: fixture.id,
+            title: "Adjust Jutsu",
+            rationale: "Adjust the rank and description",
+            category: "BALANCE",
+            source: "STAFF",
+            status: "APPLIED",
+          });
+          await database.insert(contentProposalChange).values({
+            ...change,
+            proposalId: fixture.id,
+            entityType: "JUTSU",
+            entityId: fixture.id,
+          });
+          expect(await reviewer.revert({ id: fixture.id })).toMatchObject({
+            success: true,
+          });
+          expect(change.before).toEqual({
+            requiredRank: fixture.restored,
+            description,
+          });
+          expect(change.after).toEqual({
+            requiredRank: "JONIN",
+            description: "Applied",
+          });
+          expect(change.applied).toEqual(change.after);
+          expect(
+            await database.query.jutsu.findFirst({ where: eq(jutsu.id, fixture.id) }),
+          ).toMatchObject({ requiredRank: fixture.restored, description });
+          expect(
+            await database.query.contentProposal.findFirst({
+              where: eq(contentProposal.id, fixture.id),
+            }),
+          ).toMatchObject({ status: "REVERTED" });
+        }
+      });
+    } finally {
+      discord.mockRestore();
+    }
   });
 });

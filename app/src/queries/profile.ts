@@ -2364,8 +2364,9 @@ export const updateUserDataForFetchUpdatedUserOnce = (
 
 /**
  * Assign the replacement Kage and clear a human successor's Elder office together.
- * AI fallback offices are retained. Drizzle's MySQL update builder cannot update
- * both joined tables in one statement.
+ * AI fallback offices are retained. A departed successor skips the assignment,
+ * leaving the incumbent and tenure unchanged. Drizzle's MySQL update builder
+ * cannot update both joined tables in one statement.
  */
 export const updateVillageForFetchUpdatedUserOnce = (
   client: Pick<DrizzleClient, "execute">,
@@ -2375,6 +2376,7 @@ export const updateVillageForFetchUpdatedUserOnce = (
   client.execute(sql`
   UPDATE ${village}
   INNER JOIN ${userData} ON ${userData.userId} = ${elder.userId}
+    AND ${userData.villageId} = ${village.id}
   SET ${village.kageId} = ${elder.userId},
       ${village.leaderUpdatedAt} = ${new Date()},
       ${userData.isElder} = IF(${userData.isAi}, ${userData.isElder}, false)

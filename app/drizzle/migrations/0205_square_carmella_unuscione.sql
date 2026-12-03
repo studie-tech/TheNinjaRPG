@@ -37,6 +37,14 @@ WHERE JSON_SEARCH(`rewards`, 'one', 'ELDER', NULL, '$**.rank', '$**.requiredRank
 UPDATE `TournamentRecord` SET `rewards` = CAST(REPLACE(REPLACE(REPLACE(CAST(`rewards` AS CHAR), '"rank": "ELDER"', '"rank": "JONIN"'), '"requiredRank": "ELDER"', '"requiredRank": "JONIN"'), '"reward_rank": "ELDER"', '"reward_rank": "JONIN"') AS JSON)
 WHERE JSON_SEARCH(`rewards`, 'one', 'ELDER', NULL, '$**.rank', '$**.requiredRank', '$**.reward_rank') IS NOT NULL;
 
+-- Proposal payloads are replayed by approval and reversion through the entity validators.
+UPDATE `ContentProposalChange` SET `before` = CAST(REPLACE(REPLACE(REPLACE(CAST(`before` AS CHAR), '"rank": "ELDER"', '"rank": "JONIN"'), '"requiredRank": "ELDER"', '"requiredRank": "JONIN"'), '"reward_rank": "ELDER"', '"reward_rank": "JONIN"') AS JSON)
+WHERE JSON_SEARCH(`before`, 'one', 'ELDER', NULL, '$**.rank', '$**.requiredRank', '$**.reward_rank') IS NOT NULL;
+UPDATE `ContentProposalChange` SET `after` = CAST(REPLACE(REPLACE(REPLACE(CAST(`after` AS CHAR), '"rank": "ELDER"', '"rank": "JONIN"'), '"requiredRank": "ELDER"', '"requiredRank": "JONIN"'), '"reward_rank": "ELDER"', '"reward_rank": "JONIN"') AS JSON)
+WHERE JSON_SEARCH(`after`, 'one', 'ELDER', NULL, '$**.rank', '$**.requiredRank', '$**.reward_rank') IS NOT NULL;
+UPDATE `ContentProposalChange` SET `applied` = CAST(REPLACE(REPLACE(REPLACE(CAST(`applied` AS CHAR), '"rank": "ELDER"', '"rank": "JONIN"'), '"requiredRank": "ELDER"', '"requiredRank": "JONIN"'), '"reward_rank": "ELDER"', '"reward_rank": "JONIN"') AS JSON)
+WHERE JSON_SEARCH(`applied`, 'one', 'ELDER', NULL, '$**.rank', '$**.requiredRank', '$**.reward_rank') IS NOT NULL;
+
 -- Active battles retain their captured Elder privileges without an extra combat database read.
 UPDATE `Battle` SET `usersState` = CAST(REPLACE(CAST(`usersState` AS CHAR),
   '"rank": "ELDER"', '"rank": "JONIN", "isElder": true') AS JSON)
