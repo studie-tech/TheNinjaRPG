@@ -564,7 +564,15 @@ describeWithDatabase("clan economy and battle lifecycle", () => {
                 appliedEffects: [],
               },
             ]);
-            expect(await db.query.battleAction.findMany()).toHaveLength(1);
+            expect(await db.query.battleAction.findMany()).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({
+                  actionId: "start",
+                  replay: expect.objectContaining({ kind: "start" }),
+                }),
+                expect.objectContaining({ description: "combat action" }),
+              ]),
+            );
             expect(await rewardClanBattleVictory(db, combatId, "a")).toBe(true);
             expect(await storedClan()).toMatchObject({
               points: 100 + CLAN_BATTLE_REWARD_POINTS,

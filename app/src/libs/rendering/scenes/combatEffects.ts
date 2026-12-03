@@ -212,6 +212,7 @@ export const createCombatEffects = (
           tile,
           clips: [],
           startedAt: null,
+          suppressArrival: initial,
           ready: false,
           displayed: true,
           events:
@@ -257,6 +258,10 @@ export const createCombatEffects = (
             },
           );
           if (scope.isDisposed()) return;
+          if (!loop && current.suppressArrival) {
+            animationScope.dispose();
+            return;
+          }
           clip.sprite.position.set(
             tile.width / 2,
             tile.height * (0.5 + (effect.animationOffsetY ?? 0)),
@@ -391,6 +396,15 @@ export const createCombatEffects = (
           root.addChild(meter.container);
           record.barrier = meter;
         }
+      }
+      if (initial) {
+        record.suppressArrival = true;
+        record.events.length = 0;
+        record.clips = record.clips.filter((clip) => {
+          if (clip.loop) return true;
+          clip.dispose();
+          return false;
+        });
       }
       record.displayed = true;
       record.outerEdges = boundaries.get(effect.id);
@@ -550,6 +564,7 @@ type EffectRecord = {
   tile: TerrainHex;
   clips: EffectClip[];
   startedAt: number | null;
+  suppressArrival: boolean;
   ready: boolean;
   displayed: boolean;
   events: { id: string; key: string; emitted: Set<string> }[];

@@ -29,6 +29,19 @@ const hit = (amount: number, severity: HitSeverity = "light", userId = "a") => (
 });
 
 describe("combat damage numbers", () => {
+  it("clears the numbers and camera impulse on a recorded seek and accepts later hits", () => {
+    const feedback = createCombatFeedback(40);
+    feedback.show(hit(-100, "crushing"));
+    feedback.animate(30, false, 1);
+    feedback.reset();
+    expect(shown(feedback)).toHaveLength(0);
+    expect(feedback.active()).toBe(0);
+    expect(feedback.shake).toEqual({ x: 0, y: 0 });
+    feedback.show(hit(-30));
+    feedback.animate(60, false, 1);
+    expect(shown(feedback)).toHaveLength(1);
+  });
+
   it("shows damage and healing with separate styles, and marks crushing blows", () => {
     const feedback = createCombatFeedback(40);
     feedback.show(hit(-1200));

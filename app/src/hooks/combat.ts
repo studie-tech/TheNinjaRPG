@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import superjson from "superjson";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { type CombatStateUpdate, mergeBattleEntries } from "@/deltas/combat";
-import type { BattleAction } from "@/drizzle/schema";
+import type { BattleLogEntry } from "@/drizzle/schema";
 import { type CombatTabState, useCombatTabs } from "@/hooks/combatTabs";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
@@ -128,7 +128,7 @@ export const useCombatUpdates = (state: BattleState, isDriverEnabled = true) => 
     async (
       id: string,
       version: number,
-      logEntries: BattleAction[] | null,
+      logEntries: BattleLogEntry[] | null,
       finished = false,
     ) => {
       if (logEntries?.length === 0) return;
@@ -159,7 +159,7 @@ export const useCombatUpdates = (state: BattleState, isDriverEnabled = true) => 
         groups.set(key, group);
       }
       for (const { target, sources } of groups.values()) {
-        let entries: BattleAction[] | undefined;
+        let entries: BattleLogEntry[] | undefined;
         if (logEntries) {
           // Try the freshest page first, falling back only when it has gaps or
           // no data. Obsolete versions must not each re-merge the same delta.
@@ -177,7 +177,7 @@ export const useCombatUpdates = (state: BattleState, isDriverEnabled = true) => 
         if (entries) {
           // refreshKey is a cache key, not a SQL cutoff: this page may already
           // contain later committed rows. Never replace them with an older delta.
-          const isNewer = (rows: BattleAction[] | undefined) =>
+          const isNewer = (rows: BattleLogEntry[] | undefined) =>
             rows?.some((row) => row.battleVersion >= target.refreshKey);
           // An ended observer may keep this older key after battle deletion.
           const keys = [
@@ -211,7 +211,7 @@ export const useCombatUpdates = (state: BattleState, isDriverEnabled = true) => 
             continue;
           if (!input.refreshKey && logEntries) {
             // Saved logs share committed rows too; gaps, filters and unfinished reads still recover.
-            await updateQueryCache<BattleAction[]>(
+            await updateQueryCache<BattleLogEntry[]>(
               queryClient,
               query.queryKey,
               (rows) => mergeBattleEntries(rows, logEntries, input, version),
@@ -285,7 +285,7 @@ export const useCombatUpdates = (state: BattleState, isDriverEnabled = true) => 
           data.version,
           data.logEntries === null
             ? null
-            : superjson.deserialize<BattleAction[]>(data.logEntries),
+            : superjson.deserialize<BattleLogEntry[]>(data.logEntries),
           // Repair this viewer's own settlement, without refetching their held
           // result on every later ordinary turn in a multi-person battle.
           !!data.finished ||

@@ -94,6 +94,8 @@ export const createCombatScene = async (options: {
   play: (url: string, volume: number) => void;
   initialZoom: number;
   interactive?: boolean;
+  /** Editor previews keep display density; combat playback follows the player quality policy. */
+  surface?: "combat" | "battlefield-preview";
   lightLayout: boolean;
   seed?: string;
   viewport?: { width: number; magnify?: number };
@@ -107,7 +109,7 @@ export const createCombatScene = async (options: {
     ratio = hexGridHeightRatio(initial.battle.width, initial.battle.height);
   const game = await createGameRenderer({
     ...options,
-    surface: options.interactive === false ? "battlefield-preview" : "combat",
+    surface: options.surface ?? "combat",
     touchAction: options.interactive === false ? "auto" : "none",
     width: options.viewport
       ? options.viewport.width * (options.viewport.magnify ?? 1)
@@ -279,6 +281,7 @@ export const createCombatScene = async (options: {
       followedPosition = "";
     let clock = 0,
       dirty = true,
+      seekPending = false,
       fightersSettled = false,
       effectsKnown = false,
       effectsShown = false,
@@ -404,12 +407,15 @@ export const createCombatScene = async (options: {
           ),
       ).then(() => preloads.dispose());
     };
-    const sync = (snapshot: CombatSceneSnapshot) => {
-      actors.sync({
-        battle: snapshot.battle,
-        viewer: snapshot.viewer,
-        aggro: snapshot.aggro,
-      });
+    const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
+      actors.sync(
+        {
+          battle: snapshot.battle,
+          viewer: snapshot.viewer,
+          aggro: snapshot.aggro,
+        },
+        seek,
+      );
       fadeSceneryNearPositions(
         art.entries,
         data.grid,
@@ -426,7 +432,7 @@ export const createCombatScene = async (options: {
       if (known) {
         effectsReady = effects.sync(
           { ...snapshot, sound: snapshot.active && snapshot.sound },
-          !effectsShown && !options.showInitialAppearance,
+          seek || (!effectsShown && !options.showInitialAppearance),
         );
         if (!effectsKnown) settleFirstEffects(effectsReady);
         effectsKnown = true;
@@ -561,8 +567,11 @@ export const createCombatScene = async (options: {
         game.animation.update();
       }
       lastFrameAt = performance.now();
+      const seeking = seekPending;
+      seekPending = false;
       playback.receive(snapshot.battle);
       const instant =
+        seeking ||
         frame.reducedMotion ||
         !snapshot.active ||
         capture ||
@@ -591,7 +600,13 @@ export const createCombatScene = async (options: {
         // Taken on every change, so lines never outlive the frames that landed them.
         const logged = playback.takeHits();
         // Previews and catch-up reads redraw a result without anything landing.
-        if (snapshot.active && !capture && !options.staticActors && !options.advance)
+        if (
+          !seeking &&
+          snapshot.active &&
+          !capture &&
+          !options.staticActors &&
+          !options.advance
+        )
           hits = combatHits(lastPresented.battle, presented, logged);
         lastPresented = { battle: presented, logVersion };
         options.onPresent?.(lastPresented);
@@ -610,7 +625,11 @@ export const createCombatScene = async (options: {
         snapshot.sound !== previous.sound ||
         snapshot.volume !== previous.volume
       )
-        sync(view);
+        sync(view, seeking);
+      if (seeking) {
+        feedback.reset();
+        transformation.reset();
+      }
       if (arrival) transformation.start(arrival);
       const struck = new Map<string, { x: number; y: number; severity: HitSeverity }>();
       for (const { userId, amount, severity } of hits) {
@@ -650,10 +669,15 @@ export const createCombatScene = async (options: {
             user.curHealth > 0 &&
             !user.fledBattle,
         )?.userId;
-      if (options.staticActors) actors.snap();
+      if (seeking || options.staticActors) actors.snap(seeking);
       const moving = actors.animate(frame, snapshot.userId, hoverUser, scale());
       wasMoving = moving;
-      effects.animate(clock, frame.reducedMotion, moving, effect?.id ?? null);
+      effects.animate(
+        clock,
+        seeking || frame.reducedMotion,
+        moving,
+        effect?.id ?? null,
+      );
       feedback.animate(clock, frame.reducedMotion, scale());
       transformation.animate(clock, scale(), {
         x: camera.x,
@@ -810,6 +834,12 @@ export const createCombatScene = async (options: {
         if (game.isDisposed()) return;
         updateFrame({ now: clock, delta: 0, reducedMotion: false }, true);
         game.renderer.render({ container: game.stage });
+      },
+      /** Present the current snapshot in place, discarding queued actions and transient visuals. */
+      seek: () => {
+        seekPending = true;
+        dirty = true;
+        game.invalidate();
       },
       refresh: () => {
         dirty = true;

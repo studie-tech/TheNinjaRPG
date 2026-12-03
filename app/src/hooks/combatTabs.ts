@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { BattleAction } from "@/drizzle/schema";
+import type { BattleLogEntry } from "@/drizzle/schema";
 import type { BattleState, ReturnedBattle } from "@/libs/combat/types";
 
 export type CombatTabState = {
   battle: ReturnedBattle;
   result: BattleState["result"];
-  logEntries?: BattleAction[] | null;
+  logEntries?: BattleLogEntry[] | null;
 };
 
 /** One tab drives autonomous turns; committed snapshots keep its same-account peers current without polling. */

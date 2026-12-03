@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import {
   QueryClient,
   QueryClientProvider,
+  useInfiniteQuery,
   useMutation,
   useQuery,
 } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import * as battleHotkeys from "@/hooks/useBattleHotkeys";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as avatar from "@/layout/Avatar";
+import * as combatScene from "@/layout/Combat";
 import MenuBoxProfile from "@/layout/MenuBoxProfile";
 import * as statusBar from "@/layout/StatusBar";
 import * as combatSettings from "@/layout/UserCombatSettings";
@@ -86,6 +88,8 @@ const clients: QueryClient[] = [];
 
 beforeEach(() => {
   installBrowserGlobals();
+  // Another suite may have loaded the shared screen's dynamic scene already.
+  vi.spyOn(combatScene, "default").mockImplementation(CombatScene);
 });
 
 afterEach(async () => {
@@ -222,6 +226,17 @@ const mount = (
     combat: {
       getBattleEntries: { useQuery: () => ({ data: [], isFetching: false }) },
       getBattleHistoryEntry: { useQuery: () => ({ data: undefined }) },
+      getBattleReplay: {
+        _def: () => ({ path: ["combat", "getBattleReplay"] }),
+        useInfiniteQuery: (input: { battleId: string }, options: object) =>
+          useInfiniteQuery({
+            ...options,
+            queryKey: ["combat-replay", input.battleId],
+            queryFn: async () => ({ entries: [], nextCursor: undefined }),
+            initialPageParam: undefined,
+            getNextPageParam: () => undefined,
+          }),
+      },
       getBattle: {
         _def: () => ({ path: ["combat", "getBattle"] }),
         useQuery: (input: { battleId?: string | null }, options: object) =>
@@ -430,11 +445,16 @@ it.each(["settled", "healing", "starting"] as const)(
   },
 );
 
-it("clears shared combat handler snapshots on spectator exit without publishing the viewed battle", async () => {
+it("keeps the active fighter's shared battle snapshot when opening and closing Spectate", async () => {
   const battle = makeCompleteBattle({
     id: "spectated",
     usersState: [makeUser({ userId: "player" })],
   });
+  const store = getDefaultStore();
+  store.set(
+    userContext.userBattleAtom,
+    battle as unknown as NonNullable<Response["battle"]>,
+  );
   let mounted!: ReturnType<typeof mount>;
   await act(async () => {
     mounted = mount(
@@ -445,39 +465,32 @@ it("clears shared combat handler snapshots on spectator exit without publishing 
     );
   });
   const { view } = mounted;
-  await view.findByText(`Active battle ${battle.id}`);
-  const store = getDefaultStore();
-  expect(store.get(userContext.userBattleAtom)).toBeUndefined();
-  act(() =>
-    store.set(
-      userContext.userBattleAtom,
-      battle as unknown as NonNullable<Response["battle"]>,
-    ),
-  );
+  await view.findByText(/no usable recording/i);
+  expect(store.get(userContext.userBattleAtom)).toBe(battle);
   view.unmount();
-  expect(store.get(userContext.userBattleAtom)).toBeUndefined();
+  expect(store.get(userContext.userBattleAtom)).toBe(battle);
 });
 
-it("passes aggro and resource bar toggles to the spectated battle scene", async () => {
+it("does not load interactive combat or live battle state for Spectate", async () => {
   const battle = makeCompleteBattle({
     id: "spectated",
     usersState: [makeUser({ userId: "player" })],
   });
+  const read = vi.fn(async () => ({ battle, result: null }) as unknown as Response);
   let mounted!: ReturnType<typeof mount>;
   await act(async () => {
     mounted = mount(
       battle.id,
-      async () => ({ battle, result: null }) as unknown as Response,
+      read,
       { showAggro: false, resourceBarsVisibility: "on" },
       true,
     );
   });
-  const { view, changeLayout } = mounted;
-  await view.findByText("Scene aggro false bars on");
-  act(() => changeLayout({ showAggro: true }));
-  await view.findByText("Scene aggro true bars on");
-  act(() => changeLayout({ resourceBarsVisibility: "off" }));
-  await view.findByText("Scene aggro true bars off");
+  const { view } = mounted;
+  await view.findByText(/no usable recording/i);
+  expect(read).not.toHaveBeenCalled();
+  expect(view.queryByText(`Active battle ${battle.id}`)).toBeNull();
+  expect(sceneCatalogLoader).toBeUndefined();
 });
 
 it("starts asset loading before mounting each new battle scene, preserving the query input order", async () => {

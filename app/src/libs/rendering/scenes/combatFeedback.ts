@@ -173,6 +173,16 @@ export const createCombatFeedback = (tileHeight: number) => {
       shake.x = reach && Math.sin(clock * 0.09) * reach;
       shake.y = reach && Math.cos(clock * 0.113) * reach;
     },
+    /** A recorded seek has no landed hits or camera impulse to carry into its destination. */
+    reset: () => {
+      for (const entry of numbers) {
+        entry.active = false;
+        entry.text.visible = false;
+      }
+      shakeSize = 0;
+      shake.x = 0;
+      shake.y = 0;
+    },
     /** Gradients outlive the pooled text that shares them. */
     dispose: () => {
       if (!container.destroyed) container.destroy({ children: true });

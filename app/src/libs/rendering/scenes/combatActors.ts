@@ -103,7 +103,7 @@ export const createCombatActors = (
   let spriteAnimationsShown = true;
   const shadow = createSoftShadowTexture();
   game.own(() => shadow.destroy(true));
-  const sync = (next: CombatActorSnapshot) => {
+  const sync = (next: CombatActorSnapshot, seek = false) => {
     snapshot = next;
     const wanted = new Set(next.battle.usersState.map((user) => user.userId));
     for (const [id, record] of records)
@@ -129,7 +129,8 @@ export const createCombatActors = (
       const parts = combatActorParts(user, tile, next.battle);
       const signature = JSON.stringify(parts);
       if (!record || record.signature !== signature) {
-        if (!record && (user.curHealth <= 0 || user.fledBattle)) continue;
+        // Recorded seeks also restore tombstones for fighters never shown on this scene.
+        if (!record && !seek && (user.curHealth <= 0 || user.fledBattle)) continue;
         const previous = record;
         const previousPosition = previous
           ? { x: previous.root.x, y: previous.root.y }
@@ -239,6 +240,7 @@ export const createCombatActors = (
           artRoot,
           art: null,
           spriteAnimation: undefined,
+          settledSpriteEventId: user.spriteAnimationEvent?.id,
           signature,
           user,
           tile: previous?.tile ?? tile,
@@ -287,7 +289,7 @@ export const createCombatActors = (
                   avatar.description.size,
                   current.user.spriteAnimations!,
                   {
-                    initialEventId: user.spriteAnimationEvent?.id,
+                    initialEventId: current.settledSpriteEventId,
                     maxTextureSize: game.renderer.gl.getParameter(
                       game.renderer.gl.MAX_TEXTURE_SIZE,
                     ),
@@ -688,8 +690,38 @@ export const createCombatActors = (
       if (record.actionAt === undefined) return 0;
       return Math.min(1, (animatedAt - record.actionAt) / duration);
     },
-    snap: () => {
+    /** Snap movement; recorded seeks also settle strikes, deaths, reactions and lost-health trails. */
+    snap: (settle = false) => {
+      if (settle) heldForms.clear();
       for (const record of records.values()) {
+        if (settle) {
+          // A seek before the first cue must let that cue play again on resume.
+          record.lastActionId = record.user.spriteAction?.id;
+          record.settledSpriteEventId = record.user.spriteAnimationEvent?.id;
+          record.action = undefined;
+          record.actionAt = undefined;
+          record.arrival = undefined;
+          record.deathAt = record.alive ? undefined : Number.NEGATIVE_INFINITY;
+          record.hitAt = undefined;
+          record.artRoot.position.set(0, 0);
+          record.artRoot.tint = 0xffffff;
+          record.artRoot.alpha = 1;
+          record.hp.drain(0, true);
+          record.spriteAnimation?.render({
+            now: animatedAt,
+            moving: false,
+            facing: getFacingDirection(
+              record.user,
+              snapshot?.battle.usersState ?? [],
+              record.user.avatarFacing ?? "left",
+            ),
+            sourceFacing: record.user.avatarFacing ?? "left",
+            event: record.user.spriteAnimationEvent,
+            enabled: false,
+            reducedMotion: true,
+          });
+          updateVisual(record);
+        }
         record.tile = record.target;
         record.walk = null;
         record.root.position.set(-record.target.center.x, -record.target.center.y);
@@ -918,6 +950,8 @@ type Fighter = {
   artRoot: Container;
   art: Awaited<ReturnType<typeof createWorldSprites>> | null;
   spriteAnimation?: ReturnType<typeof createCharacterAnimation>;
+  /** Snapshot cue already settled before artwork finishes loading. */
+  settledSpriteEventId?: string;
   signature: string;
   user: ReturnedUserState;
   tile: TerrainHex;

@@ -80,3 +80,33 @@ describeWithDatabase("combat.getBattleEntries", () => {
     }
   }
 });
+
+describeWithDatabase("combat.getBattleReplay", () => {
+  beforeEach(async () => {
+    await resetTables(battleAction);
+  });
+
+  it("loads all actions chronologically in bounded pages without log filters", async () => {
+    const database = await getTestDatabase();
+    await database.insert(battleAction).values(actions);
+    const caller = await callerFor(combatRouter, "hero");
+    const first = await caller.getBattleReplay({ battleId: "fight" });
+    const second = await caller.getBattleReplay({
+      battleId: "fight",
+      cursor: first.nextCursor,
+    });
+    const third = await caller.getBattleReplay({
+      battleId: "fight",
+      cursor: second.nextCursor,
+    });
+    expect(first.entries).toHaveLength(100);
+    expect(second.entries).toHaveLength(100);
+    expect(third.entries).toHaveLength(40);
+    expect(third.nextCursor).toBeUndefined();
+    expect(
+      [...first.entries, ...second.entries, ...third.entries].map(
+        (row) => row.battleVersion,
+      ),
+    ).toEqual(Array.from({ length: 240 }, (_, index) => index + 1));
+  });
+});

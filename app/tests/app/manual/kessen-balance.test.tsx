@@ -343,26 +343,30 @@ it("shows one section and follows browser history and issue hashes", async () =>
   expect(document.getElementById("kessen-balance-guidelines")).toBeTruthy();
   await act(async () => {
     window.history.back();
-    await new Promise((resolve) => setTimeout(resolve, 30));
   });
-  expect(window.location.hash).toBe("#kessen-balance-leaders");
-  expect(document.getElementById("kessen-balance-leaders")).toBeTruthy();
+  await waitFor(() => {
+    expect(window.location.hash).toBe("#kessen-balance-leaders");
+    expect(document.getElementById("kessen-balance-leaders")).toBeTruthy();
+  });
   await act(async () => {
     window.history.back();
-    await new Promise((resolve) => setTimeout(resolve, 30));
   });
-  expect(window.location.hash).toBe("");
-  expect(document.getElementById("kessen-balance-factions")).toBeTruthy();
+  await waitFor(() => {
+    expect(window.location.hash).toBe("");
+    expect(document.getElementById("kessen-balance-factions")).toBeTruthy();
+  });
   await act(async () => {
     window.history.forward();
-    await new Promise((resolve) => setTimeout(resolve, 30));
   });
-  expect(document.getElementById("kessen-balance-leaders")).toBeTruthy();
+  await waitFor(() =>
+    expect(document.getElementById("kessen-balance-leaders")).toBeTruthy(),
+  );
   await act(async () => {
     window.history.forward();
-    await new Promise((resolve) => setTimeout(resolve, 30));
   });
-  expect(document.getElementById("kessen-balance-guidelines")).toBeTruthy();
+  await waitFor(() =>
+    expect(document.getElementById("kessen-balance-guidelines")).toBeTruthy(),
+  );
   const leader = KESSEN_SEED_CATALOG.find((card) => card.kind === "LEADER")!;
   for (const anchor of [`card-${leader.id}`, `faction-${leader.faction}`]) {
     await act(async () => {

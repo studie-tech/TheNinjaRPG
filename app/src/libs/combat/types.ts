@@ -493,6 +493,10 @@ export type PreBattleGearModifiers = {
  * Static data is stored once at battle initiation and looked up by ID.
  */
 export type ExtraState = {
+  /** Last recorded action key; committed with the battle CAS to detect missing replay rows. */
+  replayVersion?: number;
+  /** Last recorded frame's clock, committed with replayVersion for timed-effect deltas. */
+  replayCapturedAt?: number;
   /** Account progression and starting order, frozen before combat scaling and transformations. */
   balanceParticipants?: Record<
     string,

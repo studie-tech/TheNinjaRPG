@@ -178,6 +178,26 @@ const setupProjectileReplay = (strike = false) => {
 };
 
 describe("Pixi combat effects", () => {
+  it("suppresses a retained arrival while its artwork is still loading on a seek", async () => {
+    const scene = setup();
+    scene.effect.appearAnimation = "animation";
+    scene.effect.staticAnimation = "";
+    const pending = scene.effects.sync(scene.snapshot);
+    await scene.effects.sync(scene.snapshot, true);
+    await pending;
+    scene.effects.animate(0, false, false, null);
+    expect(scene.effects.container.getChildByLabel("effect")?.children).toHaveLength(0);
+    expect(scene.play).not.toHaveBeenCalled();
+    // A later cast still gets its own arrival and sound.
+    scene.effect.id = "another-cast";
+    await scene.effects.sync(scene.snapshot);
+    scene.effects.animate(10, false, false, null);
+    expect(
+      scene.effects.container.getChildByLabel("another-cast")?.children.length,
+    ).toBeGreaterThan(0);
+    expect(scene.play).toHaveBeenCalledTimes(1);
+  });
+
   describe("with sprite animations off", () => {
     const still = async (animationScale?: number) => {
       const scene = setup();

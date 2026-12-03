@@ -1,0 +1,740 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
+import type { ComponentProps } from "react";
+import * as client from "@/app/_trpc/client";
+import * as ContentBox from "@/layout/ContentBox";
+import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
+import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
+import { BattleReplay } from "@/screens/battlelog/BattleReplay";
+import * as ReplayField from "@/screens/battlelog/BattleReplayField";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
+import { makeBattleUser, makeCompleteBattle, makeEffect } from "../setup/combat";
+import { deferred } from "../setup/deferred";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
+import { mockUserContextValue } from "../setup/userContext";
+
+let queryClient: QueryClient;
+const battleId = "recorded-battle";
+const socketHandlers = new Map<
+  string,
+  (payload?: { finished?: boolean; version?: number }) => void
+>();
+
+beforeEach(() => {
+  installBrowserGlobals();
+  window.location.hash = "";
+  socketHandlers.clear();
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    combat: testApi.combat,
+    reports: testApi.reports,
+    useUtils: testApi.useUtils,
+  });
+  mockUserContextValue({
+    data: { userId: "hero", role: "USER", showBattleDescription: true },
+    pusher: {
+      channel: () => undefined,
+      subscribe: () => ({
+        subscribed: true,
+        bind: (event: string, handler: () => void) =>
+          socketHandlers.set(event, handler),
+        unbind: (event: string) => socketHandlers.delete(event),
+      }),
+      unsubscribe: vi.fn(),
+      connection: { bind: vi.fn(), unbind: vi.fn() },
+    },
+  } as never);
+  vi.spyOn(ContentBox, "default").mockImplementation(
+    ({ children, headerStartContent, topRightContent, topRightItems }) => (
+      <section>
+        <header data-testid="battle-header">
+          {headerStartContent}
+          {topRightContent}
+          {topRightItems?.map((item) => (
+            <div key={item.key}>{item.node}</div>
+          ))}
+        </header>
+        {children}
+      </section>
+    ),
+  );
+});
+
+afterEach(async () => {
+  cleanup();
+  await flushRadixFocus();
+  restoreBrowserGlobals();
+  queryClient.clear();
+  window.location.hash = "";
+  vi.restoreAllMocks();
+});
+
+const setup = ({
+  readReplay = (_input: unknown): unknown => ({ entries: [], nextCursor: undefined }),
+  readHistory = (): unknown => null,
+  readEntries = (): unknown => [],
+}: {
+  readReplay?: (input: unknown) => unknown;
+  readHistory?: () => unknown;
+  readEntries?: () => unknown;
+} = {}) => {
+  const reads: string[] = [];
+  const trpc = fakeTrpcClient((path, input) => {
+    reads.push(path);
+    if (path === "combat.getBattleHistoryEntry") return readHistory();
+    if (path === "combat.getBattleReplay") return readReplay(input);
+    if (path === "combat.getBattleEntries") return readEntries();
+    throw new Error(`Unexpected procedure ${path}`);
+  });
+  const screen = () => (
+    <TrpcTestProviders client={trpc} queryClient={queryClient}>
+      <BattleLogScreen params={{ battleid: battleId }} />
+    </TrpcTestProviders>
+  );
+  return { view: render(screen()), screen, reads };
+};
+
+const makeRecording = (complete = false, healthValues = [80, 60, 40]) => {
+  const battle = makeCompleteBattle({
+    version: 1,
+    usersState: [makeBattleUser("hero", { curHealth: 100, maxHealth: 100 })],
+  });
+  const start = {
+    format: 2 as const,
+    kind: "start" as const,
+    state: captureBattleReplay(battle),
+  };
+  const recorder = createBattleReplayRecorder(battle);
+  const steps = healthValues.map((health, index) => {
+    battle.usersState[0]!.curHealth = health;
+    return recorder.record(battle, index + 1);
+  });
+  if (complete) recorder.finish(battle, true);
+  return [start, ...steps].map((replay, index) => ({
+    id: `action-${index}`,
+    userId: "hero",
+    battleVersion: index === 0 ? -1 : index,
+    battleRound: index + 1,
+    description: `Recorded action ${index}`,
+    appliedEffects: [],
+    replay,
+  }));
+};
+
+it("opens one Spectate view without loading interactive combat", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const { view, reads } = setup({
+    readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  expect(view.queryByRole("tab")).toBeNull();
+  expect(view.getByText("Battle start")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+  expect(reads).not.toContain("combat.getBattle");
+  expect(reads).not.toContain("combat.getBattleEntries");
+});
+
+it("keeps speed, sharing and restart available through playback options", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const { view } = setup({
+    readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  fireEvent.change(view.getByRole("slider"), { target: { value: "2" } });
+  expect(view.queryByRole("combobox", { name: "Playback speed" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Restart replay" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Share replay" })).toBeNull();
+
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "More playback options" })),
+  );
+  const options = within(view.getByRole("dialog", { name: "Playback options" }));
+  fireEvent.change(options.getByRole("combobox", { name: "Playback speed" }), {
+    target: { value: "4" },
+  });
+  fireEvent.click(options.getByRole("button", { name: "Share replay" }));
+  await waitFor(() => expect(window.location.hash).toBe("#replay=2"));
+  fireEvent.click(options.getByRole("button", { name: "Restart replay" }));
+  expect(view.getByText("Battle start")).toBeTruthy();
+  expect(view.getByRole("slider").getAttribute("value")).toBe("0");
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "More playback options" })),
+  );
+  expect(view.queryByRole("dialog", { name: "Playback options" })).toBeNull();
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "More playback options" })),
+  );
+  expect(
+    (view.getByRole("combobox", { name: "Playback speed" }) as HTMLSelectElement).value,
+  ).toBe("4");
+});
+
+it("refreshes partial fighter results on settlement without rereading them on ordinary turns", async () => {
+  window.location.hash = "#replay=1";
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  let available = makeRecording().slice(0, 2);
+  let attackerOutcome: "Won" | null = null;
+  let defenderOutcome: "Lost" | null = null;
+  const otherEntryKey = getQueryKey(
+    testApi.combat.getBattleHistoryEntry,
+    { battleId: "another-battle" },
+    "query",
+  );
+  const historyListKey = getQueryKey(
+    testApi.combat.getBattleHistory,
+    undefined,
+    "query",
+  );
+  queryClient.setQueryData(otherEntryKey, null);
+  queryClient.setQueryData(historyListKey, []);
+  const { view, reads } = setup({
+    readReplay: () => ({ entries: available, nextCursor: undefined }),
+    readHistory: () => ({
+      createdAt: new Date(),
+      attacker: { userId: "hero", username: "Hero" },
+      defender: { userId: "opponent", username: "Opponent" },
+      attackerOutcome,
+      defenderOutcome,
+    }),
+  });
+  await waitFor(() => expect(view.getByText("Action 1 / 1 · Round 2")).toBeTruthy());
+  const historyReads = () =>
+    reads.filter((path) => path === "combat.getBattleHistoryEntry").length;
+  const before = historyReads();
+  available = makeRecording().slice(0, 3);
+  await act(async () => socketHandlers.get("event")!({ version: 3 }));
+  await waitFor(() => expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy());
+  expect(historyReads()).toBe(before);
+
+  attackerOutcome = "Won";
+  available = makeRecording();
+  await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
+  await waitFor(() => {
+    expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy();
+    expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy();
+  });
+  expect(historyReads()).toBe(before + 1);
+  expect(view.getByRole("button", { name: "Go live" })).toBeTruthy();
+  expect(view.queryByText("Recorded battle")).toBeNull();
+
+  defenderOutcome = "Lost";
+  available = makeRecording(true);
+  await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
+  await waitFor(() => {
+    expect(within(view.getByTestId("battle-header")).getByText("Lost")).toBeTruthy();
+    expect(view.getByText("Recorded battle")).toBeTruthy();
+  });
+  expect(historyReads()).toBe(before + 2);
+  expect(queryClient.getQueryState(otherEntryKey)?.isInvalidated).toBe(false);
+  expect(queryClient.getQueryState(historyListKey)?.isInvalidated).toBe(false);
+  expect(reads).not.toContain("combat.getBattle");
+  expect(reads).not.toContain("combat.getBattleHistory");
+});
+
+it.each(["idle", "pending"])(
+  "keeps completed results current after a late settlement with the header %s",
+  async (headerRead) => {
+    window.location.hash = "#replay=1";
+    vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+    let available = makeRecording().slice(0, 2);
+    let attackerOutcome: "Won" | null = null;
+    let defenderOutcome: "Lost" | null = null;
+    let heldHeader: Promise<unknown> | undefined;
+    const historyRow = () => ({
+      createdAt: new Date(),
+      attacker: { userId: "hero", username: "Hero" },
+      defender: { userId: "opponent", username: "Opponent" },
+      attackerOutcome,
+      defenderOutcome,
+    });
+    const { view, reads } = setup({
+      readReplay: () => ({ entries: available, nextCursor: undefined }),
+      readHistory: () => heldHeader ?? historyRow(),
+    });
+    await waitFor(() => expect(view.getByText("Action 1 / 1 · Round 2")).toBeTruthy());
+    available = makeRecording(true);
+    defenderOutcome = "Lost";
+    await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
+    await waitFor(() => {
+      expect(view.getByText("Recorded battle")).toBeTruthy();
+      expect(within(view.getByTestId("battle-header")).getByText("Lost")).toBeTruthy();
+    });
+    const replayReads = reads.filter(
+      (path) => path === "combat.getBattleReplay",
+    ).length;
+    const historyReads = reads.filter(
+      (path) => path === "combat.getBattleHistoryEntry",
+    ).length;
+    const pendingHeader = deferred<unknown>();
+    const staleHeader = historyRow();
+    if (headerRead === "pending") {
+      heldHeader = pendingHeader.promise;
+      await act(async () =>
+        socketHandlers.get("event")!({ finished: true, version: 4 }),
+      );
+      await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+    }
+    attackerOutcome = "Won";
+    await act(async () => socketHandlers.get("event")!({ finished: true, version: 3 }));
+    heldHeader = undefined;
+    if (headerRead === "pending")
+      await act(async () => pendingHeader.resolve(staleHeader));
+    await waitFor(() =>
+      expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy(),
+    );
+    expect(view.getByText("Recorded battle")).toBeTruthy();
+    expect(reads.filter((path) => path === "combat.getBattleReplay")).toHaveLength(
+      replayReads,
+    );
+    expect(
+      reads.filter((path) => path === "combat.getBattleHistoryEntry"),
+    ).toHaveLength(historyReads + (headerRead === "pending" ? 2 : 1));
+    await act(async () => socketHandlers.get("event")!({ version: 4 }));
+    expect(reads.filter((path) => path === "combat.getBattleReplay")).toHaveLength(
+      replayReads,
+    );
+    expect(
+      reads.filter((path) => path === "combat.getBattleHistoryEntry"),
+    ).toHaveLength(historyReads + (headerRead === "pending" ? 2 : 1));
+    view.unmount();
+    expect(socketHandlers.has("event")).toBe(false);
+  },
+);
+
+it.each(["subscription", "focus"])(
+  "recovers a missed partial settlement on %s without requiring a new action",
+  async (recovery) => {
+    window.location.hash = "#replay=1";
+    vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+    let settled = false;
+    const { view, reads } = setup({
+      readReplay: () => ({ entries: makeRecording(), nextCursor: undefined }),
+      readHistory: () => ({
+        createdAt: new Date(),
+        attacker: { userId: "hero", username: "Hero" },
+        defender: { userId: "opponent", username: "Opponent" },
+        attackerOutcome: settled ? "Won" : null,
+        defenderOutcome: null,
+      }),
+    });
+    await waitFor(() => expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy());
+    const before = reads.filter(
+      (path) => path === "combat.getBattleHistoryEntry",
+    ).length;
+    settled = true;
+    await act(async () => {
+      if (recovery === "subscription")
+        socketHandlers.get("pusher:subscription_succeeded")!();
+      else {
+        window.dispatchEvent(new window.Event("focus"));
+        window.dispatchEvent(new window.Event("online"));
+      }
+    });
+    await waitFor(() =>
+      expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy(),
+    );
+    expect(
+      reads.filter((path) => path === "combat.getBattleHistoryEntry"),
+    ).toHaveLength(before + 1);
+    expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Go live" })).toBeTruthy();
+  },
+);
+
+it("opens a deep-linked saved action paused without checking live battle state", async () => {
+  window.location.hash = "#replay=1";
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const { view, reads } = setup({
+    readReplay: () => ({ entries: makeRecording(), nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy());
+  expect(view.getByText("80 / 100 HP")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+  expect(reads).not.toContain("combat.getBattle");
+});
+
+it("shows ordinary text history inline for battles without a usable recording", async () => {
+  const { view, reads } = setup({
+    readEntries: () => [
+      {
+        id: "legacy-action",
+        battleId,
+        userId: "hero",
+        battleVersion: 1,
+        battleRound: 1,
+        description: "Legacy attack description",
+        appliedEffects: [{ txt: "The defender lost 20 health", color: "red" }],
+        createdAt: new Date(),
+      },
+    ],
+  });
+  await view.findByText(/Legacy attack description/);
+  expect(view.container.querySelector("[data-log-effect]")?.textContent).toBe(
+    "The defender lost 20 health",
+  );
+  expect(view.queryByRole("tab")).toBeNull();
+  expect(view.queryByRole("slider")).toBeNull();
+  expect(reads).toContain("combat.getBattleEntries");
+  expect(reads).not.toContain("combat.getBattle");
+});
+
+it("keeps reporting available beside the result for a recorded battle", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const { view } = setup({
+    readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
+    readHistory: () => ({
+      createdAt: new Date(),
+      attacker: { userId: "hero", username: "Hero" },
+      defender: { userId: "opponent", username: "Opponent" },
+      attackerOutcome: "Won",
+      defenderOutcome: "Lost",
+    }),
+  });
+  const header = within(view.getByTestId("battle-header"));
+  await header.findByRole("button", { name: /Report/ });
+  expect(header.getByText("Won")).toBeTruthy();
+  expect(header.getByText("Lost")).toBeTruthy();
+  expect(view.queryByRole("tab")).toBeNull();
+});
+
+it("follows the newest saved action when entering an ongoing battle", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const { view } = setup({
+    readReplay: () => ({ entries: makeRecording(), nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByText("Action 3 / 3 · Round 4")).toBeTruthy());
+  expect(view.getByText("40 / 100 HP")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Pause replay" })).toBeTruthy();
+  expect(view.queryByText("Battle finished")).toBeNull();
+});
+
+it("keeps paused action details fixed as new actions arrive and resumes at Go live", async () => {
+  window.location.hash = "#replay=1";
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const entries = makeRecording();
+  let available = entries.slice(0, 3);
+  const { view } = setup({
+    readReplay: () => ({ entries: available, nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy());
+  available = entries;
+  act(() => socketHandlers.get("event")!());
+  await waitFor(() => expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy());
+  expect(view.getByText("80 / 100 HP")).toBeTruthy();
+  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Go live" }).textContent).toContain("1 new");
+  fireEvent.click(view.getByRole("button", { name: /Go live/ }));
+  await waitFor(() => expect(view.getByText("Action 3 / 3 · Round 4")).toBeTruthy());
+  expect(view.getByText("40 / 100 HP")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Pause replay" })).toBeTruthy();
+});
+
+it("presents incoming actions automatically at the live edge", async () => {
+  let field: ComponentProps<typeof ReplayField.default> | undefined;
+  vi.spyOn(ReplayField, "default").mockImplementation((props) => {
+    field = props;
+    return <div />;
+  });
+  const entries = makeRecording();
+  let available = entries.slice(0, 3);
+  const { view } = setup({
+    readReplay: () => ({ entries: available, nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByText("Action 2 / 2 · Round 3")).toBeTruthy());
+  available = entries;
+  act(() => socketHandlers.get("event")!());
+  await waitFor(() => expect(view.getByText("Action 2 / 3 · Round 3")).toBeTruthy());
+  expect(field?.battle.usersState[0]?.curHealth).toBe(60);
+  act(() => field!.onPresent(2));
+  await waitFor(() => expect(field?.battle.usersState[0]?.curHealth).toBe(40));
+  expect(field?.animate).toBe(true);
+  expect(view.getByText("60 / 100 HP")).toBeTruthy();
+  act(() => field!.onPresent(3));
+  expect(view.getByText("Action 3 / 3 · Round 4")).toBeTruthy();
+  expect(view.getByText("40 / 100 HP")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Pause replay" })).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Go live" })).toBeNull();
+});
+
+it("pauses at the presented action while the next live animation is pending", async () => {
+  let field: ComponentProps<typeof ReplayField.default> | undefined;
+  vi.spyOn(ReplayField, "default").mockImplementation((props) => {
+    field = props;
+    return <div />;
+  });
+  const entries = makeRecording();
+  let available = entries.slice(0, 3);
+  const { view } = setup({
+    readReplay: () => ({ entries: available, nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByText("Action 2 / 2 · Round 3")).toBeTruthy());
+  act(() => field!.onPresent(2));
+  available = entries;
+  act(() => socketHandlers.get("event")!());
+  await waitFor(() => expect(field?.battle.usersState[0]?.curHealth).toBe(40));
+  fireEvent.click(view.getByRole("button", { name: "Pause replay" }));
+  expect(field?.battle.usersState[0]?.curHealth).toBe(60);
+  expect(field?.animate).toBe(false);
+  expect(view.getByText("Action 2 / 3 · Round 3")).toBeTruthy();
+  expect(view.getByText("Recorded action 2")).toBeTruthy();
+  expect(view.getByText("60 / 100 HP")).toBeTruthy();
+  expect(view.getByRole("slider").getAttribute("value")).toBe("2");
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+});
+
+it("retains a paused frame through update failure and retries a completed tail inline", async () => {
+  window.location.hash = "#replay=1";
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const entries = makeRecording(true);
+  let available = entries.slice(0, 3);
+  let failing = false;
+  const { view } = setup({
+    readReplay: () => {
+      if (failing) throw new Error("Updates unavailable");
+      return { entries: available, nextCursor: undefined };
+    },
+  });
+  await waitFor(() => expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy());
+  failing = true;
+  act(() => socketHandlers.get("event")!());
+  await waitFor(() =>
+    expect(view.getByRole("alert").textContent).toContain("Saved actions"),
+  );
+  expect(view.getByText("80 / 100 HP")).toBeTruthy();
+  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  failing = false;
+  available = entries;
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy());
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.getByText("80 / 100 HP")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Go to latest action" }));
+  expect(view.getByText("Action 3 / 3 · Round 4")).toBeTruthy();
+  expect(view.getByText("40 / 100 HP")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+});
+
+it("keeps saved playback usable while another page loads and retries its failure inline", async () => {
+  window.location.hash = "#replay=0";
+  vi.spyOn(ReplayField, "default").mockImplementation(() => (
+    <div data-testid="replay-field" />
+  ));
+  const entries = makeRecording(
+    true,
+    Array.from({ length: 103 }, (_, index) => 80 - (index % 4) * 20),
+  );
+  const next = deferred<{ entries: typeof entries; nextCursor: undefined }>();
+  let retrying = false;
+  const { view } = setup({
+    readReplay: (input) =>
+      (input as { cursor?: number }).cursor === undefined
+        ? { entries: entries.slice(0, 100), nextCursor: 99 }
+        : retrying
+          ? { entries: entries.slice(100), nextCursor: undefined }
+          : next.promise,
+  });
+  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  const field = view.getByTestId("replay-field");
+  fireEvent.change(view.getByRole("slider"), { target: { value: "1" } });
+  expect(view.getByText("80 / 100 HP")).toBeTruthy();
+  await act(async () => next.reject(new Error("Page unavailable")));
+  await waitFor(() =>
+    expect(view.getByRole("alert").textContent).toContain("Could not load"),
+  );
+  expect(view.getByTestId("replay-field")).toBe(field);
+  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  retrying = true;
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(view.getByText("Action 1 / 103 · Round 2")).toBeTruthy());
+  expect(view.getByText("80 / 100 HP")).toBeTruthy();
+  expect(view.getByTestId("replay-field")).toBe(field);
+});
+
+it("recovers an initial recording failure through Retry", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  let failing = true;
+  const { view, reads } = setup({
+    readReplay: () => {
+      if (failing) throw new Error("Recording unavailable");
+      return { entries: makeRecording(true), nextCursor: undefined };
+    },
+  });
+  await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
+  failing = false;
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  expect(view.getByText("100 / 100 HP")).toBeTruthy();
+  expect(reads).not.toContain("combat.getBattle");
+});
+
+it("keeps persisted timed stat buffs and health maxima visible after their real expiry", async () => {
+  const at = Date.now();
+  let now = at;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const battle = makeCompleteBattle({
+    version: 1,
+    updatedAt: new Date(at),
+    usersState: [makeBattleUser("hero", { curHealth: 100, maxHealth: 100 })],
+    usersEffects: [
+      makeEffect(
+        "increasestat",
+        { direction: "offence", power: 20, powerPerLevel: 0, rounds: undefined },
+        {
+          id: "meal",
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at + 60000,
+        },
+      ),
+      makeEffect(
+        "increasemaxpools",
+        {
+          power: 20,
+          calculation: "percentage",
+          poolsAffected: ["Health"],
+          rounds: undefined,
+        },
+        {
+          id: "raid",
+          targetId: "hero",
+          fromType: "item",
+          timedBuffExpiresAt: at + 60000,
+        },
+      ),
+    ],
+  });
+  const start = {
+    format: 2 as const,
+    kind: "start" as const,
+    state: captureBattleReplay(battle),
+  };
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.curHealth = 90;
+  const final = recorder.record(battle, 1);
+  recorder.finish(battle, true);
+  const entries = JSON.parse(
+    JSON.stringify(
+      [start, final].map((replay, index) => ({
+        id: `action-${index}`,
+        userId: "hero",
+        battleVersion: index === 0 ? -1 : 1,
+        battleRound: 1,
+        description: "Recorded action",
+        appliedEffects: [],
+        replay,
+      })),
+    ),
+  );
+  const trpc = fakeTrpcClient(() => ({ entries, nextCursor: undefined }));
+  const screen = () => (
+    <TrpcTestProviders client={trpc} queryClient={queryClient}>
+      <BattleReplay battleId={battleId} />
+    </TrpcTestProviders>
+  );
+  const view = render(screen());
+  await waitFor(() => expect(view.getByText("Stats")).toBeTruthy());
+  expect(view.getByText("100 / 120 HP")).toBeTruthy();
+  expect(view.getByText("+20%")).toBeTruthy();
+  now = at + 120000;
+  view.rerender(screen());
+  expect(view.getByText("Stats")).toBeTruthy();
+  expect(view.getByText("100 / 120 HP")).toBeTruthy();
+  expect(view.getByText("+20%")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Next action" }));
+  expect(view.getByText("Stats")).toBeTruthy();
+  expect(view.getByText("90 / 120 HP")).toBeTruthy();
+});
+
+it("labels the presented action and waits for the final presentation before announcing the end", async () => {
+  let field: ComponentProps<typeof ReplayField.default> | undefined;
+  vi.spyOn(ReplayField, "default").mockImplementation((props) => {
+    field = props;
+    return <div />;
+  });
+  const battle = makeCompleteBattle({
+    version: 1,
+    usersState: [makeBattleUser("hero", { curHealth: 100, maxHealth: 100 })],
+  });
+  const start = {
+    format: 2 as const,
+    kind: "start" as const,
+    state: captureBattleReplay(battle),
+  };
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.curHealth = 50;
+  const first = recorder.record(battle, 1);
+  battle.usersState[0]!.curHealth = 0;
+  const final = recorder.record(battle, 2);
+  recorder.finish(battle, true);
+  const entries = [start, first, final].map((replay, index) => ({
+    id: `action-${index}`,
+    userId: "hero",
+    battleVersion: index === 0 ? -1 : index,
+    battleRound: index + 1,
+    description: `Recorded action ${index}`,
+    appliedEffects: [],
+    replay,
+  }));
+  const trpc = fakeTrpcClient(() => ({ entries, nextCursor: undefined }));
+  const view = render(
+    <TrpcTestProviders client={trpc} queryClient={queryClient}>
+      <BattleReplay battleId={battleId} />
+    </TrpcTestProviders>,
+  );
+  await waitFor(() => expect(field).toBeDefined());
+  act(() => field!.onPresent());
+  let advance: (() => void) | undefined;
+  const setTimeout = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: () => void,
+    delay?: number,
+  ) => {
+    if (delay === 3000) {
+      advance = callback;
+      return setTimeout(() => {}, 60000);
+    }
+    return setTimeout(callback, delay);
+  }) as typeof setTimeout);
+  fireEvent.click(view.getByRole("button", { name: "Play replay" }));
+  expect(advance).toBeDefined();
+  act(() => advance!());
+  expect(field?.battle.usersState[0]?.curHealth).toBe(50);
+  expect(view.getByRole("slider").getAttribute("value")).toBe("1");
+  expect(view.getByText("Battle start")).toBeTruthy();
+  expect(view.getByText("Recorded action 0")).toBeTruthy();
+  expect(view.getByText("100 / 100 HP")).toBeTruthy();
+  act(() => field!.onPresent(1));
+  expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
+  expect(view.getByText("50 / 100 HP")).toBeTruthy();
+  act(() => advance!());
+  expect(field?.battle.usersState[0]?.curHealth).toBe(0);
+  expect(view.getByRole("slider").getAttribute("value")).toBe("2");
+  expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
+  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  expect(view.queryByText("Battle finished")).toBeNull();
+  act(() => field!.onPresent(2));
+  expect(view.getByText("Action 2 / 2 · Round 3")).toBeTruthy();
+  expect(view.getByText("Recorded action 2")).toBeTruthy();
+  expect(view.getByText("0 / 100 HP")).toBeTruthy();
+  expect(view.getByText("Battle finished")).toBeTruthy();
+});

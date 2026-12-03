@@ -6,6 +6,7 @@ import { resourceSiloProgressUpdate } from "@/queries/resourceSilos";
 
 import {
   and,
+  asc,
   count,
   desc,
   eq,
@@ -281,6 +282,7 @@ export const listBattleActionForGetBattleEntries = (
   conditions: SQL<unknown>[],
 ) =>
   client.query.battleAction.findMany({
+    columns: { replay: false },
     limit: limit,
     offset: input.offset ?? 0,
     where: and(...conditions),
@@ -1957,11 +1959,18 @@ export const updateBattleForUpdateBattleState = (
  * dungeon floors carry their run and pending waves between turns.
  */
 const turnExtraStateUpdate = (extraState: import("@/libs/combat/types").ExtraState) => {
-  const changes = (["revealedActions", "dungeon", "encounter"] as const).flatMap(
-    (key) =>
-      extraState[key]
-        ? [sql`${`$.${key}`}, CAST(${JSON.stringify(extraState[key])} AS JSON)`]
-        : [],
+  const changes = (
+    [
+      "revealedActions",
+      "dungeon",
+      "encounter",
+      "replayVersion",
+      "replayCapturedAt",
+    ] as const
+  ).flatMap((key) =>
+    extraState[key]
+      ? [sql`${`$.${key}`}, CAST(${JSON.stringify(extraState[key])} AS JSON)`]
+      : [],
   );
   return changes.length
     ? { extraState: sql`JSON_SET(${battle.extraState}, ${sql.join(changes, sql`, `)})` }
@@ -2150,6 +2159,7 @@ export const selectMpvpBattleQueueForCreateAction = (
       appliedEffects: sql<
         ActionEffect[]
       >`CAST(${JSON.stringify(entry.appliedEffects)} AS JSON)`.as("appliedEffects"),
+      replay: sql`CAST(${JSON.stringify(entry.replay)} AS JSON)`.as("replay"),
     })
     .from(mpvpBattleQueue)
     .where(
@@ -2896,3 +2906,24 @@ export const fetchAiProfilesForUpdateCombatLoadout = (
   client.query.aiProfile.findMany({
     where: eq(aiProfile.userId, userId),
   });
+
+/** Read a bounded chronological replay using the existing battleId index. */
+export const listBattleReplay = (
+  client: Pick<DrizzleClient, "query">,
+  battleId: string,
+  afterVersion: number,
+) =>
+  client.query.battleAction.findMany({
+    where: and(
+      eq(battleAction.battleId, battleId),
+      gt(battleAction.battleVersion, afterVersion),
+    ),
+    orderBy: [asc(battleAction.battleVersion), asc(battleAction.battleRound)],
+    limit: 101,
+  });
+
+/** Remove this battle's log and recording when admission is compensated. */
+export const deleteBattleActionsByBattleId = (
+  client: Pick<DrizzleClient, "delete">,
+  battleId: string,
+) => client.delete(battleAction).where(eq(battleAction.battleId, battleId));
