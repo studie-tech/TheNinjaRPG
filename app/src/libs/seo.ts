@@ -66,7 +66,12 @@ export const stripSiteName = (title: string) => {
  */
 export const metaDescription = (text: string, prefix?: string) => {
   const clean = htmlToPlainText(text);
-  const full = prefix ? `${prefix} ${clean}`.trim() : clean;
+  return boundDescription(prefix ? `${prefix} ${clean}` : clean);
+};
+
+/** Bound plain text without treating decoded angle brackets or entities as HTML again. */
+const boundDescription = (text: string) => {
+  const full = text.replace(/\s+/g, " ").trim();
   if (full.length <= 160) return full;
   let snippet = full.slice(0, 157);
   const wordBoundary = snippet.lastIndexOf(" ");
@@ -79,9 +84,11 @@ export const metaDescription = (text: string, prefix?: string) => {
 /** Fit a search title around its brand and optional identifying context. */
 export const metaTitle = (title: string, context?: string) => {
   const suffix = ` | ${SITE_NAME}`;
-  const clean = htmlToPlainText(stripSiteName(title));
+  const clean = stripSiteName(title).replace(/\s+/g, " ").trim();
   // Context survives truncation so recurring topics retain their publication context.
-  const detail = context ? ` · ${htmlToPlainText(context).slice(0, 30)}` : "";
+  const detail = context
+    ? ` · ${context.replace(/\s+/g, " ").trim().slice(0, 30)}`
+    : "";
   const budget = 70 - suffix.length - detail.length;
   let heading = clean;
   if (heading.length > budget) {
@@ -102,7 +109,7 @@ interface BuildMetadataInput {
   title: string;
   /** Identifying context retained when a long title is shortened. */
   titleContext?: string;
-  /** Meta description. Aim for 120-160 characters so Google shows it in full. */
+  /** Plain-text meta description; convert stored HTML with metaDescription at its source. */
   description: string;
   /** Site-relative canonical path, e.g. "/manual/bloodline". */
   path: string;
@@ -147,7 +154,7 @@ export const buildMetadata = ({
   // layout that sets a plain string title (e.g. /manual) replaces the template for all
   // of its children, which would drop the brand suffix from nested pages.
   const fullTitle = metaTitle(title, titleContext);
-  const snippet = metaDescription(description);
+  const snippet = boundDescription(description);
   return {
     title: { absolute: fullTitle },
     description: snippet,

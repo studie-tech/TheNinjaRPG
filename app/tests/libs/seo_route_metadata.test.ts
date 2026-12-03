@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { isProfileIndexable, profileIndexCutoff } from "@/libs/profileIndexing";
 import {
   buildMetadata,
+  metaDescription,
   metaTitle,
   noindexMetadata,
   SITE_DESCRIPTION,
@@ -153,7 +154,25 @@ describe("search snippet budgets", () => {
     expect(title.length).toBeLessThanOrEqual(70);
     expect(title).toEndWith(" · 2026-12-03 · News | TheNinja-RPG");
     expect(title).toContain("…");
-    expect(metaTitle("News &amp; Events")).toBe("News & Events | TheNinja-RPG");
+    expect(metaTitle("News & Events")).toBe("News & Events | TheNinja-RPG");
+  });
+
+  it("preserves plain-text angle brackets and entities after converting stored HTML once", () => {
+    const description = metaDescription(
+      "<p>Use &lt;target&gt; &amp; preserve &amp;lt;literal&amp;gt;.</p>",
+    );
+    const metadata = buildMetadata({
+      title: "Use <target> &amp; keep the label",
+      description,
+      path: "/guide/example",
+    });
+    expect(description).toBe("Use <target> & preserve &lt;literal&gt;.");
+    expect(metadata.description).toBe(description);
+    expect(metadata.openGraph?.description).toBe(description);
+    expect(metadata.twitter?.description).toBe(description);
+    expect(metadata.title).toEqual({
+      absolute: "Use <target> &amp; keep the label | TheNinja-RPG",
+    });
   });
 
   it("uses the bounded final snippets for search, OpenGraph and Twitter", () => {
