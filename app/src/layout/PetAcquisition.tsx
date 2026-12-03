@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
+  IMG_LOADER,
   PET_GENDER_LABELS,
   PET_NAME_MAX_LENGTH,
   PET_OPTION_COUNTS,
@@ -25,7 +27,6 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { PetAppearanceButton } from "@/layout/PetAppearanceButton";
-import { PetPortraitPending } from "@/layout/PetPortraitPending";
 import { QueryError } from "@/layout/QueryError";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import {
@@ -450,26 +451,39 @@ export function PetAcquisition() {
         >
           {/* Portrait beside the details from @xs (240px, a 390px phone's card); narrower cards stack. */}
           <div className="flex flex-col gap-4 @xs:flex-row @xs:items-start">
-            {isPainting ? (
-              <PetPortraitPending className="h-20 w-20 @md:h-28 @md:w-28" />
-            ) : (
-              <div className="bg-background flex h-20 w-20 shrink-0 items-center justify-center rounded border @md:h-28 @md:w-28">
-                {pet.avatar ? (
-                  <Image
-                    src={pet.avatar}
-                    alt={pet.name}
-                    width={112}
-                    height={112}
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
+            <div className="bg-background relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded border @md:h-28 @md:w-28">
+              {isPainting ? (
+                // The Bondkeepers are still painting: a shimmering canvas with the paw and the game's spinner.
+                <>
+                  <Skeleton className="absolute inset-0 rounded-none" />
                   <PawPrint
-                    className="text-muted-foreground h-12 w-12"
+                    className="text-primary/40 relative h-1/2 w-1/2 animate-pulse"
                     aria-hidden="true"
                   />
-                )}
-              </div>
-            )}
+                  <Image
+                    alt=""
+                    src={IMG_LOADER}
+                    className="absolute right-1 bottom-1 animate-spin"
+                    width={18}
+                    height={18}
+                    unoptimized
+                  />
+                </>
+              ) : pet.avatar ? (
+                <Image
+                  src={pet.avatar}
+                  alt={pet.name}
+                  width={112}
+                  height={112}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <PawPrint
+                  className="text-muted-foreground h-12 w-12"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
             <div className="min-w-0 grow space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-semibold break-words">{pet.name}</h3>
