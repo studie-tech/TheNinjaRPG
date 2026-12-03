@@ -24,7 +24,12 @@ import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
-import { EventTimer, Objective, Reward } from "@/layout/Objective";
+import {
+  EventTimer,
+  Objective,
+  ObjectiveTravelContext,
+  Reward,
+} from "@/layout/Objective";
 import Post from "@/layout/Post";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { PendingRewardChoices, useOpenRewardChoice } from "@/layout/RewardChoice";
@@ -1070,12 +1075,14 @@ export const QuestUpdateModal: React.FC<{
       }}
       title="Quest Update"
     >
-      <LogbookEntry
-        userQuest={userQuest}
-        tracker={tracker}
-        showScene={true}
-        hideTitle={false}
-      />
+      <ObjectiveTravelContext value={onClose}>
+        <LogbookEntry
+          userQuest={userQuest}
+          tracker={tracker}
+          showScene={true}
+          hideTitle={false}
+        />
+      </ObjectiveTravelContext>
     </Modal>
   );
 };

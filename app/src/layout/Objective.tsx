@@ -12,7 +12,7 @@ import {
   Swords,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   CHAKRA_STORM_STAGE_NAMES,
@@ -56,6 +56,12 @@ import type { QuestRewardType } from "@/validators/rewardPackages";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasReward } from "@/validators/rewards";
 
+/**
+ * Called as an objective's travel link is followed, so a dialog holding the objective can
+ * close and leave the map's walk to the destination in view.
+ */
+export const ObjectiveTravelContext = createContext<(() => void) | null>(null);
+
 interface ObjectiveProps {
   titlePrefix?: string | number;
   objective: AllObjectivesType;
@@ -71,6 +77,7 @@ interface ObjectiveProps {
 }
 export const Objective: React.FC<ObjectiveProps> = (props) => {
   const [modalOpen, setModalOpen] = useState(false);
+  const onTravel = useContext(ObjectiveTravelContext) ?? undefined;
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: u.role,
     status: u.status,
@@ -274,6 +281,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                         <Link
                           className="text-orange-600 underline dark:text-orange-400"
                           href={travelHref}
+                          onClick={onTravel}
                           aria-label={
                             located.longitude !== undefined &&
                             located.latitude !== undefined
@@ -292,7 +300,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                     </div>
                     {!done && !props.grayedOut && offersTravel && (
                       <Button asChild size="sm" className="my-1">
-                        <Link href={travelHref}>
+                        <Link href={travelHref} onClick={onTravel}>
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
                           Take me there
                         </Link>

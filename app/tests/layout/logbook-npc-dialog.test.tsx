@@ -507,3 +507,49 @@ describe("quest scene cast", () => {
     expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
   });
 });
+
+describe("quest update travel", () => {
+  it("closes the dialog when the player follows an objective to the map", () => {
+    const quest = {
+      id: "errand",
+      name: "Lost cat",
+      questType: "event",
+      description: "",
+      consecutiveObjectives: true,
+      content: {
+        objectives: [
+          {
+            id: "find",
+            task: "move_to_location",
+            description: "Find the cat.",
+            sector: 177,
+            longitude: 7,
+            latitude: 9,
+          },
+        ],
+        reward: {},
+      },
+    };
+    mockUserContextValue({
+      data: {
+        userId: "viewer",
+        role: "USER",
+        status: "AWAKE",
+        dailyMissions: 0,
+        tutorialOn: false,
+        userQuests: [{ id: "errand", questId: "errand", quest, completed: 0 }],
+        questData: [{ id: "errand", goals: [{ id: "find", done: false, value: 0 }] }],
+      },
+      prepareUserUpdate: () => 1,
+      updateUser: vi.fn(),
+    } as never);
+    const onClose = vi.fn();
+    render(<logbook.QuestUpdateModal questId="errand" onClose={onClose} />);
+    const travel = screen.getByRole("link", { name: "Take me there" });
+    expect(travel.getAttribute("href")).toBe(
+      "/travel?sector=177&longitude=7&latitude=9",
+    );
+    fireEvent.click(travel);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
