@@ -412,6 +412,7 @@ export default function Thread({
               }}
             />
           )}
+          <h2 className="text-lg font-semibold">Discussion</h2>
           <div
             ref={postsTopRef}
             className={cn(

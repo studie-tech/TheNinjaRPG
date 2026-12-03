@@ -5,6 +5,7 @@ import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import { ConsentGatedIframe } from "@/layout/ConsentGatedIframe";
 import EmbeddedConceptArt from "@/layout/EmbeddedConceptArt";
 import { isAllowedIframeUrl, toPrivacyEnhancedEmbedUrl } from "@/utils/audio";
+import { bunnyImageUrl, isBunnyCdnUrl, transformImageUrl } from "@/utils/image";
 import { isPlainObject } from "@/utils/typeutils";
 
 interface HtmlNode {
@@ -115,17 +116,40 @@ const tryTransformImageNode = (imageNode: HtmlNode): React.ReactElement | undefi
   const hasAuthoredSize = width !== undefined || height !== undefined;
   const reservedWidth = hasAuthoredSize ? width : String(LEGACY_IMAGE_RESERVE.width);
   const reservedHeight = hasAuthoredSize ? height : String(LEGACY_IMAGE_RESERVE.height);
+  // Rich text shares the centre column with guides and posts. Serve a bounded CDN
+  // rendition while keeping the original upload available through the enclosing link.
+  const authoredWidth = Number(width);
+  const renditionWidth =
+    Number.isFinite(authoredWidth) && authoredWidth > 0
+      ? Math.min(authoredWidth, 768)
+      : 768;
+  const transformedSrc = sourceUrl
+    ? bunnyImageUrl(sourceUrl, renditionWidth)
+    : undefined;
+  const responsive = sourceUrl && isBunnyCdnUrl(transformImageUrl(sourceUrl));
 
   const imageAttributes: React.ImgHTMLAttributes<HTMLImageElement> = {
-    src: sourceUrl,
-    alt: alternativeText || "Post image",
+    src: transformedSrc,
+    srcSet: responsive
+      ? [320, 640, 960, 1280]
+          .map((size) => `${bunnyImageUrl(sourceUrl, size)} ${size}w`)
+          .join(", ")
+      : undefined,
+    sizes: responsive
+      ? `(max-width: ${renditionWidth}px) 100vw, ${renditionWidth}px`
+      : undefined,
+    alt: alternativeText ?? "Post image",
     id: imageIdentifier,
     style: parsedStyle,
     width: reservedWidth,
     height: reservedHeight,
+    loading: "lazy",
+    decoding: "async",
     onError: (event: React.SyntheticEvent<HTMLImageElement>) => {
       const target = event.currentTarget;
       target.onerror = null;
+      target.srcset = "";
+      target.sizes = "";
       target.src = IMG_AVATAR_DEFAULT;
     },
   };

@@ -27,7 +27,7 @@ export function LoginUserScreen() {
     <ContentBox
       title="Login"
       subtitle="Welcome back. Continue your ninja’s journey."
-      alreadyHasH1
+      alreadyHasH1={pathname !== "/login"}
       defaultBackHref="/"
     >
       {webglError && <WebGLWarningBanner />}

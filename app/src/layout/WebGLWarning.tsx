@@ -12,7 +12,6 @@ const WebGLWarning: React.FC<WebGLWarningProps> = ({ onProceed }) => {
     <ContentBox
       title="WebGL Not Available"
       subtitle="This browser cannot start WebGL"
-      alreadyHasH1
       defaultBackHref="/"
     >
       <div className="flex flex-col items-center justify-center space-y-4 p-6">

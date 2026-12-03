@@ -33,6 +33,35 @@ describe("parseHtml image dimensions", () => {
   });
 });
 
+describe("rich-text image delivery", () => {
+  it("routes uploads through responsive CDN renditions and links to the original", () => {
+    const source = "https://utfs.io/f/diagram.png";
+    const markup = render(
+      `<img src="${source}" width="2000" height="1000" alt="Crafting diagram">`,
+    );
+    expect(markup).toContain(
+      'src="https://uploadthing.b-cdn.net/f/diagram.png?width=768"',
+    );
+    expect(markup).toContain("srcSet=");
+    expect(markup).toContain("1280w");
+    expect(markup).toContain(`href="${source}"`);
+    expect(markup).toContain('width="2000"');
+    expect(markup).toContain('height="1000"');
+    expect(markup).toContain('loading="lazy"');
+  });
+
+  it("preserves authored destinations, decorative alternatives and external sources", () => {
+    const markup = render(
+      '<a href="/guide/example"><img src="https://example.com/image.gif" alt=""></a>',
+    );
+    expect(markup).toContain('href="/guide/example"');
+    expect(markup).toContain('src="https://example.com/image.gif"');
+    expect(markup).toContain('alt=""');
+    expect(markup).not.toContain("srcSet=");
+    expect(markup).not.toContain("Open original image");
+  });
+});
+
 describe("parseHtml media attributes", () => {
   it("never passes a class to post images", () => {
     const markup = render(
@@ -48,6 +77,26 @@ describe("parseHtml media attributes", () => {
     expect(image).not.toContain(" id=");
     expect(image).toContain('alt="Post image"');
     expect(render('<p><img alt="x" /></p>')).not.toContain("src=");
+  });
+
+  it("clears failed responsive candidates before loading the fallback portrait", () => {
+    const image = findElement(
+      parseHtml('<img src="https://utfs.io/f/missing.webp">'),
+      (element) => element.type === "img",
+    );
+    const target = {
+      src: "missing",
+      srcset: "missing 640w",
+      sizes: "640px",
+      onerror: () => undefined,
+    };
+    if (!image) throw new Error("Expected a rendered image");
+    (image.props as React.ImgHTMLAttributes<HTMLImageElement>).onError?.({
+      currentTarget: target,
+    } as unknown as React.SyntheticEvent<HTMLImageElement>);
+    expect(target.srcset).toBe("");
+    expect(target.sizes).toBe("");
+    expect(target.src).not.toBe("missing");
   });
 
   it("hands an iframe its class attribute", () => {

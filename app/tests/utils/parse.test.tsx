@@ -84,7 +84,9 @@ describe("parseHtml during server rendering", () => {
       '<blockquote author="Bob" date="11/05/2026"><img src="https://utfs.io/f/shot.png" width="300" height="200"></blockquote>',
     );
     expect(html).toMatch(/Quoted from (<!-- -->)?Bob/);
-    expect(html).toMatch(/<img[^>]+src="https:\/\/utfs\.io\/f\/shot\.png"/);
+    expect(html).toMatch(
+      /<img[^>]+src="https:\/\/uploadthing\.b-cdn\.net\/f\/shot\.png\?width=300"/,
+    );
   });
 
   it("keeps the quoted text and formatting around a quoted image", () => {
@@ -93,7 +95,9 @@ describe("parseHtml during server rendering", () => {
     );
     expect(html).toContain("<strong>here</strong>");
     expect(html).toContain("&amp; there");
-    expect(html).toMatch(/<img[^>]+src="https:\/\/utfs\.io\/f\/a\.png"/);
+    expect(html).toMatch(
+      /<img[^>]+src="https:\/\/uploadthing\.b-cdn\.net\/f\/a\.png\?width=768"/,
+    );
   });
 
   it("keeps escaped markup inside a quote as text", () => {

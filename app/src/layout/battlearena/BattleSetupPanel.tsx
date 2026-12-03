@@ -106,7 +106,10 @@ export function BattleSetupControls({
             </p>
             <p className="text-muted-foreground text-xs">
               Your{" "}
-              <Link href="/profile/edit" className="underline hover:text-orange-500">
+              <Link
+                href="/profile?tab=edit"
+                className="underline hover:text-orange-500"
+              >
                 AI profile
               </Link>{" "}
               fights for you; take back control at any time.

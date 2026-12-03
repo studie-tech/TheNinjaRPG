@@ -24,12 +24,22 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const name = item.name.trim();
   const type = capitalizeFirstLetter(item.itemType);
   const rarity = capitalizeFirstLetter(item.rarity);
+  const label =
+    item.itemType === "COOKING"
+      ? "cooking ingredient"
+      : item.itemType === "OTHER"
+        ? "item"
+        : type.toLowerCase();
+  const description = metaDescription(
+    item.description,
+    `${name} is ${indefiniteArticle(rarity)} ${rarity.toLowerCase()} ${label} in TheNinja-RPG.`,
+  );
   return buildMetadata({
-    title: `${name} - ${rarity} ${type}`,
-    description: metaDescription(
-      item.description,
-      `${name} is ${indefiniteArticle(rarity)} ${rarity.toLowerCase()} ${type.toLowerCase()} in TheNinja-RPG.`,
-    ),
+    title: `${name} - Item`,
+    description:
+      description.length < 50
+        ? `${description} View requirements and effects in the item reference.`
+        : description,
     path: `/manual/item/${itemid}`,
     image: item.image || undefined,
     type: "article",
