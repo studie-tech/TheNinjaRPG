@@ -15,6 +15,26 @@ const titleOf = (metadata: Awaited<ReturnType<typeof forumMetadata>>) =>
   (metadata.title as { absolute: string }).absolute;
 
 describe("forum search metadata", () => {
+  it("keeps empty archives available without search indexing or a canonical", async () => {
+    vi.spyOn(forumData, "getPageForumContext").mockResolvedValue({
+      boards: [{ id: "news", name: "News", permissions: { read: true } }],
+    } as never);
+    vi.spyOn(forumQueries, "fetchThread").mockResolvedValue({
+      title: "<h2>Archived announcement</h2>",
+      boardId: "news",
+      isApproved: true,
+      deletedAt: null,
+      nPosts: 0,
+    } as never);
+    const metadata = await forumMetadata({
+      params: Promise.resolve({ boardid: "news", threadid: "empty" }),
+    });
+    expect(metadata.robots).toEqual({ index: false });
+    expect(metadata.alternates?.canonical).toBeNull();
+    expect(titleOf(metadata)).toContain("Archived announcement");
+    expect(titleOf(metadata)).not.toContain("<h2>");
+  });
+
   it("uses readable legacy announcement titles in every search snippet", async () => {
     vi.spyOn(forumData, "getPageForumContext").mockResolvedValue({
       boards: [{ id: "news", name: "News", permissions: { read: true } }],

@@ -19,8 +19,10 @@ export async function generateMetadata(props: {
   );
   if (!thread || thread.deletedAt || !thread.isApproved || !board)
     return noindexMetadata("Thread Not Found");
-  const date = metadataPublicationTime(thread.createdAt);
   const title = stripHtmlPreview(thread.title) || "Forum discussion";
+  // An empty archive remains reachable, without advertising a discussion to index.
+  if (thread.nPosts < 1) return noindexMetadata(title);
+  const date = metadataPublicationTime(thread.createdAt);
   return buildMetadata({
     title,
     titleContext: date,
