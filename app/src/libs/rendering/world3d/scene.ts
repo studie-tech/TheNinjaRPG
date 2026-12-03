@@ -6,7 +6,7 @@ import {
   FogExp2,
   HemisphereLight,
   OrthographicCamera,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   Raycaster,
   Scene,
   Vector2,
@@ -41,7 +41,7 @@ export const createWorldScene = (options: {
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
   camera.position.set(30, 40, 35);
   const controls = new OrbitControls(camera, canvas);

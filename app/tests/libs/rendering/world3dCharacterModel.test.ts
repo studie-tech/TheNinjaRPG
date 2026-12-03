@@ -1,0 +1,117 @@
+import { describe, expect, it } from "bun:test";
+import {
+  Bone,
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+} from "three";
+import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
+
+const template = () => {
+  const root = new Group(),
+    hip = new Bone(),
+    hand = new Bone();
+  hip.name = "hip";
+  hand.name = "hand";
+  hand.position.y = 1;
+  hip.add(hand);
+  root.add(hip);
+  root.updateMatrixWorld(true);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([0, 1, 0, 0.1, 1, 0, 0, 1.1, 0]), 3),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new BufferAttribute(new Uint8Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+  );
+  const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial());
+  root.add(mesh);
+  mesh.bind(new Skeleton([hip, hand]), new Matrix4());
+  return { root, mesh, hip, hand };
+};
+
+describe("3D character assembly", () => {
+  it("keeps independent poses, clothes and hand attachments aligned without owning source resources", () => {
+    const rig = template(),
+      garment = template();
+    const socket = new Group();
+    socket.position.set(0.05, 0.02, 0);
+    const weapon = new Mesh(new BoxGeometry(0.1, 0.6, 0.1), garment.mesh.material);
+    socket.add(weapon);
+    const pieces = [
+      {
+        root: garment.root,
+        meshes: [garment.mesh],
+        attachments: [{ node: socket, bone: "hand" }],
+      },
+    ];
+    const a = createCharacterModel(rig.root, pieces);
+    const b = createCharacterModel(rig.root, pieces);
+    const hand = a.skeleton.bones[1];
+    if (!hand) throw new Error("Missing actor hand");
+    a.root.position.set(4, 2, -3);
+    hand.rotation.z = Math.PI / 2;
+    a.root.updateMatrixWorld(true);
+    b.root.updateMatrixWorld(true);
+    const dressed = a.root.children
+      .flatMap((child) => child.children)
+      .find((child) => child instanceof SkinnedMesh);
+    if (!(dressed instanceof SkinnedMesh)) throw new Error("Missing garment");
+    const vertex = new Vector3().fromBufferAttribute(
+      dressed.geometry.getAttribute("position"),
+      0,
+    );
+    dressed.localToWorld(dressed.applyBoneTransform(0, vertex));
+    expect(vertex.distanceTo(new Vector3(4, 3, -3))).toBeLessThan(1e-5);
+    const attached = hand.children.find((child) => child instanceof Group);
+    if (!attached) throw new Error("Missing weapon socket");
+    const position = attached.getWorldPosition(new Vector3());
+    expect(position.distanceTo(new Vector3(3.98, 3.05, -3))).toBeLessThan(1e-5);
+    expect(b.skeleton.bones[1]?.rotation.z).toBeCloseTo(0, 6);
+    expect(rig.hand.rotation.z).toBe(0);
+    expect(garment.mesh.visible).toBe(true);
+    expect(socket.parent).toBeNull();
+    let sourceDisposals = 0,
+      instanceDisposals = 0;
+    garment.mesh.geometry.addEventListener("dispose", () => sourceDisposals++);
+    garment.mesh.material.addEventListener("dispose", () => sourceDisposals++);
+    weapon.geometry.addEventListener("dispose", () => sourceDisposals++);
+    dressed.geometry.addEventListener("dispose", () => instanceDisposals++);
+    a.dispose();
+    a.dispose();
+    expect(instanceDisposals).toBe(1);
+    expect(sourceDisposals).toBe(0);
+    expect(b.root.parent).toBeNull();
+    b.dispose();
+  });
+
+  it("rejects equipment on a missing joint without modifying the shared template", () => {
+    const rig = template();
+    const socket = new Group();
+    expect(() =>
+      createCharacterModel(rig.root, [
+        {
+          root: rig.root,
+          meshes: [],
+          attachments: [{ node: socket, bone: "unavailable" }],
+        },
+      ]),
+    ).toThrow("attachment joint");
+    expect(rig.mesh.visible).toBe(true);
+    expect(rig.root.children).toHaveLength(2);
+    expect(socket.parent).toBeNull();
+  });
+});
