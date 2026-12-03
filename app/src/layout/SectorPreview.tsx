@@ -10,6 +10,8 @@ import {
 } from "@/libs/rendering/scenes/sectorPreview";
 
 type SectorPreviewProps = SectorPreviewData & {
+  /** Inspect physical terrain while retaining the placement editor's authored-map inputs. */
+  threeDimensional?: boolean;
   onMoveStructure?: (
     structure: { id: string; name: string },
     target: { x: number; y: number },
@@ -33,14 +35,26 @@ const SectorPreview = (props: SectorPreviewProps) => {
       props.villageType,
       props.locations,
       props.mapAssets,
+      props.threeDimensional,
       canMove,
     ],
   );
   const { scene, error, isReady } = useGameScene(
     "sector-preview",
     mount,
-    (element, signal, onError) =>
-      createSectorPreview({
+    async (element, signal, onError) => {
+      if (current.current.threeDimensional) {
+        const { createWorldSectorPreview } = await import(
+          "@/libs/rendering/world3d/sectorPreview"
+        );
+        return createWorldSectorPreview({
+          mount: element,
+          signal,
+          onError,
+          data: current.current,
+        });
+      }
+      return createSectorPreview({
         mount: element,
         signal,
         onError,
@@ -48,7 +62,8 @@ const SectorPreview = (props: SectorPreviewProps) => {
         canMove: () => !!current.current.onMoveStructure,
         onMove: (structure, target) =>
           current.current.onMoveStructure?.(structure, target),
-      }),
+      });
+    },
     key,
   );
   if (error) return <WebGlError />;
