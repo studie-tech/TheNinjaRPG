@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import {
   QueryClient,
   QueryClientProvider,
+  useInfiniteQuery,
   useMutation,
   useQuery,
 } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import * as battleHotkeys from "@/hooks/useBattleHotkeys";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as avatar from "@/layout/Avatar";
+import * as combatScene from "@/layout/Combat";
 import MenuBoxProfile from "@/layout/MenuBoxProfile";
 import * as statusBar from "@/layout/StatusBar";
 import * as combatSettings from "@/layout/UserCombatSettings";
@@ -86,6 +88,8 @@ const clients: QueryClient[] = [];
 
 beforeEach(() => {
   installBrowserGlobals();
+  // Another suite may have loaded the shared screen's dynamic scene already.
+  vi.spyOn(combatScene, "default").mockImplementation(CombatScene);
 });
 
 afterEach(async () => {
@@ -222,6 +226,16 @@ const mount = (
     combat: {
       getBattleEntries: { useQuery: () => ({ data: [], isFetching: false }) },
       getBattleHistoryEntry: { useQuery: () => ({ data: undefined }) },
+      getBattleReplay: {
+        useInfiniteQuery: (input: { battleId: string }, options: object) =>
+          useInfiniteQuery({
+            ...options,
+            queryKey: ["combat-replay", input.battleId],
+            queryFn: async () => ({ entries: [], nextCursor: undefined }),
+            initialPageParam: undefined,
+            getNextPageParam: () => undefined,
+          }),
+      },
       getBattle: {
         _def: () => ({ path: ["combat", "getBattle"] }),
         useQuery: (input: { battleId?: string | null }, options: object) =>
@@ -445,6 +459,7 @@ it("clears shared combat handler snapshots on spectator exit without publishing 
     );
   });
   const { view } = mounted;
+  fireEvent.click(await view.findByRole("tab", { name: "Log" }));
   await view.findByText(`Active battle ${battle.id}`);
   const store = getDefaultStore();
   expect(store.get(userContext.userBattleAtom)).toBeUndefined();
@@ -473,6 +488,7 @@ it("passes aggro and resource bar toggles to the spectated battle scene", async 
     );
   });
   const { view, changeLayout } = mounted;
+  fireEvent.click(await view.findByRole("tab", { name: "Log" }));
   await view.findByText("Scene aggro false bars on");
   act(() => changeLayout({ showAggro: true }));
   await view.findByText("Scene aggro true bars on");
