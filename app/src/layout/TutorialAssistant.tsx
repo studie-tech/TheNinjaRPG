@@ -2134,6 +2134,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
     settledScrollY: number;
     /** The dock stepped aside for this target. */
     gaveWay: boolean;
+    /** Where the target's dialog stood when the dock stepped aside, to place it again if it moves. */
+    dialogTop: number | null;
     /** The page gliding to the target. */
     glide: ScrollGlide | null;
   }>({
@@ -2142,6 +2144,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     settled: false,
     settledScrollY: 0,
     gaveWay: false,
+    dialogTop: null,
     glide: null,
   });
   // Set while the panel would otherwise be sitting on top of the highlight, so
@@ -2175,6 +2178,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
       setPanelDodgesHighlight(place.side);
     }
     placementRef.current.gaveWay = true;
+    placementRef.current.dialogTop = getDialogTop(element);
   };
 
   /** Moves the dock off a dialog's words and controls, to where it covers fewest of them. */
@@ -2189,6 +2193,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     document.documentElement.style.setProperty(DODGE_TOP_PROPERTY, `${place.top}px`);
     setPanelDodgesHighlight(place.side);
     placementRef.current.gaveWay = true;
+    placementRef.current.dialogTop = dialog.getBoundingClientRect().top;
   };
 
   // Helper function to update the highlight position
@@ -2221,6 +2226,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
           settled: false,
           settledScrollY: 0,
           gaveWay: false,
+          dialogTop: null,
           glide: null,
         };
         document.documentElement.style.removeProperty(DODGE_TOP_PROPERTY);
@@ -2283,6 +2289,15 @@ const useHighlightPlacement = <Step extends { id: string }>({
       const openDialog =
         highlightInfo.element.closest<HTMLElement>(OPEN_DIALOG_SELECTOR);
       const dialog = openDialog === view.scroller ? null : openDialog;
+      // A dialog the window's height re-centred no longer sits where the dock stepped aside
+      // from it, so the dock is placed again rather than left over its controls.
+      if (
+        dialog &&
+        placement.gaveWay &&
+        placement.dialogTop !== null &&
+        Math.abs(dialog.getBoundingClientRect().top - placement.dialogTop) > 1
+      )
+        placement.gaveWay = false;
       if (dialog && panel && !placement.gaveWay) {
         // Beside a wide screen's dialog there is room to leave its words readable too.
         const isBeside =
@@ -2722,6 +2737,11 @@ const useIsModalDialogOpen = () =>
 /** Height of the controls the lesson will offer later (see `pendingFooter`). */
 const getPendingFooterHeight = (dock: Element) =>
   dock.querySelector<HTMLElement>("[data-tutorial-pending-footer]")?.offsetHeight ?? 0;
+
+/** The top of the open dialog holding a target, or null for a target on the page. */
+const getDialogTop = (element: Element) =>
+  element.closest<HTMLElement>(OPEN_DIALOG_SELECTOR)?.getBoundingClientRect().top ??
+  null;
 
 /**
  * What highlighted controls are kept clear of: the dock with its Activity header, and at the
