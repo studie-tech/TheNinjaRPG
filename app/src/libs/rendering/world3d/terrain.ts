@@ -5,13 +5,16 @@ import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
 import { LAND_STEP, SEABED_STEP } from "@/libs/rendering/terrainElevation";
 import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
 
+/** Metres from a hex centre to its corner; a cell leaves room for human-scale structures. */
+export const WORLD_HEX_RADIUS = 2;
+
 /** Recover an equilateral ground plane from the map's compressed isometric coordinates. */
 export const worldGroundPoint = (
   point: { x: number; y: number },
   hexWidth: number,
 ) => ({
-  x: (point.x * 2) / hexWidth,
-  z: (point.y * Math.sqrt(3)) / (hexWidth * HEX_ASPECT_RATIO),
+  x: (point.x * 2 * WORLD_HEX_RADIUS) / hexWidth,
+  z: (point.y * Math.sqrt(3) * WORLD_HEX_RADIUS) / (hexWidth * HEX_ASPECT_RATIO),
 });
 
 /** Terrain and actors share this physical height, including the recessed water surface. */
