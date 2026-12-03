@@ -40,59 +40,82 @@ export const useBattleReplay = (battleId: string) => {
     battleId,
     active: true,
     pending: true,
+    refreshResults: false,
     running: undefined as Promise<void> | undefined,
   });
-  const sync = useCallback((): Promise<void> => {
-    const state = lifecycle.current;
-    if (state.battleId !== battleId) return Promise.resolve();
-    state.pending = true;
-    if (state.running) return state.running;
-    const run = async () => {
-      while (state.active && state.pending) {
-        const data = client.getQueryData<BattleReplayPages>(key);
-        if (isBattleReplayComplete(data)) {
+  const sync = useCallback(
+    (refreshResults = true): Promise<void> => {
+      const state = lifecycle.current;
+      if (state.battleId !== battleId) return Promise.resolve();
+      state.pending = true;
+      if (refreshResults) state.refreshResults = true;
+      if (state.running) return state.running;
+      const run = async () => {
+        while (state.active && state.pending) {
+          const data = client.getQueryData<BattleReplayPages>(key);
+          if (isBattleReplayComplete(data)) {
+            state.pending = false;
+            if (state.refreshResults) {
+              state.refreshResults = false;
+              await utils.combat.getBattleHistoryEntry.invalidate(input);
+            }
+            return;
+          }
+          // Initial pagination owns its pending reads and retries. The queued signal runs afterward.
+          if (!data || data.pages.at(-1)?.nextCursor !== undefined) return;
+          const snapshot = prepareUpdate();
+          if (snapshot.revision === undefined) return;
           state.pending = false;
-          return;
+          const refreshResults = state.refreshResults;
+          state.refreshResults = false;
+          setIsSyncing(true);
+          // Reread the final version as well: settlement may arrive at an already seen version.
+          const tail = data.pages.at(-1)?.entries.at(-1)?.battleVersion;
+          const cursor = tail === undefined ? -2 : Math.max(-2, tail - 1);
+          // A fighter can settle before the recording is complete; ordinary turns only read the tail.
+          const resultRefresh = refreshResults
+            ? utils.combat.getBattleHistoryEntry.invalidate(input)
+            : undefined;
+          try {
+            const [page] = await Promise.all([
+              utils.combat.getBattleReplay.fetch(
+                { battleId, cursor },
+                { staleTime: 0, gcTime: 0 },
+              ),
+              resultRefresh,
+            ]);
+            if (!state.active) return;
+            await updateCache(
+              (current) => mergeBattleReplayTail(current, page, cursor),
+              snapshot,
+            );
+            if (!refreshResults) {
+              if (isBattleReplayComplete(client.getQueryData(key)))
+                await utils.combat.getBattleHistoryEntry.invalidate(input);
+            }
+            setSyncError(undefined);
+          } catch (error) {
+            if (state.active) setSyncError(getSyncError(error));
+            state.pending = false;
+          }
         }
-        // Initial pagination owns its pending reads and retries. The queued signal runs afterward.
-        if (!data || data.pages.at(-1)?.nextCursor !== undefined) return;
-        const snapshot = prepareUpdate();
-        if (snapshot.revision === undefined) return;
-        state.pending = false;
-        setIsSyncing(true);
-        // Reread the final version as well: settlement may arrive at an already seen version.
-        const tail = data.pages.at(-1)?.entries.at(-1)?.battleVersion;
-        const cursor = tail === undefined ? -2 : Math.max(-2, tail - 1);
-        try {
-          const page = await utils.combat.getBattleReplay.fetch(
-            { battleId, cursor },
-            { staleTime: 0, gcTime: 0 },
-          );
-          if (!state.active) return;
-          await updateCache(
-            (current) => mergeBattleReplayTail(current, page, cursor),
-            snapshot,
-          );
-          setSyncError(undefined);
-        } catch (error) {
-          if (state.active) setSyncError(getSyncError(error));
-          state.pending = false;
-        }
-      }
-    };
-    const running = run().finally(() => {
-      state.running = undefined;
-      if (state.active) setIsSyncing(false);
-    });
-    state.running = running;
-    return running;
-  }, [battleId, client, key, lifecycle, prepareUpdate, updateCache, utils]);
+      };
+      const running = run().finally(() => {
+        state.running = undefined;
+        if (state.active) setIsSyncing(false);
+      });
+      state.running = running;
+      return running;
+    },
+    [battleId, client, input, key, lifecycle, prepareUpdate, updateCache, utils],
+  );
 
   useEffect(() => {
     const state = {
       battleId,
       active: true,
       pending: true,
+      refreshResults: false,
       running: undefined as Promise<void> | undefined,
     };
     lifecycle.current = state;
@@ -105,7 +128,7 @@ export const useBattleReplay = (battleId: string) => {
   useEffect(() => {
     if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError)
       void query.fetchNextPage();
-    else if (!query.isFetching && lifecycle.current.pending) void sync();
+    else if (!query.isFetching && lifecycle.current.pending) void sync(false);
   }, [
     query.hasNextPage,
     query.isFetching,
@@ -138,7 +161,8 @@ export const useBattleReplay = (battleId: string) => {
     if (complete || !pusher) return;
     const existing = pusher.channel(battleId);
     const channel = existing ?? pusher.subscribe(battleId);
-    const changed = () => void sync();
+    const changed = (payload?: { finished?: boolean }) =>
+      void sync(payload?.finished === true);
     const subscribed = () => {
       setIsLiveConnected(true);
       void sync();

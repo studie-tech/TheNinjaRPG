@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import * as ContentBox from "@/layout/ContentBox";
@@ -22,7 +23,10 @@ import { mockUserContextValue } from "../setup/userContext";
 
 let queryClient: QueryClient;
 const battleId = "recorded-battle";
-const socketHandlers = new Map<string, () => void>();
+const socketHandlers = new Map<
+  string,
+  (payload?: { finished?: boolean; version?: number }) => void
+>();
 
 beforeEach(() => {
   window.location.hash = "";
@@ -136,6 +140,108 @@ it("opens one Spectate view without loading interactive combat", async () => {
   expect(reads).not.toContain("combat.getBattle");
   expect(reads).not.toContain("combat.getBattleEntries");
 });
+
+it("refreshes partial fighter results on settlement without rereading them on ordinary turns", async () => {
+  window.location.hash = "#replay=1";
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  let available = makeRecording().slice(0, 2);
+  let attackerOutcome: "Won" | null = null;
+  let defenderOutcome: "Lost" | null = null;
+  const otherEntryKey = getQueryKey(
+    testApi.combat.getBattleHistoryEntry,
+    { battleId: "another-battle" },
+    "query",
+  );
+  const historyListKey = getQueryKey(
+    testApi.combat.getBattleHistory,
+    undefined,
+    "query",
+  );
+  queryClient.setQueryData(otherEntryKey, null);
+  queryClient.setQueryData(historyListKey, []);
+  const { view, reads } = setup({
+    readReplay: () => ({ entries: available, nextCursor: undefined }),
+    readHistory: () => ({
+      createdAt: new Date(),
+      attacker: { userId: "hero", username: "Hero" },
+      defender: { userId: "opponent", username: "Opponent" },
+      attackerOutcome,
+      defenderOutcome,
+    }),
+  });
+  await waitFor(() => expect(view.getByText("Action 1 / 1 · Round 2")).toBeTruthy());
+  const historyReads = () =>
+    reads.filter((path) => path === "combat.getBattleHistoryEntry").length;
+  const before = historyReads();
+  available = makeRecording().slice(0, 3);
+  await act(async () => socketHandlers.get("event")!({ version: 3 }));
+  await waitFor(() => expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy());
+  expect(historyReads()).toBe(before);
+
+  attackerOutcome = "Won";
+  available = makeRecording();
+  await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
+  await waitFor(() => {
+    expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy();
+    expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy();
+  });
+  expect(historyReads()).toBe(before + 1);
+  expect(view.getByRole("button", { name: "Go live" })).toBeTruthy();
+  expect(view.queryByText("Recorded battle")).toBeNull();
+
+  defenderOutcome = "Lost";
+  available = makeRecording(true);
+  await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
+  await waitFor(() => {
+    expect(within(view.getByTestId("battle-header")).getByText("Lost")).toBeTruthy();
+    expect(view.getByText("Recorded battle")).toBeTruthy();
+  });
+  expect(historyReads()).toBe(before + 2);
+  expect(queryClient.getQueryState(otherEntryKey)?.isInvalidated).toBe(false);
+  expect(queryClient.getQueryState(historyListKey)?.isInvalidated).toBe(false);
+  expect(reads).not.toContain("combat.getBattle");
+  expect(reads).not.toContain("combat.getBattleHistory");
+});
+
+it.each(["subscription", "focus"])(
+  "recovers a missed partial settlement on %s without requiring a new action",
+  async (recovery) => {
+    window.location.hash = "#replay=1";
+    vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+    let settled = false;
+    const { view, reads } = setup({
+      readReplay: () => ({ entries: makeRecording(), nextCursor: undefined }),
+      readHistory: () => ({
+        createdAt: new Date(),
+        attacker: { userId: "hero", username: "Hero" },
+        defender: { userId: "opponent", username: "Opponent" },
+        attackerOutcome: settled ? "Won" : null,
+        defenderOutcome: null,
+      }),
+    });
+    await waitFor(() => expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy());
+    const before = reads.filter(
+      (path) => path === "combat.getBattleHistoryEntry",
+    ).length;
+    settled = true;
+    await act(async () => {
+      if (recovery === "subscription")
+        socketHandlers.get("pusher:subscription_succeeded")!();
+      else {
+        window.dispatchEvent(new window.Event("focus"));
+        window.dispatchEvent(new window.Event("online"));
+      }
+    });
+    await waitFor(() =>
+      expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy(),
+    );
+    expect(
+      reads.filter((path) => path === "combat.getBattleHistoryEntry"),
+    ).toHaveLength(before + 1);
+    expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Go live" })).toBeTruthy();
+  },
+);
 
 it("opens a deep-linked saved action paused without checking live battle state", async () => {
   window.location.hash = "#replay=1";

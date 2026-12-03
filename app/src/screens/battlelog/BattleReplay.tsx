@@ -24,13 +24,7 @@ import type { ReturnedBattle } from "@/libs/combat/types";
 import { getEffectiveCurPool, getEffectiveMaxPool } from "@/libs/combat/util";
 
 /** Playback consumes saved public actions, including the recorded prefix of an ongoing fight. */
-export const BattleReplay = ({
-  battleId,
-  onRefresh,
-}: {
-  battleId: string;
-  onRefresh?: () => Promise<unknown>;
-}) => {
+export const BattleReplay = ({ battleId }: { battleId: string }) => {
   const { query, entries, complete, sync, isSyncing, syncError, isLiveConnected } =
     useBattleReplay(battleId);
   const { fetchNextPage } = query;
@@ -124,9 +118,6 @@ export const BattleReplay = ({
     last,
     speed,
   ]);
-  useEffect(() => {
-    if (complete) void onRefresh?.();
-  }, [complete, onRefresh]);
   useEffect(() => {
     if (
       initialized &&

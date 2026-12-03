@@ -68,7 +68,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
         },
       ]}
     >
-      <BattleReplay key={battleId} battleId={battleId} onRefresh={history.refetch} />
+      <BattleReplay key={battleId} battleId={battleId} />
     </ContentBox>
   );
 }
