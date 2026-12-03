@@ -2,6 +2,7 @@ import { LoadingManager, type Material, Mesh, Texture } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
+import { preserveModelSkinWeights } from "@/libs/rendering/world3d/modelSkinWeights";
 import { withAbortTimeout } from "@/utils/http";
 import { textureImageUrl } from "@/utils/image";
 import { characterMediaUrlValidator } from "@/validators/characterAsset";
@@ -13,7 +14,9 @@ manager.setURLModifier((url) => {
     throw new Error("World models must embed their resources");
   return url;
 });
-const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader(manager)
+  .setMeshoptDecoder(MeshoptDecoder)
+  .register(preserveModelSkinWeights);
 
 const models = createLeaseCache({
   load: (key: string) =>
@@ -26,7 +29,7 @@ const models = createLeaseCache({
         signal.throwIfAborted();
       }
       // Reserve decoded buffers, scene objects and retained parser data, not just transfer size.
-      const entry = { model, bytes: bytes.byteLength * 4 };
+      const entry = { model, bytes: modelMediaRetainedBytes(model, bytes.byteLength) };
       held.set(key, entry);
       return entry;
     }, 30_000),
@@ -135,11 +138,28 @@ const readBounded = async (stream: ReadableStream<Uint8Array>, limit: number) =>
   return new Uint8Array(await new Response(bounded).arrayBuffer());
 };
 
-const disposeModel = (model: GLTF) => {
+/** Count unique decoded bitmaps, including mipmaps, instead of treating compressed PNG bytes as VRAM. */
+export const modelMediaRetainedBytes = (
+  model: Pick<GLTF, "scenes">,
+  decodedBytes: number,
+) => {
+  const images = new Map<object, number>();
+  for (const texture of modelResources(model).textures) {
+    const image = texture.source.data as
+      | { width?: number; height?: number }
+      | undefined;
+    if (!image?.width || !image.height) continue;
+    const bytes =
+      image.width * image.height * 4 * (texture.generateMipmaps ? 4 / 3 : 1);
+    images.set(image, Math.max(images.get(image) ?? 0, bytes));
+  }
+  return decodedBytes * 4 + [...images.values()].reduce((sum, bytes) => sum + bytes, 0);
+};
+
+const modelResources = (model: Pick<GLTF, "scenes">) => {
   const geometries = new Set<Mesh["geometry"]>(),
     materials = new Set<Material>(),
-    textures = new Set<Texture>(),
-    images = new Set<ImageBitmap>();
+    textures = new Set<Texture>();
   for (const scene of model.scenes)
     scene.traverse((object) => {
       if (!(object instanceof Mesh)) return;
@@ -152,6 +172,12 @@ const disposeModel = (model: GLTF) => {
           if (value instanceof Texture) textures.add(value);
       }
     });
+  return { geometries, materials, textures };
+};
+
+const disposeModel = (model: GLTF) => {
+  const { geometries, materials, textures } = modelResources(model);
+  const images = new Set<ImageBitmap>();
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) material.dispose();
   for (const texture of textures) {

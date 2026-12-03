@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import type { Object3D } from "three";
 import {
   Bone,
   BoxGeometry,
@@ -44,6 +45,60 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
+  it("keeps independent skin and rigid equipment palettes without changing source colours", () => {
+    const rig = template();
+    const geometry = rig.mesh.geometry;
+    geometry.setAttribute(
+      "color",
+      new BufferAttribute(new Float32Array(9).fill(0.5), 3),
+    );
+    for (const [name, value] of [
+      ["_surface", 4],
+      ["_body_region", 1],
+      ["_dye_channel", 1],
+      ["_dye_shade", 1],
+    ] as const)
+      geometry.setAttribute(
+        name,
+        new BufferAttribute(new Uint8Array(3).fill(value), 1),
+      );
+    const socket = new Group();
+    socket.add(new Mesh(geometry, rig.mesh.material));
+    const piece = {
+      root: rig.root,
+      meshes: [rig.mesh],
+      attachments: [{ node: socket, bone: "hand" }],
+    };
+    const a = createCharacterModel(rig.root, [
+      { ...piece, colors: { base: [1, 0, 0] } },
+    ]);
+    const b = createCharacterModel(rig.root, [
+      { ...piece, colors: { base: [0, 0, 1] } },
+    ]);
+    const colors = (root: Object3D) => {
+      const values: number[][] = [];
+      root.traverseVisible((object) => {
+        if (object instanceof Mesh) {
+          const color = object.geometry.getAttribute("color");
+          if (color) values.push([color.getX(0), color.getY(0), color.getZ(0)]);
+        }
+      });
+      return values;
+    };
+    expect(colors(a.root)).toEqual([
+      [1, 0, 0],
+      [1, 0, 0],
+    ]);
+    expect(colors(b.root)).toEqual([
+      [0, 0, 1],
+      [0, 0, 1],
+    ]);
+    expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
+    a.dispose();
+    b.dispose();
+    expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
+  });
+
   it("keeps independent poses, clothes and hand attachments aligned without owning source resources", () => {
     const rig = template(),
       garment = template();

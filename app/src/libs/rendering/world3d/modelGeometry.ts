@@ -18,11 +18,19 @@ export const characterPartGeometry = (
     weights = source.geometry.getAttribute("skinWeight");
   if (!position || !joints || !weights)
     throw new Error("Character part skin data is missing");
+  const extraJoints = source.geometry.getAttribute("joints_1"),
+    extraWeights = source.geometry.getAttribute("weights_1");
+  if (!!extraJoints !== !!extraWeights)
+    throw new Error("Character part additional skin data is incomplete");
   if (
     joints.itemSize !== 4 ||
     weights.itemSize !== 4 ||
     joints.count !== position.count ||
-    weights.count !== position.count
+    weights.count !== position.count ||
+    (extraJoints &&
+      (extraJoints.itemSize !== 4 || extraJoints.count !== position.count)) ||
+    (extraWeights &&
+      (extraWeights.itemSize !== 4 || extraWeights.count !== position.count))
   )
     throw new Error("Character part skin attributes do not match its vertices");
   modelRoot.updateWorldMatrix(true, true);
@@ -32,17 +40,23 @@ export const characterPartGeometry = (
     skeleton.bones.map((bone, index) => [bone.name, index]),
   );
   const indices = new Uint16Array(joints.count * 4);
+  const extraIndices = extraJoints && new Uint16Array(joints.count * 4);
   const used = new Map<number, number>();
-  for (let vertex = 0; vertex < joints.count; vertex++) {
-    for (let component = 0; component < 4; component++) {
-      if (weights.getComponent(vertex, component) === 0) continue;
-      const joint = joints.getComponent(vertex, component);
-      const bone = source.skeleton.bones[joint];
-      const target = bone && targetIndices.get(bone.name);
-      if (target === undefined)
-        throw new Error("Character part uses an unavailable joint");
-      used.set(joint, target);
-      indices[vertex * 4 + component] = target;
+  const sets = [{ joints, weights, indices }];
+  if (extraJoints && extraWeights && extraIndices)
+    sets.push({ joints: extraJoints, weights: extraWeights, indices: extraIndices });
+  for (const set of sets) {
+    for (let vertex = 0; vertex < joints.count; vertex++) {
+      for (let component = 0; component < 4; component++) {
+        if (set.weights.getComponent(vertex, component) === 0) continue;
+        const joint = set.joints.getComponent(vertex, component);
+        const bone = source.skeleton.bones[joint];
+        const target = bone && targetIndices.get(bone.name);
+        if (target === undefined)
+          throw new Error("Character part uses an unavailable joint");
+        used.set(joint, target);
+        set.indices[vertex * 4 + component] = target;
+      }
     }
   }
   const identity = new Matrix4();
@@ -73,6 +87,12 @@ export const characterPartGeometry = (
   const geometry = source.geometry.clone();
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
   geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
+  if (extraIndices && extraWeights) {
+    geometry.setAttribute("skinIndex1", new BufferAttribute(extraIndices, 4));
+    geometry.setAttribute("skinWeight1", extraWeights.clone());
+    geometry.deleteAttribute("joints_1");
+    geometry.deleteAttribute("weights_1");
+  }
   geometry.applyMatrix4(decode);
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
