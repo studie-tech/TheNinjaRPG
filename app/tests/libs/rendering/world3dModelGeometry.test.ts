@@ -1,0 +1,98 @@
+import { describe, expect, it } from "bun:test";
+import {
+  Bone,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Matrix4,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+} from "three";
+import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
+
+const part = () => {
+  const root = new Group(),
+    hip = new Bone(),
+    hand = new Bone();
+  hip.name = "hip";
+  hand.name = "hand";
+  hand.position.y = 1;
+  hip.add(hand);
+  root.add(hip);
+  root.updateMatrixWorld(true);
+  const decode = new Matrix4().makeScale(2, 2, 2).setPosition(0.5, 0.2, 0);
+  const bones = [hip, hand];
+  const inverse = bones.map((bone) => bone.matrixWorld.clone().invert());
+  const canonical = new Skeleton(bones, inverse);
+  const sourceSkin = new Skeleton(
+    [hand, hip],
+    [inverse[1], inverse[0]].map((matrix) => {
+      if (!matrix) throw new Error("Missing fixture inverse");
+      return matrix.clone().multiply(decode);
+    }),
+  );
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Uint16Array([0, 0, 0, 65535, 0, 0, 0, 65535, 0]), 3, true),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new BufferAttribute(new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(
+      new Uint8Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]),
+      4,
+      true,
+    ),
+  );
+  const source = new SkinnedMesh(geometry, new MeshStandardMaterial());
+  root.add(source);
+  source.bind(sourceSkin, new Matrix4());
+  return { root, hip, hand, source, canonical };
+};
+
+describe("3D modular bind space", () => {
+  it("decodes quantized positions and joint ordering without changing posed vertices", () => {
+    const c = part();
+    const geometry = characterPartGeometry(c.source, c.root, c.canonical);
+    expect(geometry.getAttribute("position").getX(1)).toBeCloseTo(2.5, 6);
+    expect(geometry.getAttribute("skinIndex").getX(0)).toBe(1);
+    expect(geometry.getAttribute("skinIndex").getX(2)).toBe(0);
+    expect(c.source.geometry.getAttribute("position").normalized).toBe(true);
+    const dressed = new SkinnedMesh(geometry, c.source.material);
+    c.root.add(dressed);
+    dressed.bind(c.canonical, new Matrix4());
+    c.root.position.set(13, 2, -7);
+    c.hand.rotation.z = 0.6;
+    c.root.updateMatrixWorld(true);
+    for (let vertex = 0; vertex < 3; vertex++) {
+      const a = new Vector3().fromBufferAttribute(
+        c.source.geometry.getAttribute("position"),
+        vertex,
+      );
+      c.source.localToWorld(c.source.applyBoneTransform(vertex, a));
+      const b = new Vector3().fromBufferAttribute(
+        geometry.getAttribute("position"),
+        vertex,
+      );
+      dressed.localToWorld(dressed.applyBoneTransform(vertex, b));
+      expect(a.distanceTo(b)).toBeLessThan(1e-5);
+    }
+    geometry.dispose();
+  });
+
+  it("rejects a mismatched rest pose instead of stretching clothes onto another rig", () => {
+    const c = part();
+    const inverse = c.canonical.boneInverses[1];
+    if (!inverse) throw new Error("Missing fixture inverse");
+    inverse.elements[13] = -1.5;
+    expect(() => characterPartGeometry(c.source, c.root, c.canonical)).toThrow(
+      "canonical rest pose",
+    );
+  });
+});
