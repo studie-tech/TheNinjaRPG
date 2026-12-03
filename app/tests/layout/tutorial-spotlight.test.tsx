@@ -51,9 +51,6 @@ afterEach(() => {
   }
   document.documentElement.style.removeProperty("--tutorial-toast-top");
   vi.restoreAllMocks();
-  // Restoring a spy on HTMLElement leaves Element's method there as an own property, which
-  // would shadow later suites' Element stubs; the DOM defines it on Element alone.
-  Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
   restoreBrowserGlobals();
 });
 
@@ -473,13 +470,13 @@ describe("toast clearance", () => {
     const box = { top: 10, left: 300, width: 60, height: 40 };
     let shown = box;
     // The hole, padded by 8 px around the box.
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        return this.hasAttribute("data-spotlight-keep")
-          ? rect(shown.top - 8, shown.left - 8, shown.width + 16, shown.height + 16)
-          : rect(0, 0, 0, 0);
-      },
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.hasAttribute("data-spotlight-keep")
+        ? rect(shown.top - 8, shown.left - 8, shown.width + 16, shown.height + 16)
+        : rect(0, 0, 0, 0);
+    });
     const root = document.documentElement.style;
     const view = render(<Spotlight box={shown} pointer={false} />);
     expect(root.getPropertyValue("--tutorial-toast-top")).toBe("70px");

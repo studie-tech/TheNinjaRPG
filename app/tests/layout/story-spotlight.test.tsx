@@ -22,6 +22,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  document.getElementById("story-target")?.remove();
   cleanup();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -40,67 +41,48 @@ const ringTarget = (shape?: "hex", pin?: string) => {
       <StorySpotlight isHidden={false} />
     </Provider>,
   );
-  return target;
 };
 
 describe("story spotlight", () => {
   it("rings a map tile as its hex", async () => {
-    const target = ringTarget("hex");
-    try {
-      await waitFor(() =>
-        expect(document.querySelector("[data-spotlight-keep] polygon")).not.toBeNull(),
-      );
-    } finally {
-      target.remove();
-    }
+    ringTarget("hex");
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep] polygon")).not.toBeNull(),
+    );
   });
 
   it("keeps a pin standing on the tile in front of its ring", async () => {
-    const target = ringTarget("hex", "0.25,-0.5,0.5,1");
-    try {
-      await waitFor(() =>
-        expect(
-          document.querySelector("[data-spotlight-keep] mask ellipse[fill='black']"),
-        ).not.toBeNull(),
-      );
-      const maskId = document
-        .querySelector("[data-spotlight-keep] mask ellipse")
-        ?.closest("mask")?.id;
-      for (const ring of document.querySelectorAll(
-        "[data-spotlight-keep] svg > polygon",
-      ))
-        expect(ring.getAttribute("mask")).toBe(`url(#${maskId})`);
-    } finally {
-      target.remove();
-    }
+    ringTarget("hex", "0.25,-0.5,0.5,1");
+    await waitFor(() =>
+      expect(
+        document.querySelector("[data-spotlight-keep] mask ellipse[fill='black']"),
+      ).not.toBeNull(),
+    );
+    const maskId = document
+      .querySelector("[data-spotlight-keep] mask ellipse")
+      ?.closest("mask")?.id;
+    for (const ring of document.querySelectorAll("[data-spotlight-keep] svg > polygon"))
+      expect(ring.getAttribute("mask")).toBe(`url(#${maskId})`);
   });
 
   it("keeps a figure standing on the tile in front of its ring", async () => {
-    const target = ringTarget("hex", "0.35,-0.45,0.3,1.45,figure");
-    try {
-      await waitFor(() =>
-        expect(
-          document.querySelector("[data-spotlight-keep] mask polygon[fill='black']"),
-        ).not.toBeNull(),
-      );
-      const body = document.querySelector(
-        "[data-spotlight-keep] mask polygon[fill='black']",
-      );
-      expect(body?.getAttribute("points")?.split(" ")).toHaveLength(4);
-    } finally {
-      target.remove();
-    }
+    ringTarget("hex", "0.35,-0.45,0.3,1.45,figure");
+    await waitFor(() =>
+      expect(
+        document.querySelector("[data-spotlight-keep] mask polygon[fill='black']"),
+      ).not.toBeNull(),
+    );
+    const body = document.querySelector(
+      "[data-spotlight-keep] mask polygon[fill='black']",
+    );
+    expect(body?.getAttribute("points")?.split(" ")).toHaveLength(4);
   });
 
   it("rings a control as a box", async () => {
-    const target = ringTarget();
-    try {
-      await waitFor(() =>
-        expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
-      );
-      expect(document.querySelector("[data-spotlight-keep] polygon")).toBeNull();
-    } finally {
-      target.remove();
-    }
+    ringTarget();
+    await waitFor(() =>
+      expect(document.querySelector("[data-spotlight-keep]")).not.toBeNull(),
+    );
+    expect(document.querySelector("[data-spotlight-keep] polygon")).toBeNull();
   });
 });

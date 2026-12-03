@@ -1,11 +1,11 @@
 import { beforeAll, expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { inArray } from "drizzle-orm";
 import { TERMINAL_DIALOG_PREFIX } from "@/drizzle/constants";
 import { quest } from "@/drizzle/schema";
 import { isQuestObjectiveAvailable } from "@/libs/objectives";
 import { getNewTrackers } from "@/libs/quest";
 import type { QuestTrackerType } from "@/validators/objectives";
+import { readMigration } from "../setup/migrations";
 import { trackerQuest, trackerUser } from "../setup/quest";
 import {
   describeWithDatabase,
@@ -14,10 +14,7 @@ import {
   runRawSql,
 } from "../setup/testDatabase";
 
-const migration = await readFile(
-  new URL("../../drizzle/migrations/0210_aspiring_felicia_hardy.sql", import.meta.url),
-  "utf8",
-);
+const migration = await readMigration("0210_aspiring_felicia_hardy.sql");
 const questInserts = migration
   .split(/;\n/)
   .map((entry) => entry.replace(/^\s*--.*$/gm, "").trim())

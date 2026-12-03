@@ -123,9 +123,6 @@ it("marks the mobile Activity control for story news and opens on it", () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  // Restoring a spy on HTMLElement leaves Element's method there as an own property, which
-  // would shadow later suites' Element stubs; the DOM defines it on Element alone.
-  Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
   localStorage.clear();
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });
   restoreBrowserGlobals();
@@ -494,10 +491,10 @@ it("brings the claim into view when Quests opens", () => {
   ));
   // The claim sits 120px below the bottom of the scrolling list.
   const rect = (top: number, bottom: number) => new DOMRect(0, top, 200, bottom - top);
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-    this: HTMLElement,
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
   ) {
-    return this.dataset.questClaim === undefined ? rect(0, 440) : rect(500, 560);
+    return !this.hasAttribute("data-quest-claim") ? rect(0, 440) : rect(500, 560);
   });
   const view = render(<ActivityDock>Lesson</ActivityDock>);
   fireEvent.mouseDown(view.getByRole("tab", { name: "Quests" }), {

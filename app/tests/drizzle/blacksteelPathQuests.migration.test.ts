@@ -1,5 +1,4 @@
 import { expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import {
   BLACKSTEEL_DOUBLE_AI_ID,
@@ -9,11 +8,9 @@ import {
 } from "@/drizzle/constants";
 import { GENIN_QUEST_OBJECTIVES, STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
 import { AllObjectives } from "@/validators/objectives";
+import { readMigration } from "../setup/migrations";
 
-const migration = await readFile(
-  new URL("../../drizzle/migrations/0210_aspiring_felicia_hardy.sql", import.meta.url),
-  "utf8",
-);
+const migration = await readMigration("0210_aspiring_felicia_hardy.sql");
 
 /** The quest content a `CAST('…' AS JSON)` update writes for one quest id. */
 const questContent = (questId: string) => {

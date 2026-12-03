@@ -1,10 +1,10 @@
 import { beforeEach, expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { gameAsset, quest } from "@/drizzle/schema";
 import { AllObjectives } from "@/validators/objectives";
 import { insertQuests } from "../setup/factories";
+import { readMigration } from "../setup/migrations";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -12,10 +12,7 @@ import {
   runRawSql,
 } from "../setup/testDatabase";
 
-const migration = await readFile(
-  new URL("../../drizzle/migrations/0210_aspiring_felicia_hardy.sql", import.meta.url),
-  "utf8",
-);
+const migration = await readMigration("0210_aspiring_felicia_hardy.sql");
 const statements = migration
   .split(/;\n/)
   .map((entry) => entry.replace(/^\s*--.*$/gm, ""));

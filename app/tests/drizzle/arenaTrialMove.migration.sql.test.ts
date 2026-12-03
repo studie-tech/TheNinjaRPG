@@ -1,11 +1,11 @@
 import { beforeEach, expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import { userData } from "@/drizzle/schema";
 import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
 import { QuestTracker } from "@/validators/objectives";
 import { insertUsers } from "../setup/factories";
+import { readMigration } from "../setup/migrations";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -13,10 +13,7 @@ import {
   runRawSql,
 } from "../setup/testDatabase";
 
-const migration = await readFile(
-  new URL("../../drizzle/migrations/0210_aspiring_felicia_hardy.sql", import.meta.url),
-  "utf8",
-);
+const migration = await readMigration("0210_aspiring_felicia_hardy.sql");
 const statement = migration
   .split(/;\n/)
   .find((entry) => entry.includes('"selectedNextObjectiveId": "tArna"'))
