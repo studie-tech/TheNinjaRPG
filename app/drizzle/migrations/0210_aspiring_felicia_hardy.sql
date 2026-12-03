@@ -606,7 +606,8 @@ WHERE `id` = 'ueFeuSqUC5yDbLLUuYZgL'
 UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.sceneCharacters', JSON_ARRAY('xqugvFDL-jfUrvpRPZceK'),
     '$.objectives[2].item_name', 'Surveying satchel')
-WHERE `id` = 'LK9kvaTvX0nUThUJM1FWZ';
+WHERE `id` = 'LK9kvaTvX0nUThUJM1FWZ'
+  AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[2].id')) = 'c1';
 
 -- The Long Road
 UPDATE `Quest` SET `content` = JSON_SET(`content`,
@@ -616,6 +617,7 @@ UPDATE `Quest` SET `content` = JSON_SET(`content`,
     '$.objectives[2].sceneCharacters', JSON_ARRAY('xsikTqetvzo5OXKdTicK6', 'H6mwKDl4YOK2n8kkS4Vpp'),
     '$.objectives[3].sceneCharacters', JSON_ARRAY('H6mwKDl4YOK2n8kkS4Vpp'))
 WHERE `id` = '8C7MyiuvZjU0ueyWx8EF5'
+  AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[2].id')) = 'd2'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[3].id')) = 'b1'
   AND JSON_UNQUOTE(JSON_EXTRACT(`content`, '$.objectives[5].id')) = 'w1';
 
