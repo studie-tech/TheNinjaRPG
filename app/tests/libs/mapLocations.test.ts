@@ -1087,7 +1087,7 @@ const renderThenMove = async (
     friendlyAttack: false,
     unmarkedObjectiveIds: new Set(locations.map((location) => location.objectiveId)),
   });
-  expect(recipes.filter((recipe) => recipe.quest)).toEqual([]);
+  expect(recipes.filter((recipe) => recipe.questId)).toEqual([]);
   const client = new QueryClient();
   const key = [["profile", "getUser"], { type: "query" }];
   client.setQueryData(key, { userData: actor });

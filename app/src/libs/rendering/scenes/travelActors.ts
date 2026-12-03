@@ -725,7 +725,7 @@ export const createTravelActors = (
           const { recipe } = record;
           return {
             key: recipe.key,
-            type: recipe.quest
+            type: recipe.questId
               ? "questMarker"
               : recipe.battleId
                 ? "battleMarker"
@@ -734,6 +734,7 @@ export const createTravelActors = (
             npcPlacementId: recipe.user?.npcPlacementId,
             npcCopy: recipe.user?.npcCopy,
             battleId: recipe.battleId,
+            questId: recipe.questId,
             longitude: recipe.tile.col,
             latitude: recipe.tile.row,
           };
@@ -904,7 +905,7 @@ export const createTravelActors = (
       // Walking players and quest markers re-sort the moment they cross scenery.
       if (
         (recipe.user?.npcInteractionType !== "AMBIENT" || recipe.user.isStoryActor) &&
-        (record.x !== fromX || record.y !== fromY || recipe.quest)
+        (record.x !== fromX || record.y !== fromY || recipe.questId)
       )
         urgentDepth = true;
       record.retainedFigure?.character?.render(
@@ -920,7 +921,7 @@ export const createTravelActors = (
       if (record.loops)
         record.art?.animateLoops(frame, { moving, heading: record.heading });
       if (record.cast) paintCast(record);
-      root.position.set(record.x + (recipe.quest ? wobble : 0), record.y);
+      root.position.set(record.x + (recipe.questId ? wobble : 0), record.y);
       if (record.retainedFigure && !record.retainedFigure.root.destroyed) {
         record.retainedFigure.root.position.copyFrom(root.position);
         record.retainedFigure.root.zIndex = root.zIndex;
@@ -1417,9 +1418,9 @@ export const travelActorRecipes = (
             ? 0x9c273a
             : 0x6666a3;
       recipes.push({
-        key: `quest:${objective.id}`,
+        key: `quest:${objective.questId}:${objective.id}`,
         tile,
-        quest: true,
+        questId: objective.questId,
         offset: { x: 0, y: 0 },
         parts: [
           part(tile, "marker", IMG_SECTOR_USER_MARKER, 1.8, 0.5, 1.35, {
@@ -1802,6 +1803,8 @@ export type TravelActorHit = {
   npcPlacementId?: string;
   npcCopy?: number;
   battleId?: string;
+  /** The quest of a tapped objective marker. */
+  questId?: string;
   longitude: number;
   latitude: number;
 };
@@ -1811,7 +1814,8 @@ type ActorRecipe = {
   parts: WorldSpriteDescription[];
   user?: SectorUser;
   battleId?: string;
-  quest?: boolean;
+  /** The quest whose objective this marker shows. */
+  questId?: string;
   /** Ground displacement shared by artwork, shadows, hit areas and walking destinations. */
   offset: { x: number; y: number };
 };

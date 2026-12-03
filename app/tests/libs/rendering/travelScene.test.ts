@@ -1333,7 +1333,8 @@ describe("travel scene ground depth", () => {
       actors.animate(frame());
       await settle();
       const root = actors.container.children.find(
-        (child) => child.label === (kind === "battle" ? "battle:battle" : "quest:goal"),
+        (child) =>
+          child.label === (kind === "battle" ? "battle:battle" : "quest:quest:goal"),
       )!;
       const npcRoot = actors.container.children.find(
         (child) => child.label === "npc:npc:0:0",
@@ -1462,7 +1463,7 @@ describe("travel scene ground depth", () => {
         .parentRenderLayer,
     ).toBe(overlay);
     expect(
-      actors.container.children.find((child) => child.label === "quest:goal")!
+      actors.container.children.find((child) => child.label === "quest:quest:goal")!
         .parentRenderLayer,
     ).toBe(overlay);
     const talk = actors.container.children

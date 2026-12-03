@@ -88,6 +88,13 @@ describe("getNewTrackers — timed collect_item", () => {
     expect(granted).toBe(true);
   });
 
+  it("says what was collected once the timer completes the objective", () => {
+    const user = makeCollectUser(1, new Date(START - 60_000).toISOString());
+    expect(evaluate(user).result.notifications).toContain(
+      "Herb collected for Quest timed-collect-quest.",
+    );
+  });
+
   it("does not round a fractional-second deadline up to the next whole second", () => {
     // 0.301 min = 18.06 s. A floored elapsed-seconds compare would hold this until 19 s.
     const startedAt = new Date(START).toISOString();

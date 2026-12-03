@@ -14,6 +14,7 @@ import {
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import {
+  getSpotlightPin,
   getSpotlightShape,
   getUsableHighlightElement,
   isSameBox,
@@ -134,6 +135,7 @@ export const StorySpotlight: React.FC<{
   const [box, setBox] = useState<SpotlightBox | null>(null);
   // A map tile is ringed as its hex, like the tutorial's own spotlight.
   const [shape, setShape] = useState<SpotlightShape>("rect");
+  const [pin, setPin] = useState<string>();
   const setPointedId = useSetAtom(storyPointedIdAtom);
   const scrolledTo = useRef<string>(undefined);
   useEffect(() => {
@@ -162,6 +164,7 @@ export const StorySpotlight: React.FC<{
         : null;
       setBox((prev) => (prev && next && isSameBox(prev, next) ? prev : next));
       setShape(element ? getSpotlightShape(element) : "rect");
+      setPin(element ? getSpotlightPin(element) : undefined);
       setPointedId(element?.id);
       return element ?? null;
     });
@@ -179,7 +182,7 @@ export const StorySpotlight: React.FC<{
     };
   }, [isPointing, isFull, idsKey, pathname, setPointedId]);
   return box ? (
-    <Spotlight box={box} dim={false} pointer={isFull} shape={shape} />
+    <Spotlight box={box} dim={false} pointer={isFull} shape={shape} pin={pin} />
   ) : null;
 };
 

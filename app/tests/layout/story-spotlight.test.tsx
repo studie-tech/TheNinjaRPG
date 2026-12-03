@@ -2,9 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import * as guidance from "@/hooks/useStoryGuidance";
-import { StorySpotlight } from "@/layout/StoryDock";
+import type * as StoryDock from "@/layout/StoryDock";
 import * as routing from "@/utils/routing";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+
+// Another suite replaces the story dock with a stub, and Bun keeps module mocks across
+// files; the query-suffixed import loads the real spotlight.
+const realStoryDockPath = "../../src/layout/StoryDock.tsx?real";
+const { StorySpotlight } = (await import(realStoryDockPath)) as typeof StoryDock;
 
 beforeEach(() => {
   installBrowserGlobals({ resizeObserver: true, animationFrame: true });
@@ -23,10 +28,11 @@ afterEach(() => {
 });
 
 /** Render the story ring over one target that marks its outline as `shape`. */
-const ringTarget = (shape?: "hex") => {
+const ringTarget = (shape?: "hex", pin?: string) => {
   const target = document.createElement("div");
   target.id = "story-target";
   if (shape) target.setAttribute("data-spotlight-shape", shape);
+  if (pin) target.setAttribute("data-spotlight-pin", pin);
   target.getBoundingClientRect = () => new DOMRect(100, 100, 80, 40);
   document.body.append(target);
   render(
@@ -44,6 +50,23 @@ describe("story spotlight", () => {
       await waitFor(() =>
         expect(document.querySelector("[data-spotlight-keep] polygon")).not.toBeNull(),
       );
+    } finally {
+      target.remove();
+    }
+  });
+
+  it("keeps a pin standing on the tile in front of its ring", async () => {
+    const target = ringTarget("hex", "0.25,-0.5,0.5,1");
+    try {
+      await waitFor(() =>
+        expect(
+          document.querySelector("[data-spotlight-keep] mask ellipse[fill='black']"),
+        ).not.toBeNull(),
+      );
+      for (const ring of document.querySelectorAll(
+        "[data-spotlight-keep] svg > polygon",
+      ))
+        expect(ring.getAttribute("mask")).toMatch(/^url\(#hex-ring-/);
     } finally {
       target.remove();
     }

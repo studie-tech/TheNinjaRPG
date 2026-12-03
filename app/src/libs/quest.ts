@@ -206,7 +206,8 @@ export const filterQuestTrackersForDbPersist = (
  */
 export const getActiveObjectives = (user: NonNullable<UserWithRelations>) => {
   const activeQuests = user.userQuests.map((uq) => uq.quest);
-  const activeObjectives: AllObjectivesType[] = [];
+  // Objective ids repeat across quests, so each keeps the quest it belongs to.
+  const activeObjectives: (AllObjectivesType & { questId: string })[] = [];
   activeQuests.forEach((quest) => {
     const tracker = user.questData?.find((q) => q.id === quest.id);
     quest?.content.objectives.forEach((objective, i) => {
@@ -215,7 +216,7 @@ export const getActiveObjectives = (user: NonNullable<UserWithRelations>) => {
       }
       const goal = tracker?.goals.find((g) => g.id === objective.id);
       if (goal && goal.done === false) {
-        const resolved = { ...objective };
+        const resolved = { ...objective, questId: quest.id };
         resolved.sector = goal.sector ?? objective.sector;
         resolved.longitude = goal.longitude ?? objective.longitude;
         resolved.latitude = goal.latitude ?? objective.latitude;
@@ -967,6 +968,11 @@ export const getNewTrackers = (
                   type: "add_item",
                   ids: objective.collectItemIds,
                 });
+                notifications.push(
+                  objective.item_name && objective.item_name !== UNNAMED_QUEST_ITEM
+                    ? `${objective.item_name} collected for ${quest.name}.`
+                    : `Collection finished for ${quest.name}.`,
+                );
                 if (questTracker.party || status.partyEffectsApplied === false)
                   status.partyEffectsApplied = true;
                 status.done = true;
@@ -1800,3 +1806,6 @@ export type ObjectiveTrackerTaskInput = {
   /** Opponent tier of a `win_card_duel` win. */
   duelTier?: KessenTier;
 };
+
+/** The item name quest content carries when its author never named the item. */
+const UNNAMED_QUEST_ITEM = "Unknown";

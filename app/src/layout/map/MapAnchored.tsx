@@ -23,6 +23,7 @@ export const MapAnchored = ({
   id,
   className,
   shape,
+  pin,
   onPlaced,
   children,
 }: {
@@ -33,6 +34,8 @@ export const MapAnchored = ({
   className?: string;
   /** Marks the box as a map hex, so a tutorial spotlight on it rings the hex. */
   shape?: "hex";
+  /** A map pin standing on the hex, in tiles from its tip: a ring around the hex passes behind it. */
+  pin?: { width: number; height: number };
   /** Runs after each move, for anything outside that measures the box. */
   onPlaced?: () => void;
   children?: React.ReactNode;
@@ -44,6 +47,8 @@ export const MapAnchored = ({
     onPlacedRef.current = onPlaced;
   });
   const anchorKey = anchor ? JSON.stringify(anchor) : "";
+  const pinWidth = pin?.width;
+  const pinHeight = pin?.height;
   useEffect(() => {
     const element = ref.current;
     const place = (point: Parameters<Parameters<MapAnchors["follow"]>[2]>[0]) => {
@@ -60,13 +65,34 @@ export const MapAnchored = ({
         element.style.top = `${rect.top}px`;
         element.style.width = `${rect.width}px`;
         element.style.height = `${rect.height}px`;
+        if (pinWidth && pinHeight) {
+          const width = point.tile * pinWidth;
+          const height = point.tile * pinHeight;
+          element.dataset.spotlightPin = [
+            (point.x - width / 2 - rect.left) / rect.width,
+            (point.foot - height - rect.top) / rect.height,
+            width / rect.width,
+            height / rect.height,
+          ]
+            .map((share) => share.toFixed(3))
+            .join(",");
+        }
       }
       onPlacedRef.current?.();
     };
     place(null);
     if (!anchorKey) return;
     return anchors.follow(followId, JSON.parse(anchorKey) as MapAnchor, place);
-  }, [anchors, anchorKey, followId, box.width, box.height, box.isOnTile]);
+  }, [
+    anchors,
+    anchorKey,
+    followId,
+    box.width,
+    box.height,
+    box.isOnTile,
+    pinWidth,
+    pinHeight,
+  ]);
   return (
     <div
       ref={ref}

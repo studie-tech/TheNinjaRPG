@@ -44,6 +44,7 @@ export const Spotlight = ({
   pointer = true,
   holeClassName,
   shape = "rect",
+  pin,
   onPress,
   children,
 }: {
@@ -62,6 +63,8 @@ export const Spotlight = ({
   holeClassName?: string;
   /** The hole's outline: a box, or the hex of a map tile. */
   shape?: SpotlightShape;
+  /** A pin standing on a ringed hex (see `getSpotlightPin`), kept in front of the ring. */
+  pin?: string;
   /** Takes the presses in the hole, for something shown rather than used. */
   onPress?: () => void;
   /** Rendered inside the ring, such as a button covering the hole. */
@@ -127,7 +130,7 @@ export const Spotlight = ({
         style={spotlightHoleStyle(box)}
       >
         {shape === "hex" ? (
-          <HexRing ping={ping} />
+          <HexRing ping={ping} pin={getPinCutout(pin, box)} />
         ) : (
           ping && (
             <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
@@ -163,31 +166,56 @@ export const Spotlight = ({
   );
 };
 
-/** The amber ring of a hex hole, pulsing outward like the box ring's ping. */
-const HexRing = ({ ping }: { ping: boolean }) => (
-  <svg
-    className="pointer-events-none absolute inset-0 h-full w-full overflow-visible drop-shadow-[0_0_9px_rgba(245,158,11,0.8)]"
-    viewBox="0 0 100 100"
-    preserveAspectRatio="none"
-    aria-hidden="true"
-  >
-    {ping && (
+/**
+ * The amber ring of a hex hole, pulsing outward like the box ring's ping. A pin standing on
+ * the hex is cut out of it, so the ring passes behind the pin.
+ */
+const HexRing = ({ ping, pin }: { ping: boolean; pin?: PinCutout }) => {
+  const maskId = `hex-ring-${useId().replace(/[^\w-]/g, "")}`;
+  const mask = pin ? `url(#${maskId})` : undefined;
+  return (
+    <svg
+      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible drop-shadow-[0_0_9px_rgba(245,158,11,0.8)]"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {pin && (
+        <defs>
+          <mask
+            id={maskId}
+            maskUnits="userSpaceOnUse"
+            x="-100"
+            y="-200"
+            width="300"
+            height="400"
+          >
+            <rect x="-100" y="-200" width="300" height="400" fill="white" />
+            <ellipse {...pin.head} fill="black" />
+            <polygon points={pin.tip} fill="black" />
+          </mask>
+        </defs>
+      )}
+      {ping && (
+        <polygon
+          points={HEX_RING_POINTS}
+          mask={mask}
+          className="animate-ping fill-none stroke-amber-300 [transform-box:fill-box] [transform-origin:center] motion-reduce:hidden"
+          strokeWidth={3}
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
       <polygon
         points={HEX_RING_POINTS}
-        className="animate-ping fill-none stroke-amber-300 [transform-box:fill-box] [transform-origin:center] motion-reduce:hidden"
+        mask={mask}
+        className="fill-none stroke-amber-400"
         strokeWidth={3}
+        strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
       />
-    )}
-    <polygon
-      points={HEX_RING_POINTS}
-      className="fill-none stroke-amber-400"
-      strokeWidth={3}
-      strokeLinejoin="round"
-      vectorEffect="non-scaling-stroke"
-    />
-  </svg>
-);
+    </svg>
+  );
+};
 
 /**
  * Dims the page around a highlight. A mask cut-out rather than a huge
@@ -767,6 +795,50 @@ export const setToastClearance = (source: string, top: number | null) => {
 export const getSpotlightShape = (element: Element): SpotlightShape =>
   element.getAttribute("data-spotlight-shape") === "hex" ? "hex" : "rect";
 
+/**
+ * Where a map pin standing on a ringed hex stands, as an element marks it: `left,top,width,
+ * height` in shares of the element's box, with the pin's tip at the bottom.
+ */
+export const getSpotlightPin = (element: Element) =>
+  element.getAttribute("data-spotlight-pin") ?? undefined;
+
+/**
+ * A marked pin in the hex ring's 100 x 100 view of the padded hole: a round head as wide as
+ * the pin, and the point below it.
+ */
+const getPinCutout = (
+  pin: string | undefined,
+  box: SpotlightBox,
+): PinCutout | undefined => {
+  const parts = pin?.split(",").map(Number);
+  if (!parts || parts.length !== 4 || parts.some((part) => !Number.isFinite(part)))
+    return undefined;
+  const [left = 0, top = 0, width = 0, height = 0] = parts;
+  const holeWidth = box.width + HOLE_PADDING_PX * 2;
+  const holeHeight = box.height + HOLE_PADDING_PX * 2;
+  const x = (px: number) => ((HOLE_PADDING_PX + px) / holeWidth) * 100;
+  const y = (px: number) => ((HOLE_PADDING_PX + px) / holeHeight) * 100;
+  const radius = (width * box.width) / 2;
+  const centreX = left * box.width + radius;
+  const headY = top * box.height + radius;
+  const tipY = (top + height) * box.height;
+  return {
+    head: {
+      cx: x(centreX),
+      cy: y(headY),
+      rx: (radius / holeWidth) * 100,
+      ry: (radius / holeHeight) * 100,
+    },
+    tip: [
+      [x(centreX - radius), y(headY)],
+      [x(centreX + radius), y(headY)],
+      [x(centreX), y(tipY)],
+    ]
+      .map((point) => point.join(","))
+      .join(" "),
+  };
+};
+
 /** The flat-topped hex filling `box` grown by `padding`, as SVG polygon points. */
 const hexPoints = (box: SpotlightBox, padding: number) => {
   const left = box.left - padding,
@@ -886,6 +958,11 @@ const MARK_PADDING_PX = 3;
 export type SpotlightBox = TutorialScreenBox;
 /** The outline of a spotlight's hole. */
 export type SpotlightShape = "rect" | "hex";
+/** A pin cut out of the hex ring, in its viewBox units. */
+type PinCutout = {
+  head: { cx: number; cy: number; rx: number; ry: number };
+  tip: string;
+};
 
 /** A marked element's box and name; `key` tells marks apart across measurements. */
 export interface SpotlightMark {

@@ -68,6 +68,7 @@ import {
   getDodgedPanelTop,
   getPanelPlaceOverDialog,
   getSpotlightPanel,
+  getSpotlightPin,
   getSpotlightScene,
   getSpotlightShape,
   getUsableHighlightElement,
@@ -1473,6 +1474,7 @@ const PlayerTutorialAssistant: React.FC<
             ping={showPointer}
             pointer={showPointer}
             shape={highlight.shape}
+            pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
             onPress={isHighlightNext ? () => handleNextStep() : undefined}
           />
@@ -1666,6 +1668,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
           scene={box.scene}
           marks={marks}
           shape={box.shape}
+          pin={box.pin}
           holeClassName="pointer-events-none bg-transparent"
         />
       ) : null}
@@ -2124,6 +2127,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     /** The scene or panel the element is part of, which stays lit around it. */
     scene: SpotlightBox | null;
     shape: SpotlightShape;
+    pin: string | undefined;
   } | null>(null);
   // Placement of the current highlight, keyed by step, element and width. One owner
   // decides where a highlight belongs, so scrolling never fights itself.
@@ -2465,6 +2469,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
         height: rect.height,
         scene: scene && clipToHostedPage(highlightInfo.element, scene),
         shape: getSpotlightShape(highlightInfo.element),
+        pin: getSpotlightPin(highlightInfo.element),
       };
       setHighlight((prev) =>
         prev &&
@@ -2472,6 +2477,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
         prev.elementId === next.elementId &&
         prev.isRevealed === next.isRevealed &&
         prev.shape === next.shape &&
+        prev.pin === next.pin &&
         isSameBox(prev, next) &&
         isSameOptionalBox(prev.scene, next.scene)
           ? prev

@@ -2407,6 +2407,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       npcCopy?: number;
       userId?: string;
       battleId?: string;
+      questId?: string;
     }[] = [];
     if (hit.actor) candidates.push(hit.actor);
     if (hit.tile)
@@ -2430,6 +2431,16 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             success: false,
             message: "That location is outside the map",
           });
+          return false;
+        }
+        // On the marker's own tile its quest has nothing left to walk to: the tap shows
+        // the quest update again, as arriving there did.
+        const position = animatedPositionRef.current ?? {
+          x: userRef.current?.longitude,
+          y: userRef.current?.latitude,
+        };
+        if (questMarker.questId && position.x === x && position.y === y) {
+          setLogbookModalQuestId(questMarker.questId);
           return false;
         }
         pendingCrossRef.current = null;
@@ -2847,6 +2858,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           anchor={OBJECTIVE_ANCHOR}
           box={MARKED_TILE_BOX}
           shape="hex"
+          pin={OBJECTIVE_PIN}
           id={TUTORIAL_OBJECTIVE_MARKER_ID}
           onPlaced={announceTutorialLayout}
         />
@@ -3233,6 +3245,8 @@ const STORY_FIGURE_BOX = { width: 2.2, height: 1.7 };
 /** A marked tile's own hex, twice as wide as it is tall, laid over the tile itself. */
 const MARKED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
 const OBJECTIVE_ANCHOR: MapAnchor = { kind: "objective" };
+/** The objective's pin in tiles, which stands in front of the hex ringed around its tile. */
+const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
 const announceTutorialLayout = () =>
   window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
 /** Whether a lesson asks the player to tap their objective's marker on the map. */
