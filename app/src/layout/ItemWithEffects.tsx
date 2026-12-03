@@ -1050,7 +1050,9 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
           {/* Show quest timing specific details for story and event quests */}
           {"questType" in item && ["story", "event"].includes(item.questType) && (
             <div className="my-2 grid grid-cols-2 rounded-lg bg-poppopover p-2">
+              {/* Repeatable player quests use period completion limits, not lifetime attempts. */}
               {"maxAttempts" in item &&
+                (!playerView || item.retryDelay === "none") &&
                 (item.maxAttempts > 0 ||
                   item.maxAttempts === QUEST_LIMIT_UNLIMITED) && (
                   <p>
