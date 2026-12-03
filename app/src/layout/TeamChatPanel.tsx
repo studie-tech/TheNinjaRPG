@@ -19,7 +19,12 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   conversationId,
   title = "Team Chat",
 }) => {
-  const { data: userData, pusher } = useRequiredUserDataSelector((u) => ({
+  const {
+    data: userData,
+    pusher,
+    prepareUserUpdate,
+    updateUser,
+  } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
     isBanned: u.isBanned,
     isSilenced: u.isSilenced,
@@ -53,14 +58,17 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
 
   const { mutate: sendMessage, isPending: isSending } =
     api.comments.createConversationComment.useMutation({
+      onMutate: prepareUserUpdate,
       onError: (error) => showMutationToast({ success: false, message: error.message }),
-      onSuccess: async (data, newMessage) => {
+      onSuccess: async (data, newMessage, revision) => {
         if (!data.success) {
           showMutationToast(data);
           return;
         }
 
         setMessage("");
+        // A message can finish a story objective.
+        void updateUser(data, { revision });
         await refreshConversationComments(newMessage.object_id);
       },
     });

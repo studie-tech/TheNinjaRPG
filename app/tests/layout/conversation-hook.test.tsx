@@ -91,7 +91,12 @@ beforeEach(() => {
   });
   vi.spyOn(userContext, "useUserDataSelector").mockImplementation(((
     select: (profile: typeof user) => unknown,
-  ) => ({ data: select(user), pusher })) as never);
+  ) => ({
+    data: select(user),
+    pusher,
+    prepareUserUpdate: () => undefined,
+    updateUser: async () => true,
+  })) as never);
   vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
   vi.spyOn(media, "useMediaQuery").mockReturnValue(false);
 });
