@@ -36,6 +36,8 @@ export const BattleReplay = ({
       getNextPageParam: (page) => page.nextCursor,
       // Reopening playback recovers recordings cached before their final actions.
       staleTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
     },
   );
   const { fetchNextPage } = query;
@@ -51,7 +53,8 @@ export const BattleReplay = ({
   );
   const frames = useMemo(() => rebuildBattleReplay(entries), [entries]);
   const finalRecord = entries.at(-1)?.replay;
-  const complete = finalRecord?.kind === "step" && finalRecord.complete;
+  const complete =
+    !query.hasNextPage && finalRecord?.kind === "step" && finalRecord.complete;
   const last = Math.max(0, (frames?.length ?? 0) - 1);
   const position = Math.min(index, last);
   const desiredBattle = frames?.[position];
@@ -118,7 +121,7 @@ export const BattleReplay = ({
 
   /** Load newly saved actions without advancing combat or moving the selected frame. */
   const refresh = async () => {
-    jump(position);
+    jump(visiblePosition);
     await Promise.all([query.refetch(), onRefresh?.()]);
   };
   const refreshButton = (
@@ -138,7 +141,7 @@ export const BattleReplay = ({
         Could not load the replay. <Button onClick={() => void refresh()}>Retry</Button>
       </div>
     );
-  if (query.isPending || query.hasNextPage)
+  if (query.isPending || (query.hasNextPage && !battle))
     return (
       <div>
         <Loader explanation="Loading Replay" />
@@ -166,6 +169,19 @@ export const BattleReplay = ({
           Could not refresh the replay. Saved actions are still shown.
         </p>
       )}
+      {query.hasNextPage &&
+        (query.isFetchNextPageError ? (
+          <div role="alert" className="text-destructive text-sm">
+            Could not load more saved actions. Saved actions are still shown.{" "}
+            <Button disabled={query.isFetching} onClick={() => void fetchNextPage()}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="text-muted-foreground text-sm">
+            Loading more saved actions...
+          </p>
+        ))}
       {!complete && (
         <p role="status" className="text-muted-foreground text-sm">
           Only saved actions are shown. Refresh to check for more.
@@ -252,7 +268,9 @@ export const BattleReplay = ({
         </span>
         <span role="status">
           {shareMessage ||
-            (visiblePosition === last && last > 0 ? "End of recording" : "")}
+            (!query.hasNextPage && visiblePosition === last && last > 0
+              ? "End of recording"
+              : "")}
         </span>
       </div>
       <input
