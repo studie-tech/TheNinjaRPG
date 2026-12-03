@@ -77,7 +77,9 @@ const SectorPreview = (props: SectorPreviewProps) => {
       )}
       {isReady && !!scene.current?.missingAssets && (
         <p className="text-sm">
-          Some scenery could not be loaded. Refresh to try again.
+          {props.threeDimensional
+            ? "Some 3D structures are unavailable."
+            : "Some scenery could not be loaded. Refresh to try again."}
         </p>
       )}
     </div>
