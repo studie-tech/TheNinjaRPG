@@ -3,7 +3,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import { readMigration, withMigrationSandbox } from "../setup/migrations";
 import { describeWithDatabase } from "../setup/testDatabase";
 
-const migration = await readMigration("0204_overjoyed_microbe.sql");
+const migration = await readMigration("0205_square_carmella_unuscione.sql");
 const baseline = [
   "ActivityStreakReward",
   "AiProfile",
