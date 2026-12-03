@@ -81,7 +81,15 @@ describeWithDatabase("TopRankinGames vote recording", () => {
     await insertUsers([
       { userId: "voter", reputationPoints: 0, reputationPointsTotal: 0 },
     ]);
-    await insertUserVotes([{ userId: "voter", secret: "vote-token" }]);
+    await insertUserVotes([
+      {
+        userId: "voter",
+        secret: "vote-token",
+        shinobiRank: true,
+        shinobiRankVoteId: "other-provider",
+        shinobiRankVotedAt: today,
+      },
+    ]);
   });
 
   afterEach(() => {
@@ -162,6 +170,7 @@ describeWithDatabase("TopRankinGames vote recording", () => {
     expect((await caller.claimVotes()).success).toBe(true);
     expect((await resetDailyVotes()).status).toBe(200);
     const afterReset = await readVote();
+    await database.update(userVote).set({ shinobiRank: true });
     for (const site of ["mmohub", "arenaTop100", "topWebGames"]) {
       await updateUserVoteForHandleVote(database, site, today, afterReset!.secret);
     }
