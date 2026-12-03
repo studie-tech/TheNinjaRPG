@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { QUEST_LIMIT_UNLIMITED, QuestTypesWithMaxAttempts } from "@/drizzle/constants";
 import { isAvailableUserQuests, periodCapReached } from "@/libs/quest/availability";
+import { periodStart } from "@/utils/time";
 
 const NOW = new Date("2026-06-19T12:00:00Z"); // Fri; week start Mon 2026-06-15
 
@@ -186,8 +187,7 @@ describe("isAvailableUserQuests — period cap vs lifetime cap", () => {
   it.each(["daily", "weekly", "monthly"] as const)(
     "repeatable quest (%s) ignores the lifetime attempt cap after a period reset",
     (retryDelay) => {
-      // Regression (ticket UrjRkVYlhP): a daily battle pyramid with 100/100 lifetime attempts
-      // stayed locked with "Quest has been attempted too many times" after the daily reset.
+      // A stale completion count at the cap must reset for every retry period.
       const result = isAvailableUserQuests(
         {
           ...repeatable,
@@ -195,8 +195,8 @@ describe("isAvailableUserQuests — period cap vs lifetime cap", () => {
           maxCompletes: 100,
           previousAttempts: 100,
           previousCompletes: 100,
-          periodCompletes: 8,
-          periodStartAt: priorPeriod,
+          periodCompletes: 100,
+          periodStartAt: new Date(periodStart(retryDelay, new Date()).getTime() - 1),
         },
         user,
       );
