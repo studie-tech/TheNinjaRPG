@@ -1,6 +1,14 @@
 "use client";
 
-import { Pause, Play, RotateCcw, Share2, SkipBack, SkipForward } from "lucide-react";
+import {
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Share2,
+  SkipBack,
+  SkipForward,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -14,8 +22,14 @@ import { rebuildBattleReplay } from "@/libs/combat/replay";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getEffectiveCurPool, getEffectiveMaxPool } from "@/libs/combat/util";
 
-/** Finished-battle playback consumes only recorded public state and logged outcomes. */
-export const BattleReplay = ({ battleId }: { battleId: string }) => {
+/** Playback consumes saved public actions, including the recorded prefix of an ongoing fight. */
+export const BattleReplay = ({
+  battleId,
+  onRefresh,
+}: {
+  battleId: string;
+  onRefresh?: () => Promise<unknown>;
+}) => {
   const query = api.combat.getBattleReplay.useInfiniteQuery(
     { battleId },
     {
@@ -102,11 +116,26 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
     setSeek((value) => value + 1);
   };
 
+  /** Load newly saved actions without advancing combat or moving the selected frame. */
+  const refresh = async () => {
+    jump(position);
+    await Promise.all([query.refetch(), onRefresh?.()]);
+  };
+  const refreshButton = (
+    <Button
+      variant="outline"
+      disabled={query.isFetching}
+      onClick={() => void refresh()}
+    >
+      <RefreshCw className="mr-1 h-4 w-4" />
+      Refresh
+    </Button>
+  );
+
   if (query.isError && !query.data)
     return (
       <div role="alert">
-        Could not load the replay.{" "}
-        <Button onClick={() => void query.refetch()}>Retry</Button>
+        Could not load the replay. <Button onClick={() => void refresh()}>Retry</Button>
       </div>
     );
   if (query.isPending || query.hasNextPage)
@@ -120,18 +149,26 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
     );
   if (!battle || !desiredBattle || !frames)
     return (
-      <p className="py-4 text-muted-foreground">
-        Replay unavailable. This battle has no complete recording, or its action log has
-        expired. Battles started before replay recording can still be read in the Log
-        tab.
-      </p>
+      <div className="flex flex-col items-start gap-2 py-4">
+        <p className="text-muted-foreground">
+          Replay unavailable. This battle has no usable recording, or its action log has
+          expired. Battles started before replay recording can still be read in the Log
+          tab.
+        </p>
+        {refreshButton}
+      </div>
     );
 
   return (
     <div className="@container flex flex-col gap-3">
+      {query.isRefetchError && (
+        <p role="alert" className="text-destructive text-sm">
+          Could not refresh the replay. Saved actions are still shown.
+        </p>
+      )}
       {!complete && (
         <p role="status" className="text-muted-foreground text-sm">
-          This recording stops before battle completion. Only saved actions are shown.
+          Only saved actions are shown. Refresh to check for more.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -205,6 +242,7 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
           <Share2 className="mr-1 h-4 w-4" />
           Share
         </Button>
+        {!complete && refreshButton}
       </div>
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>

@@ -1,12 +1,11 @@
 "use client";
 
 import { useSetAtom } from "jotai";
-import { Flag, RefreshCw } from "lucide-react";
+import { Flag } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { type CombatLayoutComponentId, useCombatPreferences } from "@/hooks/combat";
@@ -16,6 +15,7 @@ import { BattleResultSummary } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
+import NavTabs from "@/layout/NavTabs";
 import ReportUser from "@/layout/Report";
 import { UserCombatSettings } from "@/layout/UserCombatSettings";
 import type { BattleState } from "@/libs/combat/types";
@@ -29,17 +29,14 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
   const config = useCombatPreferences();
   const [battleState, setBattleState] = useState<BattleState | undefined>(undefined);
   const battleId = params.battleid;
-  const [tab, setTab] = useState("log");
-  useEffect(() => {
-    if (window.location.hash.startsWith("#replay")) setTab("replay");
-  }, [battleId]);
+  const [tab, setTab] = useState("Replay");
   const utils = api.useUtils();
   const setBattleAtom = useSetAtom(userBattleAtom);
   // The battlefield reuses a held catalog, refreshing it for later scenes; a cold cache
   // loads it alongside the battle rather than after it.
   const loadCharacterCatalog = useCharacterCatalogLoader({
     revalidateInBackground: true,
-    preload: true,
+    preload: tab === "Log",
   });
 
   // Shared combat handlers can publish snapshots while this viewer is mounted.
@@ -51,20 +48,21 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
   );
 
   useEffect(() => {
-    void loadCombat().catch(() => undefined);
-  }, []);
+    if (tab === "Log") void loadCombat().catch(() => undefined);
+  }, [tab]);
 
   const { data: userData } = useRequiredUserData();
   const userId = userData?.userId;
   const battleQuery = api.combat.getBattle.useQuery(
     { battleId: battleId },
-    { enabled: !!battleId, staleTime: 0 },
+    { enabled: !!battleId && tab === "Log", staleTime: 0 },
   );
   const { data } = battleQuery;
   const {
     data: battleHistory,
     isPending: isLoadingHistory,
     isError: isHistoryError,
+    refetch: refreshHistory,
   } = api.combat.getBattleHistoryEntry.useQuery(
     { battleId: battleId },
     // A fighter may have settled while this log was closed and its events were missed.
@@ -78,15 +76,9 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
   // Derived variables
   const battle = battleState?.battle;
   const versionId = battle?.version;
-  /** Recheck completion on demand and refresh the matching saved outcome. */
-  const refreshBattle = async () => {
-    const refreshed = await battleQuery.refetch();
-    if (refreshed.isSuccess)
-      await utils.combat.getBattleHistoryEntry.invalidate({ battleId });
-  };
 
   useEffect(() => {
-    if (data?.battle && userData) {
+    if (tab === "Log" && data?.battle && userData) {
       void utils.misc.getAllGameAssetNames.prefetch({
         ids: [
           ...(data.battle.extraState.textureAssets ?? []),
@@ -99,7 +91,7 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
         isPending: false,
       });
     }
-  }, [userData, data]);
+  }, [userData, data, tab]);
 
   // Battle scene
   const combat = useMemo(() => {
@@ -227,53 +219,50 @@ export function BattleLogScreen(props: { params: { battleid: string } }) {
         : "Battle not found";
 
   return (
-    <ContentBox
-      title="Spectate"
-      subtitle={subtitle}
-      defaultBackHref="/profile"
-      topRightContent={battleHistory && <BattleResultSummary entry={battleHistory} />}
-    >
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="log">Log</TabsTrigger>
-          <TabsTrigger value="replay">Replay</TabsTrigger>
-        </TabsList>
-        <TabsContent value="log">
+    <Tabs value={tab} onValueChange={setTab}>
+      <ContentBox
+        title="Spectate"
+        subtitle={subtitle}
+        defaultBackHref="/profile"
+        topRightItems={[
+          {
+            key: "result",
+            priority: 1,
+            node: battleHistory &&
+              (battleHistory.attackerOutcome || battleHistory.defenderOutcome) && (
+                <div className="pr-3">
+                  <BattleResultSummary entry={battleHistory} />
+                </div>
+              ),
+          },
+          {
+            key: "views",
+            priority: 0,
+            node: (
+              <NavTabs
+                current={tab}
+                options={["Replay", "Log"]}
+                setValue={setTab}
+                remember={false}
+                accessibleTabs
+                label="Battle view"
+              />
+            ),
+          },
+        ]}
+      >
+        <TabsContent value="Log">
           <div className="flex flex-col gap-1">
             {spectateLayoutOrder.map((id) => (
               <div key={id}>{renderComponent(id)}</div>
             ))}
           </div>
         </TabsContent>
-        <TabsContent value="replay">
-          {battleQuery.isPending ? (
-            <Loader explanation="Loading Battle" />
-          ) : battleQuery.isError || (data?.battle && !data.result) ? (
-            <div className="flex flex-col items-start gap-2 py-4">
-              <p
-                role={battleQuery.isError ? "alert" : "status"}
-                className="text-muted-foreground"
-              >
-                {battleQuery.isError
-                  ? "Could not check whether the battle has finished."
-                  : "Replay is available after the battle finishes."}
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={battleQuery.isFetching}
-                onClick={() => void refreshBattle()}
-              >
-                <RefreshCw className="mr-2 h-4 w-4" />
-                Refresh
-              </Button>
-            </div>
-          ) : (
-            <BattleReplay key={battleId} battleId={battleId} />
-          )}
+        <TabsContent value="Replay">
+          <BattleReplay key={battleId} battleId={battleId} onRefresh={refreshHistory} />
         </TabsContent>
-      </Tabs>
-    </ContentBox>
+      </ContentBox>
+    </Tabs>
   );
 }
 
