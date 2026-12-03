@@ -81,19 +81,30 @@ const newFarm = {
   collectionLog: { collected: 0, total: 3, items: [] },
 } as unknown as FarmStateResponse;
 
+// Later suites read these browser APIs, so each stub is undone after its test.
+const stubbedProperties: (() => void)[] = [];
+const stubProperty = (target: object, key: string, value: unknown) => {
+  const descriptor = Object.getOwnPropertyDescriptor(target, key);
+  Object.defineProperty(target, key, { configurable: true, writable: true, value });
+  stubbedProperties.push(() => {
+    if (descriptor) Object.defineProperty(target, key, descriptor);
+    else Reflect.deleteProperty(target, key);
+  });
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   query.data = undefined;
   query.isFetching = false;
   controller.farmState = null;
-  window.matchMedia = ((media: string) => ({
+  stubProperty(window, "matchMedia", (media: string) => ({
     matches: false,
     media,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
-  })) as unknown as typeof window.matchMedia;
-  Element.prototype.scrollIntoView = vi.fn();
-  window.scrollBy = vi.fn() as unknown as typeof window.scrollBy;
+  }));
+  stubProperty(Element.prototype, "scrollIntoView", vi.fn());
+  stubProperty(window, "scrollBy", vi.fn());
   installBrowserGlobals({ events: [], resizeObserver: true });
   // The controller's transport is isolated so load failures and farm states can be set directly.
   vi.spyOn(farmControllerModule, "useFarmController").mockImplementation(
@@ -108,6 +119,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   restoreBrowserGlobals();
+  for (const restore of stubbedProperties.splice(0).reverse()) restore();
   vi.restoreAllMocks();
 });
 
