@@ -698,10 +698,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       <div
         className={cn(
           // Consecutive quests show only their active objective, so it gets the full width.
-          props.compact ||
-            tierOrDaily ||
-            quest.consecutiveObjectives ||
-            quest.content.objectives.length === 1
+          props.compact || tierOrDaily || quest.consecutiveObjectives
             ? "grid grid-cols-1 gap-4"
             : OBJECTIVE_GRID,
           showScene ? "px-3 pb-3" : "",
