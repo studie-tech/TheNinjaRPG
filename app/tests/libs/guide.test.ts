@@ -119,6 +119,34 @@ describe("guide article validator", () => {
     expect(failingPaths({ ...base, image: "" })).toEqual(["image"]);
   });
 
+  it("rejects empty published markup and incomplete FAQs while retaining them in drafts", () => {
+    for (const content of [
+      "",
+      "<p>&nbsp;<br></p>",
+      "<script>not visible</script>",
+      '<img src="https://example.com/image.webp">',
+    ]) {
+      expect(failingPaths({ ...base, content })).toEqual(["content"]);
+      expect(failingPaths({ ...base, published: false, content })).toEqual([]);
+    }
+    const incomplete = [{ question: "Can I cook?", answer: "" }];
+    expect(failingPaths({ ...base, faq: incomplete })).toEqual(["faq"]);
+    expect(
+      failingPaths({ ...base, published: false, content: "", faq: incomplete }),
+    ).toEqual([]);
+    expect(
+      failingPaths({
+        ...base,
+        faq: [
+          {
+            question: "Can I cook?",
+            answer: "Yes, if you meet the recipe requirements.",
+          },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
   it("lets drafts save without an excerpt or cover", () => {
     expect(failingPaths({ ...base, published: false, excerpt: "", image: "" })).toEqual(
       [],

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { GuideCategories } from "@/drizzle/constants";
 import { isReservedGuideSlug } from "@/libs/guide/html";
+import { htmlToPlainText } from "@/utils/sanitize";
 
 export const GuideFaqItemSchema = z.object({
-  question: z.string().trim().min(1).max(200),
-  answer: z.string().trim().min(1).max(1000),
+  question: z.string().trim().max(200),
+  answer: z.string().trim().max(1000),
 });
 export type GuideFaqItem = z.infer<typeof GuideFaqItemSchema>;
 
@@ -27,7 +28,7 @@ export const GuideArticleValidator = z
     seoTitle: z.string().trim().max(70).optional().nullable(),
     seoDescription: z.string().trim().max(160).optional().nullable(),
     category: z.enum(GuideCategories),
-    content: z.string().min(1).max(200_000),
+    content: z.string().max(200_000),
     image: z
       .union([z.url(), z.literal("")])
       .optional()
@@ -48,6 +49,27 @@ export const GuideArticleValidator = z
     // The hub card shows only the cover and excerpt; without them a published guide
     // renders as a bare title over the shared placeholder art.
     if (!article.published) return;
+    if (!htmlToPlainText(article.content).trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["content"],
+        message: "Published guides need written content. Save a draft while writing.",
+      });
+    }
+    article.faq?.forEach((entry, index) => {
+      if (!entry.question)
+        ctx.addIssue({
+          code: "custom",
+          path: ["faq", index, "question"],
+          message: "Write the FAQ question before publishing.",
+        });
+      if (!entry.answer)
+        ctx.addIssue({
+          code: "custom",
+          path: ["faq", index, "answer"],
+          message: "Write the FAQ answer before publishing.",
+        });
+    });
     if (!article.excerpt) {
       ctx.addIssue({
         code: "custom",

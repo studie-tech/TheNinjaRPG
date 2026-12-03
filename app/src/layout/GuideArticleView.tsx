@@ -102,19 +102,7 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
           )}
         </div>
         {catalog}
-        {article.faq && article.faq.length > 0 && (
-          <section className="mt-6">
-            <h2 className="font-bold text-xl">Frequently asked questions</h2>
-            <dl className="mt-3 space-y-3">
-              {article.faq.map((item) => (
-                <div key={item.question}>
-                  <dt className="font-bold">{item.question}</dt>
-                  <dd className="mt-1">{item.answer}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
+        <GuideFaq faq={article.faq ?? []} />
         {dataHref && (
           <p className="mt-6">
             <Link
@@ -179,6 +167,22 @@ export const GuideToc: React.FC<{
     ))}
   </ol>
 );
+
+/** Visible FAQ answers shared by published articles and their editor preview. */
+export const GuideFaq = ({ faq }: { faq: NonNullable<GuideArticle["faq"]> }) =>
+  faq.length ? (
+    <section className="mt-6">
+      <h2 className="text-xl font-bold">Frequently asked questions</h2>
+      <dl className="mt-3 space-y-3">
+        {faq.map((item, index) => (
+          <div key={`${index}-${item.question}`}>
+            <dt className="font-bold">{item.question}</dt>
+            <dd className="mt-1">{item.answer}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ) : null;
 
 const GuideNavCard: React.FC<{
   article: NeighborGuide;

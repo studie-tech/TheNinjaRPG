@@ -135,6 +135,19 @@ export default function Board({
               draftKey={`board:${board.id}`}
               title
               coverImage={board.name === "News"}
+              publishingKind={
+                board.name === "News"
+                  ? "news"
+                  : board.name === "Shinobi University"
+                    ? "guide"
+                    : undefined
+              }
+              relatedArticles={(
+                threads.data?.pages.flatMap((page) => page.threads) ?? []
+              ).map((thread) => ({
+                title: thread.title,
+                href: `/forum/${board.id}/${thread.id}`,
+              }))}
               defaultKind={
                 board.name === "Questions & Answers" ? "QUESTION" : "DISCUSSION"
               }

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useController } from "react-hook-form";
 import { ForumComposer, ForumSearch } from "@/layout/Forum";
+import * as Review from "@/layout/LazyPublishingReview";
+import { PublishingReview } from "@/layout/PublishingReview";
 import * as RichInput from "@/layout/RichInput";
-import * as UserContext from "@/utils/UserContext";
 import { mockUserContextValue } from "../setup/userContext";
 
 const storageKey = "forum-draft:forum-draft-player:thread:topic";
@@ -16,6 +17,57 @@ beforeEach(() => {
     const { field } = useController({ control, name: "content" });
     return <textarea aria-label="Reply message" {...field} disabled={disabled} />;
   });
+  vi.spyOn(Review, "LazyPublishingReview").mockImplementation(PublishingReview);
+});
+
+it("keeps news writing suggestions advisory and updates them while typing", async () => {
+  const onSubmit = vi.fn().mockResolvedValue(false);
+  const view = render(
+    <ForumComposer
+      title
+      publishingKind="news"
+      uploads={false}
+      pending={false}
+      draftKey="thread:topic"
+      onSubmit={onSubmit}
+      relatedArticles={[{ title: "Maintenance", href: "/forum/news/maintenance" }]}
+    />,
+  );
+  const editor = view.getByRole("textbox", {
+    name: "Reply message",
+  }) as HTMLTextAreaElement;
+  await waitFor(() => expect(editor.disabled).toBe(false));
+  expect(view.queryByText("Discussion type")).toBeNull();
+  fireEvent.change(view.getByRole("textbox", { name: "Topic title" }), {
+    target: { value: "Maintenance" },
+  });
+  fireEvent.change(editor, { target: { value: "<h1>Maintenance is complete.</h1>" } });
+  expect(view.getByText(/Use Heading 2 or Heading 3 in the body/)).toBeTruthy();
+  expect(
+    view.getByText(/matching title exists in the loaded topics on this board/),
+  ).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Create topic" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
+    title: "Maintenance",
+    content: "<h1>Maintenance is complete.</h1>",
+  });
+  fireEvent.change(editor, { target: { value: "<p>Maintenance is complete.</p>" } });
+  expect(view.queryByText(/Use Heading 2 or Heading 3 in the body/)).toBeNull();
+  expect(view.queryByText(/Split the article/)).toBeNull();
+  expect(view.queryByText(/Choose a cover image/)).toBeNull();
+});
+
+it("does not add article writing checks to replies", async () => {
+  const view = render(
+    <ForumComposer
+      draftKey="thread:topic"
+      pending={false}
+      uploads={false}
+      onSubmit={vi.fn()}
+    />,
+  );
+  expect(view.queryByRole("region", { name: "Publishing review" })).toBeNull();
 });
 afterEach(() => {
   cleanup();

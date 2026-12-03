@@ -17,7 +17,9 @@ import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { EditContent } from "@/layout/EditContent";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
+import { GuideFaq } from "@/layout/GuideArticleView";
 import Loader from "@/layout/Loader";
+import { PublishingReview } from "@/layout/PublishingReview";
 import { prepareGuideHtml } from "@/libs/guide/html";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
@@ -59,7 +61,14 @@ const SingleEditGuide: React.FC<{
   refetch: () => void;
 }> = ({ article, refetch }) => {
   const router = useNavigationRouter();
-  const { form, formData, handleGuideSubmit } = useGuideEditForm(article, refetch);
+  const {
+    form,
+    formData,
+    handleGuideSubmit,
+    isPending: isSaving,
+  } = useGuideEditForm(article, refetch);
+  const values = useWatch({ control: form.control });
+  const catalog = api.guide.getAll.useQuery({ includeDrafts: true });
   const content = useWatch({ control: form.control, name: "content" }) ?? "";
   const faq = useWatch({ control: form.control, name: "faq" }) ?? [];
   const title = useWatch({ control: form.control, name: "title" }) ?? article.title;
@@ -100,12 +109,38 @@ const SingleEditGuide: React.FC<{
           <TabsTrigger value="preview">Preview</TabsTrigger>
         </TabsList>
         <TabsContent value="edit" className="mt-4">
+          <div className="mb-4">
+            <PublishingReview
+              kind="guide"
+              title={title}
+              content={content}
+              guide={{
+                slug: values.slug ?? "",
+                category: values.category ?? article.category,
+                image: values.image ?? null,
+                excerpt: values.excerpt ?? null,
+                seoTitle: values.seoTitle ?? null,
+                seoDescription: values.seoDescription ?? null,
+              }}
+              relatedArticles={(catalog.data ?? [])
+                .filter((entry) => entry.id !== article.id)
+                .map((entry) => ({
+                  title: entry.title,
+                  href: `/guide/edit/${entry.id}`,
+                }))}
+              relatedScope="the guide catalog"
+              relatedError={catalog.isError}
+              onRetryRelated={() => void catalog.refetch()}
+            />
+          </div>
           <EditContent
             schema={GuideArticleValidator}
             form={form as unknown as UseFormReturn<ZodGuideArticleType>}
             formData={formData}
             showSubmit={true}
-            buttonTxt="Save to Database"
+            buttonTxt={values.published ? "Save published guide" : "Save draft"}
+            submitDisabled={isSaving}
+            submitLoading={isSaving}
             type="guide"
             relationId={article.id}
             allowImageUpload={true}
@@ -118,6 +153,7 @@ const SingleEditGuide: React.FC<{
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={faq.length >= 12 || isSaving}
                 onClick={() =>
                   form.setValue("faq", [...faq, { question: "", answer: "" }], {
                     shouldDirty: true,
@@ -125,13 +161,16 @@ const SingleEditGuide: React.FC<{
                 }
               >
                 <Plus className="mr-1 h-4 w-4" />
-                Add question
+                Add question ({faq.length}/12)
               </Button>
             </div>
             {faq.map((item, index) => (
               <div key={`faq-${index}`} className="grid gap-2 rounded-md border p-3">
                 <Input
                   value={item.question}
+                  aria-label={`FAQ question ${index + 1}`}
+                  maxLength={200}
+                  aria-invalid={!!form.formState.errors.faq?.[index]?.question}
                   placeholder="Question"
                   onChange={(event) => {
                     const next = [...faq];
@@ -139,8 +178,16 @@ const SingleEditGuide: React.FC<{
                     form.setValue("faq", next, { shouldDirty: true });
                   }}
                 />
+                {form.formState.errors.faq?.[index]?.question?.message && (
+                  <p role="alert" className="text-destructive text-sm">
+                    {form.formState.errors.faq[index].question.message}
+                  </p>
+                )}
                 <Textarea
                   value={item.answer}
+                  aria-label={`FAQ answer ${index + 1}`}
+                  maxLength={1000}
+                  aria-invalid={!!form.formState.errors.faq?.[index]?.answer}
                   placeholder="Answer"
                   rows={3}
                   onChange={(event) => {
@@ -149,6 +196,11 @@ const SingleEditGuide: React.FC<{
                     form.setValue("faq", next, { shouldDirty: true });
                   }}
                 />
+                {form.formState.errors.faq?.[index]?.answer?.message && (
+                  <p role="alert" className="text-destructive text-sm">
+                    {form.formState.errors.faq[index].answer.message}
+                  </p>
+                )}
                 <Button
                   type="button"
                   size="sm"
@@ -171,6 +223,9 @@ const SingleEditGuide: React.FC<{
           <article className="space-y-3 [&_a]:font-bold [&_a]:text-orange-500 [&_h2]:mt-5 [&_h2]:font-bold [&_h2]:text-xl [&_h3]:mt-4 [&_h3]:font-semibold [&_ul]:ml-5 [&_ul]:list-disc">
             {parseHtml(prepareGuideHtml(content).html)}
           </article>
+          <GuideFaq
+            faq={faq.filter((entry) => entry.question.trim() && entry.answer.trim())}
+          />
         </TabsContent>
       </Tabs>
     </ContentBox>
