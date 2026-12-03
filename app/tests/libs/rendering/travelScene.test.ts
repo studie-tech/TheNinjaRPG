@@ -246,6 +246,44 @@ const standingOffsetFor = (tile: { height: number }, terrace: number) =>
   terrace * terrainElevation.LAND_STEP * tile.height;
 
 describe("still travel rendering", () => {
+  it.each([1024, 390])(
+    "passes transparent building clicks to the ground at a %spx canvas width",
+    async (clientWidth) => {
+      const pixels = new Uint8Array(8 * 8 * 4);
+      pixels[(4 * 8 + 4) * 4 + 3] = 255;
+      const texture = new Texture({
+        source: new BufferImageSource({ resource: pixels, width: 8, height: 8 }),
+      });
+      vi.spyOn(Assets, "load").mockImplementation(async () => texture);
+      const state = snapshotFixture();
+      state.window[0]!.structures[0]!.image = `transparent-building-${clientWidth}.png`;
+      const { scene, game, event, onTap } = await sceneFixture(state);
+      game.canvas.getBoundingClientRect = () => new DOMRect(0, 0, clientWidth, 600);
+      const building = scene.sectors
+        .get(724)!
+        .art.entries.find((entry) => entry.description.structureId === "building")!
+        .sprite as Sprite;
+      const tap = (u: number, v: number) => {
+        const point = building.toGlobal({
+          x: u - building.anchor.x * 8,
+          y: v - building.anchor.y * 8,
+        });
+        const x = (point.x * clientWidth) / game.renderer.width;
+        event("pointerdown", x, point.y);
+        event("pointerup", x, point.y);
+        return onTap.mock.lastCall![0];
+      };
+      // Both points lie inside the image rectangle; only its painted texel selects the service.
+      const ground = tap(1.5, 4.5);
+      expect(ground.structureId).toBeNull();
+      expect(ground.tile?.sector).toBe(724);
+      expect(ground.actor).toBeNull();
+      expect(tap(4.5, 4.5).structureId).toBe("building");
+      building.alpha = 0.45;
+      expect(tap(4.5, 4.5).structureId).toBe("building");
+    },
+  );
+
   it("turns player shadows away from the current sunlight on the first reduced-motion frame", async () => {
     const dayMs = WORLD_DAY_SECONDS * 1000;
     const state = { ...snapshotFixture(), lightDate: new Date(dayMs * 0.1) };

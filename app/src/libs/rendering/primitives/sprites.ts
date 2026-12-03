@@ -31,6 +31,7 @@ import type {
   WorldMotionDirection,
   WorldSpriteDescription,
 } from "@/libs/rendering/sectorSprites";
+import { createSpriteHitTest } from "@/libs/rendering/spriteHitTest";
 import {
   boundsOverlap,
   type WorldBounds,
@@ -120,6 +121,7 @@ export const createWorldSprites = async (
     shadow?: Sprite;
     light?: Sprite;
     description: WorldSpriteDescription;
+    containsPoint?: (x: number, y: number) => boolean;
     bounds: WorldBounds;
     groundY: number;
     motion: Awaited<ReturnType<typeof createClipTextures>> | null;
@@ -500,6 +502,11 @@ export const createWorldSprites = async (
         shadow,
         light,
         description,
+        containsPoint:
+          sprite instanceof Sprite &&
+          (description.structureId || description.locationId)
+            ? createSpriteHitTest(sprite, () => readSourcePixels(sprite.texture))
+            : undefined,
         groundY,
         motion: result.value.motion,
         loop: result.value.loop,
