@@ -63,7 +63,9 @@ import { getTravelHref } from "@/validators/travel";
  * Called as an objective's travel link is followed, so a dialog holding the objective can
  * close and leave the map's walk to the destination in view.
  */
-export const ObjectiveTravelContext = createContext<(() => void) | null>(null);
+export const ObjectiveTravelContext = createContext<(() => void) | undefined>(
+  undefined,
+);
 
 interface ObjectiveProps {
   titlePrefix?: string | number;
@@ -80,7 +82,7 @@ interface ObjectiveProps {
 }
 export const Objective: React.FC<ObjectiveProps> = (props) => {
   const [modalOpen, setModalOpen] = useState(false);
-  const onTravel = useContext(ObjectiveTravelContext) ?? undefined;
+  const onTravel = useContext(ObjectiveTravelContext);
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: u.role,

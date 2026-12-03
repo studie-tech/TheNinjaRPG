@@ -448,8 +448,6 @@ describe("quest scene cast", () => {
   const renderTrialsScene = (cast: string[]) => {
     mockUserContextValue({
       data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
-      prepareUserUpdate: () => 1,
-      updateUser: vi.fn(),
     } as never);
     (client.api as unknown as { gameAsset: unknown }).gameAsset = {
       getSceneAssets: {
@@ -544,8 +542,6 @@ describe("quest update travel", () => {
         userQuests: [{ id: "errand", questId: "errand", quest, completed: 0 }],
         questData: [{ id: "errand", goals: [{ id: "find", done: false, value: 0 }] }],
       },
-      prepareUserUpdate: () => 1,
-      updateUser: vi.fn(),
     } as never);
     const onClose = vi.fn();
     const router = testRouter("quest-update-travel");

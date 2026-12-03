@@ -137,7 +137,6 @@ export const getStoryGuideDepth = (navigation: StoryNavigationLevel | undefined)
 });
 
 const missionHallAccept = "tutorial-missionhall-accept";
-const objectiveMarker = TUTORIAL_OBJECTIVE_MARKER_ID;
 
 const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   errands_total: {
@@ -258,24 +257,24 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
     page: "/travel",
     how: "Its spot is marked on your map. Walk there.",
     action: "Walk to the marked spot on the map.",
-    targets: [objectiveMarker],
+    targets: [TUTORIAL_OBJECTIVE_MARKER_ID],
   },
   collect_item: {
     page: "/travel",
     how: "What you need is at the spot marked on your map. Walk there to pick it up.",
     action: "Walk to the marked spot on the map.",
-    targets: [objectiveMarker],
+    targets: [TUTORIAL_OBJECTIVE_MARKER_ID],
   },
   deliver_item: {
     page: "/travel",
     how: "Take it to the spot marked on your map.",
     action: "Walk to the marked spot on the map.",
-    targets: [objectiveMarker],
+    targets: [TUTORIAL_OBJECTIVE_MARKER_ID],
   },
   defeat_opponents: {
     page: "/travel",
     how: "Your target is marked on the map. The fight starts when you reach it.",
     action: "Walk to the marked target on the map.",
-    targets: [objectiveMarker],
+    targets: [TUTORIAL_OBJECTIVE_MARKER_ID],
   },
 };

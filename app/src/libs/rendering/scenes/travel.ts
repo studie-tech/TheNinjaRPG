@@ -81,7 +81,7 @@ import type { MapLocation } from "@/validators/mapLocation";
 /** Neighbouring sectors join seamlessly, so their terrain draws no outline between them. */
 const SECTOR_OUTLINES = false;
 /** Furthest out the sector camera zooms. */
-export const TRAVEL_MIN_ZOOM = 0.8;
+const TRAVEL_MIN_ZOOM = 0.8;
 /** Furthest in the sector camera zooms; a player with no zoom of their own starts here. */
 export const TRAVEL_MAX_ZOOM = 5;
 /** Scene-owned providers change only at the authored-village boundary, so other crossings retain their window. */
@@ -475,7 +475,7 @@ export const createTravelScene = async (options: {
         transform(true);
       },
       zoom: (factor) => {
-        zoom = Math.max(TRAVEL_MIN_ZOOM, Math.min(TRAVEL_MAX_ZOOM, zoom * factor));
+        zoom = clamp(zoom * factor, TRAVEL_MIN_ZOOM, TRAVEL_MAX_ZOOM);
         transform(true);
         if (zoomTimer !== null) clearTimeout(zoomTimer);
         zoomTimer = setTimeout(() => options.onZoom(zoom), 300);
