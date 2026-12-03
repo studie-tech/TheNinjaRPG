@@ -19,6 +19,7 @@ import { actionStatusMessage, canAttemptAwakeAction } from "@/libs/actionReadine
 import { showMutationToast } from "@/libs/toast";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { getTravelHref } from "@/validators/travel";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /**
@@ -154,9 +155,7 @@ export const QuestTeams = ({
   if (questId && current && current.questId !== questId) return null;
   const location = current?.encounterLocation;
   const atEncounter = location && isSameTile(user, location);
-  const travelHref = location
-    ? `/travel?sector=${location.sector}&longitude=${location.longitude}&latitude=${location.latitude}`
-    : "/travel";
+  const travelHref = location ? getTravelHref(location, true) : "/travel";
   const canEncounter = current?.hasEncounter && !current.completed && !current.failed;
   const missingMembers = current?.members.filter(
     (member) =>

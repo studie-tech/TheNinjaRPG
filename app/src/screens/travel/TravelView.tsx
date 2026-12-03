@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import { Fragment, useContext, useMemo, useRef } from "react";
+import { Fragment, useContext, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
@@ -188,6 +188,28 @@ export function TravelView({
     showSector,
   } = session;
   const hasUser = !!userData;
+  // A requested trip starts as its confirmation's Travel does. A link that named where it
+  // goes already confirmed the trip, so it starts at once unless the player cannot set out.
+  const canStartRequestedTravel =
+    !admissionRecovery && canAttemptAwakeAction(userData) && !isStartingTravel;
+  const startRequestedTravel = () => {
+    if (!locationRequest || !userData || !canStartRequestedTravel) return;
+    setAutoDestination(locationRequest);
+    if (locationRequest.sector !== userData.sector)
+      handleGlobalMove(locationRequest.sector);
+    setLocationRequest(null);
+  };
+  useEffect(() => {
+    if (!isInteractive || !locationRequest?.confirmed) return;
+    if (canStartRequestedTravel) startRequestedTravel();
+    else setLocationRequest({ ...locationRequest, confirmed: false });
+  }, [
+    isInteractive,
+    locationRequest,
+    canStartRequestedTravel,
+    startRequestedTravel,
+    setLocationRequest,
+  ]);
   // Memoized Map component to prevent re-renders during countdown updates
   const MapComponent = useMemo(() => {
     return (
@@ -803,23 +825,15 @@ export function TravelView({
         }
       />
       {/* Portaled map dialogs pause with the session while a building owns input. */}
-      {isInteractive && locationRequest && (
+      {isInteractive && locationRequest && !locationRequest.confirmed && (
         <Modal
           id="tutorial-auto-travel"
           title="Auto Travel"
           isOpen={true}
           setIsOpen={() => setLocationRequest(null)}
           proceed_label="Travel"
-          proceedDisabled={
-            !!admissionRecovery || !canAttemptAwakeAction(userData) || isStartingTravel
-          }
-          onAccept={() => {
-            if (!canAttemptAwakeAction(userData) || isStartingTravel) return;
-            setAutoDestination(locationRequest);
-            if (locationRequest.sector !== userData.sector)
-              handleGlobalMove(locationRequest.sector);
-            setLocationRequest(null);
-          }}
+          proceedDisabled={!canStartRequestedTravel}
+          onAccept={startRequestedTravel}
         >
           Travel to {describeSector(locationRequest.sector)}
           {locationRequest.longitude !== undefined &&

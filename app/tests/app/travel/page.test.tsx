@@ -671,6 +671,31 @@ it.each(["World Travel", "Auto Travel"])(
   },
 );
 
+it.each([
+  ["AWAKE", false],
+  ["ASLEEP", true],
+] as const)(
+  "starts a trip its link already confirmed for a player who is %s, unless they cannot set out",
+  async (status, asks) => {
+    Object.assign(actor, { status, autoWakeUp: false });
+    let session: ReturnType<typeof useTravelSession>;
+    function RequestedTravel() {
+      session = useTravelSession(true);
+      return <TravelView session={session} immersive isInteractive />;
+    }
+    const view = render(<RequestedTravel />);
+    await act(async () => {
+      session.setLocationRequest({ sector: 1539, confirmed: true });
+    });
+    if (asks) {
+      expect(view.getByRole("dialog", { name: "Auto Travel" })).toBeTruthy();
+    } else {
+      expect(view.queryByRole("dialog", { name: "Auto Travel" })).toBeNull();
+      expect(session!.locationRequest).toBeNull();
+    }
+  },
+);
+
 it("renders travel tools in the bottom bar", () => {
   const view = render(
     <TravelNavigationHarness>

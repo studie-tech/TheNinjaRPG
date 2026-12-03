@@ -547,7 +547,7 @@ describe("quest update travel", () => {
     render(<logbook.QuestUpdateModal questId="errand" onClose={onClose} />);
     const travel = screen.getByRole("link", { name: "Take me there" });
     expect(travel.getAttribute("href")).toBe(
-      "/travel?sector=177&longitude=7&latitude=9",
+      "/travel?sector=177&longitude=7&latitude=9&confirmed=1",
     );
     fireEvent.click(travel);
     expect(onClose).toHaveBeenCalledTimes(1);

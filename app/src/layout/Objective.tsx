@@ -55,6 +55,7 @@ import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasReward } from "@/validators/rewards";
+import { getTravelHref } from "@/validators/travel";
 
 /**
  * Called as an objective's travel link is followed, so a dialog holding the objective can
@@ -113,9 +114,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           latitude: status?.latitude ?? parsed.latitude,
         }
       : null;
-  const travelHref = located
-    ? `/travel?sector=${located.sector}${located.longitude !== undefined && located.latitude !== undefined ? `&longitude=${located.longitude}&latitude=${located.latitude}` : ""}`
-    : "/travel";
+  const travelHref = located ? getTravelHref(located) : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
   const canRetryBattle =
     objective.task === "start_battle" &&
@@ -300,7 +299,10 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                     </div>
                     {!done && !props.grayedOut && offersTravel && (
                       <Button asChild size="sm" className="my-1">
-                        <Link href={travelHref} onClick={onTravel}>
+                        <Link
+                          href={located ? getTravelHref(located, true) : travelHref}
+                          onClick={onTravel}
+                        >
                           <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
                           Take me there
                         </Link>

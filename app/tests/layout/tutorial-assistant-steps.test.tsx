@@ -1516,7 +1516,7 @@ describe("quest steps", () => {
       expect(view.queryByRole("button", { name: label })).toBeNull();
       act(() => vi.advanceTimersByTime(60_000));
       fireEvent.click(view.getByRole("button", { name: label }));
-      expect(state.push).toHaveBeenCalledWith(`/travel?sector=${sector}`);
+      expect(state.push).toHaveBeenCalledWith(`/travel?sector=${sector}&confirmed=1`);
       cleanup();
     }
     vi.useRealTimers();
@@ -1934,7 +1934,7 @@ describe("quest steps", () => {
     act(() => vi.advanceTimersByTime(60_000));
     fireEvent.click(home.getByRole("button", { name: "Walk to the marker" }));
     expect(state.push).toHaveBeenCalledWith(
-      "/travel?sector=1335&longitude=5&latitude=6",
+      "/travel?sector=1335&longitude=5&latitude=6&confirmed=1",
     );
     vi.useRealTimers();
   });

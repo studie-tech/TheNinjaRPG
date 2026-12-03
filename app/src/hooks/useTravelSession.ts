@@ -53,6 +53,7 @@ import {
   sectorFormSchema,
   type TravelLocation,
   type TravelPin,
+  type TravelRequest,
 } from "@/validators/travel";
 
 /**
@@ -97,7 +98,7 @@ export function useTravelSession(isInteractive = true) {
   const [hasOpenedGlobal, setHasOpenedGlobal] = useState(false);
   const [hasOpenedSector, setHasOpenedSector] = useState(false);
 
-  const [locationRequest, setLocationRequest] = useState<TravelLocation | null>(null);
+  const [locationRequest, setLocationRequest] = useState<TravelRequest | null>(null);
   const [autoDestination, setAutoDestination] = useState<TravelLocation | null>(null);
   const [pinLabel, setPinLabel] = useState("");
   const [isQuickTravelOpen, setQuickTravelOpen] = useState(false);

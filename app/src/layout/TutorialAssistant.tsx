@@ -127,6 +127,7 @@ import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { QuestTrackerType } from "@/validators/objectives";
+import { getTravelHref } from "@/validators/travel";
 
 /** Marks the assistant panel so the highlight logic can measure what it covers. */
 const TUTORIAL_ASSISTANT_PANEL_ID = "tutorial-assistant-panel";
@@ -940,7 +941,7 @@ const PlayerTutorialAssistant: React.FC<
     ) {
       // Nothing to start while already on the way.
       if (userData?.status !== "AWAKE") return;
-      return `/travel?sector=${currentTutorialStep.relatedValue}`;
+      return getTravelHref({ sector: currentTutorialStep.relatedValue }, true);
     }
     if (!activeRelatedObjective || !relatedQuest) return;
     // The tracker holds the location instantiated for this player, which the
@@ -955,7 +956,7 @@ const PlayerTutorialAssistant: React.FC<
       goal?.latitude ?? ("latitude" in objective ? objective.latitude : undefined);
     if (sector === undefined || longitude === undefined || latitude === undefined)
       return;
-    return `/travel?sector=${sector}&longitude=${longitude}&latitude=${latitude}`;
+    return getTravelHref({ sector, longitude, latitude }, true);
   })();
 
   // The starter quest can be further along than the step expects (a player

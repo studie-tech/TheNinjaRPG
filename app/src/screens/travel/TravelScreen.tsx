@@ -60,7 +60,11 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
       latitude: searchParams.get("latitude") ?? undefined,
     });
     router.replace("/travel", { scroll: false });
-    if (parsed.success) setLocationRequest(parsed.data);
+    if (parsed.success)
+      setLocationRequest({
+        ...parsed.data,
+        confirmed: searchParams.get("confirmed") === "1",
+      });
     else showMutationToast({ success: false, message: "Invalid travel location" });
   }, [pathname, searchParams, userData, router, setLocationRequest]);
 
