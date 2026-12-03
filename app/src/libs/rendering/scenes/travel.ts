@@ -1124,7 +1124,7 @@ export const createTravelScene = async (options: {
         snapshot.bracketFilter !== lastActorSnapshot.bracketFilter ||
         snapshot.friendlyAttack !== lastActorSnapshot.friendlyAttack ||
         snapshot.wars !== lastActorSnapshot.wars ||
-        snapshot.structureObjectiveIds !== lastActorSnapshot.structureObjectiveIds ||
+        snapshot.unmarkedObjectiveIds !== lastActorSnapshot.unmarkedObjectiveIds ||
         game.visualEffects.wildlife !== lastShowAmbient
       ) {
         actorsDirty = false;
@@ -1500,7 +1500,7 @@ const travelFrameInputs = (snapshot: TravelSnapshot) =>
     snapshot.bracketFilter,
     snapshot.friendlyAttack,
     snapshot.wars,
-    snapshot.structureObjectiveIds,
+    snapshot.unmarkedObjectiveIds,
     snapshot.nav,
     snapshot.enabled,
     snapshot.brightness,

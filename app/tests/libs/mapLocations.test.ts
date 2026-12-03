@@ -1085,7 +1085,7 @@ const renderThenMove = async (
     bracketFilter: null,
     showUsers: true,
     friendlyAttack: false,
-    structureObjectiveIds: new Set(locations.map((location) => location.objectiveId)),
+    unmarkedObjectiveIds: new Set(locations.map((location) => location.objectiveId)),
   });
   expect(recipes.filter((recipe) => recipe.quest)).toEqual([]);
   const client = new QueryClient();

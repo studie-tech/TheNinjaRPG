@@ -91,7 +91,7 @@ const fixture = (sceneryBounds?: WeakMap<Container, WorldBounds>) => {
     bracketFilter: null,
     showUsers: true,
     friendlyAttack: false,
-    structureObjectiveIds: new Set(),
+    unmarkedObjectiveIds: new Set(),
   });
   const dispose = () => {
     if (controller.signal.aborted) return;

@@ -131,6 +131,7 @@ import {
   SECTOR_ARRIVAL_BATCH_MS,
 } from "@/libs/travel";
 import {
+  getMapConversationObjectiveIds,
   isTutorialActive,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
@@ -674,10 +675,19 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   const questLocationsRef = useRef(questLocations);
   questLocationsRef.current = questLocations;
+  // Objectives the map shows without a marker: those a structure stands for, and a
+  // lesson's conversation on the map.
   // The travel scene reconciles its actors when this set's identity changes.
-  const structureObjectiveIds = useMemo(
-    () => new Set(questLocations.filter((l) => l.active).map((l) => l.objectiveId)),
-    [questLocations],
+  const lessonDialogIds = getMapConversationObjectiveIds(
+    props.isActive ? currentStep : undefined,
+  ).join();
+  const unmarkedObjectiveIds = useMemo(
+    () =>
+      new Set([
+        ...questLocations.filter((l) => l.active).map((l) => l.objectiveId),
+        ...(lessonDialogIds ? lessonDialogIds.split(",") : []),
+      ]),
+    [questLocations, lessonDialogIds],
   );
   const [hoveredLocationId, setHoveredLocationId] = useState<string | null>(null);
   const hoveredLocationIdRef = useRef<string | null>(null);
@@ -2590,7 +2600,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     bracketFilter: storedBrackets,
     friendlyAttack: allyAttack,
     wars: warData,
-    structureObjectiveIds,
+    unmarkedObjectiveIds,
     nav: windowNavRef.current,
     enabled: !props.showSorrounding && canAttemptAwakeAction(userData),
     brightness: 1,

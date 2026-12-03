@@ -14,6 +14,7 @@ import {
   canPositionTutorialHighlight,
   GENIN_QUEST_OBJECTIVES,
   getHighlightScrollDirection,
+  getMapConversationObjectiveIds,
   getStarterQuestProgress,
   getTutorialBattleReturnPage,
   getTutorialCatchUpStepIndex,
@@ -1287,5 +1288,24 @@ describe("lessonReadingSeconds", () => {
     )) {
       expect(lessonReadingSeconds(step) + 10).toBeLessThan(60);
     }
+  });
+});
+
+describe("map conversation objectives", () => {
+  const step = (id: string) => TUTORIAL_STEPS.find((entry) => entry.id === id);
+
+  it("lets a lesson's conversation on the map stand for its objective's marker", () => {
+    expect(getMapConversationObjectiveIds(step("exam-joined"))).toEqual(
+      GENIN_QUEST_OBJECTIVES.join,
+    );
+    expect(getMapConversationObjectiveIds(step("exam-tour"))).toEqual([
+      GENIN_QUEST_OBJECTIVES.tour,
+    ]);
+  });
+
+  it("keeps the marker of a fight, a page lesson and no lesson", () => {
+    expect(getMapConversationObjectiveIds(step("exam-proctor-retry"))).toEqual([]);
+    expect(getMapConversationObjectiveIds(step("genin-debrief"))).toEqual([]);
+    expect(getMapConversationObjectiveIds(undefined)).toEqual([]);
   });
 });

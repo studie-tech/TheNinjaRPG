@@ -1398,7 +1398,7 @@ export const travelActorRecipes = (
       if (
         !("sector" in objective) ||
         Number(objective.sector) !== snapshot.sector ||
-        snapshot.structureObjectiveIds.has(objective.id) ||
+        snapshot.unmarkedObjectiveIds.has(objective.id) ||
         !("image" in objective) ||
         !objective.image ||
         !("longitude" in objective) ||
@@ -1787,7 +1787,7 @@ export type TravelActorsSnapshot = {
   showUsers: boolean;
   friendlyAttack: boolean;
   wars?: Parameters<typeof canShowMapAttack>[3];
-  structureObjectiveIds: ReadonlySet<string | undefined>;
+  unmarkedObjectiveIds: ReadonlySet<string | undefined>;
   /** Limits individual artwork only; encounters use the complete user list. */
   characterKeys?: ReadonlySet<string>;
   /** Published movement edges already supply interpolation; they need no second path search. */

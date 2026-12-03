@@ -308,7 +308,7 @@ const travelSnapshot = (): TravelSnapshot => ({
   showUsers: true,
   bracketFilter: null,
   friendlyAttack: false,
-  structureObjectiveIds: new Set(),
+  unmarkedObjectiveIds: new Set(),
 });
 const startTravel = (snapshot: TravelSnapshot) =>
   createTravelScene({

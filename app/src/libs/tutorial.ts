@@ -149,6 +149,19 @@ export const toObjectiveIds = (ref: TutorialObjectiveRef): readonly string[] =>
   typeof ref === "string" ? [ref] : ref;
 
 /**
+ * Objectives a lesson's conversation on the sector map presents: its speaker's bubble
+ * stands for them, so the map draws no marker of its own for them.
+ */
+export const getMapConversationObjectiveIds = (
+  step:
+    | { mapScene?: { offers: string }; objectiveId?: TutorialObjectiveRef }
+    | undefined,
+): readonly string[] =>
+  step?.mapScene?.offers === "answer" && step.objectiveId
+    ? toObjectiveIds(step.objectiveId)
+    : [];
+
+/**
  * Page of a practice step the player carries out wherever they choose: the lesson shows on
  * every page and neither leads to nor holds the player on one.
  */

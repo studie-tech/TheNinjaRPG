@@ -100,7 +100,7 @@ const snapshotFixture = (): TravelSnapshot => ({
   bracketFilter: null,
   showUsers: true,
   friendlyAttack: false,
-  structureObjectiveIds: new Set(),
+  unmarkedObjectiveIds: new Set(),
   window: [windowEntry()],
   nav: null,
   col: 4,
