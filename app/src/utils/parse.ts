@@ -301,6 +301,7 @@ export const parseHtml = (html: string) => {
     }
 
     if (node.type === "text") {
+      if (!/\[UNREACHABLE_(?:URL|IMG)\]/i.test(node.data ?? "")) return undefined;
       // Cleaner markers describe unavailable historical media, while code examples
       // and markers embedded in real URLs must retain their literal meaning.
       let ancestor = node.parent;
@@ -309,9 +310,11 @@ export const parseHtml = (html: string) => {
         ancestor = ancestor.parent;
       }
       return node.data?.replace(
-        /(^|[^\w/%?=#-])\[UNREACHABLE_(URL|IMG)\](?=$|[^\w/])/gi,
-        (_marker, prefix: string, kind: string) =>
-          `${prefix}${kind.toUpperCase() === "IMG" ? "Image unavailable" : "Original link unavailable"}`,
+        /(?:https?:\/\/|ftp:\/\/|mailto:|www\.|\/)[^\s<>"']+|(^|[^\w/%?=#-])\[UNREACHABLE_(URL|IMG)\](?=$|[^\w/])/gi,
+        (text, prefix: string | undefined, kind: string | undefined) =>
+          kind
+            ? `${prefix ?? ""}${kind.toUpperCase() === "IMG" ? "Image unavailable" : "Original link unavailable"}`
+            : text,
       );
     }
 

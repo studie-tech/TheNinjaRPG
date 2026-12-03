@@ -25,7 +25,7 @@ import {
 import { ForumTopicTools } from "@/layout/ForumModeration";
 import Loader from "@/layout/Loader";
 import { showMutationToast } from "@/libs/toast";
-import { stripHtmlPreview } from "@/utils/string";
+import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Combine board policy, URL-backed topic discovery, watches and permitted creation/moderation tools. */
@@ -146,7 +146,7 @@ export default function Board({
               relatedArticles={(
                 threads.data?.pages.flatMap((page) => page.threads) ?? []
               ).map((thread) => ({
-                title: stripHtmlPreview(thread.title) || "Forum discussion",
+                title: forumTitleText(thread.title),
                 href: `/forum/${board.id}/${thread.id}`,
               }))}
               defaultKind={

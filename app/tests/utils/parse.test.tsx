@@ -77,6 +77,16 @@ describe("parseHtml during server rendering", () => {
     expect(html).not.toContain("unavailable");
   });
 
+  it("preserves markers anywhere inside complete literal URLs", () => {
+    const html = render(
+      "<p>https://example.com/archive.[UNREACHABLE_URL] www.example.com/archive.[UNREACHABLE_IMG] /archive.[UNREACHABLE_URL]</p>",
+    );
+    expect(html).toContain("https://example.com/archive.[UNREACHABLE_URL]");
+    expect(html).toContain("www.example.com/archive.[UNREACHABLE_IMG]");
+    expect(html).toContain("/archive.[UNREACHABLE_URL]");
+    expect(html).not.toContain("unavailable");
+  });
+
   it("renders a blockquote without needing a DOM", () => {
     expect([typeof window, typeof document, typeof DOMParser]).toEqual([
       "undefined",

@@ -34,7 +34,7 @@ import { showMutationToast } from "@/libs/toast";
 import { canPostAsAi } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { safeLocalStorageRemoveItem } from "@/utils/storage";
-import { stripHtmlPreview } from "@/utils/string";
+import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Keep browse shortcuts compact in the header and expose staff tools only to eligible accounts. */
@@ -107,7 +107,7 @@ export const ForumTopicList = ({
           <input
             type="checkbox"
             className="relative z-10 mt-1 h-5 w-5 shrink-0"
-            aria-label={`Select ${stripHtmlPreview(t.title) || "Forum discussion"}`}
+            aria-label={`Select ${forumTitleText(t.title)}`}
             checked={selected?.includes(t.id) ?? false}
             onChange={() => onSelect?.(t.id)}
           />
@@ -150,7 +150,7 @@ export const ForumTopicList = ({
             href={`/forum/${t.boardId}/${t.id}`}
             className="block text-base leading-snug font-semibold break-words after:absolute after:inset-0 hover:underline"
           >
-            {stripHtmlPreview(t.title) || "Forum discussion"}
+            {forumTitleText(t.title)}
           </Link>
           <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
             <span>{t.user?.username ?? "Deleted player"}</span>

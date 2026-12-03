@@ -5,6 +5,7 @@ import {
   formatAttackMethod,
   formatAttackTarget,
   formatEnumLabel,
+  forumTitleText,
   humanizeConstant,
   humanizeIdentifier,
   indefiniteArticle,
@@ -119,5 +120,18 @@ describe("humanizeIdentifier", () => {
     expect(humanizeIdentifier("landing_v2")).toBe("Landing v2");
     expect(humanizeIdentifier("hero-art")).toBe("Hero art");
     expect(humanizeIdentifier("HTMLContent")).toBe("Html content");
+  });
+});
+
+describe("forumTitleText", () => {
+  it.each([
+    ["<h2>Heavenly &amp; Earthly</h2>", "Heavenly & Earthly"],
+    ["Use 1 < 2 > 0", "Use 1 < 2 > 0"],
+    ["Use <target> &amp; keep the label", "Use <target> &amp; keep the label"],
+    ["<p>Use 1 < 2 > 0 &amp; continue</p>", "Use 1 < 2 > 0 & continue"],
+    ["<p>&amp;lt;target&amp;gt;</p>", "&lt;target&gt;"],
+    ["<p> </p>", "Forum discussion"],
+  ])("renders %s as readable title text", (source, expected) => {
+    expect(forumTitleText(source)).toBe(expected);
   });
 });

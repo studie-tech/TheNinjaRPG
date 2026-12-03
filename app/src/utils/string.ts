@@ -121,10 +121,25 @@ export const formatPercent = (value: number | null) =>
  * one pass and whitespace collapses. A light client stand-in for `htmlToPlainText`, which pulls
  * sanitize-html into the bundle. Decoded text can contain `<`: render it as text, never as HTML.
  */
-export const stripHtmlPreview = (html: string | null) =>
+export const stripHtmlPreview = (html: string | null) => htmlPreview(html, /<[^>]*>/g);
+
+/** Read legacy forum markup without interpreting plain-text comparisons as HTML. */
+export const forumTitleText = (title: string | null | undefined) => {
+  const source = title ?? "";
+  const text = source.match(LEGACY_TITLE_TAGS)
+    ? htmlPreview(source, LEGACY_TITLE_TAGS)
+    : source.trim();
+  return text || "Forum discussion";
+};
+
+const LEGACY_TITLE_TAGS =
+  /<\/?(?:p|div|h[1-6]|strong|b|em|i|u|s|span|br|a|blockquote|code|pre|ul|ol|li)\b[^<>]*>/gi;
+
+/** Shared preview spacing and one-pass entity decoding for stored rich text. */
+const htmlPreview = (html: string | null, tags: RegExp) =>
   (html ?? "")
     .replace(PREVIEW_BLOCK_BOUNDARY, "\u0000")
-    .replace(/<[^>]*>/g, " ")
+    .replace(tags, " ")
     .replace(
       /&(?:nbsp|amp|lt|gt|quot|#39);/g,
       (entity) => PREVIEW_ENTITIES[entity] ?? entity,
