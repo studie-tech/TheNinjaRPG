@@ -292,6 +292,8 @@ const media = createLeaseCache<CharacterMedia>({
   bytes: (source) =>
     source.depth.byteLength + source.indexes.byteLength + source.albedo.byteLength,
   idleBudget: 16 * 1024 * 1024,
+  // Outfit changes share this queue so compressed and expanded buffers cannot peak for every layer at once.
+  maxConcurrentLoads: 2,
 });
 
 /** Scene and thumbnail leases share immutable downloads and decoded depth across every dye. */

@@ -9,10 +9,26 @@ export const createLeaseCache = <T>(options: {
   bytes: (resource: T) => number;
   idleBudget: number;
   idleLimit?: number;
+  /** Bounds simultaneous downloads/decodes, including resources whose owner already left. */
+  maxConcurrentLoads?: number;
 }) => {
   const entries = new Map<string, Entry<T>>();
   const unloading = new Map<string, Promise<void>>();
   let sequence = 0;
+  let activeLoads = 0;
+  const waiting: (() => void)[] = [];
+  const load = async (key: string) => {
+    if (activeLoads >= (options.maxConcurrentLoads ?? Infinity))
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    else activeLoads++;
+    try {
+      return await options.load(key);
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else activeLoads--;
+    }
+  };
   const trim = () => {
     const idle = [...entries.entries()]
       .filter(([, entry]) => entry.refs === 0 && entry.loaded)
@@ -40,9 +56,7 @@ export const createLeaseCache = <T>(options: {
     acquire: (key: string) => {
       let entry = entries.get(key);
       if (!entry) {
-        const loading = Promise.resolve(unloading.get(key)).then(() =>
-          options.load(key),
-        );
+        const loading = Promise.resolve(unloading.get(key)).then(() => load(key));
         entry = { refs: 0, bytes: 0, idleAt: 0, loaded: false, loading };
         entries.set(key, entry);
         const current = entry;

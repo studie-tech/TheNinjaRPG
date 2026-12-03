@@ -459,9 +459,17 @@ export const createCombatActors = (
         record.facing = characterFacing(tx - root.x, ty - root.y, record.facing);
       const cue = record.action;
       // Begin the cue clock only after movement and asynchronous artwork loading both finish.
+      const actionReady =
+        !cue ||
+        record.actionAt !== undefined ||
+        !!walk ||
+        (record.art?.entries ?? []).every(
+          (entry) => !entry.character || entry.character.readyFor(cue.animation),
+        );
       const startsAction = !!(
         cue &&
         record.art &&
+        actionReady &&
         !walk &&
         record.actionAt === undefined
       );
@@ -482,7 +490,22 @@ export const createCombatActors = (
         record.actionAt !== undefined &&
         frame.now - record.actionAt <
           (authoredCueDuration(record, cue) || CUE_DURATIONS[cue.animation]);
-      if (!record.alive && user.curHealth <= 0 && record.deathAt === undefined)
+      const deathReady =
+        record.alive ||
+        user.curHealth > 0 ||
+        record.deathAt !== undefined ||
+        frame.reducedMotion ||
+        (record.art?.entries ?? []).every(
+          (entry) =>
+            !entry.character ||
+            entry.character.readyFor(entry.character.durations.die ? "die" : "hurt"),
+        );
+      if (
+        !record.alive &&
+        user.curHealth <= 0 &&
+        record.deathAt === undefined &&
+        deathReady
+      )
         record.deathAt = frame.now;
       if (record.alive) record.deathAt = undefined;
       if (active || record.arrival) animating = true;
@@ -532,7 +555,18 @@ export const createCombatActors = (
           frame.now - record.deathAt <
             (entry.character.durations[death] ?? CUE_DURATIONS[death]);
         if (falling) animating = true;
-        entry.sprite.visible = record.alive || falling;
+        entry.sprite.visible =
+          record.alive || falling || (!deathReady && record.deathAt === undefined);
+        if (!deathReady) {
+          animating = true;
+          continue;
+        }
+        if (!record.alive && !falling) continue;
+        // Keep the preceding complete outfit while a strike's sheets load.
+        if (!actionReady && !walk) {
+          animating = true;
+          continue;
+        }
         entry.character.render(
           frame,
           falling ? death : walk ? "walk" : active ? cue.animation : "combat",
@@ -827,6 +861,7 @@ export const combatActorParts = (
           h * (0.9 * CHARACTER_COMBAT_SCALE + 0.15),
           {
             character: user.spriteAppearance,
+            characterMode: "combat",
             shadowCaster: "character",
             shadow: 0.16,
             light: 0.65,

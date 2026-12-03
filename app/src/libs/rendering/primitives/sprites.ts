@@ -411,21 +411,31 @@ export const createWorldSprites = async (
       let shadow: Sprite | undefined;
       // Map players use one shared ground mask; combat's physical lighting retains its material layers.
       if (worldShadows?.kind === "physical" && character) {
-        for (const [index, layer] of character.layers.entries()) {
-          const args = [
-            layer.sprite,
-            {
-              ...description,
-              id: `${description.id}:${index}`,
-              image: layer.image,
-              shadowCaster: "character" as const,
-            },
-            [],
-            character.sprite,
-          ] as const;
-          // Hidden poses start with an empty frame; materials still borrow their full leased atlas.
-          materials.push(worldShadows.register(...args, undefined, layer.texture));
-        }
+        let active: ReturnType<WorldShadows["register"]>[] = [];
+        const unsubscribe = character.subscribeLayers(() => {
+          for (const release of active) {
+            release();
+            const index = materials.indexOf(release);
+            if (index >= 0) materials.splice(index, 1);
+          }
+          active = character.layers.map((layer, index) =>
+            worldShadows.register(
+              layer.sprite,
+              {
+                ...description,
+                id: `${description.id}:${index}`,
+                image: layer.image,
+                shadowCaster: "character",
+              },
+              [],
+              character.sprite,
+              undefined,
+              layer.texture,
+            ),
+          );
+          materials.push(...active);
+        });
+        game.own(unsubscribe);
       } else if (
         worldShadows &&
         sprite instanceof Sprite &&

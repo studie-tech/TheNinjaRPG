@@ -20,6 +20,7 @@ import { characterFrameOffset } from "@/libs/rendering/characterFrame";
 import { acquireCharacterAtlas } from "@/libs/rendering/characterTextures";
 import { createWindSprite } from "@/libs/rendering/primitives/windSprites";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
+import { createRenderScope } from "@/libs/rendering/scope";
 import type {
   CharacterAnimationName,
   CharacterDirection,
@@ -29,14 +30,15 @@ import type {
 
 /**
  * Acquire shared atlas leases and build a unit-square actor with lazily cached frame views.
- * Movement mode omits attack atlases; image sources own shared frame views until eviction.
+ * Movement mode omits attack atlases; combat leases only sheets for its current pose.
+ * Image sources own shared frame views until eviction.
  * With the renderer's composites, movement-mode actors draw one composited frame: their layers
  * stay in an offscreen rig (still posed every frame, so `layers` keep describing the figure).
  */
 export const createLayeredCharacter = async (
   game: GameRenderer,
   appearance: SpriteAppearance,
-  mode: "all" | "travel" = "all",
+  mode: "all" | "travel" | "combat" = "all",
   detail: 32 | 64 | 128 = 128,
 ) => {
   const base = game.characterCatalog;
@@ -56,7 +58,12 @@ export const createLayeredCharacter = async (
   const visibleLayers = visibleSpriteLayers(characterCatalog, appearance);
   const bodyMasks = spriteBodyPartMasks(characterCatalog, visibleLayers);
   const parts = visibleLayers.flatMap((layer) => {
-    const selected = spriteLayerSheets(characterCatalog, appearance, layer, mode);
+    const selected = spriteLayerSheets(
+      characterCatalog,
+      appearance,
+      layer,
+      mode === "combat" ? "all" : mode,
+    );
     const hasOffhand = !!layer.mirror && selected.every((sheet) => !!sheet.offhand);
     // Two-handed ranged poses use their authored primary grip even when carried in the off hand.
     const ranged = (sheet: (typeof selected)[number]) =>
@@ -100,39 +107,16 @@ export const createLayeredCharacter = async (
     }));
   });
   const needsPixels = parts.some((part) => part.sheet.depth || part.sheet.fourTone);
-  const loaded = await Promise.all(
-    parts.map(async (part) => {
-      const lease = part.sheet.fourTone ? acquireCharacterAtlas(part.sheet) : null;
-      if (lease) game.own(lease.release);
-      const { texture, depthTexture } = part.sheet.fourTone
-        ? await lease!.resource
-        : await Promise.all([
-            game.assets.texture(part.sheet.image, 0, "nearest"),
-            part.sheet.depth
-              ? game.assets.texture(part.sheet.depth, 0, "nearest")
-              : null,
-          ]).then(([texture, depthTexture]) => ({ texture, depthTexture }));
-      if (
-        depthTexture &&
-        (texture.source.pixelWidth !== depthTexture.source.pixelWidth ||
-          texture.source.pixelHeight !== depthTexture.source.pixelHeight)
-      )
-        throw new Error("Character colour and depth dimensions must match");
-      return {
-        ...part,
-        texture,
-        depthTexture,
-        pixels: needsPixels ? characterPixels(texture) : undefined,
-        depth: depthTexture ? characterPixels(depthTexture) : undefined,
-      };
-    }),
-  );
-  if (game.isDisposed() || game.signal.aborted)
-    throw new DOMException("Character cancelled", "AbortError");
   // A unit-square root preserves the existing actor/hit-testing contract.
   const sprite = new Container({ boundsArea: new Rectangle(-0.5, -0.5, 1, 1) });
-  const depthComposition = loaded.some((part) => part.depth);
-  const hasStandardLayers = loaded.some((part) => !part.depth);
+  const depthComposition = parts.some(
+    (part) =>
+      part.sheet.depth || (part.sheet.fourTone && !part.sheet.fourTone.original),
+  );
+  const hasStandardLayers = parts.some(
+    (part) =>
+      !part.sheet.depth && (!part.sheet.fourTone || part.sheet.fourTone.original),
+  );
   const composites =
     mode === "travel" || depthComposition ? game.characterComposites : undefined;
   if (depthComposition && !composites)
@@ -147,7 +131,7 @@ export const createLayeredCharacter = async (
     body.label = "composite";
     sprite.addChild(body);
   }
-  const layers = loaded.map((part) => {
+  const layers = parts.map((part) => {
     const child = new Sprite(Texture.EMPTY);
     child.anchor.set(0.5);
     const pixelsPerUnit =
@@ -155,7 +139,14 @@ export const createLayeredCharacter = async (
     child.scale.set((part.layer.mirror ? -1 : 1) / pixelsPerUnit, 1 / pixelsPerUnit);
     child.zIndex = part.sheet.z;
     rig.addChild(child);
-    return { ...part, child };
+    return {
+      ...part,
+      child,
+      texture: Texture.EMPTY,
+      depthTexture: null as Texture | null,
+      pixels: undefined as Uint8Array | undefined,
+      depth: undefined as Uint8Array | undefined,
+    };
   });
   /** Painted poses by state, direction and step; a walking cycle repeats the same few. */
   const paints = new Map<
@@ -322,6 +313,154 @@ export const createLayeredCharacter = async (
     paintedDirection: CharacterDirection | undefined;
   let paintedStep = -1,
     paintedReducedMotion = false;
+  const sheetScopes = new Map<(typeof layers)[number], GameRenderer>();
+  const layerListeners = new Set<() => void>();
+  let loading: Promise<void> | undefined;
+  let loadedKey = "";
+  const failed = new Set<string>();
+  const selections = new Map<CharacterAnimationName, typeof layers>();
+  /** Select the same authored sheets paint uses, including equipment-driven body poses. */
+  const sheetsFor = (animation: CharacterAnimationName) => {
+    const cached = selections.get(animation);
+    if (cached) return cached;
+    const owner = poseOwners.get(animation);
+    const pose =
+      owner && characterCatalog.layouts[owner.sheet.layout]!.bodyPoses![animation];
+    const grip = gripOwners.get(animation);
+    const selected = layers.filter((entry) => {
+      const primary =
+        !!grip &&
+        entry.sourceLayer === grip.sourceLayer &&
+        !!entry.sourceLayer.mirror &&
+        entry.handed;
+      if (
+        (entry.handed && !heldFor(animation).has(entry.sourceLayer)) ||
+        entry.primaryGrip !== primary
+      )
+        return false;
+      const custom =
+        characterCatalog.layouts[entry.sheet.layout]?.bodyPoses?.[animation];
+      const sampled = pose && !custom ? pose.animation : animation;
+      return (
+        !entry.authored.has(sampled) ||
+        !!characterCatalog.layouts[entry.sheet.layout]?.clips[sampled]
+      );
+    });
+    selections.set(animation, selected);
+    return selected;
+  };
+  const sampleIdle = (animation: CharacterAnimationName) =>
+    animation === "idle" || animation === "combat"
+      ? animation === "combat" && hasCombatIdle
+        ? "combat"
+        : hasIdle
+          ? "idle"
+          : "stand"
+      : animation;
+  const keyFor = (selected: typeof layers) =>
+    selected.map((entry) => layers.indexOf(entry)).join(",");
+  /** Keep one complete pose available while its successor loads, then retire unused sheets. */
+  const loadSheets = async (selected: typeof layers, key: string) => {
+    const acquired = new Map<(typeof layers)[number], GameRenderer>();
+    try {
+      const results = await Promise.allSettled(
+        selected.map(async (entry) => {
+          if (sheetScopes.has(entry)) return;
+          const scope = mode === "combat" ? createRenderScope(game) : game;
+          acquired.set(entry, scope);
+          const lease = entry.sheet.fourTone
+            ? acquireCharacterAtlas(entry.sheet)
+            : null;
+          if (lease) scope.own(lease.release);
+          const { texture, depthTexture } = lease
+            ? await lease.resource
+            : await Promise.all([
+                scope.assets.texture(entry.sheet.image, 0, "nearest"),
+                entry.sheet.depth
+                  ? scope.assets.texture(entry.sheet.depth, 0, "nearest")
+                  : null,
+              ]).then(([texture, depthTexture]) => ({ texture, depthTexture }));
+          if (scope.isDisposed())
+            throw new DOMException("Character cancelled", "AbortError");
+          if (
+            depthTexture &&
+            (texture.source.pixelWidth !== depthTexture.source.pixelWidth ||
+              texture.source.pixelHeight !== depthTexture.source.pixelHeight)
+          )
+            throw new Error("Character colour and depth dimensions must match");
+          return {
+            entry,
+            texture,
+            depthTexture,
+            pixels: needsPixels ? characterPixels(texture) : undefined,
+            depth: depthTexture ? characterPixels(depthTexture) : undefined,
+          };
+        }),
+      );
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
+      if (game.isDisposed())
+        throw new DOMException("Character cancelled", "AbortError");
+      // Cached paints and shadow materials must let go before their source leases retire.
+      paints.clear();
+      rasterize = undefined;
+      paintedState = undefined;
+      for (const entry of layers) {
+        entry.child.texture = Texture.EMPTY;
+        entry.child.visible = false;
+        if (!selected.includes(entry)) {
+          entry.texture = Texture.EMPTY;
+          entry.depthTexture = null;
+          entry.pixels = entry.depth = undefined;
+        }
+      }
+      for (const result of results)
+        if (result.status === "fulfilled" && result.value) {
+          const { entry, ...resource } = result.value;
+          Object.assign(entry, resource);
+        }
+      for (const [entry, scope] of acquired) sheetScopes.set(entry, scope);
+      acquired.clear();
+      loadedKey = key;
+      const retiring: GameRenderer[] = [];
+      for (const [entry, scope] of sheetScopes)
+        if (!selected.includes(entry)) {
+          sheetScopes.delete(entry);
+          retiring.push(scope);
+        }
+      for (const notify of layerListeners) notify();
+      for (const scope of retiring) scope.dispose();
+      if (mode === "combat") game.invalidate();
+    } finally {
+      if (mode === "combat") for (const scope of acquired.values()) scope.dispose();
+    }
+  };
+  /** Starts a pose's artwork request; action clocks wait for its complete outfit. */
+  const readyFor = (animation: CharacterAnimationName) => {
+    if (mode !== "combat") return true;
+    const selected = sheetsFor(sampleIdle(animation));
+    const key = keyFor(selected);
+    if (loadedKey === key || failed.has(key)) return true;
+    if (!loading) {
+      loading = loadSheets(selected, key)
+        .catch((error: unknown) => {
+          if (!game.isDisposed()) {
+            failed.add(key);
+            console.warn(
+              "Character pose unavailable; retaining its visible pose",
+              error,
+            );
+          }
+        })
+        .finally(() => {
+          loading = undefined;
+          game.invalidate();
+        });
+    }
+    return false;
+  };
+  const initialSheets = mode === "combat" ? sheetsFor(sampleIdle("idle")) : layers;
+  await loadSheets(initialSheets, keyFor(initialSheets));
   /**
    * Restart retriggers the same animation for a new cue; elapsed time comes from the scene clock.
    * Returns whether the figure's pose or composited frame changed.
@@ -356,6 +495,8 @@ export const createLayeredCharacter = async (
           ? "idle"
           : "stand"
       : state;
+    if (!readyFor(sampleState) || failed.has(keyFor(sheetsFor(sampleState))))
+      return false;
     const elapsed =
       poseElapsed ??
       (idling
@@ -501,14 +642,15 @@ export const createLayeredCharacter = async (
             : elapsed,
         usesBodyPose || customPose ? false : reducedMotion,
       );
-      const texture = sample
-        ? sharedFrameTexture(
-            entry.texture.source,
-            sample,
-            { width: sample.size, height: sample.size },
-            sample.trim,
-          )
-        : null;
+      const texture =
+        sample && entry.texture !== Texture.EMPTY
+          ? sharedFrameTexture(
+              entry.texture.source,
+              sample,
+              { width: sample.size, height: sample.size },
+              sample.trim,
+            )
+          : null;
       textures.push(texture);
       const mirrored = mirror !== !!sample?.mirror;
       mirrors.push(mirrored);
@@ -550,6 +692,11 @@ export const createLayeredCharacter = async (
   render({ now: 0, delta: 0, reducedMotion: true });
   game.own(() => {
     disposed = true;
+    layerListeners.clear();
+    paints.clear();
+    rasterize = undefined;
+    if (mode === "combat") for (const scope of sheetScopes.values()) scope.dispose();
+    sheetScopes.clear();
     if (shown) composites?.release(shown);
     shown = null;
     if (rig !== sprite && !rig.destroyed)
@@ -561,14 +708,27 @@ export const createLayeredCharacter = async (
     sprite,
     render,
     durations,
+    readyFor,
+    /** Rebind physical materials when the active native sheets change. */
+    subscribeLayers: (listener: () => void) => {
+      layerListeners.add(listener);
+      listener();
+      return () => {
+        layerListeners.delete(listener);
+      };
+    },
     hasHeadgear: appearance.layers.some(
       (layer) => characterCatalog.designs[layer.profile]?.category === "headgear",
     ),
-    layers: layers.map(({ child, sheet, texture }) => ({
-      sprite: child,
-      image: sheet.image,
-      texture,
-    })),
+    get layers() {
+      return layers
+        .filter((entry) => sheetScopes.has(entry))
+        .map(({ child, sheet, texture }) => ({
+          sprite: child,
+          image: sheet.image,
+          texture,
+        }));
+    },
   };
 };
 

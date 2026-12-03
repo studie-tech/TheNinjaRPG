@@ -978,7 +978,7 @@ export type WorldSpriteDescription = {
   /** Optional layered art; image remains the portrait fallback if its atlases fail to load. */
   character?: import("@/validators/characterSprites").SpriteAppearance;
   /** Sector actors use movement-only atlases; combat needs the full authored poses. */
-  characterMode?: "all" | "travel";
+  characterMode?: "all" | "travel" | "combat";
   /** Painted character height chosen from the map's physical screen footprint. */
   characterDetail?: 32 | 64 | 128;
   id: string;
