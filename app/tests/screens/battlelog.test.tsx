@@ -16,6 +16,11 @@ import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/r
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
 import { BattleReplay } from "@/screens/battlelog/BattleReplay";
 import * as ReplayField from "@/screens/battlelog/BattleReplayField";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../setup/combat";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -29,6 +34,7 @@ const socketHandlers = new Map<
 >();
 
 beforeEach(() => {
+  installBrowserGlobals();
   window.location.hash = "";
   socketHandlers.clear();
   queryClient = new QueryClient({
@@ -69,8 +75,10 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
+  restoreBrowserGlobals();
   queryClient.clear();
   window.location.hash = "";
   vi.restoreAllMocks();
@@ -139,6 +147,43 @@ it("opens one Spectate view without loading interactive combat", async () => {
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(reads).not.toContain("combat.getBattle");
   expect(reads).not.toContain("combat.getBattleEntries");
+});
+
+it("keeps speed, sharing and restart available through playback options", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const { view } = setup({
+    readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
+  });
+  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  fireEvent.change(view.getByRole("slider"), { target: { value: "2" } });
+  expect(view.queryByRole("combobox", { name: "Playback speed" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Restart replay" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Share replay" })).toBeNull();
+
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "More playback options" })),
+  );
+  const options = within(view.getByRole("dialog", { name: "Playback options" }));
+  fireEvent.change(options.getByRole("combobox", { name: "Playback speed" }), {
+    target: { value: "4" },
+  });
+  fireEvent.click(options.getByRole("button", { name: "Share replay" }));
+  await waitFor(() => expect(window.location.hash).toBe("#replay=2"));
+  fireEvent.click(options.getByRole("button", { name: "Restart replay" }));
+  expect(view.getByText("Battle start")).toBeTruthy();
+  expect(view.getByRole("slider").getAttribute("value")).toBe("0");
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "More playback options" })),
+  );
+  expect(view.queryByRole("dialog", { name: "Playback options" })).toBeNull();
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "More playback options" })),
+  );
+  expect(
+    (view.getByRole("combobox", { name: "Playback speed" }) as HTMLSelectElement).value,
+  ).toBe("4");
 });
 
 it("refreshes partial fighter results on settlement without rereading them on ordinary turns", async () => {
