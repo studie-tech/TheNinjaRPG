@@ -163,6 +163,7 @@ export const updateUserVoteForGET = (client: Pick<DrizzleClient, "update">) =>
     // Preserve an early UTC-day vote only while its receipt remains unclaimed.
     topRankinGames: sql<boolean>`coalesce(${and(isNotNull(userVote.topRankinGamesVoteId), gte(userVote.topRankinGamesVotedAt, periodStart("daily", new Date())))}, false)`,
     shinobiRank: sql<boolean>`coalesce(${and(isNotNull(userVote.shinobiRankVoteId), gte(userVote.shinobiRankVotedAt, periodStart("daily", new Date())))}, false)`,
+    webGameCharts: sql<boolean>`coalesce(${and(isNotNull(userVote.webGameChartsVoteId), gte(userVote.webGameChartsVotedAt, periodStart("daily", new Date())))}, false)`,
   });
 
 /** Build the `userData` lookup for `GET`, selecting only `username`. */
@@ -268,6 +269,41 @@ export const updateUserVoteForShinobiRank = (
           lt(userVote.shinobiRankVotedAt, periodStart("daily", votedAt)),
         ),
         or(isNull(userVote.shinobiRankVoteId), ne(userVote.shinobiRankVoteId, voteId)),
+      ),
+    );
+
+/**
+ * Record one signed vote per UTC day, including while the previous day's flags or claim
+ * await the daily reset. The receipt marks an unclaimed vote; retain the signed vote time
+ * after a claim so retries cannot refill a set already claimed that day.
+ */
+export const updateUserVoteForWebGameCharts = (
+  client: Pick<DrizzleClient, "update">,
+  secret: string,
+  voteId: string,
+  votedAt: Date,
+) =>
+  client
+    .update(userVote)
+    .set({
+      webGameCharts: true,
+      webGameChartsVoteId: voteId,
+      webGameChartsVotedAt: votedAt,
+      lastVoteAt: new Date(),
+    })
+    .where(
+      and(
+        eq(userVote.secret, secret),
+        // Validation may precede UTC midnight while the write follows the daily reset.
+        sql`UTC_DATE() = ${votedAt.toISOString().slice(0, 10)}`,
+        or(
+          isNull(userVote.webGameChartsVotedAt),
+          lt(userVote.webGameChartsVotedAt, periodStart("daily", votedAt)),
+        ),
+        or(
+          isNull(userVote.webGameChartsVoteId),
+          ne(userVote.webGameChartsVoteId, voteId),
+        ),
       ),
     );
 
@@ -1763,6 +1799,7 @@ export const executeClaimVotes = (
     SET ${userVote.claimed} = true,
         ${userVote.topRankinGamesVoteId} = NULL,
         ${userVote.shinobiRankVoteId} = NULL,
+        ${userVote.webGameChartsVoteId} = NULL,
         ${userVote.totalClaims} = ${userVote.totalClaims} + 1,
         ${userVote.secret} = ${secret},
         ${userData.reputationPoints} = ${userData.reputationPoints} + ${VOTE_REWARD_REPUTATION},
