@@ -16,6 +16,7 @@ import {
 } from "@/libs/rendering/world3d/characterColors";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
+import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 
 /**
  * Assemble selected outfit pieces on an independent rig. Templates, materials and
@@ -95,6 +96,8 @@ export const createCharacterModel = (
       for (const source of piece.meshes) {
         const geometry = characterPartGeometry(source, piece.root, skeleton);
         owned.push(geometry);
+        if (piece.hiddenRegions?.size)
+          maskCharacterRegions(geometry, piece.hiddenRegions);
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         const mesh = new SkinnedMesh(
           geometry,
@@ -142,4 +145,6 @@ export type CharacterModelPiece = {
   attachments: readonly { node: Object3D; bone: string }[];
   /** Resolved linear palette values; omitted selections retain the model's original albedo. */
   colors?: CharacterModelColors;
+  /** Covered natural body sections are removed from actor-owned triangle indices. */
+  hiddenRegions?: ReadonlySet<number>;
 };

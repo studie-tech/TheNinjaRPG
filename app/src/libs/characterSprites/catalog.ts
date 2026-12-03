@@ -234,7 +234,7 @@ export const selectCharacterCatalog = (
 
 /** Keep each natural mesh section from the outermost, most specific visible garment. */
 export const spriteBodyPartMasks = (
-  catalog: CharacterCatalog,
+  catalog: Pick<CharacterCatalog, "designs">,
   layers: SpriteLayer[],
 ) => {
   const owners = new Map<
@@ -275,7 +275,7 @@ export const spriteBodyPartMasks = (
 
 /** Apply outfit replacement slots consistently before rendering, framing or loading preview media. */
 export const visibleSpriteLayers = (
-  catalog: CharacterCatalog,
+  catalog: Pick<CharacterCatalog, "designs">,
   appearance: SpriteAppearance,
 ) => {
   const replaced = new Set<string>(
