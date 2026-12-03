@@ -71,6 +71,8 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
             alt={article.title}
             width={768}
             height={384}
+            loading="eager"
+            fetchPriority="high"
             className="mb-4 max-h-72 w-full rounded-md object-cover"
           />
         )}
