@@ -96,17 +96,20 @@ describe("Shinobi Rank callback", () => {
     expect(recordVote).not.toHaveBeenCalled();
   });
 
-  it.each([
-    "",
-    "NaN",
-    "Infinity",
-    "1e9",
-    "1.5",
-    String(Math.floor(Date.now() / 1000) - 301),
-    String(Math.floor(Date.now() / 1000) + 301),
-  ])(
-    "rejects an invalid or expired signed delivery timestamp %s",
+  it.each(["", "NaN", "Infinity", "1e9", "1.5"])(
+    "rejects an invalid signed delivery timestamp %s",
     async (timestamp) => {
+      expect((await POST(request(payload(), timestamp))).status).toBe(401);
+      expect(recordVote).not.toHaveBeenCalled();
+    },
+  );
+
+  // The timestamp is read when the delivery is sent: a table built at load time drifts
+  // toward the window while other suites run first.
+  it.each([-301, 301])(
+    "rejects a signed delivery timestamp %i seconds from now",
+    async (offset) => {
+      const timestamp = String(Math.floor(Date.now() / 1000) + offset);
       expect((await POST(request(payload(), timestamp))).status).toBe(401);
       expect(recordVote).not.toHaveBeenCalled();
     },
