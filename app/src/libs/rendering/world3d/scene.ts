@@ -1,0 +1,163 @@
+import {
+  ACESFilmicToneMapping,
+  type Box3,
+  Color,
+  DirectionalLight,
+  FogExp2,
+  HemisphereLight,
+  OrthographicCamera,
+  PCFSoftShadowMap,
+  Raycaster,
+  Scene,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { baseRenderResolution } from "@/libs/rendering/renderQuality";
+
+/** A scene-owned 3D canvas renders on demand and releases its context on cancellation. */
+export const createWorldScene = (options: {
+  mount: HTMLElement;
+  signal: AbortSignal;
+  onError: (error: unknown) => void;
+}) => {
+  options.signal.throwIfAborted();
+  const renderer = new WebGLRenderer({
+    antialias: true,
+    alpha: false,
+    powerPreference: "low-power",
+  });
+  const canvas = renderer.domElement;
+  canvas.setAttribute(
+    "aria-label",
+    "Three-dimensional world map. Drag to rotate; scroll or pinch to zoom.",
+  );
+  canvas.style.cssText = "display:block;width:100%;touch-action:none";
+  const scene = new Scene();
+  scene.background = new Color("#d0d5c4");
+  scene.fog = new FogExp2("#d0d5c4", 0.004);
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
+  camera.position.set(30, 40, 35);
+  const controls = new OrbitControls(camera, canvas);
+  controls.minPolarAngle = 0.15;
+  controls.maxPolarAngle = Math.PI * 0.46;
+  controls.minZoom = 0.5;
+  controls.maxZoom = 8;
+  controls.enableDamping = false;
+  const sun = new DirectionalLight("#fff0ce", 3);
+  sun.position.set(-25, 45, 20);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.bias = -0.0002;
+  scene.add(sun, sun.target, new HemisphereLight("#c5deeb", "#6e7353", 2));
+  const ray = new Raycaster(),
+    pointer = new Vector2();
+  let disposed = false,
+    frame = 0,
+    framing = { width: 40, height: 30 };
+  let height = 400;
+  const render = () => {
+    frame = 0;
+    if (disposed || document.hidden) return;
+    try {
+      renderer.render(scene, camera);
+    } catch (error) {
+      options.onError(error);
+    }
+  };
+  const invalidate = () => {
+    if (!disposed && !frame) frame = requestAnimationFrame(render);
+  };
+  const resize = () => {
+    const width = Math.max(1, options.mount.clientWidth);
+    height = Math.max(300, Math.min(640, width * 0.8));
+    const aspect = width / height;
+    const span = Math.max(framing.height, framing.width / aspect);
+    camera.left = (-span * aspect) / 2;
+    camera.right = (span * aspect) / 2;
+    camera.top = span / 2;
+    camera.bottom = -span / 2;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(
+      baseRenderResolution({
+        quality: "auto",
+        width,
+        height,
+        devicePixelRatio: window.devicePixelRatio,
+        isTouch: matchMedia("(pointer: coarse)").matches,
+      }),
+    );
+    renderer.setSize(width, height);
+    invalidate();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(options.mount);
+  controls.addEventListener("change", invalidate);
+  document.addEventListener("visibilitychange", invalidate);
+  options.mount.appendChild(canvas);
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    controls.dispose();
+    document.removeEventListener("visibilitychange", invalidate);
+    options.signal.removeEventListener("abort", dispose);
+    renderer.dispose();
+    renderer.forceContextLoss();
+    canvas.remove();
+  };
+  options.signal.addEventListener("abort", dispose, { once: true });
+  resize();
+  return {
+    scene,
+    renderer,
+    canvas,
+    camera,
+    controls,
+    invalidate,
+    dispose,
+    /** Fit the camera and directional shadow volume to the same physical scene bounds. */
+    fit: (bounds: Box3) => {
+      const size = bounds.getSize(new Vector3());
+      const center = bounds.getCenter(new Vector3());
+      controls.target.copy(center);
+      camera.position.copy(center).add(new Vector3(30, 40, 35));
+      controls.update();
+      camera.updateMatrixWorld(true);
+      const projected = bounds
+        .clone()
+        .applyMatrix4(camera.matrixWorldInverse)
+        .getSize(new Vector3());
+      framing = { width: projected.x * 1.12, height: projected.y * 1.12 };
+      const reach = Math.max(size.x, size.z) * 0.7;
+      Object.assign(sun.shadow.camera, {
+        left: -reach,
+        right: reach,
+        top: reach,
+        bottom: -reach,
+        far: 180,
+      });
+      sun.target.position.copy(center);
+      sun.position.copy(center).add(new Vector3(-25, 45, 20));
+      sun.shadow.camera.updateProjectionMatrix();
+      resize();
+    },
+    /** Raycast the camera used for display, including pan, rotation, zoom and elevation. */
+    rayAt: (event: Pick<PointerEvent, "clientX" | "clientY">) => {
+      const rect = canvas.getBoundingClientRect();
+      pointer.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        1 - ((event.clientY - rect.top) / rect.height) * 2,
+      );
+      ray.setFromCamera(pointer, camera);
+      return ray;
+    },
+  };
+};
