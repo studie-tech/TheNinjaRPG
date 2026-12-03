@@ -82,6 +82,9 @@ export const TUTORIAL_WAKE_TRAVEL_STEP_ID = "bond-travel-wake";
 /** The hex a guided combat turn marks on the battlefield for the player to tap. */
 export const TUTORIAL_COMBAT_TILE_ID = "tutorial-combat-tile";
 
+/** The hex on the sector map around the viewer's quest objective marker. */
+export const TUTORIAL_OBJECTIVE_MARKER_ID = "tutorial-objective-marker";
+
 /**
  * The pup's sector. Mirrors the `defeat_opponents` objective of the live
  * "Getting Started" quest; the sector lives in quest content, so it is not

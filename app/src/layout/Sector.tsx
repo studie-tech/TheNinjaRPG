@@ -135,6 +135,7 @@ import {
   isTutorialArrivalStep,
   isTutorialCaptureStep,
   TUTORIAL_LAYOUT_EVENT,
+  TUTORIAL_OBJECTIVE_MARKER_ID,
 } from "@/libs/tutorial";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
 import { isStaffRole } from "@/utils/permissions";
@@ -2690,8 +2691,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     },
   });
   // The camera keeps whoever speaks in a scene in view with the player, or else what the
-  // scene asks them to tap, so a narrow map at full zoom still shows the whole exchange.
-  const cameraFocus = storyScene.lines.at(-1)?.anchor ?? storyScene.target;
+  // scene or lesson asks them to tap, so a narrow map at full zoom still shows it.
+  const cameraFocus =
+    storyScene.lines.at(-1)?.anchor ??
+    storyScene.target ??
+    (marksObjective(props.isActive ? currentStep : undefined)
+      ? OBJECTIVE_ANCHOR
+      : null);
   useLayoutEffect(() => {
     onStoryTapRef.current = storyScene.onStoryTap;
     cameraFocusRef.current = cameraFocus;
@@ -2831,7 +2837,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           anchor={OBJECTIVE_ANCHOR}
           box={MARKED_TILE_BOX}
           shape="hex"
-          id="tutorial-objective-marker"
+          id={TUTORIAL_OBJECTIVE_MARKER_ID}
           onPlaced={announceTutorialLayout}
         />
         <MapAnchored
@@ -3219,6 +3225,9 @@ const MARKED_TILE_BOX = { width: 2, height: 1, isOnTile: true };
 const OBJECTIVE_ANCHOR: MapAnchor = { kind: "objective" };
 const announceTutorialLayout = () =>
   window.dispatchEvent(new Event(TUTORIAL_LAYOUT_EVENT));
+/** Whether a lesson asks the player to tap their objective's marker on the map. */
+const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
+  !!step?.elementIds?.includes(TUTORIAL_OBJECTIVE_MARKER_ID);
 
 type SectorWindowEntry =
   RouterOutputs["worldMap"]["getSectorWindow"]["sectors"][number];

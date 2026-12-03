@@ -1,6 +1,7 @@
 import type { StoryNavigationLevel } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getActiveObjective } from "@/libs/objectives";
+import { TUTORIAL_OBJECTIVE_MARKER_ID } from "@/libs/tutorial";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 /**
@@ -136,7 +137,7 @@ export const getStoryGuideDepth = (navigation: StoryNavigationLevel | undefined)
 });
 
 const missionHallAccept = "tutorial-missionhall-accept";
-const objectiveMarker = "tutorial-objective-marker";
+const objectiveMarker = TUTORIAL_OBJECTIVE_MARKER_ID;
 
 const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   errands_total: {

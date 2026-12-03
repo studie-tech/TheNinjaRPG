@@ -15,6 +15,7 @@ import {
   TUTORIAL_ANY_PAGE,
   TUTORIAL_CAPTURE_SECTOR,
   TUTORIAL_JUTSU_PICK_STEP_ID,
+  TUTORIAL_OBJECTIVE_MARKER_ID,
   TUTORIAL_WAKE_SECTOR,
   type TutorialObjectiveRef,
   type TutorialTrigger,
@@ -181,7 +182,7 @@ export const TUTORIAL_HOSPITALIZED_STEP: TutorialStepConfig = {
 
 const starterLogbookEntry = `logbook-entry-${TUTORIAL_STARTER_QUEST_ID}`;
 // The marker of the quest objective on the sector map, ahead of the map around it.
-const sectorTargetElements = ["tutorial-objective-marker", "tutorial-travel-sector"];
+const sectorTargetElements = [TUTORIAL_OBJECTIVE_MARKER_ID, "tutorial-travel-sector"];
 // What a story scene on the sector map points at, and the map it plays on.
 const mapSceneTarget = {
   elementIds: ["tutorial-map-target"],
