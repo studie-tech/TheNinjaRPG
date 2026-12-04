@@ -32,10 +32,12 @@ export const loadWorldBillboard = async (
     throw new Error("World marker artwork must use the media CDN");
   const lease = images.acquire(resolved);
   let material: SpriteMaterial | undefined;
+  let sprite: Sprite | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    sprite?.removeFromParent();
     material?.dispose();
     lease.release();
     signal.removeEventListener("abort", dispose);
@@ -51,7 +53,7 @@ export const loadWorldBillboard = async (
       depthWrite: false,
       toneMapped: false,
     });
-    const sprite = new Sprite(material);
+    sprite = new Sprite(material);
     sprite.center.set(0.5, 0);
     sprite.scale.set((height * texture.image.width) / texture.image.height, height, 1);
     return { sprite, dispose };
