@@ -77,7 +77,8 @@ export const loadWorldBillboard = async (
       map: texture,
       transparent: true,
       alphaTest: 0.02,
-      depthWrite: false,
+      // Opaque cutout pixels stand above translucent water; discarded background pixels write no depth.
+      depthWrite: true,
       toneMapped: false,
     });
     sprite = new Sprite(material);
