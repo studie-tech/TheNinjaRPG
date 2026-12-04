@@ -34,7 +34,7 @@ export const createWorldEffectParticles = (capacity: number) => {
         void main(){float r=length(at); float soft=1.0-smoothstep(0.1,1.0,r*r);
           float edge=(1.0-smoothstep(0.96,1.0,r))*smoothstep(0.90,0.94,r);
           float ribbon=(1.0-smoothstep(0.15,1.0,abs(at.x)))*(1.0-smoothstep(0.90,1.0,abs(at.y)));
-          float a=(mode>1.5?ribbon:mix(soft,edge,mode))*opacity;
+          float a=(mode>2.5?1.0:mode>1.5?ribbon:mix(soft,edge,mode))*opacity;
           if(a<0.015)discard;gl_FragColor=vec4(tint,a);
           #include <colorspace_fragment>
         }`,
@@ -118,6 +118,31 @@ export const createWorldEffectParticles = (capacity: number) => {
         tint,
         opacity,
         2,
+      );
+    },
+    /** A charge lane lies flat at its exact world endpoints and width, rather than facing the camera. */
+    groundLane: (
+      a: Vector3,
+      b: Vector3,
+      width: number,
+      tint: number,
+      opacity: number,
+    ) => {
+      direction.subVectors(b, a);
+      direction.y = 0;
+      const length = direction.length();
+      if (!(length > 0)) return;
+      direction.divideScalar(length);
+      right.set(-direction.z, 0, direction.x);
+      normal.crossVectors(right, direction).normalize();
+      rotation.setFromRotationMatrix(basis.makeBasis(right, direction, normal));
+      write(
+        position.addVectors(a, b).multiplyScalar(0.5),
+        rotation,
+        scale.set(width, length, 1),
+        tint,
+        opacity,
+        3,
       );
     },
     commit: () => {
