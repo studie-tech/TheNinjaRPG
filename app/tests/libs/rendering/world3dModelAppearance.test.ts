@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { BufferAttribute, BufferGeometry } from "three";
-import { characterModelAppearancePlan } from "@/libs/rendering/world3d/characterAppearance";
+import {
+  characterModelAppearancePlan,
+  characterModelLayoutsMatch,
+} from "@/libs/rendering/world3d/characterAppearance";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
@@ -125,6 +128,21 @@ describe("3D appearance selection", () => {
     const shooting = characterModelAppearancePlan(appearance, profiles, "shoot");
     expect(shooting).toHaveLength(1);
     expect(shooting[0]?.variant.parts[0]?.node).toBe("male-right");
+    expect(characterModelLayoutsMatch(walking, shooting)).toBe(false);
+    expect(
+      characterModelLayoutsMatch(
+        walking,
+        characterModelAppearancePlan(appearance, profiles, "slash"),
+      ),
+    ).toBe(true);
+    const covered = walking.map((part) => ({ ...part, hiddenRegions: new Set([1]) }));
+    expect(characterModelLayoutsMatch(walking, covered)).toBe(false);
+    expect(
+      characterModelLayoutsMatch(
+        covered,
+        covered.map((part) => ({ ...part, hiddenRegions: new Set([1]) })),
+      ),
+    ).toBe(true);
   });
 
   it("uses attachment bones rather than nominal variant labels for left-carried weapons", () => {
