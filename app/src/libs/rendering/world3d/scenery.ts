@@ -12,6 +12,8 @@ export const createWorldScenery = async (
   descriptions: readonly WorldSpriteDescription[],
   grid: Grid<TerrainHex>,
   signal: AbortSignal,
+  /** Compact battlefields can share one batch; travel retains cells for independent distance culling. */
+  cellSize = 16,
 ) => {
   signal.throwIfAborted();
   const container = new Group();
@@ -36,7 +38,7 @@ export const createWorldScenery = async (
         try {
           const source = await lease.resource;
           signal.throwIfAborted();
-          const batch = instanceWorldModel(source.scene, matrices, 16);
+          const batch = instanceWorldModel(source.scene, matrices, cellSize);
           instances.push(batch);
           container.add(batch.container);
           return 0;
