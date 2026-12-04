@@ -33,7 +33,7 @@ type PlaybackUser = Pick<BattleUserState, "userId"> &
   Partial<Pick<BattleUserState, PlaybackField>>;
 
 /** Share of a cue at which its strike lands, matched to the authored character frames. */
-const CUE_IMPACT: Partial<Record<CharacterAnimationName, number>> = {
+export const CUE_IMPACT: Partial<Record<CharacterAnimationName, number>> = {
   slash: 0.5,
   thrust: 0.55,
   spellcast: 0.6,
