@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
+import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as ContentBox from "@/layout/ContentBox";
 import { ProfileSharing } from "@/layout/ProfileSharing";
@@ -45,14 +46,16 @@ afterEach(() => {
 
 const setup = (
   submit = vi.fn((_input: unknown) => ({ success: true, message: "Submitted" })),
+  promotions: RouterOutputs["linkPromotion"]["getLinkPromotions"]["data"] = [],
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   queryClients.push(queryClient);
   const trpcClient = fakeTrpcClient((path, input) => {
-    if (path === "profile.getPublicUsers" || path === "linkPromotion.getLinkPromotions")
-      return { data: [], nextCursor: null };
+    if (path === "profile.getPublicUsers") return { data: [], nextCursor: null };
+    if (path === "linkPromotion.getLinkPromotions")
+      return { data: promotions, nextCursor: null };
     if (path === "profile.getRecruitMilestones") return [];
     if (path === "profile.getRecruitmentRewards") return { data: [], nextCursor: null };
     if (path === "linkPromotion.submitLinkPromotion") return submit(input as never);
@@ -104,6 +107,7 @@ it("blocks channel links and requires confirmation before submitting a public po
   await waitFor(() =>
     expect(view.submit).toHaveBeenCalledWith({
       url: "https://example.com/public-post",
+      description: "",
       isPublic: true,
     }),
   );
@@ -144,4 +148,64 @@ it("requires a fresh public-access confirmation when the link changes", async ()
     await view.findByText(/Check the link while signed out and confirm/),
   ).toBeTruthy();
   expect(view.submit).not.toHaveBeenCalled();
+});
+
+it("submits a description with the link and clears it after success", async () => {
+  const view = setup();
+  fireEvent.change(view.getByLabelText("Direct link to your public promotion"), {
+    target: { value: "https://example.com/review" },
+  });
+  const description = view.getByLabelText(
+    "What did you do? (optional)",
+  ) as HTMLTextAreaElement;
+  fireEvent.change(description, {
+    target: { value: "  I shared a gameplay review with my link.  " },
+  });
+  fireEvent.click(view.getByRole("checkbox"));
+  fireEvent.click(view.getByRole("button", { name: "Submit promotion" }));
+  await waitFor(() =>
+    expect(view.submit).toHaveBeenCalledWith({
+      url: "https://example.com/review",
+      description: "I shared a gameplay review with my link.",
+      isPublic: true,
+    }),
+  );
+  await waitFor(() => expect(description.value).toBe(""));
+});
+
+it("renders descriptions and safe clickable links in a two-column table", async () => {
+  const createdAt = new Date("2026-12-04T10:00:00Z");
+  const promotion = {
+    id: "promotion",
+    userId: "promoter",
+    url: "https://example.com/review?tracking=long",
+    description: "I wrote a detailed review and added my link at the end.",
+    points: 0,
+    reviewed: false,
+    reviewedBy: null,
+    reviewedAt: null,
+    createdAt,
+    updatedAt: createdAt,
+    user: { userId: "promoter", username: "Promoter", avatar: null },
+    reviewer: null,
+  };
+  const view = setup(undefined, [
+    promotion,
+    { ...promotion, id: "legacy", url: "javascript:alert(1)", description: "" },
+  ]);
+  const link = await view.findByRole("link", {
+    name: `Open promotion: ${promotion.url}`,
+  });
+  expect(link.getAttribute("href")).toBe(promotion.url);
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toContain("noopener");
+  expect(view.getByText(promotion.description)).toBeTruthy();
+  expect(view.getByText("No description provided.")).toBeTruthy();
+  expect(view.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
+    ["Promotion", "Review"],
+  );
+  expect(view.getByRole("table").className).toContain("table-fixed");
+  expect(
+    view.queryByRole("link", { name: "Open promotion: javascript:alert(1)" }),
+  ).toBeNull();
 });

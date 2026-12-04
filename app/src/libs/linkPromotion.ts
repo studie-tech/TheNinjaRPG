@@ -71,3 +71,15 @@ export const getPromotionUrlIssue = (value: string): string | undefined => {
     return "Submit the specific public post, not a profile, channel or group page.";
   }
 };
+
+/** Provide a safe external review link and a short host label for stored submissions. */
+export const getPromotionLink = (value: string) => {
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
+      return undefined;
+    return { href: url.href, label: url.hostname.replace(/^www\./, "") };
+  } catch {
+    return undefined;
+  }
+};

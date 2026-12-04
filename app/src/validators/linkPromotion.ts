@@ -1,7 +1,18 @@
 import { z } from "zod";
-import { MAX_LINK_PROMOTION_POINTS } from "@/drizzle/constants";
+import {
+  MAX_LINK_PROMOTION_DESCRIPTION_LENGTH,
+  MAX_LINK_PROMOTION_POINTS,
+} from "@/drizzle/constants";
 
 export const linkPromotionSchema = z.object({
+  description: z
+    .string()
+    .trim()
+    .max(
+      MAX_LINK_PROMOTION_DESCRIPTION_LENGTH,
+      `The description must be at most ${MAX_LINK_PROMOTION_DESCRIPTION_LENGTH} characters`,
+    )
+    .optional(),
   url: z
     .string()
     .trim()

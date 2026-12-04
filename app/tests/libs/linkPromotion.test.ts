@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { getPromotionUrlIssue } from "@/libs/linkPromotion";
+import { getPromotionLink, getPromotionUrlIssue } from "@/libs/linkPromotion";
 import { linkPromotionSchema } from "@/validators/linkPromotion";
 
 describe("public promotion URLs", () => {
@@ -80,4 +80,27 @@ describe("public promotion URLs", () => {
       }).success,
     ).toBe(false);
   });
+});
+
+it("bounds optional descriptions and keeps external review links safe", () => {
+  const input = { url: "https://example.com/post", isPublic: true };
+  expect(linkPromotionSchema.parse(input).description).toBeUndefined();
+  expect(
+    linkPromotionSchema.parse({ ...input, description: "  My review  " }).description,
+  ).toBe("My review");
+  expect(
+    linkPromotionSchema.safeParse({ ...input, description: "a".repeat(2001) }).success,
+  ).toBe(false);
+  expect(getPromotionLink("https://www.example.com/post?tracking=1")).toEqual({
+    href: "https://www.example.com/post?tracking=1",
+    label: "example.com",
+  });
+  for (const value of [
+    "javascript:alert(1)",
+    "data:text/html,test",
+    "https://user:password@example.com/post",
+    "not a URL",
+  ]) {
+    expect(getPromotionLink(value)).toBeUndefined();
+  }
 });

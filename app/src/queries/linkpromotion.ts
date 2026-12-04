@@ -47,12 +47,13 @@ export const findLinkPromotionForSubmitLinkPromotion = (
 export const insertLinkPromotionForSubmitLinkPromotion = (
   client: Pick<DrizzleClient, "insert">,
   ctx: { userId: string },
-  input: { url: string },
+  input: { url: string; description?: string },
 ) =>
   client.insert(linkPromotion).values({
     id: nanoid(),
     userId: ctx.userId,
     url: input.url,
+    description: input.description ?? "",
     points: 0,
     reviewed: false,
   });

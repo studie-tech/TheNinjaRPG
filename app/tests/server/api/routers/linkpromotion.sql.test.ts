@@ -67,8 +67,29 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
       userId: "promoter",
       url,
       points: 0,
+      description: "",
       reviewed: false,
     });
+  });
+
+  it("stores the optional description for staff review", async () => {
+    const caller = await callerFor(linkPromotionRouter, "promoter");
+    const result = await caller.submitLinkPromotion({
+      url: "https://example.com/my-review",
+      description: "  Shared a review with my recruitment link.  ",
+      isPublic: true,
+    });
+    expect(result.success).toBe(true);
+    const saved = await (await getTestDatabase()).query.linkPromotion.findFirst({
+      where: eq(linkPromotion.url, "https://example.com/my-review"),
+    });
+    expect(saved?.description).toBe("Shared a review with my recruitment link.");
+    const { data } = await (
+      await callerFor(linkPromotionRouter, "owner-a")
+    ).getLinkPromotions({ limit: 30 });
+    expect(data.find((promotion) => promotion.id === saved?.id)?.description).toBe(
+      saved?.description,
+    );
   });
 
   it.each([

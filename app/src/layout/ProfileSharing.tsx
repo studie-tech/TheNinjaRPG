@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -29,9 +30,11 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
 import { getClaimedVotesPatch } from "@/deltas/profile";
 import {
   ACTIVE_VOTING_SITES,
+  MAX_LINK_PROMOTION_DESCRIPTION_LENGTH,
   MAX_LINK_PROMOTION_POINTS,
   RECRUIT_PRESTIGE_SHARE,
   RECRUIT_RANK_MILESTONES,
@@ -45,11 +48,12 @@ import {
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
-import { getPromotionUrlIssue } from "@/libs/linkPromotion";
+import { getPromotionLink, getPromotionUrlIssue } from "@/libs/linkPromotion";
 import { useInfinitePagination } from "@/libs/pagination";
 import { recruiterLevelReward, showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
@@ -384,7 +388,7 @@ const RecruitPromotionGuide: React.FC = () => {
         if (message) ctx.addIssue({ code: "custom", path: ["url"], message });
       }),
     ),
-    defaultValues: { url: "", isPublic: false },
+    defaultValues: { url: "", description: "", isPublic: false },
   });
 
   // tRPC utility
@@ -416,51 +420,63 @@ const RecruitPromotionGuide: React.FC = () => {
     },
   );
   const rawPromotions = promotions?.pages.flatMap((page) => page.data) ?? [];
-  const allPromotions = rawPromotions.map((promotion) => ({
-    ...promotion,
-    promotionLink: (
-      <div className="min-w-32 break-all">
-        {promotion.url}
-        <p className="text-muted-foreground mt-1 text-xs">
-          {getPromotionUrlIssue(promotion.url) ??
-            "Public access needs staff verification"}
-        </p>
-      </div>
-    ),
-    reviewed: promotion.reviewed
+  const canReview = !!userData && canReviewLinkPromotions(userData.role);
+  const allPromotions = rawPromotions.map((promotion) => {
+    const issue = getPromotionUrlIssue(promotion.url);
+    const status = promotion.reviewed
       ? promotion.points > 0
         ? "Reviewed"
         : "Rejected"
-      : "Pending",
-    user:
-      userData && canReviewLinkPromotions(userData.role) ? (
-        <div className="w-20 text-center">
-          <AvatarImage
-            href={promotion.user.avatar}
-            alt={promotion.user.username || "Unknown"}
-            size={100}
-          />
-          <p>{promotion.user.username}</p>
+      : "Pending";
+    return {
+      ...promotion,
+      details: (
+        <div className="min-w-0 space-y-2">
+          <PromotionLink url={promotion.url} />
+          {canReview && (
+            <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+              Submitted by {promotion.user.username || "Unknown"}
+            </p>
+          )}
+          {promotion.description ? (
+            <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+              {promotion.description}
+            </p>
+          ) : (
+            <p className="text-muted-foreground text-sm">No description provided.</p>
+          )}
+          {issue && (
+            <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+              {issue}
+            </p>
+          )}
         </div>
-      ) : null,
-    actions:
-      !promotion.reviewed && userData && canReviewLinkPromotions(userData.role) ? (
-        <ReviewPromotionAction
-          promotionId={promotion.id}
-          promotionUrl={promotion.url}
-        />
-      ) : null,
-  }));
+      ),
+      review: (
+        <div className="flex flex-col items-start gap-2">
+          <span className="text-xs font-semibold">{status}</span>
+          {promotion.reviewed && (
+            <span className="text-muted-foreground text-xs">
+              {promotion.points} points
+            </span>
+          )}
+          {!promotion.reviewed && canReview && (
+            <ReviewPromotionAction
+              promotionId={promotion.id}
+              promotionUrl={promotion.url}
+              promotionDescription={promotion.description}
+            />
+          )}
+        </div>
+      ),
+    };
+  });
 
-  // Table definitions
   type Promotion = ArrayElement<typeof allPromotions>;
   const linkColumns: ColumnDefinitionType<Promotion, keyof Promotion>[] = [
-    { key: "actions", header: "", type: "jsx" },
-    { key: "promotionLink", header: "URL / review access", type: "jsx" },
-    { key: "points", header: "Points", type: "string" },
-    { key: "reviewed", header: "Status", type: "string" },
+    { key: "details", header: "Promotion", type: "jsx", className: "align-top" },
+    { key: "review", header: "Review", type: "jsx", className: "w-28 align-top" },
   ];
-  if (userData) linkColumns.push({ key: "user", header: "", type: "jsx" });
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
 
@@ -549,6 +565,29 @@ const RecruitPromotionGuide: React.FC = () => {
             />
             <FormField
               control={linkForm.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>What did you do? (optional)</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      rows={3}
+                      maxLength={MAX_LINK_PROMOTION_DESCRIPTION_LENGTH}
+                      placeholder="I wrote a review of TNR and included my recruitment link at the end."
+                      disabled={submitPromotion.isPending}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Describe what you shared, who it reaches, and where your recruitment
+                    link appears.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={linkForm.control}
               name="isPublic"
               render={({ field }) => (
                 <FormItem>
@@ -586,6 +625,7 @@ const RecruitPromotionGuide: React.FC = () => {
             <Table
               data={allPromotions}
               columns={linkColumns}
+              tableClassName="table-fixed"
               setLastElement={setLastElement}
             />
           </div>
@@ -595,14 +635,35 @@ const RecruitPromotionGuide: React.FC = () => {
   );
 };
 
+const PromotionLink = ({ url }: { url: string }) => {
+  const link = getPromotionLink(url);
+  return link ? (
+    <Link
+      href={link.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={url}
+      aria-label={`Open promotion: ${url}`}
+      className="text-link inline-flex max-w-full items-center gap-1 font-semibold hover:underline"
+    >
+      <span className="truncate">{link.label}</span>
+      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    </Link>
+  ) : (
+    <span className="break-all">{url}</span>
+  );
+};
+
 interface ReviewPromotionActionProps {
   promotionId: string;
   promotionUrl: string;
+  promotionDescription: string;
 }
 
 const ReviewPromotionAction: React.FC<ReviewPromotionActionProps> = ({
   promotionId,
   promotionUrl,
+  promotionDescription,
 }) => {
   const utils = api.useUtils();
   const submissionFlight = useSingleFlight();
@@ -679,7 +740,10 @@ const ReviewPromotionAction: React.FC<ReviewPromotionActionProps> = ({
               review();
             }}
           >
-            <p className="text-muted-foreground text-sm">URL: {promotionUrl}</p>
+            <PromotionLink url={promotionUrl} />
+            <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+              {promotionDescription || "No description provided."}
+            </p>
             <FormField
               control={reviewForm.control}
               name="points"
