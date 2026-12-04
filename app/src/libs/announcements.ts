@@ -21,13 +21,15 @@ export const summarizeAnnouncements = (
     {
       href: "/event",
       name: [
-        `<p>${live.length} new ${live.length === 1 ? "announcement" : "announcements"}. <a href="/event" class="link-inline">View announcement history</a>.</p>`,
+        '<div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-2">',
+        `<strong>${live.length} new ${live.length === 1 ? "announcement" : "announcements"}</strong> <a href="/event" class="link-inline whitespace-nowrap">View history</a>`,
         ...(recruitMessage
           ? [
-              `<p>${recruitMessage}. <a href="/profile/recruit" class="link-inline">View recruits</a>.</p>`,
+              `<strong>${unreadRecruitRewards} recruit milestone ${unreadRecruitRewards === 1 ? "reward" : "rewards"}</strong> <a href="/profile/recruit" class="link-inline whitespace-nowrap">View recruits</a>`,
             ]
           : []),
-      ].join(""),
+        "</div>",
+      ].join(" "),
       color: "toast",
     },
   ];

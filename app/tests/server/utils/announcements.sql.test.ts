@@ -79,7 +79,7 @@ describeWithDatabase("addressed announcement delivery", () => {
     const announcements = receipts.find(Boolean)?.announcements;
     expect(announcements).toHaveLength(1);
     expect(announcements?.[0]?.name).toContain("2 new announcements");
-    expect(announcements?.[0]?.name).toContain("1 rank milestone reward");
+    expect(announcements?.[0]?.name).toContain("1 recruit milestone reward");
     expect(announcements?.[0]?.toastId).toBeTruthy();
     expect(await consumeUserAnnouncements(db, await readPlayer())).toEqual({
       announcements: [],

@@ -213,9 +213,7 @@ describeWithDatabase("confirmed quest cache responses", () => {
       });
       expect(result.announcements).toHaveLength(1);
       expect(result.announcements?.[0]).toContain("2 new announcements");
-      expect(result.announcements?.[0]).toContain(
-        "Your recruits earned you 1 rank milestone reward",
-      );
+      expect(result.announcements?.[0]).toContain("1 recruit milestone reward");
       expect(await readPlayer()).toEqual(
         expect.objectContaining({
           unreadNotifications: 0,
