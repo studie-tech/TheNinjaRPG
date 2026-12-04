@@ -5,12 +5,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import {
-  ID_ANIMATION_HIT,
-  ID_ANIMATION_SMOKE,
-  TD_SFX,
-  type TdSfx,
-} from "@/drizzle/constants";
+import { TD_SFX, type TdSfx } from "@/drizzle/constants";
 import { useTowerDefenseRun } from "@/hooks/useTowerDefenseRun";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import ContentBox from "@/layout/ContentBox";
@@ -66,11 +61,8 @@ export function TowerDefenseScreen() {
   const progress = api.towerDefense.getProgress.useQuery(undefined, {
     enabled: !!userId,
   });
-  const roster = api.towerDefense.getRoster.useQuery(undefined, {
-    staleTime: Number.POSITIVE_INFINITY,
-  });
   const { data: assets } = api.misc.getAllGameAssetNames.useQuery({
-    ids: [ID_ANIMATION_HIT, ID_ANIMATION_SMOKE, ...Object.values(TD_SFX)],
+    ids: Object.values(TD_SFX),
   });
   const { sfxOn, setSfxEnabled } = useGameSettings(user);
   const sounds = useMemo(() => {
@@ -202,9 +194,6 @@ export function TowerDefenseScreen() {
         run={run}
         Arena={TowerDefenseArena}
         appearance={appearance}
-        roster={roster.isPending ? undefined : (roster.data ?? [])}
-        hitAsset={assets?.find((asset) => asset.id === ID_ANIMATION_HIT)}
-        smokeAsset={assets?.find((asset) => asset.id === ID_ANIMATION_SMOKE)}
         sfxOn={!!sfxOn}
         onSound={setSfxEnabled}
         playSound={playSound}
