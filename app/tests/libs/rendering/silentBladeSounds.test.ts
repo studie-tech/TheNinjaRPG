@@ -14,7 +14,7 @@ describe("silent blade sounds", () => {
       { type: "body" },
       { type: "noise", x: 0, y: 0, radius: 3, kind: "splash" },
       { type: "throw" },
-      { type: "bite" },
+      { type: "bite", id: 2 },
       { type: "hurt" },
       { type: "deflect", x: 0, y: 0 },
       { type: "smoke", x: 0, y: 0, radius: 2 },
