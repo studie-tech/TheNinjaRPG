@@ -1,17 +1,22 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
   type Box3,
+  BoxGeometry,
   DirectionalLight,
   HemisphereLight,
+  Mesh,
+  MeshBasicMaterial,
   OrthographicCamera,
   Raycaster,
   Scene,
   Vector3,
 } from "three";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
+import { createMapAnchors } from "@/libs/mapAnchors";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as sectors from "@/libs/rendering/world3d/sector";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import { deferred } from "../../setup/deferred";
 
@@ -63,7 +68,7 @@ const fixture = () => {
     bracketFilter: null,
     showUsers: true,
     friendlyAttack: false,
-    structureObjectiveIds: new Set(),
+    unmarkedObjectiveIds: new Set(),
     window: [entry()],
     nav: null,
     col: 4,
@@ -249,4 +254,65 @@ it("cancels initialization without presenting a late sector or leaving a graphic
   expect(model?.dispose).toHaveBeenCalledTimes(1);
   expect(f.options.onReady).not.toHaveBeenCalled();
   expect(f.game.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("reports physical tile corners after camera movement, follows conversation focus and clears overlays on disposal", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  const anchors = createMapAnchors();
+  const scene = await createWorldTravelScene({ ...f.options, anchors });
+  const anchor = { kind: "tile", sector: 724, x: 6, y: 4 } as const;
+  const listener = vi.fn();
+  anchors.follow("lesson", anchor, listener);
+  f.advance(1000);
+  const first = anchors.pointOf("lesson")!;
+  expect(first.width).toBe(800);
+  expect(first.height).toBe(600);
+  const tile = scene.sectors.get(724)!.grid.getHex({ col: 6, row: 4 })!;
+  const corner = worldGroundPoint(tile.corners[0]!, tile.width);
+  const screen = new Vector3(corner.x, worldGroundHeight(tile), corner.z).project(
+    f.game.camera,
+  );
+  expect(first.polygon?.[0]?.x).toBeCloseTo((screen.x + 1) * 400);
+  expect(first.polygon?.[0]?.y).toBeCloseTo((1 - screen.y) * 300);
+  f.state.cameraFocus = anchor;
+  scene.recenter();
+  for (let frame = 0; frame < 60; frame++) f.advance(2000 + frame * 100);
+  const ownTile = scene.sectors.get(724)!.grid.getHex({ col: 4, row: 4 })!;
+  const own = worldGroundPoint(ownTile, ownTile.width);
+  const focus = worldGroundPoint(tile, tile.width);
+  expect(f.game.controls.target.x).toBeCloseTo((own.x + focus.x) / 2, 3);
+  expect(f.game.controls.target.z).toBeCloseTo((own.z + focus.z) / 2, 3);
+  expect(f.game.controls.target.y).toBeCloseTo(
+    (worldGroundHeight(ownTile) + worldGroundHeight(tile) + 0.95) / 2,
+    3,
+  );
+  expect(listener.mock.calls.length).toBeGreaterThan(1);
+  scene.dispose();
+  expect(anchors.pointOf("lesson")).toBeNull();
+});
+
+it("checks physical scenery in front of a standing character rather than an aggregate cell box", async () => {
+  const f = fixture();
+  const scene = await createWorldTravelScene(f.options);
+  await scene.sceneryReady();
+  const entry = scene.sectors.get(724)!;
+  const tile = entry.grid.getHex({ col: 4, row: 4 })!;
+  const ground = worldGroundPoint(tile, tile.width);
+  f.game.camera.lookAt(f.game.controls.target);
+  f.game.camera.updateMatrixWorld(true);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(false);
+  const target = new Vector3(ground.x, worldGroundHeight(tile) + 0.9, ground.z);
+  const direction = new Vector3();
+  f.game.camera.getWorldDirection(direction);
+  const blocker = new Mesh(new BoxGeometry(2, 2, 2), new MeshBasicMaterial());
+  blocker.position.copy(target).addScaledVector(direction, -5);
+  entry.model.scenery.container.add(blocker);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
+  blocker.position.addScaledVector(direction, 10);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(false);
+  blocker.geometry.dispose();
+  blocker.material.dispose();
+  scene.dispose();
 });

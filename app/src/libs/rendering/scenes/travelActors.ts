@@ -42,7 +42,7 @@ import type { WorldLoop, WorldSpriteDescription } from "@/libs/rendering/sectorS
 import { standingOffset } from "@/libs/rendering/terrainElevation";
 import { createTravelCharacterBudget } from "@/libs/rendering/travelCharacterBudget";
 import {
-  canShowTravelUser,
+  canShowTravelUser as canShowUser,
   isAloneOnTile,
   type TravelActorHit,
   type TravelActorMovement,
@@ -64,14 +64,12 @@ import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import type { UserWithRelations } from "@/routers/profile";
 import type { CharacterDirection } from "@/validators/characterSprites";
 
-export type {
-  TravelActorHit,
-  TravelActorMovement,
-  TravelActorsSnapshot,
-  TravelMotionStep,
-} from "@/libs/rendering/travelPlacements";
 export {
   isAloneOnTile,
+  type TravelActorHit,
+  type TravelActorMovement,
+  type TravelActorsSnapshot,
+  type TravelMotionStep,
   travelActionAvailability,
   travelActorKey,
   travelAvatar,
@@ -291,7 +289,7 @@ export const createTravelActors = (
       );
     });
     const candidates = visibleUsers.flatMap((user) => {
-      if (!canShowTravelUser(snapshot, user) || user.status !== "AWAKE") return [];
+      if (!canShowUser(snapshot, user) || user.status !== "AWAKE") return [];
       const tile = tileFor(user);
       return tile ? [{ user, key: travelActorKey(user), onScreen: tile.onScreen }] : [];
     });
@@ -1354,7 +1352,7 @@ const ringScale = (record: ActorRecord) => {
 const isOpenWater = (tile: TerrainHex) =>
   !!tile.spec?.isWater && !tile.frozen && !tile.hasStructure && tile.zone !== "road";
 
-/** Attach raster artwork to the shared visibility, identity and standing-position plan. */
+/** Viewer-filtered user/NPC/battle groups; stable recipe keys preserve actor identity between syncs. */
 export const travelActorRecipes = (
   snapshot: TravelActorsSnapshot,
   partsFor: (
@@ -1397,9 +1395,10 @@ const questParts = (objective: { image: string; task: string }, tile: TerrainHex
       mask: IMG_SECTOR_USER_SPRITE_MASK,
     }),
   ];
-
 };
 
+/** Viewer-specific hover controls use the same allegiance and masking contract as scouting. */
+/** Whether a player is the only awake one the viewer could mean on their tile. */
 // Keep the sprite-frame foot and shadow contact fixed when scaling travel artwork.
 /** A figure whose art is still loading after this long shows the grey stand-in. */
 const FALLBACK_REVEAL_MS = 300;
@@ -1468,7 +1467,8 @@ const SPRITE_CONTROLS = {
 } as const;
 const isActorControl = (kind: string) =>
   kind === "attack" || kind === "heal" || kind === "info" || kind === "talk";
-/** Every input userParts reads; walking steps and health updates change none of them. */
+/** Repeated NPC appearances remain distinct through placement identity; players use account identity. */
+/** Actor identity: one per player, and one per member of each NPC copy. */
 const appearanceInputs = (user: SectorUser) => ({
   spriteAppearance: user.spriteAppearance,
   appearanceJson: JSON.stringify(user.spriteAppearance),
@@ -1499,22 +1499,9 @@ const sameAppearance = (inputs: AppearanceInputs, user: SectorUser) =>
   // Walking steps carry the same recipe object; a rebuilt one is compared by value.
   (inputs.spriteAppearance === user.spriteAppearance ||
     inputs.appearanceJson === JSON.stringify(user.spriteAppearance));
-<<<<<<< HEAD
 const ambientRank = (user: SectorUser) =>
   Number(user.npcInteractionType === "AMBIENT" && !user.isStoryActor);
 /** Apply the same visibility policy before body selection and full-roster encounter recipes. */
-const canShowUser = (snapshot: TravelActorsSnapshot, user: SectorUser) =>
-  user.isStoryActor ||
-  ((snapshot.showUsers || user.userId === snapshot.viewer?.userId) &&
-    (snapshot.showAmbient !== false || user.npcInteractionType !== "AMBIENT") &&
-    (user.isNpc ||
-      user.userId === snapshot.viewer?.userId ||
-      user.isVillageDuty ||
-      passesBracketFilter(user, snapshot.bracketFilter)));
-=======
-const ambientRank = (user: SectorUser) => Number(user.npcInteractionType === "AMBIENT");
->>>>>>> 145af2b0e2 (Render live travel with physical sectors and modular characters)
-
 const part = (
   tile: TerrainHex,
   kind: string,
@@ -1648,39 +1635,6 @@ const battleParts = (users: SectorUser[], tile: TerrainHex) => {
   parts.push(part(tile, "marker", IMG_SECTOR_VS_ICON, 0.6, 0.5, 0.5));
   return parts;
 };
-<<<<<<< HEAD
-export type TravelActorsSnapshot = {
-  grid: Grid<TerrainHex>;
-  sector: number;
-  viewer: UserWithRelations;
-  users: SectorUser[];
-  /** Shared scouting selection; null shows all. Viewer, NPCs and duty copies bypass it. */
-  bracketFilter: readonly number[] | null;
-  showUsers: boolean;
-  friendlyAttack: boolean;
-  wars?: Parameters<typeof canShowMapAttack>[3];
-  unmarkedObjectiveIds: ReadonlySet<string | undefined>;
-  /** Limits individual artwork only; encounters use the complete user list. */
-  characterKeys?: ReadonlySet<string>;
-  /** Published movement edges already supply interpolation; they need no second path search. */
-  motionSteps?: ReadonlyMap<string, TravelMotionStep>;
-  /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
-  showAmbient?: boolean;
-};
-export type TravelActorHit = {
-  key: string;
-  type: string;
-  userId?: string;
-  npcPlacementId?: string;
-  npcCopy?: number;
-  battleId?: string;
-  /** The quest of a tapped objective marker. */
-  questId?: string;
-  longitude: number;
-  latitude: number;
-};
-=======
->>>>>>> 145af2b0e2 (Render live travel with physical sectors and modular characters)
 type ActorRecipe = {
   key: string;
   tile: TerrainHex;
@@ -1756,26 +1710,5 @@ type ActorRecord = {
   /** Player controls currently outside the scene graph. */
   detached?: Set<Container>;
 };
-<<<<<<< HEAD
 
 /** Interpolated sector-local feet use the same path clock as the camera. */
-export type TravelActorMovement = {
-  x: number;
-  y: number;
-  /** Where a published step ends; the actor stays there once the step expires. */
-  to?: { x: number; y: number };
-  direction: WorldMotionDirection | null;
-  facing: number;
-  /** Which way the actor looks while it stands, in place of the way it came. */
-  standing?: CharacterDirection;
-};
-
-export type TravelMotionStep = {
-  from: { sector: number; x: number; y: number };
-  to: { sector: number; x: number; y: number };
-  startedAt: number;
-  direction: WorldMotionDirection;
-  facing: 1 | -1;
-};
-=======
->>>>>>> 145af2b0e2 (Render live travel with physical sectors and modular characters)
