@@ -9,8 +9,10 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  RepeatWrapping,
   Skeleton,
   SkinnedMesh,
+  Texture,
   Vector3,
 } from "three";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
@@ -45,6 +47,41 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
+  it("batches equivalent leased materials without reading image pixels and keeps different samplers separate", () => {
+    const rig = template(),
+      garment = template();
+    const texture = new Texture({ width: 1, height: 1 } as never);
+    const sampler = texture.clone();
+    rig.mesh.material = new MeshStandardMaterial({ map: texture });
+    garment.mesh.material = new MeshStandardMaterial({ map: sampler });
+    rig.mesh.material.name = "body";
+    garment.mesh.material.name = "garment";
+    const pieces = [rig, garment].map((entry) => ({
+      root: entry.root,
+      meshes: [entry.mesh],
+      attachments: [],
+    }));
+    const batched = createCharacterModel(rig.root, pieces);
+    const visible: SkinnedMesh[] = [];
+    batched.root.traverseVisible((node) => {
+      if (node instanceof SkinnedMesh) visible.push(node);
+    });
+    expect(visible).toHaveLength(1);
+    expect(visible[0]?.geometry.getAttribute("position").count).toBe(6);
+    batched.dispose();
+    sampler.wrapS = RepeatWrapping;
+    const separate = createCharacterModel(rig.root, pieces);
+    let count = 0;
+    separate.root.traverseVisible((node) => {
+      if (node instanceof SkinnedMesh) count++;
+    });
+    expect(count).toBe(2);
+    expect(texture.source).toBe(sampler.source);
+    expect(rig.mesh.geometry.getAttribute("position").count).toBe(3);
+    separate.dispose();
+    texture.dispose();
+    sampler.dispose();
+  });
   it("keeps independent skin and rigid equipment palettes without changing source colours", () => {
     const rig = template();
     const geometry = rig.mesh.geometry;

@@ -38,8 +38,8 @@ describe("3D structure placement", () => {
         1e-8,
       );
       const south = new Vector3(0, 0, 1).transformDirection(matrix);
-      expect(south.distanceTo(new Vector3(0, 0, -1))).toBeLessThan(1e-8);
-      expect(new Vector3(0, 0, 0).applyMatrix4(matrix).z).toBeGreaterThan(point.z);
+      expect(south.distanceTo(new Vector3(0, 0, 1))).toBeLessThan(1e-8);
+      expect(new Vector3(0, 0, 0).applyMatrix4(matrix).z).toBeLessThan(point.z);
     }
   });
 

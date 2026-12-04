@@ -17,7 +17,6 @@ import {
 } from "@/drizzle/constants";
 import type { UserItemWithItem } from "@/drizzle/schema";
 import { useAutoAttackMode } from "@/hooks/autoAttack";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useMap } from "@/hooks/map";
 import { useTutorialStep } from "@/hooks/tutorial";
@@ -154,10 +153,6 @@ export function useTravelSession(isInteractive = true) {
       setIsRetryingAdmission(false);
     }
   };
-  const loadCharacterCatalog = useCharacterCatalogLoader({
-    revalidateInBackground: true,
-    preload: !!userData,
-  });
   const { prepareSectorUpdate, updateSector } = useSectorCacheUpdate(userData?.sector);
   const setScenePosition = useCallback(
     (point: SectorPoint | null) => {
@@ -922,7 +917,6 @@ export function useTravelSession(isInteractive = true) {
     admissionRecovery,
     travelState,
     retryAdmission,
-    loadCharacterCatalog,
     setScenePosition,
     pins,
     savePins,

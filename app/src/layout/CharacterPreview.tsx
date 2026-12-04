@@ -3,7 +3,6 @@
 import { RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useGameScene } from "@/hooks/game-scene";
 import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import {
@@ -47,7 +46,6 @@ export const CharacterPreview = ({
   inspection?: CharacterPreviewInspection;
 }) => {
   const animation = characterPreviewAnimation(requestedAnimation);
-  const loadCharacterCatalog = useCharacterCatalogLoader({ preload: false });
   const usesModel = !catalog;
   const mount = useRef<HTMLDivElement>(null);
   const [retry, setRetry] = useState(0);
@@ -86,14 +84,9 @@ export const CharacterPreview = ({
     let isCurrent = true;
     setFailed(false);
     setUpdating(true);
-    // Catalog failures belong to this appearance, so another edit can retry on the same renderer.
+    // Loading failures belong to this appearance, so another edit can retry on the same renderer.
     scene
-      .show(
-        JSON.parse(signature),
-        animation,
-        usesModel ? undefined : (catalog ?? loadCharacterCatalog()),
-        allowHeadZoom ? focus : "body",
-      )
+      .show(JSON.parse(signature), animation, catalog, allowHeadZoom ? focus : "body")
       .then(
         () => {
           if (isCurrent) {
@@ -118,7 +111,6 @@ export const CharacterPreview = ({
     signature,
     animation,
     catalog,
-    loadCharacterCatalog,
     focus,
     allowHeadZoom,
     retry,

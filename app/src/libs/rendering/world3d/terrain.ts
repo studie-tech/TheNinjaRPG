@@ -8,13 +8,13 @@ import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
 /** Metres from a hex centre to its corner; a cell leaves room for human-scale structures. */
 export const WORLD_HEX_RADIUS = 2;
 
-/** Recover an equilateral ground plane from the map's compressed isometric coordinates. */
+/** Recover equilateral ground coordinates: east is +X, north is -Z and height is +Y. */
 export const worldGroundPoint = (
   point: { x: number; y: number },
   hexWidth: number,
 ) => ({
   x: (point.x * 2 * WORLD_HEX_RADIUS) / hexWidth,
-  z: (point.y * Math.sqrt(3) * WORLD_HEX_RADIUS) / (hexWidth * HEX_ASPECT_RATIO),
+  z: (-point.y * Math.sqrt(3) * WORLD_HEX_RADIUS) / (hexWidth * HEX_ASPECT_RATIO),
 });
 
 /** Terrain and actors share this physical height, including the recessed water surface. */
