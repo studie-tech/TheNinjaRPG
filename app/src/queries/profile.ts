@@ -1098,7 +1098,7 @@ export const listNotificationForGetUser = (
             gt(territoryWar.endsAt, new Date()),
           ),
         ),
-        or(isNull(notification.invitationWarId), warInvitationOpenWhere()),
+        or(isNull(notification.invitationWarId), warInvitationOpenWhere(client)),
       ),
     )
     .orderBy(desc(notification.id));

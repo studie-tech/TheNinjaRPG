@@ -2132,8 +2132,8 @@ const objectiveWarOpenSql = (table: WarTableName = "War") => {
   return sql`(${w}.status = 'ACTIVE' AND ${w}.endedAt IS NULL AND ${w}.attackerWarHealth > 0 AND ${w}.defenderWarHealth > 0 AND SYSDATE(3) < ${objectiveWarDeadlineSql(table)})`;
 };
 
-/** Suppress invitations once a war ends, a structure falls or its combat deadline passes. */
-export const warInvitationOpenWhere = () =>
+/** Suppress invitations once a war meets its health, treasury or deadline end condition. */
+export const warInvitationOpenWhere = (client: Pick<DrizzleClient, "select">) =>
   and(
     eq(war.status, "ACTIVE"),
     isNull(war.endedAt),
@@ -2141,6 +2141,24 @@ export const warInvitationOpenWhere = () =>
     gt(war.defenderWarHealth, 0),
     warRaidCombatGuard(),
     or(isNull(war.rules), objectiveWarOpenSql()),
+    or(
+      eq(war.type, "WAR_RAID"),
+      isNotNull(war.rules),
+      and(
+        exists(
+          client
+            .select({ id: village.id })
+            .from(village)
+            .where(and(eq(village.id, war.attackerVillageId), gt(village.tokens, 0))),
+        ),
+        exists(
+          client
+            .select({ id: village.id })
+            .from(village)
+            .where(and(eq(village.id, war.defenderVillageId), gt(village.tokens, 0))),
+        ),
+      ),
+    ),
   );
 
 /** SQL twin of `isObjectiveWarActive`. */

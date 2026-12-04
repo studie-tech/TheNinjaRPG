@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { FACTION_RAID_MAX_DAYS } from "@/drizzle/constants";
-import { notification, territoryWar, userData, war } from "@/drizzle/schema";
+import { notification, territoryWar, userData, village, war } from "@/drizzle/schema";
 import { incrementNotificationCounters } from "@/queries/misc";
 import {
   consumeUserAnnouncements,
@@ -38,7 +38,7 @@ const publish = async (
 };
 
 describeWithDatabase("addressed announcement delivery", () => {
-  const reset = () => resetTables(notification, territoryWar, war, userData);
+  const reset = () => resetTables(notification, territoryWar, war, village, userData);
   beforeEach(async () => {
     await reset();
     await insertUsers([{ userId: playerId }, { userId: otherId }]);
@@ -133,6 +133,10 @@ describeWithDatabase("addressed announcement delivery", () => {
 
   it("suppresses expired, resolved and deleted battle invitations while retaining live ones", async () => {
     const db = await getTestDatabase();
+    await db.insert(village).values([
+      { id: "a", name: "Attacker", sector: 1, kageId: otherId, tokens: 1 },
+      { id: "b", name: "Defender", sector: 2, kageId: otherId, tokens: 1 },
+    ]);
     const past = new Date(Date.now() - 60_000);
     const future = new Date(Date.now() + 3600_000);
     await db.insert(territoryWar).values([
@@ -228,6 +232,74 @@ describeWithDatabase("addressed announcement delivery", () => {
     const receipt = await consumeUserAnnouncements(db, snapshot);
     expect(receipt?.announcements).toHaveLength(1);
     expect(receipt?.announcements[0]?.name).toContain("2 new announcements");
+    expect(await readPlayer()).toMatchObject({
+      unreadNotifications: 0,
+      unreadNotificationIds: [],
+    });
+  });
+
+  it("suppresses treasury defeats only for wars without objective rules", async () => {
+    const db = await getTestDatabase();
+    await db.insert(village).values([
+      { id: "funded", name: "Funded", sector: 1, kageId: otherId, tokens: 1 },
+      { id: "empty", name: "Empty", sector: 2, kageId: otherId, tokens: 0 },
+      { id: "indebted", name: "Indebted", sector: 3, kageId: otherId, tokens: -1 },
+    ]);
+    for (const type of ["VILLAGE_WAR", "SECTOR_WAR"] as const) {
+      for (const side of ["attacker", "defender"] as const) {
+        const id = `${type}-${side}-empty`;
+        await db.insert(war).values({
+          id,
+          attackerVillageId: side === "attacker" ? "empty" : "funded",
+          defenderVillageId: side === "defender" ? "empty" : "funded",
+          status: "ACTIVE",
+          type,
+        });
+        await publish(id, [playerId], { invitationWarId: id });
+      }
+    }
+    await db.insert(war).values([
+      {
+        id: "negative-treasury",
+        attackerVillageId: "indebted",
+        defenderVillageId: "funded",
+        status: "ACTIVE",
+        type: "VILLAGE_WAR",
+      },
+      {
+        id: "raid-empty-treasuries",
+        attackerVillageId: "empty",
+        defenderVillageId: "indebted",
+        status: "ACTIVE",
+        type: "WAR_RAID",
+      },
+      {
+        id: "objective-empty-treasuries",
+        attackerVillageId: "empty",
+        defenderVillageId: "indebted",
+        status: "ACTIVE",
+        type: "VILLAGE_WAR",
+        rules: defaultWarRules,
+        combatStartedAt: new Date(),
+      },
+    ]);
+    for (const id of [
+      "negative-treasury",
+      "raid-empty-treasuries",
+      "objective-empty-treasuries",
+    ])
+      await publish(id, [playerId], { invitationWarId: id });
+    await publish("War result", [playerId]);
+
+    const snapshot = await readPlayer();
+    const read = await recordQueries(() => listUserAnnouncements(db, snapshot));
+    expect(read.result.map((row) => row.content).sort()).toEqual([
+      "War result",
+      "objective-empty-treasuries",
+      "raid-empty-treasuries",
+    ]);
+    expect(read.statements).toHaveLength(1);
+    await consumeUserAnnouncements(db, snapshot);
     expect(await readPlayer()).toMatchObject({
       unreadNotifications: 0,
       unreadNotificationIds: [],
