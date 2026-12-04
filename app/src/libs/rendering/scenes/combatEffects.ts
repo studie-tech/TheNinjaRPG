@@ -11,11 +11,9 @@ import {
   STILL_EFFECT_MARKER,
   stillEffectMarkerScale,
 } from "@/libs/rendering/animation";
+import { groundDecalBoundaries } from "@/libs/rendering/groundDecalBoundaries";
 import { createSpriteClip } from "@/libs/rendering/primitives/animation";
-import {
-  createGroundDecal,
-  groundDecalBoundaries,
-} from "@/libs/rendering/primitives/groundDecal";
+import { createGroundDecal } from "@/libs/rendering/primitives/groundDecal";
 import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
 import { createStatusMeter } from "@/libs/rendering/primitives/statusMeter";
 import type { GameRenderer } from "@/libs/rendering/runtime";
