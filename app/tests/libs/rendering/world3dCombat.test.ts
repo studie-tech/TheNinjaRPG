@@ -19,6 +19,7 @@ import * as effects from "@/libs/rendering/world3d/combatEffects";
 import * as feedback from "@/libs/rendering/world3d/combatFeedback";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
+import { readVisualEffects } from "@/libs/visualEffects";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
@@ -88,6 +89,10 @@ const fixture = () => {
     scene: new Scene(),
     lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
     setShadows: vi.fn(),
+    setOnChange: vi.fn(),
+    isActive: () => true,
+    setPaused: vi.fn(),
+    visualEffects: readVisualEffects(),
     renderNow: vi.fn(),
     invalidate: vi.fn(),
     dispose: vi.fn(),
@@ -243,6 +248,22 @@ it("waits for the initial asset-name lookup, including missing assets confirmed 
   f.advance(100);
   await pending;
   expect(f.effect.sync).toHaveBeenCalledTimes(1);
+});
+
+it("settles a late initial artwork lookup offscreen without requiring a playback frame", async () => {
+  const f = fixture();
+  f.game.isActive = () => false;
+  f.state.battle.extraState.textureAssets = ["missing"];
+  const pending = createWorldCombatScene(f.options);
+  await Promise.resolve();
+  expect(f.effect.sync).not.toHaveBeenCalled();
+  f.state.requestedIds = new Set(["missing"]);
+  const field = await pending;
+  expect(f.effect.sync).toHaveBeenCalledTimes(1);
+  expect(f.game.renderNow).not.toHaveBeenCalled();
+  await field.renderAt(0);
+  expect(f.game.renderNow).toHaveBeenCalled();
+  field.dispose();
 });
 
 it("holds health and feedback until the shared replay's strike cue lands, and skips them on seek", async () => {
