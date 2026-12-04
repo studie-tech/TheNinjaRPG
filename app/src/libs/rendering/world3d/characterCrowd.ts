@@ -1,10 +1,11 @@
-import type { AnimationClip, Material } from "three";
+import type { AnimationClip, Camera, Material } from "three";
 import {
   Bone,
   Box3,
   Color,
   DynamicDrawUsage,
   Float32BufferAttribute,
+  Frustum,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
@@ -48,6 +49,9 @@ export const createCharacterCrowd = (
     bounds = new Box3(),
     placed = new Box3(),
     sampled = new Vector3();
+  const frustum = new Frustum(),
+    projection = new Matrix4();
+  let cull = false;
   model.root.updateMatrixWorld(true);
   const inverseRoot = model.root.matrixWorld.clone().invert();
   let disposed = false,
@@ -193,9 +197,17 @@ export const createCharacterCrowd = (
       container,
       dispose,
       /** Begin a retained-buffer update; the caller supplies only currently visible members. */
-      begin: () => {
+      begin: (camera?: Camera) => {
         count = 0;
         bounds.makeEmpty();
+        cull = !!camera;
+        if (camera)
+          frustum.setFromProjectionMatrix(
+            projection.multiplyMatrices(
+              camera.projectionMatrix,
+              camera.matrixWorldInverse,
+            ),
+          );
       },
       /** Append one independently posed figure; zero allocation is needed in the caller's frame loop. */
       add: (
@@ -206,6 +218,8 @@ export const createCharacterCrowd = (
         effect?: { opacity?: number; tint?: number },
       ) => {
         if (disposed) return;
+        placed.copy(atlas.bounds).applyMatrix4(matrix);
+        if (cull && !frustum.intersectsBox(placed)) return;
         if (count >= capacity) throw new Error("Character crowd exceeds its capacity");
         atlas.sample(clip, seconds, loop, sampled);
         pose.setXYZ(count, sampled.x, sampled.y, sampled.z);
@@ -216,7 +230,7 @@ export const createCharacterCrowd = (
           if (options.effects)
             mesh.setColorAt(count, color.setHex(effect?.tint ?? 0xffffff));
         }
-        bounds.union(placed.copy(atlas.bounds).applyMatrix4(matrix));
+        bounds.union(placed);
         count++;
       },
       /** Upload matrices and pose rows once; conservative animated bounds serve culling and shadow-camera fitting. */

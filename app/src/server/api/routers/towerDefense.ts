@@ -7,7 +7,6 @@ import { getDailyDutyUserUpdate } from "@/deltas/towerDefense";
 import { userData } from "@/drizzle/schema";
 import { dailyDutyReward, describeDailyDutyReward } from "@/libs/dailyDutyExperience";
 import { findQuestChallenge } from "@/libs/quest/challenge";
-import { snapshotSpriteAnimations } from "@/libs/spriteAnimations";
 import { decodeTdActions } from "@/libs/towerDefense/actionLog";
 import { tdFulfilsDailyDuty } from "@/libs/towerDefense/balance";
 import {
@@ -24,7 +23,6 @@ import {
   findTowerDefenseProgress,
   insertTowerDefenseClaimReceipt,
   insertTowerDefenseRun,
-  listTowerDefenseRoster,
   listTowerDefenseRunForGetLeaderboard,
   listTowerDefenseRunForGetRunHistory,
   listUserTowerDefenseUpgrades,
@@ -88,17 +86,6 @@ export const towerDefenseRouter = createTRPCRouter({
         bestWave: progress?.towerDefenseBestWave ?? 0,
         dojo: dojoLevels(upgrades),
       };
-    }),
-
-  /** AI characters with sprite sheets, drawn as the run's enemies. */
-  getRoster: cdnCachedProcedure
-    .meta({ mcp: { description: "Get tower defense enemy artwork" } })
-    .query(async ({ ctx }) => {
-      const roster = await listTowerDefenseRoster(ctx.drizzle);
-      return roster.map(({ spriteAnimationBindings, ...ai }) => ({
-        ...ai,
-        animations: snapshotSpriteAnimations(spriteAnimationBindings),
-      }));
     }),
 
   /**
