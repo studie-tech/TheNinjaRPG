@@ -81,7 +81,7 @@ const FarmCanvasInner = ({
   return (
     <div
       ref={mountRef}
-      className="w-full rounded-lg border bg-emerald-900/40"
+      className="relative w-full overflow-hidden rounded-lg border bg-emerald-900/40"
       style={{ minHeight: FARM_CANVAS_MIN_HEIGHT }}
     />
   );
