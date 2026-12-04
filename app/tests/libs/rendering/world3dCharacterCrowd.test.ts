@@ -11,6 +11,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   NumberKeyframeTrack,
+  OrthographicCamera,
   Skeleton,
   SkinnedMesh,
   Uint16BufferAttribute,
@@ -225,4 +226,26 @@ it("retains independent camouflage coverage and status tints in the same colour 
     }
   }
   expect(f.material.alphaHash).toBe(false);
+});
+
+it("culls by complete animated bounds before consuming capacity and retains figures whose equipment enters view", () => {
+  const f = fixture(),
+    crowd = createCharacterCrowd(f, [f.clip], 1),
+    camera = new OrthographicCamera(-2, 2, 2, -2, 0.1, 100);
+  cleanups.push(crowd.dispose);
+  camera.position.set(0, 0, 10);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  crowd.begin(camera);
+  for (let i = 0; i < 100; i++)
+    crowd.add(new Matrix4().makeTranslation(100, 0, 0), "walk", 0);
+  crowd.add(new Matrix4().makeTranslation(-3, 0, 0), "walk", 1, false);
+  crowd.commit();
+  for (const mesh of crowd.container.children)
+    if (mesh instanceof InstancedMesh) expect(mesh.count).toBe(1);
+  crowd.begin(camera);
+  crowd.add(new Matrix4().makeTranslation(100, 0, 0), "walk", 0);
+  crowd.commit();
+  for (const mesh of crowd.container.children)
+    if (mesh instanceof InstancedMesh) expect(mesh.count).toBe(0);
 });

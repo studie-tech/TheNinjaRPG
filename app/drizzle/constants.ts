@@ -4803,24 +4803,6 @@ export const CS_STAGE_IMAGE_URLS = {
     "https://uploadthing.b-cdn.net/f/chakra-storm-stage-undercover-7f9753af73cc8d4c.webp",
 } as const;
 
-/** Chakra Storm pickups: chakra crystals by value, onigiri, scrolls and gust talismans. */
-export const CS_PICKUP_URLS = {
-  chakraBlue:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-blue-ad309c241bd97344.webp",
-  chakraGreen:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-green-6ce8168d3c69f62d.webp",
-  chakraPurple:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-purple-1c8e8e0184eb9703.webp",
-  chakraGold:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-gold-05be32171036162b.webp",
-  onigiri:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-onigiri-bc0b59e152370b3a.webp",
-  scroll:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-scroll-f176658f49e1994d.webp",
-  talisman:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-talisman-78b1f8c08f3b5b47.webp",
-} as const;
-
 /** Chakra Storm icons for each jutsu and passive art. */
 export const CS_ICON_URLS = {
   shuriken:
@@ -4855,10 +4837,6 @@ export const CS_ICON_URLS = {
   fortune:
     "https://uploadthing.b-cdn.net/f/chakra-storm-icon-fortune-f04182f09654530d.webp",
 } as const;
-
-/** Shuriken projectile artwork used by Chakra Storm. */
-export const TD_SHURIKEN_IMAGE_URL =
-  "https://uploadthing.b-cdn.net/f/4a3100e5-97c6-4e5a-96e2-1c3520838179-gwm3dh.svg";
 
 // ============================================
 // Stealth & Sensory System Constants
