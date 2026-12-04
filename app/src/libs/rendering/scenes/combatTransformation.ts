@@ -5,76 +5,22 @@ import {
   ID_SFX_TRANSFORMATION_SURGE,
   TRANSFORMATION_ACTION,
 } from "@/drizzle/constants";
-import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
+import type { ReturnedUserState } from "@/libs/combat/types";
+import {
+  TRANSFORMATION_CLIP_MS,
+  TRANSFORMATION_TIERS,
+  type TransformationTier,
+  transformationEnvelope,
+} from "@/libs/rendering/combatTransformation";
 import { createGlowTexture } from "@/libs/rendering/primitives/shadow";
 
 const FONT_SIZE = 72;
 /** The field's backdrop reaches well past any zoom, drag or shake. */
 const COVER = 40;
-/** Plays when a clip is missing, so every arrival keeps its build-up. */
-const FALLBACK_CLIP_MS = 2200;
-const FLASH_MS = 520;
 const BANNER_POP_MS = 220;
 const ARC_REFRESH_MS = 70;
 const BOLT_REFRESH_MS = 130;
 const GLITCH_REFRESH_MS = 60;
-
-/** Every tier is a bigger event than the last; the top one breaks the field open. */
-const TIERS: Record<number, TransformationTier> = {
-  1: { rings: 1, arcs: 5, sparks: 36, hold: 1300, dim: 0.5, shake: 0.05 },
-  2: { rings: 2, arcs: 8, sparks: 54, hold: 1450, dim: 0.6, shake: 0.09 },
-  3: { rings: 3, arcs: 11, sparks: 76, hold: 1600, dim: 0.7, shake: 0.14 },
-  4: {
-    rings: 5,
-    arcs: 18,
-    sparks: 120,
-    hold: 2600,
-    dim: 0.82,
-    shake: 0.24,
-    wild: true,
-  },
-};
-
-/** The fighter that has just arrived by transformation between two shown battles. */
-export const findTransformation = (
-  previous: ReturnedBattle,
-  next: ReturnedBattle,
-): ReturnedUserState | undefined =>
-  previous.id !== next.id
-    ? undefined
-    : next.usersState.find(
-        (user) =>
-          user.transformation &&
-          TIERS[user.transformation.tier] &&
-          !previous.usersState.some((row) => row.userId === user.userId),
-      );
-
-/** Scene-time strengths of each layer, from the clip's start to the end of the banner. */
-export const transformationEnvelope = (
-  elapsed: number,
-  clipMs: number,
-  stage: Pick<TransformationStage, "hold" | "dim" | "shake">,
-) => {
-  const charge = Math.min(1, Math.max(0, elapsed / clipMs));
-  const after = elapsed - clipMs;
-  const total = clipMs + stage.hold;
-  const fade = after > 0 ? Math.max(0, 1 - after / stage.hold) : 1;
-  return {
-    charge,
-    burst: after >= 0,
-    /** 0 to 1 through the burst's expansion. */
-    burstProgress: after >= 0 ? Math.min(1, after / stage.hold) : 0,
-    dim: stage.dim * Math.min(1, elapsed / 400) * fade,
-    flash: after >= 0 && after < FLASH_MS ? (1 - after / FLASH_MS) ** 2 : 0,
-    banner:
-      after < 0
-        ? 0
-        : Math.min(1, after / BANNER_POP_MS) *
-          Math.min(1, (1 - after / stage.hold) * 4),
-    shake: stage.shake * (after < 0 ? charge ** 2 : Math.max(0, 1 - after / 700) * 1.6),
-    finished: elapsed >= total,
-  };
-};
 
 /**
  * A form's arrival: the battle holds on the field while the fallen form morphs into the next
@@ -292,7 +238,7 @@ export const createCombatTransformation = (
     /** Start a form's arrival on the field, which already holds its fighter. */
     start: (form: ReturnedUserState) => {
       const { transformation } = form;
-      const tier = transformation && TIERS[transformation.tier];
+      const tier = transformation && TRANSFORMATION_TIERS[transformation.tier];
       if (!transformation || !tier) return;
       const stage = { ...tier, color: transformation.color, glow: transformation.glow };
       const origin = actors.groundPosition(form.userId);
@@ -301,7 +247,7 @@ export const createCombatTransformation = (
       actors.transform(form.userId, transformation.fromUserId, TRANSFORMATION_ACTION);
       active = {
         startedAt: now,
-        clipMs: clip ? (clip.frameCount * 1000) / clip.fps : FALLBACK_CLIP_MS,
+        clipMs: clip ? (clip.frameCount * 1000) / clip.fps : TRANSFORMATION_CLIP_MS,
         stage,
         origin,
         burstPlayed: false,
@@ -452,13 +398,3 @@ const glowSprite = (texture: Texture) => {
 };
 
 type TransformationStage = TransformationTier & { color: number; glow: number };
-type TransformationTier = {
-  rings: number;
-  arcs: number;
-  sparks: number;
-  /** Milliseconds from the burst until the field returns to the fight. */
-  hold: number;
-  dim: number;
-  shake: number;
-  wild?: boolean;
-};

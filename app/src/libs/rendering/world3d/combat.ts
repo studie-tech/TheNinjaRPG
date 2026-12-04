@@ -8,6 +8,7 @@ import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/he
 import { getBackgroundColor } from "@/libs/rendering/biomes";
 import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
 import { nextCombatHoverCursor } from "@/libs/rendering/combatHover";
+import { findTransformation } from "@/libs/rendering/combatTransformation";
 import {
   AMBIENT_FRAME_RATE,
   MAX_FRAME_RATE,
@@ -29,6 +30,7 @@ import {
   createWorldCombatTerrain,
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
+import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combatTransformation";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
@@ -140,7 +142,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       // Preview focus arrives in its logical pixel grid, before magnification or physical projection.
       const units =
         (4 * stackedHexWidths(initial.battle.width)) /
-        (options.viewport?.width ?? options.mount.clientWidth);
+        Math.max(1, options.viewport?.width ?? options.mount.clientWidth);
       const tile = data.grid.pointToHex(
         { x: options.focus.x * units, y: options.focus.y * units },
         { allowOutside: false },
@@ -172,6 +174,14 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     const ownsPosition = getComputedStyle(options.mount).position === "static";
     if (ownsPosition) options.mount.style.position = "relative";
     options.mount.appendChild(overlay);
+    const transformation = createWorldCombatTransformation({
+      overlay,
+      signal: owner.signal,
+      position: actors.position,
+      transform: actors.transform,
+      sounds: playSound,
+    });
+    game.scene.add(transformation.container);
     cleanup = () => {
       overlay.remove();
       terrain.dispose();
@@ -374,14 +384,18 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         !!options.staticActors ||
         !!options.advance;
       playback.receive(snapshot.battle);
-      const shown = playback.tick({
-        now: clock,
-        instant,
-        moving,
-        cue: actors.cue,
-        projectilesArrived: effects.projectilesArrived,
-      });
-      const logVersion = playback.logVersion();
+      const held = transformation.isPlaying() && !instant;
+      const shown = held
+        ? presented.battle
+        : playback.tick({
+            now: clock,
+            instant,
+            moving,
+            cue: actors.cue,
+            projectilesArrived: effects.projectilesArrived,
+          });
+      const logVersion = held ? presented.logVersion : playback.logVersion();
+      const arrival = instant ? undefined : findTransformation(presented.battle, shown);
       const hits =
         shown !== presented.battle || logVersion !== presented.logVersion
           ? (() => {
@@ -409,6 +423,8 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       )
         sync(view, seek);
       if (seek) feedback.reset();
+      if (instant) transformation.reset();
+      if (arrival) transformation.start(arrival, clock);
       const struck = new Map<string, { x: number; z: number; severity: HitSeverity }>();
       for (const hit of hits) {
         const head = actors.headPosition(hit.userId);
@@ -464,6 +480,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         pixelsPerMetre: scale,
       });
       feedback.animate(clock, reduced, scale, game.camera);
+      transformation.animate(clock);
       const self = snapshot.battle.usersState.find(
         (user) => user.userId === snapshot.userId,
       );
@@ -493,8 +510,8 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       up.setFromMatrixColumn(game.camera.matrixWorld, 1);
       shake
         .copy(right)
-        .multiplyScalar(feedback.shake.x)
-        .addScaledVector(up, feedback.shake.y);
+        .multiplyScalar(feedback.shake.x + transformation.shake.x)
+        .addScaledVector(up, feedback.shake.y + transformation.shake.y);
       game.controls.target.add(shake);
       game.camera.position.add(shake);
       game.camera.updateMatrixWorld(true);
@@ -546,6 +563,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       const animating =
         moving ||
         playback.isPlaying() ||
+        transformation.isPlaying() ||
         actors.isAnimating() ||
         effects.isPlaying() ||
         feedback.active() > 0 ||
@@ -783,7 +801,8 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
           wake();
         },
         isPresenting: () =>
-          playback.isPlaying() && performance.now() - lastFrameAt < 500,
+          (playback.isPlaying() || transformation.isPlaying()) &&
+          performance.now() - lastFrameAt < 500,
         /** Sample an absolute presentation time after all currently referenced artwork settles. */
         renderAt: async (timeMs: number) => {
           if (disposed) return;

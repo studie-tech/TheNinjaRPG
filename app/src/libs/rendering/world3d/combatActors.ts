@@ -58,6 +58,7 @@ export const createWorldCombatActors = (options: {
   options.signal.throwIfAborted();
   const container = new Group(),
     records = new Map<string, Fighter>(),
+    heldForms = new Set<string>(),
     pending = new Set<Promise<void>>(),
     paths = new PathCalculator(options.grid),
     maxima = createCombatMaxPoolCache(),
@@ -91,6 +92,7 @@ export const createWorldCombatActors = (options: {
     return new Vector3(at.x, worldGroundHeight(tile), at.z);
   };
   const release = (record: Fighter) => {
+    if (record.arrival) heldForms.delete(record.arrival.fromId);
     record.pending?.abort();
     record.visual?.controller.abort();
     record.ring.material.dispose();
@@ -237,6 +239,7 @@ export const createWorldCombatActors = (options: {
   };
   const sync = (next: CombatActorSnapshot, seek = false) => {
     if (disposed) return;
+    if (seek) heldForms.clear();
     snapshot = next;
     const wanted = new Set(next.battle.usersState.map((user) => user.userId));
     for (const [id, record] of records)
@@ -298,6 +301,7 @@ export const createWorldCombatActors = (options: {
         records.set(user.userId, record);
       }
       record.user = user;
+      if (seek) record.arrival = undefined;
       const appearance =
           user.isAi && user.isOriginal && user.isSummon
             ? undefined
@@ -368,6 +372,16 @@ export const createWorldCombatActors = (options: {
       return null;
     },
     position: (id: string) => records.get(id)?.root.position,
+    /** Keep the preceding form standing until the replacement's rig and arrival motion are ready. */
+    transform: (id: string, fromId: string) => {
+      const record = records.get(id);
+      if (!record) return;
+      heldForms.add(fromId);
+      record.arrival = { fromId, waitingAt: animatedAt };
+      record.cue = undefined;
+      record.reaction = undefined;
+      if (record.visual?.motion) void record.visual.motion.prepare("spellcast");
+    },
     headPosition: (id: string) =>
       records.get(id)?.root.visible ? records.get(id)?.head.clone() : undefined,
     hitDirection: (id: string, attackerId?: string) => {
@@ -398,11 +412,13 @@ export const createWorldCombatActors = (options: {
     },
     /** Settle movement and transient clocks after recorded seeks without changing authoritative battle state. */
     snap: (settle = false) => {
+      if (settle) heldForms.clear();
       for (const record of records.values()) {
         record.tile = record.target;
         record.walk = undefined;
         record.root.position.copy(point(record.target));
         if (settle) {
+          record.arrival = undefined;
           record.cue = undefined;
           record.cueAt = undefined;
           record.approach = undefined;
@@ -446,11 +462,29 @@ export const createWorldCombatActors = (options: {
       }
       const hud: CombatMeterFighter[] = [],
         fallen: Fighter[] = [];
+      // Resolve replacements before visibility so source/arrival iteration order cannot produce an empty frame.
+      for (const record of records.values()) {
+        const arrival = record.arrival;
+        if (!arrival || arrival.startedAt !== undefined) continue;
+        const ready =
+          record.visual &&
+          (!record.visual.motion || record.visual.motion.readyFor("spellcast"));
+        if (
+          ready ||
+          record.missing ||
+          (record.visual && frame.now - arrival.waitingAt >= 2000)
+        ) {
+          arrival.startedAt = frame.now;
+          heldForms.delete(arrival.fromId);
+        } else if (record.visual?.motion)
+          void record.visual.motion.prepare("spellcast");
+      }
       for (const record of records.values()) {
         const { user, root, art, visual } = record,
           alive = stillInBattle(user),
-          standing = alive || (user.isOriginal && user.risesAgain);
-        root.visible = !user.hidden && !user.leftBattle;
+          held = heldForms.has(user.userId),
+          standing = held || alive || (user.isOriginal && user.risesAgain);
+        root.visible = !user.hidden && (!user.leftBattle || held);
         if (record.missing && !record.pending && performance.now() >= record.retryAt)
           load(record);
         const walk = record.walk;
@@ -533,10 +567,11 @@ export const createWorldCombatActors = (options: {
             frame.now - record.deathAt < deathDuration;
         const grave = !standing && !falling && user.isOriginal && !!graveSource;
         art.visible =
-          !!standing ||
-          falling ||
-          (!!visual && record.deathAt === undefined) ||
-          (!grave && user.isOriginal);
+          (!!standing ||
+            falling ||
+            (!!visual && record.deathAt === undefined) ||
+            (!grave && user.isOriginal)) &&
+          (!record.arrival || record.arrival.startedAt !== undefined);
         if (grave && root.visible) fallen.push(record);
         record.proxy.scale.set(
           grave ? 1 : CHARACTER_SCALE,
@@ -544,7 +579,9 @@ export const createWorldCombatActors = (options: {
           grave ? 1 : CHARACTER_SCALE,
         );
         record.proxy.position.y = grave ? 0.55 : CHARACTER_SCALE;
-        record.proxy.visible = (!!visual && (art.visible || grave)) || record.missing;
+        record.proxy.visible =
+          ((!!visual && (art.visible || grave)) || record.missing) &&
+          (!record.arrival || record.arrival.startedAt !== undefined);
         art.position.set(0, 0, 0);
         if (acting && cue && record.approach && !frame.reducedMotion) {
           const progress = (frame.now - (record.cueAt ?? frame.now)) / duration,
@@ -571,17 +608,21 @@ export const createWorldCombatActors = (options: {
         record.proxy.position.x = art.position.x;
         record.proxy.position.z = art.position.z;
         if (motion && art.visible) {
-          const animation = !standing
-              ? "die"
-              : record.walk
-                ? "walk"
-                : reacting
-                  ? "hurt"
-                  : acting && cue
-                    ? cue.animation
-                    : "combat",
-            elapsed =
-              animation === "die"
+          const arriving = record.arrival?.startedAt !== undefined,
+            animation = arriving
+              ? "spellcast"
+              : !standing
+                ? "die"
+                : record.walk
+                  ? "walk"
+                  : reacting
+                    ? "hurt"
+                    : acting && cue
+                      ? cue.animation
+                      : "combat",
+            elapsed = arriving
+              ? frame.now - (record.arrival?.startedAt ?? frame.now)
+              : animation === "die"
                 ? frame.now - (record.deathAt ?? frame.now)
                 : reacting
                   ? reactionElapsed
@@ -614,10 +655,16 @@ export const createWorldCombatActors = (options: {
         record.head.x += art.position.x;
         record.head.y += record.height;
         record.head.z += art.position.z;
-        record.hud.visible = root.visible && alive;
+        record.hud.visible = root.visible && art.visible && alive;
         record.hud.show = selected || hovered;
         hud.push(record.hud);
-        animating ||= acting || falling || reacting;
+        animating ||= acting || falling || reacting || (!!record.arrival && !!visual);
+        if (
+          record.arrival?.startedAt !== undefined &&
+          frame.now - record.arrival.startedAt >=
+            (motion?.duration("spellcast") ?? 0) * 1000
+        )
+          record.arrival = undefined;
         if (cue && record.cueAt !== undefined && !acting) {
           record.cue = undefined;
           record.cueAt = undefined;
@@ -708,5 +755,6 @@ type Fighter = {
   cueAt?: number;
   approach?: Vector3;
   deathAt?: number;
+  arrival?: { fromId: string; waitingAt: number; startedAt?: number };
   reaction?: { at: number; x: number; z: number; severity: HitSeverity };
 };
