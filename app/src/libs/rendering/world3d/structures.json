@@ -75,6 +75,36 @@
         "bytes": 37334,
         "decodedBytes": 109080
       }
+    },
+    "akikaze/bank": {
+      "route": "/bank",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-bank-5d4bbfeeccb8a3532a53b8fa.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYFDmUylOMAlNnPZ41ev6fCGcFK3hmjX9I8W7",
+        "sha256": "a22bb9e3c8b2c778952ad3b3c1ba776a172b4dcc6d1acab440183007b51df225",
+        "bytes": 54531,
+        "decodedBytes": 168532
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      }
+    },
+    "akikaze/missionhall": {
+      "route": "/missionhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-missionhall-562f4820c3c1c8feb97182ac.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ733YRMXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "sha256": "2ff7ef1de9214a75c9f8565fc91063a9899f69419cffb8a63c5166027e9328ab",
+        "bytes": 53571,
+        "decodedBytes": 184944
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.1
+      }
     }
   }
 }
