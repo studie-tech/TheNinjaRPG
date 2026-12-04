@@ -130,6 +130,7 @@ import { addQuestStartingEffects } from "@/libs/combat/questEffects";
 import { filterCombatQuests } from "@/libs/combat/quests";
 import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
 import { calcBattleResult } from "@/libs/combat/settlement";
+import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import {
   replaceLoadoutParticipant,
   summonActionBlockedReason,
@@ -1453,6 +1454,7 @@ export const combatRouter = createTRPCRouter({
           e.creatorId === ctx.userId &&
           (e.fromType === "sageMode" ||
             e.fromType === "sageModeAfter" ||
+            (e.fromType === "skill" && e.targetId !== ctx.userId) ||
             (e.timedBuffExpiresAt ?? 0) > Date.now()),
       );
       const otherUserEffects = userBattle.usersEffects.filter(
@@ -5045,6 +5047,17 @@ export const processUsersForBattle = async (
       }
     }
   }
+
+  // Apply enemy-targeted skill passives once at battle start (skipping immune AIs and
+  // deduplicating per (targetId, skillId) across multi-combat allies).
+  applyEnemySkillEffectsToTargets({
+    creators: convertedUsersState,
+    targets: convertedUsersState,
+    enemySkills: extraState.enemySkills,
+    usersState: convertedUsersState,
+    usersEffects: userEffects,
+    groundEffects,
+  });
 
   const userIds = convertedUsersState.map((u) => u.userId);
   const { preBattleGearModifiers, filteredEffects } =

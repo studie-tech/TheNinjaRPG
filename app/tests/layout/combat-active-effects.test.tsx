@@ -518,4 +518,36 @@ describe("combat active effects", () => {
     expect(reduction.textContent).toContain("15%");
     expect(view.queryByRole("region", { name: "Damage Taken Increase" })).toBeNull();
   });
+
+  it.each([false, true])(
+    "displays the strongest recoil's own duration (reversed: %s)",
+    (reversed) => {
+      const strong = makeEffect(
+        "recoil",
+        { power: 40, rounds: 1, calculation: "percentage" },
+        { ...runtime, id: "recoil-strong" },
+      );
+      const weak = makeEffect(
+        "recoil",
+        { power: 20, rounds: 3, calculation: "percentage" },
+        { ...runtime, id: "recoil-weak" },
+      );
+      const effects = reversed ? [weak, strong] : [strong, weak];
+      const view = render(<VisualizeEffects effects={effects} userId={userId} />);
+      expect(view.getByText("Recoil +40% ↻ 1")).toBeTruthy();
+      expect(view.queryByText(/Recoil \+60%/)).toBeNull();
+    },
+  );
+
+  it("uses the longest duration among equally strong recoil effects", () => {
+    const effects = [1, 3].map((rounds) =>
+      makeEffect(
+        "recoil",
+        { power: 40, rounds },
+        { ...runtime, id: `recoil-${rounds}` },
+      ),
+    );
+    const view = render(<VisualizeEffects effects={effects} userId={userId} />);
+    expect(view.getByText("Recoil +40% ↻ 3")).toBeTruthy();
+  });
 });

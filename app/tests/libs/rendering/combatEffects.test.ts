@@ -15,6 +15,7 @@ import {
   createCombatPlaybackRecorder,
 } from "@/libs/combat/playback";
 import { applyEffects, expireGroundEffects } from "@/libs/combat/process";
+import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import type { GroundEffect, ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import { STILL_EFFECT_MARKER } from "@/libs/rendering/animation";
@@ -545,16 +546,21 @@ describe("Pixi combat effects", () => {
       };
       for (const effects of Object.values(battle.extraState.enemySkills))
         expect(SkillTreeValidator.shape.effects.safeParse(effects).success).toBe(true);
-      expect(
-        insertAction({
-          battle,
-          grid: getBattleGrid(20, battle),
-          action: makeBasicAttack({ range: 5, methodSize: { x: 1, y: 0 } }),
-          actorId: "caster",
-          longitude: 2,
-          latitude: 0,
-        }),
-      ).toBe(true);
+      applyEnemySkillEffectsToTargets({
+        creators: battle.usersState,
+        targets: battle.usersState,
+        enemySkills: battle.extraState.enemySkills,
+        usersState: battle.usersState,
+        usersEffects: battle.usersEffects,
+        groundEffects: battle.groundEffects,
+        round: battle.round,
+      });
+      if (phase === "appear" && tag === "poison") {
+        for (const effect of battle.usersEffects) {
+          effect.isNew = true;
+          effect.castThisRound = true;
+        }
+      }
       expect(
         (tag === "visual" ? battle.groundEffects : battle.usersEffects).filter(
           (effect) => effect.fromType === "skill",

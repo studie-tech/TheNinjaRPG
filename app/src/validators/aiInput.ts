@@ -61,6 +61,7 @@ export const insertAiSchema = createInsertSchema(userData)
       willpower: z.coerce.number().min(10),
       speed: z.coerce.number().min(10),
       isSummon: z.coerce.boolean(),
+      isSkillTreeImmune: z.coerce.boolean().optional(),
       effects: z
         .array(AllTags)
         .superRefine(SuperRefineEffects)

@@ -1877,7 +1877,9 @@ export const recoil = (
         if (damageEffect) {
           const ratio = getEfficiencyRatio(damageEffect, effect);
           const convert = capConversion(effect, power, consequence.damage) * ratio;
-          consequence.recoil = convert;
+          if (convert > 0) {
+            consequence.recoil = Math.max(consequence.recoil ?? 0, convert);
+          }
         }
       }
     });

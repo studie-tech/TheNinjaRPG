@@ -165,6 +165,7 @@ const AI_EDITABLE_KEYS = [
   "isWarCamp",
   "isCaravanAi",
   "isGauntlet",
+  "isSkillTreeImmune",
   "inArena",
   "inShrines",
   "primaryElement",

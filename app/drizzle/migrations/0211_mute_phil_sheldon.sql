@@ -1,0 +1,1 @@
+ALTER TABLE `UserData` ADD `isSkillTreeImmune` boolean DEFAULT false NOT NULL;
