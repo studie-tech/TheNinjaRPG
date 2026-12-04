@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import source from "@/drizzle/data/characterSprites/index.json";
-import { gameAsset } from "@/drizzle/schema";
+import { actionLog, gameAsset } from "@/drizzle/schema";
 import { readMigration } from "../setup/migrations";
 import {
   describeWithDatabase,
@@ -39,7 +39,7 @@ const RETIRED = {
 
 describeWithDatabase("character catalog migration", () => {
   beforeEach(async () => {
-    await resetTables(gameAsset);
+    await resetTables(actionLog, gameAsset);
     const database = await getTestDatabase();
     await database.insert(gameAsset).values([
       { ...RETIRED, id: "armarmour", name: "LPC armarmour" },
@@ -92,5 +92,13 @@ describeWithDatabase("character catalog migration", () => {
       profiles["hair-long"]!.manifest.sha256,
     );
     expect(hair?.characterManifest?.sha256).not.toBe(PREVIOUS_HAIR.sha256);
+  });
+
+  it("logs the designs it changed to the owner", async () => {
+    const logs = await (await getTestDatabase()).select().from(actionLog);
+    expect(logs.map((log) => log.relatedMsg).sort()).toEqual([
+      "Update: Character hair long",
+      "Update: LPC armarmour",
+    ]);
   });
 });
