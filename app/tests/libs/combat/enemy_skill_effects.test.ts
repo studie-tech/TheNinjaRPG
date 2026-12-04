@@ -9,6 +9,7 @@ import {
   BarrierTag,
   CloneTag,
   DecreaseDamageGivenTag,
+  DecreaseMaxPoolsTag,
   MoveTag,
   PoisonTag,
   SummonTag,
@@ -17,8 +18,10 @@ import {
 import {
   makeBasicAttack,
   makeBattleUser,
+  makeCombatAction,
   makeCompleteBattle,
 } from "../../setup/combat";
+import { makeSummonTemplate } from "./helpers/summon";
 
 const setup = () => {
   const stats = { curHealth: 1000, maxHealth: 1000, offence: 100, defence: 100 };
@@ -199,6 +202,67 @@ describe("enemy-targeted skill tree passives", () => {
     expect(procs()[0]).toMatchObject({ targetId: "enemy", actionId: "skill-a" });
   });
 
+  it.each(["clone", "summon"] as const)(
+    "applies opposing passives once to a new %s and adjusts its pools",
+    (type) => {
+      const { actor, ally, enemy, battle, applyAtStart } = setup();
+      actor.enemySkillIds = ["skill-a"];
+      ally.enemySkillIds = ["skill-a"];
+      ally.level = 120;
+      enemy.enemySkillIds = ["skill-b"];
+      battle.extraState.enemySkills!["skill-a"] = [
+        DecreaseMaxPoolsTag.parse({ power: 10, calculation: "percentage" }),
+      ];
+      battle.usersState.push({
+        ...makeSummonTemplate("summoned-ai", "Summon"),
+        effects: [],
+        enemySkillIds: ["skill-b"],
+      });
+      applyAtStart();
+      const action = makeCombatAction({
+        target: "EMPTY_GROUND",
+        range: 3,
+        effects: [
+          type === "clone"
+            ? CloneTag.parse({ power: 100 })
+            : SummonTag.parse({ aiId: "summoned-ai", aiHp: 500, power: 100 }),
+        ],
+      });
+      expect(
+        insertAction({
+          battle,
+          grid: getBattleGrid(20, battle),
+          action,
+          actorId: enemy.userId,
+          longitude: 2,
+          latitude: 0,
+        }),
+      ).toBe(true);
+      const { newBattle } = applyEffects(battle, enemy.userId, action);
+      const spawned = newBattle.usersState.find(
+        (user) => user.isSummon && !user.isSummonTemplate,
+      )!;
+      expect(spawned).toBeDefined();
+      const passives = newBattle.usersEffects.filter(
+        (effect) => effect.fromType === "skill",
+      );
+      expect(
+        passives.filter((effect) => effect.targetId === spawned.userId),
+      ).toMatchObject([{ actionId: "skill-a", creatorId: ally.userId, isNew: false }]);
+      expect(spawned.curHealth).toBe(spawned.maxHealth * 0.9);
+      expect(
+        passives.filter((effect) => effect.targetId === actor.userId),
+      ).toHaveLength(1);
+      const next = applyEffects(newBattle, enemy.userId).newBattle;
+      expect(
+        next.usersEffects.filter((effect) => effect.fromType === "skill"),
+      ).toHaveLength(passives.length);
+      expect(
+        next.usersState.find((user) => user.userId === spawned.userId)?.curHealth,
+      ).toBe(spawned.curHealth);
+    },
+  );
+
   it("applies enemy skills once to non-immune arriving wave enemies and skips immune boss forms", () => {
     const { battle, ally, enemy } = setup();
     ally.enemySkillIds = ["skill-a"];
@@ -218,7 +282,11 @@ describe("enemy-targeted skill tree passives", () => {
       enemySkillIds: ["wave-debuff"],
     });
     battle.extraState.enemySkills!["wave-debuff"] = [
-      DecreaseDamageGivenTag.parse({ power: 15, powerPerLevel: 0 }),
+      DecreaseMaxPoolsTag.parse({
+        power: 15,
+        powerPerLevel: 0,
+        calculation: "percentage",
+      }),
     ];
     battle.extraState.encounter = {
       wave: 1,
@@ -254,6 +322,12 @@ describe("enemy-targeted skill tree passives", () => {
     );
     expect(allyWaveDebuffs).toHaveLength(1);
     expect(allyWaveDebuffs[0]!.creatorId).toBe("wave-boss");
+    expect(battle.usersState.find((user) => user.userId === "actor")?.curHealth).toBe(
+      850,
+    );
+    expect(battle.usersState.find((user) => user.userId === "ally")?.curHealth).toBe(
+      850,
+    );
   });
 
   it("accepts battle snapshots without preloaded enemy skills", () => {

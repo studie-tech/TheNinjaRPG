@@ -40,6 +40,7 @@ import {
 import { repayDiffuseDamage } from "./diffuse";
 import { refreshMasteries, resetMasteriesToBase } from "./mastery";
 import { areBattleAllies } from "./participants";
+import { applyEnemySkillEffectsToTargets } from "./skillEffects";
 import {
   absorb,
   adjustAggro,
@@ -394,6 +395,29 @@ export const applyEffects = (
     newGroundEffects,
     actionEffects,
   });
+
+  // Summons and clones enter combat with the same opposing passives as wave arrivals.
+  const existingUserIds = new Set(usersState.map((user) => user.userId));
+  const arrivals = newUsersState.filter((user) => !existingUserIds.has(user.userId));
+  if (arrivals.length > 0) {
+    const skillEffects = {
+      enemySkills: battle.extraState.enemySkills,
+      usersState: newUsersState,
+      usersEffects,
+      groundEffects: newGroundEffects,
+      round,
+    };
+    applyEnemySkillEffectsToTargets({
+      ...skillEffects,
+      creators: newUsersState,
+      targets: arrivals,
+    });
+    applyEnemySkillEffectsToTargets({
+      ...skillEffects,
+      creators: arrivals,
+      targets: newUsersState,
+    });
+  }
 
   // Book-keeping for damage and heal effects
   const consequences = new Map<string, Consequence>();

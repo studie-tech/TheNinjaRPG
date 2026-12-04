@@ -236,7 +236,7 @@ describe("recoil", () => {
     expect(1000 - healthOf(newBattle, "attacker")).toBe(Math.floor(damageDealt * 0.2));
   });
 
-  it("cannot be prevented by debuffprevent", () => {
+  it("prevents new recoil with an older debuffprevent without removing active recoil", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     const prevent = makeEffect(
       "debuffprevent",
@@ -257,8 +257,8 @@ describe("recoil", () => {
       castThisRound: true,
     });
     const info = recoil(freshRecoil, [prevent, freshRecoil], new Map(), attacker());
-    expect(info?.txt).toBe("attacker will recoil 40% damage for the next 2 rounds");
-    expect(freshRecoil.rounds).toBe(2);
+    expect(info?.txt).toBe("attacker cannot be debuffed with recoil");
+    expect(freshRecoil.rounds).toBe(0);
 
     const battle = makeCompleteBattle({
       round: 2,

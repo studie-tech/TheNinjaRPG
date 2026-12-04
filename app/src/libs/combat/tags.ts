@@ -1857,6 +1857,14 @@ export const recoil = (
   consequences: Map<string, Consequence>,
   target: BattleUserState,
 ) => {
+  const prevented = olderPreventResponse(
+    effect,
+    usersEffects,
+    "debuffprevent",
+    target,
+    "cannot be debuffed with recoil",
+  );
+  if (prevented) return prevented;
   const { power, qualifier } = getPower(effect);
   if (hasEffectActivated(effect)) {
     consequences.forEach((consequence, effectId) => {

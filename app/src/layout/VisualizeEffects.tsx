@@ -258,6 +258,16 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
             (e.detailElements ?? "") === detailElements,
         );
         if (found) {
+          // Recoil's displayed timer belongs to the selected magnitude, including ties.
+          if (val.type === "recoil") {
+            if (value > found.value) found.rounds = val.rounds ? [val.rounds] : [];
+            else if (value === found.value) {
+              if (!val.rounds) found.rounds = [];
+              else if (found.rounds.length > 0) found.rounds.push(val.rounds);
+            }
+          } else if (val.rounds) {
+            found.rounds.push(val.rounds);
+          }
           // Diffuse and recoil use the strongest active value rather than adding effects.
           found.value =
             val.type === "diffuse" || val.type === "recoil"
@@ -266,7 +276,6 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
           if (val.type === "parry") {
             found.value = Math.min(PARRY_MAX_PERCENTAGE, found.value);
           }
-          if (val.rounds) found.rounds.push(val.rounds);
         } else {
           acc.push({
             type: baseType,
