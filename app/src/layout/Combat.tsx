@@ -15,6 +15,7 @@ import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
+import { useCombatResultHold } from "@/hooks/useCombatResultHold";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePageActive } from "@/hooks/usePageActive";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
@@ -71,7 +72,6 @@ import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils
 import { secondsFromNow } from "@/utils/time";
 import {
   combatActionIdAtom,
-  combatHeldResultAtom,
   combatPendingActionAtom,
   combatPresentedBattleAtom,
   combatPresentedLogVersionAtom,
@@ -84,8 +84,6 @@ const AUTONOMOUS_ACTION_MS = 1100;
 /** Replays finish between ticks, so the next autonomous action follows them promptly. */
 const DRIVER_TICK_MS = 200;
 const BATTLE_CHECK_MS = 1000;
-/** A result screen never waits longer than this, even if the field stops rendering. */
-const RESULT_HOLD_MS = 12000;
 
 interface CombatProps {
   action?: CombatAction | undefined;
@@ -105,7 +103,8 @@ interface CombatProps {
 const Combat: React.FC<CombatProps> = (props) => {
   // Destructure props
   const { battleState, setBattleState, config } = props;
-  const [heldResultVersion, setHeldResultVersion] = useAtom(combatHeldResultAtom);
+  const { heldResultVersion, setHeldResultVersion, onResultPresented } =
+    useCombatResultHold(battleState.battle?.id);
   /** Settled outcome; everything that acts on the battle reads this, not the display. */
   const settledResult = battleState.result;
   /** The result screen, once the field has replayed the action that decided the battle. */
@@ -237,15 +236,6 @@ const Combat: React.FC<CombatProps> = (props) => {
   useEffect(() => {
     resultRef.current = settledResult;
   }, [settledResult]);
-  // Bounds the hold if the field cannot finish, and clears it when the battle unmounts.
-  useEffect(() => {
-    if (heldResultVersion === undefined) return;
-    const timeout = setTimeout(() => setHeldResultVersion(undefined), RESULT_HOLD_MS);
-    return () => {
-      clearTimeout(timeout);
-      setHeldResultVersion(undefined);
-    };
-  }, [heldResultVersion, setHeldResultVersion]);
 
   // Precompute maps for ground effects, user effects, and user positions
   const battleMaps = useBattleMaps(battleState.battle ?? null);
@@ -465,11 +455,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       }
       if (data.result && data.battleUpdate) {
         completionRevisionRef.current = { battleId: data.battleUpdate.id, ...context };
-        if (
-          data.updateClient &&
-          combat.scene.current &&
-          data.battleUpdate.playback?.length
-        )
+        if (data.updateClient && combat.scene.current)
           setHeldResultVersion(data.battleUpdate.version);
       }
       // Clear the selected action only when control actually hands off to (or
@@ -858,12 +844,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     setPresentedBattle(caughtUp ? null : battle);
     setPresentedLogVersion(logVersion);
     if (caughtUp && !actionInFlightRef.current) setPendingAction(undefined);
-    if (
-      caughtUp &&
-      heldResultVersion !== undefined &&
-      battle.version >= heldResultVersion
-    )
-      setHeldResultVersion(undefined);
+    if (caughtUp) onResultPresented(battle.version);
   };
   const onTap = (target: TerrainHex, character?: CombatHover) => {
     if (
