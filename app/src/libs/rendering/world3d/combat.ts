@@ -1,5 +1,5 @@
 import alea from "alea";
-import { Box3, Color, Mesh, MOUSE, TOUCH, Vector3 } from "three";
+import { Box3, Color, FogExp2, Mesh, MOUSE, TOUCH, Vector3 } from "three";
 import { ID_SFX_MOVE } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -34,7 +34,9 @@ import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combat
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
+import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
 import { readVisualEffects, subscribeVisualEffects } from "@/libs/visualEffects";
 
 /** Present battle snapshots on physical terrain; the shared playback queue remains authoritative for visual action timing. */
@@ -130,10 +132,15 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     game.camera.zoom = Math.max(1, Math.min(3, options.initialZoom));
     game.camera.updateProjectionMatrix();
     const fieldCentre = game.controls.target.clone();
-    game.scene.background = new Color(
-      getBackgroundColor(initial.battle.background).color,
-    );
-    game.scene.fog = null;
+    const background = getBackgroundColor(initial.battle.background).color;
+    game.scene.background = new Color(background);
+    // Zero-density fog keeps clear and stormy battles on the same material shader variant.
+    game.scene.fog = new FogExp2(background, 0);
+    const weather = createWorldWeather3d({
+      scene: game.scene,
+      signal: owner.signal,
+      lightLayout: options.lightLayout,
+    });
     const point = (tile: TerrainHex) => {
       const at = worldGroundPoint(tile, tile.width);
       return new Vector3(at.x, worldGroundHeight(tile), at.z);
@@ -521,9 +528,27 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
           ? new Date(Date.now() - snapshot.timeDiff - (snapshot.sky?.shiftMs ?? 0))
           : null);
       const sun = worldSunlight(lightDate, 60000);
-      game.lighting.sun.intensity = preferences.sunlight ? 0.1 + sun.day * 2.9 : 0;
+      weather.update({
+        frame: { now: clock, delta, reducedMotion: motion.matches },
+        weather:
+          snapshot.weather ??
+          (snapshot.battle.background === "default" ? null : snapshot.sky?.weather) ??
+          getWorldWeather(
+            snapshot.battle.background,
+            snapshot.weatherTime ?? Number.NaN,
+          ),
+        camera: game.camera,
+        target: game.controls.target,
+        enabled: preferences.weather,
+        brightness: sun.day,
+        pixelsPerMetre: scale,
+      });
+      game.lighting.sun.intensity = preferences.sunlight
+        ? (0.1 + sun.day * 2.9) * weather.light.sun
+        : 0;
       game.lighting.ambient.intensity =
-        preferences.dayNight && lightDate ? 0.2 + sun.day * 1.8 : 2;
+        (preferences.dayNight && lightDate ? 0.2 + sun.day * 1.8 : 2) *
+        weather.light.ambient;
       game.lighting.sun.target.position.copy(game.controls.target);
       game.lighting.sun.position
         .copy(game.controls.target)
@@ -564,6 +589,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         moving ||
         playback.isPlaying() ||
         transformation.isPlaying() ||
+        weather.isFalling() ||
         actors.isAnimating() ||
         effects.isPlaying() ||
         feedback.active() > 0 ||

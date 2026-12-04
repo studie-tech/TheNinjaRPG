@@ -3,6 +3,7 @@ import {
   type Box3,
   BoxGeometry,
   DirectionalLight,
+  Group,
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
@@ -15,9 +16,11 @@ import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { createMapAnchors } from "@/libs/mapAnchors";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
 import * as scenes from "@/libs/rendering/world3d/scene";
+import * as scenery from "@/libs/rendering/world3d/scenery";
 import * as sectors from "@/libs/rendering/world3d/sector";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
+import * as visualEffects from "@/libs/visualEffects";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
@@ -115,6 +118,17 @@ const fixture = () => {
   vi.spyOn(scenes, "createWorldScene").mockReturnValue(
     game as unknown as ReturnType<typeof scenes.createWorldScene>,
   );
+  // Interaction fixtures retain real terrain without waiting on remote model downloads.
+  vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () => {
+    const container = new Group();
+    return {
+      container,
+      missingAssets: 0,
+      dispose: () => {
+        container.removeFromParent();
+      },
+    };
+  });
   let frame = 0;
   const frames = new Map<number, FrameRequestCallback>();
   vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((callback) => {
@@ -146,6 +160,29 @@ const fixture = () => {
   return { state, game, controller, options, advance };
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 75));
+
+it("keeps weather running independently when character animations are disabled", async () => {
+  const f = fixture();
+  vi.spyOn(visualEffects, "readVisualEffects").mockReturnValue({
+    ...visualEffects.DEFAULT_VISUAL_EFFECTS,
+    spriteAnimations: false,
+  });
+  f.state.weather = { kind: "rain", intensity: 1 };
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  const particles = f.game.scene.getObjectByName("weather-particles") as Mesh;
+  expect(particles).toBeDefined();
+  expect(particles.parent?.visible).toBe(true);
+  f.game.invalidate.mockClear();
+  f.advance(1100);
+  expect(f.game.invalidate).toHaveBeenCalled();
+  f.state.weather = { kind: "clear", intensity: 0 };
+  scene.recenter();
+  f.advance(1200);
+  expect(particles.parent?.visible).toBe(false);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
 
 it("restores daytime shadow variants after night without recreating the world", async () => {
   const f = fixture();

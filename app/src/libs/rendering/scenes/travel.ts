@@ -55,11 +55,8 @@ import { type HexTerrainData, hexTerrainAt } from "@/libs/rendering/terrainData"
 import { standingOffset } from "@/libs/rendering/terrainElevation";
 import { boundsOverlap, type WorldBounds } from "@/libs/rendering/visibility";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
-import {
-  createWorldWeather,
-  getWorldWeather,
-  type WorldWeather,
-} from "@/libs/rendering/worldWeather";
+import { createWorldWeather } from "@/libs/rendering/worldWeather";
+import { getWorldWeather, type WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   MAX_SMALL_WORLD_WIND,
   MAX_WORLD_WIND,

@@ -55,7 +55,7 @@ import {
   getWorldWeather,
   type WorldSky,
   type WorldWeather,
-} from "@/libs/rendering/worldWeather";
+} from "@/libs/rendering/worldWeatherState";
 import type { GlobalMapData, GlobalPoint } from "@/libs/sector-map/world-types";
 import { getReadableVillageHexColor } from "@/utils/color";
 import type { GlobeJourney } from "@/validators/travel";
