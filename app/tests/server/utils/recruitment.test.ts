@@ -13,10 +13,11 @@ import {
 import { hashIp } from "@/server/utils/ipHash";
 import {
   awardRecruitRankMilestones,
-  checkRecruitSignupEligibility,
   fetchRecruitMilestoneSummary,
+  isIpSharedWithOtherAccount,
   isKnownIp,
   milestonesReachedAt,
+  recruitSignupEligibility,
   toRecruitEligibilityDisplay,
 } from "@/server/utils/recruitment";
 import { insertUsers } from "../../setup/factories";
@@ -384,7 +385,7 @@ describeWithDatabase("awardRecruitRankMilestones", () => {
   });
 });
 
-describeWithDatabase("checkRecruitSignupEligibility", () => {
+describeWithDatabase("isIpSharedWithOtherAccount", () => {
   beforeEach(async () => {
     await resetTables(userData, historicalIp, visitorLog);
     await insertUsers([
@@ -399,15 +400,10 @@ describeWithDatabase("checkRecruitSignupEligibility", () => {
     ]);
   });
 
-  const check = async (signupIp: string | null | undefined, recruiterId = RECRUITER) =>
-    checkRecruitSignupEligibility({
-      client: await getTestDatabase(),
-      recruitUserId: RECRUIT,
-      recruiterId,
-      signupIp,
-    });
+  const check = async () =>
+    isIpSharedWithOtherAccount(await getTestDatabase(), SIGNUP_IP, RECRUIT);
 
-  it("is eligible when only the recruit's own records and visitor tracking hold the IP", async () => {
+  it("is not shared when only the account's own records and visitor tracking hold the IP", async () => {
     const database = await getTestDatabase();
     await Promise.all([
       database
@@ -415,37 +411,45 @@ describeWithDatabase("checkRecruitSignupEligibility", () => {
         .values({ userId: RECRUIT, ip: SIGNUP_IP, ipHash: hashIp(SIGNUP_IP) }),
       database.insert(visitorLog).values({ id: nanoid(), ipHash: hashIp(SIGNUP_IP) }),
     ]);
-    expect(await check(SIGNUP_IP)).toEqual({
-      isEligible: true,
-      reason: "IP_NOT_SHARED",
-    });
+    expect(await check()).toBe(false);
   });
 
-  it("is ineligible when another account's IP history holds the signup IP", async () => {
+  it("is shared when another account's IP history holds the IP", async () => {
     const database = await getTestDatabase();
     await database
       .insert(historicalIp)
       .values({ userId: OTHER, ip: SIGNUP_IP, ipHash: hashIp(SIGNUP_IP) });
-    expect(await check(SIGNUP_IP)).toEqual({ isEligible: false, reason: "SHARED_IP" });
+    expect(await check()).toBe(true);
   });
 
-  it("is ineligible when the recruiter last played from the signup IP", async () => {
+  it("is shared when another account last played from the IP", async () => {
     const database = await getTestDatabase();
     await database
       .update(userData)
       .set({ lastIp: SIGNUP_IP })
       .where(eq(userData.userId, RECRUITER));
-    expect(await check(SIGNUP_IP)).toEqual({ isEligible: false, reason: "SHARED_IP" });
+    expect(await check()).toBe(true);
+  });
+});
+
+describe("recruitSignupEligibility", () => {
+  const eligibility = (isSignupIpShared: boolean | null, recruiterId = RECRUITER) =>
+    recruitSignupEligibility({ recruitUserId: RECRUIT, recruiterId, isSignupIpShared });
+
+  it("is eligible when the signup IP is not shared", () => {
+    expect(eligibility(false)).toEqual({ isEligible: true, reason: "IP_NOT_SHARED" });
   });
 
-  it("stays eligible but records that no IP could be checked", async () => {
-    for (const ip of [undefined, null, "", "unknown"]) {
-      expect(await check(ip)).toEqual({ isEligible: true, reason: "IP_UNKNOWN" });
-    }
+  it("is ineligible when the signup IP is shared", () => {
+    expect(eligibility(true)).toEqual({ isEligible: false, reason: "SHARED_IP" });
   });
 
-  it("rejects a self-referral", async () => {
-    expect(await check(SIGNUP_IP, RECRUIT)).toEqual({
+  it("stays eligible but records that no IP could be checked", () => {
+    expect(eligibility(null)).toEqual({ isEligible: true, reason: "IP_UNKNOWN" });
+  });
+
+  it("rejects a self-referral", () => {
+    expect(eligibility(false, RECRUIT)).toEqual({
       isEligible: false,
       reason: "SELF_REFERRAL",
     });

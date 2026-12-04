@@ -31,10 +31,11 @@ import {
 Sentry.init({
   ...SENTRY_BASE_OPTIONS,
 
-  // Session Replay is not registered: the rrweb recorder would cost download, parse and
-  // init time on every page load. To enable it, use
-  // Sentry.lazyLoadIntegration("replayIntegration") so the recorder is fetched only for
-  // sampled sessions.
+  // Session Replay records only a first-time player's first session, started by hand
+  // (src/libs/sessionReplay.ts); the integration and its recorder load only for them.
+  // Both rates stay zero so the integration never samples a session or an error.
+  replaysSessionSampleRate: 0,
+  replaysOnErrorSampleRate: 0,
 
   beforeSendMetric: stripQueryMetricUserAttributes,
   // Resolve the public URL rather than the internal app/[shell] rewrite. The SDK

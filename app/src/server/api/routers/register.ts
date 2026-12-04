@@ -48,7 +48,11 @@ import { saveMetaTracking } from "@/server/utils/metaTracking";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { settleRecordedLedger } from "@/server/utils/purchases/grant";
 import { isDeletedStoreUserId } from "@/server/utils/purchases/storeIdentity";
-import { checkRecruitSignupEligibility, isKnownIp } from "@/server/utils/recruitment";
+import {
+  isIpSharedWithOtherAccount,
+  isKnownIp,
+  recruitSignupEligibility,
+} from "@/server/utils/recruitment";
 import {
   carryoverReportId,
   discardUnpublishedSanctions,
@@ -114,6 +118,9 @@ export const registerRouter = createTRPCRouter({
       baseServerResponse.extend({
         registrationId: z.string().optional(),
         isAdClickLinked: z.boolean().optional(),
+        // No other account, payment or sanction history is tied to this signup's IP or
+        // identity. The client combines it with device signals to gate session replay.
+        isFirstAccount: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -143,7 +150,7 @@ export const registerRouter = createTRPCRouter({
         storeHistory,
         paypalHistory,
         stripeHistory,
-        recruitEligibility,
+        isSignupIpShared,
         tombstones,
         carryoverReports,
         storedAdClick,
@@ -160,14 +167,9 @@ export const registerRouter = createTRPCRouter({
         findStorePurchaseForCreateCharacter(ctx.drizzle, ctx),
         findPaypalSubscriptionForCreateCharacter(ctx.drizzle, ctx),
         findStripePaymentForCreateCharacter(ctx.drizzle, ctx),
-        input.recruiter_userid
-          ? checkRecruitSignupEligibility({
-              client: ctx.drizzle,
-              recruitUserId: ctx.userId,
-              recruiterId: input.recruiter_userid,
-              signupIp: ctx.userIp,
-            })
-          : Promise.resolve(null),
+        isKnownIp(ctx.userIp)
+          ? isIpSharedWithOtherAccount(ctx.drizzle, ctx.userIp, ctx.userId)
+          : null,
         fetchActiveSanctionTombstones(ctx.drizzle),
         listUserReportForCreateCharacter(ctx.drizzle, ctx),
         adClickConsent && input.adClickId
@@ -178,6 +180,13 @@ export const registerRouter = createTRPCRouter({
           : null,
         selectCharacterLibrary(ctx.drizzle, requiredProfiles),
       ]);
+      const recruitEligibility = input.recruiter_userid
+        ? recruitSignupEligibility({
+            recruitUserId: ctx.userId,
+            recruiterId: input.recruiter_userid,
+            isSignupIpShared,
+          })
+        : null;
       // The click stored on the device is the registrant's own; the IP match is a fallback.
       const adClick = storedAdClick ?? ipAdClick;
       // Whatever the ledger holds for this identity is settled once a character row exists,
@@ -400,6 +409,8 @@ export const registerRouter = createTRPCRouter({
         message: "Character created",
         registrationId: ctx.userId,
         isAdClickLinked: (adClickLink?.rowsAffected ?? 0) > 0,
+        isFirstAccount:
+          isSignupIpShared === false && !hasLedger && sanctions.length === 0,
       };
     }),
 });

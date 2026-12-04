@@ -1,5 +1,6 @@
 "use client";
 
+import { useClerk } from "@clerk/nextjs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import AutoHeight from "embla-carousel-auto-height";
 import { ArrowRight, MonitorPlay } from "lucide-react";
@@ -63,6 +64,7 @@ import {
   firstInvalidRegistrationStep,
   registrationStepReadiness,
 } from "@/libs/registration";
+import { claimFirstSessionReplay } from "@/libs/sessionReplayRecorder";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { getRandomElement } from "@/utils/array";
@@ -165,6 +167,9 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
   // Clerk user id, stored as the new character's userId (for GTM event)
   const { userId } = useUserInfo();
 
+  // Read when a character is created, to tell a first-time player from another account
+  const clerk = useClerk();
+
   // Create avatar mutation
   const createAvatar = api.avatar.createAvatar.useMutation();
 
@@ -179,6 +184,14 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
         if (data.success) {
           // Publish the confirmed receipt before cache reconciliation can fail.
           trackConversion("register", data.registrationId ?? userId ?? undefined);
+          claimFirstSessionReplay({
+            userId: data.registrationId,
+            isFirstAccount: data.isFirstAccount,
+            otherDeviceAccounts: clerk.client?.sessions.filter(
+              (session) => session.user?.id !== data.registrationId,
+            ).length,
+            identityCreatedAt: clerk.user?.createdAt,
+          });
           if (data.isAdClickLinked) markAdClickLinked();
           if (userId) resetCharacterPresentation(userId);
           await utils.profile.getUser.invalidate();
