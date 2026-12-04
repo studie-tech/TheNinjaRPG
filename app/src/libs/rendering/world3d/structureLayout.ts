@@ -52,8 +52,8 @@ export const worldStructureLayout = (
 /** Map the model's ground-level approach anchor to its service tile, facing world south. */
 export const worldStructureMatrix = (point: Point, entrance: Point) =>
   new Matrix4().compose(
-    new Vector3(point.x + entrance.x, point.y - entrance.y, point.z + entrance.z),
-    new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI),
+    new Vector3(point.x - entrance.x, point.y - entrance.y, point.z - entrance.z),
+    new Quaternion(),
     new Vector3(1, 1, 1),
   );
 
