@@ -195,6 +195,10 @@ export function ProfileSharing() {
               );
             })}
           </div>
+          <p className="text-muted-foreground text-sm text-balance">
+            Vote sites allow one vote per person every 12–24 hours, so votes for a
+            second account from the same device may not count.
+          </p>
 
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
