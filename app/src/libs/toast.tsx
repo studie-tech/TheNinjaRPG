@@ -69,13 +69,14 @@ const CONFETTI_COLORS = ["#FFD700", "#FFA500", "#FF6347", "#4169E1", "#32CD32"];
 
 /**
  * Trigger a confetti animation
+ * @param fanfare - also play the celebration fanfare; a level-up is the only moment that does
  * @returns Promise that resolves once the confetti engine has loaded and the bursts are
  * scheduled (immediately when no canvas is available), before the animation finishes
  */
-export const triggerConfetti = async (): Promise<void> => {
+export const triggerConfetti = async ({ fanfare = false } = {}): Promise<void> => {
   // Start the celebration sound before particle imports can delay playback.
   // Autoplay restrictions are handled by the shared player without blocking confetti.
-  if (CONFETTI_SFX_URL && getAudioPreference("sfxOn")) {
+  if (fanfare && CONFETTI_SFX_URL && getAudioPreference("sfxOn")) {
     void playPreloadedAudio(
       CONFETTI_SFX_URL,
       savedSfxVolume() * CONFETTI_SFX_VOLUME,

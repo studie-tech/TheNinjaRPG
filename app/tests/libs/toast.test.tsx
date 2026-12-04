@@ -88,14 +88,22 @@ describe("showMutationToast", () => {
 });
 
 describe("triggerConfetti", () => {
-  it("plays the fanfare at 10% of the player's sound effect volume", () => {
-    const play = vi
-      .spyOn(audio, "playPreloadedAudio")
-      .mockResolvedValue(undefined as never);
+  const spyOnSound = () => {
     vi.spyOn(audio, "savedSfxVolume").mockReturnValue(0.5);
     vi.spyOn(audioPreferences, "getAudioPreference").mockReturnValue(true);
-    // The sound starts before the particles load; the test page has no canvas for them.
-    void actualTriggerConfetti().catch(() => undefined);
+    return vi.spyOn(audio, "playPreloadedAudio").mockResolvedValue(undefined as never);
+  };
+
+  // The sound starts before the particles load; the test page has no canvas for them.
+  it("plays the fanfare at 10% of the player's sound effect volume when asked", () => {
+    const play = spyOnSound();
+    void actualTriggerConfetti({ fanfare: true }).catch(() => undefined);
     expect(play).toHaveBeenCalledWith(CONFETTI_SFX_URL, expect.closeTo(0.05));
+  });
+
+  it("celebrates silently otherwise", () => {
+    const play = spyOnSound();
+    void actualTriggerConfetti().catch(() => undefined);
+    expect(play).not.toHaveBeenCalled();
   });
 });
