@@ -22,7 +22,11 @@ import { ScreenNavigationProvider } from "@/screens/ScreenNavigationContext";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { actualContentBox } from "../setup/preload";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -45,6 +49,7 @@ const furniture = {
   seichiSilverCost: 0,
   canStack: false,
   stackSize: 1,
+  slot: "NONE",
   expireFromStoreAt: null,
 };
 let tutorialItem: typeof furniture | undefined;
@@ -93,7 +98,7 @@ const user = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  installBrowserGlobals({ resizeObserver: true });
+  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
     userData: user,
     access: true,
@@ -178,8 +183,9 @@ beforeEach(() => {
     name: state.name,
   }));
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
@@ -228,7 +234,7 @@ describe("furniture catalog integration", () => {
 
   it("offers Furniture alongside ordinary item categories", () => {
     const view = renderShop(<Shop userData={user} defaultType="WEAPON" />);
-    expect(view.getByRole("tab", { name: "Weapon" })).toBeTruthy();
+    expect(view.getByRole("tab", { name: "Weapons" })).toBeTruthy();
     fireEvent.mouseDown(view.getByRole("tab", { name: "Furniture" }), {
       button: 0,
       ctrlKey: false,
@@ -281,6 +287,38 @@ describe("furniture catalog integration", () => {
     fireEvent.click(view.getByRole("button", { name: /Painted Cabinet/ }));
     expect(view.getByRole("dialog")).toBeTruthy();
     expect(view.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps search and tutorial purchase state in sync with the compact category selector", async () => {
+    tutorialItem = {
+      ...furniture,
+      id: TUTORIAL_ITEM_ID,
+      name: "Shuriken",
+      itemType: "WEAPON",
+    };
+    const completeTutorialAction = vi.fn(async () => {});
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/itemshop");
+    vi.spyOn(tutorial, "useTutorialStep").mockReturnValue({
+      currentStep: { id: "tools-buy-shuriken", page: "/itemshop" },
+      completeTutorialAction,
+    } as never);
+    const view = renderShop(<ItemShopScreen />);
+    fireEvent.change(view.getByRole("textbox"), { target: { value: "Shuriken" } });
+    fireEvent.click(view.getByRole("button", { name: /Shuriken/ }));
+    const category = view.getByRole("combobox", { name: "Category" });
+    fireEvent.keyDown(category, { key: "Enter" });
+    fireEvent.click(await view.findByRole("option", { name: "Furniture" }));
+    expect(catalogQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ itemType: "FURNITURE", name: "Shuriken" }),
+      expect.anything(),
+    );
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.container.querySelector("#tutorial-itemshop-item")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /Shuriken/ }));
+    await act(async () =>
+      fireEvent.click(view.getByRole("button", { name: "Buy for 100 ryo" })),
+    );
+    expect(completeTutorialAction).toHaveBeenCalledWith("buyItem");
   });
 
   it.each([

@@ -28,7 +28,7 @@ export function ItemShopScreen() {
       {...navigation}
       tutorialPage="/itemshop"
       eventItems={false}
-      subtitle="Browse gear and supplies — open a card to inspect and buy."
+      subtitle="Browse gear and supplies for your next battle."
     />
   );
 }

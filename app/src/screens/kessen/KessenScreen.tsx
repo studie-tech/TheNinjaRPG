@@ -1108,10 +1108,6 @@ const CardMasterStall = () => {
       title="Card Master"
       subtitle="Packs and single cards; limits reset at 00:00 UTC, weekly ones on Mondays."
       catalog={{
-        heroTitle: "Card Master stall",
-        heroDescription:
-          "Paper and Village Bundles, plus common and rare singles. Epics, legendaries and leaders come from packs and the Circuit.",
-        heroBadge: "Kessen goods",
         searchId: "kessen-stall-search",
         listId: false,
       }}
