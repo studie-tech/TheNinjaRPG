@@ -89,6 +89,7 @@ export function ManualBadgesScreen() {
         show off your accomplishments. All badges and details surrounding them can be
         found below.
       </p>
+      <h2 className="mb-2 text-lg font-semibold">Badge catalog</h2>
       <ActionSelector
         items={allBadges}
         labelSingles={true}

@@ -19,9 +19,9 @@ export function KessenLeaderboardScreen() {
         <div className="flex items-center justify-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
           <Trophy className="h-5 w-5 shrink-0 text-amber-500" />
           <div className="text-center">
-            <p className="font-semibold text-amber-600 dark:text-amber-400">
+            <h2 className="font-semibold text-amber-600 dark:text-amber-400">
               Ranked by Elo rating
-            </p>
+            </h2>
             <p className="text-muted-foreground text-sm">
               Win ranked duels to climb the leaderboard.
             </p>

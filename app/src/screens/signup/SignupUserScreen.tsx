@@ -36,6 +36,9 @@ export function SignupUserScreen() {
       alreadyHasH1={pathname !== "/signup"}
       defaultBackHref="/"
     >
+      {pathname === "/signup" && (
+        <h2 className="mb-4 text-lg font-semibold">Account options</h2>
+      )}
       {pathname === "/signup" && <NativeSignIn />}
       {/* The Clerk card waits for the shell check so native shells never show its
           WebView OAuth buttons; the skeleton holds its place in the prerendered page. */}

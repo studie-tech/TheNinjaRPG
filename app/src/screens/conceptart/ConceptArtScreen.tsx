@@ -379,6 +379,7 @@ export function ConceptArtScreen() {
         </div>
       }
     >
+      <h2 className="mb-2 text-lg font-semibold">Community artwork</h2>
       {isListPending && <Loader explanation="Loading concept art" />}
       {visibleImages?.length === 0 && (
         <EmptyState
