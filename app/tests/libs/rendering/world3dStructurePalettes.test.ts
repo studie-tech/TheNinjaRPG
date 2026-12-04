@@ -121,13 +121,81 @@ it("retains shared source materials when no regional palette is configured", asy
   result.dispose();
 });
 
+it("keeps fitted details aligned with the building without applying its cloth palette", async () => {
+  const source = model();
+  const detail = model();
+  detail.material.map = null;
+  detail.scene.position.set(0, 2, 0);
+  const releases = [vi.fn(), vi.fn()];
+  const sample = site();
+  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([
+    { ...sample, definition: { ...sample.definition, overlays: [reference] } },
+  ]);
+  vi.spyOn(media, "acquireModelMedia")
+    .mockReturnValueOnce({ resource: fakeModel(source.scene), release: releases[0]! })
+    .mockReturnValueOnce({ resource: fakeModel(detail.scene), release: releases[1]! });
+  vi.spyOn(images, "acquireModelTexture").mockReturnValue({
+    resource: Promise.resolve(new Texture<HTMLImageElement>()),
+    release: vi.fn(),
+  });
+  const result = await createWorldStructures(
+    [],
+    createHexGrid(40, 2, 2),
+    new AbortController().signal,
+  );
+  const building = result.container.children[0]!;
+  expect(result.missingAssets).toBe(0);
+  expect(building.children).toHaveLength(2);
+  expect(building.position.toArray()).toEqual([2, 3, 3]);
+  const decoration = building.children[1]!;
+  expect(decoration.position.toArray()).toEqual([0, 2, 0]);
+  for (const mesh of decoration.children as Mesh[]) {
+    expect(mesh.material).toBe(detail.material);
+    expect(mesh.geometry).toBe(detail.geometry);
+    expect(mesh.castShadow).toBe(true);
+    expect(mesh.receiveShadow).toBe(true);
+  }
+  const sharedDisposal = vi.fn();
+  detail.material.addEventListener("dispose", sharedDisposal);
+  result.dispose();
+  result.dispose();
+  expect(sharedDisposal).not.toHaveBeenCalled();
+  for (const release of releases) expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("retains an available building when its optional detail is unavailable", async () => {
+  const sample = site(false);
+  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([
+    { ...sample, definition: { ...sample.definition, overlays: [reference] } },
+  ]);
+  const release = vi.fn();
+  vi.spyOn(media, "acquireModelMedia")
+    .mockReturnValueOnce({ resource: fakeModel(model().scene), release: vi.fn() })
+    .mockReturnValueOnce({
+      resource: Promise.reject(new Error("Missing fitted detail")),
+      release,
+    });
+  const result = await createWorldStructures(
+    [],
+    createHexGrid(40, 2, 2),
+    new AbortController().signal,
+  );
+  expect(result.missingAssets).toBe(1);
+  expect(result.container.children[0]!.children).toHaveLength(1);
+  result.dispose();
+  expect(release).toHaveBeenCalledTimes(1);
+});
+
 it("releases pending palette and model leases once when the sector is cancelled", async () => {
   const pendingModel =
     deferred<Awaited<ReturnType<typeof media.acquireModelMedia>["resource"]>>();
   const pendingImage = deferred<Texture<HTMLImageElement>>();
   const modelRelease = vi.fn();
   const imageRelease = vi.fn();
-  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([site()]);
+  const sample = site();
+  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([
+    { ...sample, definition: { ...sample.definition, overlays: [reference] } },
+  ]);
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
     resource: pendingModel.promise,
     release: modelRelease,
@@ -142,6 +210,6 @@ it("releases pending palette and model leases once when the sector is cancelled"
   pendingModel.resolve(await fakeModel(model().scene));
   pendingImage.resolve(new Texture<HTMLImageElement>());
   await expect(loading).rejects.toThrow();
-  expect(modelRelease).toHaveBeenCalledTimes(1);
+  expect(modelRelease).toHaveBeenCalledTimes(2);
   expect(imageRelease).toHaveBeenCalledTimes(1);
 });
