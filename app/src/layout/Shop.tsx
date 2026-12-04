@@ -698,7 +698,7 @@ const Shop: React.FC<ShopProps> = (props) => {
           )}
         >
           <div className="mx-auto flex max-w-5xl flex-wrap items-end gap-2">
-            <div className="min-w-0 flex-1">
+            <div className={cn("min-w-0 flex-1", cardStall && "basis-full")}>
               <Label
                 htmlFor={catalogSearchId}
                 className={cardStall ? "text-muted-foreground text-base" : "sr-only"}
