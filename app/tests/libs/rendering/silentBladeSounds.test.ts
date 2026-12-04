@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { SB_SFX } from "@/drizzle/constants";
-import { eventSound } from "@/libs/rendering/scenes/silentBlade";
+import { eventSound } from "@/libs/rendering/silentBladePresentation";
 import type { SbEvent } from "@/libs/silentBlade/sim";
 
 describe("silent blade sounds", () => {
