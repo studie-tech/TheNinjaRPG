@@ -5,16 +5,20 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   OrthographicCamera,
   Raycaster,
   Scene,
   Vector3,
+  type WebGLRenderer,
 } from "three";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { createMapAnchors } from "@/libs/mapAnchors";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
+import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
 import * as sectors from "@/libs/rendering/world3d/sector";
@@ -182,6 +186,52 @@ it("keeps weather running independently when character animations are disabled",
   scene.recenter();
   f.advance(1200);
   expect(particles.parent?.visible).toBe(false);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("keeps newly loaded foliage moving after its first draw on an otherwise still map", async () => {
+  const f = fixture();
+  f.state.weather = { kind: "clear", intensity: 0 };
+  f.game.visualEffects.weather = true;
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  for (let time = 1100; time <= 5000; time += 100) f.advance(time);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: 0 }),
+  );
+  const geometry = new BoxGeometry(),
+    material = new MeshStandardMaterial();
+  const template = new Group();
+  template.add(new Mesh(geometry, material));
+  const batch = instanceWorldModel(template, [new Matrix4()], 16, 0.11);
+  cleanups.push(() => {
+    batch.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
+  f.game.scene.add(batch.container);
+  const leaf = batch.container.children[0] as Mesh;
+  f.game.renderNow.mockImplementation(() =>
+    leaf.onBeforeRender(
+      {} as WebGLRenderer,
+      f.game.scene,
+      f.game.camera,
+      geometry,
+      material,
+      new Group(),
+    ),
+  );
+  scene.recenter();
+  f.advance(5100);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: 0 }),
+  );
+  // The draw binds foliage only after the current frame has sampled its cadence.
+  await Promise.resolve();
+  f.game.renderNow.mockClear();
+  f.advance(5200);
+  expect(f.game.renderNow).toHaveBeenCalled();
   expect(f.options.onError).not.toHaveBeenCalled();
   scene.dispose();
 });
