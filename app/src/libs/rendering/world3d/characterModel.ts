@@ -1,11 +1,13 @@
-import type { Material, Object3D } from "three";
+import type { JSONMeta, Object3D } from "three";
 import {
   Group,
+  Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   Skeleton,
   SkinnedMesh,
+  Texture,
 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { batchCharacterMeshes } from "@/libs/rendering/world3d/characterBatch";
@@ -26,7 +28,7 @@ import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 export const createCharacterModel = (
   template: Object3D,
   pieces: readonly CharacterModelPiece[],
-  resolveMaterial: (material: Material) => Material = (material) => material,
+  resolveMaterial: (material: Material) => Material = characterMaterialResolver(),
 ) => {
   const root = clone(template);
   root.updateMatrixWorld(true);
@@ -135,6 +137,45 @@ export const createCharacterModel = (
     dispose();
     throw error;
   }
+};
+
+/** Compare leased material state without reading, encoding or copying texture pixels. */
+const characterMaterialResolver = () => {
+  const cache = new Map<string, Material>();
+  return (material: Material) => {
+    if (
+      material.onBeforeCompile !== Material.prototype.onBeforeCompile ||
+      material.customProgramCacheKey !== Material.prototype.customProgramCacheKey
+    )
+      return material;
+    const meta: JSONMeta = {
+      textures: {},
+      images: {},
+      geometries: {},
+      materials: {},
+      shapes: {},
+      skeletons: {},
+      animations: {},
+      nodes: {},
+    };
+    for (const value of Object.values(material))
+      if (value instanceof Texture)
+        meta.images[value.source.uuid] = { uuid: value.source.uuid, url: "" };
+    const { uuid: _materialId, name: _materialName, ...json } = material.toJSON(meta);
+    const state: Record<string, unknown> = json;
+    for (const [key, value] of Object.entries(state)) {
+      if (typeof value !== "string") continue;
+      const texture = meta.textures[value];
+      if (!texture) continue;
+      const { uuid: _uuid, name: _name, ...sampling } = texture;
+      state[key] = sampling;
+    }
+    const key = JSON.stringify(state);
+    const existing = cache.get(key);
+    if (existing) return existing;
+    cache.set(key, material);
+    return material;
+  };
 };
 
 export type CharacterModelPiece = {
