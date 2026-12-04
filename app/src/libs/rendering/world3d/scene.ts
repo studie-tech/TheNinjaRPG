@@ -216,6 +216,16 @@ export const createWorldScene = (options: {
     camera.updateProjectionMatrix();
     quality.update(true, width, height);
   };
+  // Moving between displays or changing zoom can alter density without changing the mount's CSS width.
+  let density = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+  const resizeDensity = () => {
+    if (disposed) return;
+    density.removeEventListener("change", resizeDensity);
+    density = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    density.addEventListener("change", resizeDensity);
+    resize();
+  };
+  density.addEventListener("change", resizeDensity);
   const observer = new ResizeObserver(resize);
   const visibility = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting ?? true;
@@ -232,6 +242,7 @@ export const createWorldScene = (options: {
     disposed = true;
     pending?.();
     pending = undefined;
+    density.removeEventListener("change", resizeDensity);
     observer.disconnect();
     visibility.disconnect();
     quality.dispose();
