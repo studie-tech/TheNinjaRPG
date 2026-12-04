@@ -11,14 +11,16 @@ import {
   Loader2,
   Trophy,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -28,9 +30,11 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
 import { getClaimedVotesPatch } from "@/deltas/profile";
 import {
   ACTIVE_VOTING_SITES,
+  MAX_LINK_PROMOTION_DESCRIPTION_LENGTH,
   MAX_LINK_PROMOTION_POINTS,
   RECRUIT_PRESTIGE_SHARE,
   RECRUIT_RANK_MILESTONES,
@@ -44,10 +48,12 @@ import {
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
+import { getPromotionLink, getPromotionUrlIssue } from "@/libs/linkPromotion";
 import { useInfinitePagination } from "@/libs/pagination";
 import { recruiterLevelReward, showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
@@ -243,14 +249,21 @@ export function ProfileSharing() {
           <NavTabs
             id="recruitmentTabs"
             current={recruitTab}
-            options={["Link", "Guide", "Rewards"]}
+            options={["Link", "Rewards"]}
             setValue={setRecruitTab}
           />
         }
       >
         {recruitTab === "Link" && <RecruitLinkTab />}
-        {recruitTab === "Guide" && <RecruitGuideTab />}
         {recruitTab === "Rewards" && <RecruitRewardsTab />}
+      </ContentBox>
+
+      <ContentBox
+        title="Promotion Guide"
+        subtitle="Submit public promotions for reputation points"
+        initialBreak
+      >
+        <RecruitPromotionGuide />
       </ContentBox>
 
       {allUsers.length > 0 && (
@@ -360,7 +373,7 @@ const RecruitLinkTab: React.FC = () => {
   );
 };
 
-const RecruitGuideTab: React.FC = () => {
+const RecruitPromotionGuide: React.FC = () => {
   // State
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
@@ -369,8 +382,13 @@ const RecruitGuideTab: React.FC = () => {
 
   // Form
   const linkForm = useForm<LinkPromotionInput>({
-    resolver: zodResolver(linkPromotionSchema),
-    defaultValues: { url: "" },
+    resolver: zodResolver(
+      linkPromotionSchema.superRefine((input, ctx) => {
+        const message = getPromotionUrlIssue(input.url);
+        if (message) ctx.addIssue({ code: "custom", path: ["url"], message });
+      }),
+    ),
+    defaultValues: { url: "", description: "", isPublic: false },
   });
 
   // tRPC utility
@@ -380,6 +398,7 @@ const RecruitGuideTab: React.FC = () => {
   const submitPromotion = api.linkPromotion.submitLinkPromotion.useMutation({
     onSuccess: (data) => {
       showMutationToast(data);
+      if (!data.success) linkForm.setError("url", { message: data.message });
       if (data.success) {
         linkForm.reset();
         void utils.linkPromotion.getLinkPromotions.invalidate();
@@ -401,42 +420,63 @@ const RecruitGuideTab: React.FC = () => {
     },
   );
   const rawPromotions = promotions?.pages.flatMap((page) => page.data) ?? [];
-  const allPromotions = rawPromotions.map((promotion) => ({
-    ...promotion,
-    reviewed: promotion.reviewed
+  const canReview = !!userData && canReviewLinkPromotions(userData.role);
+  const allPromotions = rawPromotions.map((promotion) => {
+    const issue = getPromotionUrlIssue(promotion.url);
+    const status = promotion.reviewed
       ? promotion.points > 0
         ? "Reviewed"
         : "Rejected"
-      : "Pending",
-    user:
-      userData && canReviewLinkPromotions(userData.role) ? (
-        <div className="w-20 text-center">
-          <AvatarImage
-            href={promotion.user.avatar}
-            alt={promotion.user.username || "Unknown"}
-            size={100}
-          />
-          <p>{promotion.user.username}</p>
+      : "Pending";
+    return {
+      ...promotion,
+      details: (
+        <div className="min-w-0 space-y-2">
+          <PromotionLink url={promotion.url} />
+          {canReview && (
+            <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+              Submitted by {promotion.user.username || "Unknown"}
+            </p>
+          )}
+          {promotion.description ? (
+            <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+              {promotion.description}
+            </p>
+          ) : (
+            <p className="text-muted-foreground text-sm">No description provided.</p>
+          )}
+          {issue && (
+            <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+              {issue}
+            </p>
+          )}
         </div>
-      ) : null,
-    actions:
-      !promotion.reviewed && userData && canReviewLinkPromotions(userData.role) ? (
-        <ReviewPromotionAction
-          promotionId={promotion.id}
-          promotionUrl={promotion.url}
-        />
-      ) : null,
-  }));
+      ),
+      review: (
+        <div className="flex flex-col items-start gap-2">
+          <span className="text-xs font-semibold">{status}</span>
+          {promotion.reviewed && (
+            <span className="text-muted-foreground text-xs">
+              {promotion.points} points
+            </span>
+          )}
+          {!promotion.reviewed && canReview && (
+            <ReviewPromotionAction
+              promotionId={promotion.id}
+              promotionUrl={promotion.url}
+              promotionDescription={promotion.description}
+            />
+          )}
+        </div>
+      ),
+    };
+  });
 
-  // Table definitions
   type Promotion = ArrayElement<typeof allPromotions>;
   const linkColumns: ColumnDefinitionType<Promotion, keyof Promotion>[] = [
-    { key: "actions", header: "", type: "jsx" },
-    { key: "url", header: "URL", type: "string" },
-    { key: "points", header: "Points", type: "string" },
-    { key: "reviewed", header: "Status", type: "string" },
+    { key: "details", header: "Promotion", type: "jsx", className: "align-top" },
+    { key: "review", header: "Review", type: "jsx", className: "w-28 align-top" },
   ];
-  if (userData) linkColumns.push({ key: "user", header: "", type: "jsx" });
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   useInfinitePagination({ fetchNextPage, hasNextPage, lastElement });
 
@@ -444,78 +484,140 @@ const RecruitGuideTab: React.FC = () => {
   return (
     <div>
       <div>
-        Share your recruitment link on other websites and social media to earn
-        additional reputation points! A high-quality blog post on a high authority
-        gaming site can earn you up to 300 reputation points. In addition, for the
-        duration of the beta, we will monitor the links performing the best (based on
-        below evaluation criteria), and will award <b>a random S-rank bloodline</b> to
-        the user who post the best promotion link. Our review system evaluates multiple
-        factors to determine the reward amount:
-        <div className="space-y-1 rounded-lg bg-card p-4">
-          <h3 className="font-semibold">Evaluation Criteria:</h3>
-          <ul className="list-disc space-y-1 pl-6">
-            <li>
-              Website reputation and visibility (high-profile gaming sites receive
-              better rewards)
-            </li>
-            <li>Relevance to the gaming community and target audience</li>
-            <li>
-              Quality and engagement of recruited players (their activity level and
-              progression)
-            </li>
-            <li>Overall presentation and context of your promotion</li>
-          </ul>
-        </div>
-        <div className="space-y-1 rounded-lg bg-card p-4">
-          <h3 className="font-semibold">Recommended Promotion Strategies:</h3>
-          <ul className="list-disc space-y-1 pl-6">
-            <li>Write detailed blog posts or reviews about your game experience</li>
-            <li>
-              Share on popular gaming forums (Reddit, GameFAQs, MMORPG.com, medium.com,
-              etc.)
-            </li>
-            <li>Create content on gaming-focused social media channels</li>
-            <li>
-              Participate in relevant gaming communities and share your experiences
-            </li>
-            <li>
-              <b>Focus on sharing your link in publicly accessible locations</b>
-            </li>
-            <li className="text-red-500">
-              <b>Always follow the rules whereever you decide to promote!</b>
-            </li>
-          </ul>
-        </div>
+        <p>
+          Submit an original public post, review or video about TNR with your
+          recruitment link. Staff may award up to {MAX_LINK_PROMOTION_POINTS} reputation
+          points for quality and impact; points are not guaranteed.
+        </p>
+        <p className="mt-2">
+          The best beta promotion also earns a random S-rank bloodline.
+        </p>
+        <ul className="mt-3 list-disc space-y-1 pl-6">
+          <li>
+            Check the exact link in a private/incognito window while signed out. Both
+            the promotion and recruitment link must be visible without an account, group
+            membership or payment.
+          </li>
+          <li>
+            Link to the specific post or comment. Homepages, profiles, voting/search
+            pages, Discord channels/messages/invites, private groups and TNR website
+            links are ineligible.
+          </li>
+          <li>
+            Submit once and keep it available until review. Follow the site's rules;
+            avoid spam and repeated posts.
+          </li>
+        </ul>
+        <details className="mt-3 rounded-md border p-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            Review criteria and promotion ideas
+          </summary>
+          <div className="mt-3 space-y-2">
+            <h3 className="font-semibold">What staff review</h3>
+            <ul className="list-disc space-y-1 pl-6">
+              <li>Website reputation, visibility and relevance to gamers</li>
+              <li>
+                Originality, presentation and useful context about your experience
+              </li>
+              <li>Engagement and the activity and progression of recruited players</li>
+            </ul>
+            <h3 className="font-semibold">Where to promote</h3>
+            <p>
+              Write a public blog review, make a gameplay video, or share your
+              experience in a relevant gaming forum that permits promotion.
+            </p>
+          </div>
+        </details>
         <Form {...linkForm}>
           <form
             onSubmit={linkForm.handleSubmit((data) => submitPromotion.mutate(data))}
-            className="mt-4 flex flex-row gap-2"
+            className="mt-4 space-y-3"
           >
             <FormField
               control={linkForm.control}
               name="url"
               render={({ field }) => (
-                <FormItem className="flex-1">
+                <FormItem>
+                  <FormLabel>Direct link to your public promotion</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="Enter URL where you promoted your link..."
+                      type="url"
+                      placeholder="https://example.com/your-public-post"
+                      disabled={submitPromotion.isPending}
                       {...field}
+                      onChange={(event) => {
+                        field.onChange(event);
+                        linkForm.setValue("isPublic", false);
+                      }}
                     />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
+            <FormField
+              control={linkForm.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>What did you do? (optional)</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      rows={3}
+                      maxLength={MAX_LINK_PROMOTION_DESCRIPTION_LENGTH}
+                      placeholder="I wrote a review of TNR and included my recruitment link at the end."
+                      disabled={submitPromotion.isPending}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Describe what you shared, who it reaches, and where your recruitment
+                    link appears.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={linkForm.control}
+              name="isPublic"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-start gap-2">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={(checked) => field.onChange(checked === true)}
+                        disabled={submitPromotion.isPending}
+                        name={field.name}
+                        onBlur={field.onBlur}
+                        ref={field.ref}
+                      />
+                    </FormControl>
+                    <FormLabel className="cursor-pointer leading-snug">
+                      I checked this link while signed out. My promotion and recruitment
+                      link are visible without an account, membership or payment.
+                    </FormLabel>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <Button type="submit" disabled={submitPromotion.isPending}>
-              Submit
+              {submitPromotion.isPending ? "Submitting" : "Submit promotion"}
             </Button>
           </form>
         </Form>
+        <p className="text-muted-foreground mt-3 text-sm">
+          URL checks catch common submission issues; staff still verify public access
+          and content before awarding points.
+        </p>
         {allPromotions.length > 0 && (
           <div className="mt-4">
             <Table
               data={allPromotions}
               columns={linkColumns}
+              tableClassName="table-fixed"
               setLastElement={setLastElement}
             />
           </div>
@@ -525,14 +627,35 @@ const RecruitGuideTab: React.FC = () => {
   );
 };
 
+const PromotionLink = ({ url }: { url: string }) => {
+  const link = getPromotionLink(url);
+  return link ? (
+    <Link
+      href={link.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={url}
+      aria-label={`Open promotion: ${url}`}
+      className="text-link inline-flex max-w-full items-start gap-1 font-semibold hover:underline"
+    >
+      <span className="min-w-0 [overflow-wrap:anywhere]">{link.label}</span>
+      <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    </Link>
+  ) : (
+    <span className="break-all">{url}</span>
+  );
+};
+
 interface ReviewPromotionActionProps {
   promotionId: string;
   promotionUrl: string;
+  promotionDescription: string;
 }
 
 const ReviewPromotionAction: React.FC<ReviewPromotionActionProps> = ({
   promotionId,
   promotionUrl,
+  promotionDescription,
 }) => {
   const utils = api.useUtils();
   const submissionFlight = useSingleFlight();
@@ -609,7 +732,10 @@ const ReviewPromotionAction: React.FC<ReviewPromotionActionProps> = ({
               review();
             }}
           >
-            <p className="text-muted-foreground text-sm">URL: {promotionUrl}</p>
+            <PromotionLink url={promotionUrl} />
+            <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+              {promotionDescription || "No description provided."}
+            </p>
             <FormField
               control={reviewForm.control}
               name="points"

@@ -37,6 +37,8 @@ type TableProps<T, K extends keyof T> = {
   setLastElement?: (element: HTMLDivElement | null) => void;
   /** Tighter padding and smaller avatars (e.g. modals, side panels). */
   compact?: boolean;
+  /** Fixed layout lets wrapping feature cells share a bounded panel width. */
+  tableClassName?: string;
   /** Shown in a full-width row once `data` has loaded with no rows. */
   emptyText?: React.ReactNode;
   /** Shows a loader row instead of the rows or `emptyText`. */
@@ -68,7 +70,13 @@ const Table = <T, K extends keyof T>(props: TableProps<T, K>) => {
 
   return (
     <div className="relative min-w-0 flex-1 overflow-x-auto">
-      <table className={cn("w-full text-left", compact ? "text-xs" : "text-sm")}>
+      <table
+        className={cn(
+          "w-full text-left",
+          compact ? "text-xs" : "text-sm",
+          props.tableClassName,
+        )}
+      >
         <thead
           className={cn(
             "bg-primary text-primary-foreground uppercase",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getPromotionUrlIssue } from "@/libs/linkPromotion";
 import {
   findLinkPromotionForReviewLinkPromotion,
   findLinkPromotionForSubmitLinkPromotion,
@@ -49,18 +50,15 @@ export const linkPromotionRouter = createTRPCRouter({
     .input(linkPromotionSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
+      const issue = getPromotionUrlIssue(input.url);
+      if (issue) return errorResponse(issue);
       // Query
       const result = await findLinkPromotionForSubmitLinkPromotion(ctx.drizzle, input);
       // Guard
       if (result) return errorResponse("URL already submitted");
-      // A trailing DNS root dot still names the same own-site host.
-      const hostname = new URL(input.url).hostname.replace(/\.$/, "");
-      if (hostname === "theninja-rpg.com" || hostname.endsWith(".theninja-rpg.com")) {
-        return errorResponse("Cannot submit link to TNR");
-      }
       // Mutate
       await insertLinkPromotionForSubmitLinkPromotion(ctx.drizzle, ctx, input);
-      return { success: true, message: "Summitted link" };
+      return { success: true, message: "Submitted promotion for review" };
     }),
 
   reviewLinkPromotion: protectedProcedure

@@ -5969,6 +5969,11 @@ export const linkPromotion = mysqlTable(
     id: varchar("id", { length: 191 }).primaryKey().notNull(),
     userId: varchar("userId", { length: 191 }).notNull(),
     url: varchar("url", { length: 191 }).notNull(),
+    description: varchar("description", {
+      length: consts.MAX_LINK_PROMOTION_DESCRIPTION_LENGTH,
+    })
+      .default("")
+      .notNull(),
     points: int("points").default(0).notNull(),
     reviewed: boolean("reviewed").default(false).notNull(),
     reviewedBy: varchar("reviewedBy", { length: 191 }),

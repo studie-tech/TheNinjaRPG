@@ -23,10 +23,7 @@ export const listLinkPromotionForGetLinkPromotions = (
       : eq(linkPromotion.userId, input.userId),
     with: {
       user: {
-        columns: { userId: true, username: true, avatar: true },
-      },
-      reviewer: {
-        columns: { userId: true, username: true, avatar: true },
+        columns: { username: true },
       },
     },
     offset: skip,
@@ -47,12 +44,13 @@ export const findLinkPromotionForSubmitLinkPromotion = (
 export const insertLinkPromotionForSubmitLinkPromotion = (
   client: Pick<DrizzleClient, "insert">,
   ctx: { userId: string },
-  input: { url: string },
+  input: { url: string; description?: string },
 ) =>
   client.insert(linkPromotion).values({
     id: nanoid(),
     userId: ctx.userId,
     url: input.url,
+    description: input.description ?? "",
     points: 0,
     reviewed: false,
   });

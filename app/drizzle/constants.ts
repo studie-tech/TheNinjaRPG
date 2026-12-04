@@ -1930,6 +1930,7 @@ export const RECRUITER_LEVEL_REWARD_FACTOR = 10;
 export const RECRUIT_PRESTIGE_SHARE = 0.1;
 /** Most reputation a reviewer can grant for one promotion link. */
 export const MAX_LINK_PROMOTION_POINTS = 500;
+export const MAX_LINK_PROMOTION_DESCRIPTION_LENGTH = 2000;
 /** Largest experience amount staff can award to every player at once. */
 export const MAX_MASS_EXPERIENCE_AWARD = 100000;
 
