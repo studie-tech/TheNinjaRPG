@@ -5,6 +5,7 @@ import {
   applySectorTiles,
   type SectorTileResults,
 } from "@/libs/rendering/sectorGeneration";
+import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { sectorFieldCell } from "@/libs/rendering/terrainData";
 import {
   applyTerrainField,
@@ -13,6 +14,7 @@ import {
   sectorRelief,
 } from "@/libs/rendering/terrainElevation";
 import { planVillageLandscape } from "@/libs/rendering/villageLandscape";
+import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
 import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
@@ -27,12 +29,14 @@ export const createWorldSector = async (options: {
   globalTileType?: number;
   tiles?: SectorTileResults;
   wallPlan?: VillageWallPlan | null;
+  lightLayout?: boolean;
 }) => {
   options.signal.throwIfAborted();
   const container = new Group();
   let world: ReturnType<typeof createWorldTerrainMesh> | undefined;
   let structures: Awaited<ReturnType<typeof createWorldStructures>> | undefined;
   let walls: Awaited<ReturnType<typeof createWorldVillageWalls>> | undefined;
+  let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -41,6 +45,7 @@ export const createWorldSector = async (options: {
     world?.dispose();
     structures?.dispose();
     walls?.dispose();
+    scenery?.dispose();
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });
@@ -79,11 +84,24 @@ export const createWorldSector = async (options: {
     const terrain = buildWorldTerrain(grid, roads);
     world = createWorldTerrainMesh(terrain);
     container.add(world.container);
-    // Settle both owners before propagating a failure, so an independent successful load is released.
-    const [structureResult, wallResult] = await Promise.allSettled([
+    // Settle independent owners before propagating a failure, so successful loads are released.
+    const descriptions = sectorSpriteDescriptions({
+      map: data.map,
+      grid,
+      decorations: data.decorationAssets,
+      structures: data.structures ?? [],
+      wall: villageWallPlan,
+      lightLayout: options.lightLayout ?? false,
+      roads,
+      locations: data.locations,
+      mapAssets: data.mapAssets,
+    });
+    const [structureResult, wallResult, sceneryResult] = await Promise.allSettled([
       createWorldStructures(data.structures ?? [], grid, options.signal),
       createWorldVillageWalls(grid, villageWallPlan, options.signal),
+      createWorldScenery(descriptions, grid, options.signal),
     ]);
+    if (sceneryResult.status === "fulfilled") scenery = sceneryResult.value;
     if (structureResult.status === "rejected") {
       if (wallResult.status === "fulfilled") wallResult.value.dispose();
       throw structureResult.reason;
@@ -91,21 +109,27 @@ export const createWorldSector = async (options: {
     if (disposed) {
       structureResult.value.dispose();
       if (wallResult.status === "fulfilled") wallResult.value.dispose();
+      scenery?.dispose();
       options.signal.throwIfAborted();
     }
     structures = structureResult.value;
     if (wallResult.status === "rejected") throw wallResult.reason;
     walls = wallResult.value;
+    if (sceneryResult.status === "rejected") throw sceneryResult.reason;
     options.signal.throwIfAborted();
-    container.add(structures.container, walls.container);
+    container.add(structures.container, walls.container, sceneryResult.value.container);
     return {
       container,
       grid,
       terrain: world,
       structures,
       walls,
+      scenery: sceneryResult.value,
       dispose,
-      missingAssets: structures.missingAssets + walls.missingAssets,
+      missingAssets:
+        structures.missingAssets +
+        walls.missingAssets +
+        sceneryResult.value.missingAssets,
     };
   } catch (error) {
     dispose();
