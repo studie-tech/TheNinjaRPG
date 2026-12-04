@@ -3388,12 +3388,6 @@ export const FARM_SHOP_ENTRIES: {
   },
 ];
 
-// Farm scene textures. Source copies: assets/farming/*
-export const IMG_FARM_BACKGROUND =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMIve8pJtsO4cexqW2RDgkE3zZbNXSFGitmna";
-export const IMG_FARM_PLOT_SOIL =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0jZR4BgrYldRWJcD6vE10SjNsXHeA9pVMfQi";
-
 // Merchandise artwork
 export const IMG_MERCH_ARTWORK = {
   akasumi: "https://uploadthing.b-cdn.net/f/po9DNoBb_x-y2Ana-4R05.webp",

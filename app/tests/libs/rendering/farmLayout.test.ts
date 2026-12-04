@@ -1,40 +1,29 @@
 import { describe, expect, it } from "bun:test";
 import { FARM_MAX_PLOTS } from "@/drizzle/constants";
 import {
-  FARM_CANVAS_MIN_HEIGHT,
-  FARM_MAX_PIXELS_PER_UNIT,
   FARM_PLOT_SIZE,
+  farmPlotAt,
   farmPlotPosition,
-  farmViewScale,
 } from "@/libs/rendering/scenes/farmLayout";
 
-describe("farm view scale", () => {
+describe("farm physical plot layout", () => {
   it.each([5, 12, FARM_MAX_PLOTS])(
-    "caps plot size on tall canvases with %i plots",
+    "maps every bed and its corners to its own slot with %i plots",
     (total) => {
-      expect(farmViewScale(1500, 825, total)).toBeLessThanOrEqual(
-        FARM_MAX_PIXELS_PER_UNIT,
-      );
-    },
-  );
-
-  it("zooms toward the plots on wide canvases up to the size cap", () => {
-    expect(farmViewScale(900, 495, 5)).toBe(FARM_MAX_PIXELS_PER_UNIT);
-    expect(farmViewScale(600, 330, 5)).toBeGreaterThan(farmViewScale(320, 300, 5));
-  });
-
-  it.each([5, 12, FARM_MAX_PLOTS])(
-    "keeps all %i soil bounds inside narrow and phone-sized canvases",
-    (total) => {
-      const height = FARM_CANVAS_MIN_HEIGHT;
-      for (const width of [180, 320]) {
-        const scale = farmViewScale(width, height, total);
-        for (let slot = 0; slot < total; slot++) {
-          const { x, y } = farmPlotPosition(slot, total);
-          expect((Math.abs(x) + FARM_PLOT_SIZE / 2) * scale).toBeLessThan(width / 2);
-          expect((Math.abs(y) + FARM_PLOT_SIZE / 2) * scale).toBeLessThan(height / 2);
-        }
+      for (let slot = 0; slot < total; slot++) {
+        const at = farmPlotPosition(slot, total);
+        for (const dx of [-0.49, 0, 0.49])
+          for (const dy of [-0.49, 0, 0.49])
+            expect(
+              farmPlotAt(at.x + FARM_PLOT_SIZE * dx, at.y + FARM_PLOT_SIZE * dy, total),
+            ).toBe(slot);
+        expect(farmPlotAt(at.x + FARM_PLOT_SIZE * 0.55, at.y, total)).toBeNull();
       }
     },
   );
+  it("keeps unused slots and the field outside the beds unselectable", () => {
+    const at = farmPlotPosition(12, 12);
+    expect(farmPlotAt(at.x, at.y, 12)).toBeNull();
+    expect(farmPlotAt(20, 20, 20)).toBeNull();
+  });
 });

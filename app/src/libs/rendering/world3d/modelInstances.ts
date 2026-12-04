@@ -143,6 +143,9 @@ export const createWorldModelInstances = (
       if (!disposed)
         for (const { mesh } of parts) {
           mesh.count = count;
+          // Ray picking also uses these bounds, even when render frustum culling is disabled.
+          mesh.boundingBox = null;
+          mesh.boundingSphere = null;
           mesh.visible = count > 0;
           if (count) {
             mesh.instanceMatrix.needsUpdate = true;
