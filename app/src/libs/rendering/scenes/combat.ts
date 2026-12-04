@@ -35,6 +35,7 @@ import {
   getHighlightTilesCacheKey,
   nextCombatHoverCursor,
 } from "@/libs/rendering/combatHover";
+import { findTransformation } from "@/libs/rendering/combatTransformation";
 import {
   AMBIENT_FRAME_RATE,
   MAX_FRAME_RATE,
@@ -65,10 +66,7 @@ import {
   STRIKE_ANNOUNCEMENT_LEAD_MS,
 } from "@/libs/rendering/scenes/combatPresentation";
 import { prepareCombatTerrain } from "@/libs/rendering/scenes/combatTerrain";
-import {
-  createCombatTransformation,
-  findTransformation,
-} from "@/libs/rendering/scenes/combatTransformation";
+import { createCombatTransformation } from "@/libs/rendering/scenes/combatTransformation";
 import { createRenderScope } from "@/libs/rendering/scope";
 import { hexTerrainAt } from "@/libs/rendering/terrainData";
 import { createWorldShadows } from "@/libs/rendering/worldShadows";
