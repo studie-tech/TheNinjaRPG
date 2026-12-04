@@ -1,5 +1,7 @@
 import { expect, it } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { summarizeAnnouncements } from "@/libs/announcements";
+import { parseHtml } from "@/utils/parse";
 
 const now = new Date("2026-12-04T12:00:00Z");
 const entry = (content: string, expiresAt: Date | null = null) => ({
@@ -22,9 +24,35 @@ it("summarizes a large backlog and recruit milestones in one bounded message", (
   expect(result).toHaveLength(1);
   expect(result[0]?.name).toContain("1000 new announcements");
   expect(result[0]?.name).toContain("2 rank milestone rewards");
-  expect(result[0]?.name).toContain("[View announcement history](/event)");
   expect(result[0]?.name.length).toBeLessThan(250);
 });
+
+it.each([
+  { count: 2, recruits: 0 },
+  { count: 1, recruits: 1 },
+  { count: 2, recruits: 2 },
+])(
+  "renders navigation for $count announcements and $recruits recruit rewards",
+  ({ count, recruits }) => {
+    const [summary] = summarizeAnnouncements(
+      Array.from({ length: count }, () => entry("War result")),
+      recruits,
+      now,
+    );
+    const markup = renderToStaticMarkup(parseHtml(summary!.name));
+    const document = new DOMParser().parseFromString(markup, "text/html");
+    expect(
+      Array.from(document.querySelectorAll("a"), (link) => ({
+        href: link.getAttribute("href"),
+        text: link.textContent,
+      })),
+    ).toEqual([
+      { href: "/event", text: "View announcement history" },
+      ...(recruits ? [{ href: "/profile/recruit", text: "View recruits" }] : []),
+    ]);
+    expect(document.querySelectorAll("p")).toHaveLength(recruits ? 2 : 1);
+  },
+);
 
 it("does not count expired invitations, including ones expiring at delivery", () => {
   expect(

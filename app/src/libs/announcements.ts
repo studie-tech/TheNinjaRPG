@@ -21,11 +21,11 @@ export const summarizeAnnouncements = (
     {
       href: "/event",
       name: [
-        `${live.length} new ${live.length === 1 ? "announcement" : "announcements"}. [View announcement history](/event).`,
+        `<p>${live.length} new ${live.length === 1 ? "announcement" : "announcements"}. <a href="/event">View announcement history</a>.</p>`,
         ...(recruitMessage
-          ? [`${recruitMessage}. [View recruits](/profile/recruit).`]
+          ? [`<p>${recruitMessage}. <a href="/profile/recruit">View recruits</a>.</p>`]
           : []),
-      ].join("\n\n"),
+      ].join(""),
       color: "toast",
     },
   ];

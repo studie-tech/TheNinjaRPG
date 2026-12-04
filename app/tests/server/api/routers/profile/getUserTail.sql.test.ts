@@ -137,7 +137,7 @@ describeWithDatabase("profile read notification waves", () => {
     expect(names[0]).toBe("Active Dungeon Squad");
     expect(busy.result.notifications.filter((link) => link.color === "toast")).toEqual([
       expect.objectContaining({
-        name: "2 new announcements. [View announcement history](/event).",
+        name: '<p>2 new announcements. <a href="/event">View announcement history</a>.</p>',
         href: "/event",
       }),
     ]);
