@@ -233,6 +233,48 @@ export const inTransactions = (
   });
 };
 
+/**
+ * A client whose transactions reject a statement sent while another statement of the same
+ * transaction is still in flight, as PlanetScale does ("transaction ... in use"). A mysql2
+ * transaction connection queues overlapping statements instead, which hides that failure.
+ * Hooks at the session's `prepareQuery`, which every builder, relational read and `execute`
+ * goes through. `overlaps` lists the SQL of each rejected statement.
+ */
+export const oneStatementPerTransaction = (client: DrizzleClient) => {
+  const overlaps: string[] = [];
+  const wrapped = inTransactions(client, (tx) => {
+    const { session } = tx as unknown as {
+      session: {
+        prepareQuery: (
+          query: { sql: string },
+          ...rest: unknown[]
+        ) => { execute: (...args: unknown[]) => Promise<unknown> };
+      };
+    };
+    const prepareQuery = session.prepareQuery.bind(session);
+    let inFlight: string | undefined;
+    session.prepareQuery = (query, ...rest) => {
+      const prepared = prepareQuery(query, ...rest);
+      const execute = prepared.execute.bind(prepared);
+      prepared.execute = async (...args) => {
+        if (inFlight !== undefined) {
+          overlaps.push(query.sql);
+          throw new Error(`transaction in use: ${query.sql} overlaps ${inFlight}`);
+        }
+        inFlight = query.sql;
+        try {
+          return await execute(...args);
+        } finally {
+          inFlight = undefined;
+        }
+      };
+      return prepared;
+    };
+    return tx;
+  });
+  return { client: wrapped, overlaps };
+};
+
 /** A client that runs `hook` before each transaction opens; `call` counts them from 1. */
 export const beforeTransaction = (
   client: DrizzleClient,

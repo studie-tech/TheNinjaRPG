@@ -5,6 +5,7 @@ import {
   actionLog,
   aiProfile,
   battle,
+  battleAction,
   battleHistory,
   item,
   itemLoadout,
@@ -27,7 +28,10 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../../../setup/factories";
-import { beforeTransaction } from "../../../../setup/statements";
+import {
+  beforeTransaction,
+  oneStatementPerTransaction,
+} from "../../../../setup/statements";
 import {
   callerFor,
   describeWithDatabase,
@@ -40,6 +44,7 @@ describeWithDatabase("quest battle entry item identity", () => {
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     await resetTables(
       actionLog,
+      battleAction,
       battleHistory,
       battle,
       aiProfile,
@@ -197,5 +202,29 @@ describeWithDatabase("quest battle entry item identity", () => {
     expect(
       await client.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
     ).toMatchObject({ status: "BATTLE", battleId: result.battleId });
+  });
+
+  it("sends the entry transaction's battle writes one at a time", async () => {
+    const { client, attempt } = await entrySnapshot(false);
+    // PlanetScale aborts a statement sent while another runs on the same transaction.
+    const serial = oneStatementPerTransaction(client);
+    const result = await initiateBattle(
+      {
+        client: serial.client,
+        userIds: ["hero"],
+        targetIds: ["foe"],
+        biome: "default",
+        questAttempt: attempt,
+        questBattleSource: { questId: "pyramid", objectiveId: "floor" },
+      },
+      "QUEST",
+    );
+    expect(serial.overlaps).toEqual([]);
+    expect(result.success).toBe(true);
+    expect(await client.query.battle.findMany()).toHaveLength(1);
+    expect(await client.query.battleHistory.findMany()).toHaveLength(1);
+    expect(await client.query.battleAction.findMany()).toMatchObject([
+      { battleId: result.battleId, actionId: "start" },
+    ]);
   });
 });

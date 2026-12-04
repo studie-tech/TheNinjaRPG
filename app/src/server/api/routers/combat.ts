@@ -311,7 +311,7 @@ import {
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
-import { commitBattleAdmission } from "@/server/utils/battleAdmission";
+import { commitBattleAdmission, runBattleWrites } from "@/server/utils/battleAdmission";
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
 import { combatCompletionStore } from "@/server/utils/combatCompletion";
@@ -3588,8 +3588,10 @@ export const initiateBattle = async (
 
   /**
    * Persist the preloaded battle and return the participant claim and any settled failure.
-   * Dungeon floors, first payments, event launches and hunts await their transaction's writes.
-   * Other battles dispatch independent writes together and settle all siblings before cleanup.
+   * Dungeon floors, first payments, event launches and hunts pass their transaction, whose
+   * writes run one at a time in order (see `runBattleWrites`); a failure there throws and
+   * rolls back. Other battles send independent writes together and settle all siblings
+   * before cleanup.
    */
   const createBattle = async (client: DrizzleClient) => {
     extraState.replayVersion = -1;
@@ -3613,101 +3615,101 @@ export const initiateBattle = async (
       rewardScaling,
       forceKeepPools: info.forceKeepPools ?? false,
     };
-    const writes = [
-      insertBattleForCreateBattle(
-        client,
-        battleId,
-        battleType,
-        background,
-        usersState,
-        userEffects,
-        groundEffects,
-        gridSize,
-        extraState,
-        profileCacheSnapshots,
-        pvpExperienceScaling,
-        previousBattleResults,
-        energyRegeneration,
-        energyRegenerationPeriods,
-        energyCapacity,
-        injectableJutsus,
-        dmgConfig,
-        sharedCooldowns,
-        settings,
-        initialDurability,
-        info,
-        territoryWarEvent,
-        territoryCompetitors,
-        raidInitialBossHp,
-        raidParticipations,
-        sectorExclusiveRaids,
-        rankedTopPlayersLP,
-        rewardScaling,
-        startTime,
-        activeUserId,
-      ),
-      insertBattleHistoryForCreateBattle(
-        client,
-        userIds,
-        targetIds,
-        battleId,
-        battleType,
-      ),
-      updateUserDataForCreateBattle(
-        client,
-        queueUpdate,
-        battleId,
-        { ...info, actionReadiness },
-        battleType,
-        userIds,
-        stealthBreakUserIds,
-        warAggressorIds,
-        bracketImmunityAggressorIds,
-        allParticipantIds,
-        fetchedUsers,
-        sector,
-        huntingEquipment,
-        partyQuestSnapshots,
-        users,
-        queuedParticipants,
-        questEncounter,
-        dungeonEncounter,
-        longitude,
-        latitude,
-      ),
-      createAction(client, initialBattle, [
-        {
-          battleRound: 0,
-          battleVersion: -1,
-          description: "Battle begins.",
-          appliedEffects: [],
-          actionId: "start",
-          replay: {
-            format: 2,
-            kind: "start",
-            state: captureBattleReplay(initialBattle, extraState.replayCapturedAt),
+    // Each write is started by its runner: an async helper such as createAction sends its
+    // statement as soon as it is called, which would overlap the others on a transaction.
+    const results = await runBattleWrites(client, [
+      () =>
+        insertBattleForCreateBattle(
+          client,
+          battleId,
+          battleType,
+          background,
+          usersState,
+          userEffects,
+          groundEffects,
+          gridSize,
+          extraState,
+          profileCacheSnapshots,
+          pvpExperienceScaling,
+          previousBattleResults,
+          energyRegeneration,
+          energyRegenerationPeriods,
+          energyCapacity,
+          injectableJutsus,
+          dmgConfig,
+          sharedCooldowns,
+          settings,
+          initialDurability,
+          info,
+          territoryWarEvent,
+          territoryCompetitors,
+          raidInitialBossHp,
+          raidParticipations,
+          sectorExclusiveRaids,
+          rankedTopPlayersLP,
+          rewardScaling,
+          startTime,
+          activeUserId,
+        ),
+      () =>
+        insertBattleHistoryForCreateBattle(
+          client,
+          userIds,
+          targetIds,
+          battleId,
+          battleType,
+        ),
+      () =>
+        updateUserDataForCreateBattle(
+          client,
+          queueUpdate,
+          battleId,
+          { ...info, actionReadiness },
+          battleType,
+          userIds,
+          stealthBreakUserIds,
+          warAggressorIds,
+          bracketImmunityAggressorIds,
+          allParticipantIds,
+          fetchedUsers,
+          sector,
+          huntingEquipment,
+          partyQuestSnapshots,
+          users,
+          queuedParticipants,
+          questEncounter,
+          dungeonEncounter,
+          longitude,
+          latitude,
+        ),
+      () =>
+        createAction(client, initialBattle, [
+          {
+            battleRound: 0,
+            battleVersion: -1,
+            description: "Battle begins.",
+            appliedEffects: [],
+            actionId: "start",
+            replay: {
+              format: 2,
+              kind: "start",
+              state: captureBattleReplay(initialBattle, extraState.replayCapturedAt),
+            },
           },
-        },
-      ]),
+        ]),
       ...(battleType === "TOURNAMENT"
-        ? [updateTournamentMatchForCreateBattle(client, battleId, userIds, targetIds)]
+        ? [
+            () =>
+              updateTournamentMatchForCreateBattle(
+                client,
+                battleId,
+                userIds,
+                targetIds,
+              ),
+          ]
         : []),
-    ] as const;
-    if (
-      hasEntryCharges ||
-      dungeonEncounter ||
-      info.tournamentGame ||
-      info.kageMatch ||
-      info.hunting
-    ) {
-      await writes[0];
-      await writes[1];
-      const claimedUsers = await writes[2];
-      for (const write of writes.slice(3)) await write;
-      return { claimedUsers, failed: undefined };
-    }
+    ]);
     // Carry failures through training settlement and compensation after every sibling finishes.
-    const results = await Promise.allSettled(writes);
     const failed = results.find((result) => result.status === "rejected");
     const claimedUsers = results[2];
     return {
