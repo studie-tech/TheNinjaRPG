@@ -194,7 +194,7 @@ it("opens the current sector before neighbours finish and coalesces their update
   );
   expect(f.game.fit).toHaveBeenCalledTimes(1);
   expect(f.game.fit.mock.calls[0]![0].getSize(new Vector3()).toArray()).toEqual([
-    24, 5, 24,
+    72, 5, 72,
   ]);
   expect(f.game.camera.zoom).toBe(2.4);
   scene.dispose();
@@ -312,6 +312,14 @@ it("checks physical scenery in front of a standing character rather than an aggr
   expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
   blocker.position.addScaledVector(direction, 10);
   expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(false);
+  blocker.geometry.dispose();
+  blocker.geometry = new BoxGeometry(0.2, 0.2, 0.2);
+  blocker.position
+    .set(ground.x, worldGroundHeight(tile) + 0.1, ground.z)
+    .addScaledVector(direction, -5);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
+  entry.model.terrain.container.add(blocker);
+  expect(scene.isTileCovered(724, { x: 4, y: 4 })).toBe(true);
   blocker.geometry.dispose();
   blocker.material.dispose();
   scene.dispose();
