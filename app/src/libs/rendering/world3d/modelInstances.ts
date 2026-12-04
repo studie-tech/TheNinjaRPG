@@ -1,5 +1,6 @@
 import type { Matrix4, Object3D } from "three";
 import { Group, InstancedMesh, Mesh, SkinnedMesh } from "three";
+import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 
 /** Batch static copies with shared source resources; finite ground cells let the camera cull distant copies independently. */
 export const instanceWorldModel = (
@@ -43,12 +44,14 @@ export const instanceWorldModel = (
     for (const mesh of meshes) mesh.dispose();
     throw error;
   }
+  const releaseLighting = configureWorldCloudMaterials(container);
   let disposed = false;
   return {
     container,
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      releaseLighting();
       container.removeFromParent();
       container.clear();
       for (const mesh of meshes) mesh.dispose();

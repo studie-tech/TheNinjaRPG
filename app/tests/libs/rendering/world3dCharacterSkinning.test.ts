@@ -92,6 +92,8 @@ describe("3D eight-influence garments", () => {
     mesh.computeBoundingBox();
     expect(mesh.boundingBox?.max.x).toBeCloseTo(4.5, 6);
     const shader = {
+      uniforms: {},
+      fragmentShader: "#include <lights_fragment_end>",
       vertexShader:
         "#include <skinning_pars_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>",
     };
@@ -102,7 +104,7 @@ describe("3D eight-influence garments", () => {
     ]) {
       if (!material) throw new Error("Missing deformation pass");
       const program = { ...shader };
-      // Only the shader source is needed by the hook; compilation is covered by browser renders.
+      // Include the colour contract for composed lighting hooks; compilation is covered by browser renders.
       material.onBeforeCompile(
         program as Parameters<typeof material.onBeforeCompile>[0],
         {} as Parameters<typeof material.onBeforeCompile>[1],

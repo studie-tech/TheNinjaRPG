@@ -13,6 +13,8 @@ import {
   Vector3,
 } from "three";
 import type { GameFrame } from "@/libs/rendering/runtime";
+import { createWorldCloudShadows3d } from "@/libs/rendering/world3d/cloudShadows";
+import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import { clamp } from "@/utils/math";
 
@@ -21,8 +23,14 @@ export const createWorldWeather3d = (options: {
   scene: Scene;
   signal: AbortSignal;
   lightLayout?: boolean;
+  invalidate?: () => void;
+  onError?: (error: unknown) => void;
 }) => {
   options.signal.throwIfAborted();
+  const clouds = createWorldCloudShadows3d({
+    ...options,
+    invalidate: options.invalidate ?? (() => {}),
+  });
   const container = new Group();
   container.name = "world-weather";
   container.visible = false;
@@ -53,6 +61,7 @@ export const createWorldWeather3d = (options: {
   };
   let particles: Mesh<InstancedBufferGeometry, ShaderMaterial> | undefined,
     falling = false,
+    moving = false,
     disposed = false;
   const ensureParticles = () => {
     if (particles) return particles;
@@ -93,6 +102,8 @@ export const createWorldWeather3d = (options: {
     if (disposed) return;
     disposed = true;
     falling = false;
+    moving = false;
+    clouds.dispose();
     particles?.geometry.dispose();
     particles?.material.dispose();
     container.removeFromParent();
@@ -105,6 +116,11 @@ export const createWorldWeather3d = (options: {
     light,
     dispose,
     isFalling: () => falling,
+    isMoving: () => moving,
+    ready: clouds.ready,
+    get missingAssets() {
+      return clouds.missingAssets;
+    },
     /** Camera movement wraps a world-anchored volume; seeds and geometry never change per frame. */
     update: ({
       frame,
@@ -114,6 +130,8 @@ export const createWorldWeather3d = (options: {
       enabled,
       brightness = 1,
       pixelsPerMetre,
+      sun = worldSunlight(),
+      shadows = true,
     }: {
       frame: GameFrame;
       weather: WorldWeather;
@@ -122,6 +140,8 @@ export const createWorldWeather3d = (options: {
       enabled: boolean;
       brightness?: number;
       pixelsPerMetre: number;
+      sun?: ReturnType<typeof worldSunlight>;
+      shadows?: boolean;
     }) => {
       if (disposed) return;
       const strength =
@@ -131,8 +151,12 @@ export const createWorldWeather3d = (options: {
         weather.kind !== "clear"
           ? clamp(weather.intensity, 0, 1)
           : 0;
-      light.sun = 1 - strength * (weather.kind === "sandstorm" ? 0.72 : 0.55);
-      light.ambient = 1 - strength * 0.18;
+      const cloudy = weather.kind === "clouds";
+      light.sun =
+        1 - strength * (cloudy ? 0.12 : weather.kind === "sandstorm" ? 0.72 : 0.55);
+      light.ambient = 1 - strength * (cloudy ? 0.05 : 0.18);
+      clouds.update(frame, cloudy && shadows ? strength : 0, sun);
+      moving = strength > 0 && (!cloudy || (shadows && sun.day > 0));
       if (strength > 0) {
         stormColour
           .set(weather.kind === "sandstorm" ? "#b59d79" : "#a4b7c8")
