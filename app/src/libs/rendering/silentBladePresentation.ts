@@ -1,0 +1,349 @@
+import type { SbSfx } from "@/drizzle/constants";
+import type { SbRegion } from "@/libs/silentBlade/content";
+import type { SbLevel } from "@/libs/silentBlade/level";
+import { SB_ROUND_SIGHT, type SbBlock, type SbCircle } from "@/libs/silentBlade/nav";
+import { SB_SMOKE_SIGHT, type SbEvent } from "@/libs/silentBlade/sim";
+import type { SpriteAppearance, SpriteLayer } from "@/validators/characterSprites";
+
+/** How far a ray from (ox, oy) along unit (dx, dy) travels before a block or smoke stops it. */
+export const silentBladeRayReach = (
+  blocks: readonly SbBlock[],
+  smokes: readonly SbCircle[],
+  ox: number,
+  oy: number,
+  dx: number,
+  dy: number,
+  range: number,
+) => {
+  let reach = range;
+  const circle = (cx: number, cy: number, radius: number) => {
+    const fx = ox - cx,
+      fy = oy - cy;
+    const b = fx * dx + fy * dy;
+    const c = fx * fx + fy * fy - radius * radius;
+    if (c <= 0) {
+      reach = 0;
+      return;
+    }
+    const disc = b * b - c;
+    if (disc < 0) return;
+    const t = -b - Math.sqrt(disc);
+    if (t >= 0 && t < reach) reach = t;
+  };
+  // Slab tests on scalars: this runs for every ray of every cone each frame.
+  for (const block of blocks) {
+    if (block.round) {
+      circle(block.x, block.y, block.hw * SB_ROUND_SIGHT);
+      continue;
+    }
+    let low = 0,
+      high = reach;
+    let hit = true;
+    if (Math.abs(dx) < 1e-9) {
+      if (ox < block.x - block.hw || ox > block.x + block.hw) hit = false;
+    } else {
+      const t1 = (block.x - block.hw - ox) / dx,
+        t2 = (block.x + block.hw - ox) / dx;
+      low = Math.max(low, Math.min(t1, t2));
+      high = Math.min(high, Math.max(t1, t2));
+    }
+    if (Math.abs(dy) < 1e-9) {
+      if (oy < block.y - block.hh || oy > block.y + block.hh) hit = false;
+    } else {
+      const t1 = (block.y - block.hh - oy) / dy,
+        t2 = (block.y + block.hh - oy) / dy;
+      low = Math.max(low, Math.min(t1, t2));
+      high = Math.min(high, Math.max(t1, t2));
+    }
+    if (hit && low <= high && low < reach) reach = low;
+  }
+  for (const cloud of smokes) circle(cloud.x, cloud.y, cloud.radius * SB_SMOKE_SIGHT);
+  return Math.max(0, reach);
+};
+
+/** How each region's outlaws dress: a crew of a few looks, and their captain. */
+export const silentBladeOutlawLooks = (region: SbRegion) => {
+  const look = (
+    body: "male" | "female",
+    skin: string,
+    layers: [profile: string, color: string, slot?: string][],
+  ): SpriteAppearance => ({
+    version: 1,
+    body,
+    layers: [
+      { profile: "body", color: skin },
+      {
+        profile: body === "female" ? "head-soft" : "head-hard",
+        color: skin,
+        eyes: "brown",
+      },
+      ...layers.map(
+        ([profile, color, slot]): SpriteLayer => ({
+          profile,
+          color,
+          ...(slot ? { slot } : {}),
+        }),
+      ),
+    ],
+  });
+  const crews: Record<
+    SbRegion,
+    { crew: SpriteAppearance[]; captain: SpriteAppearance }
+  > = {
+    horizon: {
+      crew: [
+        look("male", "light", [
+          ["shirt", "brown"],
+          ["pants", "brown"],
+          ["boots", "brown"],
+          ["kerchief", "red"],
+          ["hair-messy", "brown"],
+          ["club", "brown", "HAND"],
+        ]),
+        look("female", "olive", [
+          ["shirt", "white"],
+          ["pants", "gray"],
+          ["sandals", "brown"],
+          ["bandana", "red"],
+          ["hair-ponytail", "black"],
+          ["dagger", "silver", "HAND"],
+        ]),
+        look("male", "olive", [
+          ["shirt-sleeveless", "gray"],
+          ["pants", "brown"],
+          ["sandals", "brown"],
+          ["wide-hat", "yellow"],
+          ["axe", "brown", "HAND"],
+        ]),
+      ],
+      captain: look("male", "light", [
+        ["leather", "brown"],
+        ["pants", "black"],
+        ["boots", "black"],
+        ["cloak", "red"],
+        ["beard-full", "gray"],
+        ["hair-short", "gray"],
+        ["saber", "silver", "HAND"],
+      ]),
+    },
+    akasumi: {
+      crew: [
+        look("male", "light", [
+          ["robe", "green"],
+          ["sandals", "brown"],
+          ["hood-sack", "brown"],
+          ["dagger", "silver", "HAND"],
+        ]),
+        look("female", "light", [
+          ["shirt", "green"],
+          ["pants", "brown"],
+          ["sandals", "brown"],
+          ["hood", "green"],
+          ["sickle", "silver", "HAND"],
+        ]),
+        look("male", "olive", [
+          ["shirt", "brown"],
+          ["pants", "green"],
+          ["boots", "brown"],
+          ["kerchief", "green"],
+          ["hair-topknot", "black"],
+          ["staff", "brown", "HAND"],
+        ]),
+      ],
+      captain: look("female", "light", [
+        ["robe", "purple"],
+        ["sandals", "black"],
+        ["hooded-cloak", "black"],
+        ["hair-long", "white"],
+        ["fan", "red", "HAND"],
+      ]),
+    },
+    akikaze: {
+      crew: [
+        look("male", "olive", [
+          ["leather", "brown"],
+          ["pants", "brown"],
+          ["boots", "brown"],
+          ["helmet", "gray"],
+          ["spear", "brown", "HAND"],
+        ]),
+        look("male", "light", [
+          ["shirt", "orange"],
+          ["pants", "brown"],
+          ["boots", "brown"],
+          ["headband-tied", "orange"],
+          ["hair-short", "brown"],
+          ["hammer", "brown", "HAND"],
+        ]),
+        look("female", "olive", [
+          ["leather", "brown"],
+          ["pants", "gray"],
+          ["boots", "brown"],
+          ["kerchief", "orange"],
+          ["hair-braid", "brown"],
+          ["crossbow", "brown", "HAND"],
+        ]),
+      ],
+      captain: look("male", "olive", [
+        ["chainmail", "gray"],
+        ["legarmour", "gray"],
+        ["boots", "black"],
+        ["helmet-horned", "gray"],
+        ["beard-long", "black"],
+        ["axe", "silver", "HAND"],
+      ]),
+    },
+    hyorin: {
+      crew: [
+        look("male", "light", [
+          ["cloak", "white"],
+          ["pants", "gray"],
+          ["boots", "brown"],
+          ["hood", "white"],
+          ["spear", "brown", "HAND"],
+        ]),
+        look("female", "light", [
+          ["shirt", "blue"],
+          ["pants", "gray"],
+          ["boots", "brown"],
+          ["wide-hat", "white"],
+          ["hair-long", "black"],
+          ["crossbow", "brown", "HAND"],
+        ]),
+        look("male", "light", [
+          ["leather", "gray"],
+          ["pants", "gray"],
+          ["boots", "black"],
+          ["scarf", "blue"],
+          ["hair-short", "black"],
+          ["sword", "silver", "HAND"],
+        ]),
+      ],
+      captain: look("female", "light", [
+        ["plate", "silver"],
+        ["legarmour", "silver"],
+        ["boots", "black"],
+        ["hooded-cloak", "white"],
+        ["hair-long", "white"],
+        ["katana", "silver", "HAND"],
+      ]),
+    },
+    mei: {
+      crew: [
+        look("male", "black", [
+          ["robe", "purple"],
+          ["sandals", "brown"],
+          ["kerchief", "purple"],
+          ["hair-short", "black"],
+          ["scimitar", "silver", "HAND"],
+        ]),
+        look("female", "olive", [
+          ["shirt", "black"],
+          ["pants", "purple"],
+          ["sandals", "brown"],
+          ["mask", "black"],
+          ["hair-ponytail", "black"],
+          ["dagger", "gold", "HAND"],
+        ]),
+        look("male", "olive", [
+          ["leather", "black"],
+          ["pants", "black"],
+          ["boots", "black"],
+          ["wide-hat", "black"],
+          ["whip", "brown", "HAND"],
+        ]),
+      ],
+      captain: look("female", "black", [
+        ["robe", "gold"],
+        ["sash", "red"],
+        ["sandals", "gold"],
+        ["hair-long", "black"],
+        ["necklace", "gold"],
+        ["rapier", "gold", "HAND"],
+      ]),
+    },
+  };
+  return crews[region];
+};
+
+/** The sun for a region's hour, from 0 at sunrise to 1 at sunset: always daylight. */
+export const silentBladeSun = (progress: number) => {
+  const angle = Math.PI * Math.max(0.08, Math.min(0.92, progress));
+  const x = Math.cos(angle),
+    y = -Math.sin(angle) * 0.65,
+    z = 0.28 + Math.sin(angle) * 0.8;
+  const length = Math.hypot(x, y, z);
+  return {
+    x: x / length,
+    y: y / length,
+    z: z / length,
+    day: 1,
+    night: 0,
+    warmth: Math.max(0, 1 - Math.min(progress, 1 - progress) / 0.22),
+  };
+};
+
+/** The sound an event makes: cue, volume and the least gap between two of its kind. */
+export const eventSound = (event: SbEvent): [SbSfx, number, number] | null => {
+  switch (event.type) {
+    case "strike":
+      return ["slash", 0.5, 60];
+    case "takedown":
+      return ["thud", event.target ? 0.55 : 0.4, 80];
+    case "suspect":
+      return ["suspect", 0.25, 350];
+    case "alert":
+      return ["alert", 0.5, 300];
+    case "body":
+      return ["suspect", 0.35, 300];
+    case "noise":
+      return event.kind === "splash" ? ["splash", 0.18, 380] : null;
+    case "throw":
+      return ["throw", 0.35, 120];
+    case "bite":
+      return ["growl", 0.4, 400];
+    case "hurt":
+      return ["hurt", 0.5, 150];
+    case "deflect":
+      return ["clash", 0.25, 120];
+    case "smoke":
+      return ["smoke", 0.55, 100];
+    case "substitute":
+      return ["log", 0.6, 100];
+    case "pouch":
+      return ["coin", 0.45, 80];
+    case "bush":
+      return ["rustle", 0.22, 450];
+    case "over":
+      return event.won ? ["chime", 0.6, 0] : ["whoosh", 0.4, 0];
+  }
+};
+
+/** A spot clear of blocks, bushes, ponds and patrol stops, near the camp's middle. */
+export const silentBladeOpenSpot = (level: SbLevel, random: () => number) => {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const x = (random() * 2 - 1) * level.half * 0.5,
+      y = (random() * 2 - 1) * level.half * 0.5;
+    const clear =
+      level.blocks.every(
+        (block) =>
+          Math.abs(block.x - x) > block.hw + 0.9 ||
+          Math.abs(block.y - y) > block.hh + 0.9,
+      ) &&
+      [...level.bushes, ...level.ponds].every(
+        (circle) =>
+          (circle.x - x) * (circle.x - x) + (circle.y - y) * (circle.y - y) >
+          (circle.radius + 0.8) * (circle.radius + 0.8),
+      ) &&
+      level.guards.every((guard) =>
+        guard.route.every(
+          (stop) => (stop.x - x) * (stop.x - x) + (stop.y - y) * (stop.y - y) > 1.2,
+        ),
+      ) &&
+      (level.start.x - x) * (level.start.x - x) +
+        (level.start.y - y) * (level.start.y - y) >
+        9;
+    if (clear) return { x, y };
+  }
+  return null;
+};
