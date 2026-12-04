@@ -23,10 +23,7 @@ export const listLinkPromotionForGetLinkPromotions = (
       : eq(linkPromotion.userId, input.userId),
     with: {
       user: {
-        columns: { userId: true, username: true, avatar: true },
-      },
-      reviewer: {
-        columns: { userId: true, username: true, avatar: true },
+        columns: { username: true },
       },
     },
     offset: skip,

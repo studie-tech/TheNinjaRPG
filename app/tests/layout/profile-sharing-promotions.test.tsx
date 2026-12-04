@@ -194,8 +194,7 @@ it("renders descriptions and safe clickable links in a two-column table", async 
     reviewedAt: null,
     createdAt,
     updatedAt: createdAt,
-    user: { userId: "promoter", username: "Promoter", avatar: null },
-    reviewer: null,
+    user: { username: "Promoter" },
   };
   const view = setup(undefined, [
     promotion,
