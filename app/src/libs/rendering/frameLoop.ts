@@ -69,3 +69,9 @@ export const createFrameLoop = (
     },
   };
 };
+
+/** All visible scene renderers share the browser's refresh estimate and one animation-frame request. */
+export const renderingFrames = createFrameLoop(
+  (callback) => requestAnimationFrame(callback),
+  (id) => cancelAnimationFrame(id),
+);
