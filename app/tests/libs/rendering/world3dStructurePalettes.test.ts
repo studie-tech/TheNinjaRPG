@@ -121,6 +121,42 @@ it("retains shared source materials when no regional palette is configured", asy
   result.dispose();
 });
 
+it("keeps the default building colours visible when its regional palette fails", async () => {
+  const source = model();
+  const modelRelease = vi.fn();
+  const imageRelease = vi.fn();
+  vi.spyOn(layout, "worldStructureLayout").mockReturnValue([site()]);
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: fakeModel(source.scene),
+    release: modelRelease,
+  });
+  vi.spyOn(images, "acquireModelTexture").mockReturnValue({
+    resource: Promise.reject(new Error("Regional palette unavailable")),
+    release: imageRelease,
+  });
+  const result = await createWorldStructures(
+    [],
+    createHexGrid(40, 2, 2),
+    new AbortController().signal,
+  );
+  expect(result.missingAssets).toBe(1);
+  expect(result.container.children).toHaveLength(1);
+  const material = (result.container.children[0]!.children[0]!.children[0] as Mesh)
+    .material as MeshStandardMaterial;
+  expect(material.map).not.toBe(source.texture);
+  expect(material.map!.source).toBe(source.texture.source);
+  expect(material.map!.colorSpace).toBe(LinearSRGBColorSpace);
+  expect(source.texture.colorSpace).toBe(SRGBColorSpace);
+  const ownDisposal = vi.fn();
+  material.addEventListener("dispose", ownDisposal);
+  material.map!.addEventListener("dispose", ownDisposal);
+  result.dispose();
+  result.dispose();
+  expect(ownDisposal).toHaveBeenCalledTimes(2);
+  expect(modelRelease).toHaveBeenCalledTimes(1);
+  expect(imageRelease).toHaveBeenCalledTimes(1);
+});
+
 it("keeps fitted details aligned with the building without applying its cloth palette", async () => {
   const source = model();
   const detail = model();

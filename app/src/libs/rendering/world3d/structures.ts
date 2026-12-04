@@ -54,7 +54,8 @@ export const createWorldStructures = async (
           leases.push(lease, ...overlays);
           const [source, colours, details] = await Promise.all([
             lease.resource,
-            palette?.resource,
+            // The model's default colours remain usable when a regional palette is unavailable.
+            palette?.resource.catch(() => undefined),
             Promise.allSettled(overlays.map((overlay) => overlay.resource)),
           ]);
           signal.throwIfAborted();
@@ -66,15 +67,11 @@ export const createWorldStructures = async (
           const recolour = (material: Material) => {
             const existing = copies.get(material);
             if (existing) return existing;
-            if (
-              !colours ||
-              !(material instanceof MeshStandardMaterial) ||
-              !material.map
-            )
+            if (!(material instanceof MeshStandardMaterial) || !material.map)
               throw new Error("World model does not expose a palette texture");
             const copy = material.clone();
             const texture = material.map.clone();
-            texture.source = colours.source;
+            texture.source = colours?.source ?? material.map.source;
             // These bytes already contain linear vertex colours; sRGB decoding would darken them.
             texture.colorSpace = LinearSRGBColorSpace;
             texture.needsUpdate = true;
@@ -93,7 +90,7 @@ export const createWorldStructures = async (
             object.traverse((child) => {
               if (!(child instanceof Mesh)) return;
               // Snow and other fitted details retain their own materials, independent of regional dyes.
-              if (index === 0 && colours)
+              if (index === 0 && palette)
                 child.material = Array.isArray(child.material)
                   ? child.material.map(recolour)
                   : recolour(child.material);
@@ -103,7 +100,7 @@ export const createWorldStructures = async (
             instance.add(object);
           }
           container.add(instance);
-          return details.length - available.length;
+          return details.length - available.length + (palette && !colours ? 1 : 0);
         } catch (error) {
           if (signal.aborted) throw error;
           return 1;
