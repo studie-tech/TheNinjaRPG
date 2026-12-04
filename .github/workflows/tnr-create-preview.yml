@@ -214,7 +214,7 @@ jobs:
   create_preview:
     needs: command_gate
     if: needs.command_gate.outputs.should_run == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     concurrency:
       group: tnr-create-preview-${{ needs.command_gate.outputs.pr_number }}
@@ -291,7 +291,7 @@ jobs:
   report_interrupted:
     needs: [command_gate, create_preview]
     if: always() && needs.command_gate.outputs.should_run == 'true' && (needs.create_preview.result == 'cancelled' || needs.create_preview.result == 'failure')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       issues: write
       pull-requests: write

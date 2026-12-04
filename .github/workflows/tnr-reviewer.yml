@@ -51,7 +51,7 @@ jobs:
       (startsWith(github.event.comment.body, '/tnr-review-now') ||
        startsWith(github.event.comment.body, '/tnr-repro-now'))) ||
       github.event_name == 'workflow_dispatch'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       issues: write
       pull-requests: write
@@ -312,7 +312,7 @@ jobs:
   preview_check:
     needs: command_gate
     if: needs.command_gate.outputs.should_run == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     concurrency:
       group: tnr-preview-${{ needs.command_gate.outputs.mode }}-${{ needs.command_gate.outputs.mode == 'issue-repro' && 'main' || needs.command_gate.outputs.pr_number }}
@@ -370,7 +370,7 @@ jobs:
   report_interrupted:
     needs: [command_gate, preview_check]
     if: always() && needs.command_gate.outputs.should_run == 'true' && (needs.preview_check.result == 'cancelled' || needs.preview_check.result == 'failure')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       issues: write
       contents: read
@@ -392,7 +392,7 @@ jobs:
   run_tnr_reviewer:
     needs: [command_gate, preview_check]
     if: needs.preview_check.outputs.is_ready == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # One agent per PR/issue at a time; don't cancel in-progress to avoid partial reports
     concurrency:
       group: tnr-reviewer-${{ needs.command_gate.outputs.mode }}-${{ needs.command_gate.outputs.issue_number }}

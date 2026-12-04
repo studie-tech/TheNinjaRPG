@@ -45,7 +45,7 @@ jobs:
         run: echo "hasSecret=$CLERK_SECRET_KEY" >> "$GITHUB_OUTPUT"
 
   analyze:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     needs: secret-check
     if: needs.secret-check.outputs.HAS_CLERK_KEY == 'true'
 

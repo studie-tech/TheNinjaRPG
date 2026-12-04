@@ -60,7 +60,7 @@ env:
 
 jobs:
   target:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -96,7 +96,7 @@ jobs:
   snapshot:
     needs: target
     if: needs.target.outputs.base_url != ''
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       focus: ${{ steps.fetch.outputs.focus }}
@@ -128,7 +128,7 @@ jobs:
   gallery:
     needs: [target, snapshot]
     if: contains(fromJSON('["animation", "sound"]'), needs.snapshot.outputs.focus)
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -161,7 +161,7 @@ jobs:
   scene-gallery:
     needs: snapshot
     if: contains(fromJSON('["visual", "consistency", "new_content"]'), needs.snapshot.outputs.focus)
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -194,7 +194,7 @@ jobs:
       always() && needs.snapshot.result == 'success'
       && (needs.gallery.result == 'success' || needs.gallery.result == 'skipped')
       && (needs.scene-gallery.result == 'success' || needs.scene-gallery.result == 'skipped')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
       proposals: ${{ steps.codex.outputs.final-message }}
@@ -250,7 +250,6 @@ jobs:
           # deployments; 0.159.0 fails there before its first reply.
           codex-version: "0.167.0"
           sandbox: "read-only"
-          # Blacksmith runners fail both drop-sudo and sudo-based user switching checks.
           safety-strategy: "unsafe"
           allow-users: "MathiasGruber"
           output-schema-file: audit/schema.json
@@ -267,7 +266,7 @@ jobs:
   battlefield:
     needs: [target, audit]
     if: always() && needs.audit.result == 'success'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       count: ${{ steps.render.outputs.count }}
@@ -315,7 +314,7 @@ jobs:
     if: >-
       always() && needs.battlefield.result == 'success'
       && fromJSON(needs.battlefield.outputs.count || '0') > 0
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       verdicts: ${{ steps.codex.outputs.final-message }}
@@ -373,7 +372,7 @@ jobs:
     if: >-
       always() && needs.audit.result == 'success' && needs.battlefield.result == 'success'
       && (needs.verify.result == 'success' || needs.verify.result == 'skipped')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
