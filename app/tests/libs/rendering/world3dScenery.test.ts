@@ -65,7 +65,8 @@ describe("physical scenery layout", () => {
     const at = new Vector3().setFromMatrixPosition(matrix),
       expected = worldGroundPoint(contact, tile.width);
     expect(at.toArray()).toEqual([expected.x, worldGroundHeight(tile), expected.z]);
-    expect(new Vector3().setFromMatrixScale(matrix).toArray()).toEqual([0.5, 0.5, 0.5]);
+    for (const scale of new Vector3().setFromMatrixScale(matrix).toArray())
+      expect(scale).toBeCloseTo(0.5, 12);
   });
   it("matches CDN aliases and exact source frames while leaving edited artwork unresolved", () => {
     const grid = ground(),
