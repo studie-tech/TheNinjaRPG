@@ -81,6 +81,14 @@ it("keeps the guide visible below recruitment when switching recruitment tabs", 
     "Promotion Guide",
   ]);
   expect(sections[2]?.getAttribute("data-initial-break")).toBe("true");
+  const criteria = view
+    .getByText("Review criteria and promotion ideas")
+    .closest("details");
+  expect(criteria).toBeTruthy();
+  expect(criteria?.open).toBe(false);
+  expect(
+    view.getByText(/Both the promotion and recruitment link/).closest("details"),
+  ).toBeNull();
   fireEvent.click(view.getByRole("button", { name: /^Rewards$/ }));
   expect(view.getByRole("heading", { name: "Promotion Guide" })).toBeTruthy();
   expect(view.getByLabelText("Direct link to your public promotion")).toBeTruthy();
@@ -178,7 +186,7 @@ it("renders descriptions and safe clickable links in a two-column table", async 
   const promotion = {
     id: "promotion",
     userId: "promoter",
-    url: "https://example.com/review?tracking=long",
+    url: "https://www.youtube.com/watch?v=first-video",
     description: "I wrote a detailed review and added my link at the end.",
     points: 0,
     reviewed: false,
@@ -191,6 +199,12 @@ it("renders descriptions and safe clickable links in a two-column table", async 
   };
   const view = setup(undefined, [
     promotion,
+    {
+      ...promotion,
+      id: "second-video",
+      url: "https://www.youtube.com/watch?v=second-video",
+      description: "",
+    },
     { ...promotion, id: "legacy", url: "javascript:alert(1)", description: "" },
   ]);
   const link = await view.findByRole("link", {
@@ -199,8 +213,14 @@ it("renders descriptions and safe clickable links in a two-column table", async 
   expect(link.getAttribute("href")).toBe(promotion.url);
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toContain("noopener");
+  expect(link.textContent).toBe("youtube.com/watch?v=first-video");
+  expect(
+    view.getByRole("link", {
+      name: "Open promotion: https://www.youtube.com/watch?v=second-video",
+    }).textContent,
+  ).toBe("youtube.com/watch?v=second-video");
   expect(view.getByText(promotion.description)).toBeTruthy();
-  expect(view.getByText("No description provided.")).toBeTruthy();
+  expect(view.getAllByText("No description provided.")).toHaveLength(2);
   expect(view.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
     ["Promotion", "Review"],
   );

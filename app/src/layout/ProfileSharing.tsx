@@ -485,57 +485,49 @@ const RecruitPromotionGuide: React.FC = () => {
     <div>
       <div>
         <p>
-          Share your recruitment link in an original public post, review or video about
-          TNR, then submit the direct link here for staff review. High-quality content
-          on a respected gaming site can earn up to {MAX_LINK_PROMOTION_POINTS}{" "}
-          reputation points. Rewards depend on the content and its impact; submitting a
-          link does not guarantee points.
+          Submit an original public post, review or video about TNR with your
+          recruitment link. Staff may award up to {MAX_LINK_PROMOTION_POINTS} reputation
+          points for quality and impact; points are not guaranteed.
         </p>
         <p className="mt-2">
-          During the beta, the best promotion also earns a random S-rank bloodline,
-          judged using the criteria below.
+          The best beta promotion also earns a random S-rank bloodline.
         </p>
-        <div className="bg-card space-y-1 rounded-lg p-4">
-          <h3 className="font-semibold">Before you submit</h3>
-          <ul className="list-disc space-y-1 pl-6">
-            <li>
-              Open the exact link in a private or incognito window while signed out. The
-              promotion and your recruitment link must be visible without logging in,
-              joining a group or paying.
-            </li>
-            <li>
-              Submit the specific post or comment, not a homepage, profile, voting page,
-              search result or your TNR recruitment link itself.
-            </li>
-            <li>
-              Discord channel links, messages, invites and private groups cannot be
-              reviewed as public promotions. Use a publicly readable post instead.
-            </li>
-            <li>
-              Keep the post available until it has been reviewed. Deleted, removed or
-              inaccessible content is not eligible. Submit each promotion only once.
-            </li>
-          </ul>
-        </div>
-        <div className="bg-card space-y-1 rounded-lg p-4">
-          <h3 className="font-semibold">What staff review</h3>
-          <ul className="list-disc space-y-1 pl-6">
-            <li>Website reputation, visibility and relevance to gamers</li>
-            <li>Originality, presentation and useful context about your experience</li>
-            <li>Engagement and the activity and progression of recruited players</li>
-          </ul>
-        </div>
-        <div className="bg-card space-y-1 rounded-lg p-4">
-          <h3 className="font-semibold">Where to promote</h3>
-          <p>
-            Write a public blog review, make a gameplay video, or share your experience
-            in a relevant gaming forum that permits promotion. Check the rules first;
+        <ul className="mt-3 list-disc space-y-1 pl-6">
+          <li>
+            Check the exact link in a private/incognito window while signed out. Both
+            the promotion and recruitment link must be visible without an account, group
+            membership or payment.
+          </li>
+          <li>
+            Link to the specific post or comment. Homepages, profiles, voting/search
+            pages, Discord channels/messages/invites, private groups and TNR website
+            links are ineligible.
+          </li>
+          <li>
+            Submit once and keep it available until review. Follow the site's rules;
             avoid spam and repeated posts.
-          </p>
-          <p className="font-semibold text-red-500">
-            Always follow the rules wherever you promote TNR.
-          </p>
-        </div>
+          </li>
+        </ul>
+        <details className="mt-3 rounded-md border p-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            Review criteria and promotion ideas
+          </summary>
+          <div className="mt-3 space-y-2">
+            <h3 className="font-semibold">What staff review</h3>
+            <ul className="list-disc space-y-1 pl-6">
+              <li>Website reputation, visibility and relevance to gamers</li>
+              <li>
+                Originality, presentation and useful context about your experience
+              </li>
+              <li>Engagement and the activity and progression of recruited players</li>
+            </ul>
+            <h3 className="font-semibold">Where to promote</h3>
+            <p>
+              Write a public blog review, make a gameplay video, or share your
+              experience in a relevant gaming forum that permits promotion.
+            </p>
+          </div>
+        </details>
         <Form {...linkForm}>
           <form
             onSubmit={linkForm.handleSubmit((data) => submitPromotion.mutate(data))}
@@ -644,10 +636,10 @@ const PromotionLink = ({ url }: { url: string }) => {
       rel="noopener noreferrer"
       title={url}
       aria-label={`Open promotion: ${url}`}
-      className="text-link inline-flex max-w-full items-center gap-1 font-semibold hover:underline"
+      className="text-link inline-flex max-w-full items-start gap-1 font-semibold hover:underline"
     >
-      <span className="truncate">{link.label}</span>
-      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{link.label}</span>
+      <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
     </Link>
   ) : (
     <span className="break-all">{url}</span>

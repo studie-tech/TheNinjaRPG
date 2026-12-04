@@ -73,13 +73,13 @@ export const getPromotionUrlIssue = (value: string): string | undefined => {
   }
 };
 
-/** Provide a safe external review link and a short host label for stored submissions. */
+/** Provide a safe external review link with its post identity visible in the label. */
 export const getPromotionLink = (value: string) => {
   try {
     const url = new URL(value);
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
       return undefined;
-    return { href: url.href, label: url.hostname.replace(/^www\./, "") };
+    return { href: url.href, label: url.href.replace(/^https?:\/\/(?:www\.)?/, "") };
   } catch {
     return undefined;
   }

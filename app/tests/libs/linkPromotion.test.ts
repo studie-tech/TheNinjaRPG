@@ -105,8 +105,11 @@ it("bounds optional descriptions and keeps external review links safe", () => {
   ).toBe(false);
   expect(getPromotionLink("https://www.example.com/post?tracking=1")).toEqual({
     href: "https://www.example.com/post?tracking=1",
-    label: "example.com",
+    label: "example.com/post?tracking=1",
   });
+  expect(getPromotionLink("https://www.youtube.com/watch?v=first-video")?.label).toBe(
+    "youtube.com/watch?v=first-video",
+  );
   for (const value of [
     "javascript:alert(1)",
     "data:text/html,test",
