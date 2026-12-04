@@ -47,7 +47,7 @@ const LevelUpBtn: React.FC<LevelUpBtnProps> = ({ id, className = "mt-2" }) => {
     onMutate: () => ({ userRevision: prepareUserUpdate() }),
     onSuccess: async (data, _variables, context) => {
       showMutationToast(data);
-      if (data.success) void triggerConfetti();
+      if (data.success) void triggerConfetti({ fanfare: true });
       if (data.success && userData) {
         await Promise.all([
           updateUser(data.userPatch, {
