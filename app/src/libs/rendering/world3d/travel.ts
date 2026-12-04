@@ -138,6 +138,7 @@ export const createWorldTravelScene = async (
     const roots = [...sectors.values()].flatMap((entry) => [
       entry.model.terrain.container,
       entry.model.structures.container,
+      entry.model.scenery.container,
       entry.markers,
     ]);
     const hits = ray.intersectObjects([...proxies, ...roots], true);
@@ -393,6 +394,7 @@ export const createWorldTravelScene = async (
         pending.add(controller);
         const model = await createWorldSector({
           signal: controller.signal,
+          lightLayout: options.lightLayout,
           tiles: generated.tiles,
           globalTileType: data.globalTileType,
           wallPlan: wallPlans.get(data.sector),
