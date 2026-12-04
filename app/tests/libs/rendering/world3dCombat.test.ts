@@ -112,7 +112,8 @@ const fixture = () => {
     missingAssets: 0,
     proxies: () => [],
     hit: () => null,
-    position: () => undefined,
+    position: vi.fn((_: string): Vector3 | undefined => undefined),
+    transform: vi.fn(),
     headPosition: () => new Vector3(3, 2, 4),
     hitDirection: () => ({ x: 1, z: 0 }),
     react: vi.fn(),
@@ -292,6 +293,44 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
   expect(f.actor.snap).toHaveBeenCalledWith(true);
   expect(f.numbers.reset).toHaveBeenCalled();
   expect(f.numbers.show).toHaveBeenCalledTimes(1);
+});
+
+it("holds later turns behind a form arrival and clears the hold on a recorded seek", async () => {
+  const f = fixture();
+  f.actor.position.mockReturnValue(new Vector3(3, 0, 4));
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  const arrival = structuredClone(f.state.battle);
+  arrival.version = 2;
+  arrival.usersState.push({
+    ...makeBattleUser("new", { longitude: 4, latitude: 2 }),
+    transformation: {
+      id: "form",
+      fromUserId: "target",
+      tier: 2,
+      color: 0x3366bb,
+      glow: 0x99ccff,
+      announce: "Next form",
+    },
+  } as (typeof arrival.usersState)[number]);
+  f.state.battle = arrival;
+  field.refresh();
+  f.advance(200);
+  expect(f.actor.transform).toHaveBeenCalledWith("new", "target");
+  expect(field.isPresenting()).toBe(true);
+  const next = structuredClone(arrival);
+  next.version = 3;
+  next.usersState[0]!.curHealth = 50;
+  f.state.battle = next;
+  field.refresh();
+  f.advance(300);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].battle.version).toBe(2);
+  expect(f.numbers.show).not.toHaveBeenCalled();
+  field.seek();
+  f.advance(400);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].battle.version).toBe(3);
+  expect(field.isPresenting()).toBe(false);
+  expect(f.options.onError).not.toHaveBeenCalled();
 });
 
 it("does not pick fighters through a nearer physical obstacle", async () => {

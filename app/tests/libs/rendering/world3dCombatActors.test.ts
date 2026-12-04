@@ -383,3 +383,48 @@ it("keeps ranged, distant and reduced-motion attacks at their authoritative grou
     expect(f.actors.records.get("a")!.art.position.length()).toBe(0);
   }
 });
+
+it("keeps an outgoing form standing until the new rig can play its arrival, then seeks without replaying it", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const old = f.actors.records.get("a")!;
+  const waiting = deferred<void>();
+  f.load.mockImplementationOnce(async (options) => {
+    await waiting.promise;
+    const motion = makeMotion(options.signal);
+    f.loaded.push(motion);
+    return motion;
+  });
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      { ...f.snapshot.battle.usersState[0]!, leftBattle: true, curHealth: 0 },
+      f.snapshot.battle.usersState[1]!,
+      f.user("new", { longitude: 1, latitude: 2 }),
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  f.actors.transform("new", "a");
+  f.update(16);
+  expect(old.root.visible).toBe(true);
+  expect(old.art.visible).toBe(true);
+  expect(f.actors.records.get("new")!.art.visible).toBe(false);
+  f.update(2500);
+  expect(old.root.visible).toBe(true);
+  expect(old.art.visible).toBe(true);
+  waiting.resolve();
+  await f.actors.ready();
+  f.update(2516);
+  expect(old.root.visible).toBe(false);
+  expect(f.actors.records.get("new")!.art.visible).toBe(true);
+  expect(f.loaded.at(-1)!.render).toHaveBeenLastCalledWith("spellcast", 0, false);
+  f.actors.snap(true);
+  f.update(2532);
+  expect(f.actors.records.get("new")!.arrival).toBeUndefined();
+  expect(f.loaded.at(-1)!.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.any(Number),
+    true,
+  );
+});
