@@ -8,8 +8,10 @@ import {
   OrthographicCamera,
   Scene,
   type ShaderMaterial,
+  Texture,
   Vector3,
 } from "three";
+import * as textures from "@/libs/rendering/world3d/modelTextures";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 
@@ -19,6 +21,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const fixture = (lightLayout = false) => {
+  const mask = new Texture<HTMLImageElement>();
+  vi.spyOn(textures, "acquireModelTexture").mockReturnValue({
+    resource: Promise.resolve(mask),
+    release: vi.fn(),
+  });
+  cleanups.push(() => mask.dispose());
   const scene = new Scene(),
     owner = new AbortController();
   scene.background = new Color("#d0d5c4");
@@ -112,4 +120,28 @@ it("bounds light-layout particles, releases geometry once and restores fog on ca
   expect(destroyMaterial).toHaveBeenCalledTimes(1);
   expect(f.scene.fog).toBe(f.originalFog);
   expect(f.weather.container.parent).toBeNull();
+});
+
+it("keeps cloud motion off for disabled shadows, night, reduced motion and disabled weather", async () => {
+  const f = fixture();
+  f.update("clouds");
+  await f.weather.ready();
+  expect(f.weather.isMoving()).toBe(true);
+  for (const disabled of ["shadows", "night", "motion", "weather"]) {
+    f.weather.update({
+      frame: { now: 1000, delta: 0.016, reducedMotion: disabled === "motion" },
+      weather: { kind: "clouds", intensity: 1 },
+      camera: f.camera,
+      target: new Vector3(),
+      enabled: disabled !== "weather",
+      shadows: disabled !== "shadows",
+      sun: { x: 1, y: 0, z: 0.28, day: disabled === "night" ? 0 : 1 },
+      pixelsPerMetre: 20,
+    });
+    expect(f.weather.isMoving()).toBe(false);
+    expect(f.weather.isFalling()).toBe(false);
+    expect(f.weather.container.children).toHaveLength(0);
+  }
+  expect(f.scene.fog).toBe(f.originalFog);
+  expect(f.weather.light).toEqual({ sun: 1, ambient: 1 });
 });
