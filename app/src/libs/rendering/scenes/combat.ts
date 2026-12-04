@@ -71,12 +71,12 @@ import { createRenderScope } from "@/libs/rendering/scope";
 import { hexTerrainAt } from "@/libs/rendering/terrainData";
 import { createWorldShadows } from "@/libs/rendering/worldShadows";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
+import { createWorldWeather } from "@/libs/rendering/worldWeather";
 import {
-  createWorldWeather,
   getWorldWeather,
   type WorldSky,
   type WorldWeather,
-} from "@/libs/rendering/worldWeather";
+} from "@/libs/rendering/worldWeatherState";
 import { sampleShadowWind, sampleWorldWind } from "@/libs/rendering/worldWind";
 import { clamp } from "@/utils/math";
 

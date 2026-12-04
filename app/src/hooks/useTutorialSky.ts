@@ -1,7 +1,7 @@
 import { atom, useAtom } from "jotai";
 import { useEffect, useMemo } from "react";
 import { getMorningShift } from "@/libs/dayNight";
-import type { WorldSky, WorldWeather } from "@/libs/rendering/worldWeather";
+import type { WorldSky, WorldWeather } from "@/libs/rendering/worldWeatherState";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 
 /**
