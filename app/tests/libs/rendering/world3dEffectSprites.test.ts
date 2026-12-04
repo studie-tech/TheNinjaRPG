@@ -122,6 +122,34 @@ it("keeps clipped hex corners out of ground-effect picking", () => {
   expect(f.layer.hit(new Ray(new Vector3(), new Vector3(0, 0, -1)))).toBe(node.sprite);
 });
 
+it("keeps ground passes below targeting while sharing coplanar overlay priorities in one draw", () => {
+  const f = fixture(),
+    ground = f.add(),
+    higher = f.add(),
+    lower = f.add();
+  ground.sprite.renderOrder = 5;
+  higher.sprite.priority = 2;
+  lower.sprite.priority = 1;
+  lower.sprite.uv.x = 0.1;
+  higher.sprite.uv.x = 0.2;
+  f.layer.draw(f.camera);
+  const [base, overlay] = f.meshes();
+  expect(f.meshes()).toHaveLength(2);
+  expect(base!.renderOrder).toBeLessThan(9);
+  expect(overlay!.renderOrder).toBeGreaterThan(11);
+  expect(overlay!.count).toBe(2);
+  expect(overlay!.geometry.getAttribute("effectRect").getX(0)).toBeCloseTo(0.1);
+  expect(overlay!.geometry.getAttribute("effectRect").getX(1)).toBeCloseTo(0.2);
+  expect(f.layer.hit(new Ray(new Vector3(), new Vector3(0, 0, -1)))).toBe(
+    higher.sprite,
+  );
+  // Physical depth outranks a coplanar phase preference between different fighters.
+  lower.sprite.position.z = -4;
+  f.layer.draw(f.camera);
+  expect(overlay!.geometry.getAttribute("effectRect").getX(0)).toBeCloseTo(0.2);
+  expect(f.layer.hit(new Ray(new Vector3(), new Vector3(0, 0, -1)))).toBe(lower.sprite);
+});
+
 it("grows retained instance buffers and frees only owned geometry and materials", () => {
   const f = fixture(),
     node = f.add();
