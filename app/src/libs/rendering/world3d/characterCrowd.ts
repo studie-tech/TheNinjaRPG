@@ -1,0 +1,221 @@
+import type { AnimationClip, Material } from "three";
+import {
+  Bone,
+  Box3,
+  DynamicDrawUsage,
+  Float32BufferAttribute,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshDepthMaterial,
+  MeshDistanceMaterial,
+  RGBADepthPacking,
+  SkinnedMesh,
+  Sphere,
+  Uint16BufferAttribute,
+  Vector3,
+} from "three";
+import type { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
+import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+import { extendCharacterSkinShader } from "@/libs/rendering/world3d/characterSkinning";
+
+/**
+ * Batch one modular appearance across independently placed and timed figures, including equipment and shadows.
+ * The caller retains the model and its media leases until the crowd is disposed; arena hit tests use simulation positions.
+ */
+export const createCharacterCrowd = (
+  model: Pick<ReturnType<typeof createCharacterModel>, "root" | "skeleton">,
+  clips: readonly AnimationClip[],
+  capacity: number,
+) => {
+  if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1024)
+    throw new Error("Character crowd needs a bounded capacity");
+  const atlas = createCharacterPoseAtlas(model, clips),
+    container = new Group(),
+    pose = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
+      DynamicDrawUsage,
+    ),
+    meshes: InstancedMesh[] = [],
+    materials = new Set<Material>(),
+    bounds = new Box3(),
+    placed = new Box3(),
+    sampled = new Vector3();
+  model.root.updateMatrixWorld(true);
+  const inverseRoot = model.root.matrixWorld.clone().invert();
+  let disposed = false,
+    count = 0;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    container.removeFromParent();
+    for (const mesh of meshes) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    for (const material of materials) material.dispose();
+    atlas.dispose();
+  };
+  const patch = <T extends Material>(source: T, extra: boolean, depth = false) => {
+    const material = depth ? source : source.clone(),
+      before = source.onBeforeCompile,
+      key = source.customProgramCacheKey();
+    Object.assign(material, {
+      defines: { ...("defines" in material ? material.defines : {}), USE_SKINNING: "" },
+    });
+    material.onBeforeRender = source.onBeforeRender;
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer);
+      if (extra && depth) extendCharacterSkinShader(shader);
+      Object.assign(shader.uniforms, {
+        crowdBones: { value: atlas.texture },
+        bindMatrix: { value: new Matrix4() },
+        bindMatrixInverse: { value: new Matrix4() },
+      });
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <skinning_pars_vertex>",
+        boneShader,
+      );
+    };
+    material.customProgramCacheKey = () => `${key}/crowd-pose-v1/${extra}/${depth}`;
+    materials.add(material);
+    return material;
+  };
+  try {
+    model.root.traverseVisible((source) => {
+      if (!(source instanceof Mesh)) return;
+      if (Object.keys(source.geometry.morphAttributes).length)
+        throw new Error("Crowd morphs must be resolved before instancing");
+      const geometry = source.geometry.clone();
+      // Register immediately: a malformed attachment must also release this owned geometry.
+      const mesh = new InstancedMesh(geometry, source.material, capacity);
+      meshes.push(mesh);
+      for (const name of ["position", "normal"] as const) {
+        const attribute = geometry.getAttribute(name);
+        if (!attribute) continue;
+        const values = new Float32Array(attribute.count * 3);
+        for (let i = 0; i < attribute.count; i++) {
+          values[i * 3] = attribute.getX(i);
+          values[i * 3 + 1] = attribute.getY(i);
+          values[i * 3 + 2] = attribute.getZ(i);
+        }
+        geometry.setAttribute(name, new Float32BufferAttribute(values, 3));
+      }
+      if (source instanceof SkinnedMesh) {
+        if (source.skeleton !== model.skeleton)
+          throw new Error("Crowd pieces must share the canonical rig");
+        geometry.applyMatrix4(source.bindMatrix);
+      } else {
+        let parent = source.parent;
+        while (parent && !(parent instanceof Bone)) parent = parent.parent;
+        const joint = model.skeleton.bones.indexOf(parent as Bone);
+        if (joint < 0) throw new Error("Crowd equipment needs a canonical attachment");
+        const bind = new Matrix4().multiplyMatrices(inverseRoot, source.matrixWorld);
+        geometry.applyMatrix4(bind);
+        // A reflected socket becomes geometry here, so preserve the source renderer's front-face orientation.
+        if (bind.determinant() < 0) {
+          if (!geometry.index)
+            geometry.setIndex(
+              Array.from(
+                { length: geometry.getAttribute("position").count },
+                (_, i) => i,
+              ),
+            );
+          const index = geometry.index;
+          if (index)
+            for (let i = 0; i < index.count; i += 3) {
+              const next = index.getX(i + 1);
+              index.setX(i + 1, index.getX(i + 2));
+              index.setX(i + 2, next);
+            }
+          const tangent = geometry.getAttribute("tangent");
+          if (tangent)
+            for (let i = 0; i < tangent.count; i++) tangent.setW(i, -tangent.getW(i));
+        }
+        const vertices = geometry.getAttribute("position").count,
+          indices = new Uint16Array(vertices * 4),
+          weights = new Float32Array(vertices * 4);
+        for (let i = 0; i < vertices; i++) {
+          indices[i * 4] = joint;
+          weights[i * 4] = 1;
+        }
+        geometry.setAttribute("skinIndex", new Uint16BufferAttribute(indices, 4));
+        geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 4));
+      }
+      const extra = geometry.hasAttribute("skinWeight1");
+      geometry.setAttribute("crowdPose", pose);
+      geometry.boundingBox = atlas.bounds.clone();
+      geometry.boundingSphere = atlas.bounds.getBoundingSphere(new Sphere());
+      mesh.material = Array.isArray(source.material)
+        ? source.material.map((material) => patch(material, extra))
+        : patch(source.material, extra);
+      mesh.customDepthMaterial = patch(
+        new MeshDepthMaterial({ depthPacking: RGBADepthPacking }),
+        extra,
+        true,
+      );
+      mesh.customDistanceMaterial = patch(new MeshDistanceMaterial(), extra, true);
+      mesh.castShadow = source.castShadow;
+      mesh.receiveShadow = source.receiveShadow;
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.count = 0;
+      container.add(mesh);
+    });
+    if (!meshes.length) throw new Error("Character crowd has no visible geometry");
+    return {
+      container,
+      dispose,
+      /** Begin a retained-buffer update; the caller supplies only currently visible members. */
+      begin: () => {
+        count = 0;
+        bounds.makeEmpty();
+      },
+      /** Append one independently posed figure; zero allocation is needed in the caller's frame loop. */
+      add: (matrix: Matrix4, clip: string, seconds: number, loop = true) => {
+        if (disposed) return;
+        if (count >= capacity) throw new Error("Character crowd exceeds its capacity");
+        atlas.sample(clip, seconds, loop, sampled);
+        pose.setXYZ(count, sampled.x, sampled.y, sampled.z);
+        for (const mesh of meshes) mesh.setMatrixAt(count, matrix);
+        bounds.union(placed.copy(atlas.bounds).applyMatrix4(matrix));
+        count++;
+      },
+      /** Upload matrices and pose rows once; conservative animated bounds serve culling and shadow-camera fitting. */
+      commit: () => {
+        if (disposed) return;
+        pose.needsUpdate = true;
+        for (const mesh of meshes) {
+          mesh.count = count;
+          mesh.visible = count > 0;
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.boundingBox ??= new Box3();
+          mesh.boundingBox.copy(bounds);
+          mesh.boundingSphere ??= new Sphere();
+          bounds.getBoundingSphere(mesh.boundingSphere);
+        }
+      },
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+};
+
+const boneShader = `
+  uniform mat4 bindMatrix;
+  uniform mat4 bindMatrixInverse;
+  uniform highp sampler2D crowdBones;
+  attribute vec3 crowdPose;
+  mat4 crowdBoneFrame(int bone, int frame) {
+    int x = bone * 4;
+    return mat4(texelFetch(crowdBones, ivec2(x, frame), 0),
+      texelFetch(crowdBones, ivec2(x + 1, frame), 0),
+      texelFetch(crowdBones, ivec2(x + 2, frame), 0),
+      texelFetch(crowdBones, ivec2(x + 3, frame), 0));
+  }
+  mat4 getBoneMatrix(const in float index) {
+    return crowdBoneFrame(int(index), int(crowdPose.x)) * (1.0 - crowdPose.z)
+      + crowdBoneFrame(int(index), int(crowdPose.y)) * crowdPose.z;
+  }
+`;
