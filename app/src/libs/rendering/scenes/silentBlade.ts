@@ -1,14 +1,5 @@
-import {
-  Box3,
-  Color,
-  Group,
-  type Material,
-  Mesh,
-  type Object3D,
-  type Sprite,
-  Vector3,
-} from "three";
-import { SB_PROP_ART, type SbSfx, TD_SHURIKEN_IMAGE_URL } from "@/drizzle/constants";
+import { Box3, Color, Group, type Material, Mesh, type Object3D, Vector3 } from "three";
+import { SB_PROP_ART, type SbSfx } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import {
   AMBIENT_FRAME_RATE,
@@ -34,6 +25,7 @@ import {
 import { createSilentBladeCones } from "@/libs/rendering/world3d/silentBladeCones";
 import { createSilentBladeEffects } from "@/libs/rendering/world3d/silentBladeEffects";
 import { createSilentBladeOverlay } from "@/libs/rendering/world3d/silentBladeOverlay";
+import { createSilentBladeProjectiles } from "@/libs/rendering/world3d/silentBladeProjectiles";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import { SB_REGION_INFO, SB_TICK_SECONDS } from "@/libs/silentBlade/content";
 import { type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
@@ -100,8 +92,6 @@ export const createSilentBladeScene = async (options: {
     motion = matchMedia("(prefers-reduced-motion: reduce)");
   const actors = new Map<number, Actor>(),
     leases: ReturnType<typeof acquireWorldTexture>[] = [];
-  const projectiles = new Map<number, Sprite>(),
-    spareProjectiles: Sprite[] = [];
   const cones = createSilentBladeCones(level.guards.length),
     effects = createSilentBladeEffects();
   let overlay: ReturnType<typeof createSilentBladeOverlay>;
@@ -115,7 +105,7 @@ export const createSilentBladeScene = async (options: {
   }
   game.scene.add(cones.container, effects.container);
   let camp: Awaited<ReturnType<typeof createWorldSilentBladeCamp>> | undefined;
-  let projectile: Awaited<ReturnType<typeof loadWorldBillboard>> | undefined;
+  let projectile: Awaited<ReturnType<typeof createSilentBladeProjectiles>> | undefined;
   let wake = () => {};
   let hero: Actor | undefined,
     disposed = false,
@@ -156,8 +146,6 @@ export const createSilentBladeScene = async (options: {
     }
     for (const lease of leases) lease.release();
     projectile?.dispose();
-    projectiles.clear();
-    spareProjectiles.length = 0;
     camp?.dispose();
     cones.dispose();
     effects.dispose();
@@ -216,11 +204,10 @@ export const createSilentBladeScene = async (options: {
       ).then((a) => {
         hero = a;
       }),
-      loadWorldBillboard(TD_SHURIKEN_IMAGE_URL, 0.45 * SILENT_BLADE_UNIT, signal).then(
-        (p) => {
-          projectile = p;
-        },
-      ),
+      createSilentBladeProjectiles(level, signal).then((p) => {
+        projectile = p;
+        game.scene.add(p.container);
+      }),
       ...level.guards.map(async (guard, index) => {
         let a: Actor;
         if (guard.kind === "hound") {
@@ -446,24 +433,7 @@ export const createSilentBladeScene = async (options: {
             a.fallback.sprite.scale.y = down ? 0.5 : 0.95;
           }
         }
-        const active = new Set<number>();
-        for (const k of state.kunai) {
-          active.add(k.id);
-          let sprite = projectiles.get(k.id);
-          if (!sprite) {
-            sprite = spareProjectiles.pop() ?? blade.sprite.clone();
-            projectiles.set(k.id, sprite);
-            game.scene.add(sprite);
-          }
-          sprite.position.copy(world.point(k.x + k.vx * ahead, k.y + k.vy * ahead, 1));
-        }
-        blade.sprite.material.rotation = reduced ? 0 : now / 45;
-        for (const [id, sprite] of projectiles)
-          if (!active.has(id)) {
-            sprite.removeFromParent();
-            projectiles.delete(id);
-            spareProjectiles.push(sprite);
-          }
+        blade.update(state.kunai, ahead, now, reduced, world.point);
         world.syncPouches(state.pouches);
         cones.update(state, actors, world.point);
         if (width !== overviewWidth || height !== overviewHeight || !overview) {
