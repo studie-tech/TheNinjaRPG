@@ -23,6 +23,7 @@ export const createWorldEffectDecal = async (
   );
   clip.sprite.billboard = false;
   clip.sprite.lit = true;
+  clip.sprite.renderOrder = 5;
   clip.sprite.rotation.x = -Math.PI / 2;
   clip.sprite.position.set(shape.x, shape.y + 0.025, shape.z);
   clip.sprite.scale.set(shape.width, shape.depth, 1);
