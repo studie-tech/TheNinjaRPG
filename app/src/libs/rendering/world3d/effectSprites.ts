@@ -77,7 +77,7 @@ export const createWorldEffectSprites = () => {
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.receiveShadow = material instanceof MeshStandardMaterial;
-    mesh.renderOrder = 20 + order * 0.000001;
+    mesh.renderOrder = order;
     mesh.count = 0;
     container.add(mesh);
     return mesh;
@@ -124,19 +124,20 @@ export const createWorldEffectSprites = () => {
     material.customProgramCacheKey = () => "world-effect-sprites";
     return material;
   };
-  const makePart = (order: number, lit: boolean): Part => {
+  const makePart = (index: number, lit: boolean, order: number): Part => {
     const maps: (Texture | null)[] = Array.from(
         { length: TEXTURES_PER_DRAW },
         () => null,
       ),
       material = makeMaterial(lit, maps);
     return {
-      mesh: makeMesh(64, material, order),
+      mesh: makeMesh(64, material, order + index * 0.000001),
       maps,
       slots: new Map(),
       count: 0,
       capacity: 64,
       lit,
+      order,
       materials: new Map([[lit, material]]),
     };
   };
@@ -155,6 +156,8 @@ export const createWorldEffectSprites = () => {
         depth: 0,
         hex: new Vector2(-1, 0),
         lit: false,
+        renderOrder: 20,
+        priority: 0,
       });
       container.add(sprite);
       sources.add(sprite);
@@ -200,9 +203,10 @@ export const createWorldEffectSprites = () => {
       }
       visible.sort(
         (a, b) =>
-          Number(b.lit) - Number(a.lit) ||
           a.renderOrder - b.renderOrder ||
+          Number(b.lit) - Number(a.lit) ||
           a.depth - b.depth ||
+          a.priority - b.priority ||
           a.id - b.id,
       );
       for (const part of parts) {
@@ -217,14 +221,17 @@ export const createWorldEffectSprites = () => {
         let part = parts[index];
         if (
           part &&
-          ((part.count > 0 && part.lit !== sprite.lit) ||
+          ((part.count > 0 &&
+            (part.lit !== sprite.lit || part.order !== sprite.renderOrder)) ||
             (!part.slots.has(image) && part.slots.size === TEXTURES_PER_DRAW))
         )
           part = parts[++index];
         if (!part) {
-          part = makePart(index, sprite.lit);
+          part = makePart(index, sprite.lit, sprite.renderOrder);
           parts.push(part);
         }
+        part.order = sprite.renderOrder;
+        part.mesh.renderOrder = part.order + index * 0.000001;
         if (part.lit !== sprite.lit) {
           let material = part.materials.get(sprite.lit);
           if (!material) {
@@ -238,7 +245,7 @@ export const createWorldEffectSprites = () => {
         if (part.count === part.capacity) {
           const previous = part.mesh;
           part.capacity *= 2;
-          part.mesh = makeMesh(part.capacity, previous.material, index);
+          part.mesh = makeMesh(part.capacity, previous.material, previous.renderOrder);
           part.mesh.instanceMatrix.array.set(previous.instanceMatrix.array);
           for (const key of ["effectRect", "effectOpacity", "effectImage", "effectHex"])
             (
@@ -296,7 +303,7 @@ export const createWorldEffectSprites = () => {
         const distance = local
           .applyMatrix4(sprite.pose)
           .distanceToSquared(world.origin);
-        if (distance < nearest) {
+        if (distance <= nearest) {
           nearest = distance;
           found = sprite;
         }
@@ -332,6 +339,7 @@ type Part = {
   count: number;
   capacity: number;
   lit: boolean;
+  order: number;
   materials: Map<boolean, EffectMaterial>;
 };
 export type WorldEffectSprite = Object3D & {
@@ -346,6 +354,8 @@ export type WorldEffectSprite = Object3D & {
   hex: Vector2;
   /** Ground albedo receives the scene lighting and shadows; magic remains emissive. */
   lit: boolean;
+  /** Relative overlay order within one draw pass, independent of the scene's render layers. */
+  priority: number;
 };
 
 type EffectMaterial = MeshBasicMaterial | MeshStandardMaterial;

@@ -164,8 +164,9 @@ export const createWorldCombatEffects = (options: {
             return;
           }
           clip.sprite.userData.effectId = effect.id;
-          clip.sprite.renderOrder = loop ? 2 : 1;
+          clip.sprite.priority = loop ? 2 : 1;
           if (surface) {
+            clip.sprite.renderOrder = 6;
             clip.sprite.billboard = false;
             clip.sprite.rotation.x = -Math.PI / 2;
             clip.sprite.position.y = 0.035;

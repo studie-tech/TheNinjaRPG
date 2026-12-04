@@ -108,6 +108,7 @@ it("places lit ground artwork on the physical hex and updates only its exposed f
   expect(decal.sprite.scale.toArray()).toEqual([shape.width, shape.depth, 1]);
   expect(decal.sprite.billboard).toBe(false);
   expect(decal.sprite.lit).toBe(true);
+  expect(decal.sprite.renderOrder).toBeLessThan(9);
   expect(decal.sprite.rotation.x).toBe(-Math.PI / 2);
   expect(decal.sprite.opacity).toBe(0.6);
   expect(decal.sprite.hex.toArray()).toEqual([0.08, 63]);
