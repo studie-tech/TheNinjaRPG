@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { SB_PROP_ART } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
+import published from "@/libs/rendering/world3d/scenery.json";
 import * as layout from "@/libs/rendering/world3d/sceneryLayout";
 import {
   type WorldSceneryCatalog,
@@ -51,6 +53,38 @@ const description = (
 afterEach(() => vi.restoreAllMocks());
 
 describe("physical scenery layout", () => {
+  it("resolves every static camp prop through its exact artwork identity", () => {
+    const grid = ground(),
+      tile = grid.toArray()[0]!;
+    const props = Object.entries(SB_PROP_ART).filter(
+      ([id]) => !id.startsWith("hound-"),
+    );
+    const result = worldSceneryLayout(
+      props.map(([id, art]) =>
+        description({
+          id,
+          image: art.url,
+          frame: undefined,
+          x: tile.x,
+          groundY: tile.y,
+          size: tile.height,
+        }),
+      ),
+      grid,
+      published,
+    );
+    expect(result.missingAssets).toBe(0);
+    expect(result.groups.size).toBe(props.length);
+    for (const [profile, { definition, matrices }] of result.groups) {
+      expect(profile.startsWith("camp.")).toBe(true);
+      expect(matrices).toHaveLength(1);
+      expect(new Vector3().setFromMatrixScale(matrices[0]!).x).toBeGreaterThan(0);
+      expect(definition.media.url.startsWith("https://uploadthing.b-cdn.net/f/")).toBe(
+        true,
+      );
+      expect(definition.media.sha256).toMatch(/^[a-f0-9]{64}$/);
+    }
+  });
   it("keeps authored ground offsets and raised contacts independent of the sprite's painted anchor", () => {
     const grid = ground(),
       tile = grid.toArray()[5]!;
