@@ -3616,6 +3616,246 @@
         "y": 0,
         "z": 4.4
       }
+    },
+    "shirohana/academy": {
+      "route": "/academy",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-academy-5cd2ba5da3c85724be30ba5a.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2jZl92nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 74952,
+        "sha256": "93488d06c200848f2378a79dfc757faec96f5a97b81c56517e23f96e6e7ffbce",
+        "decodedBytes": 256864
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      }
+    },
+    "shirohana/missionhall": {
+      "route": "/missionhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-missionhall-fe2d4b36020abf16fa564523.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw7PCsgZT2j854CWbaITZyegfXimvd7s16cO0",
+        "bytes": 46252,
+        "sha256": "51f94af1300dbc9751905020f2783b85ae42d8783d122dfeaa265125e2f3ae1a",
+        "decodedBytes": 190088
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.1
+      }
+    },
+    "shirohana/hospital": {
+      "route": "/hospital",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-hospital-405a49f46984e13f19002715.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJugO1eeCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "bytes": 41139,
+        "sha256": "2a84f2ea45f07547a75a65f7bda08c121463950f62f799d0400f695b8a61231f",
+        "decodedBytes": 149820
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      }
+    },
+    "shirohana/ramenshop": {
+      "route": "/ramenshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-ramenshop-42fbbc08f9f6a92c3b820842.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbilxuKAtYUndMi56GkX19q0A4PzyeIloBrEa",
+        "bytes": 31740,
+        "sha256": "531d421d52bdf98869023ad165c3fae02202b51c6884a8d813e3b15c54956cb2",
+        "decodedBytes": 125724
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.8
+      }
+    },
+    "shirohana/anbu": {
+      "route": "/anbu",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-anbu-e857953ef5a24aae25f2d386.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcUQayySnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+        "bytes": 59836,
+        "sha256": "3a2232a25b0dbe56ded56f8cbecb81b8385423f23a3410ba4f22b061a36cef4f",
+        "decodedBytes": 192888
+      },
+      "entrance": {
+        "x": -1.55,
+        "y": 0,
+        "z": 3.7
+      }
+    },
+    "shirohana/battlearena": {
+      "route": "/battlearena",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-battlearena-86b81b67a864ff7d87004358.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmrLgGpHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+        "bytes": 35314,
+        "sha256": "f90bdbdb59645c4524dcd013181d3a44300449ce611b5250ba2f606b0444a140",
+        "decodedBytes": 124928
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      }
+    },
+    "shirohana/itemshop": {
+      "route": "/itemshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-itemshop-6de2d5b1a842f5c1108bc0b3.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunHZWNiCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
+        "bytes": 32912,
+        "sha256": "7012624f83dad607b5355b3037d652dae35ed7beca7f1f543a61f5760741516b",
+        "decodedBytes": 128916
+      },
+      "entrance": {
+        "x": 0.75,
+        "y": 0,
+        "z": 3.8
+      }
+    },
+    "shirohana/blackmarket": {
+      "route": "/blackmarket",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-blackmarket-b3a66b2e5e103379ec163d37.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxqLCO9UYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+        "bytes": 38298,
+        "sha256": "b5503290f81ddac250a9e092153936373ee8468dfe9d68349de71d776c30fe57",
+        "decodedBytes": 129884
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.9
+      }
+    },
+    "shirohana/science": {
+      "route": "/science",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-science-e52eec44b466fb132b5d975a.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7fFY3aXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 42356,
+        "sha256": "6e2036095946e0d6d232e0a530d635ceed1397ed33d85c9a9581c9a5cbcf8b32",
+        "decodedBytes": 158372
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.35
+      }
+    },
+    "shirohana/townhall": {
+      "route": "/townhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-townhall-51659009eca1a0d0f61867c5.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunnQAceCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
+        "bytes": 92234,
+        "sha256": "28d5c59d5cc965766b903d525fed6404c456bcc15fa0b21cb91052f91bda1b7b",
+        "decodedBytes": 290224
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.5
+      }
+    },
+    "shirohana/traininggrounds": {
+      "route": "/traininggrounds",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-traininggrounds-82beafff86dab27c72591338.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7nDERwXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "bytes": 38039,
+        "sha256": "33d7442cbea01465ebf67e93d9d52ed79254227a1598c774d2eb5749adf23d22",
+        "decodedBytes": 138408
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.95
+      }
+    },
+    "shirohana/home": {
+      "route": "/home",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-home-df550096679691fc140832d2.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2H4mqjJnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+        "bytes": 39753,
+        "sha256": "8cce95e2b92c3d13207c14a28e1703ef97fdb8fdecf1fe5bcbd7acf8835d7178",
+        "decodedBytes": 122124
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.5
+      }
+    },
+    "shirohana/clanhall": {
+      "route": "/clanhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-clanhall-e9093f4fe2e5bc0aaa0e91a2.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH3lKcaQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 43235,
+        "sha256": "1af77c6dbfcf4b6b8ef86a6500c7e44b09d311d233545fb612fc0d6843b6e94f",
+        "decodedBytes": 148344
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
+    },
+    "shirohana/bank": {
+      "route": "/bank",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-bank-ac826331aeb1cab8cc96e974.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDMlOLtzEwoh0WXMnscL279N8ayVQUCbRzS3p",
+        "bytes": 38691,
+        "sha256": "28d857eb00529d4c7280fac318ea1c5f295a06a03376d72874829774c8b4879c",
+        "decodedBytes": 145336
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      }
+    },
+    "shirohana/auctionhouse": {
+      "route": "/auctionhouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-shirohana-auctionhouse-56e10dab2800ed88e46c9e47.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuoypFICyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "bytes": 33822,
+        "sha256": "ae5ed9726f56cf0b88ed55353a14c83f19bc9d49031aa28614d0842f1821393b",
+        "decodedBytes": 128312
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
+    },
+    "shirohana/shrine": {
+      "route": "/shrine",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-shirohana-6f2547d00c466af2aa8d400c.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHJX4HhQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 50770,
+        "sha256": "39d109e0461dec002a2e312a77cf85282688a689c5fc54258d60270e0c3792fd",
+        "decodedBytes": 146604
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.4
+      }
     }
   }
 }
