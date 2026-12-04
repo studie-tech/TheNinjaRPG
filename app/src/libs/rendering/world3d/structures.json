@@ -1203,9 +1203,9 @@
         ]
       },
       "palette": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgRZL8gcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
         "bytes": 248,
-        "sha256": "08d543a89f29a8dce475f33caf28a3d1627701154d875e3e104f14db8fb3d5f1",
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
         "width": 64,
         "height": 1
       }
@@ -1485,6 +1485,905 @@
         "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgRZL8gcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
         "bytes": 248,
         "sha256": "08d543a89f29a8dce475f33caf28a3d1627701154d875e3e104f14db8fb3d5f1",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/academy": {
+      "route": "/academy",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-academy-259dad3784b30367dc4a971f.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+        "bytes": 66058,
+        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
+        "decodedBytes": 186128,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJISIMZmxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+        "bytes": 247,
+        "sha256": "14928b39b68051b450eb3c8ffe491ac6fafdbdf46c3f400576b4c9fb56cb3a87",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/missionhall": {
+      "route": "/missionhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-missionhall-d9d87ff0b6ddb733effb4ef0.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 54578,
+        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
+        "decodedBytes": 191024,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.1
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJISIMZmxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+        "bytes": 247,
+        "sha256": "14928b39b68051b450eb3c8ffe491ac6fafdbdf46c3f400576b4c9fb56cb3a87",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/hospital": {
+      "route": "/hospital",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-hospital-9989f699d188da54fbd6cc89.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 55448,
+        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
+        "decodedBytes": 158864,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/ramenshop": {
+      "route": "/ramenshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-ramenshop-c221c843608442133cbf277d.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.822
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
+        "bytes": 36683,
+        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
+        "decodedBytes": 107660,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/anbu": {
+      "route": "/anbu",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-anbu-bc7999706dc7fe7a2405e503.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+        "bytes": 76075,
+        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
+        "decodedBytes": 228176,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": -1.55,
+        "y": 0,
+        "z": 3.7
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/battlearena": {
+      "route": "/battlearena",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-battlearena-64414c962cb362b3c563311e.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 40737,
+        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
+        "decodedBytes": 120204,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/itemshop": {
+      "route": "/itemshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-itemshop-0f0121a9ff67635a291c9aaa.webp",
+      "entrance": {
+        "x": 0.75,
+        "y": 0,
+        "z": 3.922
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 37868,
+        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
+        "decodedBytes": 112476,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/blackmarket": {
+      "route": "/blackmarket",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-blackmarket-7ca086e9d8f40baeb75253f1.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 45853,
+        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
+        "decodedBytes": 126108,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.9
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/science": {
+      "route": "/science",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-science-40514f1fea3119fdde8269ad.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyRhpvQukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 47949,
+        "sha256": "87dd7aa701f003924344d7d547804c05cf932393804f37362a830bfbfdcb5618",
+        "decodedBytes": 139120,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.35
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/townhall": {
+      "route": "/townhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-townhall-079365b74c60fec2b6b3960f.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2jefklnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 75232,
+        "sha256": "1cc7e4d2f5a3cc0f451d65bb7b295c5b4b4f50dda32f0355ca5fad671c0dc571",
+        "decodedBytes": 227868,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.5
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/traininggrounds": {
+      "route": "/traininggrounds",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-traininggrounds-280406d4373c06d5f0211339.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "bytes": 20862,
+        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
+        "decodedBytes": 71040,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.7
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/home": {
+      "route": "/home",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-home-e359d623ee5ad908bb79162b.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.623
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+        "bytes": 44275,
+        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
+        "decodedBytes": 119180,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/clanhall": {
+      "route": "/clanhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-clanhall-0bbe1b11e0dc973488754b5c.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+        "bytes": 49736,
+        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
+        "decodedBytes": 142704,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/bank": {
+      "route": "/bank",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-bank-91d919b96d87056a5826372d.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
+        "bytes": 54891,
+        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
+        "decodedBytes": 173052,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/auctionhouse": {
+      "route": "/auctionhouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-syndicate-auctionhouse-11d167eb7f55ca7921e421bc.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWmG7plvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+        "bytes": 41450,
+        "sha256": "173307579829970c22aef276b644a1971cade16af8a3d620c87b01b8896eb250",
+        "decodedBytes": 126456,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "syndicate/shrine": {
+      "route": "/shrine",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-syndicate-472a9145824c8dbc74b3b280.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 52373,
+        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
+        "decodedBytes": 148384,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.4
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2TcVOjnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "bytes": 247,
+        "sha256": "dcc3887571db61616f6acaa35d081316126f6e0b7ec0951fbb56de3dc62e91eb",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/academy": {
+      "route": "/academy",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-academy-2eefb47a89c068fe0e6d1db9.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+        "bytes": 66058,
+        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
+        "decodedBytes": 186128,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/missionhall": {
+      "route": "/missionhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-missionhall-3dbbf915c6de94c20f08992d.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 54578,
+        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
+        "decodedBytes": 191024,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.1
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/hospital": {
+      "route": "/hospital",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-hospital-2ded79da9f341717ed20e93a.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 55448,
+        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
+        "decodedBytes": 158864,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/ramenshop": {
+      "route": "/ramenshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-ramenshop-6baacaaeae0d412c7a3f9b5f.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.822
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
+        "bytes": 36683,
+        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
+        "decodedBytes": 107660,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/anbu": {
+      "route": "/anbu",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-anbu-8815b001d1683541e6214471.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+        "bytes": 76075,
+        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
+        "decodedBytes": 228176,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": -1.55,
+        "y": 0,
+        "z": 3.7
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/battlearena": {
+      "route": "/battlearena",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-battlearena-87877fbb2d84408a34d8c3fb.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 40737,
+        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
+        "decodedBytes": 120204,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/itemshop": {
+      "route": "/itemshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-itemshop-b929c108e170c50b52f6aec0.webp",
+      "entrance": {
+        "x": 0.75,
+        "y": 0,
+        "z": 3.922
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 37868,
+        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
+        "decodedBytes": 112476,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/blackmarket": {
+      "route": "/blackmarket",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-blackmarket-fb41fc105f0698db9625aa2b.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 45853,
+        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
+        "decodedBytes": 126108,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.9
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/traininggrounds": {
+      "route": "/traininggrounds",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-traininggrounds-b3a83dfa85cf77ea6b632ab2.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "bytes": 20862,
+        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
+        "decodedBytes": 71040,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.7
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/home": {
+      "route": "/home",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-home-de00159ba857fa65abdf2815.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.623
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+        "bytes": 44275,
+        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
+        "decodedBytes": 119180,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/clanhall": {
+      "route": "/clanhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-clanhall-4d50d7ea8007c32e7bcfa232.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+        "bytes": 49736,
+        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
+        "decodedBytes": 142704,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/bank": {
+      "route": "/bank",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-freedom-state-bank-c71f7817fd93b4bedd62c8a5.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
+        "bytes": 54891,
+        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
+        "decodedBytes": 173052,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
+      }
+    },
+    "freedom-state/shrine": {
+      "route": "/shrine",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-freedom-state-bcfa7db489fd7954df4b350c.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 52373,
+        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
+        "decodedBytes": 148384,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.4
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
         "width": 64,
         "height": 1
       }
