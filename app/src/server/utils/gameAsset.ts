@@ -34,6 +34,9 @@ const assetSchema = z.object({
     })
     .nullable(),
 });
+const modelAssetSchema = assetSchema.omit({ files: true, sprite: true }).extend({
+  files: z.object({ glb: z.string() }).nullable(),
+});
 
 /** A failure whose message is fit to show staff. */
 export class GameAssetError extends Error {}
@@ -99,12 +102,28 @@ export const generateCharacterImages = async (
 };
 
 /** Store our own art as a project image; gameasset.dev does not charge for this. */
-export const uploadCharacterImage = (png: Buffer, title: string) =>
-  request(`/images/upload?${new URLSearchParams({ type: "2d", title })}`, imageSchema, {
-    method: "POST",
-    body: new Uint8Array(png),
-    headers: { "Content-Type": "image/png" },
-  });
+export const uploadCharacterImage = (
+  png: Buffer,
+  title: string,
+  options: {
+    type?: "2d" | "3d";
+    idempotencyKey?: string;
+  } = {},
+) =>
+  request(
+    `/images/upload?${new URLSearchParams({ type: options.type ?? "2d", title })}`,
+    imageSchema,
+    {
+      method: "POST",
+      body: new Uint8Array(png),
+      headers: {
+        "Content-Type": "image/png",
+        ...(options.idempotencyKey
+          ? { "Idempotency-Key": options.idempotencyKey }
+          : {}),
+      },
+    },
+  );
 
 /**
  * Queue an animation. Retrying with the same key cannot charge twice. High quality
@@ -141,6 +160,31 @@ export const createSpriteAsset = (
 
 export const getSpriteAsset = (id: string) =>
   request(`/assets/${encodeURIComponent(id)}`, assetSchema);
+
+/** Queue a textured character model; the saved idempotency key bounds billing across request retries. */
+export const createModelAsset = (
+  imageId: string,
+  idempotencyKey: string,
+  seed?: number,
+) =>
+  request(
+    "/assets",
+    modelAssetSchema,
+    postJson(
+      { type: "3d", imageId, ...(seed === undefined ? {} : { seed }) },
+      idempotencyKey,
+    ),
+  );
+
+/** Read model readiness and its GLB location without exposing the server credential. */
+export const getModelAsset = (id: string) =>
+  request(`/assets/${encodeURIComponent(id)}`, modelAssetSchema);
+
+/** Cancel a pending model through the same status contract, retaining the API's credit refund. */
+export const cancelModelAsset = (id: string) =>
+  request(`/assets/${encodeURIComponent(id)}/cancel`, modelAssetSchema, {
+    method: "POST",
+  });
 
 /** Stop an unfinished asset, which returns its credits. */
 export const cancelSpriteAsset = (id: string) =>

@@ -140,6 +140,44 @@ const fixture = () => {
   };
 };
 
+it("keeps authored NPC models through combat cues and preserves player clone appearances", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
+  const cloneAppearance = resolveSpriteAppearance({ gender: "Female" });
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      f.user("a", {
+        isAi: true,
+        avatar,
+        spriteAppearance: undefined,
+        spriteAction: { id: "jab", animation: "punch", longitude: 5, latitude: 2 },
+      }),
+      f.user("b", {
+        isAi: true,
+        isSummon: true,
+        isOriginal: false,
+        spriteAppearance: cloneAppearance,
+        longitude: 5,
+      }),
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.update(100);
+  expect(f.load.mock.calls.at(-2)?.[0].appearance.layers).toContainEqual({
+    slot: "NECKLACE",
+    profile: "scarf",
+    color: "green",
+    materialColors: { cloth: "green", secondary: "green" },
+  });
+  expect(f.load.mock.calls.at(-1)?.[0].appearance).toBe(cloneAppearance);
+  expect(f.loaded.at(-2)?.prepare).toHaveBeenCalledWith("punch");
+  expect(f.image).not.toHaveBeenCalled();
+});
+
 it("keeps fighters on physical path heights and settles movement without mutating battle state", async () => {
   const f = fixture();
   await f.actors.ready();

@@ -22,6 +22,7 @@ import { walkDuration, walkProgress } from "@/libs/rendering/animation";
 import { createCombatMaxPoolCache } from "@/libs/rendering/combatMaxPools";
 import type { GameFrame } from "@/libs/rendering/runtime";
 import type { CombatActorSnapshot } from "@/libs/rendering/scenes/combatActors";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import markers from "@/libs/rendering/world3d/battlefieldMarkers.json";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
@@ -142,10 +143,7 @@ export const createWorldCombatActors = (options: {
     const controller = new AbortController();
     record.pending = controller;
     const user = record.user,
-      appearance =
-        user.isAi && user.isOriginal && user.isSummon
-          ? undefined
-          : user.spriteAppearance;
+      appearance = resolveWorldActorAppearance(user);
     track(
       (async () => {
         let visual: Fighter["visual"];
@@ -302,10 +300,7 @@ export const createWorldCombatActors = (options: {
       }
       record.user = user;
       if (seek) record.arrival = undefined;
-      const appearance =
-          user.isAi && user.isOriginal && user.isSummon
-            ? undefined
-            : user.spriteAppearance,
+      const appearance = resolveWorldActorAppearance(user),
         signature = JSON.stringify(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
       if (signature !== record.signature) {
         record.signature = signature;
