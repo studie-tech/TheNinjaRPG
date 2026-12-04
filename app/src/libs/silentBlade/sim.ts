@@ -146,7 +146,7 @@ export type SbEvent =
   | { type: "body" }
   | { type: "noise"; x: number; y: number; radius: number; kind: "splash" | "takedown" }
   | { type: "throw" }
-  | { type: "bite" }
+  | { type: "bite"; id: number }
   | { type: "hurt" }
   | { type: "deflect"; x: number; y: number }
   | { type: "smoke"; x: number; y: number; radius: number }
@@ -649,7 +649,7 @@ const chase = (state: SbState, guard: SbGuard) => {
     else turnToward(guard, dx, dy, 0.3);
     if (distance <= SB_BITE.reach && tick >= guard.attackAt) {
       guard.attackAt = tick + ticks(SB_BITE.everySeconds);
-      state.events.push({ type: "bite" });
+      state.events.push({ type: "bite", id: guard.id });
       hurtHero(state);
     }
     return;
