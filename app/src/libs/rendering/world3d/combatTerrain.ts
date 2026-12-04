@@ -66,15 +66,22 @@ export const createWorldCombatTerrain = (
   const terrain = createWorldTerrainMesh(data.terrain);
   const grid = new LineSegments(
     outlineGeometry([...data.grid].map((tile) => ({ tile, color: 0x22302a }))),
-    new LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35 }),
+    new LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.35,
+    }),
   );
   grid.name = "combat-hex-grid";
+  grid.renderOrder = 9;
   grid.visible = false;
   const outlines = new LineSegments(
     new BufferGeometry(),
-    new LineBasicMaterial({ vertexColors: true }),
+    new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
   );
   outlines.name = "combat-target-outlines";
+  outlines.renderOrder = 11;
   const fills = new Mesh(
     new BufferGeometry(),
     new MeshBasicMaterial({
@@ -84,6 +91,8 @@ export const createWorldCombatTerrain = (
     }),
   );
   fills.name = "combat-target-fills";
+  // Target overlays clear ground decals and surface clips; depth testing still keeps them behind fighters.
+  fills.renderOrder = 10;
   terrain.container.add(grid, fills, outlines);
   let disposed = false;
   let previous: ReturnType<typeof combatHighlightPlan> | undefined;
@@ -121,7 +130,7 @@ export const createWorldCombatTerrain = (
 const outlineGeometry = (selections: { tile: TerrainHex; color: number }[]) => {
   const edges = new Map<string, { points: number[]; color: number }>();
   for (const { tile, color } of selections) {
-    const height = worldGroundHeight(tile) + 0.025;
+    const height = worldGroundHeight(tile) + 0.045;
     const points = tile.corners.map((point) => worldGroundPoint(point, tile.width));
     for (let i = 0; i < points.length; i++) {
       const a = points[i],
@@ -180,7 +189,7 @@ const highlightGeometry = (
         const offset = start + vertex * 3;
         positions.push(
           pass.positions[offset] ?? 0,
-          height + 0.015,
+          height + 0.04,
           pass.positions[offset + 2] ?? 0,
         );
         colours.push(color.r, color.g, color.b, tint.strength);
