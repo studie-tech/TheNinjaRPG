@@ -3376,6 +3376,246 @@
           "decodedBytes": 14324
         }
       ]
+    },
+    "tsukimori/academy": {
+      "route": "/academy",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-academy-6df80c32857bf8f789ee2060.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMOFayLtsO4cexqW2RDgkE3zZbNXSFGitmnar",
+        "bytes": 66198,
+        "sha256": "d97ad03bb80ccc0373cd94c121ec59cb401ad4586af9c348283b51461dde3fa2",
+        "decodedBytes": 216936
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      }
+    },
+    "tsukimori/missionhall": {
+      "route": "/missionhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-missionhall-29c71e22e2da3442c3ae3699.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJO1JkDIVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+        "bytes": 46755,
+        "sha256": "8054b8969c932cedd7ad5319dfb32a484660b65da8c0aa995d7972c3ad14934b",
+        "decodedBytes": 186432
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.1
+      }
+    },
+    "tsukimori/hospital": {
+      "route": "/hospital",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-hospital-e46bcbb67a99a8d97b6253a5.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH7MbY1QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 39332,
+        "sha256": "db8b15be8071655e9179bd9e909fdf5753d1872090432f24c7664c37edb1a3d1",
+        "decodedBytes": 132640
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      }
+    },
+    "tsukimori/ramenshop": {
+      "route": "/ramenshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-ramenshop-ea97cf2fda6f60e13130ac29.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzxb4ITemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 30713,
+        "sha256": "b5239cb14bffe51201b25b652e1ba2426a9bc2decf4e0ba52ef34c78f65c49ab",
+        "decodedBytes": 109880
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.8
+      }
+    },
+    "tsukimori/anbu": {
+      "route": "/anbu",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-anbu-0054ca35f905b09814a85f63.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZw7g3UaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+        "bytes": 76399,
+        "sha256": "6c81ea5079fef2a186a54475e3d83cb7ccb0913a162db236b441c49e6a4fcf64",
+        "decodedBytes": 243280
+      },
+      "entrance": {
+        "x": -1.55,
+        "y": 0,
+        "z": 3.7
+      }
+    },
+    "tsukimori/battlearena": {
+      "route": "/battlearena",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-battlearena-14b598c15c42cfda10b63b8a.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpeMxt6bKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+        "bytes": 35760,
+        "sha256": "49e2ea73f30135312539e3ed8fc5caef4acecf971bb1d080b5231d005c7506bb",
+        "decodedBytes": 123272
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      }
+    },
+    "tsukimori/itemshop": {
+      "route": "/itemshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-itemshop-1f4b36e143cef3dc6d28c23b.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUrZkWFILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+        "bytes": 32197,
+        "sha256": "d56c96a5127723ed77e22c279e14c214a34377a918986ae9900585e1175d9afd",
+        "decodedBytes": 111936
+      },
+      "entrance": {
+        "x": 0.75,
+        "y": 0,
+        "z": 3.8
+      }
+    },
+    "tsukimori/blackmarket": {
+      "route": "/blackmarket",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-blackmarket-c51e9a10c42b8914627dae25.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoRw8zAbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75",
+        "bytes": 38514,
+        "sha256": "15eec0ce81aaca1af009583971d7353ba532b7f6b61d84420f64adb6e147f1dd",
+        "decodedBytes": 128020
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.9
+      }
+    },
+    "tsukimori/science": {
+      "route": "/science",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-science-a9b06d829d5789413b0bb197.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe7mgivyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 42144,
+        "sha256": "4e78f8c51e57c93ebd2d84c517cc8b3a4b5ac0b1e28c1d2c0a32f3a7a42a3ef8",
+        "decodedBytes": 143464
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.35
+      }
+    },
+    "tsukimori/townhall": {
+      "route": "/townhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-townhall-0da028ef78a34fca2585b880.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzOZQVyemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 78530,
+        "sha256": "7532ff7a4f2d2536aa44a62d819bc86defa0def1c396a8112208a8f21cca3450",
+        "decodedBytes": 235496
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.5
+      }
+    },
+    "tsukimori/traininggrounds": {
+      "route": "/traininggrounds",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-traininggrounds-1c96ad886161fad72ca18e2c.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHfI2z6QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 29885,
+        "sha256": "356e0a63e33c1776d5035ec14213bf70669f848674479712661a68daac2983f0",
+        "decodedBytes": 144744
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.95
+      }
+    },
+    "tsukimori/home": {
+      "route": "/home",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-home-ab3b014e71b2f7547456edc2.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZOwNKsaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+        "bytes": 40159,
+        "sha256": "1483d65c608e509a0c5fb13c2e75fe5c1830c548b80674995d56619265dbde59",
+        "decodedBytes": 120752
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.5
+      }
+    },
+    "tsukimori/clanhall": {
+      "route": "/clanhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-clanhall-2af4450bd2afba90062776b3.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5zyGG6797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+        "bytes": 35776,
+        "sha256": "ca89d7dac7af845d16b84c323bffa39595018f9245befcac25ce089c24c86657",
+        "decodedBytes": 128124
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
+    },
+    "tsukimori/bank": {
+      "route": "/bank",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-bank-5ff7c48a547af9c17ac27ad9.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuayGsRCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "bytes": 50680,
+        "sha256": "769a2a2ddf8b030fef1b5a29ca875ebb9e7f3dc00c89143ec9c11cbf71e7cd5f",
+        "decodedBytes": 172348
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      }
+    },
+    "tsukimori/auctionhouse": {
+      "route": "/auctionhouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-tsukimori-auctionhouse-2c228f3ae7124fe34deb4829.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUWs6yysILCIhwPniJ69VxpvAbTDWkOyGzS8r",
+        "bytes": 33984,
+        "sha256": "d3650a87d397b68a3197e05adad5f563ccc8fe91ab87e1856c3a49258bf8a3d3",
+        "decodedBytes": 126396
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
+    },
+    "tsukimori/shrine": {
+      "route": "/shrine",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-tsukimori-2457265182d1cb44b94a4da0.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz0jOwlemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 51903,
+        "sha256": "23210e3ea0fd6425f2301e48cfeb009f898f6be71a4b9e4dbd5f67dcfad0f52b",
+        "decodedBytes": 146556
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.4
+      }
     }
   }
 }
