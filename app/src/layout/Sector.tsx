@@ -136,6 +136,7 @@ import {
   isTutorialActive,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
   TUTORIAL_OBJECTIVE_MARKER_ID,
 } from "@/libs/tutorial";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
@@ -2721,11 +2722,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       actorRevisionRef.current++;
     },
   });
-  // The camera keeps whoever speaks in a scene in view with the player, or else what the
-  // scene or lesson asks them to tap, so a narrow map at full zoom still shows it.
+  // Keep the next map action in view with the player; a speaker leads the camera
+  // while a scene has no action to take. This keeps touch targets clear of narrow edges.
   const cameraFocus =
-    storyScene.lines.at(-1)?.anchor ??
     storyScene.target ??
+    storyScene.lines.at(-1)?.anchor ??
     (marksObjective(props.isActive ? currentStep : undefined)
       ? OBJECTIVE_ANCHOR
       : null);
@@ -2740,7 +2741,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     ...(userData
       ? [{ anchor: { kind: "actor" as const, key: `user:${userData.userId}` } }]
       : []),
-    ...(storyScene.target ? [{ anchor: storyScene.target, box: storyTargetBox }] : []),
+    ...(storyScene.target
+      ? [
+          {
+            anchor: storyScene.target,
+            box: storyTargetBox,
+            clearanceBelow: TUTORIAL_MAP_POINTER_CLEARANCE_PX,
+          },
+        ]
+      : []),
   ];
   const attachSceneHost = useCallback((slot: HTMLDivElement | null) => {
     if (!slot) return;
