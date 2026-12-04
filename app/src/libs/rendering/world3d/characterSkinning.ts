@@ -31,7 +31,7 @@ export const configureCharacterSkinning = (root: Object3D) => {
           before.call(derived, shader, renderer);
           extendCharacterSkinShader(shader);
         };
-        derived.customProgramCacheKey = () => `${key}/character-eight-weights`;
+        derived.customProgramCacheKey = () => `${key}/character-eight-weights-v2`;
         materials.set(source, derived);
       }
       return derived;
@@ -58,7 +58,7 @@ export const configureCharacterSkinning = (root: Object3D) => {
 
 const patchSkinShader = (material: Material) => {
   material.onBeforeCompile = extendCharacterSkinShader;
-  material.customProgramCacheKey = () => "character-eight-weights";
+  material.customProgramCacheKey = () => "character-eight-weights-v2";
 };
 
 /** Apply additional garment influences to position and normal skinning in colour and shadow shaders. */
@@ -78,10 +78,14 @@ export const extendCharacterSkinShader = (shader: { vertexShader: string }) => {
       #ifdef USE_SKINNING
         mat4 characterExtraSkin = mat4(0.0);
         if (any(greaterThan(skinWeight1, vec4(0.0)))) {
-          characterExtraSkin += getBoneMatrix(skinIndex1.x) * skinWeight1.x;
-          characterExtraSkin += getBoneMatrix(skinIndex1.y) * skinWeight1.y;
-          characterExtraSkin += getBoneMatrix(skinIndex1.z) * skinWeight1.z;
-          characterExtraSkin += getBoneMatrix(skinIndex1.w) * skinWeight1.w;
+          if (skinWeight1.x > 0.0)
+            characterExtraSkin += getBoneMatrix(skinIndex1.x) * skinWeight1.x;
+          if (skinWeight1.y > 0.0)
+            characterExtraSkin += getBoneMatrix(skinIndex1.y) * skinWeight1.y;
+          if (skinWeight1.z > 0.0)
+            characterExtraSkin += getBoneMatrix(skinIndex1.z) * skinWeight1.z;
+          if (skinWeight1.w > 0.0)
+            characterExtraSkin += getBoneMatrix(skinIndex1.w) * skinWeight1.w;
         }
       #endif`,
     )
