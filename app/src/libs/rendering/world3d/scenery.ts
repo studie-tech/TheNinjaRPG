@@ -1,0 +1,59 @@
+import type { Grid } from "honeycomb-grid";
+import { Group } from "three";
+import type { TerrainHex } from "@/libs/hexgrid";
+import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
+import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
+import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import published from "@/libs/rendering/world3d/scenery.json";
+import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+
+/** Instance only scenery used by the sector; immutable geometry/materials remain with their bounded media leases. */
+export const createWorldScenery = async (
+  descriptions: readonly WorldSpriteDescription[],
+  grid: Grid<TerrainHex>,
+  signal: AbortSignal,
+) => {
+  signal.throwIfAborted();
+  const container = new Group();
+  const leases: ReturnType<typeof acquireModelMedia>[] = [];
+  const instances: ReturnType<typeof instanceWorldModel>[] = [];
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    container.removeFromParent();
+    for (const batch of instances) batch.dispose();
+    for (const lease of leases) lease.release();
+    signal.removeEventListener("abort", dispose);
+  };
+  signal.addEventListener("abort", dispose, { once: true });
+  try {
+    const layout = worldSceneryLayout(descriptions, grid, published);
+    const missing = await Promise.all(
+      [...layout.groups.values()].map(async ({ definition, matrices }) => {
+        const lease = acquireModelMedia(definition.media);
+        leases.push(lease);
+        try {
+          const source = await lease.resource;
+          signal.throwIfAborted();
+          const batch = instanceWorldModel(source.scene, matrices, 16);
+          instances.push(batch);
+          container.add(batch.container);
+          return 0;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          return matrices.length;
+        }
+      }),
+    );
+    return {
+      container,
+      dispose,
+      missingAssets:
+        layout.missingAssets + missing.reduce((sum, value) => sum + value, 0),
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+};

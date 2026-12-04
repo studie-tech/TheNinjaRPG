@@ -157,6 +157,10 @@ export const sectorSpriteDescriptions = (options: {
       sprites.push({
         id: object.id,
         kind: "decoration",
+        groundPoint: {
+          x: x + tile.width * (object.offsetX ?? 0),
+          y: y + h * (object.offsetY ?? 0),
+        },
         image: asset.filepath,
         frame: asset.frame,
         shadow: asset.shadow,
@@ -1012,6 +1016,8 @@ export type WorldSpriteDescription = {
   y: number;
   size: number;
   groundY: number;
+  /** Authored ground contact before image-anchor lift; physical models retain map offsets without sprite-height bias. */
+  groundPoint?: { x: number; y: number };
   width?: number;
   anchorX?: number;
   anchorY?: number;

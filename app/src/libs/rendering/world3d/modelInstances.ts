@@ -1,13 +1,22 @@
 import type { Matrix4, Object3D } from "three";
 import { Group, InstancedMesh, Mesh, SkinnedMesh } from "three";
 
-/** Batch static copies while retaining the geometry/material lease and each template node's decode transform. */
+/** Batch static copies with shared source resources; finite ground cells let the camera cull distant copies independently. */
 export const instanceWorldModel = (
   template: Object3D,
   placements: readonly Matrix4[],
+  cellSize = Number.POSITIVE_INFINITY,
 ) => {
+  if (!(cellSize > 0)) throw new Error("Instance cells require a positive size");
   const container = new Group();
   const meshes: InstancedMesh[] = [];
+  const cells = new Map<string, Matrix4[]>();
+  for (const placement of placements) {
+    const key = `${Math.floor(placement.elements[12] / cellSize)},${Math.floor(placement.elements[14] / cellSize)}`;
+    const cell = cells.get(key) ?? [];
+    cell.push(placement);
+    cells.set(key, cell);
+  }
   template.updateWorldMatrix(true, true);
   const inverse = template.matrixWorld.clone().invert();
   try {
@@ -16,21 +25,19 @@ export const instanceWorldModel = (
         if (!(source instanceof Mesh)) return;
         if (source instanceof SkinnedMesh)
           throw new Error("Animated models require their own character rig");
-        const mesh = new InstancedMesh(
-          source.geometry,
-          source.material,
-          placements.length,
-        );
         const local = source.matrixWorld.clone().premultiply(inverse);
-        for (const [index, placement] of placements.entries())
-          mesh.setMatrixAt(index, placement.clone().multiply(local));
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.computeBoundingBox();
-        mesh.computeBoundingSphere();
-        container.add(mesh);
-        meshes.push(mesh);
+        for (const cell of cells.values()) {
+          const mesh = new InstancedMesh(source.geometry, source.material, cell.length);
+          for (const [index, placement] of cell.entries())
+            mesh.setMatrixAt(index, placement.clone().multiply(local));
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.computeBoundingBox();
+          mesh.computeBoundingSphere();
+          container.add(mesh);
+          meshes.push(mesh);
+        }
       });
   } catch (error) {
     for (const mesh of meshes) mesh.dispose();
