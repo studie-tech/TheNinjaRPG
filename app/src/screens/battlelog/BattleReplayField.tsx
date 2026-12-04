@@ -5,7 +5,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { BattleAction } from "@/drizzle/schema";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLightLayout } from "@/hooks/light-layout";
@@ -18,10 +17,10 @@ import { getBattleGrid } from "@/libs/combat/util";
 import {
   type CombatCameraView,
   type CombatSceneSnapshot,
-  createCombatScene,
 } from "@/libs/rendering/scenes/combat";
 import { cn } from "@/libs/shadui";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 
 /** Read-only combat playback with camera gestures, without combat drivers or tutorial effects. */
 export default function BattleReplayField({
@@ -61,7 +60,6 @@ export default function BattleReplayField({
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const invalidatePending = useRef<(() => void) | null>(null);
-  const loadCatalog = useCharacterCatalogLoader({ preload: true });
   const ids = assetIds;
   const assets = api.misc.getAllGameAssetNames.useQuery(
     { ids },
@@ -128,11 +126,10 @@ export default function BattleReplayField({
     "combat",
     mount,
     async (element, signal, onError) =>
-      createCombatScene({
+      createWorldCombatScene({
         mount: element,
         signal,
         onError,
-        characterCatalog: await loadCatalog(),
         getSnapshot: () => {
           if (!snapshot.current) throw new Error("Replay snapshot unavailable");
           return {

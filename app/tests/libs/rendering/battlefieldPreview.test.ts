@@ -6,7 +6,7 @@ import {
 } from "@/libs/contentReview/battlefield";
 import { createBattlefieldPreview } from "@/libs/rendering/scenes/battlefieldPreview";
 import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
-import * as combat from "@/libs/rendering/scenes/combat";
+import * as combat from "@/libs/rendering/world3d/combat";
 import * as audio from "@/utils/audio";
 
 let frames: CombatSceneSnapshot[];
@@ -17,10 +17,23 @@ beforeEach(() => {
   frames = [];
   sounds = [];
   vi.spyOn(audio, "preloadAudioBuffers").mockResolvedValue(undefined);
-  vi.spyOn(combat, "createCombatScene").mockImplementation(async (options) => {
+  vi.spyOn(combat, "createWorldCombatScene").mockImplementation(async (options) => {
     const seen = new Set<string>();
     const renderAt = async () => {
       const snapshot = options.getSnapshot();
+      for (const id of options.anchors?.wanted().keys() ?? [])
+        options.anchors?.report(id, {
+          x: 100,
+          foot: 100,
+          top: 80,
+          tile: 20,
+          width: 400,
+          height: 300,
+          polygon: [
+            { x: 90, y: 90 },
+            { x: 110, y: 110 },
+          ],
+        });
       frames.push(structuredClone(snapshot));
       for (const effect of [
         ...snapshot.battle.groundEffects,
@@ -32,14 +45,17 @@ beforeEach(() => {
       }
     };
     return {
-      canvas: document.createElement("canvas"),
+      canvas: Object.assign(document.createElement("canvas"), {
+        width: 400,
+        height: 300,
+      }),
       grid: {},
       dispose: () => {},
       refresh: () => {
         void renderAt();
       },
       renderAt,
-    } as unknown as Awaited<ReturnType<typeof combat.createCombatScene>>;
+    } as unknown as Awaited<ReturnType<typeof combat.createWorldCombatScene>>;
   });
 });
 afterEach(() => {
@@ -67,6 +83,17 @@ const pattern = {
   coordinates: [{ longitude: -2, latitude: 0 }],
   randomCount: 1,
 };
+
+it("uses facing modular characters and projected bounds for detached preview captures", async () => {
+  const result = await preview({ effects: [], targetAvatar: null, assets: [] });
+  const users = frames.at(-1)!.battle.usersState;
+  expect(users.map((user) => user.direction)).toEqual(["left", "right"]);
+  expect(users.every((user) => !!user.spriteAppearance)).toBe(true);
+  const captures = await result.captureFrames();
+  expect(captures).toHaveLength(1);
+  expect(captures[0]!.canvas.width).toBe(44);
+  expect(captures[0]!.canvas.height).toBe(58);
+});
 
 it("keeps TARGET artwork on the authored footprint when the display victim moves", async () => {
   await preview(

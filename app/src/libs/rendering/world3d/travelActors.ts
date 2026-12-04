@@ -27,6 +27,7 @@ import {
   travelActorPlacements,
   travelAvatar,
 } from "@/libs/rendering/travelPlacements";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
 import {
   acquireCharacterModelAnimation,
@@ -91,12 +92,9 @@ export const createWorldTravelActors = (options: {
     const signal = record.controller.signal;
     try {
       const user = record.placement.user;
-      if (user?.spriteAppearance) {
-        const model = await loadCharacterModelAppearance(
-          user.spriteAppearance,
-          "idle",
-          signal,
-        );
+      const appearance = user && resolveWorldActorAppearance(user);
+      if (appearance) {
+        const model = await loadCharacterModelAppearance(appearance, "idle", signal);
         if (signal.aborted) {
           model.dispose();
           return;
@@ -106,10 +104,7 @@ export const createWorldTravelActors = (options: {
         record.mixer = new AnimationMixer(model.root);
         record.mixer.clipAction(model.clip).play();
         // Walking can begin as soon as its small clip arrives; the current pose remains visible.
-        record.walk = acquireCharacterModelAnimation(
-          user.spriteAppearance.body,
-          "walk",
-        );
+        record.walk = acquireCharacterModelAnimation(appearance.body, "walk");
         void record.walk.resource
           .then((clip) => {
             if (signal.aborted) return;
@@ -186,7 +181,7 @@ export const createWorldTravelActors = (options: {
         }
       for (const placement of placements) {
         const signature = JSON.stringify([
-          placement.user?.spriteAppearance,
+          placement.user && resolveWorldActorAppearance(placement.user),
           placement.user?.avatar,
           placement.user?.avatarLight,
           placement.user?.npcScale,
