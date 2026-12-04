@@ -1,24 +1,54 @@
 import { Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader } from "three";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
+import { readBoundedWorldMedia } from "@/libs/rendering/world3d/mediaResource";
+import { withAbortTimeout } from "@/utils/http";
 import { isBunnyCdnUrl, textureImageUrl } from "@/utils/image";
 
 const held = new Map<string, Awaited<ReturnType<TextureLoader["loadAsync"]>>>();
 const images = createLeaseCache({
-  load: async (url: string) => {
-    const texture = await new TextureLoader().loadAsync(url);
-    texture.colorSpace = SRGBColorSpace;
-    held.set(url, texture);
-    return texture;
-  },
+  load: (url: string) =>
+    withAbortTimeout(async (signal) => {
+      const response = await fetch(url, { signal, redirect: "error" });
+      if (!response.ok || !response.body)
+        throw new Error("World artwork is unavailable");
+      const bytes = await readBoundedWorldMedia(response.body, 8 * 1024 * 1024);
+      const local = URL.createObjectURL(
+        new Blob([bytes], {
+          type: response.headers.get("content-type") ?? "application/octet-stream",
+        }),
+      );
+      let texture: Awaited<ReturnType<TextureLoader["loadAsync"]>> | undefined;
+      try {
+        texture = await new TextureLoader().loadAsync(local);
+        signal.throwIfAborted();
+        if (texture.image.width * texture.image.height > 16 * 1024 * 1024)
+          throw new Error("World artwork exceeds the decoded pixel limit");
+        texture.colorSpace = SRGBColorSpace;
+        held.set(url, texture);
+        return texture;
+      } catch (error) {
+        texture?.dispose();
+        throw error;
+      } finally {
+        URL.revokeObjectURL(local);
+      }
+    }, 30000),
   unload: async (url: string) => {
     held.get(url)?.dispose();
     held.delete(url);
   },
-  bytes: (texture) => (texture.image.width * texture.image.height * 4 * 4) / 3,
+  bytes: (texture) => texture.image.width * texture.image.height * 4 * (1 + 4 / 3),
   idleBudget: 8 * 1024 * 1024,
   idleLimit: 64,
   maxConcurrentLoads: 4,
 });
+
+/** Lease bounded CDN artwork without uploading an oversized animation sheet to the GPU. */
+export const acquireWorldTexture = (url: string, width = 0) => {
+  const resolved = textureImageUrl(url, width);
+  if (!isBunnyCdnUrl(resolved)) throw new Error("World artwork must use the media CDN");
+  return images.acquire(resolved);
+};
 
 /** Lease existing CDN marker/portrait art while its corresponding authored model is unavailable. */
 export const loadWorldBillboard = async (
@@ -27,10 +57,7 @@ export const loadWorldBillboard = async (
   signal: AbortSignal,
 ) => {
   signal.throwIfAborted();
-  const resolved = textureImageUrl(url, 256);
-  if (!isBunnyCdnUrl(resolved))
-    throw new Error("World marker artwork must use the media CDN");
-  const lease = images.acquire(resolved);
+  const lease = acquireWorldTexture(url, 256);
   let material: SpriteMaterial | undefined;
   let sprite: Sprite | undefined;
   let disposed = false;
