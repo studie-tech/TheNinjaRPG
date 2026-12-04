@@ -14,6 +14,7 @@ import {
 } from "three";
 import type { GameFrame } from "@/libs/rendering/runtime";
 import { createWorldCloudShadows3d } from "@/libs/rendering/world3d/cloudShadows";
+import { createWorldWind3d } from "@/libs/rendering/world3d/wind";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import { clamp } from "@/utils/math";
@@ -28,6 +29,10 @@ export const createWorldWeather3d = (options: {
 }) => {
   options.signal.throwIfAborted();
   const clouds = createWorldCloudShadows3d({
+    ...options,
+    invalidate: options.invalidate ?? (() => {}),
+  });
+  const wind = createWorldWind3d({
     ...options,
     invalidate: options.invalidate ?? (() => {}),
   });
@@ -104,6 +109,7 @@ export const createWorldWeather3d = (options: {
     falling = false;
     moving = false;
     clouds.dispose();
+    wind.dispose();
     particles?.geometry.dispose();
     particles?.material.dispose();
     container.removeFromParent();
@@ -116,7 +122,7 @@ export const createWorldWeather3d = (options: {
     light,
     dispose,
     isFalling: () => falling,
-    isMoving: () => moving,
+    isMoving: () => moving || wind.isMoving(),
     ready: clouds.ready,
     get missingAssets() {
       return clouds.missingAssets;
@@ -156,6 +162,7 @@ export const createWorldWeather3d = (options: {
         1 - strength * (cloudy ? 0.12 : weather.kind === "sandstorm" ? 0.72 : 0.55);
       light.ambient = 1 - strength * (cloudy ? 0.05 : 0.18);
       clouds.update(frame, cloudy && shadows ? strength : 0, sun);
+      wind.update(frame, enabled, strength);
       moving = strength > 0 && (!cloudy || (shadows && sun.day > 0));
       if (strength > 0) {
         stormColour

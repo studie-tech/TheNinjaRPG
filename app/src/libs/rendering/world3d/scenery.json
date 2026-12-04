@@ -591,7 +591,8 @@
         "decodedBytes": 16408
       },
       "displayHeight": 6.778726746532492,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "tree.desert.palm.leaning-b9960ab7c8": {
       "media": {
@@ -601,7 +602,8 @@
         "decodedBytes": 16576
       },
       "displayHeight": 6.78028328520076,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "tree.desert.palm.young-3e10cb219a": {
       "media": {
@@ -611,7 +613,8 @@
         "decodedBytes": 16788
       },
       "displayHeight": 4.808608013792249,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "oasis.well-7d1fa9ae55": {
       "media": {
@@ -641,7 +644,8 @@
         "decodedBytes": 2744
       },
       "displayHeight": 0.9694179345904289,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "ground-detail.dry-grass-3e0ede92b1": {
       "media": {
@@ -651,7 +655,8 @@
         "decodedBytes": 2752
       },
       "displayHeight": 0.9694179345904289,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "ground-detail.snow-grass-fa5f6b54b3": {
       "media": {
@@ -661,7 +666,8 @@
         "decodedBytes": 2756
       },
       "displayHeight": 0.9694179345904289,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "ground-detail.fern-054eeaa24a": {
       "media": {
@@ -671,7 +677,8 @@
         "decodedBytes": 6048
       },
       "displayHeight": 1.3810817836742735,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "ground-detail.desert-sprig-f96b7cc2ae": {
       "media": {
@@ -681,7 +688,8 @@
         "decodedBytes": 2760
       },
       "displayHeight": 0.9694179345904289,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "ground-detail.snow-juniper-3d77c877ce": {
       "media": {
@@ -691,7 +699,8 @@
         "decodedBytes": 2760
       },
       "displayHeight": 0.9694179345904289,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "ground-detail.flowers-c573fb86f1": {
       "media": {
@@ -701,7 +710,8 @@
         "decodedBytes": 33356
       },
       "displayHeight": 1.0657479371322989,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "ground-detail.pebbles-a2e95155ba": {
       "media": {
@@ -741,7 +751,8 @@
         "decodedBytes": 29656
       },
       "displayHeight": 7.625219660834466,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "woodland.cedar-de310299f4": {
       "media": {
@@ -751,7 +762,8 @@
         "decodedBytes": 7272
       },
       "displayHeight": 6.493523954224676,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "woodland.golden-tree-0db68020c1": {
       "media": {
@@ -761,7 +773,8 @@
         "decodedBytes": 29692
       },
       "displayHeight": 7.625219660834466,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "cactus.saguaro-7aafe4dd3c": {
       "media": {
@@ -871,7 +884,8 @@
         "decodedBytes": 9120
       },
       "displayHeight": 6.493523954224676,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "woodland.bamboo-4548a744a5": {
       "media": {
@@ -881,7 +895,8 @@
         "decodedBytes": 41408
       },
       "displayHeight": 5.347009441339956,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.018
     },
     "woodland.dojo-766825c0ea": {
       "media": {
@@ -941,7 +956,8 @@
         "decodedBytes": 73588
       },
       "displayHeight": 1.9480347072162765,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "woodland.lantern-36434e224c": {
       "media": {
@@ -971,7 +987,8 @@
         "decodedBytes": 5648
       },
       "displayHeight": 1.4894019778398695,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "woodland.fence-f2f3dca339": {
       "media": {
@@ -1001,7 +1018,8 @@
         "decodedBytes": 2728
       },
       "displayHeight": 0.9694179345904289,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "grass.sprout-13922a9eb6": {
       "media": {
@@ -1011,7 +1029,8 @@
         "decodedBytes": 6036
       },
       "displayHeight": 1.3810817836742735,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "grass.flower-fade6d6799": {
       "media": {
@@ -1021,7 +1040,8 @@
         "decodedBytes": 33336
       },
       "displayHeight": 1.0657479371322989,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "grass.pebble-7d5010137b": {
       "media": {
@@ -1041,7 +1061,8 @@
         "decodedBytes": 5644
       },
       "displayHeight": 1.4894019778398695,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "world.shrub-6a883a9dfb": {
       "media": {
@@ -1051,7 +1072,8 @@
         "decodedBytes": 12228
       },
       "displayHeight": 1.9480347072162765,
-      "randomRotation": true
+      "randomRotation": true,
+      "wind": 0.11
     },
     "world.stump-91f380dcc4": {
       "media": {

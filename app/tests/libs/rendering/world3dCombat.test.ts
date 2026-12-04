@@ -12,6 +12,7 @@ import {
   Scene,
   Vector3,
 } from "three";
+import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
 import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import * as fighters from "@/libs/rendering/world3d/combatActors";
@@ -221,6 +222,17 @@ it("keeps initial arrivals quiet, presents physical terrain and releases its own
   expect(f.game.dispose).toHaveBeenCalledTimes(1);
   expect(f.options.mount.childElementCount).toBe(0);
   expect(f.options.onError).not.toHaveBeenCalled();
+});
+
+it("keeps weather and foliage on the ambient cadence while combat is idle", async () => {
+  const f = fixture();
+  f.state.weather = { kind: "rain", intensity: 1 };
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: AMBIENT_FRAME_RATE }),
+  );
+  field.dispose();
 });
 
 it("does not wait forever for optional artwork after cancellation", async () => {

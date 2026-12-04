@@ -599,12 +599,12 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         moving ||
         playback.isPlaying() ||
         transformation.isPlaying() ||
-        weather.isMoving() ||
         actors.isAnimating() ||
         effects.isPlaying() ||
         feedback.active() > 0 ||
         dragging ||
         following;
+      // Foliage and weather share ambient pacing; gameplay motion retains full-rate presentation.
       const nextRate = !snapshot.active
         ? 0
         : animating || options.advance
