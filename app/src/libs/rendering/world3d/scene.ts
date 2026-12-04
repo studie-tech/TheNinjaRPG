@@ -14,6 +14,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { renderingFrames } from "@/libs/rendering/frameLoop";
 import { baseRenderResolution } from "@/libs/rendering/renderQuality";
 import { readRenderQuality, subscribeRenderQuality } from "@/libs/visualEffects";
 
@@ -23,6 +24,8 @@ export const createWorldScene = (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   presentation?: "world" | "portrait";
+  /** Logical output width for an offscreen/editor capture; displayed canvases remain responsive. */
+  width?: number;
   height?: (width: number) => number;
 }) => {
   options.signal.throwIfAborted();
@@ -75,7 +78,7 @@ export const createWorldScene = (options: {
   const ray = new Raycaster(),
     pointer = new Vector2();
   let disposed = false,
-    frame = 0,
+    pending: (() => void) | undefined,
     framing = { width: 40, height: 30 };
   let height = 400;
   const contextLost = (event: Event) => {
@@ -84,7 +87,8 @@ export const createWorldScene = (options: {
   };
   canvas.addEventListener("webglcontextlost", contextLost);
   const render = () => {
-    frame = 0;
+    pending?.();
+    pending = undefined;
     if (disposed || document.hidden) return;
     try {
       renderer.render(scene, camera);
@@ -93,10 +97,10 @@ export const createWorldScene = (options: {
     }
   };
   const invalidate = () => {
-    if (!disposed && !frame) frame = requestAnimationFrame(render);
+    if (!disposed && !pending) pending = renderingFrames.subscribe(render);
   };
   const resize = () => {
-    const width = Math.max(1, options.mount.clientWidth);
+    const width = Math.max(1, options.width ?? options.mount.clientWidth);
     height =
       options.height?.(width) ??
       (portrait ? width * 1.25 : Math.max(300, Math.min(640, width * 0.8)));
@@ -116,7 +120,7 @@ export const createWorldScene = (options: {
         isTouch: matchMedia("(pointer: coarse)").matches,
       }),
     );
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
     invalidate();
   };
   const observer = new ResizeObserver(resize);
@@ -128,7 +132,8 @@ export const createWorldScene = (options: {
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    cancelAnimationFrame(frame);
+    pending?.();
+    pending = undefined;
     observer.disconnect();
     unsubscribeQuality();
     controls.dispose();
@@ -156,6 +161,8 @@ export const createWorldScene = (options: {
     },
     resize,
     invalidate,
+    /** A controller presents its complete sampled frame once, consuming any queued invalidation. */
+    renderNow: render,
     dispose,
     /** Fit the camera and directional shadow volume to the same physical scene bounds. */
     fit: (bounds: Box3, cameraOffset = new Vector3(30, 40, 35)) => {

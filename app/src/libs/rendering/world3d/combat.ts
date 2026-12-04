@@ -1,0 +1,833 @@
+import alea from "alea";
+import { Box3, Color, Mesh, MOUSE, TOUCH, Vector3 } from "three";
+import { ID_SFX_MOVE } from "@/drizzle/constants";
+import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
+import { COMBAT_SECONDS } from "@/libs/combat/constants";
+import { combatHits, type HitSeverity } from "@/libs/combat/playback";
+import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
+import { getBackgroundColor } from "@/libs/rendering/biomes";
+import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
+import { nextCombatHoverCursor } from "@/libs/rendering/combatHover";
+import {
+  AMBIENT_FRAME_RATE,
+  MAX_FRAME_RATE,
+  renderingFrames,
+  STILL_FRAME_RATE,
+} from "@/libs/rendering/frameLoop";
+import type {
+  CombatHover,
+  CombatPresented,
+  CombatSceneSnapshot,
+  createCombatScene,
+} from "@/libs/rendering/scenes/combat";
+import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
+import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import { createWorldCombatActors } from "@/libs/rendering/world3d/combatActors";
+import { createWorldCombatEffects } from "@/libs/rendering/world3d/combatEffects";
+import { createWorldCombatFeedback } from "@/libs/rendering/world3d/combatFeedback";
+import {
+  createWorldCombatTerrain,
+  prepareWorldCombatTerrain,
+} from "@/libs/rendering/world3d/combatTerrain";
+import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { worldSunlight } from "@/libs/rendering/worldSunlight";
+import { readVisualEffects, subscribeVisualEffects } from "@/libs/visualEffects";
+
+/** Present battle snapshots on physical terrain; the shared playback queue remains authoritative for visual action timing. */
+export const createWorldCombatScene = async (options: WorldCombatOptions) => {
+  options.signal.throwIfAborted();
+  const owner = new AbortController();
+  const initial = options.getSnapshot();
+  const game = createWorldScene({
+    ...options,
+    signal: owner.signal,
+    width: options.viewport
+      ? options.viewport.width * (options.viewport.magnify ?? 1)
+      : undefined,
+    height: (width) =>
+      width * hexGridHeightRatio(initial.battle.width, initial.battle.height),
+  });
+  let cleanup = () => {
+    owner.abort();
+    game.dispose();
+  };
+  try {
+    const data = prepareWorldCombatTerrain(
+      initial.battle,
+      alea(options.seed ?? initial.battle.id),
+      options.lightLayout,
+    );
+    const terrain = createWorldCombatTerrain(data);
+    cleanup = () => {
+      terrain.dispose();
+      owner.abort();
+      game.dispose();
+    };
+    const preferences = readVisualEffects();
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let disposed = false,
+      dirty = true,
+      seeking = false,
+      capturing = false;
+    let clock = 0,
+      lastAt = 0,
+      lastFrameAt = -Infinity,
+      moving = false;
+    let unsubscribeFrame: (() => void) | undefined;
+    let previous: CombatSceneSnapshot | undefined;
+    let presented: CombatPresented = { battle: initial.battle };
+    let effectsKnown = false,
+      effectsShown = false,
+      effectsReady: Promise<void> = Promise.resolve();
+    let settleEffects: () => void = () => {};
+    const firstEffects = new Promise<void>((resolve) => {
+      settleEffects = resolve;
+    });
+    const playback = createCombatPlayback(initial.battle);
+    const optionalFailure = (error: unknown) =>
+      reportRendererFailure(error, {
+        surface: options.surface ?? "combat",
+        phase: "init",
+      });
+    const playSound = (id: string, gain = 1) => {
+      const snapshot = options.getSnapshot();
+      const sound = snapshot.assets.find((asset) => asset.id === id);
+      if (snapshot.active && snapshot.sound && sound?.url)
+        options.play(sound.url, snapshot.volume * gain);
+    };
+    const actors = createWorldCombatActors({
+      grid: data.grid,
+      signal: owner.signal,
+      invalidate: wake,
+      onStep: () => playSound(ID_SFX_MOVE),
+      onError: optionalFailure,
+    });
+    const effects = createWorldCombatEffects({
+      grid: data.grid,
+      signal: owner.signal,
+      invalidate: wake,
+      onError: optionalFailure,
+      play: options.play,
+      position: actors.position,
+    });
+    const feedback = createWorldCombatFeedback({
+      signal: owner.signal,
+      invalidate: wake,
+      onError: optionalFailure,
+    });
+    game.scene.add(
+      terrain.container,
+      actors.container,
+      effects.container,
+      feedback.container,
+    );
+    const bounds = new Box3().setFromObject(terrain.container);
+    game.fit(bounds, new Vector3(0, 40, 35));
+    game.camera.zoom = Math.max(1, Math.min(3, options.initialZoom));
+    game.camera.updateProjectionMatrix();
+    const fieldCentre = game.controls.target.clone();
+    game.scene.background = new Color(
+      getBackgroundColor(initial.battle.background).color,
+    );
+    game.scene.fog = null;
+    const point = (tile: TerrainHex) => {
+      const at = worldGroundPoint(tile, tile.width);
+      return new Vector3(at.x, worldGroundHeight(tile), at.z);
+    };
+    if (options.focus) {
+      // Preview focus arrives in its logical pixel grid, before magnification or physical projection.
+      const units =
+        (4 * stackedHexWidths(initial.battle.width)) /
+        (options.viewport?.width ?? options.mount.clientWidth);
+      const tile = data.grid.pointToHex(
+        { x: options.focus.x * units, y: options.focus.y * units },
+        { allowOutside: false },
+      );
+      if (tile) {
+        const shift = point(tile).sub(game.controls.target);
+        game.controls.target.add(shift);
+        game.camera.position.add(shift);
+      }
+    }
+    game.controls.enabled = options.interactive !== false;
+    game.controls.mouseButtons.LEFT = MOUSE.PAN;
+    game.controls.mouseButtons.RIGHT = MOUSE.ROTATE;
+    game.controls.touches.ONE = TOUCH.PAN;
+    game.controls.touches.TWO = TOUCH.DOLLY_PAN;
+    game.controls.screenSpacePanning = false;
+    game.controls.minZoom = 1;
+    game.controls.maxZoom = 3;
+    game.canvas.setAttribute(
+      "aria-label",
+      "Three-dimensional battlefield. Select an action, then a hex. Drag to pan, right-drag to rotate; scroll or pinch to zoom.",
+    );
+    game.canvas.style.touchAction = options.interactive === false ? "auto" : "none";
+    const overlay = document.createElement("div");
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.style.cssText =
+      "position:absolute;inset:0;pointer-events:none;overflow:hidden";
+    const priorPosition = options.mount.style.position;
+    const ownsPosition = getComputedStyle(options.mount).position === "static";
+    if (ownsPosition) options.mount.style.position = "relative";
+    options.mount.appendChild(overlay);
+    cleanup = () => {
+      overlay.remove();
+      terrain.dispose();
+      owner.abort();
+      game.dispose();
+      options.mount.style.position = priorPosition;
+    };
+    const labels = new Map<TerrainHex, HTMLSpanElement>();
+    let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined;
+    let sceneryReady: Promise<void> = Promise.resolve();
+    let pointer: { clientX: number; clientY: number } | undefined;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let multi = false,
+      dragging = false,
+      manualCamera = false;
+    let hoverKey = "",
+      highlightInputs: unknown[] = [],
+      desiredCursor: "pointer" | "default" = "default";
+    let publishedZoom = game.camera.zoom,
+      zoomTimer: ReturnType<typeof setTimeout> | undefined;
+    let followed = "";
+    const shake = new Vector3(),
+      right = new Vector3(),
+      up = new Vector3();
+    let viewport = game.canvas.getBoundingClientRect();
+    const project = (at: Vector3) => {
+      const rect = viewport;
+      const p = at.clone().project(game.camera);
+      return {
+        x: ((p.x + 1) * rect.width) / 2,
+        y: ((1 - p.y) * rect.height) / 2,
+        depth: p.z,
+      };
+    };
+    const reportAnchors = () => {
+      if (!options.anchors) return;
+      const { width, height } = viewport;
+      for (const [id, { anchor }] of options.anchors.wanted()) {
+        const tile =
+          anchor.kind === "tile"
+            ? data.grid.getHex({ col: anchor.x, row: anchor.y })
+            : undefined;
+        if (!tile) {
+          options.anchors.report(id, null);
+          continue;
+        }
+        const at = point(tile),
+          foot = project(at),
+          top = project(at.clone().add(new Vector3(0, 1.9, 0)));
+        const polygon = tile.corners.map((corner) => {
+          const p = worldGroundPoint(corner, tile.width);
+          return project(new Vector3(p.x, at.y, p.z));
+        });
+        options.anchors.report(id, {
+          x: foot.x,
+          foot: foot.y,
+          top: top.y,
+          tile: Math.max(
+            1,
+            Math.max(...polygon.map((p) => p.y)) - Math.min(...polygon.map((p) => p.y)),
+          ),
+          width,
+          height,
+          polygon,
+        });
+      }
+    };
+    const pick = (at: { clientX: number; clientY: number }) => {
+      game.scene.updateMatrixWorld(true);
+      const ray = game.rayAt(at);
+      const tile = terrain.pick(ray);
+      const body = ray.intersectObjects(actors.proxies(), false)[0];
+      const obstacle =
+        body &&
+        ray
+          .intersectObjects(
+            [terrain.container, ...(scenery ? [scenery.container] : [])],
+            true,
+          )
+          .find((hit) => hit.object instanceof Mesh);
+      // A proxy is cheap to pick, but a cliff or upright prop still hides a body behind it.
+      const actor =
+        body && (!obstacle || body.distance <= obstacle.distance + 0.01)
+          ? actors.hit(body.object)
+          : null;
+      return { tile, actor, effect: effects.hit(ray.ray) };
+    };
+    const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
+      actors.sync(
+        { battle: snapshot.battle, viewer: snapshot.viewer, aggro: snapshot.aggro },
+        seek,
+      );
+      const known = [
+        ...(snapshot.battle.extraState.textureAssets ?? []),
+        ...(snapshot.battle.extraState.sfxAssets ?? []),
+      ].every((id) => snapshot.requestedIds.has(id));
+      if (known) {
+        effectsReady = effects.sync(
+          { ...snapshot, sound: snapshot.active && snapshot.sound },
+          seek || (!effectsShown && !options.showInitialAppearance),
+        );
+        if (!effectsKnown) void effectsReady.then(settleEffects, settleEffects);
+        effectsKnown = true;
+      }
+      previous = snapshot;
+      dirty = false;
+      highlightInputs = [];
+    };
+    const highlights = (snapshot: CombatSceneSnapshot, tile: TerrainHex | null) => {
+      const expired =
+        Date.now() -
+          snapshot.timeDiff -
+          new Date(snapshot.battle.roundStartAt).getTime() >=
+        COMBAT_SECONDS * 1000;
+      const inputs = [
+        snapshot.battle,
+        snapshot.userId,
+        snapshot.action,
+        snapshot.actions,
+        snapshot.revision,
+        snapshot.timeDiff,
+        snapshot.targetTiles,
+        tile,
+        expired,
+      ];
+      if (
+        inputs.length === highlightInputs.length &&
+        inputs.every((value, i) => value === highlightInputs[i])
+      )
+        return;
+      highlightInputs = inputs;
+      const user = snapshot.battle.usersState.find(
+        (user) => user.userId === snapshot.userId,
+      );
+      const active =
+        user &&
+        calcActiveUser(snapshot.battle, user.userId, snapshot.timeDiff, {
+          precomputedUserId: user.userId,
+          precomputedActions: snapshot.actions,
+        }).actor;
+      const canUse =
+        !!user &&
+        active?.userId === user.userId &&
+        actionPointsAfterAction(user, snapshot.battle, snapshot.action).canAct;
+      const plan = combatHighlightPlan({
+        grid: data.grid,
+        battle: snapshot.battle,
+        user,
+        action: snapshot.action,
+        actions: snapshot.actions,
+        hovered: tile,
+        canUse,
+        timeDiff: snapshot.timeDiff,
+        targetTiles: snapshot.targetTiles,
+      });
+      terrain.highlight(plan);
+      desiredCursor = plan.valid ? "pointer" : "default";
+    };
+    const updateLabels = (visible: boolean) => {
+      if (visible && !labels.size)
+        for (const tile of data.grid)
+          if (tile.name) {
+            const label = document.createElement("span");
+            label.textContent = tile.name;
+            label.style.cssText =
+              "position:absolute;left:0;top:0;font:10px Arial,sans-serif;color:#fff;opacity:.5;text-shadow:0 1px 2px #000;white-space:nowrap";
+            overlay.appendChild(label);
+            labels.set(tile, label);
+          }
+      const { width, height } = viewport;
+      for (const [tile, label] of labels) {
+        const p = project(point(tile));
+        const shown =
+          visible &&
+          p.depth >= -1 &&
+          p.depth <= 1 &&
+          p.x >= 0 &&
+          p.x <= width &&
+          p.y >= 0 &&
+          p.y <= height;
+        const display = shown ? "" : "none";
+        if (label.style.display !== display) label.style.display = display;
+        if (shown) {
+          const transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-50%)`;
+          if (label.style.transform !== transform) label.style.transform = transform;
+        }
+      }
+    };
+    const sample = (delta: number, capture = false) => {
+      const snapshot = options.getSnapshot();
+      viewport = game.canvas.getBoundingClientRect();
+      const reduced = motion.matches || !preferences.spriteAnimations;
+      const seek = seeking;
+      seeking = false;
+      const instant =
+        seek ||
+        reduced ||
+        !snapshot.active ||
+        capture ||
+        !!options.staticActors ||
+        !!options.advance;
+      playback.receive(snapshot.battle);
+      const shown = playback.tick({
+        now: clock,
+        instant,
+        moving,
+        cue: actors.cue,
+        projectilesArrived: effects.projectilesArrived,
+      });
+      const logVersion = playback.logVersion();
+      const hits =
+        shown !== presented.battle || logVersion !== presented.logVersion
+          ? (() => {
+              const landed = playback.takeHits();
+              const result = instant ? [] : combatHits(presented.battle, shown, landed);
+              presented = { battle: shown, logVersion };
+              options.onPresent?.(presented);
+              return result;
+            })()
+          : [];
+      const view = { ...snapshot, battle: shown };
+      if (
+        dirty ||
+        !effectsKnown ||
+        !previous ||
+        shown !== previous.battle ||
+        snapshot.revision !== previous.revision ||
+        snapshot.assets !== previous.assets ||
+        snapshot.requestedIds !== previous.requestedIds ||
+        snapshot.viewer !== previous.viewer ||
+        snapshot.aggro !== previous.aggro ||
+        snapshot.active !== previous.active ||
+        snapshot.sound !== previous.sound ||
+        snapshot.volume !== previous.volume
+      )
+        sync(view, seek);
+      if (seek) feedback.reset();
+      const struck = new Map<string, { x: number; z: number; severity: HitSeverity }>();
+      for (const hit of hits) {
+        const head = actors.headPosition(hit.userId);
+        if (!head) continue;
+        const direction = actors.hitDirection(hit.userId, playback.actorId(hit.userId));
+        feedback.show({
+          ...hit,
+          x: head.x,
+          y: head.y,
+          z: head.z,
+          dirX: direction.x,
+          dirZ: direction.z,
+        });
+        const old = struck.get(hit.userId);
+        if (hit.amount < 0 && (!old || SEVERITY[hit.severity] > SEVERITY[old.severity]))
+          struck.set(hit.userId, { ...direction, severity: hit.severity });
+      }
+      for (const [id, { severity, ...direction }] of struck)
+        actors.react(id, direction, severity);
+      // Remove the previous frame's kick before controls and picking read the physical camera.
+      game.camera.position.sub(shake);
+      game.controls.target.sub(shake);
+      shake.set(0, 0, 0);
+      const picked = pointer && !dragging ? pick(pointer) : undefined;
+      const tile = picked?.actor?.tile ?? picked?.tile ?? null;
+      const hoveredId =
+        picked?.actor?.userId ??
+        shown.usersState.find(
+          (user) =>
+            user.longitude === tile?.col &&
+            user.latitude === tile.row &&
+            user.curHealth > 0 &&
+            !user.fledBattle,
+        )?.userId;
+      const scale = Math.max(
+        0.001,
+        (viewport.height * game.camera.zoom) / (game.camera.top - game.camera.bottom),
+      );
+      if (seek || options.staticActors) actors.snap(seek);
+      moving = actors.update(
+        { now: clock, delta, reducedMotion: reduced },
+        snapshot.userId,
+        hoveredId,
+        game.camera,
+        scale,
+      );
+      effects.animate({
+        now: clock,
+        reducedMotion: seek || reduced,
+        moving,
+        hoveredId: picked?.effect?.id ?? null,
+        camera: game.camera,
+        pixelsPerMetre: scale,
+      });
+      feedback.animate(clock, reduced, scale, game.camera);
+      const self = snapshot.battle.usersState.find(
+        (user) => user.userId === snapshot.userId,
+      );
+      const positionKey = `${snapshot.userId}:${self?.longitude}:${self?.latitude}`;
+      if (positionKey !== followed) {
+        followed = positionKey;
+        if (!dragging) manualCamera = false;
+      }
+      let following = false;
+      if (!manualCamera && !options.focus) {
+        const target =
+          game.camera.zoom > 1.5
+            ? (actors.position(snapshot.userId) ?? fieldCentre)
+            : fieldCentre;
+        const destination = target.clone();
+        destination.x = Math.max(bounds.min.x, Math.min(bounds.max.x, destination.x));
+        destination.z = Math.max(bounds.min.z, Math.min(bounds.max.z, destination.z));
+        const shift = destination.sub(game.controls.target);
+        following = shift.lengthSq() > 0.000001;
+        shift.multiplyScalar(reduced ? 1 : -Math.expm1(-8 * delta));
+        game.controls.target.add(shift);
+        game.camera.position.add(shift);
+      }
+      game.controls.update();
+      game.camera.updateMatrixWorld(true);
+      right.setFromMatrixColumn(game.camera.matrixWorld, 0);
+      up.setFromMatrixColumn(game.camera.matrixWorld, 1);
+      shake
+        .copy(right)
+        .multiplyScalar(feedback.shake.x)
+        .addScaledVector(up, feedback.shake.y);
+      game.controls.target.add(shake);
+      game.camera.position.add(shake);
+      game.camera.updateMatrixWorld(true);
+      const lightDate =
+        snapshot.lightDate ??
+        (snapshot.cycleEnabled
+          ? new Date(Date.now() - snapshot.timeDiff - (snapshot.sky?.shiftMs ?? 0))
+          : null);
+      const sun = worldSunlight(lightDate, 60000);
+      game.lighting.sun.intensity = preferences.sunlight ? 0.1 + sun.day * 2.9 : 0;
+      game.lighting.ambient.intensity =
+        preferences.dayNight && lightDate ? 0.2 + sun.day * 1.8 : 2;
+      game.lighting.sun.target.position.copy(game.controls.target);
+      game.lighting.sun.position
+        .copy(game.controls.target)
+        .add(new Vector3(sun.x * 45, sun.z * 45, -sun.y * 45));
+      game.setShadows(preferences.shadows && preferences.sunlight && sun.day > 0.02);
+      terrain.showGrid(snapshot.showHexOutlines);
+      highlights(snapshot, tile);
+      reportAnchors();
+      updateLabels(snapshot.showGridNumbers);
+      const cursor =
+        dragging && document.body.style.cursor !== "wait"
+          ? "grabbing"
+          : nextCombatHoverCursor(desiredCursor, document.body.style.cursor);
+      if (game.canvas.style.cursor !== cursor) game.canvas.style.cursor = cursor;
+      const ground =
+        tile &&
+        shown.groundEffects.some(
+          (effect) => effect.longitude === tile.col && effect.latitude === tile.row,
+        );
+      const hover: CombatHover | null =
+        pointer && tile && snapshot.inspect && (picked?.actor || hoveredId || ground)
+          ? {
+              tileKey: `${tile.col},${tile.row}`,
+              userId: hoveredId,
+              position: { x: pointer.clientX, y: pointer.clientY },
+            }
+          : null;
+      const key = hover
+        ? `${hover.tileKey}:${hover.userId}:${hover.position.x},${hover.position.y}`
+        : "";
+      if (key !== hoverKey) {
+        hoverKey = key;
+        options.onHover(hover);
+      }
+      if (effectsKnown) effectsShown = true;
+      game.renderNow();
+      const animating =
+        moving ||
+        playback.isPlaying() ||
+        actors.isAnimating() ||
+        effects.isPlaying() ||
+        feedback.active() > 0 ||
+        dragging ||
+        following;
+      return !snapshot.active
+        ? 0
+        : animating || options.advance
+          ? MAX_FRAME_RATE
+          : reduced
+            ? STILL_FRAME_RATE
+            : Math.max(AMBIENT_FRAME_RATE, effects.clipFrameRate());
+    };
+    let rate = MAX_FRAME_RATE,
+      nextAt = -Infinity;
+    const tick = (now: number) => {
+      if (disposed || document.hidden || capturing) return;
+      if (now < nextAt) return;
+      const delta = Math.min(0.1, Math.max(0, (now - (lastAt || now)) / 1000));
+      lastAt = now;
+      lastFrameAt = performance.now();
+      clock = options.advance ? options.advance(delta * 1000) : clock + delta * 1000;
+      try {
+        rate = sample(delta);
+      } catch (error) {
+        dispose();
+        options.onError(error);
+        return;
+      }
+      nextAt = now + renderingFrames.minimumInterval(rate || STILL_FRAME_RATE);
+      if (!rate) {
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
+      }
+    };
+    function wake() {
+      if (disposed || document.hidden || capturing) return;
+      nextAt = -Infinity;
+      if (!unsubscribeFrame) {
+        lastAt = performance.now();
+        unsubscribeFrame = renderingFrames.subscribe(tick);
+      }
+    }
+    const changed = () => {
+      if (publishedZoom !== game.camera.zoom) {
+        publishedZoom = game.camera.zoom;
+        if (zoomTimer) clearTimeout(zoomTimer);
+        zoomTimer = setTimeout(() => options.onZoom(publishedZoom), 300);
+      }
+      wake();
+    };
+    const pointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" && event.button !== 0) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size > 1) multi = true;
+    };
+    const pointerMove = (event: PointerEvent) => {
+      pointer = { clientX: event.clientX, clientY: event.clientY };
+      for (const start of pointers.values())
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6)
+          dragging = manualCamera = true;
+      wake();
+    };
+    const pointerUp = (event: PointerEvent) => {
+      const start = pointers.get(event.pointerId);
+      pointers.delete(event.pointerId);
+      if (
+        start &&
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6 &&
+        !multi &&
+        !dragging &&
+        options.interactive !== false &&
+        options.getSnapshot().active
+      ) {
+        const hit = pick(event),
+          tile = hit.actor?.tile ?? hit.tile;
+        if (tile)
+          options.onTap(
+            tile,
+            hit.actor
+              ? {
+                  tileKey: `${tile.col},${tile.row}`,
+                  userId: hit.actor.userId,
+                  position: { x: event.clientX, y: event.clientY },
+                }
+              : undefined,
+          );
+      }
+      if (!pointers.size) multi = dragging = false;
+      wake();
+    };
+    const pointerCancel = (event: PointerEvent) => {
+      pointers.delete(event.pointerId);
+      if (!pointers.size) multi = dragging = false;
+      wake();
+    };
+    const pointerLeave = () => {
+      pointer = undefined;
+      if (hoverKey) {
+        hoverKey = "";
+        options.onHover(null);
+      }
+      wake();
+    };
+    const visibility = () => {
+      lastAt = 0;
+      if (document.hidden) {
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
+      } else {
+        seeking = true;
+        wake();
+      }
+    };
+    const unsubscribePreferences = subscribeVisualEffects((key, value) => {
+      preferences[key] = value;
+      wake();
+    });
+    const unsubscribeAnchors = options.anchors?.onWanted(wake);
+    const inputs = () => {
+      const s = options.getSnapshot();
+      return [
+        s.battle,
+        s.userId,
+        s.timeDiff,
+        s.lightDate,
+        s.weather,
+        s.sky,
+        s.revision,
+        s.assets,
+        s.requestedIds,
+        s.action,
+        s.actions,
+        s.viewer,
+        s.active,
+        s.inspect,
+        s.sound,
+        s.volume,
+        s.showGridNumbers,
+        s.showHexOutlines,
+      ];
+    };
+    let lastInputs: unknown[] = [];
+    const timer = setInterval(() => {
+      if (disposed || document.hidden) return;
+      const next = inputs();
+      if (next.some((value, i) => value !== lastInputs[i])) {
+        lastInputs = next;
+        wake();
+      }
+    }, 100);
+    game.controls.addEventListener("change", changed);
+    for (const [name, handler] of [
+      ["pointerdown", pointerDown],
+      ["pointermove", pointerMove],
+      ["pointerup", pointerUp],
+      ["pointercancel", pointerCancel],
+      ["pointerleave", pointerLeave],
+    ] as const)
+      game.canvas.addEventListener(name, handler);
+    document.addEventListener("visibilitychange", visibility);
+    motion.addEventListener("change", wake);
+    options.signal.addEventListener("abort", dispose, { once: true });
+    cleanup = dispose;
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      unsubscribeFrame?.();
+      unsubscribePreferences();
+      unsubscribeAnchors?.();
+      clearInterval(timer);
+      if (zoomTimer) clearTimeout(zoomTimer);
+      owner.abort();
+      game.dispose();
+      terrain.dispose();
+      scenery?.dispose();
+      overlay.remove();
+      if (ownsPosition && options.mount.style.position === "relative")
+        options.mount.style.position = priorPosition;
+      game.controls.removeEventListener("change", changed);
+      for (const [name, handler] of [
+        ["pointerdown", pointerDown],
+        ["pointermove", pointerMove],
+        ["pointerup", pointerUp],
+        ["pointercancel", pointerCancel],
+        ["pointerleave", pointerLeave],
+      ] as const)
+        game.canvas.removeEventListener(name, handler);
+      document.removeEventListener("visibilitychange", visibility);
+      motion.removeEventListener("change", wake);
+      options.signal.removeEventListener("abort", dispose);
+      for (const [id] of options.anchors?.wanted() ?? [])
+        options.anchors?.report(id, null);
+      settleEffects();
+    }
+    try {
+      sync(initial);
+      wake();
+      const first = Promise.all([actors.ready(), firstEffects]);
+      sceneryReady = first
+        .then(async () => {
+          owner.signal.throwIfAborted();
+          scenery = await createWorldScenery(
+            data.scenery,
+            data.grid,
+            owner.signal,
+            Infinity,
+          );
+          if (owner.signal.aborted) {
+            scenery.dispose();
+            return;
+          }
+          game.scene.add(scenery.container);
+          wake();
+        })
+        .catch((error: unknown) => {
+          if (!owner.signal.aborted) optionalFailure(error);
+        });
+      const aborted = new Promise<void>((resolve) =>
+        owner.signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      await Promise.race([first, aborted]);
+      owner.signal.throwIfAborted();
+      return {
+        grid: data.grid,
+        canvas: game.canvas,
+        dispose,
+        /** Recorded seeks replace the presented state without replaying hits or sounds. */
+        seek: () => {
+          seeking = dirty = true;
+          wake();
+        },
+        refresh: () => {
+          dirty = true;
+          wake();
+        },
+        isPresenting: () =>
+          playback.isPlaying() && performance.now() - lastFrameAt < 500,
+        /** Sample an absolute presentation time after all currently referenced artwork settles. */
+        renderAt: async (timeMs: number) => {
+          if (disposed) return;
+          capturing = true;
+          clock = Math.max(0, timeMs);
+          try {
+            sample(0, true);
+            await Promise.race([
+              Promise.all([
+                actors.ready(),
+                effectsReady,
+                sceneryReady,
+                feedback.ready(),
+              ]),
+              aborted,
+            ]);
+            if (!disposed) sample(0, true);
+          } finally {
+            capturing = false;
+            lastAt = performance.now();
+            wake();
+          }
+        },
+        get missingAssets() {
+          return (
+            actors.missingAssets +
+            effects.missingAssets +
+            feedback.missingAssets +
+            (scenery?.missingAssets ?? 0)
+          );
+        },
+      };
+    } catch (error) {
+      dispose();
+      throw error;
+    }
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+};
+
+const SEVERITY: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 };
+type WorldCombatOptions = Omit<
+  Parameters<typeof createCombatScene>[0],
+  "characterCatalog"
+>;
