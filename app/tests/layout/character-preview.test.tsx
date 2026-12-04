@@ -20,7 +20,9 @@ const visualEffects = { ...DEFAULT_VISUAL_EFFECTS };
 const disposals: ReturnType<typeof vi.fn>[] = [];
 const CharacterPreview = (
   props: ComponentProps<typeof ApplicationCharacterPreview>,
-) => <ApplicationCharacterPreview {...props} catalog={characterCatalog} />;
+) => (
+  <ApplicationCharacterPreview {...props} catalog={characterCatalog} renderer="atlas" />
+);
 
 let update: (frame: GameFrame) => boolean | undefined;
 let createActor: Mock<typeof character.createLayeredCharacter>;
@@ -285,7 +287,7 @@ it("scrubs an exact shared pose without rebuilding the renderer or loading detai
       user={{}}
       animation="slash"
       resolution="gameplay"
-      inspection={{ direction: 5, playing: false, frame: 2 }}
+      inspection={{ direction: 5, playing: false, time: 0.16 }}
     />,
   );
   await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
@@ -301,7 +303,7 @@ it("scrubs an exact shared pose without rebuilding the renderer or loading detai
       user={{}}
       animation="slash"
       resolution="gameplay"
-      inspection={{ direction: 5, playing: false, frame: 3 }}
+      inspection={{ direction: 5, playing: false, time: 0.24 }}
     />,
   );
   update({ now: 10001, delta: 0.016, reducedMotion: true });
@@ -327,7 +329,7 @@ it("holds the inspected frame when sprite animation is disabled", async () => {
       user={{}}
       animation="slash"
       resolution="gameplay"
-      inspection={{ direction: 3, playing: true, frame: 2, origin: 100 }}
+      inspection={{ direction: 3, playing: true, time: 0.16, origin: 100 }}
     />,
   );
   await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));

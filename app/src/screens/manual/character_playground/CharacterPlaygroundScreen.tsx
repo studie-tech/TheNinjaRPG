@@ -33,11 +33,13 @@ import { useRequireRole } from "@/hooks/useRequireRole";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
-import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
+import {
+  buildCharacterCatalog,
+  visibleSpriteLayers,
+} from "@/libs/characterSprites/catalog";
 import { characterDesignName as wardrobeName } from "@/libs/characterSprites/designs";
 import {
   characterPlaygroundAppearance,
-  characterPlaygroundCoverage,
   defaultCharacterPlaygroundRecipe,
   parseCharacterPlaygroundRecipe,
   wearCharacterDesign,
@@ -72,10 +74,10 @@ function CharacterPlayground() {
   const [selected, setSelected] = useState("hair");
   const [stackPieces, setStackPieces] = useState(false);
   const [playing, setPlaying] = useState(true);
-  const [frame, setFrame] = useState(0);
-  const [origin, setOrigin] = useState(0);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [origin, setOrigin] = useState(() => performance.now());
   const [backdrop, setBackdrop] = useState("neutral");
-  const [resolution, setResolution] = useState<"preview" | "gameplay">("preview");
   const [sharing, setSharing] = useState(false);
   const [recipeText, setRecipeText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -94,18 +96,20 @@ function CharacterPlayground() {
     [designs.data],
   );
   const appearance = useMemo(() => characterPlaygroundAppearance(recipe), [recipe]);
-  const coverage = useMemo(
-    () => characterPlaygroundCoverage(catalog, recipe),
-    [catalog, recipe],
-  );
+  const coveredSlots = useMemo(() => {
+    const visible = new Set(visibleSpriteLayers(catalog, appearance));
+    return appearance.layers
+      .filter((layer) => !visible.has(layer))
+      .map((layer) => layer.slot!);
+  }, [catalog, appearance]);
   const inspection = useMemo(
     () => ({
       direction: recipe.direction,
       playing,
-      frame: Math.min(frame, coverage.frames - 1),
+      time: Math.min(time, duration),
       origin,
     }),
-    [recipe.direction, playing, frame, coverage.frames, origin],
+    [recipe.direction, playing, time, duration, origin],
   );
   const update = (change: Recipe | ((current: Recipe) => Recipe)) => {
     setDraft((current) => {
@@ -175,7 +179,7 @@ function CharacterPlayground() {
     setSelected(next.layers.at(-1)!.slot);
   };
   const restart = () => {
-    setFrame(0);
+    setTime(0);
     setOrigin(performance.now());
   };
   const rotate = (offset: number) => {
@@ -187,13 +191,19 @@ function CharacterPlayground() {
   };
   const togglePlayback = () => {
     if (playing) {
-      setFrame(
-        Math.floor(Math.max(0, performance.now() - origin) / coverage.frameMs) %
-          coverage.frames,
+      const elapsed = Math.max(0, performance.now() - origin) / 1000;
+      setTime(
+        duration > 0
+          ? recipe.animation === "die"
+            ? Math.min(elapsed, duration)
+            : elapsed % duration
+          : 0,
       );
       setPlaying(false);
     } else {
-      setOrigin(performance.now() - frame * coverage.frameMs);
+      const resume = recipe.animation === "die" && time >= duration ? 0 : time;
+      setTime(resume);
+      setOrigin(performance.now() - resume * 1000);
       setPlaying(true);
     }
   };
@@ -333,10 +343,10 @@ function CharacterPlayground() {
                   appearance={appearance}
                   animation={recipe.animation}
                   inspection={inspection}
-                  resolution={resolution}
+                  onAnimationDuration={setDuration}
                   allowHeadZoom
                   className={cn("w-full max-w-64", background)}
-                  label={resolution === "preview" ? "Your character" : "In-game size"}
+                  label="Your character"
                 />
                 <div className="min-w-0 space-y-3">
                   <Choice
@@ -378,6 +388,7 @@ function CharacterPlayground() {
                         size="icon"
                         aria-label={playing ? "Pause animation" : "Play animation"}
                         aria-pressed={!playing}
+                        disabled={!duration}
                         onClick={togglePlayback}
                       >
                         {playing ? (
@@ -413,31 +424,25 @@ function CharacterPlayground() {
                         ]}
                         onChange={setBackdrop}
                       />
-                      <Choice
-                        label="Detail"
-                        value={resolution}
-                        options={[
-                          ["preview", "256px preview"],
-                          ["gameplay", "128px gameplay"],
-                        ]}
-                        onChange={(value) => setResolution(value as typeof resolution)}
-                      />
-                      <Label htmlFor="playground-frame">
+                      <Label htmlFor="playground-time">
                         {playing
-                          ? "Inspect frame"
-                          : `Frame ${Math.min(frame + 1, coverage.frames)} of ${coverage.frames}`}
+                          ? "Inspect animation"
+                          : `${Math.min(time, duration).toFixed(2)} / ${duration.toFixed(2)} seconds`}
                       </Label>
                       <input
-                        id="playground-frame"
-                        aria-label="Animation frame"
+                        id="playground-time"
+                        aria-label="Animation position"
+                        aria-valuetext={`${Math.min(time, duration).toFixed(2)} of ${duration.toFixed(2)} seconds`}
                         type="range"
                         min={0}
-                        max={coverage.frames - 1}
-                        value={Math.min(frame, coverage.frames - 1)}
+                        max={duration}
+                        step={0.01}
+                        value={Math.min(time, duration)}
+                        disabled={!duration}
                         className="w-full accent-primary"
                         onChange={(event) => {
                           setPlaying(false);
-                          setFrame(Number(event.target.value));
+                          setTime(Number(event.target.value));
                         }}
                       />
                       <Button
@@ -453,14 +458,6 @@ function CharacterPlayground() {
                   </details>
                 </div>
               </div>
-              {(coverage.missingDesigns.length > 0 ||
-                coverage.missingAnimations.length > 0) && (
-                <p role="status" className="mt-3 text-xs">
-                  {coverage.missingDesigns.length
-                    ? "Some pieces have no artwork for this character. Try another design."
-                    : "Some pieces use a still pose for this animation."}
-                </p>
-              )}
             </aside>
             <CharacterWardrobe
               designs={designs.data}
@@ -605,8 +602,8 @@ function CharacterPlayground() {
             )}
             <p className="mt-3 text-muted-foreground text-xs">
               {designs.data.length} library designs.{" "}
-              {coverage.coveredSlots.length
-                ? `Covered base parts: ${coverage.coveredSlots.join(", ")}.`
+              {coveredSlots.length
+                ? `Covered base parts: ${coveredSlots.join(", ")}.`
                 : ""}
             </p>
           </details>

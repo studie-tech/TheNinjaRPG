@@ -1,0 +1,211 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  AnimationClip,
+  Bone,
+  type Box3,
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  NumberKeyframeTrack,
+  OrthographicCamera,
+  Vector3,
+} from "three";
+import { renderingFrames } from "@/libs/rendering/frameLoop";
+import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { createCharacterModelPreviewScene } from "@/libs/rendering/world3d/characterPreview";
+import * as scenes from "@/libs/rendering/world3d/scene";
+import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
+import { characterCatalog } from "../../setup/characterSprites";
+import { deferred } from "../../setup/deferred";
+
+const originalMatchMedia = globalThis.matchMedia;
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of cleanups.splice(0)) dispose();
+  vi.restoreAllMocks();
+  globalThis.matchMedia = originalMatchMedia;
+});
+
+/** Retain real Three.js mixers and pose sampling while substituting the GPU and media boundary. */
+const fixture = async () => {
+  const frames = new Set<FrameRequestCallback>(),
+    root = new Group(),
+    head = new Bone(),
+    geometry = new BoxGeometry(1, 2, 1),
+    material = new MeshStandardMaterial(),
+    actor = {
+      root,
+      skeleton: { bones: [head] },
+      clip: new AnimationClip("walk", 1.2, [
+        new NumberKeyframeTrack(".position[x]", [0, 1.2], [0, 1.2]),
+      ]),
+      dispose: vi.fn(),
+    };
+  root.add(new Mesh(geometry, material));
+  head.name = "head";
+  head.position.set(0, 1.7, 0.1);
+  root.add(head);
+  let reduced = false;
+  const game = {
+    scene: new Group(),
+    camera: new OrthographicCamera(),
+    controls: { target: new Vector3() },
+    visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
+    setShadows: vi.fn(),
+    setOnChange: vi.fn(),
+    isActive: () => true,
+    renderNow: vi.fn(),
+    fit: vi.fn((bounds: Box3) => {
+      bounds.getCenter(game.controls.target);
+    }),
+    invalidate: vi.fn(),
+    dispose: vi.fn(),
+  };
+  globalThis.matchMedia = vi.fn(
+    () =>
+      ({
+        get matches() {
+          return reduced;
+        },
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as MediaQueryList,
+  );
+  vi.spyOn(scenes, "createWorldScene").mockReturnValue(
+    game as unknown as ReturnType<typeof scenes.createWorldScene>,
+  );
+  vi.spyOn(renderingFrames, "subscribe").mockImplementation((callback) => {
+    frames.add(callback);
+    return () => {
+      frames.delete(callback);
+    };
+  });
+  const load = vi
+    .spyOn(appearances, "loadCharacterModelAppearance")
+    .mockResolvedValue(
+      actor as unknown as Awaited<
+        ReturnType<typeof appearances.loadCharacterModelAppearance>
+      >,
+    );
+  const owner = new AbortController(),
+    errors = vi.fn(),
+    scene = await createCharacterModelPreviewScene({
+      mount: document.createElement("div"),
+      signal: owner.signal,
+      onError: errors,
+    });
+  cleanups.push(scene.dispose, () => {
+    geometry.dispose();
+    material.dispose();
+  });
+  return {
+    scene,
+    actor,
+    game,
+    load,
+    frames,
+    owner,
+    errors,
+    reduce: () => {
+      reduced = true;
+    },
+    tick: (now: number) => {
+      for (const callback of [...frames]) callback(now);
+    },
+  };
+};
+
+it("reports native duration and seeks arbitrary times and facings without downloading or rebuilding a figure", async () => {
+  const f = await fixture();
+  expect(
+    await f.scene.show(
+      { version: 1, body: "female", layers: [] },
+      "walk",
+      characterCatalog,
+    ),
+  ).toEqual({ duration: 1.2 });
+  expect(f.load.mock.lastCall?.[3]).toBe(characterCatalog.designs);
+  f.scene.setInspection({ direction: 3, playing: false, time: 0.73 });
+  f.tick(1000);
+  expect(f.actor.root.position.x).toBeCloseTo(0.73);
+  expect(f.actor.root.rotation.y).toBeCloseTo(Math.PI / 3);
+  expect(f.frames.size).toBe(0);
+  f.scene.setInspection({ direction: 4, playing: false, time: 0.19 });
+  f.tick(1100);
+  expect(f.actor.root.position.x).toBeCloseTo(0.19);
+  expect(f.actor.root.rotation.y).toBeCloseTo((-Math.PI * 2) / 3);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.game.fit).toHaveBeenCalledTimes(1);
+  expect(f.errors).not.toHaveBeenCalled();
+});
+
+it("seeks backwards after a completed fall and stops frame callbacks for paused and reduced-motion inspection", async () => {
+  const f = await fixture();
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "die", undefined);
+  f.scene.setInspection({ direction: 2, playing: false, time: 1.2 });
+  f.tick(1000);
+  expect(f.actor.root.position.x).toBeCloseTo(1.2);
+  f.scene.setInspection({ direction: 2, playing: false, time: 0.33 });
+  f.tick(1100);
+  expect(f.actor.root.position.x).toBeCloseTo(0.33);
+  f.scene.setInspection({ direction: 2, playing: true, time: 0, origin: 0 });
+  f.tick(1500);
+  expect(f.actor.root.position.x).toBeCloseTo(1.2);
+  expect(f.frames.size).toBe(0);
+  f.scene.setInspection({ direction: 2, playing: true, time: 0.25, origin: 1000 });
+  f.reduce();
+  f.tick(1200);
+  expect(f.actor.root.position.x).toBeCloseTo(0.25);
+  expect(f.frames.size).toBe(0);
+  f.scene.dispose();
+  f.owner.abort();
+  expect(f.actor.dispose).toHaveBeenCalledTimes(1);
+  expect(f.game.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("does not start a superseded metadata draft after it finally resolves", async () => {
+  const f = await fixture(),
+    catalog = deferred<typeof characterCatalog>(),
+    old = f.scene.show(
+      { version: 1, body: "male", layers: [] },
+      "walk",
+      catalog.promise,
+    );
+  await f.scene.show({ version: 1, body: "female", layers: [] }, "walk", undefined);
+  catalog.resolve(characterCatalog);
+  await old;
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.load.mock.lastCall?.[0].body).toBe("female");
+  expect(f.actor.dispose).not.toHaveBeenCalled();
+});
+
+it("keeps face framing on the head through turning and pose edits, independent of oversized gear", async () => {
+  const f = await fixture(),
+    weapon = new Mesh(new BoxGeometry(50, 20, 1), new MeshStandardMaterial());
+  f.actor.root.add(weapon);
+  cleanups.push(() => {
+    weapon.geometry.dispose();
+    weapon.material.dispose();
+  });
+  await f.scene.show(
+    { version: 1, body: "female", layers: [] },
+    "walk",
+    undefined,
+    "head",
+  );
+  const bounds = f.game.fit.mock.lastCall?.[0];
+  expect(bounds?.getSize(new Vector3()).y).toBeCloseTo(1.7 * 0.42);
+  f.scene.setInspection({ direction: 3, playing: false, time: 0.7 });
+  f.tick(1000);
+  const center = f.actor.skeleton.bones[0]!.getWorldPosition(new Vector3());
+  expect(f.game.controls.target.x).toBeCloseTo(center.x);
+  expect(f.game.controls.target.y).toBeCloseTo(center.y + 1.7 * 0.065);
+  f.scene.setInspection({ direction: 4, playing: false, time: 0.2 });
+  f.tick(1100);
+  f.actor.skeleton.bones[0]!.getWorldPosition(center);
+  expect(f.game.controls.target.x).toBeCloseTo(center.x);
+  expect(f.game.controls.target.z).toBeCloseTo(center.z);
+  expect(f.game.fit).toHaveBeenCalledTimes(1);
+  expect(f.errors).not.toHaveBeenCalled();
+});
