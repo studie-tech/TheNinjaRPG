@@ -45,6 +45,7 @@ export const getPromotionUrlIssue = (value: string): string | undefined => {
     /^\/(?:login|log-in|signin|sign-in|search)(?:\/|$)/.test(path) ||
     /^\/(?:vote|voting)(?:\/|$)/.test(path) ||
     /\/(?:vote|voting)\/?$/.test(path) ||
+    (isHost("mmohub.com") && /^\/site\/\d+\/vote(?:\/|$)/.test(path)) ||
     (isHost("arena-top100.com") && url.searchParams.get("a") === "in")
   ) {
     return "Submit the direct promotion, not a login, search or voting page.";

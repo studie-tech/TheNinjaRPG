@@ -1,8 +1,16 @@
 import { describe, expect, it } from "bun:test";
+import { ACTIVE_VOTING_SITES } from "@/drizzle/constants";
+import type { UserVote } from "@/drizzle/schema";
 import { getPromotionLink, getPromotionUrlIssue } from "@/libs/linkPromotion";
+import { getVotingLink } from "@/libs/voting";
 import { linkPromotionSchema } from "@/validators/linkPromotion";
 
 describe("public promotion URLs", () => {
+  it.each(ACTIVE_VOTING_SITES)("rejects generated voting links: %s", (site) => {
+    const url = getVotingLink(site, { secret: "demo" } as UserVote);
+    expect(getPromotionUrlIssue(url)).toContain("voting page");
+  });
+
   it.each([
     "https://discord.com/channels/1/2/3",
     "https://CANARY.DISCORD.COM./%63hannels/1/2",
@@ -22,6 +30,7 @@ describe("public promotion URLs", () => {
     "https://example.com/login?next=/promotion",
     "https://example.com/search?q=TNR",
     "https://mmohub.com/site/1054/vote",
+    "https://WWW.MMOHUB.COM./site/1054/%76ote/demo-mmohub",
     "https://www.arena-top100.com/index.php?a=in&u=Terriator",
     "https://www.facebook.com/groups/123/",
     "https://www.facebook.com/some-profile/",
@@ -47,6 +56,9 @@ describe("public promotion URLs", () => {
     "https://www.reddit.com/r/gaming/comments/123/my_post/",
     "https://www.reddit.com/r/gaming/comments/123/comment/456/",
     "https://example.com/post?ref=https://discord.com/channels/1/2",
+    "https://example.com/post?ref=https://mmohub.com/site/1054/vote/demo-mmohub",
+    "https://mmohub.com.example.com/site/1054/vote/demo-mmohub",
+    "https://mmohub.com/site/1054/review?ref=/vote/demo-mmohub",
     "https://example.com/?p=123",
     "https://discord.com.example.com/post",
     "https://example.com/discord.com/channels/1/2",

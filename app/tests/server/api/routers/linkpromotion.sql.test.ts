@@ -1,6 +1,9 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
+import { ACTIVE_VOTING_SITES } from "@/drizzle/constants";
+import type { UserVote } from "@/drizzle/schema";
 import { linkPromotion, userData } from "@/drizzle/schema";
+import { getVotingLink } from "@/libs/voting";
 import { linkPromotionRouter } from "@/server/api/routers/linkpromotion";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
@@ -53,6 +56,7 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
 
   it.each([
     "https://example.com/post?source=https://www.theninja-rpg.com",
+    "https://example.com/post?source=https://mmohub.com/site/1054/vote/demo-mmohub",
     "https://theninja-rpg.com.example.com/post",
     "https://nottheninja-rpg.com/post",
   ])("stores an external promotion using its actual host: %s", async (url) => {
@@ -91,6 +95,21 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
       saved?.description,
     );
   });
+
+  it.each(ACTIVE_VOTING_SITES)(
+    "rejects generated voting links without inserting them: %s",
+    async (site) => {
+      const url = getVotingLink(site, { secret: "demo" } as UserVote);
+      const caller = await callerFor(linkPromotionRouter, "promoter");
+      expect(await caller.submitLinkPromotion({ url, isPublic: true })).toMatchObject({
+        success: false,
+        message: "Submit the direct promotion, not a login, search or voting page.",
+      });
+      expect(
+        await (await getTestDatabase()).query.linkPromotion.findMany(),
+      ).toHaveLength(1);
+    },
+  );
 
   it.each([
     "https://discord.com/channels/1125469663833370665/1220946657714114670",
