@@ -1,32 +1,12 @@
 import alea from "alea";
-import { createNoise2D } from "simplex-noise";
 import { Box3, Group, Matrix4, PointLight, Vector3 } from "three";
-import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
-import { createHexGrid } from "@/libs/hexgrid";
-import {
-  fieldObstacleDescription,
-  getProceduralTerrain,
-  proceduralDecoration,
-} from "@/libs/rendering/proceduralBiomes";
-import { arenaFieldLevel } from "@/libs/rendering/scenes/towerDefenseTerrain";
-import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { silentBladeOpenSpot } from "@/libs/rendering/silentBladePresentation";
-import { terrainFrost } from "@/libs/rendering/terrainData";
-import {
-  applyTerrainField,
-  createTerrainField,
-} from "@/libs/rendering/terrainElevation";
+import { prepareWorldArenaTerrain } from "@/libs/rendering/world3d/arenaTerrain";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import published from "@/libs/rendering/world3d/scenery.json";
 import type { WorldSceneryCatalog } from "@/libs/rendering/world3d/sceneryLayout";
-import {
-  buildWorldTerrain,
-  WORLD_HEX_RADIUS,
-  worldGroundHeight,
-  worldGroundPoint,
-} from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { SB_REGION_INFO } from "@/libs/silentBlade/content";
 import type { SbLevel } from "@/libs/silentBlade/level";
@@ -35,101 +15,15 @@ import type { SbLevel } from "@/libs/silentBlade/level";
 export const SILENT_BLADE_UNIT = 1.5;
 
 /** Prepare regular physical hexes without altering the continuous simulation's walkable camp. */
-export const prepareSilentBladeCamp = (level: SbLevel) => {
-  const biome = SB_REGION_INFO[level.region].biome,
-    reach = level.half + 8;
-  const columns = Math.ceil((2 * reach) / 0.75),
-    rows = Math.ceil((2 * reach) / (Math.sqrt(3) / 2));
-  const grid = createHexGrid(100, columns, rows, { x: 0, y: 0 });
-  const middle = grid.getHex({
-    col: Math.floor(columns / 2),
-    row: Math.floor(rows / 2),
+export const prepareSilentBladeCamp = (level: SbLevel) =>
+  prepareWorldArenaTerrain({
+    biome: SB_REGION_INFO[level.region].biome,
+    half: level.half,
+    seed: `silentBlade:${level.key}`,
+    ponds: level.ponds,
+    blocks: level.blocks,
+    unit: SILENT_BLADE_UNIT,
   });
-  if (!middle) throw new Error("The camp has no ground");
-  const width = middle.width,
-    yUnit = (width * HEX_ASPECT_RATIO * 2) / Math.sqrt(3);
-  const nativeCentre = worldGroundPoint(middle, width),
-    scale = SILENT_BLADE_UNIT / (2 * WORLD_HEX_RADIUS);
-  const terrainPoint = (x: number, y: number) => ({
-    x: middle.x + x * width,
-    y: middle.y + y * yUnit,
-  });
-  const simulationPoint = (p: { x: number; y: number }) => ({
-    x: (p.x - middle.x) / width,
-    y: (p.y - middle.y) / yUnit,
-  });
-  const random = alea(`silentBlade:${level.key}`),
-    noise = createNoise2D(random),
-    detail = createNoise2D(random);
-  const scenery: WorldSpriteDescription[] = [];
-  const field = { half: level.half, ponds: level.ponds, obstacles: [] };
-  for (const tile of grid) {
-    const at = simulationPoint(tile);
-    tile.level = arenaFieldLevel(
-      field,
-      biome,
-      noise(at.x * 0.04, at.y * 0.04) / 2 + 0.5,
-      at,
-    );
-    tile.assetStrength = detail(at.x * 0.04, at.y * 0.04) / 2 + 0.5;
-    tile.spec = getProceduralTerrain(tile, biome).spec;
-    const inside = Math.max(Math.abs(at.x), Math.abs(at.y)) < level.half + 1;
-    const prop = proceduralDecoration(random, tile.spec.key, tile, inside).description;
-    if (prop && (!prop.small || random() < 0.4)) scenery.push(prop);
-  }
-  const cells = new Map(
-    [...grid].map((tile) => {
-      const at = simulationPoint(tile),
-        spec = tile.spec;
-      if (!spec) throw new Error("The camp has no terrain material");
-      return [
-        tile,
-        {
-          isWater: spec.isWater,
-          frost: terrainFrost(spec.key),
-          flat: Math.max(Math.abs(at.x), Math.abs(at.y)) < level.half + 1,
-          relief: tile.level * 2 - 1,
-        },
-      ] as const;
-    }),
-  );
-  applyTerrainField(
-    grid,
-    createTerrainField(grid, cells),
-    (tile) => !!tile.spec?.isWater,
-  );
-  for (const [i, block] of level.blocks.entries()) {
-    if (block.kind !== "tree" && block.kind !== "rock") continue;
-    const p = terrainPoint(block.x, block.y);
-    scenery.push(
-      fieldObstacleDescription(
-        block.kind,
-        biome,
-        random(),
-        p.x,
-        p.y,
-        middle.height,
-        `block:${i}`,
-      ),
-    );
-  }
-  const height = (x: number, y: number) => {
-    const tile = grid.pointToHex(terrainPoint(x, y), { allowOutside: false });
-    return tile ? worldGroundHeight(tile) * scale : 0;
-  };
-  return {
-    grid,
-    scenery,
-    data: buildWorldTerrain(grid),
-    scale,
-    offset: new Vector3(-nativeCentre.x * scale, 0, -nativeCentre.z * scale),
-    terrainPoint,
-    simulationPoint,
-    height,
-    point: (x: number, y: number, above = 0, target = new Vector3()) =>
-      target.set(x * SILENT_BLADE_UNIT, height(x, y) + above, -y * SILENT_BLADE_UNIT),
-  };
-};
 
 /** Own terrain and instanced camp props; block extents, rather than painted sprite anchors, determine fitting. */
 export const createWorldSilentBladeCamp = async (

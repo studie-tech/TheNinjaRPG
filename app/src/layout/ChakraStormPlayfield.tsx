@@ -20,7 +20,6 @@ import {
   ChakraStormPaused,
   ChakraStormResults,
 } from "@/layout/ChakraStormHud";
-import Loader from "@/layout/Loader";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
 import type { CsStage } from "@/libs/chakraStorm/content";
 import type { ChakraStormSceneView } from "@/libs/rendering/scenes/chakraStorm";
@@ -37,8 +36,6 @@ export const ChakraStormPlayfield = (props: {
   run: ReturnType<typeof useChakraStormRun>;
   Arena: ComponentType<ArenaProps>;
   appearance: ArenaProps["appearance"];
-  /** Enemy artwork, undefined while it loads. */
-  roster: ArenaProps["roster"] | undefined;
   sfxOn: boolean;
   onSound?: (enabled: boolean) => void;
   playSound: ArenaProps["playSound"];
@@ -141,23 +138,16 @@ export const ChakraStormPlayfield = (props: {
                 : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[4/3]",
             )}
           >
-            {!props.roster ? (
-              <div className="flex h-full items-center justify-center">
-                <Loader explanation="Preparing the field..." />
-              </div>
-            ) : (
-              run.runId && (
-                <Arena
-                  runId={run.runId}
-                  stage={hud?.config.stage ?? "horizon"}
-                  appearance={props.appearance}
-                  roster={props.roster}
-                  onFrame={advance}
-                  playSound={props.playSound}
-                  getView={getView}
-                  paused={run.paused}
-                />
-              )
+            {run.runId && (
+              <Arena
+                runId={run.runId}
+                stage={hud?.config.stage ?? "horizon"}
+                appearance={props.appearance}
+                onFrame={advance}
+                playSound={props.playSound}
+                getView={getView}
+                paused={run.paused}
+              />
             )}
             {/* The whole field is the joystick. */}
             {steering && (
