@@ -110,7 +110,7 @@ const fixture = () => {
   };
 };
 
-it("updates the shadow pass on the same clock before colour and stops for preferences, reduced motion and cancellation", () => {
+it("updates the shadow pass on the same clock before colour and stops for preferences, reduced motion and cancellation", async () => {
   const f = fixture(),
     mesh = f.meshes[0]!;
   const colour = compile(mesh.material as Material),
@@ -120,6 +120,7 @@ it("updates the shadow pass on the same clock before colour and stops for prefer
   expect(f.wind.isMoving()).toBe(false);
   f.beforeShadow(mesh);
   expect(f.wind.isMoving()).toBe(true);
+  await Promise.resolve();
   expect(f.invalidate).toHaveBeenCalledTimes(1);
   const value = (shader: ReturnType<typeof compile>) =>
     (shader.uniforms.worldWind!.value as Vector4).toArray();
@@ -245,6 +246,16 @@ it("rebinds a moved batch without keeping its previous scene animated", () => {
   ).toBe(5);
   f.dispose();
   owner.abort();
+});
+
+it("cancels a queued wake when the newly bound batch is disposed", async () => {
+  const f = fixture();
+  f.update(1000);
+  f.beforeShadow(f.meshes[0]!);
+  f.batch.dispose();
+  await Promise.resolve();
+  expect(f.invalidate).not.toHaveBeenCalled();
+  f.dispose();
 });
 
 it("leaves rigid scenery without bend programs or enlarged bounds and rejects unsafe bend ratios", () => {

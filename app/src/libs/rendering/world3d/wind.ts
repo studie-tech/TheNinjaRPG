@@ -169,7 +169,12 @@ export const createWorldWindMaterials = (
           binding.state?.users.delete(mesh);
           binding.state = state;
           state?.users.add(mesh);
-          state?.invalidate();
+          // Finish the current draw before waking a controller that may be settling to idle.
+          if (state)
+            queueMicrotask(() => {
+              if (binding.state === state && winds.get(root as Scene) === state)
+                state.invalidate();
+            });
         }
         motion.copy(state?.motion ?? still);
       };
@@ -198,7 +203,10 @@ export const createWorldWindMaterials = (
       if (mesh.boundingSphere) mesh.boundingSphere.radius += reach;
     },
     dispose: () => {
-      for (const binding of bindings) binding.state?.users.delete(binding.mesh);
+      for (const binding of bindings) {
+        binding.state?.users.delete(binding.mesh);
+        binding.state = undefined;
+      }
       for (const part of parts.values())
         for (const material of part.owned) material.dispose();
       bindings.length = 0;
