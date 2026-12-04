@@ -52,12 +52,15 @@ export const MapSpeech = ({
     const cleanups = (JSON.parse(avoidKey) as SpeechAvoid[]).map((subject, index) => {
       const id = `${layerId}avoid${index}`;
       const stop = anchors.follow(id, subject.anchor, (point) => {
-        if (point)
-          rects.set(
-            id,
-            subject.box ? anchoredRect(point, subject.box) : speakerRect(point),
-          );
-        else rects.delete(id);
+        if (point) {
+          const rect = subject.box
+            ? anchoredRect(point, subject.box)
+            : speakerRect(point);
+          rects.set(id, {
+            ...rect,
+            height: rect.height + (subject.clearanceBelow ?? 0),
+          });
+        } else rects.delete(id);
         // A bubble at rest makes way for what comes to stand under it.
         for (const placeAgain of replacers.values()) placeAgain();
       });
@@ -223,6 +226,11 @@ const SpokenLine = ({
 };
 
 /** Something a bubble leaves in view: an anchor, and the box a lesson marks over it. */
-export type SpeechAvoid = { anchor: MapAnchor; box?: AnchoredBox };
+export type SpeechAvoid = {
+  anchor: MapAnchor;
+  box?: AnchoredBox;
+  /** Space for guidance or a control extending beneath the target, in CSS pixels. */
+  clearanceBelow?: number;
+};
 
 const NOTHING: readonly SpeechAvoid[] = [];
