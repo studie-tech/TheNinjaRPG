@@ -2,12 +2,14 @@ import type { Grid } from "honeycomb-grid";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import type { VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
+import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
+import type { ModelTextureReference } from "@/libs/rendering/world3d/modelTextures";
 import published from "@/libs/rendering/world3d/structures.json";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { resolveWorldStructure } from "@/libs/rendering/worldStructures";
 import { transformImageUrl } from "@/utils/image";
 
-const byArtwork = new Map(
+const byArtwork = new Map<string, WorldStructureDefinition>(
   Object.values(published.structures).map((entry) => [
     `${entry.route}:${transformImageUrl(entry.sourceImage)}`,
     entry,
@@ -65,7 +67,14 @@ type Structure = Pick<
 type StructureSite = {
   point: Point;
   structureIds: string[];
-  definition:
-    | (typeof published.structures)[keyof typeof published.structures]
-    | undefined;
+  definition: WorldStructureDefinition | undefined;
+};
+
+type WorldStructureDefinition = {
+  route: string;
+  sourceImage: string;
+  model: ModelMediaReference;
+  entrance: Point;
+  /** Numerical linear-colour lookup shared by all surfaces in a regional model. */
+  palette?: ModelTextureReference;
 };

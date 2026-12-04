@@ -5,30 +5,62 @@
       "route": "/academy",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-academy-c5bc2de727c4d6043bae3801.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8aKlnLkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
-        "sha256": "adbce5bcf228480257b35c7469c3cd0ce81b7f02fdfd5d30590163ebd3e2f15d",
-        "bytes": 65327,
-        "decodedBytes": 180976
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+        "bytes": 66058,
+        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
+        "decodedBytes": 186128,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
       },
       "entrance": {
         "x": 0,
         "y": 0,
         "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
       }
     },
     "akikaze/hospital": {
       "route": "/hospital",
       "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-hospital-747de8d63cbdd7b9309b5855.webp",
       "model": {
-        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwX6kP9T2j854CWbaITZyegfXimvd7s16cO0h",
-        "sha256": "449e4980a898997d38bf7283ee06b7bbbbc0b2edf2b1c4ff981f19bcc3af61f3",
-        "bytes": 54778,
-        "decodedBytes": 154544
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 55448,
+        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
+        "decodedBytes": 158864,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
       },
       "entrance": {
         "x": 0,
         "y": 0,
         "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 248,
+        "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+        "width": 64,
+        "height": 1
       }
     },
     "akikaze/home": {
@@ -284,6 +316,68 @@
         "x": 0,
         "y": 0,
         "z": 3.75
+      }
+    },
+    "akasumi/academy": {
+      "route": "/academy",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-academy-c6531beeb397b2d6bb4b346a.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+        "bytes": 66058,
+        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
+        "decodedBytes": 186128,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIfyIQFxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+        "bytes": 248,
+        "sha256": "0b512568f5200655444b34a1b239b739403e1f20dc3e57e8b9a6c35816bf3244",
+        "width": 64,
+        "height": 1
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
+    },
+    "akasumi/hospital": {
+      "route": "/hospital",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akasumi-hospital-dd0fbe8c8bf35eab60db4de9.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 55448,
+        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
+        "decodedBytes": 158864,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIfyIQFxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+        "bytes": 248,
+        "sha256": "0b512568f5200655444b34a1b239b739403e1f20dc3e57e8b9a6c35816bf3244",
+        "width": 64,
+        "height": 1
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
       }
     }
   }
