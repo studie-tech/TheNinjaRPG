@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
-import { TUTORIAL_ITEM_ID } from "@/drizzle/constants";
+import { TUTORIAL_ITEM_ID, TUTORIAL_STEPS_FINGERPRINT } from "@/drizzle/constants";
 import type * as TutorialHooks from "@/hooks/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
 import * as routing from "@/utils/routing";
@@ -374,7 +374,10 @@ describe("useTutorialStep closing words", () => {
     expect(saveMutation).not.toHaveBeenCalled();
     expect(result.current.currentStep?.id).toBe("exam-dashboard");
     await act(() => result.current.handleNextStepAsync());
-    expect(saveMutation).toHaveBeenCalledWith({ step: tutorialStep + 1 });
+    expect(saveMutation).toHaveBeenCalledWith({
+      step: tutorialStep + 1,
+      fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+    });
   });
 });
 

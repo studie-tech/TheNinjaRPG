@@ -7,7 +7,7 @@ import * as client from "@/app/_trpc/client";
 import * as dialogComponents from "@/components/ui/dialog";
 import * as sortableList from "@/components/ui/sortable-list";
 import type { UserPatch } from "@/deltas/profile";
-import { TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
+import { TUTORIAL_STEPS_COUNT, TUTORIAL_STEPS_FINGERPRINT } from "@/drizzle/constants";
 import * as logbook from "@/layout/Logbook";
 import * as objective from "@/layout/Objective";
 import TutorialAssistant from "@/layout/TutorialAssistant";
@@ -466,7 +466,10 @@ describe("TutorialAssistant completion sync", () => {
     collapsed();
     render(assistantElement());
     await waitFor(() =>
-      expect(mocks.finish).toHaveBeenCalledWith({ step: TUTORIAL_STEPS_COUNT }),
+      expect(mocks.finish).toHaveBeenCalledWith({
+        step: TUTORIAL_STEPS_COUNT,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
     expect(mocks.finish).toHaveBeenCalledTimes(1);
     await act(() =>

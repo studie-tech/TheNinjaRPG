@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
+import { createHash } from "node:crypto";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
@@ -8,7 +9,9 @@ import * as sortableList from "@/components/ui/sortable-list";
 import {
   IMG_URL_ASSISTANT,
   OrderedQuestTypesInTutorial,
+  TUTORIAL_ITEM_ID,
   TUTORIAL_STEPS_COUNT,
+  TUTORIAL_STEPS_FINGERPRINT,
 } from "@/drizzle/constants";
 import type * as TutorialHooks from "@/hooks/tutorial";
 import * as image from "@/layout/Image";
@@ -71,6 +74,7 @@ type Profile = {
   curChakra: number;
   maxChakra: number;
   petAcquisitions: number;
+  items?: readonly { itemId: string }[];
   playedBefore?: boolean;
   role: string;
   userQuests?: unknown[];
@@ -329,6 +333,13 @@ describe("each tutorial step", () => {
     expect(TUTORIAL_STEPS).toHaveLength(TUTORIAL_STEPS_COUNT);
   });
 
+  it("names the lesson order the step saves are made under", () => {
+    // A new order needs a new fingerprint and a migration that remaps saved steps.
+    const ids = TUTORIAL_STEPS.map((step) => step.id).join("\n");
+    const fingerprint = createHash("sha256").update(ids).digest("hex").slice(0, 12);
+    expect(fingerprint).toBe(TUTORIAL_STEPS_FINGERPRINT);
+  });
+
   it.each(TUTORIAL_STEPS.map((step, index) => [index, step.id] as const))(
     "step %i (%s) shows its lesson, highlight and advance controls",
     async (index) => {
@@ -411,7 +422,10 @@ describe("each tutorial step", () => {
         press(fresh);
         if (advances) {
           await waitFor(() =>
-            expect(state.saveStep).toHaveBeenCalledWith({ step: index + 1 }),
+            expect(state.saveStep).toHaveBeenCalledWith({
+              step: index + 1,
+              fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+            }),
           );
           expect(state.updateUser).toHaveBeenCalledWith({ tutorialStep: index + 1 });
         } else {
@@ -442,7 +456,10 @@ describe("collapsed graduation", () => {
     const rankUp = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-rank-up");
     show(5, { rank: "GENIN", userQuests: [] });
     await waitFor(() =>
-      expect(state.updateStep).toHaveBeenCalledWith({ step: rankUp }),
+      expect(state.updateStep).toHaveBeenCalledWith({
+        step: rankUp,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
     expect(state.updateStep).toHaveBeenCalledTimes(1);
   });
@@ -558,7 +575,10 @@ describe("step overrides", () => {
     expect(view.getByRole("button", { name: "Next" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Enter" });
     await waitFor(() =>
-      expect(state.saveStep).toHaveBeenCalledWith({ step: index + 1 }),
+      expect(state.saveStep).toHaveBeenCalledWith({
+        step: index + 1,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
   });
 
@@ -571,7 +591,10 @@ describe("step overrides", () => {
     expect(view.getByRole("button", { name: "Next" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Enter" });
     await waitFor(() =>
-      expect(state.saveStep).toHaveBeenCalledWith({ step: index + 1 }),
+      expect(state.saveStep).toHaveBeenCalledWith({
+        step: index + 1,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
   });
 
@@ -589,17 +612,34 @@ describe("step overrides", () => {
       "/profile",
     ],
     ["travelling to the sector the player stands in", "travelArrive", {}, undefined],
+    [
+      "going to the shop with shuriken already in a slot",
+      "itemShop",
+      { items: [{ itemId: TUTORIAL_ITEM_ID }] },
+      undefined,
+    ],
+    [
+      "buying shuriken already in a slot",
+      "buyItem",
+      { items: [{ itemId: TUTORIAL_ITEM_ID }] },
+      undefined,
+    ],
   ] as const)("skips %s", async (_name, kind, values, pathname) => {
     const index = TUTORIAL_STEPS.findIndex((step) =>
       kind === "needsUnassignedExperience"
         ? step.needsUnassignedExperience
-        : step.advanceOn === kind,
+        : kind === "itemShop"
+          ? step.arrivesAt === "/itemshop"
+          : step.advanceOn === kind,
     );
     const step = TUTORIAL_STEPS[index]!;
     const sector = kind === "travelArrive" ? Number(step.relatedValue) : -1;
     show(index, { ...values, sector }, pathname);
     await waitFor(() =>
-      expect(state.saveStep).toHaveBeenCalledWith({ step: index + 1 }),
+      expect(state.saveStep).toHaveBeenCalledWith({
+        step: index + 1,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
   });
 });
@@ -651,7 +691,10 @@ describe("routing", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.id === "academy-building");
     show(index, {}, "/academy");
     await waitFor(() =>
-      expect(state.updateStep).toHaveBeenCalledWith({ step: index + 1 }),
+      expect(state.updateStep).toHaveBeenCalledWith({
+        step: index + 1,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
   });
 
@@ -1004,7 +1047,10 @@ describe("dashboard farewell", () => {
     expect(region.textContent).not.toContain(step.action!);
     fireEvent.click(view.getByRole("button", { name: "Finish" }));
     await waitFor(() =>
-      expect(state.saveStep).toHaveBeenCalledWith({ step: dashboard + 1 }),
+      expect(state.saveStep).toHaveBeenCalledWith({
+        step: dashboard + 1,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
   });
 
@@ -1133,7 +1179,10 @@ it.each(["arenaStart", "buyItem", "trainStats", "buyRamen"] as const)(
     fireEvent.click(view.getByRole("button", { name: "Skip this step" }));
     vi.useRealTimers();
     await waitFor(() =>
-      expect(state.saveStep).toHaveBeenCalledWith({ step: index + 1 }),
+      expect(state.saveStep).toHaveBeenCalledWith({
+        step: index + 1,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
     );
   },
 );
