@@ -11,11 +11,12 @@ import {
   Loader2,
   Trophy,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
@@ -48,6 +49,7 @@ import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
+import { getPromotionUrlIssue } from "@/libs/linkPromotion";
 import { useInfinitePagination } from "@/libs/pagination";
 import { recruiterLevelReward, showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
@@ -243,14 +245,21 @@ export function ProfileSharing() {
           <NavTabs
             id="recruitmentTabs"
             current={recruitTab}
-            options={["Link", "Guide", "Rewards"]}
+            options={["Link", "Rewards"]}
             setValue={setRecruitTab}
           />
         }
       >
         {recruitTab === "Link" && <RecruitLinkTab />}
-        {recruitTab === "Guide" && <RecruitGuideTab />}
         {recruitTab === "Rewards" && <RecruitRewardsTab />}
+      </ContentBox>
+
+      <ContentBox
+        title="Promotion Guide"
+        subtitle="Submit public promotions for reputation points"
+        initialBreak
+      >
+        <RecruitPromotionGuide />
       </ContentBox>
 
       {allUsers.length > 0 && (
@@ -360,7 +369,7 @@ const RecruitLinkTab: React.FC = () => {
   );
 };
 
-const RecruitGuideTab: React.FC = () => {
+const RecruitPromotionGuide: React.FC = () => {
   // State
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
@@ -369,8 +378,13 @@ const RecruitGuideTab: React.FC = () => {
 
   // Form
   const linkForm = useForm<LinkPromotionInput>({
-    resolver: zodResolver(linkPromotionSchema),
-    defaultValues: { url: "" },
+    resolver: zodResolver(
+      linkPromotionSchema.superRefine((input, ctx) => {
+        const message = getPromotionUrlIssue(input.url);
+        if (message) ctx.addIssue({ code: "custom", path: ["url"], message });
+      }),
+    ),
+    defaultValues: { url: "", isPublic: false },
   });
 
   // tRPC utility
@@ -380,6 +394,7 @@ const RecruitGuideTab: React.FC = () => {
   const submitPromotion = api.linkPromotion.submitLinkPromotion.useMutation({
     onSuccess: (data) => {
       showMutationToast(data);
+      if (!data.success) linkForm.setError("url", { message: data.message });
       if (data.success) {
         linkForm.reset();
         void utils.linkPromotion.getLinkPromotions.invalidate();
@@ -403,6 +418,15 @@ const RecruitGuideTab: React.FC = () => {
   const rawPromotions = promotions?.pages.flatMap((page) => page.data) ?? [];
   const allPromotions = rawPromotions.map((promotion) => ({
     ...promotion,
+    promotionLink: (
+      <div className="min-w-32 break-all">
+        {promotion.url}
+        <p className="text-muted-foreground mt-1 text-xs">
+          {getPromotionUrlIssue(promotion.url) ??
+            "Public access needs staff verification"}
+        </p>
+      </div>
+    ),
     reviewed: promotion.reviewed
       ? promotion.points > 0
         ? "Reviewed"
@@ -432,7 +456,7 @@ const RecruitGuideTab: React.FC = () => {
   type Promotion = ArrayElement<typeof allPromotions>;
   const linkColumns: ColumnDefinitionType<Promotion, keyof Promotion>[] = [
     { key: "actions", header: "", type: "jsx" },
-    { key: "url", header: "URL", type: "string" },
+    { key: "promotionLink", header: "URL / review access", type: "jsx" },
     { key: "points", header: "Points", type: "string" },
     { key: "reviewed", header: "Status", type: "string" },
   ];
@@ -444,73 +468,119 @@ const RecruitGuideTab: React.FC = () => {
   return (
     <div>
       <div>
-        Share your recruitment link on other websites and social media to earn
-        additional reputation points! A high-quality blog post on a high authority
-        gaming site can earn you up to 300 reputation points. In addition, for the
-        duration of the beta, we will monitor the links performing the best (based on
-        below evaluation criteria), and will award <b>a random S-rank bloodline</b> to
-        the user who post the best promotion link. Our review system evaluates multiple
-        factors to determine the reward amount:
-        <div className="space-y-1 rounded-lg bg-card p-4">
-          <h3 className="font-semibold">Evaluation Criteria:</h3>
+        <p>
+          Share your recruitment link in an original public post, review or video about
+          TNR, then submit the direct link here for staff review. High-quality content
+          on a respected gaming site can earn up to {MAX_LINK_PROMOTION_POINTS}{" "}
+          reputation points. Rewards depend on the content and its impact; submitting a
+          link does not guarantee points.
+        </p>
+        <p className="mt-2">
+          During the beta, the best promotion also earns a random S-rank bloodline,
+          judged using the criteria below.
+        </p>
+        <div className="bg-card space-y-1 rounded-lg p-4">
+          <h3 className="font-semibold">Before you submit</h3>
           <ul className="list-disc space-y-1 pl-6">
             <li>
-              Website reputation and visibility (high-profile gaming sites receive
-              better rewards)
+              Open the exact link in a private or incognito window while signed out. The
+              promotion and your recruitment link must be visible without logging in,
+              joining a group or paying.
             </li>
-            <li>Relevance to the gaming community and target audience</li>
             <li>
-              Quality and engagement of recruited players (their activity level and
-              progression)
+              Submit the specific post or comment, not a homepage, profile, voting page,
+              search result or your TNR recruitment link itself.
             </li>
-            <li>Overall presentation and context of your promotion</li>
+            <li>
+              Discord channel links, messages, invites and private groups cannot be
+              reviewed as public promotions. Use a publicly readable post instead.
+            </li>
+            <li>
+              Keep the post available until it has been reviewed. Deleted, removed or
+              inaccessible content is not eligible. Submit each promotion only once.
+            </li>
           </ul>
         </div>
-        <div className="space-y-1 rounded-lg bg-card p-4">
-          <h3 className="font-semibold">Recommended Promotion Strategies:</h3>
+        <div className="bg-card space-y-1 rounded-lg p-4">
+          <h3 className="font-semibold">What staff review</h3>
           <ul className="list-disc space-y-1 pl-6">
-            <li>Write detailed blog posts or reviews about your game experience</li>
-            <li>
-              Share on popular gaming forums (Reddit, GameFAQs, MMORPG.com, medium.com,
-              etc.)
-            </li>
-            <li>Create content on gaming-focused social media channels</li>
-            <li>
-              Participate in relevant gaming communities and share your experiences
-            </li>
-            <li>
-              <b>Focus on sharing your link in publicly accessible locations</b>
-            </li>
-            <li className="text-red-500">
-              <b>Always follow the rules whereever you decide to promote!</b>
-            </li>
+            <li>Website reputation, visibility and relevance to gamers</li>
+            <li>Originality, presentation and useful context about your experience</li>
+            <li>Engagement and the activity and progression of recruited players</li>
           </ul>
+        </div>
+        <div className="bg-card space-y-1 rounded-lg p-4">
+          <h3 className="font-semibold">Where to promote</h3>
+          <p>
+            Write a public blog review, make a gameplay video, or share your experience
+            in a relevant gaming forum that permits promotion. Check the rules first;
+            avoid spam and repeated posts.
+          </p>
+          <p className="font-semibold text-red-500">
+            Always follow the rules wherever you promote TNR.
+          </p>
         </div>
         <Form {...linkForm}>
           <form
             onSubmit={linkForm.handleSubmit((data) => submitPromotion.mutate(data))}
-            className="mt-4 flex flex-row gap-2"
+            className="mt-4 space-y-3"
           >
             <FormField
               control={linkForm.control}
               name="url"
               render={({ field }) => (
-                <FormItem className="flex-1">
+                <FormItem>
+                  <FormLabel>Direct link to your public promotion</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="Enter URL where you promoted your link..."
+                      type="url"
+                      placeholder="https://example.com/your-public-post"
+                      disabled={submitPromotion.isPending}
                       {...field}
+                      onChange={(event) => {
+                        field.onChange(event);
+                        linkForm.setValue("isPublic", false);
+                      }}
                     />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
+            <FormField
+              control={linkForm.control}
+              name="isPublic"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-start gap-2">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={(checked) => field.onChange(checked === true)}
+                        disabled={submitPromotion.isPending}
+                        name={field.name}
+                        onBlur={field.onBlur}
+                        ref={field.ref}
+                      />
+                    </FormControl>
+                    <FormLabel className="cursor-pointer leading-snug">
+                      I checked this link while signed out. My promotion and recruitment
+                      link are visible without an account, membership or payment.
+                    </FormLabel>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <Button type="submit" disabled={submitPromotion.isPending}>
-              Submit
+              {submitPromotion.isPending ? "Submitting" : "Submit promotion"}
             </Button>
           </form>
         </Form>
+        <p className="text-muted-foreground mt-3 text-sm">
+          URL checks catch common submission issues; staff still verify public access
+          and content before awarding points.
+        </p>
         {allPromotions.length > 0 && (
           <div className="mt-4">
             <Table

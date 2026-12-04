@@ -42,7 +42,7 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
     "https://www.theninja-rpg.com./post",
   ])("rejects an own-site promotion without inserting it: %s", async (url) => {
     const caller = await callerFor(linkPromotionRouter, "promoter");
-    expect(await caller.submitLinkPromotion({ url })).toMatchObject({
+    expect(await caller.submitLinkPromotion({ url, isPublic: true })).toMatchObject({
       success: false,
       message: "Cannot submit link to TNR",
     });
@@ -57,7 +57,9 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
     "https://nottheninja-rpg.com/post",
   ])("stores an external promotion using its actual host: %s", async (url) => {
     const caller = await callerFor(linkPromotionRouter, "promoter");
-    expect((await caller.submitLinkPromotion({ url })).success).toBe(true);
+    expect((await caller.submitLinkPromotion({ url, isPublic: true })).success).toBe(
+      true,
+    );
     const saved = await (await getTestDatabase()).query.linkPromotion.findFirst({
       where: eq(linkPromotion.url, url),
     });
@@ -67,6 +69,43 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
       points: 0,
       reviewed: false,
     });
+  });
+
+  it.each([
+    "https://discord.com/channels/1125469663833370665/1220946657714114670",
+    "https://canary.discord.com/channels/1/2/3",
+    "https://discord.gg/example",
+    "https://discord.com/invite/example",
+    "https://t.me/+privateInvite",
+    "https://www.facebook.com/",
+    "https://www.facebook.com/groups/12345/",
+    "https://mmohub.com/site/1054/vote",
+    "https://www.youtube.com/@creator/posts",
+    "https://example.com/search?q=TNR",
+  ])("rejects an unsuitable link without inserting it: %s", async (url) => {
+    const caller = await callerFor(linkPromotionRouter, "promoter");
+    expect(await caller.submitLinkPromotion({ url, isPublic: true })).toMatchObject({
+      success: false,
+    });
+    expect(await (await getTestDatabase()).query.linkPromotion.findMany()).toHaveLength(
+      1,
+    );
+  });
+
+  it("requires a public-access confirmation even when called outside the form", async () => {
+    const caller = await callerFor(linkPromotionRouter, "promoter");
+    await expect(
+      caller.submitLinkPromotion({
+        url: "https://example.com/public-post",
+        isPublic: false,
+      }),
+    ).rejects.toThrow("Check the link while signed out");
+    await expect(
+      caller.submitLinkPromotion({ url: "https://example.com/public-post" } as never),
+    ).rejects.toThrow();
+    expect(await (await getTestDatabase()).query.linkPromotion.findMany()).toHaveLength(
+      1,
+    );
   });
 
   it("lists only the caller's own submissions to a player who cannot review", async () => {
