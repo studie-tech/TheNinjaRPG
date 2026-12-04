@@ -3,6 +3,7 @@ import { insertAction } from "@/libs/combat/actions";
 import { advanceEncounterWave } from "@/libs/combat/encounters";
 import { applyEffects } from "@/libs/combat/process";
 import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
+import { alignBattle } from "@/libs/combat/turn";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import {
@@ -262,6 +263,56 @@ describe("enemy-targeted skill tree passives", () => {
       ).toBe(spawned.curHealth);
     },
   );
+
+  it("does not refresh expired enemy passives when their owner casts a clone", () => {
+    const { battle, actor, enemy, applyAtStart } = setup();
+    actor.enemySkillIds = ["skill-a"];
+    battle.extraState.enemySkills!["skill-a"] = [
+      PoisonTag.parse({ power: 20, powerPerLevel: 0, rounds: 1 }),
+    ];
+    applyAtStart();
+    expect(battle.usersEffects).toMatchObject([
+      { type: "poison", targetId: enemy.userId, rounds: 1 },
+    ]);
+
+    battle.round = 2;
+    battle.usersState.forEach((user) => {
+      user.round = 2;
+      user.actionPoints = 0;
+    });
+    expect(alignBattle(battle, [], actor.userId).progressRound).toBe(true);
+    expect(battle.round).toBe(3);
+    expect(battle.usersEffects[0]!.rounds).toBe(0);
+    const expiredBattle = applyEffects(battle, actor.userId).newBattle;
+    expect(expiredBattle.usersEffects).toHaveLength(0);
+    const health = expiredBattle.usersState.find(
+      (user) => user.userId === enemy.userId,
+    )!.curHealth;
+
+    const action = makeCombatAction({
+      target: "EMPTY_GROUND",
+      range: 3,
+      effects: [CloneTag.parse({ power: 100 })],
+    });
+    expect(
+      insertAction({
+        battle: expiredBattle,
+        grid: getBattleGrid(20, expiredBattle),
+        action,
+        actorId: actor.userId,
+        longitude: 2,
+        latitude: 0,
+      }),
+    ).toBe(true);
+    const { newBattle } = applyEffects(expiredBattle, actor.userId, action);
+    expect(newBattle.usersState.some((user) => user.isSummon)).toBe(true);
+    expect(
+      newBattle.usersEffects.filter((effect) => effect.fromType === "skill"),
+    ).toHaveLength(0);
+    expect(
+      newBattle.usersState.find((user) => user.userId === enemy.userId)!.curHealth,
+    ).toBe(health);
+  });
 
   it("applies enemy skills once to non-immune arriving wave enemies and skips immune boss forms", () => {
     const { battle, ally, enemy } = setup();

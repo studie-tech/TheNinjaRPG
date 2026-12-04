@@ -400,22 +400,14 @@ export const applyEffects = (
   const existingUserIds = new Set(usersState.map((user) => user.userId));
   const arrivals = newUsersState.filter((user) => !existingUserIds.has(user.userId));
   if (arrivals.length > 0) {
-    const skillEffects = {
+    applyEnemySkillEffectsToTargets({
+      creators: usersState,
+      targets: arrivals,
       enemySkills: battle.extraState.enemySkills,
       usersState: newUsersState,
       usersEffects,
       groundEffects: newGroundEffects,
       round,
-    };
-    applyEnemySkillEffectsToTargets({
-      ...skillEffects,
-      creators: newUsersState,
-      targets: arrivals,
-    });
-    applyEnemySkillEffectsToTargets({
-      ...skillEffects,
-      creators: arrivals,
-      targets: newUsersState,
     });
   }
 
