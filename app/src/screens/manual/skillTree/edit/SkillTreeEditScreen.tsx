@@ -78,6 +78,7 @@ const SingleEditSkillTree: React.FC<SingleEditSkillTreeProps> = (props) => {
     handleSkillTreeSubmit,
   } = useSkillTreeEditForm(props.skillTree, props.refetch);
   const entryName = useWatch({ control: form.control, name: "name" });
+  const target = useWatch({ control: form.control, name: "target" });
   const heading = useEditorTitle("skill", entryName);
 
   // Show panel controls
@@ -90,7 +91,7 @@ const SingleEditSkillTree: React.FC<SingleEditSkillTreeProps> = (props) => {
         topRightContent={
           <div className="flex justify-end">
             <SkillTreeHelper
-              skillTree={form.getValues() as unknown as ZodSkillTreeType}
+              skillTree={{ ...form.getValues(), target } as unknown as ZodSkillTreeType}
             />
           </div>
         }
