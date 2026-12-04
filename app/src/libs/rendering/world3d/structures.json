@@ -4546,6 +4546,134 @@
         "width": 64,
         "height": 1
       }
+    },
+    "syndicate/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-syndicate-e798771eac9107e772a94735.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtS81P2UYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
+        "bytes": 44464,
+        "sha256": "1b5f4bcf3b7fa426e272e6d611b1a7afbaff9efdf76ef4bb4ed8016c131e0b1f",
+        "decodedBytes": 222964
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      }
+    },
+    "akasumi/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-akasumi-16aed1fd0a35ef4d5b767fd9.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuoXoRRCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "bytes": 48106,
+        "sha256": "f6420685a9366bb2801d1e134c967c4fac0e15cc656ddfe33406b09cd4e31139",
+        "decodedBytes": 221040
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      }
+    },
+    "akikaze/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-akikaze-6f417e5740f134213fda0142.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6GP8CBDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "bytes": 47061,
+        "sha256": "b99c2a12d71425d96e30a0b212f27a3defd6e105169e3a9cf4a5ec6b21de4e81",
+        "decodedBytes": 224592
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      }
+    },
+    "freedom-state/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-freedom-state-7a5d5d252f66151d8e56d573.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEch9c6LfKL5D7TAFe29bymSaPCIQ846MdzGg",
+        "bytes": 47068,
+        "sha256": "0c4dd258f8e7fe9828578734dd8474a6f28a53cd9bfb20762e03652601ddb470",
+        "decodedBytes": 224064
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      }
+    },
+    "horizon/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-horizon-62da57fab71ebdf0959f517d.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUw83QwMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
+        "bytes": 48093,
+        "sha256": "c528d406265869afd6337a3c072a1e692b23ed5883e2804e7e193eff59b3d24d",
+        "decodedBytes": 221016
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      }
+    },
+    "hyorin/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-hyorin-fdbc0c59327f740e77703eeb.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJd3AMqHP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+        "bytes": 48092,
+        "sha256": "ef7d9a6cfa57e359d77faa60481236ac32171cfd90a0117ca88ddff5ab97e0a8",
+        "decodedBytes": 221016
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm5ShL6HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+          "bytes": 4660,
+          "sha256": "51f0efd30041a2781bb0c8bf93b0b4e0ee4541fe28cec4d71ccd7696958e3ec8",
+          "decodedBytes": 7904
+        }
+      ]
+    },
+    "shirohana/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-shirohana-a0d57e27e724bc70393774e8.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZEGpKBaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
+        "bytes": 45836,
+        "sha256": "c4c1d6a6062ca0a142c6e819e63081c56b50edef9bb045545717a42c664b0cc6",
+        "decodedBytes": 228652
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      }
+    },
+    "tsukimori/warehouse": {
+      "route": "/warehouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/warehouse-tsukimori-bb63169e6711ae391fc53ad2.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qVbbcu797jl4ubX8xrRqTZasyMp2WA5eLGU",
+        "bytes": 52533,
+        "sha256": "af5de262315f29772e2e1ab435f15d06e31539d6620b3bc1a03416066d2891c1",
+        "decodedBytes": 229420
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.7
+      }
     }
   }
 }
