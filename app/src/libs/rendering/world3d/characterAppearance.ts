@@ -33,6 +33,7 @@ export const loadCharacterModelAppearance = async (
   appearance: SpriteAppearance,
   requestedAnimation: CharacterAnimationName,
   signal: AbortSignal,
+  metadata?: Readonly<Record<string, CharacterModelProfile["metadata"]>>,
 ) => {
   signal.throwIfAborted();
   const releases: (() => void)[] = [];
@@ -68,6 +69,7 @@ export const loadCharacterModelAppearance = async (
       appearance,
       definitions,
       requestedAnimation,
+      metadata,
     );
     const animation = acquireCharacterModelAnimation(
       appearance.body,
@@ -110,7 +112,7 @@ export const loadCharacterModelAppearance = async (
         if (matches === undefined) {
           matches = characterModelLayoutsMatch(
             plan,
-            characterModelAppearancePlan(appearance, definitions, animation),
+            characterModelAppearancePlan(appearance, definitions, animation, metadata),
           );
           layouts.set(animation, matches);
         }
@@ -126,9 +128,19 @@ export const loadCharacterModelAppearance = async (
 /** Resolve coverage, physical hands and identity/material selections before downloading geometry. */
 export const characterModelAppearancePlan = (
   appearance: SpriteAppearance,
-  profiles: ReadonlyMap<string, CharacterModelProfile>,
+  definitions: ReadonlyMap<string, CharacterModelProfile>,
   animation: CharacterAnimationName,
+  metadata?: Readonly<Record<string, CharacterModelProfile["metadata"]>>,
 ) => {
+  // Draft coverage and dyes belong to this inspection, never to the shared immutable profile.
+  const profiles = metadata
+    ? new Map(
+        [...definitions].map(([id, profile]) => [
+          id,
+          metadata[id] ? { ...profile, metadata: metadata[id] } : profile,
+        ]),
+      )
+    : definitions;
   const catalog = {
     designs: Object.fromEntries(
       [...profiles].map(([id, profile]) => [id, profile.metadata]),

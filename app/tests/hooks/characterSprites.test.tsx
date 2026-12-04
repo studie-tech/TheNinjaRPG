@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { z } from "zod";
 import * as client from "@/app/_trpc/client";
 import {
@@ -142,6 +142,71 @@ it("limits item discovery to its selection and keeps closed browsers from expand
   expect(getCharacterCatalog).toHaveBeenCalledTimes(1);
   expect(getCharacterCatalog.mock.calls[0]?.[0]).toEqual({ profiles: ["katana"] });
   expect(result.current.data?.map((row) => row.id)).toEqual(["katana"]);
+});
+
+it("loads staff publication files from the CDN, clears failed loading state and retries without expanded server artwork", async () => {
+  const asset = characterAssets.find((entry) => entry.id === "shirt")!,
+    published = buildCharacterCatalog([asset]);
+  const { preview: _preview, map: _map, ...design } = published.designs[asset.id]!;
+  published.designs[asset.id] = design;
+  const { variants: _variants, ...metadata } = asset.characterConfig;
+  const manifest = {
+      url: "https://uploadthing.b-cdn.net/f/hook-staff-direct-cdn",
+      sha256: "b".repeat(64),
+      bytes: 128,
+      category: asset.characterConfig.category,
+    },
+    rows = [
+      {
+        id: asset.id,
+        name: "Shirt",
+        hidden: false,
+        characterConfig: null,
+        characterManifest: manifest,
+      },
+    ],
+    pages = [packCharacterDesigns(rows)],
+    first = deferred<unknown>(),
+    download = vi
+      .spyOn(characterMedia, "readCharacterMediaJson")
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValue({
+        version: 1,
+        profile: asset.id,
+        metadata,
+        catalog: packCharacterCatalog(published),
+      }),
+    refetch = vi.fn(async () => {}),
+    invalidate = vi.fn(async () => {});
+  Object.assign(vi.spyOn(client, "api" as never), {
+    gameAsset: { getCharacterLibrary: { useQuery: () => ({ data: rows, refetch }) } },
+    useUtils: () => ({ gameAsset: { getCharacterCatalog: { invalidate } } }),
+    useQueries: () => ({ pages, isPending: false }),
+  });
+  const { result } = renderHook(() => useCharacterDesigns());
+  expect(result.current.data).toBeUndefined();
+  expect(result.current.isPending).toBe(true);
+  first.reject(new Error("CDN temporarily unavailable"));
+  await waitFor(() =>
+    expect(result.current.error?.message).toContain("CDN temporarily unavailable"),
+  );
+  expect(result.current.isPending).toBe(false);
+  await act(async () => {
+    await result.current.refetch();
+  });
+  await waitFor(() =>
+    expect(result.current.data?.[0]?.characterConfig?.variants).toEqual(
+      asset.characterConfig.variants,
+    ),
+  );
+  expect(result.current.error).toBeUndefined();
+  expect(result.current.isPending).toBe(false);
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(download.mock.lastCall?.[0]).toBe(manifest.url);
+  expect(pages[0]?.catalog.sheets).toHaveLength(0);
+  expect(pages[0]?.assets[0]?.characterConfig).toBeNull();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(invalidate).toHaveBeenCalledTimes(1);
 });
 
 /** Control refresh completion while exercising the scene loader's cached and fresh snapshots. */

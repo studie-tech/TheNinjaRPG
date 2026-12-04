@@ -65,20 +65,14 @@ export const gameAssetRouter = createTRPCRouter({
     .meta({ mcp: { description: "List character design IDs, names and visibility" } })
     .input(z.object({ profiles: z.array(idSchema.shape.id).min(1).max(128) }).nullish())
     .query(({ ctx, input }) => selectCharacterLibrary(ctx.drizzle, input?.profiles)),
-  /** Publish referenceable artwork, including hidden designs still worn by existing characters. */
+  /** Published designs transfer CDN references; only inline drafts carry packed artwork. */
   getCharacterCatalog: publicProcedure
     .meta({
       mcp: { description: "Get character designs and variants" },
     })
     .input(z.object({ profiles: z.array(idSchema.shape.id).min(1).max(32) }))
     .query(async ({ ctx, input }) =>
-      packCharacterDesigns(
-        await Promise.all(
-          (await listCharacterAssets(ctx.drizzle, input.profiles)).map(
-            resolveCharacterAsset,
-          ),
-        ),
-      ),
+      packCharacterDesigns(await listCharacterAssets(ctx.drizzle, input.profiles)),
     ),
   /** Renderers share frame layouts and omit design-editor metadata from their network snapshot. */
   getCharacterSceneCatalog: publicProcedure

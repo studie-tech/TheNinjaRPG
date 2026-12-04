@@ -20,7 +20,8 @@ import type {
 } from "@/validators/characterSprites";
 
 /**
- * Preview saved appearances as rigged models; unsaved atlas edits retain their supplied catalog.
+ * Preview appearances as rigged models, including staff metadata drafts. Atlas authoring
+ * explicitly selects its own renderer so a catalog never silently changes presentation.
  * One renderer serves the component's lifetime: a recipe change keeps the current figure on
  * screen until its replacement loads. Load failures leave the surrounding form usable.
  */
@@ -34,7 +35,8 @@ export const CharacterPreview = ({
   allowHeadZoom = false,
   resolution,
   inspection,
-  bare,
+  renderer = "model",
+  onAnimationDuration,
 }: {
   user: SpriteUser;
   catalog?: CharacterCatalog;
@@ -46,15 +48,13 @@ export const CharacterPreview = ({
   /** Defaults to detailed artwork, or gameplay artwork on touch and low-memory devices. */
   resolution?: "gameplay" | "preview";
   inspection?: CharacterPreviewInspection;
-  /**
-   * The figure alone, for placing among other controls: `className` then sizes the
-   * character itself, dragging it sideways turns it, and a small Turn control sits under
-   * its feet, or as an icon at its shoulder where the figure is small.
-   */
-  bare?: "large" | "small";
+  renderer?: "model" | "atlas";
+  onAnimationDuration?: (duration: number) => void;
 }) => {
   const animation = characterPreviewAnimation(requestedAnimation);
-  const usesModel = !catalog;
+  const usesModel = renderer === "model";
+  const animationDuration = useRef(onAnimationDuration);
+  animationDuration.current = onAnimationDuration;
   const mount = useRef<HTMLDivElement>(null);
   const [retry, setRetry] = useState(0);
   const [rendererAttempt, setRendererAttempt] = useState(0);
@@ -96,10 +96,11 @@ export const CharacterPreview = ({
     scene
       .show(JSON.parse(signature), animation, catalog, allowHeadZoom ? focus : "body")
       .then(
-        () => {
+        (result) => {
           if (isCurrent) {
             setReady(true);
             setUpdating(false);
+            if (result) animationDuration.current?.(result.duration);
           }
         },
         (cause: unknown) => {
