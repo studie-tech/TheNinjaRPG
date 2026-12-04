@@ -17,6 +17,11 @@ import {
   Vector3,
 } from "three";
 import type { MapAnchor } from "@/libs/mapAnchors";
+import {
+  AMBIENT_FRAME_RATE,
+  MAX_FRAME_RATE,
+  renderingFrames,
+} from "@/libs/rendering/frameLoop";
 import type {
   createTravelScene,
   TravelPick,
@@ -45,7 +50,6 @@ import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 import { getBiomeFromTileType } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
-import { readVisualEffects, subscribeVisualEffects } from "@/libs/visualEffects";
 
 /** Render the live travel window with physical terrain, authored models and independently animated occupants. */
 export const createWorldTravelScene = async (
@@ -55,6 +59,7 @@ export const createWorldTravelScene = async (
 ) => {
   const game = createWorldScene({
     ...options,
+    surface: "travel",
     height: () =>
       options.mount.closest<HTMLElement>("[data-travel-viewport]")?.clientHeight ||
       (options.mount.closest('[data-world-expanded="true"]')
@@ -72,7 +77,7 @@ export const createWorldTravelScene = async (
   });
   const sectors = new Map<number, Sector>();
   const pending = new Set<AbortController>();
-  const effects = readVisualEffects();
+  const effects = game.visualEffects;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const view = new Frustum(),
     viewMatrix = new Matrix4(),
@@ -85,9 +90,12 @@ export const createWorldTravelScene = async (
   let disposed = false,
     paused = false,
     generation = 0,
-    frame = 0,
     last = 0,
     lastSync = -Infinity;
+  let unsubscribeFrame: (() => void) | undefined,
+    presentedAt = -Infinity,
+    rate = MAX_FRAME_RATE,
+    dirty = true;
   let manualCamera = false,
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
@@ -297,12 +305,18 @@ export const createWorldTravelScene = async (
     route.visible = points.length > 1;
   };
   const tick = (now: number) => {
-    frame = 0;
-    if (disposed || paused || document.hidden) return;
+    if (disposed || paused || !game.isActive()) {
+      unsubscribeFrame?.();
+      unsubscribeFrame = undefined;
+      return;
+    }
+    if (!dirty && now - presentedAt < renderingFrames.minimumInterval(rate)) return;
+    dirty = false;
+    const startedAt = performance.now();
     try {
       const snapshot = options.getSnapshot(),
         entry = sectors.get(snapshot.sector);
-      const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
+      const delta = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0;
       last = now;
       const reduced = motion.matches || !effects.spriteAnimations;
       game.camera.updateMatrixWorld(true);
@@ -398,30 +412,48 @@ export const createWorldTravelScene = async (
         // Logical north is -Z on the physical ground plane; elevation is Three's Y axis.
         .add(new Vector3(sun.x * 45, sun.z * 45, -sun.y * 45));
       game.setShadows(effects.shadows && effects.sunlight && sun.day > 0.02);
-      game.invalidate();
-      if (
+      const ambientMotion =
         weather.isMoving() ||
         (!reduced &&
-          (moving ||
-            cameraMoving ||
-            [...actors.records.values()].some(
-              (record) =>
-                record.root.visible &&
-                (record.model ||
-                  record.placement.user?.npcWander ||
-                  record.placement.user?.npcWalk),
-            )))
-      )
-        frame = requestAnimationFrame(tick);
+          [...actors.records.values()].some(
+            (record) =>
+              record.root.visible &&
+              (record.model ||
+                record.placement.user?.npcWander ||
+                record.placement.user?.npcWalk),
+          ));
+      // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
+      rate =
+        moving || cameraMoving
+          ? MAX_FRAME_RATE
+          : ambientMotion
+            ? AMBIENT_FRAME_RATE
+            : 0;
+      game.renderNow({ now, startedAt, rate });
+      presentedAt = now;
+      if (!rate) {
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
+      }
     } catch (error) {
+      unsubscribeFrame?.();
+      unsubscribeFrame = undefined;
       options.onError(error);
     }
   };
   function wake() {
-    last = performance.now();
-    if (!disposed && !paused && !document.hidden && !frame)
-      frame = requestAnimationFrame(tick);
+    if (disposed || paused || !game.isActive()) {
+      unsubscribeFrame?.();
+      unsubscribeFrame = undefined;
+      return;
+    }
+    dirty = true;
+    if (!unsubscribeFrame) {
+      last = 0;
+      unsubscribeFrame = renderingFrames.subscribe(tick);
+    }
   }
+  game.setOnChange(wake);
   const updateWindow = async (initial = false) => {
     const token = ++generation,
       snapshot = options.getSnapshot();
@@ -685,13 +717,9 @@ export const createWorldTravelScene = async (
     game.resize();
     wake();
   });
-  const unsubscribe = subscribeVisualEffects((effect, enabled) => {
-    effects[effect] = enabled;
-    wake();
-  });
   let lastInputs: unknown[] = [];
   const snapshotTimer = setInterval(() => {
-    if (disposed || paused || document.hidden) return;
+    if (disposed || paused || !game.isActive()) return;
     const snapshot = options.getSnapshot();
     const next = [
       snapshot.actorRevision,
@@ -719,7 +747,8 @@ export const createWorldTravelScene = async (
     if (disposed) return;
     disposed = true;
     generation++;
-    cancelAnimationFrame(frame);
+    unsubscribeFrame?.();
+    unsubscribeFrame = undefined;
     clearInterval(snapshotTimer);
     if (zoomTimer) clearTimeout(zoomTimer);
     for (const controller of pending) controller.abort();
@@ -735,7 +764,6 @@ export const createWorldTravelScene = async (
     markerMaterial.dispose();
     route.geometry.dispose();
     lineMaterial.dispose();
-    unsubscribe();
     stopAnchors?.();
     stopViewport();
     for (const [id] of options.anchors?.wanted() ?? [])
@@ -766,9 +794,10 @@ export const createWorldTravelScene = async (
     updateWindow: requestWindowUpdate,
     setPaused: (value: boolean) => {
       paused = value;
+      game.setPaused(value);
       if (paused) {
-        cancelAnimationFrame(frame);
-        frame = 0;
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
       } else wake();
     },
     fit: game.resize,

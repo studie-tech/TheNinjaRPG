@@ -37,7 +37,6 @@ import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/te
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
-import { readVisualEffects, subscribeVisualEffects } from "@/libs/visualEffects";
 
 /** Present battle snapshots on physical terrain; the shared playback queue remains authoritative for visual action timing. */
 export const createWorldCombatScene = async (options: WorldCombatOptions) => {
@@ -46,6 +45,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
   const initial = options.getSnapshot();
   const game = createWorldScene({
     ...options,
+    surface: options.surface ?? "combat",
     signal: owner.signal,
     width: options.viewport
       ? options.viewport.width * (options.viewport.magnify ?? 1)
@@ -69,7 +69,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       owner.abort();
       game.dispose();
     };
-    const preferences = readVisualEffects();
+    const preferences = game.visualEffects;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false,
       dirty = true,
@@ -382,7 +382,11 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         }
       }
     };
-    const sample = (delta: number, capture = false) => {
+    const sample = (
+      delta: number,
+      capture = false,
+      frame?: { now: number; startedAt: number },
+    ) => {
       const snapshot = options.getSnapshot();
       viewport = game.canvas.getBoundingClientRect();
       const reduced = motion.matches || !preferences.spriteAnimations;
@@ -591,7 +595,6 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         options.onHover(hover);
       }
       if (effectsKnown) effectsShown = true;
-      game.renderNow();
       const animating =
         moving ||
         playback.isPlaying() ||
@@ -602,25 +605,31 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         feedback.active() > 0 ||
         dragging ||
         following;
-      return !snapshot.active
+      const nextRate = !snapshot.active
         ? 0
         : animating || options.advance
           ? MAX_FRAME_RATE
           : reduced
             ? STILL_FRAME_RATE
             : Math.max(AMBIENT_FRAME_RATE, effects.clipFrameRate());
+      game.renderNow(frame ? { ...frame, rate: nextRate } : undefined);
+      return nextRate;
     };
     let rate = MAX_FRAME_RATE,
       nextAt = -Infinity;
     const tick = (now: number) => {
-      if (disposed || document.hidden || capturing) return;
+      if (disposed || !game.isActive() || capturing) {
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
+        return;
+      }
       if (now < nextAt) return;
       const delta = Math.min(0.1, Math.max(0, (now - (lastAt || now)) / 1000));
       lastAt = now;
       lastFrameAt = performance.now();
       clock = options.advance ? options.advance(delta * 1000) : clock + delta * 1000;
       try {
-        rate = sample(delta);
+        rate = sample(delta, false, { now, startedAt: lastFrameAt });
       } catch (error) {
         dispose();
         options.onError(error);
@@ -633,7 +642,11 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       }
     };
     function wake() {
-      if (disposed || document.hidden || capturing) return;
+      if (disposed || !game.isActive() || capturing) {
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
+        return;
+      }
       nextAt = -Infinity;
       if (!unsubscribeFrame) {
         lastAt = performance.now();
@@ -703,7 +716,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     };
     const visibility = () => {
       lastAt = 0;
-      if (document.hidden) {
+      if (!game.isActive()) {
         unsubscribeFrame?.();
         unsubscribeFrame = undefined;
       } else {
@@ -711,9 +724,11 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         wake();
       }
     };
-    const unsubscribePreferences = subscribeVisualEffects((key, value) => {
-      preferences[key] = value;
-      wake();
+    game.setOnChange(() => {
+      if (!game.isActive()) {
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
+      } else wake();
     });
     const unsubscribeAnchors = options.anchors?.onWanted(wake);
     const inputs = () => {
@@ -745,7 +760,14 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       const next = inputs();
       if (next.some((value, i) => value !== lastInputs[i])) {
         lastInputs = next;
-        wake();
+        try {
+          // Initial media readiness must settle even without an offscreen playback subscription.
+          if (!effectsKnown) sync(options.getSnapshot());
+          wake();
+        } catch (error) {
+          dispose();
+          options.onError(error);
+        }
       }
     }, 100);
     game.controls.addEventListener("change", changed);
@@ -765,7 +787,6 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       if (disposed) return;
       disposed = true;
       unsubscribeFrame?.();
-      unsubscribePreferences();
       unsubscribeAnchors?.();
       clearInterval(timer);
       if (zoomTimer) clearTimeout(zoomTimer);

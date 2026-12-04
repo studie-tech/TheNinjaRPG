@@ -10,7 +10,7 @@ export const createWorldSectorPreview = async (options: {
   onError: (error: unknown) => void;
   data: SectorPreviewData;
 }) => {
-  const game = createWorldScene(options);
+  const game = createWorldScene({ ...options, surface: "sector-preview" });
   let sector: Awaited<ReturnType<typeof createWorldSector>> | undefined;
   const dispose = () => {
     sector?.dispose();
