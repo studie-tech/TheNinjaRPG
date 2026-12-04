@@ -23,6 +23,7 @@ const model = () => {
     root,
     skeleton,
     clip: new AnimationClip("idle", 1, []),
+    matchesAnimationLayout: () => true,
     dispose: vi.fn(() => {
       root.removeFromParent();
       skeleton.dispose();
