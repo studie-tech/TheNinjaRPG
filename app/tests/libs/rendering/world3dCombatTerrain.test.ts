@@ -97,8 +97,18 @@ describe("physical combat terrain", () => {
       tint = fills.geometry.getAttribute("color");
     expect(vertices.count).toBe(data.grid.size * 6 * 3);
     expect(tint.itemSize).toBe(4);
+    const outlines = terrain.container.getObjectByName("combat-target-outlines");
+    const grid = terrain.container.getObjectByName("combat-hex-grid");
+    expect(grid?.renderOrder).toBeLessThan(fills.renderOrder);
+    expect(fills.renderOrder).toBeLessThan(outlines?.renderOrder ?? 0);
+    for (const lines of [grid, outlines]) {
+      expect(lines).toBeInstanceOf(LineSegments);
+      if (!(lines instanceof LineSegments)) throw new Error("Target edges are missing");
+      expect(lines.material.transparent).toBe(true);
+      expect(lines.material.depthWrite).toBe(false);
+    }
     const heights = new Set(
-      [...data.grid].map((tile) => worldGroundHeight(tile) + 0.015),
+      [...data.grid].map((tile) => worldGroundHeight(tile) + 0.04),
     );
     for (let index = 0; index < vertices.count; index++) {
       expect(
