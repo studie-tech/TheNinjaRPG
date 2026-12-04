@@ -82,7 +82,7 @@ beforeEach(() => {
   );
   vi.spyOn(ContentImageSelector, "default").mockReturnValue(null);
   vi.spyOn(effectEditor, "EffectTagListEditor").mockReturnValue(null);
-  vi.spyOn(richInput, "RichInput").mockReturnValue(null);
+  vi.spyOn(richInput, "RichInput").mockReturnValue(<></>);
 });
 
 afterEach(async () => {
