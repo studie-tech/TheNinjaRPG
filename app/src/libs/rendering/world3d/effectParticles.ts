@@ -34,7 +34,9 @@ export const createWorldEffectParticles = (capacity: number) => {
         void main(){float r=length(at); float soft=1.0-smoothstep(0.1,1.0,r*r);
           float edge=(1.0-smoothstep(0.96,1.0,r))*smoothstep(0.90,0.94,r);
           float ribbon=(1.0-smoothstep(0.15,1.0,abs(at.x)))*(1.0-smoothstep(0.90,1.0,abs(at.y)));
-          float a=(mode>2.5?1.0:mode>1.5?ribbon:mix(soft,edge,mode))*opacity;
+          float square=max(abs(at.x),abs(at.y));
+          float squareEdge=(1.0-smoothstep(0.98,1.0,square))*smoothstep(0.94,0.96,square);
+          float a=(mode>3.5?squareEdge:mode>2.5?1.0:mode>1.5?ribbon:mix(soft,edge,mode))*opacity;
           if(a<0.015)discard;gl_FragColor=vec4(tint,a);
           #include <colorspace_fragment>
         }`,
@@ -100,6 +102,9 @@ export const createWorldEffectParticles = (capacity: number) => {
     /** Filled telegraphs lie on the ground just like their outlines, rather than facing the camera. */
     disc: (at: Vector3, size: number, tint: number, opacity: number, edge = true) =>
       write(at, groundRotation, scale.setScalar(size), tint, opacity, edge ? 1 : 0),
+    /** Plot outlines use the same depth-tested ground pass without image textures or separate meshes. */
+    groundSquare: (at: Vector3, size: number, tint: number, opacity: number) =>
+      write(at, groundRotation, scale.setScalar(size), tint, opacity, 4),
     /** A ribbon stays attached to its physical endpoints while turning its broad face toward the camera. */
     beam: (a: Vector3, b: Vector3, width: number, tint: number, opacity: number) => {
       direction.subVectors(b, a);

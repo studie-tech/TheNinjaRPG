@@ -1,0 +1,159 @@
+{
+  "seeds": {
+    "OK-q2AS9ASkmloBFgUk1_": "apple",
+    "zuJu2w6rdCheDLicPoXHG": "onion",
+    "EMh8bXJ1Nf-PI2o4JArRA": "plum",
+    "hJzY3EzO6-WP8ZAw9ETJ_": "pumpkin",
+    "CtSuEEfUFjLpNuGSjA4jQ": "tomato",
+    "YssHkW75PtR9WptulWywV": "corn",
+    "QWTkvCjouQRC1QDtoOT-h": "potatoes",
+    "DpbyHbF5ESe02Ot8N_YG6": "pear",
+    "GnLWYlrwoCNuhJYFkCPEw": "raspberry",
+    "m28kPnFYAd2GXpUFkWVkY": "strawberry",
+    "M60avNos2ug27zxCC6TPi": "sweet-potato",
+    "KHXgnUKQ34vzNW0I5WkGs": "blueberry",
+    "htMEO9Btza-jqrICkbOmP": "cauliflower",
+    "9ahQy8sTSzsa09VOx48fI": "eggplant",
+    "EH3LEk61e1O_hBbm2_hKV": "mushroom",
+    "McWn676m2MHVxDtTx-Zgj": "celestial-rice",
+    "CnMxXU-SW3ay6nK6QWaXV": "dragonfruit",
+    "tOhib4l5KlT6yBJnit3x-": "golden-lotus-root",
+    "O1oeaJu7Ztl4h0HtN-fRo": "moonmelon"
+  },
+  "models": {
+    "apple": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUTszXWILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+      "bytes": 28722,
+      "decodedBytes": 68920,
+      "sha256": "92d39c6880e8945bee68110f92aebbeef815d4d8c0be4f8ecc439774cbea78cd"
+    },
+    "onion": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlv3aUNjhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+      "bytes": 21012,
+      "decodedBytes": 44712,
+      "sha256": "a37ae8e3884e469b6ec21f8bc5592cd70a0c0d3883c14d19714cd62bf440f7f8"
+    },
+    "plum": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxGtmFSWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
+      "bytes": 29465,
+      "decodedBytes": 64804,
+      "sha256": "b8f29f8b6c8d4aef23e339ce3fac6843e8bb3a1bde2ddf8f64bc0878952e4d7d"
+    },
+    "pumpkin": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeCIhNdyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "bytes": 40959,
+      "decodedBytes": 95056,
+      "sha256": "4cd8c512908f4374487aea607d2f14cf47dd698a63119df080e0e003922dd051"
+    },
+    "tomato": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYooZ4gOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+      "bytes": 63364,
+      "decodedBytes": 120972,
+      "sha256": "abbd3de65a1ea7efccdcb28603451511eb752d7612b5156a4218a1ce836742be"
+    },
+    "corn": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2XF65PnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+      "bytes": 39348,
+      "decodedBytes": 90272,
+      "sha256": "4876069f43ef01fc6d4ef0beb503b1b8ee2b889df309edbc6483efad969b5308"
+    },
+    "potatoes": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcUdUa5SnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+      "bytes": 31504,
+      "decodedBytes": 66292,
+      "sha256": "2369508ea60b8d03f7bea244c9d14dda44133b26f586b31834f3288c0708a972"
+    },
+    "pear": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuu2pceCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "bytes": 29736,
+      "decodedBytes": 64988,
+      "sha256": "95c292d7fdf421ab19b96b4e5421cfcff4901526bdf7ea848e59df748bd56476"
+    },
+    "raspberry": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTWPmeB5IU29dZYJPoOKSh5vmlqatMub3EigH",
+      "bytes": 48638,
+      "decodedBytes": 148488,
+      "sha256": "994aecf4b29fc84894b8e695a17bbef13ad76c90797c6e5432c7b37ed76205dd"
+    },
+    "strawberry": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyvP5U5ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "bytes": 42264,
+      "decodedBytes": 96112,
+      "sha256": "08bf208e89a8afc1fc1181b07bc14618e0d1e74445695d15ad79f0ea563e9dfa"
+    },
+    "sweet-potato": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAs88HVoZUC4muiGcQNzjfEndY5y1w20B8hTW",
+      "bytes": 25562,
+      "decodedBytes": 57520,
+      "sha256": "873065b0c1498d6c8516635a6351871ed3daac87a191fd3a829b5381bdbfbdf1"
+    },
+    "blueberry": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0R1SxZgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+      "bytes": 34024,
+      "decodedBytes": 87508,
+      "sha256": "79d12deb4156809ac7ce84cee68fbdfc09910316866f15a15038a93c344ce9f9"
+    },
+    "cauliflower": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJl8gpt8rWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+      "bytes": 17273,
+      "decodedBytes": 48212,
+      "sha256": "d0e235702a2f2b16d98b97f8dbd0a6858a403bccd700b74675443c8c6c416678"
+    },
+    "eggplant": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmhYjihHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+      "bytes": 53209,
+      "decodedBytes": 97896,
+      "sha256": "61a5876a267bb1243b45d0730951f32cdd1df27c7525007afa981b7e59305be3"
+    },
+    "mushroom": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEYEBjqLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+      "bytes": 14696,
+      "decodedBytes": 47104,
+      "sha256": "5a7bfc7146dabd871ae33717976d18eed03f4937d5d1cbeec48fdbf7ca157b39"
+    },
+    "celestial-rice": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIEhVpDxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+      "bytes": 61169,
+      "decodedBytes": 171444,
+      "sha256": "90fc2647e890a5dd4b31426423fb6aeb1356ae8a67560746542ac7cdbbb609c3"
+    },
+    "dragonfruit": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYRWDkFOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+      "bytes": 16066,
+      "decodedBytes": 32184,
+      "sha256": "43670ba4a52e185a4309874c508dfe89cb8f76be39f52b2574a1ca536e57415e"
+    },
+    "golden-lotus-root": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeMgOiJyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "bytes": 25953,
+      "decodedBytes": 62836,
+      "sha256": "79579077abb41c42b24026534fce3b27be2f73d7dd37f9267ef7fb322c6cf87e"
+    },
+    "moonmelon": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6I6YMHDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+      "bytes": 34810,
+      "decodedBytes": 83160,
+      "sha256": "f784b8dd17891aa0520d0d2c54baafe74e7380e1bcb95db41f656ad41553ec55"
+    }
+  },
+  "yard": {
+    "soil": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJer0vuJyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "bytes": 1973,
+      "decodedBytes": 4688,
+      "sha256": "d5c374e64a9ed0d38e6c54dca085243ff4d49ab093c178c038f8130c7832ccac"
+    },
+    "fence": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFXdyBvG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+      "bytes": 1422,
+      "decodedBytes": 3456,
+      "sha256": "dd782efa6f3599a99adb5b5757f1b5301261a18171b452de0dbe15c0bc111316"
+    },
+    "potting-shed": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4lsg3FQvYURJhgs76VZtf9wxpMa13Cq0iOn",
+      "bytes": 21852,
+      "decodedBytes": 40452,
+      "sha256": "06881f8e19e96b47f92ee9e7a1b282c4145d092c264c89ad33e969a757248a84"
+    }
+  }
+}
