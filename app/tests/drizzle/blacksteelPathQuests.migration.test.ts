@@ -97,13 +97,17 @@ it("moves every saved step to one the tutorial has, or past its end", () => {
 });
 
 it("inserts only into columns the schema still has", () => {
-  const columns = new Map(
-    Object.values(schema)
-      .filter(isTable)
-      .map((table) => [
-        getTableName(table),
-        Object.values(getTableColumns(table)).map((column) => column.name),
-      ]),
+  const columns = new Map<string, string[]>(
+    Object.values(schema).flatMap((table) =>
+      isTable(table)
+        ? [
+            [
+              getTableName(table),
+              Object.values(getTableColumns(table)).map((column) => column.name),
+            ] as [string, string[]],
+          ]
+        : [],
+    ),
   );
   for (const [, table, list] of migration.matchAll(
     /INSERT INTO `(\w+)` \(([^)]*)\)/g,
