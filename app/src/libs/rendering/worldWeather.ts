@@ -1,9 +1,9 @@
 import alea from "alea";
 import { Container, Geometry, Mesh, Shader, UniformGroup } from "pixi.js";
-import type { CombatBiome } from "@/drizzle/constants";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import { createWorldCloudShadows } from "@/libs/rendering/worldCloudShadows";
 import { worldDaylight } from "@/libs/rendering/worldSunlight";
+import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import { clamp } from "@/utils/math";
 
 /** One texture-free draw places pixel precipitation above world art and below identity/UI layers. */
@@ -120,29 +120,6 @@ export const createWorldWeather = (game: GameRenderer, lightLayout = false) => {
   };
 };
 
-/**
- * Shared server-corrected visual fronts fade smoothly; snow/ice and desert select their own
- * precipitation, and scattered clouds cross the sky between fronts.
- */
-export const getWorldWeather = (biome: CombatBiome, now: number): WorldWeather => {
-  if (!Number.isFinite(now) || biome === "default")
-    return { kind: "clear", intensity: 0 };
-  const front = Math.sin((now * Math.PI * 2) / 720_000);
-  if (front < 0) return { kind: "clouds", intensity: Math.min(1, -front * 2) };
-  const intensity = front ** 2 * 0.7;
-  return {
-    kind:
-      intensity <= 0.001
-        ? "clear"
-        : biome === "dessert"
-          ? "sandstorm"
-          : biome === "snow" || biome === "ice"
-            ? "snow"
-            : "rain",
-    intensity,
-  };
-};
-
 // Explicit canvas coordinates keep the weather field independent of the parent's Y-up camera transform.
 // All per-particle arithmetic runs on vertices; fragments only shape flakes and stepped dust haze.
 const vertex = `precision highp float;
@@ -214,15 +191,3 @@ void main() {
   if (vFlake > 1.5 && abs(vUV.x - 0.5) > 0.18 && abs(vUV.y - 0.5) > 0.18) discard;
   gl_FragColor = vec4(vColor.rgb * vColor.a, vColor.a);
 }`;
-
-export type WorldWeather = {
-  kind: "clear" | "clouds" | "rain" | "snow" | "sandstorm";
-  intensity: number;
-};
-
-/** A sky of one player's own, drawn in place of the world's. */
-export type WorldSky = {
-  /** How far the drawn clock runs behind the world's. */
-  shiftMs: number;
-  weather: WorldWeather;
-};
