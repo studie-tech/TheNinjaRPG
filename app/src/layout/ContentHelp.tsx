@@ -156,6 +156,16 @@ export const SkillTreeHelper: React.FC<SkillTreeHelperProps> = ({ skillTree }) =
       }
       isBlock
     >
+      {skillTree.target === "ENEMIES" && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
+          <h4 className="mb-1 font-medium text-blue-900">Enemy-Targeted Passive</h4>
+          <p className="text-sm text-blue-800">
+            Applies once passively at battle start (and when new enemy waves arrive).
+            AIs marked <b>Immune to Skill Tree Effects</b> ignore these effects, and in
+            multi-combat the same skill node can only affect each target once.
+          </p>
+        </div>
+      )}
       {renderSkillTreeWarnings(skillTree)}
       {skillTree.effects && renderEffectsTips(skillTree.effects as ZodAllTags[])}
     </HelperSheet>
@@ -431,6 +441,28 @@ const renderSkillTreeWarnings = (skillTree: DeepPartial<ZodSkillTreeType>) => {
           but no prerequisite skills are defined. Consider adding required skills to{" "}
           <code className="rounded bg-red-100 px-1">requiredSkillIds</code> for proper
           skill progression.
+        </p>
+      </div>,
+    );
+  }
+
+  if (
+    skillTree.target === "ENEMIES" &&
+    skillTree.effects?.some((e) => e?.friendlyFire === "FRIENDLY")
+  ) {
+    warnings.push(
+      <div
+        key="enemy-friendly-fire"
+        className="rounded-lg border border-red-200 bg-red-50 p-3"
+      >
+        <h4 className="mb-2 font-medium text-red-900">
+          Friendly-Only Effect on Enemy Skill
+        </h4>
+        <p className="text-sm text-red-800">
+          This skill targets <code className="rounded bg-red-100 px-1">ENEMIES</code>{" "}
+          but has an effect restricted to{" "}
+          <code className="rounded bg-red-100 px-1">FRIENDLY</code> targets, which will
+          prevent it from applying to enemies.
         </p>
       </div>,
     );

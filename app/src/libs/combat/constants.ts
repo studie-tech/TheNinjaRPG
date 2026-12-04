@@ -152,6 +152,7 @@ export const publicState = [
   "iAmHere",
   "initiative",
   "isAi",
+  "isSkillTreeImmune",
   "isMasked",
   "isPiloted",
   "isAutoCombat",

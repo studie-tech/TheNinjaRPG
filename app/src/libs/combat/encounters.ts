@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { getBattleSpawnLocations } from "@/libs/combat/participants";
+import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import type {
   BattleUserState,
   CompleteBattle,
@@ -68,6 +69,19 @@ export const advanceEncounterWave = (battle: CompleteBattle, ended = false) => {
   battle.usersState = [...battle.usersState, ...next.users].sort(
     (a, b) => b.initiative - a.initiative,
   );
+  // Apply opposing participants' battle-start enemy skills to newly arriving wave enemies.
+  applyEnemySkillEffectsToTargets({
+    creators: battle.usersState,
+    targets: arrivals,
+    enemySkills: battle.extraState.enemySkills,
+    usersState: battle.usersState,
+    usersEffects: battle.usersEffects,
+    groundEffects: battle.groundEffects,
+    round: battle.round,
+  });
+  arrivals.forEach((u) => {
+    applyPoolAdjustmentsToBase(u, battle.usersEffects);
+  });
   state.pendingWaves.shift();
   state.wave += 1;
   state.waveStartedRound = battle.round;

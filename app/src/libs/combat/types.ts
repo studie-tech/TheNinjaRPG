@@ -287,7 +287,7 @@ export type CombatUserFields = {
   }[];
   /** Distinct tag types the user applied this battle (for tag_usage_win tracker). Array not Set — serializes to JSON. */
   usedTagTypes: EffectType[];
-  /** Enemy-targeted skill sources preloaded for on-action application. */
+  /** Enemy-targeted skill sources applied passively at battle start and on wave arrivals. */
   enemySkillIds?: string[];
   pvpBoostPercent?: number;
   /** Activated skills captured at initiation for use gates, including injected jutsu. */
@@ -559,7 +559,7 @@ export type ExtraState = {
   jutsuReskins: Record<string, JutsuReskin>; // reskinId -> Reskin data
   items: Record<string, BattleItem>; // itemId -> Item
   bloodlines: Record<string, Bloodline>; // bloodlineId -> Bloodline
-  enemySkills?: Record<string, ZodAllTags[]>; // skillId -> on-action effect templates
+  enemySkills?: Record<string, ZodAllTags[]>; // skillId -> battle-start / wave-arrival enemy skill templates
   sageModes: Record<string, SageMode>; // sageModeId -> SageMode
   villages: Record<string, BattleVillage>; // villageId -> Village
   anbuSquads: Record<string, AnbuSquad>; // anbuId -> AnbuSquad

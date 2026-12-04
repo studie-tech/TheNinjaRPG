@@ -118,6 +118,7 @@ const battleUserNumberDefaults = {
 };
 const battleUserBooleanDefaults = {
   isAggressor: false,
+  isSkillTreeImmune: false,
   iAmHere: true,
   isOriginal: true,
   leftBattle: false,

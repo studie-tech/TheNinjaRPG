@@ -3315,6 +3315,8 @@ export const userData = mysqlTable(
     /** AI templates drawn at random as caravan bandits, caravan guards and marker guards. */
     isCaravanAi: boolean("isCaravanAi").default(false).notNull(),
     isGauntlet: boolean("isGauntlet").default(false).notNull(),
+    /** AI templates immune to enemy-targeted skill tree effects in combat. */
+    isSkillTreeImmune: boolean("isSkillTreeImmune").default(false).notNull(),
     /** One concurrent war attempt, separate from the character's ordinary quest run. */
     warMission: json("warMission").$type<WarMissionAttempt>(),
     inShrines: boolean("inShrines").default(false).notNull(),
