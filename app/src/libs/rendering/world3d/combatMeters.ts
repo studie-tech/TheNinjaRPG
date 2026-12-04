@@ -17,6 +17,7 @@ export const createWorldCombatMeters = () => {
   const container = new Group(),
     geometry = new PlaneGeometry(1, 1),
     material = new MeshBasicMaterial({
+      transparent: true,
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
