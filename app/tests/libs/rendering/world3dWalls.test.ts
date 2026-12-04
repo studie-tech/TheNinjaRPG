@@ -145,7 +145,7 @@ describe("3D village walls", () => {
     expect(mesh.position.y).toBe(2);
   });
 
-  it("keeps distant scenery in independently culled batches without duplicating source resources", () => {
+  it("keeps distant scenery independently culled with shared geometry and textures", () => {
     const root = new Group();
     const source = new Mesh(new BoxGeometry(1, 2, 1), new MeshStandardMaterial());
     root.add(source);
@@ -161,7 +161,12 @@ describe("3D village walls", () => {
     let index = 0;
     for (const mesh of batches) {
       expect(mesh.geometry).toBe(source.geometry);
-      expect(mesh.material).toBe(source.material);
+      expect(mesh.material).toBe(batches[0]!.material);
+      expect(mesh.material).not.toBe(source.material);
+      expect((mesh.material as MeshStandardMaterial).color).toEqual(
+        source.material.color,
+      );
+      expect((mesh.material as MeshStandardMaterial).map).toBe(source.material.map);
       expect(mesh.boundingSphere!.radius).toBeLessThan(3);
       expect(mesh.frustumCulled).toBe(true);
       for (let i = 0; i < mesh.count; i++) {

@@ -101,7 +101,7 @@ it("keeps regional palette clones local while sharing source geometry and verifi
   expect(imageRelease).toHaveBeenCalledTimes(1);
 });
 
-it("retains shared source materials when no regional palette is configured", async () => {
+it("keeps leased source pixels while owning the building's lighting materials", async () => {
   const source = model();
   vi.spyOn(layout, "worldStructureLayout").mockReturnValue([site(false)]);
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
@@ -115,7 +115,13 @@ it("retains shared source materials when no regional palette is configured", asy
     new AbortController().signal,
   );
   result.container.traverse((object) => {
-    if (object instanceof Mesh) expect(object.material).toBe(source.material);
+    if (object instanceof Mesh) {
+      const material = object.material as MeshStandardMaterial;
+      expect(material).not.toBe(source.material);
+      expect(material.map).toBe(source.material.map);
+      expect(material.color.equals(source.material.color)).toBe(true);
+      expect(object.geometry).toBe(source.geometry);
+    }
   });
   expect(acquireImage).not.toHaveBeenCalled();
   result.dispose();
@@ -186,7 +192,10 @@ it("keeps fitted details aligned with the building without applying its cloth pa
   const decoration = building.children[1]!;
   expect(decoration.position.toArray()).toEqual([0, 2, 0]);
   for (const mesh of decoration.children as Mesh[]) {
-    expect(mesh.material).toBe(detail.material);
+    const material = mesh.material as MeshStandardMaterial;
+    expect(material).not.toBe(detail.material);
+    expect(material.map).toBeNull();
+    expect(material.color.equals(detail.material.color)).toBe(true);
     expect(mesh.geometry).toBe(detail.geometry);
     expect(mesh.castShadow).toBe(true);
     expect(mesh.receiveShadow).toBe(true);
