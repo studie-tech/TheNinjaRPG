@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import * as telemetry from "@/libs/rendering/telemetry";
 import * as modelScene from "@/libs/rendering/world3d/characterPreview";
+import { characterCatalog } from "../setup/characterSprites";
 import { deferred } from "../setup/deferred";
 
 const controller = () => ({
@@ -12,7 +13,7 @@ const controller = () => ({
       ..._args: Parameters<
         Awaited<ReturnType<typeof modelScene.createCharacterModelPreviewScene>>["show"]
       >
-    ) => {},
+    ) => ({ duration: 1.6 }),
   ),
   rotate: vi.fn(),
   setInspection: vi.fn(),
@@ -69,8 +70,30 @@ it("retains usable form controls and retries an unavailable model on the same re
   expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
 });
 
+it("keeps staff catalog drafts native and reports the loaded motion without reloading on a callback change", async () => {
+  const duration = vi.fn();
+  const view = render(
+    <CharacterPreview
+      user={{}}
+      catalog={characterCatalog}
+      onAnimationDuration={duration}
+    />,
+  );
+  await waitFor(() => expect(duration).toHaveBeenCalledWith(1.6));
+  expect(scene.show.mock.lastCall?.[2]).toBe(characterCatalog);
+  view.rerender(
+    <CharacterPreview
+      user={{}}
+      catalog={characterCatalog}
+      onAnimationDuration={() => {}}
+    />,
+  );
+  expect(scene.show).toHaveBeenCalledTimes(1);
+  expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
+});
+
 it("does not replace the current model's readiness with a superseded appearance failure", async () => {
-  const first = deferred<void>();
+  const first = deferred<{ duration: number }>();
   scene.show.mockImplementationOnce(() => first.promise);
   const view = render(<CharacterPreview user={{ gender: "Male" }} />);
   await waitFor(() => expect(scene.show).toHaveBeenCalledTimes(1));

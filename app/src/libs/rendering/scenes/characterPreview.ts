@@ -57,7 +57,6 @@ export const createCharacterPreviewScene = async (options: {
     actor: LayeredCharacter;
     animation: CharacterAnimationName;
     duration: number;
-    frameMs: number;
   } | null = null;
   let direction: CharacterDirection = 2;
   let loading: ReturnType<typeof createRenderScope> | null = null;
@@ -73,7 +72,7 @@ export const createCharacterPreviewScene = async (options: {
         frame.reducedMotion ||
         !game.visualEffects.spriteAnimations;
       const elapsed = still
-        ? inspection.frame * shown.frameMs
+        ? inspection.time * 1000
         : Math.max(0, frame.now - (inspection.origin ?? 0)) % shown.duration;
       game.setAnimating(!still);
       return shown.actor.render(
@@ -195,7 +194,7 @@ export const createCharacterPreviewScene = async (options: {
               Math.max(...layout.clips[animation]!.map((row) => row.length)) * frameMs,
           ),
         );
-        shown = { scope, actor, animation, duration, frameMs };
+        shown = { scope, actor, animation, duration };
         if (focus === "head") direction = 2;
         game.invalidate();
       } catch (error) {
