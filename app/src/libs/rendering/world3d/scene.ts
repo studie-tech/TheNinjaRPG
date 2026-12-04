@@ -22,6 +22,8 @@ import {
 } from "@/libs/rendering/frameLoop";
 import { createRendererQuality } from "@/libs/rendering/rendererQuality";
 import { observeRenderer, type RendererSurface } from "@/libs/rendering/telemetry";
+import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
 
 /** A scene-owned 3D canvas renders on demand and releases its context on cancellation. */
 export const createWorldScene = (options: {
@@ -90,6 +92,8 @@ export const createWorldScene = (options: {
   sun.shadow.bias = -0.0002;
   const ambient = new HemisphereLight("#c5deeb", "#6e7353", 2);
   scene.add(sun, sun.target, ambient);
+  const shadowBounds = createWorldShadowBounds(),
+    fitShadows = createWorldShadowCamera();
   const ray = new Raycaster(),
     pointer = new Vector2();
   let disposed = false,
@@ -134,7 +138,17 @@ export const createWorldScene = (options: {
       return;
     }
     try {
-      renderer.render(scene, camera);
+      const updatesWorld = scene.matrixWorldAutoUpdate;
+      if (updatesWorld) scene.updateMatrixWorld();
+      const bounds = shadowBounds(scene);
+      if (sun.castShadow) sun.shadow.autoUpdate = fitShadows(camera, sun, bounds);
+      // Bounds and shadow fitting already updated world matrices; avoid a second graph traversal.
+      scene.matrixWorldAutoUpdate = false;
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        scene.matrixWorldAutoUpdate = updatesWorld;
+      }
       if (
         frame &&
         previous &&
@@ -263,9 +277,8 @@ export const createWorldScene = (options: {
     /** A controller presents its complete sampled frame once, consuming any queued invalidation. */
     renderNow: render,
     dispose,
-    /** Fit the camera and directional shadow volume to the same physical scene bounds. */
+    /** Fit the view to physical scene bounds; render-time shadows follow its visible receivers. */
     fit: (bounds: Box3, cameraOffset = new Vector3(30, 40, 35)) => {
-      const size = bounds.getSize(new Vector3());
       const center = bounds.getCenter(new Vector3());
       controls.target.copy(center);
       camera.position.copy(center).add(cameraOffset);
@@ -276,17 +289,8 @@ export const createWorldScene = (options: {
         .applyMatrix4(camera.matrixWorldInverse)
         .getSize(new Vector3());
       framing = { width: projected.x * 1.12, height: projected.y * 1.12 };
-      const reach = Math.max(size.x, size.z, portrait ? size.y : 0) * 0.7;
-      Object.assign(sun.shadow.camera, {
-        left: -reach,
-        right: reach,
-        top: reach,
-        bottom: -reach,
-        far: 180,
-      });
       sun.target.position.copy(center);
       sun.position.copy(center).add(new Vector3(-25, 45, 20));
-      sun.shadow.camera.updateProjectionMatrix();
       resize();
     },
     /** Raycast the camera used for display, including pan, rotation, zoom and elevation. */
