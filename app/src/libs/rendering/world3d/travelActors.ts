@@ -43,6 +43,8 @@ export const createWorldTravelActors = (options: {
     x: number,
     y: number,
   ) => { x: number; y: number; z: number } | null;
+  /** Camera-space sphere membership includes preload/retention padding in physical metres. */
+  near: (point: { x: number; y: number; z: number }, radius: number) => boolean;
   map: (duty: boolean) => NormalizedSectorMap | undefined;
 }) => {
   options.signal.throwIfAborted();
@@ -52,13 +54,22 @@ export const createWorldTravelActors = (options: {
   const material = new MeshBasicMaterial({ visible: false });
   let snapshot: TravelActorsSnapshot | undefined;
   let disposed = false;
-  const release = (record: Actor) => {
+  const unload = (record: Actor) => {
     record.controller.abort();
     record.mixer?.stopAllAction();
     if (record.model) record.mixer?.uncacheRoot(record.model.root);
     record.model?.dispose();
     record.fallback?.dispose();
     record.walk?.release();
+    record.model = undefined;
+    record.mixer = undefined;
+    record.fallback = undefined;
+    record.walk = undefined;
+    record.walkClip = record.currentClip = undefined;
+    record.loading = false;
+  };
+  const release = (record: Actor) => {
+    unload(record);
     record.root.removeFromParent();
   };
   const dispose = () => {
@@ -146,6 +157,13 @@ export const createWorldTravelActors = (options: {
         if (!signal.aborted)
           reportRendererFailure(error, { surface: "travel", phase: "init" });
       }
+    } finally {
+      if (record.controller.signal === signal) {
+        record.loading = false;
+        // A failed model and avatar must not become a request loop on the next animation frame.
+        if (!signal.aborted && !record.model && !record.fallback)
+          record.retryAt = performance.now() + 30000;
+      }
     }
   };
   return {
@@ -194,6 +212,9 @@ export const createWorldTravelActors = (options: {
           signature,
           controller: new AbortController(),
           moving: false,
+          loading: false,
+          lastNear: 0,
+          retryAt: 0,
           yaw: 0,
           turnAt: performance.now() + 3000 + Math.random() * 4000,
         };
@@ -202,7 +223,6 @@ export const createWorldTravelActors = (options: {
         );
         records.set(placement.key, record);
         container.add(root);
-        void load(record);
       }
     },
     /** Move along published edges without another query or path search, at the same clock as travel. */
@@ -347,8 +367,26 @@ export const createWorldTravelActors = (options: {
         }
         if (walking) record.turnAt = now + 3000;
         record.root.position.set(x, y, z);
+        const centre = { x, y: y + 1, z };
+        const own = user?.userId === snapshot.viewer?.userId;
+        const near = options.near(centre, 4);
+        const retained = own || options.near(centre, 10);
+        record.root.visible = near;
+        if (retained) record.lastNear = now;
+        if (!retained && now - record.lastNear > 5000) unload(record);
+        if (
+          (own || near) &&
+          now >= record.retryAt &&
+          !record.loading &&
+          !record.model &&
+          !record.fallback
+        ) {
+          record.controller = new AbortController();
+          record.loading = true;
+          void load(record);
+        }
         if (record.model) record.model.root.rotation.y = record.yaw;
-        if (record.mixer && record.model) {
+        if (near && record.mixer && record.model) {
           const clip = walking && record.walkClip ? record.walkClip : record.model.clip;
           if (record.moving !== walking || record.currentClip !== clip) {
             record.mixer.stopAllAction();
@@ -359,7 +397,7 @@ export const createWorldTravelActors = (options: {
           if (!reducedMotion) record.mixer.update(delta);
           else record.mixer.setTime(0);
         }
-        moving ||= walking;
+        moving ||= walking && near;
       }
       return moving;
     },
@@ -396,6 +434,9 @@ type Actor = {
   currentClip?: Awaited<ReturnType<typeof acquireCharacterModelAnimation>["resource"]>;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
+  loading: boolean;
+  lastNear: number;
+  retryAt: number;
   yaw: number;
   turnAt: number;
   roam?: {

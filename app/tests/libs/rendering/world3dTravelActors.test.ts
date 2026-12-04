@@ -1,0 +1,174 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import { AnimationClip, Group, Skeleton } from "three";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { createHexGrid } from "@/libs/hexgrid";
+import * as telemetry from "@/libs/rendering/telemetry";
+import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
+import * as billboards from "@/libs/rendering/world3d/billboard";
+import * as animations from "@/libs/rendering/world3d/characterAnimation";
+import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import type { SectorUser } from "@/libs/sector-map/world-types";
+import { deferred } from "../../setup/deferred";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of cleanups.splice(0)) dispose();
+  vi.restoreAllMocks();
+});
+const model = () => {
+  const root = new Group();
+  const skeleton = new Skeleton();
+  return {
+    root,
+    skeleton,
+    clip: new AnimationClip("idle", 1, []),
+    dispose: vi.fn(() => {
+      root.removeFromParent();
+      skeleton.dispose();
+    }),
+  };
+};
+const fixture = (own = false) => {
+  const controller = new AbortController();
+  cleanups.push(() => controller.abort());
+  let visibility = "outside";
+  const load = vi
+    .spyOn(appearances, "loadCharacterModelAppearance")
+    .mockImplementation(async () => model());
+  const clip = vi
+    .spyOn(animations, "acquireCharacterModelAnimation")
+    .mockImplementation(() => ({
+      resource: Promise.resolve(new AnimationClip("walk", 1, [])),
+      release: vi.fn(),
+    }));
+  vi.spyOn(telemetry, "reportRendererFailure").mockImplementation(() => {});
+  const actors = createWorldTravelActors({
+    signal: controller.signal,
+    invalidate: vi.fn(),
+    point: (_sector, x, y) => ({ x: x * 3, y: 0, z: -y * 3 }),
+    map: () => undefined,
+    near: (_point, radius) =>
+      visibility === "near" || (visibility === "retained" && radius >= 10),
+  });
+  const snapshot = {
+    sector: 724,
+    grid: createHexGrid(40, 12, 12, { x: 0, y: 0 }),
+    users: [
+      {
+        userId: own ? "viewer" : "other",
+        longitude: 2,
+        latitude: 2,
+        status: "AWAKE",
+        rank: "JONIN",
+        experience: 0,
+        allianceStatus: "NEUTRAL",
+        curHealth: 100,
+        maxHealth: 100,
+        spriteAppearance: resolveSpriteAppearance({}),
+      } as SectorUser,
+    ],
+    viewer: {
+      userId: "viewer",
+      rank: "JONIN",
+      userQuests: [],
+      questData: [],
+    } as unknown as TravelActorsSnapshot["viewer"],
+    showUsers: true,
+    bracketFilter: null,
+    friendlyAttack: false,
+    structureObjectiveIds: new Set<string>(),
+  } satisfies TravelActorsSnapshot;
+  actors.sync(snapshot);
+  return {
+    actors,
+    load,
+    clip,
+    controller,
+    snapshot,
+    visible: (value: string) => {
+      visibility = value;
+    },
+    update: (now: number) => actors.update(now, 1 / 60, false),
+  };
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {
+  const f = fixture();
+  f.update(1000);
+  expect(f.load).not.toHaveBeenCalled();
+  f.visible("near");
+  f.update(1100);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(1);
+  const record = f.actors.records.get("user:other")!;
+  const old = record.model!;
+  const walk = record.walk!;
+  const pose = vi.spyOn(record.mixer!, "update");
+  f.update(1200);
+  expect(pose).toHaveBeenCalledTimes(1);
+  f.visible("retained");
+  f.update(8000);
+  expect(record.root.visible).toBe(false);
+  expect(pose).toHaveBeenCalledTimes(1);
+  expect(old.dispose).not.toHaveBeenCalled();
+  f.visible("outside");
+  f.update(12000);
+  expect(old.dispose).not.toHaveBeenCalled();
+  f.update(14000);
+  expect(old.dispose).toHaveBeenCalledTimes(1);
+  expect(record.model).toBeUndefined();
+  expect(walk.release).toHaveBeenCalledTimes(1);
+  f.visible("near");
+  f.update(15000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(record.model).not.toBe(old);
+});
+
+it("keeps the viewer loaded while the camera is panned away", async () => {
+  const f = fixture(true);
+  f.update(1000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(1);
+  f.update(10000);
+  expect(f.actors.records.get("user:viewer")?.model?.dispose).not.toHaveBeenCalled();
+});
+
+it("does not attach a late rig after leaving the retention region", async () => {
+  const f = fixture();
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  f.visible("near");
+  f.update(1000);
+  const signal = f.load.mock.calls[0]![2];
+  f.visible("outside");
+  f.update(7000);
+  expect(signal.aborted).toBe(true);
+  const late = model();
+  held.resolve(late);
+  await settle();
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  expect(f.actors.records.get("user:other")?.model).toBeUndefined();
+  expect(f.clip).not.toHaveBeenCalled();
+});
+
+it("backs off failed model and fallback downloads instead of repeating them on every frame", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  const f = fixture();
+  f.load.mockRejectedValue(new Error("Unavailable model"));
+  const fallback = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockRejectedValue(new Error("Unavailable avatar"));
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  for (let now = 1100; now < 30000; now += 100) f.update(now);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(fallback).toHaveBeenCalledTimes(1);
+  f.update(31000);
+  await settle();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(fallback).toHaveBeenCalledTimes(2);
+});
