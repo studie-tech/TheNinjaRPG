@@ -34,17 +34,12 @@ import { applyBloodrightChanges } from "@/libs/bloodrightEffects";
 import { spriteActionAnimation } from "@/libs/characterSprites/actions";
 import { withSpriteEquipment } from "@/libs/characterSprites/appearance";
 import type { BattleJutsu } from "@/libs/combat/catalog";
-import {
-  BARRIER_DAMAGE_TAG_TYPES,
-  COMBAT_SECONDS,
-  GROUND_EFFECT_TAG_TYPES,
-} from "@/libs/combat/constants";
+import { BARRIER_DAMAGE_TAG_TYPES, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { resolveElementalDamage } from "@/libs/combat/elementalDamage";
 import { recordMasteryUsage } from "@/libs/combat/mastery";
 import { areBattleAllies, fitsBattleUsage } from "@/libs/combat/participants";
 import { hasInstantPotency, resolvePotencyTags } from "@/libs/combat/potency";
 import { applyEffects, checkFriendlyFire } from "@/libs/combat/process";
-import { isClone } from "@/libs/combat/summon";
 import { getPower, realizeTag, updateStatUsage } from "@/libs/combat/tags";
 import { calcApReduction, hasNoAvailableActions } from "@/libs/combat/turn";
 import type {
@@ -1051,7 +1046,6 @@ export const insertAction = (info: {
   // Bookkeeping
   let targetUsernames: string[] = [];
   let targetGenders: string[] = [];
-  const enemyRecipients = new Map<string, BattleUserState>();
   const appliedEffects = new Set<string>();
   const barrierAttacks = new Set<string>();
   const applyToCasterOnce = (effect: UserEffect) => {
@@ -1146,9 +1140,6 @@ export const insertAction = (info: {
           ) {
             targetUsernames.push(target.username);
             targetGenders.push(target.gender);
-            if (target.direction !== user.direction) {
-              enemyRecipients.set(target.userId, target);
-            }
           }
         }
       } else {
@@ -1179,9 +1170,6 @@ export const insertAction = (info: {
             } else {
               effect.targetId = target.userId;
               usersEffects.push(effect);
-              if (target.direction !== user.direction) {
-                enemyRecipients.set(target.userId, target);
-              }
             }
           }
         } else if (tag.target === "SELF") {
@@ -1230,34 +1218,6 @@ export const insertAction = (info: {
       }
     });
   });
-  // Trigger each passive source once per enemy reached by the accepted action.
-  // Empty tiles, self actions, stealth rejections and barrier hits supply no recipient.
-  for (const target of enemyRecipients.values()) {
-    for (const skillId of user.enemySkillIds ?? []) {
-      for (const tag of battle.extraState.enemySkills?.[skillId] ?? []) {
-        // Passives have no empty-ground movement destination; clones cannot clone again.
-        if (tag.type === "move" || (tag.type === "clone" && isClone(user))) continue;
-        const effect = realizeTag({
-          tag: structuredClone(tag) as UserEffect,
-          user,
-          actionId: skillId,
-          level: user.level,
-          round: battle.round,
-        });
-        effect.fromType = "skill";
-        effect.targetId = target.userId;
-        effect.longitude = target.longitude;
-        effect.latitude = target.latitude;
-        if (checkFriendlyFire(effect, target, alive)) {
-          if (GROUND_EFFECT_TAG_TYPES.has(tag.type)) {
-            groundEffects.push(effect);
-          } else {
-            usersEffects.push(effect);
-          }
-        }
-      }
-    }
-  }
   // Get uniques only
   targetUsernames = [...new Set(targetUsernames)];
   targetGenders = [...new Set(targetGenders)];

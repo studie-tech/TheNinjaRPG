@@ -1,16 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { insertAction } from "@/libs/combat/actions";
+import { advanceEncounterWave } from "@/libs/combat/encounters";
 import { applyEffects } from "@/libs/combat/process";
-import type { ReturnedBattle, UserEffect } from "@/libs/combat/types";
+import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
+import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import {
   BarrierTag,
   CloneTag,
-  DamageTag,
-  HealTag,
+  DecreaseDamageGivenTag,
   MoveTag,
   PoisonTag,
-  StealthTag,
   SummonTag,
   VisualTag,
 } from "@/validators/combat";
@@ -24,6 +24,7 @@ const setup = () => {
   const stats = { curHealth: 1000, maxHealth: 1000, offence: 100, defence: 100 };
   const actor = makeBattleUser("actor", {
     ...stats,
+    level: 80,
     direction: "left",
     longitude: 0,
     latitude: 0,
@@ -36,6 +37,7 @@ const setup = () => {
   });
   const ally = makeBattleUser("ally", {
     ...stats,
+    level: 60,
     direction: "left",
     longitude: 0,
     latitude: 1,
@@ -48,11 +50,20 @@ const setup = () => {
     roundStartAt: new Date("2020-01-01T00:00:00Z"),
     usersState: [actor, enemy, ally],
   });
-  battle.usersState[0]!.enemySkillIds = ["skill", "bloodright"];
+  battle.usersState[0]!.enemySkillIds = ["skill-a", "skill-b"];
   battle.extraState.enemySkills = {
-    skill: [PoisonTag.parse({ power: 20, powerPerLevel: 0, rounds: 3 })],
-    bloodright: [PoisonTag.parse({ power: 10, powerPerLevel: 0, rounds: 2 })],
+    "skill-a": [PoisonTag.parse({ power: 20, powerPerLevel: 0, rounds: 3 })],
+    "skill-b": [DecreaseDamageGivenTag.parse({ power: 10, powerPerLevel: 0 })],
   };
+  const applyAtStart = () =>
+    applyEnemySkillEffectsToTargets({
+      creators: battle.usersState,
+      targets: battle.usersState,
+      enemySkills: battle.extraState.enemySkills,
+      usersState: battle.usersState,
+      usersEffects: battle.usersEffects,
+      groundEffects: battle.groundEffects,
+    });
   const action = makeBasicAttack({ range: 3 });
   const cast = (longitude = 1, latitude = 0) =>
     insertAction({
@@ -64,36 +75,78 @@ const setup = () => {
       latitude,
     });
   const procs = () => battle.usersEffects.filter((e) => e.fromType === "skill");
-  return { actor, battle, action, enemy, cast, procs };
+  return { actor, ally, battle, action, enemy, applyAtStart, cast, procs };
 };
 
-describe("enemy-targeted skill and bloodright effects", () => {
-  it("casts fresh effects from both sources on the attacked enemy, retaining immutable templates", () => {
-    const { battle, cast, procs } = setup();
+describe("enemy-targeted skill tree passives", () => {
+  it("applies once passively at battle start without re-triggering on hits", () => {
+    const { battle, applyAtStart, cast, procs } = setup();
     const templates = structuredClone(battle.extraState.enemySkills);
-    expect(cast()).toBe(true);
+
+    applyAtStart();
     expect(procs()).toHaveLength(2);
     for (const effect of procs()) {
       expect(effect).toMatchObject({
         creatorId: "actor",
         targetId: "enemy",
         fromType: "skill",
-        level: 100,
-        createdRound: 1,
-        isNew: true,
-        castThisRound: true,
+        level: 80,
+        isNew: false,
+        castThisRound: false,
       });
     }
-    expect(procs().map((e) => e.actionId)).toEqual(["skill", "bloodright"]);
+    expect(procs().map((e) => e.actionId)).toEqual(["skill-a", "skill-b"]);
     expect(battle.extraState.enemySkills).toEqual(templates);
     expect(procs()[0]!.id).not.toBe(procs()[1]!.id);
+
+    // Attacking the enemy must not re-apply enemy skill effects.
+    expect(cast()).toBe(true);
+    expect(procs()).toHaveLength(2);
   });
 
-  it("does not trigger on allies or empty tiles", () => {
-    const { cast, procs } = setup();
-    cast(0, 1);
-    cast(2, 0);
+  it("does not apply to allies or teammate summons", () => {
+    const { battle, applyAtStart, procs } = setup();
+    const enemy = battle.usersState.find((u) => u.userId === "enemy")!;
+    enemy.direction = "left";
+    enemy.isSummon = true;
+    enemy.controllerId = "ally";
+
+    applyAtStart();
     expect(procs()).toHaveLength(0);
+  });
+
+  it("skips enemy AIs flagged immune while applying to non-immune enemies", () => {
+    const { battle, applyAtStart, procs } = setup();
+    const immuneAi = makeBattleUser("immune-boss", {
+      isAi: true,
+      isSkillTreeImmune: true,
+      direction: "right",
+      longitude: 2,
+      latitude: 0,
+    });
+    battle.usersState.push(immuneAi);
+
+    applyAtStart();
+    expect(procs().every((e) => e.targetId === "enemy")).toBe(true);
+    expect(procs().some((e) => e.targetId === "immune-boss")).toBe(false);
+  });
+
+  it("deduplicates the same enemy skill per target in multi-combat across players", () => {
+    const { ally, applyAtStart, procs } = setup();
+    ally.level = 120;
+    ally.enemySkillIds = ["skill-a"];
+
+    applyAtStart();
+    const skillA = procs().filter((e) => e.actionId === "skill-a");
+    expect(skillA).toHaveLength(1);
+    expect(skillA[0]).toMatchObject({
+      creatorId: "ally",
+      targetId: "enemy",
+      level: 120,
+    });
+    const skillB = procs().filter((e) => e.actionId === "skill-b");
+    expect(skillB).toHaveLength(1);
+    expect(skillB[0]!.creatorId).toBe("actor");
   });
 
   it.each([
@@ -102,11 +155,12 @@ describe("enemy-targeted skill and bloodright effects", () => {
     BarrierTag.parse({ staticAssetPath: "barrier" }),
     VisualTag.parse({}),
   ])(
-    "routes enemy $type tags to battlefield processing while preserving user passives",
+    "routes enemy $type tags to battlefield ground effects while preserving user passives",
     (tag) => {
-      const { battle, cast, procs } = setup();
-      battle.extraState.enemySkills!.skill = [tag];
-      expect(cast()).toBe(true);
+      const { battle, applyAtStart, procs } = setup();
+      battle.extraState.enemySkills!["skill-a"] = [tag];
+
+      applyAtStart();
       expect(battle.groundEffects).toMatchObject([
         {
           type: tag.type,
@@ -114,87 +168,79 @@ describe("enemy-targeted skill and bloodright effects", () => {
           longitude: 1,
           latitude: 0,
           fromType: "skill",
-          createdRound: battle.round,
+          createdRound: 1,
           isNew: true,
         },
       ]);
-      expect(procs().map((effect) => effect.type)).toEqual(["poison"]);
-      expect(battle.extraState.enemySkills!.skill).toEqual([tag]);
+      expect(procs().map((effect) => effect.type)).toEqual(["decreasedamagegiven"]);
+      expect(battle.extraState.enemySkills!["skill-a"]).toEqual([tag]);
     },
   );
 
   it("ignores enemy movement passives without suppressing other sources", () => {
-    const { battle, cast, procs } = setup();
-    battle.extraState.enemySkills!.skill = [MoveTag.parse({})];
-    expect(cast()).toBe(true);
+    const { battle, applyAtStart, procs } = setup();
+    battle.extraState.enemySkills!["skill-a"] = [MoveTag.parse({})];
+
+    applyAtStart();
     expect(battle.groundEffects).toEqual([]);
-    expect(procs().map((effect) => effect.type)).toEqual(["poison"]);
+    expect(procs().map((effect) => effect.type)).toEqual(["decreasedamagegiven"]);
     expect(applyEffects(battle, "actor").newBattle.usersState[0]).toMatchObject({
       longitude: 0,
       latitude: 0,
     });
   });
 
-  it("does not trigger on self heals or movement", () => {
-    for (const tag of [HealTag.parse({}), MoveTag.parse({})]) {
-      const { action, cast, procs } = setup();
-      action.target = tag.type === "move" ? "EMPTY_GROUND" : "SELF";
-      action.effects = [tag];
-      cast(tag.type === "move" ? 1 : 0);
-      expect(procs()).toHaveLength(0);
-    }
-  });
+  it("respects tag friendly-fire restrictions", () => {
+    const { battle, applyAtStart, procs } = setup();
+    battle.extraState.enemySkills!["skill-b"]![0]!.friendlyFire = "FRIENDLY";
 
-  it("does not trigger when the target is stealthed or the action is unaffordable", () => {
-    const stealth = setup();
-    stealth.battle.usersEffects.push({
-      ...StealthTag.parse({}),
-      id: "stealth",
-      targetId: "enemy",
-      isNew: false,
-      rounds: 3,
-    } as UserEffect);
-    stealth.cast();
-    expect(stealth.procs()).toHaveLength(0);
-    const unaffordable = setup();
-    unaffordable.action.actionCostPerc = 200;
-    expect(unaffordable.cast()).toBe(false);
-    expect(unaffordable.procs()).toHaveLength(0);
-  });
-
-  it("triggers once per enemy for multi-tag area actions, excluding allies", () => {
-    const { action, cast, procs } = setup();
-    action.target = "CHARACTER";
-    action.method = "AOE_CIRCLE_SPAWN";
-    action.effects.push(DamageTag.parse({ power: 20 }));
-    cast();
-    expect(procs()).toHaveLength(2);
-    expect(procs().every((e) => e.targetId === "enemy")).toBe(true);
-  });
-
-  it("triggers on enemies reached by ground actions and respects tag friendly-fire restrictions", () => {
-    const { battle, action, cast, procs } = setup();
-    action.target = "GROUND";
-    battle.extraState.enemySkills!.bloodright![0]!.friendlyFire = "FRIENDLY";
-    cast();
+    applyAtStart();
     expect(procs()).toHaveLength(1);
-    expect(procs()[0]).toMatchObject({ targetId: "enemy", actionId: "skill" });
+    expect(procs()[0]).toMatchObject({ targetId: "enemy", actionId: "skill-a" });
   });
 
-  it("does not classify a teammate's summon as an enemy", () => {
-    const { battle, cast, procs } = setup();
-    const enemy = battle.usersState.find((u) => u.userId === "enemy")!;
-    enemy.direction = "left";
-    enemy.isSummon = true;
-    enemy.controllerId = "ally";
-    cast();
-    expect(procs()).toHaveLength(0);
+  it("applies enemy skills once to non-immune arriving wave enemies and skips immune boss forms", () => {
+    const { battle, ally, enemy } = setup();
+    ally.enemySkillIds = ["skill-a"];
+    enemy.curHealth = 0;
+
+    const waveVulnerable = makeBattleUser("wave-add", {
+      isAi: true,
+      isSkillTreeImmune: false,
+      direction: "right",
+    });
+    const waveImmuneBoss = makeBattleUser("wave-boss", {
+      isAi: true,
+      isSkillTreeImmune: true,
+      direction: "right",
+    });
+    battle.extraState.encounter = {
+      wave: 1,
+      waveStartedRound: 0,
+      pendingWaves: [
+        {
+          users: [waveVulnerable, waveImmuneBoss],
+          effects: [],
+          delayRounds: 0,
+        },
+      ],
+    };
+
+    expect(advanceEncounterWave(battle)).toBe(true);
+    const waveEffects = battle.usersEffects.filter((e) => e.fromType === "skill");
+    expect(waveEffects.filter((e) => e.targetId === "wave-boss")).toHaveLength(0);
+    expect(waveEffects.filter((e) => e.targetId === "wave-add")).toHaveLength(2);
+    expect(
+      waveEffects.filter((e) => e.targetId === "wave-add" && e.actionId === "skill-a"),
+    ).toHaveLength(1);
   });
 
   it("accepts battle snapshots without preloaded enemy skills", () => {
-    const { battle, cast, procs } = setup();
+    const { battle, applyAtStart, cast, procs } = setup();
     delete battle.extraState.enemySkills;
     delete battle.usersState[0]!.enemySkillIds;
+
+    applyAtStart();
     expect(cast()).toBe(true);
     expect(procs()).toHaveLength(0);
   });
