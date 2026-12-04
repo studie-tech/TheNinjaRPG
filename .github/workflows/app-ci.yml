@@ -16,7 +16,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.has_changes == 'true'
     name: test_build
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # Community MySQL supports vector storage; retrieval tests also exercise the text
     # fallback when PlanetScale's vector distance functions are unavailable. Every table
     # is truncated on setup, hence the explicit opt-in below.
@@ -109,7 +109,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.has_changes == 'true'
     name: test_typecheck
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
