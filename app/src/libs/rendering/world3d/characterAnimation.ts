@@ -4,6 +4,7 @@ import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type {
   CharacterAnimationName,
   CharacterBody,
+  CharacterDirection,
 } from "@/validators/characterSprites";
 
 /** Lease one requested motion clip independently of an actor's clothes and geometry. */
@@ -23,3 +24,9 @@ export const acquireCharacterModelAnimation = (
     release: lease.release,
   };
 };
+
+/** Physical yaw for the shared six character-facing directions; south faces +Z. */
+export const characterModelYaw = (direction: CharacterDirection) =>
+  [Math.PI, -Math.PI / 3, 0, Math.PI / 3, (-Math.PI * 2) / 3, (Math.PI * 2) / 3][
+    direction
+  ] ?? 0;
