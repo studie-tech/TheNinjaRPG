@@ -2387,6 +2387,669 @@
         "width": 64,
         "height": 1
       }
+    },
+    "hyorin/academy": {
+      "route": "/academy",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-academy-b635ea644ab19d2aab017b24.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlIS3w5jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+        "bytes": 66058,
+        "sha256": "9e40d01f6c2c027fd97fc0fb9038e63ce1a971a424a7e86819eca7d0fe3b977e",
+        "decodedBytes": 186128,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmls5wF26OYrIJuNP1pvSyz29edFtKbngjRc",
+          "bytes": 6597,
+          "sha256": "37fb69b5ee5cb39929db3eb4f9941e3f985614dc92aabd22a169980b6b15fbb3",
+          "decodedBytes": 9828
+        }
+      ]
+    },
+    "hyorin/missionhall": {
+      "route": "/missionhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-missionhall-8c560be3b65119b57bb00bc4.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBn0AemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "bytes": 54578,
+        "sha256": "4887a0b5ca1cd787d888c3f905a43376a6165c395ec94abdc4c80ff7de41a167",
+        "decodedBytes": 191024,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.1
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSS7daX3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
+          "bytes": 5877,
+          "sha256": "1df4fc79fac6fe9ff0884a3105d23b702637442a2eb39c8e26d5340aef010dbb",
+          "decodedBytes": 9204
+        }
+      ]
+    },
+    "hyorin/hospital": {
+      "route": "/hospital",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-hospital-c541eb12976712371b3778e2.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpK1DHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "bytes": 55448,
+        "sha256": "e3d3735bf65f8c5929e288f41fec548a21e55df98e9464626d08dd43e20f8743",
+        "decodedBytes": 158864,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJciEJLYSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+          "bytes": 5983,
+          "sha256": "9ffecd339ac968270a594c9da1b5de38f9d7d2e34f32e91cff70cce71adb171a",
+          "decodedBytes": 8812
+        }
+      ]
+    },
+    "hyorin/ramenshop": {
+      "route": "/ramenshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-ramenshop-6aa8dd220e0cfb346606ba6c.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.822
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT0imsO5IU29dZYJPoOKSh5vmlqatMub3EigH",
+        "bytes": 36683,
+        "sha256": "a05a54e4f3f26a1ab4579632331eb4503a73e09f712c800ecfc7816cf7ffc612",
+        "decodedBytes": 107660,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGgkQ9z6RfoVrha0LP4mAS5KM7wtiZbUNXJxd",
+          "bytes": 3471,
+          "sha256": "777c7b445d1b84a1d7ac184368143c9f09267f0ad8859b700428ade99d6fc223",
+          "decodedBytes": 5416
+        }
+      ]
+    },
+    "hyorin/anbu": {
+      "route": "/anbu",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-anbu-163b9526bf20e450aae96e0a.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0TqkoSgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+        "bytes": 76075,
+        "sha256": "f146045790fdd2f26664f0d8430b35dfbb3fc9d9fc36a9a7f3e78d717191566a",
+        "decodedBytes": 228176,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": -1.55,
+        "y": 0,
+        "z": 3.7
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJF0gPS8MG2iOewJtjGzvNcmEX3TBnoSfMDZPH",
+          "bytes": 6376,
+          "sha256": "97a59589505462e962ef32d6d7f5009464fe7755cc22bb90278a523038afa832",
+          "decodedBytes": 9944
+        }
+      ]
+    },
+    "hyorin/battlearena": {
+      "route": "/battlearena",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-battlearena-56d76f05ca78a0c650de45f1.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJysyldKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 40737,
+        "sha256": "43823c002456cab702da19b605b55e480de7833dc774d0cdb9c55fbfca90ea54",
+        "decodedBytes": 120204,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEPgYR1LfKL5D7TAFe29bymSaPCIQ846MdzGg",
+          "bytes": 3544,
+          "sha256": "54755fa90e306f41212870c24a94c6931fb07c3bc27bad352db1e413d19c9259",
+          "decodedBytes": 5592
+        }
+      ]
+    },
+    "hyorin/itemshop": {
+      "route": "/itemshop",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-itemshop-d470caa238095dee184088b4.webp",
+      "entrance": {
+        "x": 0.75,
+        "y": 0,
+        "z": 3.922
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQMyQqrjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "bytes": 37868,
+        "sha256": "b2fff794ad25de4eee881d580e20725da4f342288a7bc0c3d512648ca63236e4",
+        "decodedBytes": 112476,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6ee1hKdDfT5pyNCaUruzhPtAJqb8Kj9mc1nl",
+          "bytes": 3805,
+          "sha256": "6fbaf2c7326cd57c48810e520b0bbac6d5ab08c978df1b1035170f32b2707ab8",
+          "decodedBytes": 5912
+        }
+      ]
+    },
+    "hyorin/blackmarket": {
+      "route": "/blackmarket",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-blackmarket-b0553f396d2361bc3187afa9.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyn3ONDukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 45853,
+        "sha256": "53e21b271c30f30416b673aca1c26f772b0b3bc99221d9894f9219b6eefa89ab",
+        "decodedBytes": 126108,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.9
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYHb0wNOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+          "bytes": 4779,
+          "sha256": "7857a8216feb7aa9a0c5264610b5b67b3af2500cf645d4914371d5974f629851",
+          "decodedBytes": 7212
+        }
+      ]
+    },
+    "hyorin/science": {
+      "route": "/science",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-science-44a81db28aa3dd9a557624fe.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyRhpvQukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 47949,
+        "sha256": "87dd7aa701f003924344d7d547804c05cf932393804f37362a830bfbfdcb5618",
+        "decodedBytes": 139120,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.35
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmjlrKJ5HE4IMO5Goa7cgLxPJ0VC6lU8vbt1A",
+          "bytes": 5096,
+          "sha256": "4dfc6190ace37554639c6c24abbe60e08db03e1115c7b9afaba07a6d275a0dee",
+          "decodedBytes": 7812
+        }
+      ]
+    },
+    "hyorin/traininggrounds": {
+      "route": "/traininggrounds",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-traininggrounds-ff7c56710dce4feb7a59b946.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8jaZvJkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "bytes": 20862,
+        "sha256": "31930ce60429461cd8e4a6d358907015e5df46b3caf3cc5039fe3893631d4460",
+        "decodedBytes": 71040,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.7
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXVZcYPqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv",
+          "bytes": 2797,
+          "sha256": "f4cb4f883848b6ec525aa716ca0b69f690f255d18f0407e14a7af7ad02d7b7ff",
+          "decodedBytes": 5028
+        }
+      ]
+    },
+    "hyorin/home": {
+      "route": "/home",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-home-b255a3e914a28fd72bb3a03a.webp",
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.623
+      },
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlyvPPPrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
+        "bytes": 44275,
+        "sha256": "e2cf25361cbbdeaec64efb6a7e96fbbfd8e63a990de0425be71be681d7cc3d88",
+        "decodedBytes": 119180,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe5T1RByV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+          "bytes": 4756,
+          "sha256": "1fa4e8dc9a5696c45a9631759c1047d7dc3a99d558f9fa62102a7342da474449",
+          "decodedBytes": 7100
+        }
+      ]
+    },
+    "hyorin/clanhall": {
+      "route": "/clanhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-clanhall-bbf35008f40615ec1ce20dfe.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HE6e1inMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+        "bytes": 49736,
+        "sha256": "b7a0f7bd4a72aa0f4d045462b75d4a1e55869f7c6c5edf27d1698e489cc827e2",
+        "decodedBytes": 142704,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2h3J7PnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+          "bytes": 4539,
+          "sha256": "140fd5a996413ca876d64bdbf1ef0e8bda0f32d79d93627e52713cc7ddb323af",
+          "decodedBytes": 7060
+        }
+      ]
+    },
+    "hyorin/bank": {
+      "route": "/bank",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-bank-dccc51ff5f8e119be2464e48.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVKKFm0YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
+        "bytes": 54891,
+        "sha256": "b230400cf1f5e1d1015a7b050e9fe18f1e5ca6fb33f0f85a9900aa35cb1fc35f",
+        "decodedBytes": 173052,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.2
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCunpYa26OYrIJuNP1pvSyz29edFtKbngjRcA",
+          "bytes": 6712,
+          "sha256": "dd2b04d71965fa44fbe6663c6c70c28e4dd130d16821c3d2a162cdf6acffe698",
+          "decodedBytes": 9980
+        }
+      ]
+    },
+    "hyorin/auctionhouse": {
+      "route": "/auctionhouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-auctionhouse-5a11a97ca39ad3727461dc86.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWmG7plvszvj71yaSYC0MDOmbko5q9JAGuLHf",
+        "bytes": 41450,
+        "sha256": "173307579829970c22aef276b644a1971cade16af8a3d620c87b01b8896eb250",
+        "decodedBytes": 126456,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuD1tgdCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+          "bytes": 3739,
+          "sha256": "fcf6e83018916cd51657988e32859e7e0e40a0a461af647972c52020e3c13f16",
+          "decodedBytes": 5844
+        }
+      ]
+    },
+    "hyorin/shrine": {
+      "route": "/shrine",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-hyorin-577db546f0abfb28385b835d.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHZlJepQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "bytes": 52373,
+        "sha256": "f7f83af308e7c2314afc8276345ffef4e9171c03237102164a653b833103c1d1",
+        "decodedBytes": 148384,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.4
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT4HMEc5IU29dZYJPoOKSh5vmlqatMub3EigH",
+          "bytes": 5505,
+          "sha256": "95a93907d708d19795e40425cb0620324c99655c32c0390094156c3a52d149e4",
+          "decodedBytes": 8228
+        }
+      ]
+    },
+    "hyorin/shadow-den": {
+      "route": "/silentBlade",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-shadow-den-f6ea6515b0c94fd4588637c7.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ80XET2kkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        "bytes": 44808,
+        "sha256": "7054356d503417bf9e270c77e868b619c68ab4ab21e4c7be2cdfef1061a0e44d",
+        "decodedBytes": 140636,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.75
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJA8hkhOoZUC4muiGcQNzjfEndY5y1w20B8hTW",
+          "bytes": 4693,
+          "sha256": "303072416b72a31cc2ec04f86bcd4cb519d38fd5243e71f4f195dcf7155ce0ac",
+          "decodedBytes": 7000
+        }
+      ]
+    },
+    "hyorin/guard-hall": {
+      "route": "/towerDefense",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-hyorin-dojo-cc2fc7349adfbfa8f6ad87d4.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFyRc5SG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "bytes": 57827,
+        "sha256": "54d4dda09e71febc74dc7ae874fd6b8c1b3e37903a768ebd94aa1ab5af3071af",
+        "decodedBytes": 159404,
+        "textures": [
+          {
+            "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQKei0GjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+            "bytes": 248,
+            "sha256": "fec6c472f0b327fa9e634403b5ed0a69a16e381d4a691578337730f779c7e331",
+            "width": 64,
+            "height": 1
+          }
+        ]
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.05
+      },
+      "palette": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGFyP2fRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        "bytes": 235,
+        "sha256": "eb768203543cdb8780017c4142b82fa8f09da981310634e4954f6773be68aa88",
+        "width": 64,
+        "height": 1
+      },
+      "overlays": [
+        {
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeCjl8OzyV3OvUJQExAi0bGoIZDF74LqSnHRd",
+          "bytes": 5944,
+          "sha256": "0b066f23906f5102513412cfa2f67cf97f967782ef7559dc620e3597a953d785",
+          "decodedBytes": 8852
+        }
+      ]
     }
   }
 }

@@ -77,4 +77,6 @@ type WorldStructureDefinition = {
   entrance: Point;
   /** Numerical linear-colour lookup shared by all surfaces in a regional model. */
   palette?: ModelTextureReference;
+  /** Fitted geometry, such as roof snow, shares the base model's coordinate system. */
+  overlays?: readonly ModelMediaReference[];
 };
