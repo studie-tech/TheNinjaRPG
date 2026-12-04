@@ -1904,6 +1904,17 @@ export const RECRUITMENT_STALLED_AFTER_DAYS = 7;
 // Length of TUTORIAL_STEPS in hooks/tutorial.tsx; tests/libs/tutorial.test.ts enforces it.
 export const TUTORIAL_STEPS_COUNT = 52;
 
+/**
+ * The order of the tutorial's lessons (the first 12 hex digits of the SHA-256 of their ids,
+ * one per line; tests/layout/tutorial-assistant-steps.test.tsx enforces it). Players save
+ * the index of their lesson, so a tab still running a build with another order would save
+ * a lesson it means under its own order: step saves name the order they were made under,
+ * and the server refuses one from another. Reordering the lessons needs a new fingerprint
+ * and a migration that remaps saved steps, applied once the new build is live, since the
+ * build before it reads the new numbers as other lessons.
+ */
+export const TUTORIAL_STEPS_FINGERPRINT = "f6ae167305bc";
+
 // Recruitment rewards config
 export const RECRUITMENT_REWARDS = [
   "MONEY",

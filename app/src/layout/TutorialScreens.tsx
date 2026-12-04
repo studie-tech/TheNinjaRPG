@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   EXPRESS_TRIALS_SHURIKEN,
   GENIN_EXAM_LEVEL,
+  TUTORIAL_STEPS_FINGERPRINT,
   USER_CAPS,
 } from "@/drizzle/constants";
 import Image from "@/layout/Image";
@@ -375,7 +376,9 @@ export const ExpressTrialsScreen: React.FC<{
             decoration="gold"
             className="w-full"
             disabled={isPending}
-            onClick={() => start({ step: examStep })}
+            onClick={() =>
+              start({ step: examStep, fingerprint: TUTORIAL_STEPS_FINGERPRINT })
+            }
           >
             {isPending ? "Skipping..." : "Skip to the Genin exam"}
           </Button>

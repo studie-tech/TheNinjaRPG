@@ -30,14 +30,20 @@ import {
   LEMU_SCENE_CHARACTER_IDS,
   OrderedQuestTypesInTutorial,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
+  TUTORIAL_ITEM_ID,
   TUTORIAL_STARTER_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
+  TUTORIAL_STEPS_FINGERPRINT,
 } from "@/drizzle/constants";
 import type { UserQuest } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useRetryQuestBattle } from "@/hooks/quest";
-import { TUTORIAL_REMATCH_TITLE, useTutorialStep } from "@/hooks/tutorial";
+import {
+  showTutorialSaveRefusal,
+  TUTORIAL_REMATCH_TITLE,
+  useTutorialStep,
+} from "@/hooks/tutorial";
 import { characterStorageKey } from "@/hooks/useActivityDock";
 import { useStoryGuidance, useStoryObjectiveGuidance } from "@/hooks/useStoryGuidance";
 import {
@@ -269,12 +275,17 @@ const TutorialCompletionSync: React.FC = () => {
     useTutorialStep();
   // Reaching the page a step led to completes it, also while the lesson is collapsed.
   useEffect(() => {
-    if (arrivedStep !== undefined) updateTutorialStep({ step: arrivedStep });
+    if (arrivedStep !== undefined)
+      updateTutorialStep({
+        step: arrivedStep,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
   }, [arrivedStep, updateTutorialStep]);
   const { mutate: saveStep } = api.profile.updateTutorialStep.useMutation({
     // The catch-up is automatic; a transport failure retries on the next mount.
     meta: { handlesTransportError: true },
     onSuccess: async (data) => {
+      showTutorialSaveRefusal(data);
       if (data.success && data.userPatch?.tutorialStep !== undefined) {
         await updateUser({ tutorialStep: data.userPatch.tutorialStep });
       }
@@ -289,7 +300,7 @@ const TutorialCompletionSync: React.FC = () => {
   useEffect(() => {
     if (!isOutgrown || requestedRef.current) return;
     requestedRef.current = true;
-    saveStep({ step: graduationStep });
+    saveStep({ step: graduationStep, fingerprint: TUTORIAL_STEPS_FINGERPRINT });
   }, [isOutgrown, graduationStep, saveStep]);
   if (!currentStep?.screen) return null;
   return createPortal(
@@ -326,6 +337,7 @@ const PlayerTutorialAssistant: React.FC<
     curChakra: user.curChakra,
     maxChakra: user.maxChakra,
     petAcquisitions: user.petAcquisitions,
+    holdsTutorialItem: !!user.items?.some((entry) => entry.itemId === TUTORIAL_ITEM_ID),
     playedBefore: user.playedBefore,
     userQuests: user.userQuests,
     questData: user.questData,
@@ -410,7 +422,11 @@ const PlayerTutorialAssistant: React.FC<
     awaitsStreakClaim && !!streaks && !streakDaysAhead(streaks).today;
   // Reaching the page a step led to completes it.
   useEffect(() => {
-    if (arrivedStep !== undefined) updateTutorialStep({ step: arrivedStep });
+    if (arrivedStep !== undefined)
+      updateTutorialStep({
+        step: arrivedStep,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      });
   }, [arrivedStep, updateTutorialStep]);
 
   // Where the player is on the trip the lesson sends them on, which changes its words.
@@ -517,8 +533,8 @@ const PlayerTutorialAssistant: React.FC<
   ]);
 
   // Skip steps that have nothing to do: spending experience the player does
-  // not have, adopting a companion when they already formed a bond, or
-  // travelling somewhere the player already is.
+  // not have, adopting a companion when they already formed a bond, shopping
+  // for shuriken already in a slot, or travelling somewhere the player already is.
   useEffect(() => {
     if (userData?.tutorialOn !== true || !lessonStep) return;
     const nothingToAssign =
@@ -533,12 +549,22 @@ const PlayerTutorialAssistant: React.FC<
       lessonStep.advanceOn === "petAdopt" &&
       (userData.petAcquisitions ?? 0) > 0 &&
       pathname !== "/pets";
+    // The shop lessons lead to buying shuriken, which go straight into a free slot.
+    const alreadyArmed =
+      (lessonStep.advanceOn === "buyItem" || lessonStep.arrivesAt === "/itemshop") &&
+      userData.holdsTutorialItem;
     // A trip to the sector the player is already standing in has nowhere to go.
     const alreadyThere =
       lessonStep.advanceOn === "travelArrive" &&
       lessonStep.relatedValue === userData.sector &&
       userData.status === "AWAKE";
-    if (nothingToAssign || nothingToLevel || alreadyBonded || alreadyThere) {
+    if (
+      nothingToAssign ||
+      nothingToLevel ||
+      alreadyBonded ||
+      alreadyArmed ||
+      alreadyThere
+    ) {
       void handleNextStepAsync();
     }
   }, [lessonStep, userData, pathname]);
@@ -982,7 +1008,10 @@ const PlayerTutorialAssistant: React.FC<
     const key = `${stepNumber}:${catchUpIndex}`;
     if (catchUpRef.current === key) return;
     catchUpRef.current = key;
-    void updateTutorialStep({ step: catchUpIndex });
+    void updateTutorialStep({
+      step: catchUpIndex,
+      fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+    });
   }, [catchUpIndex, stepNumber, updateTutorialStep]);
 
   // The guided quest's speaker. Lemu teaches the Academy Trials, so their lessons keep her

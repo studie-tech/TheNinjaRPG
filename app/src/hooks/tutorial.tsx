@@ -3,7 +3,12 @@
 import { atom, useAtomValue } from "jotai";
 import { useMemo, useSyncExternalStore } from "react";
 import { api } from "@/app/_trpc/client";
-import { TUTORIAL_ITEM_ID, TUTORIAL_JUTSU_ID } from "@/drizzle/constants";
+import { ToastAction } from "@/components/ui/toast";
+import {
+  TUTORIAL_ITEM_ID,
+  TUTORIAL_JUTSU_ID,
+  TUTORIAL_STEPS_FINGERPRINT,
+} from "@/drizzle/constants";
 import {
   actionPointsAfterAction,
   availableUserActions,
@@ -12,6 +17,7 @@ import {
 } from "@/libs/combat/actions";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getDistanceToClosestEnemy } from "@/libs/combat/util";
+import { showMutationToast } from "@/libs/toast";
 import {
   getTutorialCombatCoaching,
   getTutorialCombatGuidance,
@@ -338,6 +344,7 @@ export const useTutorialStep = () => {
       return { previousStep };
     },
     onSuccess: async (data) => {
+      showTutorialSaveRefusal(data);
       const savedStep = data.success ? data.userPatch?.tutorialStep : undefined;
       if (savedStep !== undefined) {
         await updateUser({ tutorialStep: savedStep });
@@ -363,7 +370,10 @@ export const useTutorialStep = () => {
   const saveStep = async (nextStep: number) => {
     if (isPending || nextStep === savedStepNumber) return;
     // A failed save is already rolled back by the mutation.
-    await saveTutorialStep({ step: nextStep }).catch(() => undefined);
+    await saveTutorialStep({
+      step: nextStep,
+      fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+    }).catch(() => undefined);
   };
 
   const handleNextStepAsync = async (forceStep?: string) => {
@@ -406,6 +416,25 @@ export const useTutorialStep = () => {
     handleNextStepAsync,
     completeTutorialAction,
   };
+};
+
+/**
+ * Explain a step save the server refused. It only refuses a tab built with another lesson
+ * order, which a reload onto the current build fixes.
+ */
+export const showTutorialSaveRefusal = (result: {
+  success: boolean;
+  message: string;
+}) => {
+  if (result.success) return;
+  showMutationToast({
+    ...result,
+    action: (
+      <ToastAction altText="Reload the page" onClick={() => window.location.reload()}>
+        Reload
+      </ToastAction>
+    ),
+  });
 };
 
 /** A step as it shows on the way to its page: where to go next, and nothing to do yet. */

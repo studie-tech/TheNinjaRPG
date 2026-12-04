@@ -51,6 +51,7 @@ import {
   TUTORIAL_JUTSU_ID,
   TUTORIAL_STARTER_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
+  TUTORIAL_STEPS_FINGERPRINT,
   UserRanks,
   VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
@@ -630,9 +631,11 @@ export const profileRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Update user's tutorial progress step" },
     })
-    .input(z.object({ step: z.number() }))
+    .input(z.object({ step: z.number(), fingerprint: z.string().optional() }))
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
+      if (isOtherTutorialOrder(input.fingerprint))
+        return errorResponse(TUTORIAL_RELOAD);
       // Update the database
       await updateUserDataForUpdateTutorialStep(ctx.drizzle, input, ctx);
 
@@ -676,9 +679,16 @@ export const profileRouter = createTRPCRouter({
   // equipped, and shuriken in a free tool slot.
   startExpressTrials: protectedProcedure
     .meta({ mcp: { description: "Skip the Academy Trials as a returning player" } })
-    .input(z.object({ step: z.number().int().min(0).max(TUTORIAL_STEPS_COUNT) }))
+    .input(
+      z.object({
+        step: z.number().int().min(0).max(TUTORIAL_STEPS_COUNT),
+        fingerprint: z.string().optional(),
+      }),
+    )
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
+      if (isOtherTutorialOrder(input.fingerprint))
+        return errorResponse(TUTORIAL_RELOAD);
       const [
         { user, requiresProgressionRefresh, publishedAchievementIds },
         roadToGenin,
@@ -4059,6 +4069,13 @@ const persistPassiveRegenToDb = async ({
 /** The achievements `quests.getAchievementCatalogue` publishes; see `publishedAchievementsOf`. */
 export const fetchPublishedAchievements = async (client: DrizzleClient) =>
   publishedAchievementsOf(await fetchAchievementCatalogue(client));
+
+const TUTORIAL_RELOAD =
+  "The tutorial has changed since this page loaded. Reload the page to continue.";
+
+/** Whether a tutorial step was chosen under another lesson order than the server's. */
+const isOtherTutorialOrder = (fingerprint?: string) =>
+  fingerprint !== undefined && fingerprint !== TUTORIAL_STEPS_FINGERPRINT;
 
 /** A user's progress on one quest, without the static definition it belongs to. */
 export type AchievementProgress = Omit<UserQuest, "quest">;
