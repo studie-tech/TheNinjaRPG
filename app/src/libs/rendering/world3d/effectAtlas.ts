@@ -135,12 +135,32 @@ export const worldEffectAtlasLayout = (
     maxRows = Math.floor(MAX_SIDE / cellHeight);
   if (maxColumns < 1 || maxRows < 1)
     throw new Error("Effect frames exceed the texture page limit");
-  const columns = Math.min(
-      maxColumns,
-      frames,
-      Math.ceil(Math.sqrt((frames * cellHeight) / cellWidth)),
-    ),
-    perPage = columns * maxRows;
+  // Prefer fewer texture pages, then fewer allocated cells, then the most balanced dimensions.
+  // Square-first layouts can waste enough transparent cells to evict a complete spell set.
+  let columns = 1,
+    bestPages = Infinity,
+    bestCells = Infinity,
+    bestAspect = Infinity;
+  for (let candidate = 1; candidate <= Math.min(maxColumns, frames); candidate++) {
+    const capacity = candidate * maxRows,
+      pages = Math.ceil(frames / capacity),
+      last = frames - (pages - 1) * capacity,
+      cells = (pages - 1) * capacity + candidate * Math.ceil(last / candidate),
+      width = candidate * cellWidth,
+      height = (pages > 1 ? maxRows : Math.ceil(frames / candidate)) * cellHeight,
+      aspect = Math.max(width / height, height / width);
+    if (
+      pages < bestPages ||
+      (pages === bestPages &&
+        (cells < bestCells || (cells === bestCells && aspect < bestAspect)))
+    ) {
+      columns = candidate;
+      bestPages = pages;
+      bestCells = cells;
+      bestAspect = aspect;
+    }
+  }
+  const perPage = columns * maxRows;
   return {
     frameWidth,
     frameHeight,
