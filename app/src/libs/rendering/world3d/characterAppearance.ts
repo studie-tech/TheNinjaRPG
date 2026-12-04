@@ -1,4 +1,4 @@
-import { type Object3D, SkinnedMesh } from "three";
+import { SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import {
   spriteBodyPartMasks,
@@ -11,6 +11,7 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import {
   acquireCharacterModelProfile,
   readCharacterModelIndex,
@@ -261,11 +262,7 @@ const characterModelPiece = (
   model: GLTF,
   plan: ReturnType<typeof characterModelAppearancePlan>[number],
 ): CharacterModelPiece => {
-  const nodes = new Map<string, Object3D>();
-  model.scene.traverse((node) => {
-    const index = model.parser.associations.get(node)?.nodes;
-    if (index !== undefined) nodes.set(model.parser.json.nodes[index].name, node);
-  });
+  const nodes = characterModelNodes(model);
   const node = (name: string) => {
     const found = nodes.get(name);
     if (!found) throw new Error("Character model part is unavailable");
