@@ -102,8 +102,8 @@ export const createWorldCombatMeters = () => {
       camera.getWorldQuaternion(quaternion);
       right.set(1, 0, 0).applyQuaternion(quaternion);
       up.set(0, 1, 0).applyQuaternion(quaternion);
-      const height = Math.max(0.075, 3 / Math.max(1, pixelsPerMetre)),
-        width = Math.max(0.95, 28 / Math.max(1, pixelsPerMetre)),
+      const height = Math.max(0.075, 3 / Math.max(0.001, pixelsPerMetre)),
+        width = Math.max(0.95, 28 / Math.max(0.001, pixelsPerMetre)),
         border = height * 0.18;
       let count = 0,
         draining = false;

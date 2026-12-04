@@ -30,6 +30,11 @@ it("keeps resource rows camera-facing and readable without per-fighter draw obje
   expect(size.x * 5).toBeGreaterThanOrEqual(27.99);
   expect(size.y * 5).toBeGreaterThanOrEqual(2.99);
   expect(new Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([3, 4, 5]);
+  meters.render([fighter("a")], camera, 0.25, 16, false);
+  mesh.getMatrixAt(0, matrix);
+  size.setFromMatrixScale(matrix);
+  expect(size.x * 0.25).toBeGreaterThanOrEqual(27.99);
+  expect(size.y * 0.25).toBeGreaterThanOrEqual(2.99);
   expect(mesh.material.depthTest).toBe(false);
   expect(mesh.material.toneMapped).toBe(false);
   meters.render(
