@@ -27,10 +27,19 @@ const fixture = (presentation?: "portrait") => {
   localStorage.clear();
   sessionRenderQuality.clear();
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+  const densityListeners = new Set<() => void>();
   let resize = () => {},
     intersect = (_visible: boolean) => {};
   Object.assign(globalThis, {
-    matchMedia: () => ({ matches: false }),
+    matchMedia: (query: string) => ({
+      matches: false,
+      addEventListener: (_type: string, callback: () => void) => {
+        if (query.startsWith("(resolution:")) densityListeners.add(callback);
+      },
+      removeEventListener: (_type: string, callback: () => void) => {
+        densityListeners.delete(callback);
+      },
+    }),
     ResizeObserver: class {
       constructor(callback: () => void) {
         resize = callback;
@@ -109,6 +118,11 @@ const fixture = (presentation?: "portrait") => {
     callbacks,
     onError,
     intersect,
+    densityListeners,
+    changeDensity: (value: number) => {
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, value });
+      for (const listener of [...densityListeners]) listener();
+    },
     resize: (nextWidth: number) => {
       measuredWidth = nextWidth;
       resize();
@@ -197,4 +211,23 @@ it("retains detailed portrait density when gameplay quality is lowered", () => {
   setRenderQuality("low");
   expect(f.gpu.getPixelRatio()).toBe(2);
   expect(f.game.canvas.width).toBe(400);
+});
+
+it("updates display density without a layout resize, rearms the watcher and releases it on disposal", () => {
+  const f = fixture();
+  setRenderQuality("high");
+  const camera = f.game.camera.projectionMatrix.clone();
+  f.changeDensity(1);
+  expect(f.gpu.setDrawingBufferSize).toHaveBeenLastCalledWith(200, 100, 1);
+  expect(f.game.canvas.width).toBe(200);
+  expect(f.game.camera.projectionMatrix.equals(camera)).toBe(true);
+  expect(f.densityListeners.size).toBe(1);
+  f.changeDensity(2);
+  expect(f.game.canvas.width).toBe(400);
+  expect(f.densityListeners.size).toBe(1);
+  f.game.dispose();
+  expect(f.densityListeners.size).toBe(0);
+  const calls = f.gpu.setDrawingBufferSize.mock.calls.length;
+  f.changeDensity(1);
+  expect(f.gpu.setDrawingBufferSize.mock.calls.length).toBe(calls);
 });
