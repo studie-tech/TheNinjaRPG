@@ -4,10 +4,14 @@ import {
   CHARACTER_ATTACK_FRAME_MS,
   CHARACTER_IDLE_FRAME_MS,
 } from "@/libs/characterSprites/catalog";
+import {
+  AMBIENT_FRAME_RATE,
+  MAX_FRAME_RATE,
+  renderingFrames,
+} from "@/libs/rendering/frameLoop";
 import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
-import { readVisualEffects, subscribeVisualEffects } from "@/libs/visualEffects";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
 import type {
   CharacterAnimationName,
@@ -23,8 +27,7 @@ export const createCharacterModelPreviewScene = async (options: {
 }) => {
   const game = createWorldScene({ ...options, presentation: "portrait" });
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const effects = readVisualEffects();
-  let animations = effects.spriteAnimations;
+  const effects = game.visualEffects;
   game.setShadows(effects.shadows);
   let inspection: CharacterPreviewInspection | undefined;
   let direction: CharacterDirection = 2;
@@ -38,22 +41,33 @@ export const createCharacterModelPreviewScene = async (options: {
       }
     | undefined;
   let pending: AbortController | undefined;
-  let frame = 0,
-    last = 0,
+  let last = 0,
     elapsed = 0,
     request = 0;
-  let visible = true,
-    disposed = false;
+  let disposed = false;
+  let unsubscribeFrame: (() => void) | undefined,
+    presentedAt = -Infinity,
+    dirty = true;
   const paint = (now: number) => {
-    frame = 0;
-    if (disposed || !shown || document.hidden || !visible) return;
+    if (disposed || !shown || !game.isActive()) {
+      unsubscribeFrame?.();
+      unsubscribeFrame = undefined;
+      return;
+    }
+    const rate =
+      shown.animation === "stand" || shown.animation === "walk"
+        ? AMBIENT_FRAME_RATE
+        : MAX_FRAME_RATE;
+    if (!dirty && now - presentedAt < renderingFrames.minimumInterval(rate)) return;
+    dirty = false;
+    const startedAt = performance.now();
     try {
       const playing =
-        animations &&
+        effects.spriteAnimations &&
         !motion.matches &&
         shown.animation !== "stand" &&
         (!inspection || inspection.playing);
-      if (playing) elapsed += Math.min(0.1, Math.max(0, (now - last) / 1000));
+      if (playing && last) elapsed += Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       const time = inspection
         ? playing
@@ -68,19 +82,36 @@ export const createCharacterModelPreviewScene = async (options: {
       // Inspection can sample backwards after a clamped fall reached its final pose.
       shown.action.paused = false;
       shown.mixer.setTime(time);
-      game.invalidate();
+      game.renderNow({ now, startedAt, rate: playing ? rate : 0 });
+      presentedAt = now;
       if (
-        playing &&
-        (shown.animation !== "die" || inspection || elapsed < shown.actor.clip.duration)
-      )
-        frame = requestAnimationFrame(paint);
+        !(
+          playing &&
+          (shown.animation !== "die" ||
+            inspection ||
+            elapsed < shown.actor.clip.duration)
+        )
+      ) {
+        unsubscribeFrame?.();
+        unsubscribeFrame = undefined;
+      }
     } catch (error) {
+      unsubscribeFrame?.();
+      unsubscribeFrame = undefined;
       options.onError(error);
     }
   };
   const invalidate = () => {
-    last = performance.now();
-    if (!disposed && !frame) frame = requestAnimationFrame(paint);
+    if (disposed || !game.isActive()) {
+      unsubscribeFrame?.();
+      unsubscribeFrame = undefined;
+      return;
+    }
+    dirty = true;
+    if (!unsubscribeFrame) {
+      last = 0;
+      unsubscribeFrame = renderingFrames.subscribe(paint);
+    }
   };
   const releaseShown = () => {
     if (!shown) return;
@@ -95,27 +126,16 @@ export const createCharacterModelPreviewScene = async (options: {
     request++;
     pending?.abort();
     releaseShown();
-    cancelAnimationFrame(frame);
-    observer.disconnect();
-    unsubscribe();
+    unsubscribeFrame?.();
+    unsubscribeFrame = undefined;
     motion.removeEventListener("change", invalidate);
     document.removeEventListener("visibilitychange", invalidate);
     options.signal.removeEventListener("abort", dispose);
     game.dispose();
   };
-  const observer = new IntersectionObserver(([entry]) => {
-    visible = entry?.isIntersecting ?? false;
-    if (visible) invalidate();
-  });
-  observer.observe(options.mount);
-  const unsubscribe = subscribeVisualEffects((effect, enabled) => {
-    if (effect === "spriteAnimations") {
-      animations = enabled;
-      invalidate();
-    }
-    if (effect === "shadows") {
-      game.setShadows(enabled);
-    }
+  game.setOnChange(() => {
+    game.setShadows(effects.shadows);
+    invalidate();
   });
   motion.addEventListener("change", invalidate);
   document.addEventListener("visibilitychange", invalidate);
