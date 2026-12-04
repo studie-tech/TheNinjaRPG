@@ -208,12 +208,18 @@ describe("enemy-targeted skill tree passives", () => {
       isAi: true,
       isSkillTreeImmune: false,
       direction: "right",
+      enemySkillIds: ["wave-debuff"],
     });
     const waveImmuneBoss = makeBattleUser("wave-boss", {
       isAi: true,
       isSkillTreeImmune: true,
       direction: "right",
+      level: 150,
+      enemySkillIds: ["wave-debuff"],
     });
+    battle.extraState.enemySkills!["wave-debuff"] = [
+      DecreaseDamageGivenTag.parse({ power: 15, powerPerLevel: 0 }),
+    ];
     battle.extraState.encounter = {
       wave: 1,
       waveStartedRound: 0,
@@ -233,6 +239,21 @@ describe("enemy-targeted skill tree passives", () => {
     expect(
       waveEffects.filter((e) => e.targetId === "wave-add" && e.actionId === "skill-a"),
     ).toHaveLength(1);
+
+    // Arriving wave enemies also apply their enemy skills to opposing players, deduplicated per player.
+    const actorWaveDebuffs = waveEffects.filter(
+      (e) => e.targetId === "actor" && e.actionId === "wave-debuff",
+    );
+    expect(actorWaveDebuffs).toHaveLength(1);
+    expect(actorWaveDebuffs[0]).toMatchObject({
+      creatorId: "wave-boss",
+      level: 150,
+    });
+    const allyWaveDebuffs = waveEffects.filter(
+      (e) => e.targetId === "ally" && e.actionId === "wave-debuff",
+    );
+    expect(allyWaveDebuffs).toHaveLength(1);
+    expect(allyWaveDebuffs[0]!.creatorId).toBe("wave-boss");
   });
 
   it("accepts battle snapshots without preloaded enemy skills", () => {

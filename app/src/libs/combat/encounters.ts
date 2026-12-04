@@ -64,14 +64,15 @@ export const advanceEncounterWave = (battle: CompleteBattle, ended = false) => {
       (e) => e.type !== "barrier" || e.longitude !== p.x || e.latitude !== p.y,
     );
   });
+  const existingUsers = battle.usersState;
   battle.usersEffects = [...battle.usersEffects, ...next.effects];
   // Turn scheduling walks usersState in descending initiative order.
-  battle.usersState = [...battle.usersState, ...next.users].sort(
+  battle.usersState = [...existingUsers, ...next.users].sort(
     (a, b) => b.initiative - a.initiative,
   );
   // Apply opposing participants' battle-start enemy skills to newly arriving wave enemies.
   applyEnemySkillEffectsToTargets({
-    creators: battle.usersState,
+    creators: existingUsers,
     targets: arrivals,
     enemySkills: battle.extraState.enemySkills,
     usersState: battle.usersState,
@@ -82,6 +83,22 @@ export const advanceEncounterWave = (battle: CompleteBattle, ended = false) => {
   arrivals.forEach((u) => {
     applyPoolAdjustmentsToBase(u, battle.usersEffects);
   });
+  // Apply arriving wave enemies' enemy skills to opposing existing participants.
+  const effectsBeforeArrivalCreators = battle.usersEffects.length;
+  applyEnemySkillEffectsToTargets({
+    creators: arrivals,
+    targets: existingUsers,
+    enemySkills: battle.extraState.enemySkills,
+    usersState: battle.usersState,
+    usersEffects: battle.usersEffects,
+    groundEffects: battle.groundEffects,
+    round: battle.round,
+  });
+  if (battle.usersEffects.length > effectsBeforeArrivalCreators) {
+    existingUsers.forEach((u) => {
+      applyPoolAdjustmentsToBase(u, battle.usersEffects);
+    });
+  }
   state.pendingWaves.shift();
   state.wave += 1;
   state.waveStartedRound = battle.round;
