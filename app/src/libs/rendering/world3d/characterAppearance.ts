@@ -1,11 +1,10 @@
 import { type Object3D, SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
-import animationReferences from "@/drizzle/data/characterModels/animations.json";
-import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import {
   spriteBodyPartMasks,
   visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
+import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
 import {
   type CharacterModelPiece,
@@ -69,8 +68,11 @@ export const loadCharacterModelAppearance = async (
       definitions,
       requestedAnimation,
     );
-    const mapped = characterPreviewAnimation(requestedAnimation);
-    const animation = mapped === "stand" || mapped === "thrust" ? "idle" : mapped;
+    const animation = acquireCharacterModelAnimation(
+      appearance.body,
+      requestedAnimation,
+    );
+    releases.push(animation.release);
     const load = (reference: Parameters<typeof acquireModelMedia>[0]) => {
       signal.throwIfAborted();
       const lease = acquireModelMedia(reference);
@@ -80,9 +82,9 @@ export const loadCharacterModelAppearance = async (
     const canonical = definitions.get("body");
     const rig = canonical?.variants[appearance.body].main[0];
     if (!rig) throw new Error("Canonical character rig is unavailable");
-    const [base, clipModel, pieces] = await Promise.all([
+    const [base, clip, pieces] = await Promise.all([
       load(rig.media),
-      load(animationReferences[appearance.body][animation]),
+      animation.resource,
       Promise.all(
         plan.map(async (piece) => {
           const model = await load(piece.variant.media);
@@ -92,8 +94,6 @@ export const loadCharacterModelAppearance = async (
       ),
     ]);
     signal.throwIfAborted();
-    const clip = clipModel.animations.find((entry) => entry.name === animation);
-    if (!clip) throw new Error("Character animation is unavailable");
     actor = createCharacterModel(base.scene, pieces);
     return { ...actor, clip, dispose };
   } catch (error) {
