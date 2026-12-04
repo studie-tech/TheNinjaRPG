@@ -5,6 +5,7 @@ import {
   actionLog,
   aiProfile,
   battle,
+  battleAction,
   battleHistory,
   huntingHabitat,
   huntingProgress,
@@ -44,6 +45,7 @@ import {
   beforeStatements,
   failStatements,
   inTransactions,
+  oneStatementPerTransaction,
   overrideQuery,
 } from "../../setup/statements";
 import {
@@ -61,6 +63,7 @@ describeWithDatabase("Hunting lifecycle", () => {
       actionLog,
       aiProfile,
       battle,
+      battleAction,
       battleHistory,
       huntingHabitat,
       huntingProgress,
@@ -503,6 +506,33 @@ describeWithDatabase("Hunting lifecycle", () => {
         })
       ).success,
     ).toBe(false);
+  });
+  it("admits the hunt with one statement at a time on its transaction", async () => {
+    const { session } = await accept();
+    const db = await getTestDatabase();
+    vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    await insertDefaultAiProfile();
+    await db
+      .update(userData)
+      .set({ rank: "JONIN", level: 50, isOutlaw: true, regeneration: 0 })
+      .where(eq(userData.userId, "hunter"));
+    await db.update(huntingSession).set({ readyAt: new Date(0) });
+    // PlanetScale aborts a statement sent while another runs on the same transaction.
+    const serial = oneStatementPerTransaction(db);
+    const response = await callerForDatabase(
+      huntingRouter,
+      "hunter",
+      serial.client,
+    ).start({ id: session.id });
+    expect(serial.overlaps).toEqual([]);
+    expect(response.success).toBe(true);
+    expect(await db.query.battle.findMany()).toHaveLength(1);
+    expect(await db.query.battleAction.findMany()).toMatchObject([
+      { battleId: response.battleId, actionId: "start" },
+    ]);
+    expect((await db.query.huntingSession.findFirst())?.battleId).toBe(
+      response.battleId,
+    );
   });
   it("snapshots the static yield at battle initiation without creating a combat effect", async () => {
     const { hunter, session } = await accept();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { MySqlTransaction } from "drizzle-orm/mysql-core";
 import type { DrizzleClient } from "@/server/db";
-import { commitBattleAdmission } from "@/server/utils/battleAdmission";
+import { commitBattleAdmission, runBattleWrites } from "@/server/utils/battleAdmission";
 
 /** Runs the callback directly and counts how often a transaction was opened. */
 const fakeClient = (failFirst?: Error) => {
@@ -86,5 +87,87 @@ describe("commitBattleAdmission", () => {
         claimFailedMessage,
       }),
     ).rejects.toThrow("Connection lost");
+  });
+});
+
+/**
+ * Writes against a mock session that, like PlanetScale, rejects a statement sent while
+ * another one of the same transaction is still running.
+ */
+const sessionWrites = () => {
+  const started: string[] = [];
+  let inFlight = 0;
+  const write = (name: string, fail?: Error) => async () => {
+    started.push(name);
+    if (++inFlight > 1) throw new Error(`transaction in use: ${name}`);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    inFlight -= 1;
+    if (fail) throw fail;
+    return name;
+  };
+  return { started, write };
+};
+
+const mockTransaction = () =>
+  Object.create(MySqlTransaction.prototype) as unknown as DrizzleClient;
+
+describe("runBattleWrites", () => {
+  it("runs a transaction's writes one at a time in order", async () => {
+    const { started, write } = sessionWrites();
+    const results = await runBattleWrites(mockTransaction(), [
+      write("battle"),
+      write("history"),
+      write("claim"),
+      write("start action"),
+    ]);
+    expect(started).toEqual(["battle", "history", "claim", "start action"]);
+    expect(results.map((result) => result.status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+    ]);
+    expect(results[2]).toEqual({ status: "fulfilled", value: "claim" });
+  });
+
+  it("stops a transaction at its first failed write so it rolls back", async () => {
+    const { started, write } = sessionWrites();
+    const failure = new Error("Duplicate entry");
+    await expect(
+      runBattleWrites(mockTransaction(), [
+        write("battle"),
+        write("history", failure),
+        write("claim"),
+      ]),
+    ).rejects.toBe(failure);
+    expect(started).toEqual(["battle", "history"]);
+  });
+
+  it("sends a pooled client's writes together and settles every sibling", async () => {
+    const started: string[] = [];
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const write = (name: string, fail?: Error) => async () => {
+      started.push(name);
+      await gate;
+      if (fail) throw fail;
+      return name;
+    };
+    const failure = new Error("Lost connection");
+    const pending = runBattleWrites({} as DrizzleClient, [
+      write("battle"),
+      write("history", failure),
+      write("claim"),
+    ]);
+    // Every write is in flight before any of them finishes.
+    expect(started).toEqual(["battle", "history", "claim"]);
+    release();
+    expect(await pending).toEqual([
+      { status: "fulfilled", value: "battle" },
+      { status: "rejected", reason: failure },
+      { status: "fulfilled", value: "claim" },
+    ]);
   });
 });

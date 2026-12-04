@@ -1,5 +1,40 @@
+import { is } from "drizzle-orm";
+import { MySqlTransaction } from "drizzle-orm/mysql-core";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
+
+type Write = () => PromiseLike<unknown>;
+type SettledWrites<T extends readonly Write[]> = {
+  -readonly [K in keyof T]: PromiseSettledResult<Awaited<ReturnType<T[K]>>>;
+};
+
+/** Whether `client` is a transaction rather than the pooled database client. */
+export const isTransactionClient = (client: DrizzleClient) =>
+  is(client, MySqlTransaction);
+
+/**
+ * Run a battle's independent writes, each given as a function that starts it.
+ * A transaction owns one PlanetScale session that runs one statement at a time; Vitess
+ * aborts a second statement sent while another is in flight ("transaction ... in use"),
+ * so on a transaction the writes run strictly in order and the first failure throws,
+ * rolling the transaction back. Any other client sends them together and settles every
+ * sibling, so the caller can compensate the writes that did land.
+ */
+export const runBattleWrites = async <const T extends readonly Write[]>(
+  client: DrizzleClient,
+  writes: T,
+): Promise<SettledWrites<T>> => {
+  if (!isTransactionClient(client)) {
+    return (await Promise.allSettled(
+      writes.map((write) => write()),
+    )) as SettledWrites<T>;
+  }
+  const results: PromiseSettledResult<unknown>[] = [];
+  for (const write of writes) {
+    results.push({ status: "fulfilled", value: await write() });
+  }
+  return results as SettledWrites<T>;
+};
 
 /**
  * Commit a battle with the guarded admission writes it depends on, or roll them all back.
