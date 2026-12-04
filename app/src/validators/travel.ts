@@ -42,6 +42,26 @@ export const travelLocationSchema = z.object({
   latitude: z.coerce.number().int().nonnegative().optional(),
 });
 export type TravelLocation = z.infer<typeof travelLocationSchema>;
+/** A trip asked for on the travel page; `confirmed` when the control that asked named it. */
+export type TravelRequest = TravelLocation & { confirmed?: boolean };
+
+/**
+ * The travel page's link to a place. The page asks before setting out unless the control
+ * that followed it recorded it in `confirmedTravelHrefAtom`.
+ */
+export const getTravelHref = (location: {
+  sector?: number;
+  longitude?: number;
+  latitude?: number;
+}) => {
+  if (location.sector === undefined) return "/travel";
+  const params = new URLSearchParams({ sector: String(location.sector) });
+  if (location.longitude !== undefined && location.latitude !== undefined) {
+    params.set("longitude", String(location.longitude));
+    params.set("latitude", String(location.latitude));
+  }
+  return `/travel?${params}`;
+};
 
 export const travelPinSchema = travelLocationSchema.extend({
   longitude: z.number().int().nonnegative(),

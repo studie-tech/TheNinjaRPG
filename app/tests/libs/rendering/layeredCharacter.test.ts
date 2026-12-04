@@ -1294,7 +1294,7 @@ describe("layered character actors", () => {
       bracketFilter: null,
       showUsers: true,
       friendlyAttack: false,
-      structureObjectiveIds: new Set(),
+      unmarkedObjectiveIds: new Set(),
     };
     const actors = createTravelActors(game);
     const tileBounds = grid.getHex({ col: 3, row: 1 })!;
@@ -1445,7 +1445,7 @@ describe("layered character actors", () => {
         bracketFilter: null,
         showUsers: true,
         friendlyAttack: false,
-        structureObjectiveIds: new Set<string>(),
+        unmarkedObjectiveIds: new Set<string>(),
       };
       actors.sync(snapshot);
       await first.promise;

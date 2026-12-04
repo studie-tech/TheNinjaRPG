@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, PawPrint, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, PawPrint, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
+  IMG_LOADER,
   PET_GENDER_LABELS,
   PET_NAME_MAX_LENGTH,
   PET_OPTION_COUNTS,
@@ -27,7 +29,11 @@ import Loader from "@/layout/Loader";
 import { PetAppearanceButton } from "@/layout/PetAppearanceButton";
 import { QueryError } from "@/layout/QueryError";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import type { PetAppearanceOption, PetSpeciesOption } from "@/libs/pets/catalogue";
+import {
+  type PetAppearanceOption,
+  type PetSpeciesOption,
+  SANCTUARY_PUP,
+} from "@/libs/pets/catalogue";
 import { getPetPotentialOdds } from "@/libs/pets/potential";
 import {
   getPetPaymentOption,
@@ -35,6 +41,12 @@ import {
   isPetAppearanceReady,
 } from "@/libs/pets/progression";
 import { showMutationToast } from "@/libs/toast";
+import {
+  getStarterQuestProgress,
+  isStarterObjectiveSatisfied,
+  isTutorialActive,
+  STARTER_QUEST_OBJECTIVES,
+} from "@/libs/tutorial";
 import { useRequiredUserData } from "@/utils/UserContext";
 import { acquirePetSchema } from "@/validators/pets";
 
@@ -51,6 +63,8 @@ export function PetAcquisition() {
   const [selection, setSelection] = useState<PetSelection>(emptySelection);
   const [stage, setStage] = useState(0);
   const [isPreviewing, setIsPreviewing] = useState(false);
+  // The player chose to design a companion over taking the Sanctuary pup.
+  const [prefersDesign, setPrefersDesign] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [acquiredPetId, setAcquiredPetId] = useState<string | null>(null);
   const [isAcquiring, setIsAcquiring] = useState(false);
@@ -203,15 +217,31 @@ export function PetAcquisition() {
       );
       return;
     }
+    await adopt(parsed.data);
+  };
+  /** Adopt the Sanctuary pup the player rescued, with its fixed look and suggested name. */
+  const adoptPup = async () => {
+    if (inFlight.current || !data?.canAdoptSanctuaryPup || isBusy) return;
+    await adopt({
+      ...SANCTUARY_PUP,
+      name: name.trim() || SANCTUARY_PUP.name,
+      dayKey: data.dayKey,
+      currency,
+      isSanctuaryPup: true,
+    });
+  };
+  /** Claim once, then generate art for that committed pet. */
+  const adopt = async (input: RouterInputs["pets"]["acquirePet"]) => {
+    if (!data) return;
     inFlight.current = true;
     setIsAcquiring(true);
     setMessage(null);
     adoptionAttempt.current = {
       previousIds: new Set(data.pets.map((entry) => entry.id)),
-      input: parsed.data,
+      input,
     };
     try {
-      const result = await acquire.mutateAsync(parsed.data);
+      const result = await acquire.mutateAsync(input);
       if (result.success && result.petId) {
         adoptionAttempt.current = null;
         setAcquiredPetId(result.petId);
@@ -282,6 +312,33 @@ export function PetAcquisition() {
     isCollectionFull && data.slots >= data.maxSlots && data.options.species.length > 0
       ? "Your collection is full. Release a companion before adopting another."
       : data.unavailableReason;
+  // The rescued pup is offered once the player has handed it to the Bondkeepers on the
+  // starter quest; until then the page points back to that hand-over.
+  const starterProgress = getStarterQuestProgress(userData);
+  const isPupHandedOver =
+    !!starterProgress &&
+    isStarterObjectiveSatisfied(STARTER_QUEST_OBJECTIVES.sanctuary, starterProgress);
+  const isCarryingPup =
+    !!starterProgress &&
+    !isPupHandedOver &&
+    isStarterObjectiveSatisfied(STARTER_QUEST_OBJECTIVES.pup, starterProgress);
+  const canOfferPup =
+    !isReplacement && data.pets.length === 0 && data.canAdoptSanctuaryPup;
+  const isPupOffered = canOfferPup && isPupHandedOver;
+  // The one control the tutorial points at: the pup's until the player designs their own.
+  const isDesigning =
+    !isPupOffered || prefersDesign || stage > 0 || selectedTraits.some(Boolean);
+  const nextControl = !isDesigning
+    ? "pup"
+    : activeTrait
+      ? selectedTraits[stage]
+        ? "continue"
+        : activeTrait.field
+      : hasSelection
+        ? "meet"
+        : "identity";
+  const guideId = (control: typeof nextControl) =>
+    control === nextControl ? `tutorial-pet-${control}` : undefined;
   const appearanceReady = pet ? isPetAppearanceReady(pet) : false;
   const retryAt = data.generationRetryAt;
   const canRetry =
@@ -293,6 +350,12 @@ export function PetAcquisition() {
     data.remainingGenerations <= 0 &&
     !isBusy &&
     (pet.generationStatus !== "GENERATING" || canRetry);
+  // Painting runs from the request until the image lands or a stalled attempt can retry.
+  const isPainting =
+    !!pet &&
+    !appearanceReady &&
+    !needsAppearanceSupport &&
+    (generate.isPending || (pet.generationStatus === "GENERATING" && !canRetry));
 
   return (
     <ContentBox id="tutorial-pet-acquisition" title="Meet your companion" initialBreak>
@@ -337,117 +400,196 @@ export function PetAcquisition() {
           )}
         </div>
       )}
+      {!acquiredPetId &&
+        canOfferPup &&
+        (isPupHandedOver ? (
+          <FirstCompanionChoice
+            name={name}
+            onNameChange={setName}
+            isGuided={!isDesigning}
+            isBusy={isBusy}
+            onAdopt={() => void adoptPup()}
+            onDesign={() => {
+              setPrefersDesign(true);
+              // A lesson moves the page to the designer itself.
+              if (!isTutorialActive(userData))
+                stageHeading.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              stageHeading.current?.focus({ preventScroll: true });
+            }}
+          />
+        ) : (
+          isCarryingPup && (
+            <p
+              className="mb-4 rounded-lg border-2 border-dashed border-violet-500/50 bg-violet-500/5 p-3 text-sm"
+              role="status"
+            >
+              The pup you rescued is still at your side. Hand it over to the Bondkeepers
+              first
+              {isTutorialActive(userData) ? (
+                "."
+              ) : (
+                <>
+                  , in your <b>Quests</b>.
+                </>
+              )}
+            </p>
+          )
+        ))}
       {!acquiredPetId && unavailableReason && (
         <p className="text-muted-foreground mb-4 text-sm" role="status">
           {unavailableReason}
         </p>
       )}
       {/* Keep artwork recovery available even when the collection is full. */}
-      {pet && (!appearanceReady || acquiredPetId) && (
-        <div
-          className={`bg-muted/30 mb-4 flex rounded border ${appearanceReady ? "items-start gap-3 p-3" : "flex-col gap-4 p-4 sm:flex-row sm:items-center"}`}
+      {pet && (!appearanceReady || acquiredPetId) ? (
+        <section
+          aria-label={`${pet.name}'s bond`}
+          className="@container bg-muted/30 mb-4 rounded border p-4"
         >
-          <div
-            className={`bg-background flex shrink-0 items-center justify-center rounded border ${appearanceReady ? "h-16 w-16" : "h-24 w-24"}`}
-          >
-            {pet.avatar ? (
-              <Image
-                src={pet.avatar}
-                alt={pet.name}
-                width={96}
-                height={96}
-                className="h-full w-full object-contain"
-              />
-            ) : (
-              <PawPrint
-                className="text-muted-foreground h-12 w-12"
-                aria-hidden="true"
-              />
-            )}
-          </div>
-          <div className="min-w-0 grow space-y-2">
-            <h3 className="font-semibold break-words">
-              {pet.name} · {getPetRank(pet.rank).name}
-            </h3>
-            {!appearanceReady && (
-              <p className="text-sm">
-                {needsAppearanceSupport
-                  ? "Your companion is saved, but its appearance is unfinished."
-                  : (pet.generationStatus === "GENERATING" && !canRetry) ||
-                      generate.isPending
-                    ? "Your companion's image is being created. You can safely return to your pet profile while it finishes."
+          {/* Portrait beside the details from @xs (240px, a 390px phone's card); narrower cards stack. */}
+          <div className="flex flex-col gap-4 @xs:flex-row @xs:items-start">
+            <div className="bg-background relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded border @md:h-28 @md:w-28">
+              {isPainting ? (
+                // The Bondkeepers are still painting: a shimmering canvas with the paw and the game's spinner.
+                <>
+                  <Skeleton className="absolute inset-0 rounded-none" />
+                  <PawPrint
+                    className="text-primary/40 relative h-1/2 w-1/2 animate-pulse"
+                    aria-hidden="true"
+                  />
+                  <Image
+                    alt=""
+                    src={IMG_LOADER}
+                    className="absolute right-1 bottom-1 animate-spin"
+                    width={18}
+                    height={18}
+                    unoptimized
+                  />
+                </>
+              ) : pet.avatar ? (
+                <Image
+                  src={pet.avatar}
+                  alt={pet.name}
+                  width={112}
+                  height={112}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <PawPrint
+                  className="text-muted-foreground h-12 w-12"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
+            <div className="min-w-0 grow space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg font-semibold break-words">{pet.name}</h3>
+                <Badge variant="outline">{getPetRank(pet.rank).name}</Badge>
+              </div>
+              {isPainting ? (
+                <div className="space-y-2" role="status">
+                  <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    <li className="flex items-center gap-1.5">
+                      <Check className="h-4 w-4 text-green-700" aria-hidden="true" />
+                      Bond formed
+                    </li>
+                    <li className="flex items-center gap-1.5 font-semibold">
+                      <Sparkles
+                        className="text-primary h-4 w-4 animate-pulse"
+                        aria-hidden="true"
+                      />
+                      Painting {pet.name}&apos;s portrait
+                    </li>
+                  </ol>
+                  <p className="text-muted-foreground text-sm">
+                    This can take a few minutes. You can leave this page: the portrait
+                    finishes on its own and appears on {pet.name}&apos;s profile.
+                  </p>
+                </div>
+              ) : appearanceReady ? (
+                <p role="status">{pet.name} is ready to join you.</p>
+              ) : (
+                <p className="text-sm">
+                  {needsAppearanceSupport
+                    ? "Your companion is saved, but its appearance is unfinished."
                     : "Your companion has been claimed. Its appearance must be ready to train and earn experience."}
-              </p>
-            )}
-            {!appearanceReady && (
-              <p className="text-muted-foreground text-sm">
-                {data.remainingGenerations} / {data.generationLimit} image attempts
-                remain for this rank. Only an accepted image uses an attempt, and
-                retrying never charges adoption again.
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {!acquiredPetId && (
-                <Button variant="outline" asChild>
+                </p>
+              )}
+              {!appearanceReady && !isPainting && (
+                <p className="text-muted-foreground text-sm">
+                  {data.remainingGenerations} / {data.generationLimit} image attempts
+                  remain for this rank. Only an accepted image uses an attempt, and
+                  retrying never charges adoption again.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button variant={acquiredPetId ? "default" : "outline"} asChild>
                   <Link href={`/profile?tab=pet&petId=${encodeURIComponent(pet.id)}`}>
-                    View companion
+                    {acquiredPetId ? "Open pet profile" : "View companion"}
                   </Link>
                 </Button>
-              )}
-              {needsAppearanceSupport ? (
-                <p className="text-sm">
-                  <Link href="/support" className="underline">
-                    Contact support
-                  </Link>{" "}
-                  to request an image attempt reset for this companion.
-                </p>
-              ) : canRetry ? (
-                <PetAppearanceButton
-                  pet={pet}
-                  options={data.options}
-                  dayKey={data.dayKey}
-                  disabled={
-                    isBusy ||
-                    data.remainingGenerations <= 0 ||
-                    !canAttemptAwakeAction(userData)
-                  }
-                  onGenerate={retryAppearance}
-                >
-                  {generate.isPending ? "Creating appearance..." : "Retry appearance"}
-                </PetAppearanceButton>
-              ) : null}
+                {needsAppearanceSupport ? (
+                  <p className="text-sm">
+                    <Link href="/support" className="underline">
+                      Contact support
+                    </Link>{" "}
+                    to request an image attempt reset for this companion.
+                  </p>
+                ) : canRetry ? (
+                  <PetAppearanceButton
+                    pet={pet}
+                    options={data.options}
+                    dayKey={data.dayKey}
+                    disabled={
+                      isBusy ||
+                      data.remainingGenerations <= 0 ||
+                      !canAttemptAwakeAction(userData)
+                    }
+                    onGenerate={retryAppearance}
+                  >
+                    {generate.isPending ? "Creating appearance..." : "Retry appearance"}
+                  </PetAppearanceButton>
+                ) : null}
+                {acquiredPetId && data.canAcquire && (
+                  <Button
+                    variant="outline"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setAcquiredPetId(null);
+                      setName("");
+                      setGender(null);
+                      setSelection(emptySelection);
+                      setStage(0);
+                    }}
+                  >
+                    Meet another companion
+                  </Button>
+                )}
+              </div>
+              {!appearanceReady &&
+                !isPainting &&
+                data.remainingGenerations > 0 &&
+                retryAt &&
+                !canRetry && (
+                  <p className="text-muted-foreground text-sm">
+                    Appearance retry available in{" "}
+                    <Countdown targetDate={retryAt} onFinish={() => void refetch()} />.
+                  </p>
+                )}
             </div>
-            {!appearanceReady &&
-              data.remainingGenerations > 0 &&
-              retryAt &&
-              !canRetry && (
-                <p className="text-muted-foreground text-sm">
-                  Appearance retry available in{" "}
-                  <Countdown targetDate={retryAt} onFinish={() => void refetch()} />.
-                </p>
-              )}
           </div>
-        </div>
-      )}
-      {isBusy && (
+        </section>
+      ) : isBusy ? (
         <div className="mb-4" aria-live="polite">
-          <Loader
-            explanation={
-              generate.isPending
-                ? "Creating your companion's unique image. This can take a few minutes..."
-                : "Forming your new bond..."
-            }
-          />
+          <Loader explanation="Forming your new bond..." />
         </div>
-      )}
-      {acquiredPetId ? (
-        <div className="space-y-3">
-          <p>
-            {appearanceReady
-              ? "Your new companion is ready to join you."
-              : "Your bond is saved. You can finish your companion's appearance from its profile."}
-          </p>
-          <div className="flex flex-wrap gap-2">
+      ) : (
+        acquiredPetId && (
+          <div className="mb-4 space-y-3">
+            <p>Your bond is saved.</p>
             <Button asChild>
               <Link
                 href={`/profile?tab=pet&petId=${encodeURIComponent(acquiredPetId)}`}
@@ -455,24 +597,10 @@ export function PetAcquisition() {
                 Open pet profile
               </Link>
             </Button>
-            {data.canAcquire && (
-              <Button
-                variant="outline"
-                disabled={isBusy}
-                onClick={() => {
-                  setAcquiredPetId(null);
-                  setName("");
-                  setGender(null);
-                  setSelection(emptySelection);
-                  setStage(0);
-                }}
-              >
-                Meet another companion
-              </Button>
-            )}
           </div>
-        </div>
-      ) : (
+        )
+      )}
+      {acquiredPetId ? null : (
         <>
           {isCollectionFull && data.options.species.length > 0 && (
             <Button
@@ -492,6 +620,7 @@ export function PetAcquisition() {
           {(!isCollectionFull || isPreviewing) && data.options.species.length > 0 && (
             <div>
               <form
+                data-spotlight-panel=""
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (isBusy) return;
@@ -513,6 +642,7 @@ export function PetAcquisition() {
                 </div>
                 {activeTrait ? (
                   <PetTraitChoices
+                    id={guideId(activeTrait.field)}
                     title={activeTrait.title}
                     field={activeTrait.field}
                     options={data.options[activeTrait.options]}
@@ -527,7 +657,7 @@ export function PetAcquisition() {
                     }
                   />
                 ) : (
-                  <div className="space-y-2">
+                  <div id={guideId("identity")} className="space-y-2">
                     <Label htmlFor="new-pet-name">Companion name</Label>
                     <Input
                       id="new-pet-name"
@@ -633,6 +763,7 @@ export function PetAcquisition() {
                   )}
                   {activeTrait ? (
                     <Button
+                      id={guideId("continue")}
                       type="button"
                       disabled={isBusy || !selectedTraits[stage]}
                       onClick={() => changeStage(stage + 1)}
@@ -667,7 +798,7 @@ export function PetAcquisition() {
                       </p>
                     </Confirm>
                   ) : (
-                    <Button type="submit" disabled={!canMeetPet}>
+                    <Button id={guideId("meet")} type="submit" disabled={!canMeetPet}>
                       <Sparkles className="mr-2 h-4 w-4" />
                       Meet my first companion
                     </Button>
@@ -714,6 +845,7 @@ export function PetAcquisition() {
 
 /** Accessible single-choice controls whose values remain the catalogue's persisted trait IDs. */
 function PetTraitChoices({
+  id,
   title,
   field,
   options,
@@ -721,6 +853,7 @@ function PetTraitChoices({
   disabled,
   onSelect,
 }: {
+  id?: string;
   title: string;
   field: keyof PetSelection;
   options: (PetAppearanceOption | PetSpeciesOption)[];
@@ -729,7 +862,7 @@ function PetTraitChoices({
   onSelect: (value: string | number) => void;
 }) {
   return (
-    <fieldset disabled={disabled}>
+    <fieldset id={id} disabled={disabled}>
       <legend className="sr-only">{title}</legend>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {options.map((option) => {
@@ -809,3 +942,92 @@ const traitStages = [
   },
   { title: "Aura", field: "auraIndex", options: "auras" },
 ] as const;
+
+/**
+ * The first companion is a choice between two free paths: the rescued pup, ready-made with
+ * a suggested name, or one the player designs in the steps below.
+ */
+const FirstCompanionChoice: React.FC<{
+  name: string;
+  onNameChange: (name: string) => void;
+  /** The tutorial points at the choice. */
+  isGuided: boolean;
+  isBusy: boolean;
+  onAdopt: () => void;
+  onDesign: () => void;
+}> = ({ name, onNameChange, isGuided, isBusy, onAdopt, onDesign }) => (
+  <section aria-labelledby="first-companion-title" className="@container mb-4">
+    <h3 id="first-companion-title" className="mb-2 font-bold text-lg">
+      Choose your first companion
+    </h3>
+    {/* Side by side in the classic centre column (about 650px), stacked on a phone. */}
+    <div
+      id={isGuided ? "tutorial-sanctuary-pup" : undefined}
+      data-spotlight-panel=""
+      className="grid gap-3 @xl:grid-cols-2"
+    >
+      <div className="flex flex-col gap-3 rounded-lg border-2 border-violet-500/50 bg-violet-500/10 p-4">
+        <div className="grow">
+          <p className="flex items-center gap-2 font-bold">
+            <PawPrint className="h-5 w-5 shrink-0" aria-hidden="true" />
+            Adopt the Sanctuary pup
+          </p>
+          <p className="text-sm">
+            The pup you rescued won&apos;t leave your side. Its collar still carries a
+            faint violet scorch. Keep the name the Bondkeepers chose, or give it your
+            own.
+          </p>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="sanctuary-pup-name">Its name</Label>
+          <Input
+            id="sanctuary-pup-name"
+            value={name}
+            placeholder={SANCTUARY_PUP.name}
+            maxLength={PET_NAME_MAX_LENGTH}
+            onChange={(event) => onNameChange(event.target.value)}
+          />
+        </div>
+        <Button
+          decoration="gold"
+          disabled={isBusy}
+          onClick={onAdopt}
+          className="w-full"
+        >
+          {isBusy ? "Adopting..." : "Adopt the pup"}
+        </Button>
+      </div>
+      <div className="flex flex-col gap-3 rounded-lg border-2 border-amber-500/50 bg-amber-500/10 p-4">
+        <div className="grow">
+          <p className="flex items-center gap-2 font-bold">
+            <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />
+            Design your own
+          </p>
+          <p className="text-sm">
+            Choose its species, colours, look and aura, then name it. Its portrait is
+            painted for you, and it is just as free.
+          </p>
+          <ol className="mt-2 flex flex-wrap gap-1" aria-label="Design steps">
+            {[...traitStages.map((stage) => stage.title), "Name"].map(
+              (title, index) => (
+                <li key={title}>
+                  <Badge variant="outline">
+                    {index + 1}. {title}
+                  </Badge>
+                </li>
+              ),
+            )}
+          </ol>
+        </div>
+        <Button
+          decoration="gold"
+          disabled={isBusy}
+          onClick={onDesign}
+          className="w-full"
+        >
+          Design my own
+        </Button>
+      </div>
+    </div>
+  </section>
+);

@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import { Fragment, useContext, useMemo, useRef } from "react";
+import { Fragment, useContext, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
@@ -72,7 +72,7 @@ import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { nonCombatConsume } from "@/libs/item";
 import { getItemConsumeInput } from "@/libs/itemConsumption";
 import { hasRequiredRank } from "@/libs/rank";
-import { calcGlobalTravelTime } from "@/libs/travel";
+import { calcGlobalTravelTime, describeGlobalTravelTime } from "@/libs/travel";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getReadableVillageHexColor } from "@/utils/color";
 import { formatDateTimeShort } from "@/utils/time";
@@ -188,6 +188,28 @@ export function TravelView({
     showSector,
   } = session;
   const hasUser = !!userData;
+  // A requested trip starts as its confirmation's Travel does. A trip the control that
+  // named it already confirmed starts at once unless the player cannot set out.
+  const canStartRequestedTravel =
+    !admissionRecovery && canAttemptAwakeAction(userData) && !isStartingTravel;
+  const startRequestedTravel = () => {
+    if (!locationRequest || !userData || !canStartRequestedTravel) return;
+    setAutoDestination(locationRequest);
+    if (locationRequest.sector !== userData.sector)
+      handleGlobalMove(locationRequest.sector);
+    setLocationRequest(null);
+  };
+  useEffect(() => {
+    if (!isInteractive || !locationRequest?.confirmed) return;
+    if (canStartRequestedTravel) startRequestedTravel();
+    else setLocationRequest({ ...locationRequest, confirmed: false });
+  }, [
+    isInteractive,
+    locationRequest,
+    canStartRequestedTravel,
+    startRequestedTravel,
+    setLocationRequest,
+  ]);
   // Memoized Map component to prevent re-renders during countdown updates
   const MapComponent = useMemo(() => {
     return (
@@ -208,6 +230,7 @@ export function TravelView({
           journey={globeJourney}
           onTileClick={(sector) => initiateTravelToSector(sector)}
           hexasphere={globe}
+          fillViewport
         />
       )
     );
@@ -735,6 +758,10 @@ export function TravelView({
       options={sectorLink ? [sectorLink, globalLink] : [globalLink]}
       labels={{ [sectorLink]: "Sector" }}
       itemClassName={(option) => (option === globalLink ? "mr-0" : "")}
+      // The open Global tab is not the next thing to press, so tutorial rings skip it.
+      itemId={(option) =>
+        option === globalLink && isGlobal ? undefined : `tutorial-${option}`
+      }
       disabledOptions={isTraveling ? [sectorLink] : undefined}
       setValue={setActiveTab}
       onChange={(value) => {
@@ -774,6 +801,8 @@ export function TravelView({
         createPortal(
           <button
             type="button"
+            // Opens the globe here as the Global tab does in other layouts.
+            id={isGlobal ? undefined : `tutorial-${globalLink}`}
             className="sector-nav-control"
             aria-label={isGlobal ? "Show sector map" : "Show global map"}
             title={isGlobal ? "Show sector map" : "Show global map"}
@@ -796,23 +825,15 @@ export function TravelView({
         }
       />
       {/* Portaled map dialogs pause with the session while a building owns input. */}
-      {isInteractive && locationRequest && (
+      {isInteractive && locationRequest && !locationRequest.confirmed && (
         <Modal
           id="tutorial-auto-travel"
           title="Auto Travel"
           isOpen={true}
           setIsOpen={() => setLocationRequest(null)}
           proceed_label="Travel"
-          proceedDisabled={
-            !!admissionRecovery || !canAttemptAwakeAction(userData) || isStartingTravel
-          }
-          onAccept={() => {
-            if (!canAttemptAwakeAction(userData) || isStartingTravel) return;
-            setAutoDestination(locationRequest);
-            if (locationRequest.sector !== userData.sector)
-              handleGlobalMove(locationRequest.sector);
-            setLocationRequest(null);
-          }}
+          proceedDisabled={!canStartRequestedTravel}
+          onAccept={startRequestedTravel}
         >
           Travel to {describeSector(locationRequest.sector)}
           {locationRequest.longitude !== undefined &&
@@ -855,6 +876,7 @@ export function TravelView({
       >
         {/* The countdown needs a viewport even while the destination scene is loading. */}
         <div
+          data-spotlight-scene=""
           data-travel-viewport={immersive ? "" : undefined}
           className={userData.travelFinishAt ? "relative min-h-80" : "relative"}
         >
@@ -908,9 +930,9 @@ export function TravelView({
                   You are about to move from {describeSector(userData.sector)} to{" "}
                   {describeSector(targetSector)}.{" "}
                   <p className="py-2">
-                    The travel time is estimated to be{" "}
-                    {calcGlobalTravelTime(userData.sector, targetSector, globe)}{" "}
-                    seconds.
+                    {describeGlobalTravelTime(
+                      calcGlobalTravelTime(userData.sector, targetSector, globe),
+                    )}
                   </p>
                   {targetSector === MAP_WAR_TORN_BATTLEGROUND_SECTOR && (
                     <p className="mb-2 rounded-md border border-red-600/40 bg-red-600/10 p-2 text-red-700 text-sm dark:text-red-400">

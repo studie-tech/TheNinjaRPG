@@ -772,7 +772,7 @@ describeWithDatabase("parental controls", () => {
       expect(row?.userId).toBe("ai");
       expect(row?.authorId).toBe("staff");
       if (isPublic) {
-        // Moderation and the conversation's realtime events both follow the response.
+        // Moderation and the conversation's realtime events follow the response.
         expect(deferred).toHaveLength(2);
         for (const task of deferred) await task();
       }

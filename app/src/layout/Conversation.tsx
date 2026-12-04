@@ -102,7 +102,12 @@ export const ConversationSkeleton: React.FC<ConversationProps> = (props) => {
  */
 export const useConversation = (props: ConversationLogicProps) => {
   const isNativeShell = useNativeShell();
-  const { data: userData, pusher } = useUserDataSelector(selectUserWithoutPosition);
+  const {
+    data: userData,
+    pusher,
+    prepareUserUpdate,
+    updateUser,
+  } = useUserDataSelector(selectUserWithoutPosition);
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   const [editorKey, setEditorKey] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -532,10 +537,13 @@ export const useConversation = (props: ConversationLogicProps) => {
     api.comments.createConversationComment.useMutation({
       onMutate: async (newMessage) => {
         const input = queryKey;
-        return { ...(await insertOptimisticComment(newMessage)), input };
+        const revision = prepareUserUpdate();
+        return { ...(await insertOptimisticComment(newMessage)), input, revision };
       },
       onSuccess: (data, newComment, context) => {
         if (data.success) {
+          // A message can finish a story objective.
+          void updateUser(data, { revision: context?.revision });
           if (conversation)
             reset({
               object_id: conversation.id,
@@ -826,7 +834,7 @@ const Conversation: React.FC<ConversationProps> = (props) => {
                     </Quote>
                   );
                 })}
-              <div className="relative">
+              <div id="tutorial-conversation-composer" className="relative">
                 {isNativeShell !== undefined && (
                   <RichInput
                     id="comment"

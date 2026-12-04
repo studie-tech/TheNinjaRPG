@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import { type ReactNode, useMemo, useState } from "react";
@@ -19,6 +20,7 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as UserContext from "@/utils/UserContext";
@@ -148,9 +150,8 @@ beforeEach(() => {
     completeTutorialAction: vi.fn(),
   } as never);
   vi.spyOn(ContentBox, "default").mockImplementation(
-    ({ children, headerStartContent, topRightContent, topRightItems }) => (
+    ({ children, topRightContent, topRightItems }) => (
       <div>
-        <div data-header-start>{headerStartContent}</div>
         {topRightContent}
         {topRightItems?.map((item) => (
           <div key={item.key} data-header-item={item.key} data-priority={item.priority}>
@@ -669,6 +670,55 @@ it.each(["World Travel", "Auto Travel"])(
     view.rerender(<RetainedTravel isInteractive />);
     expect(view.getByRole("dialog", { name: title })).toBeTruthy();
     expect(mutation.mutate).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["AWAKE", false],
+  ["ASLEEP", true],
+] as const)(
+  "starts a trip its link already confirmed for a player who is %s, unless they cannot set out",
+  async (status, asks) => {
+    Object.assign(actor, { status, autoWakeUp: false });
+    let session: ReturnType<typeof useTravelSession>;
+    function RequestedTravel() {
+      session = useTravelSession(true);
+      return <TravelView session={session} immersive isInteractive />;
+    }
+    const view = render(<RequestedTravel />);
+    await act(async () => {
+      session.setLocationRequest({ sector: 1539, confirmed: true });
+    });
+    if (asks) {
+      expect(view.getByRole("dialog", { name: "Auto Travel" })).toBeTruthy();
+    } else {
+      expect(view.queryByRole("dialog", { name: "Auto Travel" })).toBeNull();
+      expect(session!.locationRequest).toBeNull();
+    }
+  },
+);
+
+it.each([
+  ["a pasted link", "sector=1539&confirmed=1", null],
+  ["another place's confirmation", "sector=1539", "/travel?sector=1540"],
+  ["the control that named it", "sector=1539", "/travel?sector=1539"],
+] as const)(
+  "asks before a trip from %s unless its control confirmed it",
+  async (_, params, confirmedHref) => {
+    getDefaultStore().set(confirmedTravelHrefAtom, confirmedHref);
+    vi.spyOn(navigation, "useSearchParams").mockReturnValue(
+      new URLSearchParams(params) as never,
+    );
+    const view = render(
+      <TravelNavigationHarness>
+        <TravelScreen immersive />
+      </TravelNavigationHarness>,
+    );
+    await act(async () => {});
+    const startsAtOnce = confirmedHref === "/travel?sector=1539";
+    expect(!!view.queryByRole("dialog", { name: "Auto Travel" })).toBe(!startsAtOnce);
+    expect(mutation.mutate).toHaveBeenCalledTimes(startsAtOnce ? 1 : 0);
+    expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBeNull();
   },
 );
 

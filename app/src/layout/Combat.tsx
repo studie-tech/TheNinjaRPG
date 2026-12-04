@@ -18,28 +18,26 @@ import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePageActive } from "@/hooks/usePageActive";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { CombatAggro } from "@/layout/CombatAggro";
 import { CombatLobby } from "@/layout/CombatLobby";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { CombatResultScreen } from "@/layout/CombatResultScreen";
 import Loader from "@/layout/Loader";
 import { QuestUpdateModal } from "@/layout/Logbook";
+import { MapAnchored } from "@/layout/map/MapAnchored";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import WebGlError from "@/layout/WebGLError";
 import { getAudioPreference } from "@/libs/audioPreferences";
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
-import { availableUserActions, calcActiveUser } from "@/libs/combat/actions";
+import {
+  availableUserActions,
+  calcActiveUser,
+  getActionSelectionId,
+} from "@/libs/combat/actions";
 import { getAggroDisplay } from "@/libs/combat/aggroDisplay";
 import { shouldInvalidateEndedBattleCaches } from "@/libs/combat/battleMaps";
-import {
-  COMBAT_LOBBY_SECONDS,
-  COMBAT_SECONDS,
-  ITEM_BROKEN_NOTICE,
-  ITEM_DURABILITY_CRITICAL_NOTICE,
-  ITEM_DURABILITY_NOTICE,
-  SHRINE_CAPTURED_NOTICE,
-  SHRINE_RECAPTURED_NOTICE,
-} from "@/libs/combat/constants";
+import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { isBattleHotkeyBlocked } from "@/libs/combat/hotkeys";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { inspectsBattlefieldTap } from "@/libs/combat/inspection";
@@ -48,10 +46,12 @@ import {
   validateActionTarget,
 } from "@/libs/combat/targetValidation";
 import { getTurnControl, resolveControlledActorId } from "@/libs/combat/turn";
+import { getTutorialCombatTile } from "@/libs/combat/tutorialTile";
 import type { BattleState, CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { isBattleInLobby } from "@/libs/combat/util";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
+import { createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { haptics } from "@/libs/native";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
@@ -61,7 +61,11 @@ import {
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
 import { showMutationToast } from "@/libs/toast";
-import { isTutorialActive } from "@/libs/tutorial";
+import {
+  announceTutorialLayout,
+  isTutorialActive,
+  TUTORIAL_COMBAT_TILE_ID,
+} from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { secondsFromNow } from "@/utils/time";
@@ -153,7 +157,12 @@ const Combat: React.FC<CombatProps> = (props) => {
   } | null>(null);
 
   // Tutorial step
-  const { currentStep, handleNextStepAsync } = useTutorialStep();
+  const { currentStep, handleNextStepAsync, combatTarget } = useTutorialStep();
+  // Overlays held over the field's tiles, such as the hex a guided turn marks.
+  const [fieldAnchors] = useState(createMapAnchors);
+  const [guidedTile, setGuidedTile] = useState<{ col: number; row: number } | null>(
+    null,
+  );
 
   // Mutation protection
 
@@ -183,6 +192,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     updateUser,
     prepareUserUpdate,
   } = useRequiredUserDataSelector(selectCombatViewer);
+  const sky = useTutorialSky(userData, timeDiff);
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
   const { prepareSectorUpdate, updateSector } = useSectorCacheUpdate(userData?.sector);
   const [isInLobby, setIsInLobby] = useState(
@@ -254,8 +264,10 @@ const Combat: React.FC<CombatProps> = (props) => {
   const detailsEffects = useMemo(() => {
     if (!detailsTarget) return null;
 
-    const groundEffects =
-      battleMaps.groundEffectsByTile.get(detailsTarget.tileKey) || [];
+    // Visual tags only decorate the tile, so they have no row, as in the fighter list.
+    const groundEffects = (
+      battleMaps.groundEffectsByTile.get(detailsTarget.tileKey) ?? []
+    ).filter((effect) => effect.type !== "visual");
     const userEffects = detailsTarget.userId
       ? battleMaps.userEffectsByUserId.get(detailsTarget.userId) || []
       : [];
@@ -356,6 +368,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         lightLayout,
         initialZoom: storedZoom,
         onZoom: setStoredZoom,
+        anchors: fieldAnchors,
         getSnapshot: () => {
           const snapshot = sceneSnapshot.current;
           if (!snapshot) throw new Error("Battlefield snapshot unavailable");
@@ -438,7 +451,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         showMutationToast({ success: false, message: error.message });
       }
     },
-    onSuccess: async (data, _variables, context) => {
+    onSuccess: async (data, variables, context) => {
       actionInFlightRef.current = false;
       // A resolved action keeps its slot until the field reaches its log entry.
       if (!data.updateClient || !data.battleUpdate || !combat.scene.current)
@@ -471,6 +484,13 @@ const Combat: React.FC<CombatProps> = (props) => {
         const nextControlled = resolveControlledActorId(data.battleUpdate, suid);
         if (prevControlled !== nextControlled) {
           setCombatActionId(undefined);
+        } else if (
+          variables.actionId === "move" &&
+          data.battleUpdate.round !== battleRef.current?.round
+        ) {
+          // A move that spends the round's last AP ends the turn, so the new round
+          // opens with a choice rather than a move.
+          setCombatActionId((current) => (current === "move" ? undefined : current));
         }
       }
       // Physical feedback for the two moments worth feeling: an action landing, and the
@@ -508,31 +528,8 @@ const Combat: React.FC<CombatProps> = (props) => {
           logEntries: data.logEntries,
         });
       }
-      if (data?.result?.notifications.length !== 0) {
-        data?.result?.notifications.forEach((notification) => {
-          // Check if this is a durability warning
-          const isDurabilityWarning =
-            notification.includes(ITEM_DURABILITY_NOTICE) ||
-            notification.includes(ITEM_DURABILITY_CRITICAL_NOTICE) ||
-            notification.includes(ITEM_BROKEN_NOTICE);
-          const isBrokenItem = notification.includes(ITEM_BROKEN_NOTICE);
-          // Check if this is a war notification
-          const isWarNotification =
-            notification.includes(SHRINE_CAPTURED_NOTICE) ||
-            notification.includes(SHRINE_RECAPTURED_NOTICE);
-          showMutationToast({
-            success: !isDurabilityWarning, // Durability warnings are not "success" (they're warnings)
-            title: isDurabilityWarning
-              ? isBrokenItem
-                ? "Item Broken"
-                : "Low Durability Warning"
-              : isWarNotification
-                ? "War Update"
-                : "Quest Update",
-            message: notification,
-          });
-        });
-      }
+      // Battle-end notices (quest progress, equipment, shrines) are read on the result
+      // screen, after the fight has played out.
       // Check for quest updates
       // The tutorial claims its own quest rewards from the assistant panel
       if (data.updatedQuestIds?.length && !isTutorialActive(userData)) {
@@ -637,6 +634,10 @@ const Combat: React.FC<CombatProps> = (props) => {
     };
   }, [suid, timeDiff]);
 
+  const dismissHoverDetails = () => {
+    lastHoverKeyRef.current = null;
+    setHoveredEffect(null);
+  };
   const clearTouchDetailsTimer = () => {
     if (touchDetailsTimerRef.current) clearTimeout(touchDetailsTimerRef.current);
     touchDetailsTimerRef.current = null;
@@ -872,11 +873,6 @@ const Combat: React.FC<CombatProps> = (props) => {
       resultRef.current
     )
       return;
-    setAggroTarget(
-      config.showAggro && character?.userId && aggro.has(character.userId)
-        ? character
-        : null,
-    );
     const battle = battleRef.current,
       action = actionRef.current,
       grid = gridRef.current;
@@ -906,6 +902,15 @@ const Combat: React.FC<CombatProps> = (props) => {
       )
     )
       inspectTapped(character.userId);
+    // A tap that acts leaves the field clear for the result and the next target;
+    // any other tap on a fighter pins its aggro.
+    const acts = !!battle && !!action && isValid;
+    setAggroTarget(
+      !acts && config.showAggro && character?.userId && aggro.has(character.userId)
+        ? character
+        : null,
+    );
+    if (acts) dismissHoverDetails();
     if (!battle || !action || !isValid || !canPerformAction()) return;
     document.body.style.cursor = "wait";
     performAction({
@@ -931,6 +936,7 @@ const Combat: React.FC<CombatProps> = (props) => {
           aggro: config.showAggro ? aggro : undefined,
           timeDiff,
           cycleEnabled: true,
+          sky,
           assets: gameAssetsRef.current.assets,
           requestedIds: gameAssetsRef.current.requestedIds,
           active: isPageActive && !result,
@@ -942,19 +948,60 @@ const Combat: React.FC<CombatProps> = (props) => {
         }
       : null;
   });
+  // The tile a guided turn marks, worked out on the field's own grid once it is drawn.
+  const targetReason = combatTarget?.reason;
+  const targetActionId = combatTarget?.actionId;
+  const guidedBattle = targetReason ? battleState.battle : undefined;
+  const guidedAction = targetActionId
+    ? (precomputedActions.find((entry) => entry.id === targetActionId) ?? props.action)
+    : undefined;
+  useEffect(() => {
+    const grid = combat.isReady ? combat.scene.current?.grid : undefined;
+    const next =
+      targetReason && guidedBattle && grid
+        ? getTutorialCombatTile({
+            battle: guidedBattle,
+            userId: props.userId,
+            reason: targetReason,
+            action: guidedAction,
+            actions: precomputedActions,
+            grid,
+            timeDiff,
+          })
+        : null;
+    setGuidedTile((previous) => (isSameTile(previous, next) ? previous : next));
+  }, [
+    combat.isReady,
+    combat.scene,
+    targetReason,
+    guidedBattle,
+    guidedAction,
+    precomputedActions,
+    props.userId,
+    timeDiff,
+  ]);
   useEffect(() => {
     gridRef.current = combat.scene.current?.grid ?? null;
     const mount = mountRef.current;
     if (!combat.isReady || !mount) return;
-    const dismissAggro = () => setAggroTarget(null);
-    mount.addEventListener("pointerdown", dismissAggro, { passive: true });
+    // Any press closes a pinned aggro card; a press outside the field (the action bar,
+    // the page) also closes effect details a touch or a resting pointer left open.
+    const dismissDetails = (event: PointerEvent) => {
+      setAggroTarget(null);
+      if (!(event.target instanceof Node && mount.contains(event.target)))
+        dismissHoverDetails();
+    };
+    document.addEventListener("pointerdown", dismissDetails, {
+      capture: true,
+      passive: true,
+    });
     mount.addEventListener("touchstart", onDocumentTouchStart, { passive: true });
     mount.addEventListener("touchend", onDocumentTouchEnd, { passive: true });
     mount.addEventListener("touchcancel", onDocumentTouchEnd, { passive: true });
     mount.addEventListener("pointermove", onDocumentPointerMove, { passive: true });
     return () => {
       clearTouchDetailsTimer();
-      mount.removeEventListener("pointerdown", dismissAggro);
+      document.removeEventListener("pointerdown", dismissDetails, { capture: true });
       mount.removeEventListener("touchstart", onDocumentTouchStart);
       mount.removeEventListener("touchend", onDocumentTouchEnd);
       mount.removeEventListener("touchcancel", onDocumentTouchEnd);
@@ -973,11 +1020,14 @@ const Combat: React.FC<CombatProps> = (props) => {
     config,
     combat.isReady,
   ]);
+  // Choosing another action starts aiming afresh, so earlier details make way for it.
+  const selectedActionId = props.action
+    ? getActionSelectionId(props.action)
+    : undefined;
   useEffect(() => {
-    lastHoverKeyRef.current = null;
-    setHoveredEffect(null);
+    dismissHoverDetails();
     setAggroTarget(null);
-  }, [battleId, result, config.showAggro]);
+  }, [battleId, result, config.showAggro, selectedActionId]);
 
   // Clear hover state on mouse leave from combat area
   useEffect(() => {
@@ -997,7 +1047,26 @@ const Combat: React.FC<CombatProps> = (props) => {
 
   return (
     <>
-      <div id="tutorial-combat-field" ref={mountRef} hidden={!!result}></div>
+      {/* The field stays lit around a tile a lesson marks on it. */}
+      <div className="relative" data-spotlight-scene hidden={!!result}>
+        <div id="tutorial-combat-field" ref={mountRef} hidden={!!result}></div>
+        <MapAnchored
+          anchors={fieldAnchors}
+          anchor={
+            guidedTile && {
+              kind: "tile",
+              sector: 0,
+              x: guidedTile.col,
+              y: guidedTile.row,
+            }
+          }
+          box={TILE_HEX_BOX}
+          shape="hex"
+          pin={targetReason === "move" ? undefined : GUIDED_TILE_FIGURE}
+          id={TUTORIAL_COMBAT_TILE_ID}
+          onPlaced={announceTutorialLayout}
+        />
+      </div>
 
       {!result &&
         (!hasGameAssets || !combat.isReady) &&
@@ -1077,6 +1146,15 @@ const Combat: React.FC<CombatProps> = (props) => {
 };
 
 export default Combat;
+
+/** Whether two optional tiles name the same place. */
+const isSameTile = (
+  a: { col: number; row: number } | null,
+  b: { col: number; row: number } | null,
+) => (a && b ? a.col === b.col && a.row === b.row : a === b);
+
+/** A combatant standing on a guided hex, in tiles from the hex's front edge: its ring passes behind them. */
+const GUIDED_TILE_FIGURE = { width: 0.6, height: 1.45, isFigure: true };
 
 /** Profile fields the battle reads, so unrelated profile writes leave the field and its controls alone. */
 const selectCombatViewer = (user: NonNullable<UserWithRelations>) => ({

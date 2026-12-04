@@ -21,7 +21,7 @@ const timerFrame = (callback: FrameRequestCallback) =>
 const installed: (() => void)[] = [];
 
 /** Replace an own property, returning the step that puts back or removes the original. */
-const swapProperty = (target: object, key: string, value: unknown) => {
+export const swapProperty = (target: object, key: string, value: unknown) => {
   const descriptor = Object.getOwnPropertyDescriptor(target, key);
   Object.defineProperty(target, key, { configurable: true, value });
   return () => {

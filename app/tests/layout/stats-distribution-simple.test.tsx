@@ -133,3 +133,29 @@ describe("simple experience presets", () => {
     expect(preset(asleep, "Mind").getAttribute("aria-disabled")).toBe("false");
   });
 });
+
+describe("opening mode", () => {
+  const open = (initialTab?: "Simple" | "Advanced") =>
+    render(
+      <DistributeStatsForm
+        includeMasteries
+        initialTab={initialTab}
+        showWrapper={false}
+        userData={trainee}
+        availableStats={trainee.earnedExperience}
+        onAccept={vi.fn()}
+        isPending={false}
+      />,
+    );
+
+  it("opens a form with masteries where they are placed", () => {
+    const view = open();
+    expect(view.getByText("Choose how many points go into each stat.")).toBeDefined();
+    expect(preset(view, "Mind")).toBeUndefined();
+  });
+
+  it("opens on the presets when the caller leads with them", () => {
+    const view = open("Simple");
+    expect(preset(view, "Mind")).toBeDefined();
+  });
+});

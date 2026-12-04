@@ -1,16 +1,18 @@
 "use client";
 
+import { useStore } from "jotai";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useContext, useEffect, useRef } from "react";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useTravelSession } from "@/hooks/useTravelSession";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import Loader from "@/layout/Loader";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { showMutationToast } from "@/libs/toast";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { TravelView } from "@/screens/travel/TravelView";
 import { useAwake, usePublicPathname } from "@/utils/routing";
-import { travelLocationSchema } from "@/validators/travel";
+import { getTravelHref, travelLocationSchema } from "@/validators/travel";
 
 /** Host the travel session in a route or retained map viewport with a loading boundary. */
 export function TravelScreen({
@@ -32,6 +34,7 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
   const pathname = usePublicPathname();
   const requestedLocationRef = useRef<string | null>(null);
   const router = useNavigationRouter();
+  const store = useStore();
   const navigation = useContext(TravelNavigationContext);
   const { setActiveTab, globalLink } = session;
 
@@ -60,9 +63,16 @@ function TravelRoute({ immersive, isInteractive }: TravelScreenProps) {
       latitude: searchParams.get("latitude") ?? undefined,
     });
     router.replace("/travel", { scroll: false });
-    if (parsed.success) setLocationRequest(parsed.data);
+    // Read once and cleared without subscribing: only the link just followed may skip asking.
+    const confirmedHref = store.get(confirmedTravelHrefAtom);
+    store.set(confirmedTravelHrefAtom, null);
+    if (parsed.success)
+      setLocationRequest({
+        ...parsed.data,
+        confirmed: confirmedHref === getTravelHref(parsed.data),
+      });
     else showMutationToast({ success: false, message: "Invalid travel location" });
-  }, [pathname, searchParams, userData, router, setLocationRequest]);
+  }, [pathname, searchParams, userData, router, setLocationRequest, store]);
 
   useEffect(() => {
     if (

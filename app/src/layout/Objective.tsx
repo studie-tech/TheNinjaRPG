@@ -1,18 +1,19 @@
 "use client";
 
+import { useSetAtom } from "jotai";
 import {
   Check,
   CircleHelp,
   Gift,
   Hourglass,
   Loader2,
+  MapPin,
   RotateCcw,
   Sprout,
   Swords,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
-import { api } from "@/app/_trpc/client";
+import { createContext, useContext, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   CHAKRA_STORM_STAGE_NAMES,
@@ -20,6 +21,7 @@ import {
   SILENT_BLADE_REGION_NAMES,
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
+import { useRetryQuestBattle } from "@/hooks/quest";
 import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
@@ -27,16 +29,19 @@ import Modal from "@/layout/Modal";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import StatusBar from "@/layout/StatusBar";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import {
   canRetryQuestBattle,
   getObjectiveActionGuide,
   getObjectiveImage,
+  getRewardClaimLabel,
   isObjectiveComplete,
 } from "@/libs/objectives";
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { collapseRewards } from "@/libs/rewards";
-import { showMutationToast } from "@/libs/toast";
+import { cn } from "@/libs/shadui";
+import { isTutorialActive } from "@/libs/tutorial";
 import { parseHtml } from "@/utils/parse";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
 import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
@@ -52,6 +57,15 @@ import { getObjectiveSchema } from "@/validators/objectives";
 import type { QuestRewardType } from "@/validators/rewardPackages";
 import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasReward } from "@/validators/rewards";
+import { getTravelHref } from "@/validators/travel";
+
+/**
+ * Called as an objective's travel link is followed, so a dialog holding the objective can
+ * close and leave the map's walk to the destination in view.
+ */
+export const ObjectiveTravelContext = createContext<(() => void) | undefined>(
+  undefined,
+);
 
 interface ObjectiveProps {
   titlePrefix?: string | number;
@@ -63,23 +77,25 @@ interface ObjectiveProps {
   tier?: number;
   grayedOut?: boolean;
   hideIfNoRewards?: boolean | null;
+  /** The narrow dock: a finished objective with nothing to claim takes one line. */
+  compact?: boolean;
 }
 export const Objective: React.FC<ObjectiveProps> = (props) => {
-  const utils = api.useUtils();
   const [modalOpen, setModalOpen] = useState(false);
-  const {
-    data: userData,
-    timeDiff,
-    prepareUserUpdate,
-    updateUser,
-  } = useRequiredUserDataSelector((u) => ({
+  const onTravel = useContext(ObjectiveTravelContext);
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
+  const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
     role: u.role,
     status: u.status,
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     userQuests: u.userQuests,
+    isInTutorial: isTutorialActive(u),
   }));
   const { objective, tier, tracker, titlePrefix, checkRewards } = props;
+  // The tutorial teaches the way there by hand; its lesson offers a shortcut only to an
+  // idle player.
+  const offersTravel = !userData?.isInTutorial;
   const { image, title } = getObjectiveImage(objective);
   const actionGuide = getObjectiveActionGuide(objective);
 
@@ -103,22 +119,14 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           latitude: status?.latitude ?? parsed.latitude,
         }
       : null;
+  const travelHref = located ? getTravelHref(located) : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
   const canRetryBattle =
     objective.task === "start_battle" &&
     canRetryQuestBattle(status) &&
     !props.grayedOut;
 
-  // Retry battle mutation
-  const { mutate: retryBattle, isPending: isRetrying } =
-    api.quests.retryBattle.useMutation({
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
-        if (data.success) await updateUser(data, { revision });
-        else await utils.profile.getUser.invalidate();
-      },
-    });
+  const { retryBattle, isRetrying } = useRetryQuestBattle();
 
   // Extract collect_time_minutes safely for countdown
   const collectTimeMinutes =
@@ -142,6 +150,16 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       />
     ) : null;
 
+  // A finished objective's reward, claimable now
+  const canClaim =
+    done &&
+    hasReward(parsed) &&
+    canCollect &&
+    !props.grayedOut &&
+    (canAttemptAwakeAction(userData) ||
+      (isBetweenPyramidBattles(userData) &&
+        getIsolatedPyramid(userData)?.questId === tracker.id));
+
   // Indicator icon
   const indicatorIcons = (
     <div className="flex flex-col items-center gap-1">
@@ -155,19 +173,9 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       {done ? (
         <>
           <Check className="h-10 w-10 stroke-green-500" />
-          {hasReward(parsed) &&
-            (canCollect &&
-            !props.grayedOut &&
-            (canAttemptAwakeAction(userData) ||
-              (isBetweenPyramidBattles(userData) &&
-                getIsolatedPyramid(userData)?.questId === tracker.id)) ? (
-              <Gift
-                className="h-7 w-7 cursor-pointer hover:text-orange-500"
-                onClick={checkRewards}
-              />
-            ) : (
-              <Gift className="h-7 w-7 fill-slate-500" />
-            ))}
+          {hasReward(parsed) && !canClaim && (
+            <Gift className="h-7 w-7 fill-slate-500" aria-hidden="true" />
+          )}
         </>
       ) : (
         <>
@@ -188,10 +196,35 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   // If future objectives are hidden, hide future objectives
   if (props.hideIfNoRewards && !canCollect) return null;
 
+  const hasRewardWaiting = hasReward(parsed) && canCollect;
+  if (props.compact && done && !hasRewardWaiting && !canRetryBattle) {
+    return (
+      <p
+        className={cn(
+          "flex items-center gap-2 pl-2 font-semibold",
+          props.grayedOut && "opacity-30 grayscale",
+        )}
+      >
+        <Check className="h-5 w-5 shrink-0 stroke-green-500" aria-label="Done" />
+        <span className="min-w-0">
+          {titlePrefix}
+          {title}
+        </span>
+      </p>
+    );
+  }
+
   // Show the objective
   return (
-    <div className={`flex flex-row ${props.grayedOut ? "opacity-30 grayscale" : ""}`}>
-      <div className="flex basis-1/4 items-center justify-center">
+    // Below @xs (240px) a quarter-width badge would squeeze the title and goal bar, so
+    // the badge shrinks to an icon instead.
+    <div
+      className={cn(
+        "@container flex flex-row",
+        props.grayedOut && "opacity-30 grayscale",
+      )}
+    >
+      <div className="flex w-10 shrink-0 items-start justify-center @xs:basis-1/4 @xs:items-center">
         <Image
           className="w-full max-w-30 self-start"
           alt={parsed.task}
@@ -200,7 +233,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           height={60}
         />
       </div>
-      <div className="basis-3/4">
+      <div className="min-w-0 grow @xs:basis-3/4">
         <div className="flex flex-row items-center gap-2 pr-3">
           <p className="grow pl-2 font-bold">
             {titlePrefix}
@@ -255,22 +288,41 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                   <>
                     <div>
                       <b>Sector: </b>{" "}
-                      <Link
-                        className="text-orange-600 underline dark:text-orange-400"
-                        href={`/travel?sector=${located.sector}${located.longitude !== undefined && located.latitude !== undefined ? `&longitude=${located.longitude}&latitude=${located.latitude}` : ""}`}
-                        aria-label={
-                          located.longitude !== undefined &&
-                          located.latitude !== undefined
-                            ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
-                            : `Auto travel to sector ${located.sector}`
-                        }
-                      >
-                        {located.sector}
-                      </Link>
+                      {offersTravel ? (
+                        <Link
+                          className="text-orange-600 underline dark:text-orange-400"
+                          href={travelHref}
+                          onNavigate={onTravel}
+                          aria-label={
+                            located.longitude !== undefined &&
+                            located.latitude !== undefined
+                              ? `Auto travel to sector ${located.sector}, position ${located.longitude}, ${located.latitude}`
+                              : `Auto travel to sector ${located.sector}`
+                          }
+                        >
+                          {located.sector}
+                        </Link>
+                      ) : (
+                        located.sector
+                      )}
                     </div>
                     <div>
                       <b>Position:</b> [{located.longitude}, {located.latitude}]
                     </div>
+                    {!done && !props.grayedOut && offersTravel && (
+                      <Button asChild size="sm" className="my-1">
+                        <Link
+                          href={travelHref}
+                          onNavigate={() => {
+                            setConfirmedTravelHref(travelHref);
+                            onTravel?.();
+                          }}
+                        >
+                          <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Take me there
+                        </Link>
+                      </Button>
+                    )}
                   </>
                 )}
                 {"hideLocation" in parsed && parsed.hideLocation && (
@@ -286,6 +338,20 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                 )}
               </div>
               <div>{indicatorIcons}</div>
+            </div>
+          )}
+          {canClaim && (
+            <div className="mt-2 pr-3">
+              <Button
+                id="tutorial-objective-claim"
+                size="sm"
+                // A claim names every reward, so a long one wraps in a narrow column.
+                className="h-auto min-h-8 w-full py-1.5 text-left text-balance whitespace-normal"
+                onClick={checkRewards}
+              >
+                <Gift className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
+                {getRewardClaimLabel(collapseRewards(rewardPayloads(parsed)))}
+              </Button>
             </div>
           )}
           {props.questType === "pvp" &&

@@ -1,7 +1,8 @@
 "use client";
 
+import { useSetAtom } from "jotai";
 import { CheckCircle2, CircleHelp, Ellipsis, Plus, Swords, Users } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,13 +13,16 @@ import { DEFAULT_PARTY_PLAYERS } from "@/drizzle/constants";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { ObjectiveTravelContext } from "@/layout/Objective";
 import { PartyRoster } from "@/layout/PartyRoster";
 import { TeamChatPanel } from "@/layout/TeamChatPanel";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { actionStatusMessage, canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { showMutationToast } from "@/libs/toast";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import { getTravelHref } from "@/validators/travel";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /**
@@ -51,6 +55,8 @@ export const QuestTeams = ({
     status: u.status,
     autoWakeUp: u.autoWakeUp,
   }));
+  const onTravel = useContext(ObjectiveTravelContext);
+  const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const utils = api.useUtils();
   const [isPublic, setIsPublic] = useState(false);
   const [username, setUsername] = useState("");
@@ -154,9 +160,7 @@ export const QuestTeams = ({
   if (questId && current && current.questId !== questId) return null;
   const location = current?.encounterLocation;
   const atEncounter = location && isSameTile(user, location);
-  const travelHref = location
-    ? `/travel?sector=${location.sector}&longitude=${location.longitude}&latitude=${location.latitude}`
-    : "/travel";
+  const travelHref = location ? getTravelHref(location) : "/travel";
   const canEncounter = current?.hasEncounter && !current.completed && !current.failed;
   const missingMembers = current?.members.filter(
     (member) =>
@@ -349,7 +353,15 @@ export const QuestTeams = ({
               </p>
               {!atEncounter && (
                 <Button asChild variant="secondary" size="sm">
-                  <Link href={travelHref}>Travel to encounter</Link>
+                  <Link
+                    href={travelHref}
+                    onNavigate={() => {
+                      setConfirmedTravelHref(travelHref);
+                      onTravel?.();
+                    }}
+                  >
+                    Travel to encounter
+                  </Link>
                 </Button>
               )}
               {current.leaderId !== user.userId && (

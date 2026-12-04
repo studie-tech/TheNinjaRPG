@@ -401,6 +401,8 @@ export const registrationSchema = z.strictObject({
   musicOn: z.boolean().optional(),
   sfxOn: z.boolean().optional(),
   buttonSfxOn: z.boolean().optional(),
+  /** Returning players start with hints only and are offered Express Trials. */
+  playedBefore: z.boolean().optional(),
 });
 export type RegistrationSchema = z.infer<typeof registrationSchema>;
 

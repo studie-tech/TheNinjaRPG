@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import { after } from "next/server";
 import { z } from "zod";
+import { getOnboardingTaskUserUpdate } from "@/deltas/quests";
 import {
   IMG_AVATAR_DEFAULT,
   type SupportTicketStatus,
@@ -72,6 +73,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { offsetPage } from "@/server/utils/pagination";
 import {
   notifyConversationMentions,
@@ -100,6 +102,7 @@ import {
   mutateCommentSchema,
 } from "@/validators/comments";
 import { reportCommentSchema } from "@/validators/reports";
+import { userDeltaResponseSchema } from "@/validators/userCache";
 
 export const commentsRouter = createTRPCRouter({
   /**
@@ -480,7 +483,7 @@ export const commentsRouter = createTRPCRouter({
     .meta({ mcp: { description: "Send a message in a conversation" } })
     .use(ratelimitMiddleware)
     .input(mutateCommentSchema)
-    .output(baseServerResponse.extend({ commentId: z.string().optional() }))
+    .output(userDeltaResponseSchema.extend({ commentId: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       // Fetch data
       const [convo, user, quotes, sender, moderationResult] = await Promise.all([
@@ -672,7 +675,19 @@ export const commentsRouter = createTRPCRouter({
         ]),
       );
 
-      return { success: true, message: "Comment posted", commentId: commentId };
+      // Saying hello is a story objective; the patch lets the open guide move on at once.
+      const questData = await recordOnboardingTask({
+        client: ctx.drizzle,
+        userId: ctx.userId,
+        task: "send_message",
+        questData: user.questData,
+      });
+      return {
+        success: true,
+        message: "Comment posted",
+        commentId: commentId,
+        ...getOnboardingTaskUserUpdate(questData),
+      };
     }),
   reactConversationComment: protectedProcedure
     .meta({ mcp: { description: "Add emoji reaction to a message" } })

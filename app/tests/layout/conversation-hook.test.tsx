@@ -20,7 +20,6 @@ import { useConversation } from "@/layout/Conversation";
 import * as pagination from "@/libs/pagination";
 import * as toastModule from "@/libs/toast";
 import * as sanitizeModule from "@/utils/sanitize";
-import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -28,6 +27,7 @@ import {
 } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
+import { mockUserContextValue } from "../setup/userContext";
 
 const user = {
   userId: "me",
@@ -89,9 +89,7 @@ beforeEach(() => {
     profile: testApi.profile,
     useUtils: testApi.useUtils,
   });
-  vi.spyOn(userContext, "useUserDataSelector").mockImplementation(((
-    select: (profile: typeof user) => unknown,
-  ) => ({ data: select(user), pusher })) as never);
+  mockUserContextValue({ data: user, pusher } as never);
   vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
   vi.spyOn(media, "useMediaQuery").mockReturnValue(false);
 });

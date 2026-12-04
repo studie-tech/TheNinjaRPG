@@ -7,6 +7,7 @@ import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import type { RouterInputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import { TUTORIAL_STARTER_QUEST_ID } from "@/drizzle/constants";
 import * as Confirm from "@/layout/Confirm";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Image from "@/layout/Image";
@@ -14,6 +15,7 @@ import * as Link from "@/layout/Link";
 import { PetAcquisition } from "@/layout/PetAcquisition";
 import { getDailyPetOptions } from "@/libs/pets/catalogue";
 import * as toast from "@/libs/toast";
+import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
 import * as UserContext from "@/utils/UserContext";
 import { initialPetSpecies } from "../libs/pets/helpers/species";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -148,14 +150,11 @@ it("keeps a successful adoption intact while its claimed species leaves the dail
     expect(profile.getAttribute("href")).toBe("/profile?tab=pet&petId=new-companion");
     await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
     await queryClient.invalidateQueries();
-    await view.findByText(/0 \/ 3 image attempts/);
+    await view.findByText(/Painting Miso's portrait/);
+    expect(view.getByText("Bond formed")).toBeDefined();
     expect(view.queryByRole("link", { name: "Contact support" })).toBeNull();
-    expect(view.getByText(/Your companion's image is being created/)).toBeDefined();
-    expect(
-      view.getByText(
-        "Creating your companion's unique image. This can take a few minutes...",
-      ),
-    ).toBeDefined();
+    // Attempts matter once an image fails, not while the first one is painted.
+    expect(view.queryByText(/image attempts/)).toBeNull();
     expect(view.queryByRole("alert")?.textContent ?? null).toBeNull();
     expect(acquire).toHaveBeenCalledTimes(1);
     expect(acquire).toHaveBeenCalledWith({
@@ -169,7 +168,7 @@ it("keeps a successful adoption intact while its claimed species leaves the dail
       auraIndex: options.auras[0]!.index,
     });
     finishGeneration();
-    await view.findByText("Your new companion is ready to join you.");
+    await view.findByText("Miso is ready to join you.");
     expect(view.queryByRole("alert")?.textContent ?? null).toBeNull();
     expect(acquire).toHaveBeenCalledTimes(1);
   } finally {
@@ -674,7 +673,7 @@ for (const generationStatus of ["PENDING", "FAILED", "GENERATING"]) {
       expect(view.queryByRole("group", { name: "Species" })).toBeNull();
       expect(view.queryByRole("button", { name: /Release/ })).toBeNull();
       if (generationStatus === "GENERATING") {
-        expect(view.getByText(/Your companion's image is being created/)).toBeDefined();
+        expect(view.getByText(/Painting Miso's portrait/)).toBeDefined();
         expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
       } else {
         fireEvent.click(view.getByRole("button", { name: "Retry appearance" }));
@@ -793,7 +792,7 @@ it.each(["FAILED", "READY"])(
       generationRetryAt: new Date(Date.now() + 60_000),
     });
     try {
-      await view.findByText(/Your companion's image is being created/);
+      await view.findByText(/Painting Miso's portrait/);
       expect(view.queryByRole("link", { name: "Contact support" })).toBeNull();
       expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
       expect(view.queryByText(/Appearance retry available in/)).toBeNull();
@@ -809,9 +808,7 @@ it.each(["FAILED", "READY"])(
         await view.findByRole("link", { name: "Contact support" });
       } else {
         await waitFor(() =>
-          expect(
-            view.queryByText(/Your companion's image is being created/),
-          ).toBeNull(),
+          expect(view.queryByText(/Painting Miso's portrait/)).toBeNull(),
         );
         expect(view.queryByRole("link", { name: "Contact support" })).toBeNull();
         expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
@@ -840,7 +837,7 @@ it("offers support once an exhausted generation lease has expired", async () => 
   });
   try {
     await view.findByRole("link", { name: "Contact support" });
-    expect(view.queryByText(/Your companion's image is being created/)).toBeNull();
+    expect(view.queryByText(/Painting Miso's portrait/)).toBeNull();
     expect(view.queryByRole("button", { name: "Retry appearance" })).toBeNull();
   } finally {
     queryClient.clear();
@@ -1009,6 +1006,7 @@ function renderAcquisition(
     replacementCost: 0,
     replacementSilverCost: 0,
     canAcquire: true,
+    canAdoptSanctuaryPup: true,
     generationLimit: 3,
     remainingGenerations: 3,
     generationRetryAt: null,
@@ -1063,3 +1061,75 @@ function renderAcquisition(
     },
   };
 }
+
+it("offers the rescued pup only after it has been handed to the Bondkeepers", async () => {
+  const starterQuest = (goals: { id: string; done: boolean }[]) => ({
+    ...owner,
+    userQuests: [{ questId: TUTORIAL_STARTER_QUEST_ID, completed: 0, endAt: null }],
+    questData: [{ id: TUTORIAL_STARTER_QUEST_ID, goals }],
+  });
+  const throughPup = Object.values(STARTER_QUEST_OBJECTIVES)
+    .slice(
+      0,
+      Object.values(STARTER_QUEST_OBJECTIVES).indexOf(STARTER_QUEST_OBJECTIVES.pup) + 1,
+    )
+    .map((id) => ({ id, done: true }));
+  owner = starterQuest(throughPup);
+  const carrying = renderAcquisition({});
+  try {
+    await carrying.view.findByText(/still at your side/);
+    expect(carrying.view.queryByRole("button", { name: "Adopt the pup" })).toBeNull();
+    expect(carrying.view.container.querySelector("#tutorial-sanctuary-pup")).toBeNull();
+  } finally {
+    carrying.queryClient.clear();
+    cleanup();
+  }
+
+  owner = starterQuest([
+    ...throughPup,
+    { id: STARTER_QUEST_OBJECTIVES.sanctuary, done: true },
+  ]);
+  const handedOver = renderAcquisition({});
+  try {
+    await handedOver.view.findByRole("button", { name: "Adopt the pup" });
+    expect(handedOver.view.queryByText(/still at your side/)).toBeNull();
+    // The lesson and quest call the rescued companion a pup; the offer must agree.
+    const offer = handedOver.view.getByRole("region", {
+      name: "Choose your first companion",
+    });
+    expect(offer.textContent).toContain("The pup you rescued");
+    expect(offer.textContent).not.toMatch(/hound/i);
+
+    // The pup and a design of one's own are offered as equal choices.
+    expect(offer.textContent).toContain("Design your own");
+    // The lesson points at one control at a time: the choice, then the designer's.
+    const { container } = handedOver.view;
+    const target = () =>
+      [...container.querySelectorAll('[id^="tutorial-"]')]
+        .map((element) => element.id)
+        .filter((id) => id !== "tutorial-pet-acquisition");
+    expect(target()).toEqual(["tutorial-sanctuary-pup"]);
+    fireEvent.click(handedOver.view.getByRole("button", { name: "Design my own" }));
+    expect(target()).toEqual(["tutorial-pet-speciesId"]);
+    for (const field of [
+      "speciesId",
+      "paletteIndex",
+      "characteristicIndex",
+      "auraIndex",
+    ]) {
+      if (field !== "speciesId") expect(target()).toEqual([`tutorial-pet-${field}`]);
+      fireEvent.click(handedOver.view.getAllByRole("radio")[0]!);
+      expect(target()).toEqual(["tutorial-pet-continue"]);
+      fireEvent.click(handedOver.view.getByRole("button", { name: "Continue" }));
+    }
+    expect(target()).toEqual(["tutorial-pet-identity"]);
+    fireEvent.change(handedOver.view.getByLabelText("Companion name"), {
+      target: { value: "Miso" },
+    });
+    expect(target()).toEqual(["tutorial-pet-identity"]);
+    fireEvent.click(handedOver.view.getByRole("radio", { name: "Female" }));
+    expect(target()).toEqual(["tutorial-pet-meet"]);
+  } finally {
+    handedOver.queryClient.clear();
+  }
+});

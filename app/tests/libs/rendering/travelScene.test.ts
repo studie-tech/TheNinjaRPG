@@ -100,7 +100,7 @@ const snapshotFixture = (): TravelSnapshot => ({
   bracketFilter: null,
   showUsers: true,
   friendlyAttack: false,
-  structureObjectiveIds: new Set(),
+  unmarkedObjectiveIds: new Set(),
   window: [windowEntry()],
   nav: null,
   col: 4,
@@ -1333,7 +1333,8 @@ describe("travel scene ground depth", () => {
       actors.animate(frame());
       await settle();
       const root = actors.container.children.find(
-        (child) => child.label === (kind === "battle" ? "battle:battle" : "quest:goal"),
+        (child) =>
+          child.label === (kind === "battle" ? "battle:battle" : "quest:quest:goal"),
       )!;
       const npcRoot = actors.container.children.find(
         (child) => child.label === "npc:npc:0:0",
@@ -1368,6 +1369,13 @@ describe("travel scene ground depth", () => {
         longitude: 4,
         latitude: 4,
       });
+      // The objective marker's foot anchors the lesson's pointer at its tile.
+      const marker = actors.questMarker();
+      if (kind === "quest") {
+        expect(marker?.size).toBe(tile.height);
+        expect(marker!.x).toBeGreaterThan(root.x);
+        expect(marker!.x).toBeLessThan(root.x + tile.width);
+      } else expect(marker).toBeUndefined();
       root.visible = false;
       expect(actors.hit(point.x, point.y)).toMatchObject({
         type: "avatar",
@@ -1455,7 +1463,7 @@ describe("travel scene ground depth", () => {
         .parentRenderLayer,
     ).toBe(overlay);
     expect(
-      actors.container.children.find((child) => child.label === "quest:goal")!
+      actors.container.children.find((child) => child.label === "quest:quest:goal")!
         .parentRenderLayer,
     ).toBe(overlay);
     const talk = actors.container.children
@@ -1780,6 +1788,24 @@ describe("travel camera follow and inspection", () => {
     game.canvas.dispatchEvent(new window.WheelEvent("wheel", { deltaY: -100 }));
     advance(frame(1032));
     expect(scene.structureBounds("building")!.width).toBeGreaterThan(panned.width);
+  });
+
+  it("frames a focus with the viewer by following the point halfway between them", async () => {
+    const viewAt = async (row: number) => {
+      const { state, world, advance } = await sceneFixture();
+      state.row = row;
+      advance(frame(1016, true));
+      return { x: world.x, y: world.y };
+    };
+    const [near, far] = [await viewAt(4), await viewAt(8)];
+    const { state, world, advance } = await sceneFixture();
+    state.cameraFocus = { kind: "tile", sector: 724, x: 4, y: 8 };
+    advance(frame(1016, true));
+    expect(world.x).toBe(near.x);
+    expect(Math.abs(world.y - (near.y + far.y) / 2)).toBeLessThanOrEqual(1);
+    state.cameraFocus = null;
+    advance(frame(1032, true));
+    expect({ x: world.x, y: world.y }).toEqual(near);
   });
 
   it("has the same follow response at 30 and 60 frames per second", async () => {

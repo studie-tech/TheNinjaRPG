@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import { useRef, useState } from "react";
 import * as client from "@/app/_trpc/client";
 import type { UserStatus } from "@/drizzle/constants";
+import { ObjectiveTravelContext } from "@/layout/Objective";
 import { QuestTeams } from "@/layout/QuestTeams";
 import * as TeamChatPanel from "@/layout/TeamChatPanel";
 import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import * as toast from "@/libs/toast";
 import type { UserDeltaResponse } from "@/validators/userCache";
+import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
 type Options = {
@@ -332,4 +337,32 @@ it("keeps joining available teams accessible from the quest action", () => {
   fireEvent.click(view.getByRole("button", { name: "Play with a team" }));
   fireEvent.click(view.getByRole("button", { name: "Join Team" }));
   expect(join.mutate).toHaveBeenCalledWith({ partyId: "team" });
+});
+
+it("starts the trip to the encounter and closes the quest update holding it, unless it opens in a new tab", () => {
+  current = encounterTeam();
+  Object.assign(actor, { status: "AWAKE", sector: 49 });
+  getDefaultStore().set(confirmedTravelHrefAtom, null);
+  const onClose = vi.fn();
+  const router = testRouter("quest-teams-travel");
+  const view = render(
+    <RouterContext.Provider value={router as never}>
+      <ObjectiveTravelContext value={onClose}>
+        <QuestTeams questId="quest" />
+      </ObjectiveTravelContext>
+    </RouterContext.Provider>,
+  );
+  const travel = view.getByRole("link", { name: "Travel to encounter" });
+  expect(travel.getAttribute("href")).toBe(
+    "/travel?sector=50&longitude=12&latitude=13",
+  );
+  fireEvent.click(travel, { ctrlKey: true });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBeNull();
+  fireEvent.click(travel);
+  expect(router.push).toHaveBeenCalledTimes(1);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBe(
+    "/travel?sector=50&longitude=12&latitude=13",
+  );
 });

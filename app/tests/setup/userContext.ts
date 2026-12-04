@@ -10,8 +10,13 @@ type HookValue = { data?: unknown } & Info;
  * every UserContext hook, so tests do not depend on which selector a component uses.
  */
 export const mockUserContextValue = (value: HookValue | (() => unknown)) => {
+  // The provider always supplies its cache writers; a test that does not watch them gets no-ops.
   const read = () =>
-    ((typeof value === "function" ? value() : value) ?? {}) as {
+    ({
+      prepareUserUpdate: () => undefined,
+      updateUser: async () => true,
+      ...((typeof value === "function" ? value() : value) ?? {}),
+    }) as {
       data?: UserWithRelations;
     } & Info;
   const full = () => read() as never;

@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import {
+  IMG_URL_ASSISTANT,
+  LEMU_SCENE_CHARACTER_IDS,
+  TUTORIAL_STARTER_QUEST_ID,
+} from "@/drizzle/constants";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
+import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
+import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
 const procedure = {
@@ -54,7 +63,12 @@ afterEach(() => {
 });
 
 /** Render a consecutive quest whose active step is a dialog, optionally bound to an NPC. */
-const renderDialogStep = (overworldPlacementId?: string) => {
+const renderDialogStep = (
+  overworldPlacementId?: string,
+  /** A finished training objective before the dialog, with its reward claimed or not. */
+  trainingCollected?: boolean,
+) => {
+  const training = trainingCollected !== undefined;
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
     prepareUserUpdate: () => 1,
@@ -68,6 +82,17 @@ const renderDialogStep = (overworldPlacementId?: string) => {
     consecutiveObjectives: true,
     content: {
       objectives: [
+        ...(training
+          ? [
+              {
+                id: "train",
+                task: "stats_trained",
+                value: 1,
+                reward_exp: 1000,
+                nextObjectiveId: "greet",
+              },
+            ]
+          : []),
         {
           id: "greet",
           task: "dialog",
@@ -90,7 +115,22 @@ const renderDialogStep = (overworldPlacementId?: string) => {
           completed: 0,
         } as never
       }
-      tracker={{ id: "larry", goals: [] } as never}
+      tracker={
+        {
+          id: "larry",
+          goals: training
+            ? [
+                {
+                  id: "train",
+                  done: true,
+                  collected: trainingCollected,
+                  value: 1,
+                  selectedNextObjectiveId: "greet",
+                },
+              ]
+            : [],
+        } as never
+      }
       hideTitle
     />,
   );
@@ -117,6 +157,174 @@ describe("logbook dialog steps", () => {
     renderDialogStep("larry-placement");
     expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("continues in person");
+  });
+
+  it("holds the next answer until the finished objective's reward is claimed", () => {
+    renderDialogStep(undefined, false);
+    expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Claim 1,000 XP" })).toBeTruthy();
+    cleanup();
+    renderDialogStep(undefined, true);
+    expect(screen.getByRole("button", { name: "Tell me more" })).toBeTruthy();
+  });
+});
+
+/** Render an entry of `objectives` with these finished goals, as the dock shows it. */
+const renderCompactEntry = (
+  objectives: Record<string, unknown>[],
+  goals: Record<string, unknown>[],
+  reward: Record<string, unknown> = {},
+) => {
+  mockUserContextValue({
+    data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+    prepareUserUpdate: () => 1,
+    updateUser: vi.fn(),
+  } as never);
+  const quest = {
+    id: "road",
+    name: "Road",
+    questType: "starter",
+    description: "",
+    consecutiveObjectives: true,
+    content: { objectives, reward },
+  };
+  return render(
+    <logbook.LogbookEntry
+      userQuest={
+        {
+          id: "road",
+          questId: "road",
+          quest,
+          startedAt: new Date(0),
+          completed: 0,
+        } as never
+      }
+      tracker={{ id: "road", goals } as never}
+      hideTitle
+      compact
+    />,
+  );
+};
+
+describe("claims in the dock", () => {
+  it("leads with an older unclaimed reward, ahead of the next answer", () => {
+    renderCompactEntry(
+      [
+        {
+          id: "level",
+          task: "user_level",
+          value: 5,
+          reward_exp: 2500,
+          nextObjectiveId: "exam",
+        },
+        { id: "exam", task: "stats_trained", value: 1, nextObjectiveId: "tour" },
+        {
+          id: "tour",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Choose my village", nextObjectiveId: "choose" }],
+        },
+      ],
+      [
+        {
+          id: "level",
+          done: true,
+          collected: false,
+          value: 5,
+          selectedNextObjectiveId: "exam",
+        },
+        {
+          id: "exam",
+          done: true,
+          collected: true,
+          value: 1,
+          selectedNextObjectiveId: "tour",
+        },
+      ],
+    );
+    const claim = screen.getByRole("button", { name: "Claim 2,500 XP" });
+    const answer = screen.getByRole("button", { name: "Choose my village" });
+    expect(
+      claim.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The answer wears the same style as the claims around it.
+    expect(answer.className).not.toContain("bg-blue-600");
+  });
+
+  it("puts the answer before the objectives behind the player and the quest's reward", () => {
+    renderCompactEntry(
+      [
+        {
+          id: "level",
+          task: "user_level",
+          value: 5,
+          reward_exp: 2500,
+          nextObjectiveId: "arrive",
+        },
+        {
+          id: "arrive",
+          task: "move_to_location",
+          sector: 222,
+          nextObjectiveId: "tour",
+        },
+        {
+          id: "tour",
+          task: "dialog",
+          nextObjectiveId: [{ text: "Choose my village", nextObjectiveId: "choose" }],
+        },
+      ],
+      [
+        {
+          id: "level",
+          done: true,
+          collected: false,
+          value: 5,
+          selectedNextObjectiveId: "arrive",
+        },
+        {
+          id: "arrive",
+          done: true,
+          collected: false,
+          value: 0,
+          sector: 222,
+          selectedNextObjectiveId: "tour",
+        },
+      ],
+      { reward_exp: 5000 },
+    );
+    const claim = screen.getByRole("button", { name: "Claim 2,500 XP" });
+    const answer = screen.getByRole("button", { name: "Choose my village" });
+    const arrived = screen.getByText(
+      (_, element) =>
+        element?.tagName === "P" && element.textContent === "Objective: Travel",
+    );
+    const rewards = screen.getByText("Rewards");
+    const follows = (first: Node, second: Node) =>
+      !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(claim, answer)).toBe(true);
+    expect(follows(answer, arrived)).toBe(true);
+    expect(follows(arrived, rewards)).toBe(true);
+    // The finished trip takes one line: no location or map details in the dock.
+    expect(screen.queryByText("Sector:")).toBeNull();
+    expect(arrived.querySelector('[aria-label="Done"]')).toBeTruthy();
+  });
+
+  it("puts the finished quest's claim first, named like the objective claims", () => {
+    renderCompactEntry(
+      [{ id: "train", task: "stats_trained", value: 1 }],
+      [{ id: "train", done: true, collected: true, value: 1 }],
+      { reward_exp: 5000, reward_money: 20000, reward_rank: "GENIN" },
+    );
+    const claim = screen.getByRole("button", {
+      name: "Claim Genin rank + 5,000 XP + 20,000 ryo",
+    });
+    const rewards = screen.getByText("Rewards");
+    expect(
+      claim.compareDocumentPosition(rewards) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Its long label wraps in the narrow dock instead of pushing the card sideways.
+    expect(claim.className).toContain("whitespace-normal");
+    expect(claim.className).not.toContain("whitespace-nowrap");
+    expect(claim.className).toContain("h-auto");
   });
 });
 
@@ -168,33 +376,193 @@ const renderLongConversation = (compact?: boolean) => {
 };
 
 describe("logbook earlier dialogue", () => {
-  it("keeps earlier dialogue in a capped scroll area, newest first", () => {
+  it("keeps earlier dialogue folded behind a link until the player opens it", () => {
     renderLongConversation();
-    const region = screen.getByRole("region", { name: "Earlier dialogue (3)" });
-    const toggle = screen.getByRole("button", { name: "Hide" });
-    expect(toggle.getAttribute("aria-controls")).toBe(region.id);
-    expect(region.getAttribute("tabindex")).toBe("0");
-    expect(region.className).toContain("max-h-96");
-    expect(region.className).toContain("overflow-y-auto");
-    expect(region.textContent).toMatch(/third words.*second words.*first words/);
+    const toggle = screen.getByRole("button", { name: "Show dialogue (3)" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("first words")).toBeNull();
     expect(
       screen.getByRole("region", { name: "Quest dialogue" }).textContent,
     ).toContain("fourth words");
   });
 
-  it("lets the player fold earlier dialogue away and open it again", () => {
+  it("opens earlier dialogue in a capped scroll area, oldest first", () => {
     renderLongConversation();
-    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show dialogue (3)" }));
+    const region = screen.getByRole("region", { name: "Earlier quest dialogue" });
+    const toggle = screen.getByRole("button", { name: "Hide dialogue" });
+    expect(toggle.getAttribute("aria-controls")).toBe(region.id);
+    expect(region.getAttribute("tabindex")).toBe("0");
+    expect(region.className).toContain("max-h-96");
+    expect(region.className).toContain("overflow-y-auto");
+    expect(region.textContent).toMatch(/first words.*second words.*third words/);
+    fireEvent.click(toggle);
     expect(screen.queryByText("first words")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show" }));
-    expect(screen.getByText("first words")).toBeTruthy();
   });
 
-  it("starts folded in the compact dock", () => {
+  it("keeps it folded in the compact dock too", () => {
     renderLongConversation(true);
     expect(
-      screen.getByRole("button", { name: "Show" }).getAttribute("aria-expanded"),
+      screen
+        .getByRole("button", { name: "Show dialogue (3)" })
+        .getAttribute("aria-expanded"),
     ).toBe("false");
     expect(screen.queryByText("first words")).toBeNull();
+  });
+});
+
+describe("quest scene cast", () => {
+  const sceneCharacters = () =>
+    screen.getAllByAltText("Character").map((image) => ({
+      src: decodeURIComponent(image.getAttribute("src") ?? ""),
+      left: (image.parentElement as HTMLElement).style.left,
+    }));
+
+  it("spreads a cast across the scene instead of stacking it", () => {
+    render(
+      <logbook.QuestDialogScene
+        background="https://example.test/hall.webp"
+        characters={["https://example.test/a.webp", "https://example.test/b.webp"]}
+      />,
+    );
+    expect(sceneCharacters().map(({ left }) => left)).toEqual(["0%", "60%"]);
+  });
+
+  const scout = {
+    id: "scout",
+    type: "SCENE_CHARACTER",
+    image: "https://example.test/scout.webp",
+  };
+  const takashi = {
+    id: LEMU_SCENE_CHARACTER_IDS[1] ?? "",
+    type: "SCENE_CHARACTER",
+    image: "https://example.test/takashi.webp",
+  };
+  const stranger = {
+    id: "stranger",
+    type: "SCENE_CHARACTER",
+    image: "https://example.test/stranger.webp",
+  };
+
+  /** Render an Academy Trials dialog naming `cast`, in a quest whose own cast is a stranger. */
+  const renderTrialsScene = (cast: string[]) => {
+    mockUserContextValue({
+      data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+    } as never);
+    (client.api as unknown as { gameAsset: unknown }).gameAsset = {
+      getSceneAssets: {
+        useQuery: ({ assetIds }: { assetIds: string[] }) => ({
+          data: [scout, stranger, takashi].filter((asset) =>
+            assetIds.includes(asset.id),
+          ),
+        }),
+      },
+    };
+    render(
+      <logbook.LogbookEntry
+        userQuest={
+          {
+            id: TUTORIAL_STARTER_QUEST_ID,
+            questId: TUTORIAL_STARTER_QUEST_ID,
+            quest: {
+              id: TUTORIAL_STARTER_QUEST_ID,
+              name: "Academy Trials",
+              questType: "starter",
+              description: "",
+              consecutiveObjectives: true,
+              content: {
+                sceneCharacters: [stranger.id],
+                objectives: [
+                  {
+                    id: "brief",
+                    task: "dialog",
+                    description: "A scout bursts in.",
+                    sceneCharacters: cast,
+                    nextObjectiveId: [{ text: "I'll find it.", nextObjectiveId: "go" }],
+                  },
+                ],
+                reward: {},
+              },
+            },
+            startedAt: new Date(0),
+            completed: 0,
+          } as never
+        }
+        tracker={{ id: TUTORIAL_STARTER_QUEST_ID, goals: [] } as never}
+        hideTitle
+        showScene
+      />,
+    );
+    return sceneCharacters().map(({ src }) => src);
+  };
+
+  it("opens an Academy Trials scene with Lemu, then the rest of its cast", () => {
+    const cast = renderTrialsScene([takashi.id, scout.id]);
+    expect(cast).toHaveLength(2);
+    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
+    expect(cast[1]).toContain("scout.webp");
+  });
+
+  it("leaves Lemu alone in a trials scene whose objective names no cast", () => {
+    const cast = renderTrialsScene([]);
+    expect(cast).toHaveLength(1);
+    expect(cast[0]).toContain(new URL(IMG_URL_ASSISTANT).pathname);
+  });
+});
+
+describe("quest update travel", () => {
+  it("closes the dialog when the player follows an objective to the map", () => {
+    const quest = {
+      id: "errand",
+      name: "Lost cat",
+      questType: "event",
+      description: "",
+      consecutiveObjectives: true,
+      content: {
+        objectives: [
+          {
+            id: "find",
+            task: "move_to_location",
+            description: "Find the cat.",
+            sector: 177,
+            longitude: 7,
+            latitude: 9,
+          },
+        ],
+        reward: {},
+      },
+    };
+    mockUserContextValue({
+      data: {
+        userId: "viewer",
+        role: "USER",
+        status: "AWAKE",
+        dailyMissions: 0,
+        tutorialOn: false,
+        userQuests: [{ id: "errand", questId: "errand", quest, completed: 0 }],
+        questData: [{ id: "errand", goals: [{ id: "find", done: false, value: 0 }] }],
+      },
+    } as never);
+    const onClose = vi.fn();
+    const router = testRouter("quest-update-travel");
+    render(
+      <RouterContext.Provider value={router as never}>
+        <logbook.QuestUpdateModal questId="errand" onClose={onClose} />
+      </RouterContext.Provider>,
+    );
+    const travel = screen.getByRole("link", { name: "Take me there" });
+    expect(travel.getAttribute("href")).toBe(
+      "/travel?sector=177&longitude=7&latitude=9",
+    );
+    getDefaultStore().set(confirmedTravelHrefAtom, null);
+    fireEvent.click(travel, { metaKey: true });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBeNull();
+    fireEvent.click(travel);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBe(
+      "/travel?sector=177&longitude=7&latitude=9",
+    );
   });
 });
