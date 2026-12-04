@@ -3,7 +3,7 @@ import type { FieldErrors } from "react-hook-form";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
-import { CONFETTI_SFX_URL } from "@/drizzle/constants";
+import { CONFETTI_SFX_URL, CONFETTI_SFX_VOLUME } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import Image from "@/layout/Image";
 import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
@@ -76,7 +76,10 @@ export const triggerConfetti = async (): Promise<void> => {
   // Start the celebration sound before particle imports can delay playback.
   // Autoplay restrictions are handled by the shared player without blocking confetti.
   if (CONFETTI_SFX_URL && getAudioPreference("sfxOn")) {
-    void playPreloadedAudio(CONFETTI_SFX_URL, savedSfxVolume()).catch(() => undefined);
+    void playPreloadedAudio(
+      CONFETTI_SFX_URL,
+      savedSfxVolume() * CONFETTI_SFX_VOLUME,
+    ).catch(() => undefined);
   }
 
   const fire = await loadConfetti();
