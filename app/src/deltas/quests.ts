@@ -52,6 +52,7 @@ export const getQuestStartUserUpdate = (
     userPatch: {
       ...projection.userPatch,
       unreadNotifications: 0,
+      unreadNotificationIds: [],
       unreadRecruitRewards: 0,
       ...(receipt.claimedAt ? { updatedAt: receipt.claimedAt } : {}),
     },

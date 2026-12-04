@@ -433,9 +433,18 @@ export const kageRouter = createTRPCRouter({
         const recipients = [...electorate];
         // Commit publication and delivery with the motion so a failed request can retry
         // without leaving an unannounced pending vote that blocks further proposals.
-        // Notification is a shared announcement; unread counters select its recipients.
-        await insertNotificationForInitiateKageRemovalVote(tx, user, v, input);
-        await incrementNotificationCounters(tx, recipients);
+        // The shared feed row is queued only for the electorate.
+        const announcement = await insertNotificationForInitiateKageRemovalVote(
+          tx,
+          user,
+          v,
+          input,
+        );
+        await incrementNotificationCounters(
+          tx,
+          Number(announcement.insertId),
+          recipients,
+        );
         return {
           success: true,
           message: `Removal vote published. Elders have ${ELDER_KAGE_REMOVAL_VOTE_DAYS} days to vote.`,

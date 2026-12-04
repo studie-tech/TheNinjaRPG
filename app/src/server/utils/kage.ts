@@ -513,15 +513,20 @@ const removeAbsentKage = async (client: DrizzleClient, hall: KageDefenseHall) =>
     hall,
     replacement,
   );
-  // Publish one system announcement; unread counters determine who receives it.
-  await insertNotificationForRemoveAbsentKage(
+  // Publish one feed row and record it only for the affected leaders.
+  const announcement = await insertNotificationForRemoveAbsentKage(
     client,
     removedUsername,
     v,
     removal,
     successor,
   );
-  await updateUserDataForRemoveAbsentKage2(client, v, replacement);
+  await updateUserDataForRemoveAbsentKage2(
+    client,
+    Number(announcement.insertId),
+    v,
+    replacement,
+  );
 };
 
 /** Reuse fresh public state, reconciling stale deadlines or unassigned challengers before display. */

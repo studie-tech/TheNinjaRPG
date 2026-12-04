@@ -565,14 +565,17 @@ export const startDeclaredWar = async (
   const notifyKageIds = [declaration.initiatedByUserId];
   if (declaration.defenderKageId) notifyKageIds.push(declaration.defenderKageId);
   try {
-    await Promise.all([
-      insertNotificationForStartDeclaredWar(
-        client,
-        declaration.initiatedByUserId,
-        warContent,
-      ),
-      incrementNotificationCounters(client, notifyKageIds),
-    ]);
+    const announcement = await insertNotificationForStartDeclaredWar(
+      client,
+      declaration.initiatedByUserId,
+      warContent,
+      warId,
+    );
+    await incrementNotificationCounters(
+      client,
+      Number(announcement.insertId),
+      notifyKageIds,
+    );
   } catch (error) {
     // The war has committed; keep the client's success response and war refresh intact.
     logError(error, "Failed to notify leaders about a started war", {
@@ -691,20 +694,21 @@ export const rejectWarDeclaration = async (
     await notifyWarDeclarationInitiator(client, vote, content);
 };
 
-/** One feed row addressed to the initiator through their unread counter. */
-export const notifyWarDeclarationInitiator = (
+/** Queue the exact feed row only for the declaration initiator. */
+export const notifyWarDeclarationInitiator = async (
   client: DrizzleClient,
   vote: { initiatedByUserId: string },
   content: string,
-) =>
-  Promise.all([
-    insertNotificationForSubmitNotification(
-      client,
-      { userId: vote.initiatedByUserId },
-      { content },
-    ),
-    incrementNotificationCounters(client, [vote.initiatedByUserId]),
+) => {
+  const announcement = await insertNotificationForSubmitNotification(
+    client,
+    { userId: vote.initiatedByUserId },
+    { content },
+  );
+  await incrementNotificationCounters(client, Number(announcement.insertId), [
+    vote.initiatedByUserId,
   ]);
+};
 
 /** A timestamp CAS makes retries of a daily raid drain harmless. Treasury tokens are unaffected. */
 export const applyRaidHealthDecay = async (

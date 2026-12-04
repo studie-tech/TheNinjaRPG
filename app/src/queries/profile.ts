@@ -70,6 +70,7 @@ import {
   staffApplication,
   staffApplicationApproval,
   supportTicket,
+  territoryWar,
   trainingLog,
   type UserRank,
   userAttribute,
@@ -101,7 +102,11 @@ import { revisionSql } from "@/queries/definitionRevisions";
 import { questPartyRelations } from "@/queries/questParty";
 import { questRevisionColumns, questRevisionRelation } from "@/queries/questRevisions";
 import { userCardColumns } from "@/queries/userColumns";
-import { activeWarAllyWhere, activeWarMercenaryWhere } from "@/queries/war";
+import {
+  activeWarAllyWhere,
+  activeWarMercenaryWhere,
+  warInvitationOpenWhere,
+} from "@/queries/war";
 import { serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { scopedRead } from "@/server/requestScope";
@@ -1042,29 +1047,61 @@ export const selectContentProposalForGetUser = (
 /** Claim only the loaded announcement counters so competing delivery or new feedback cannot be erased. */
 export const claimUserAnnouncements = (
   client: Pick<DrizzleClient, "update">,
-  user: { userId: string; unreadNotifications: number; unreadRecruitRewards: number },
+  user: {
+    userId: string;
+    unreadNotifications: number;
+    unreadNotificationIds: number[];
+    unreadRecruitRewards: number;
+  },
   claimedAt: Date,
 ) =>
   client
     .update(userData)
-    .set({ unreadNotifications: 0, unreadRecruitRewards: 0, updatedAt: claimedAt })
+    .set({
+      unreadNotifications: 0,
+      unreadNotificationIds: [],
+      unreadRecruitRewards: 0,
+      updatedAt: claimedAt,
+    })
     .where(
       and(
         eq(userData.userId, user.userId),
         eq(userData.unreadNotifications, user.unreadNotifications),
+        sql`${userData.unreadNotificationIds} = CAST(${JSON.stringify(user.unreadNotificationIds)} AS JSON)`,
         eq(userData.unreadRecruitRewards, user.unreadRecruitRewards),
       ),
     );
 
-/** Build the notification listing for the loaded unread count. */
+/** Load only explicitly addressed, live announcements; feed `userId` identifies the author. */
 export const listNotificationForGetUser = (
-  client: Pick<DrizzleClient, "query">,
-  user: { unreadNotifications: number },
+  client: Pick<DrizzleClient, "select">,
+  user: { unreadNotificationIds: number[] },
 ) =>
-  client.query.notification.findMany({
-    limit: user.unreadNotifications,
-    orderBy: desc(notification.createdAt),
-  });
+  client
+    .select({
+      id: notification.id,
+      content: notification.content,
+      expiresAt: notification.expiresAt,
+    })
+    .from(notification)
+    .leftJoin(territoryWar, eq(territoryWar.id, notification.territoryWarId))
+    .leftJoin(war, eq(war.id, notification.invitationWarId))
+    .where(
+      and(
+        inArray(notification.id, user.unreadNotificationIds),
+        or(isNull(notification.expiresAt), gt(notification.expiresAt, new Date())),
+        or(
+          isNull(notification.territoryWarId),
+          and(
+            isNotNull(territoryWar.id),
+            isNull(territoryWar.resolvedAt),
+            gt(territoryWar.endsAt, new Date()),
+          ),
+        ),
+        or(isNull(notification.invitationWarId), warInvitationOpenWhere()),
+      ),
+    )
+    .orderBy(desc(notification.id));
 
 /** Build the `userData` lookup for `getAi`, using predicates on `userId` and `isAi`. */
 export const findUserDataForGetAi = (

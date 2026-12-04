@@ -78,9 +78,13 @@ export const settleKageRemoval = async (
         await updateVillageForSettleKageRemoval2(tx, now, motion, v);
       }
       const recipients = [...new Set([motion.targetId, ...electorate])];
-      // Publish one system announcement; unread counters determine who receives it.
-      await insertNotificationForSettleKageRemoval(tx, outcome, v);
-      await incrementNotificationCounters(tx, recipients);
+      // Queue the shared feed row only for the affected Kage and electorate.
+      const announcement = await insertNotificationForSettleKageRemoval(tx, outcome, v);
+      await incrementNotificationCounters(
+        tx,
+        Number(announcement.insertId),
+        recipients,
+      );
       return {
         success: isValid,
         message: !isValid

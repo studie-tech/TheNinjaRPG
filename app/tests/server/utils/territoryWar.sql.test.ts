@@ -157,7 +157,14 @@ describeWithDatabase("Territory War atomic scoring and lifecycle", () => {
     expect(
       (await db.query.village.findMany()).reduce((total, row) => total + row.tokens, 0),
     ).toBe(300030);
-    expect(await db.query.notification.findMany()).toHaveLength(1);
+    const announcements = await db.query.notification.findMany();
+    expect(announcements).toHaveLength(1);
+    const recipients = await db.query.userData.findMany();
+    for (const recipient of recipients) {
+      expect(recipient.unreadNotificationIds).toEqual(
+        recipient.isAi ? [] : announcements.map((entry) => entry.id),
+      );
+    }
     expect(
       (
         await db

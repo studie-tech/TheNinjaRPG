@@ -28,6 +28,7 @@ import {
   userRewards,
   visitorLog,
 } from "@/drizzle/schema";
+import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
 import { hashIp } from "@/server/utils/ipHash";
 import { DAY_S, secondsFromNow } from "@/utils/time";
@@ -99,10 +100,8 @@ export const insertNotificationForSubmitNotification = (
 /** Build the `userData` update for `submitNotification`, setting `unreadNotifications`. */
 export const updateUserDataForSubmitNotification = (
   client: Pick<DrizzleClient, "update">,
-) =>
-  client
-    .update(userData)
-    .set({ unreadNotifications: sql`${userData.unreadNotifications} + 1` });
+  notificationId: number,
+) => client.update(userData).set(announcementDeliverySet(notificationId));
 
 /** Build the `notification` listing for `getPreviousNotifications`. */
 export const listNotificationForGetPreviousNotifications = (
@@ -349,9 +348,10 @@ export const countCaptchaForRefreshCaptcha = (
 /** Build an atomic unread-notification increment for the selected recipients. */
 export const incrementNotificationCounters = (
   client: Pick<DrizzleClient, "update">,
+  notificationId: number,
   userIds: string[],
 ) =>
   client
     .update(userData)
-    .set({ unreadNotifications: sql`${userData.unreadNotifications} + 1` })
+    .set(announcementDeliverySet(notificationId))
     .where(inArray(userData.userId, userIds));

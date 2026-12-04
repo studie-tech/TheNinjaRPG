@@ -2725,8 +2725,8 @@ export const recruitRankMilestone = mysqlTable(
 export type RecruitRankMilestone = InferSelectModel<typeof recruitRankMilestone>;
 
 /**
- * Global announcement feed. `userId` is the author; incrementing
- * `UserData.unreadNotifications` decides who sees the newest rows as unread. A unique
+ * Global announcement feed. `userId` is the author; each recipient's
+ * `UserData.unreadNotificationIds` records their pending deliveries. A unique
  * `warId` keeps each war-end announcement to one row. Per-player push delivery is separate.
  */
 export const notification = mysqlTable(
@@ -2741,6 +2741,9 @@ export const notification = mysqlTable(
       .notNull(),
     userId: varchar("userId", { length: 191 }).notNull(),
     warId: varchar("warId", { length: 191 }),
+    invitationWarId: varchar("invitationWarId", { length: 191 }),
+    territoryWarId: varchar("territoryWarId", { length: 191 }),
+    expiresAt: datetime("expiresAt", { mode: "date", fsp: 3 }),
     content: text("content").notNull(),
   },
   (table) => {
@@ -3381,6 +3384,10 @@ export const userData = mysqlTable(
       consts.MasteryNames,
     ),
     unreadNotifications: smallint("unreadNotifications").default(0).notNull(),
+    unreadNotificationIds: json("unreadNotificationIds")
+      .$type<number[]>()
+      .default(sql`(JSON_ARRAY())`)
+      .notNull(),
     // Recruit rank milestone rewards received since the player last loaded their profile
     unreadRecruitRewards: smallint("unreadRecruitRewards").default(0).notNull(),
     unreadNews: smallint("unreadNews").default(0).notNull(),

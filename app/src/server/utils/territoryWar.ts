@@ -6,6 +6,7 @@ import map from "@/data/hexasphere.json";
 import {
   TERRITORY_WAR_AI_POINTS,
   TERRITORY_WAR_BOOST_HOURS,
+  TERRITORY_WAR_DURATION_MINUTES,
   TERRITORY_WAR_INTERVAL_HOURS,
   TERRITORY_WAR_PVP_POINTS,
   VILLAGE_SYNDICATE_ID,
@@ -134,8 +135,8 @@ export const resolveTerritoryWar = async (
 ) => {
   const result = await executeResultForResolveTerritoryWar(client, now, id);
   if (result.rowsAffected) {
-    await executeRowsForResolveTerritoryWar(client, id);
-    await updateUserDataForResolveTerritoryWar(client);
+    const announcement = await executeRowsForResolveTerritoryWar(client, id);
+    await updateUserDataForResolveTerritoryWar(client, Number(announcement.insertId));
   }
   return result;
 };
@@ -202,8 +203,14 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
         now,
       );
       if (!inserted.rowsAffected) return;
-      await insertNotificationForSyncTerritoryWars(db, guardianId, sectorNumber);
-      await updateUserDataForResolveTerritoryWar(db);
+      const announcement = await insertNotificationForSyncTerritoryWars(
+        db,
+        guardianId,
+        sectorNumber,
+        id,
+        new Date(now.getTime() + TERRITORY_WAR_DURATION_MINUTES * 60000),
+      );
+      await updateUserDataForResolveTerritoryWar(db, Number(announcement.insertId));
     }),
   );
 };

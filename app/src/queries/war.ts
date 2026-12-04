@@ -82,6 +82,7 @@ import {
 } from "@/drizzle/schema";
 import { getShrineHpByLevel, isVillageInvolvedInAnyWar } from "@/libs/war";
 import { withoutActivityReservation } from "@/queries/activityReservation";
+import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { DAY_S, secondsFromDate, secondsFromNow } from "@/utils/time";
@@ -728,8 +729,11 @@ export const executeRowsForFinishWarSettlement4 = (
   ) => SQL<unknown>,
 ) =>
   client.execute(sql`
-      UPDATE ${war} LEFT JOIN ${userData} ON ${inArray(userData.villageId, [endedWar.attackerVillageId, endedWar.defenderVillageId])}
-      SET ${userData.unreadNotifications} = ${userData.unreadNotifications} + 1, ${war.settlement} = ${stepReceipt("notified")}
+      UPDATE ${war} INNER JOIN ${notification} ON ${notification.warId} = ${war.id}
+      LEFT JOIN ${userData} ON ${inArray(userData.villageId, [endedWar.attackerVillageId, endedWar.defenderVillageId])}
+      SET ${userData.unreadNotifications} = ${userData.unreadNotifications} + 1,
+          ${userData.unreadNotificationIds} = JSON_ARRAY_APPEND(${userData.unreadNotificationIds}, '$', ${notification.id}),
+          ${war.settlement} = ${stepReceipt("notified")}
       WHERE ${stepGuard("notified")}
     `);
 
@@ -980,7 +984,11 @@ export const insertNotificationForStartDeclaredWar = (
   client: Pick<DrizzleClient, "insert">,
   authorId: string,
   warContent: string,
-) => client.insert(notification).values({ userId: authorId, content: warContent });
+  invitationWarId: string,
+) =>
+  client
+    .insert(notification)
+    .values({ userId: authorId, content: warContent, invitationWarId });
 
 /**
  * Build the `villageElderVote` update for `startApprovedVoteWar`, setting `status`,
@@ -1798,21 +1806,24 @@ export const insertNotificationForDeclareSectorWar = (
   user: { userId: string },
   attackerVillage: { name: string },
   input: { sectorId: number },
+  invitationWarId: string,
 ) =>
   client.insert(notification).values({
     userId: user.userId,
+    invitationWarId,
     content: `${attackerVillage?.name} has declared a sector war in sector ${input.sectorId}`,
   });
 
 /** Build the `userData` update for `declareSectorWar`, setting `unreadNotifications`, using predicates on `villageId`. */
 export const updateUserDataForDeclareSectorWar = (
   client: Pick<DrizzleClient, "update">,
+  notificationId: number,
   user: { villageId: string },
   defenderVillageId: string,
 ) =>
   client
     .update(userData)
-    .set({ unreadNotifications: sql`${userData.unreadNotifications} + 1` })
+    .set(announcementDeliverySet(notificationId))
     .where(
       inArray(
         userData.villageId,
@@ -1903,7 +1914,8 @@ export const insertNotificationForDeclareVillageWarOrRaid = (
   client: Pick<DrizzleClient, "insert">,
   user: { userId: string },
   content: string,
-) => client.insert(notification).values({ userId: user.userId, content });
+  expiresAt: Date,
+) => client.insert(notification).values({ userId: user.userId, content, expiresAt });
 
 /** Build the `warKill` listing for `getWarKills`, using predicates on `warId`. */
 export const listWarKillForGetWarKills = (
@@ -2119,6 +2131,17 @@ const objectiveWarOpenSql = (table: WarTableName = "War") => {
   const w = sql.identifier(table);
   return sql`(${w}.status = 'ACTIVE' AND ${w}.endedAt IS NULL AND ${w}.attackerWarHealth > 0 AND ${w}.defenderWarHealth > 0 AND SYSDATE(3) < ${objectiveWarDeadlineSql(table)})`;
 };
+
+/** Suppress invitations once a war ends, a structure falls or its combat deadline passes. */
+export const warInvitationOpenWhere = () =>
+  and(
+    eq(war.status, "ACTIVE"),
+    isNull(war.endedAt),
+    gt(war.attackerWarHealth, 0),
+    gt(war.defenderWarHealth, 0),
+    warRaidCombatGuard(),
+    or(isNull(war.rules), objectiveWarOpenSql()),
+  );
 
 /** SQL twin of `isObjectiveWarActive`. */
 const objectiveWarActiveSql = (table: WarTableName = "War") =>

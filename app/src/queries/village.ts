@@ -47,6 +47,7 @@ import {
   war,
 } from "@/drizzle/schema";
 import { hasRequiredRank } from "@/libs/rank";
+import { announcementDeliverySet } from "@/queries/notifications";
 import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
@@ -616,13 +617,14 @@ export const insertNotificationForDeclareEnemy = (
  */
 export const updateUserDataForDeclareEnemy = (
   client: Pick<DrizzleClient, "update">,
+  notificationId: number,
   villageId: string,
   targetId: string,
   user: { userId: string },
 ) =>
   client
     .update(userData)
-    .set({ unreadNotifications: sql`${userData.unreadNotifications} + 1` })
+    .set(announcementDeliverySet(notificationId))
     // Only members of the two villages; the kage's own row is bumped by the
     // prestige update below, as overlapping UserData updates can deadlock.
     .where(
@@ -648,13 +650,14 @@ export const updateVillageForDeclareEnemy = (
  */
 export const updateUserDataForDeclareEnemy2 = (
   client: Pick<DrizzleClient, "update">,
+  notificationId: number,
   user: { userId: string },
 ) =>
   client
     .update(userData)
     .set({
       villagePrestige: sql`${userData.villagePrestige} - ${KAGE_WAR_DECLARE_COST}`,
-      unreadNotifications: sql`${userData.unreadNotifications} + 1`,
+      ...announcementDeliverySet(notificationId),
     })
     .where(eq(userData.userId, user.userId));
 

@@ -1072,19 +1072,19 @@ export const warRouter = createTRPCRouter({
           "Village availability, sector ownership or tokens changed. Refresh and try again.",
         );
       }
-      await Promise.all([
-        insertNotificationForDeclareSectorWar(
-          ctx.drizzle,
-          user,
-          attackerVillage,
-          input,
-        ),
-        updateUserDataForDeclareSectorWar(
-          ctx.drizzle,
-          { villageId: user.villageId },
-          defenderVillageId,
-        ),
-      ]);
+      const announcement = await insertNotificationForDeclareSectorWar(
+        ctx.drizzle,
+        user,
+        attackerVillage,
+        input,
+        warId,
+      );
+      await updateUserDataForDeclareSectorWar(
+        ctx.drizzle,
+        Number(announcement.insertId),
+        { villageId: user.villageId },
+        defenderVillageId,
+      );
       notifyWarVillages(ctx.drizzle, [user.villageId, defenderVillageId], warId);
       return {
         success: true,
@@ -1371,10 +1371,17 @@ export const warRouter = createTRPCRouter({
       }
       const content = `${user.username} has submitted a war declaration against ${defenderVillage.name}. Elders have ${ELDER_WAR_VOTE_HOURS} hours to vote.`;
       const allNotifyIds = [user.userId, ...eligibleElders.map((e) => e.userId)];
-      await Promise.all([
-        insertNotificationForDeclareVillageWarOrRaid(ctx.drizzle, user, content),
-        incrementNotificationCounters(ctx.drizzle, allNotifyIds),
-      ]);
+      const announcement = await insertNotificationForDeclareVillageWarOrRaid(
+        ctx.drizzle,
+        user,
+        content,
+        endsAt,
+      );
+      await incrementNotificationCounters(
+        ctx.drizzle,
+        Number(announcement.insertId),
+        allNotifyIds,
+      );
       return {
         success: true,
         message: `War declaration submitted. Elders have ${ELDER_WAR_VOTE_HOURS} hours to vote.`,
@@ -1869,10 +1876,15 @@ export const warRouter = createTRPCRouter({
 
       if (elders.length > 0) {
         const notifyIds = elders.map((e) => e.userId);
-        await Promise.all([
-          insertNotificationForCancelWarDeclaration(ctx.drizzle, user),
-          incrementNotificationCounters(ctx.drizzle, notifyIds),
-        ]);
+        const announcement = await insertNotificationForCancelWarDeclaration(
+          ctx.drizzle,
+          user,
+        );
+        await incrementNotificationCounters(
+          ctx.drizzle,
+          Number(announcement.insertId),
+          notifyIds,
+        );
       }
 
       return {

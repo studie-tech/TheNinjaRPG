@@ -1,3 +1,5 @@
+import { nanoid } from "nanoid";
+import { summarizeAnnouncements } from "@/libs/announcements";
 import {
   claimUserAnnouncements,
   fetchViewerRole,
@@ -19,12 +21,12 @@ export const consumeUserAnnouncements = async (
   user: AnnouncementCounters,
 ) => deliverUserAnnouncements(client, user, await listUserAnnouncements(client, user));
 
-/** Load the news entries behind the unread counter, without a query when nothing is unread. */
+/** Load explicitly queued feed rows; unidentified backlog has no safe recipient mapping. */
 export const listUserAnnouncements = (
   client: DrizzleClient,
-  user: { unreadNotifications: number },
+  user: { unreadNotificationIds: number[] },
 ) =>
-  user.unreadNotifications
+  user.unreadNotificationIds.length
     ? listNotificationForGetUser(client, user)
     : Promise.resolve([] as Awaited<ReturnType<typeof listNotificationForGetUser>>);
 
@@ -41,22 +43,14 @@ export const deliverUserAnnouncements = async (
     return;
   return {
     claimedAt,
-    announcements: [
-      ...(user.unreadRecruitRewards
-        ? [
-            {
-              href: "/profile/recruit",
-              name: `Your recruits earned you ${user.unreadRecruitRewards} rank milestone ${user.unreadRecruitRewards === 1 ? "reward" : "rewards"}`,
-              color: "toast" as const,
-            },
-          ]
-        : []),
-      ...unread.map((entry) => ({
-        href: "/news",
-        name: entry.content,
-        color: "toast" as const,
-      })),
-    ],
+    announcements: summarizeAnnouncements(
+      unread,
+      user.unreadRecruitRewards,
+      claimedAt,
+    ).map((entry) => ({
+      ...entry,
+      toastId: `announcement-${nanoid()}`,
+    })),
   };
 };
 
@@ -104,5 +98,6 @@ export const fetchPublicUsers = async (info: {
 type AnnouncementCounters = {
   userId: string;
   unreadNotifications: number;
+  unreadNotificationIds: number[];
   unreadRecruitRewards: number;
 };

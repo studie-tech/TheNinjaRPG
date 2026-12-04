@@ -21,6 +21,7 @@ import {
   village,
   war,
 } from "@/drizzle/schema";
+import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
 import type { KageDefenseHall } from "@/server/utils/kage";
 import { periodStart, secondsFromDate } from "@/utils/time";
@@ -535,12 +536,13 @@ export const insertNotificationForRemoveAbsentKage = (
 /** Build the `userData` update for `removeAbsentKage`, setting `unreadNotifications`, using predicates on `userId`. */
 export const updateUserDataForRemoveAbsentKage2 = (
   client: Pick<DrizzleClient, "update">,
+  notificationId: number,
   v: { kageId: string },
   replacement: undefined | import("@/drizzle/schema").UserData,
 ) =>
   client
     .update(userData)
-    .set({ unreadNotifications: sql`${userData.unreadNotifications} + 1` })
+    .set(announcementDeliverySet(notificationId))
     .where(
       inArray(
         userData.userId,
