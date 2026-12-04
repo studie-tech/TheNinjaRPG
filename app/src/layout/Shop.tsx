@@ -11,6 +11,7 @@ import {
   Gift,
   Layers,
   LayoutGrid,
+  MousePointer2,
   Package,
   Search,
   Shield,
@@ -30,10 +31,16 @@ import {
   useState,
 } from "react";
 import { api } from "@/app/_trpc/client";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getPurchasedAllowances } from "@/deltas/item";
 import {
@@ -78,6 +85,7 @@ import { isTutorialItemBuyStep, isTutorialPageMatch } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { useAwake, usePublicPathname } from "@/utils/routing";
+import { humanizeConstant } from "@/utils/string";
 import { useUserInfo } from "@/utils/UserContext";
 import type { KessenFaction } from "@/validators/itemCard";
 
@@ -306,17 +314,6 @@ const Shop: React.FC<ShopProps> = (props) => {
     catalog?.listId === false
       ? undefined
       : (catalog?.listId ?? (props.eventItems ? undefined : "tutorial-itemshop"));
-
-  const catalogHeroTitle =
-    catalog?.heroTitle ??
-    (props.eventItems ? "Souvenir counter" : "Village storefront");
-  const catalogHeroDescription =
-    catalog?.heroDescription ??
-    (props.eventItems
-      ? "Limited-run goods for ryo. Use filters to narrow rarity and effects, then open a card to review and purchase."
-      : "Open categories to browse village stock. Filters stack with search — your discounts apply at checkout.");
-  const catalogHeroBadge =
-    catalog?.heroBadge ?? (props.eventItems ? "Event catalog" : "Village pricing");
 
   /** Owned and deck-limit copies of a single card; null for packs or before the hub loads. */
   const copiesOf = (row: Item) =>
@@ -614,18 +611,11 @@ const Shop: React.FC<ShopProps> = (props) => {
     }
   };
 
-  const headerControls = (
-    <div className="flex flex-row flex-wrap items-center justify-end gap-2">
-      {catalog?.headerExtra}
-      {/* The stall's few goods need only its tabs and name search. */}
-      {!props.cardStall && (
-        <ItemShopFiltering
-          state={filteringState}
-          filterTriggerId={catalog?.filterTriggerId}
-        />
-      )}
-    </div>
-  );
+  /** Close item inspection when either category control changes the catalog. */
+  const selectCategory = (value: string) => {
+    filteringState.setItemType(value as ItemType);
+    setItemConfirmOpen(false);
+  };
 
   const catalogBody = (
     <>
@@ -640,124 +630,93 @@ const Shop: React.FC<ShopProps> = (props) => {
         />
       )}
 
-      {/* Phones go straight to the categories and items */}
-      {!cardStall && (
-        <div className="relative hidden overflow-hidden border-b bg-linear-to-br from-amber-950/25 via-card to-card px-3 py-4 sm:block md:px-6 md:py-8">
-          <div className="pointer-events-none absolute -top-24 right-0 h-48 w-48 rounded-full bg-amber-500/10 blur-3xl" />
-          <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-amber-500/15 p-3 ring-1 ring-amber-500/35">
-                <ShoppingBag className="h-7 w-7 text-amber-700 dark:text-amber-400" />
-              </div>
-              <div className="space-y-1">
-                <p className="font-semibold text-lg tracking-tight md:text-xl">
-                  {catalogHeroTitle}
-                </p>
-                <p className="max-w-xl text-muted-foreground text-sm leading-relaxed">
-                  {catalogHeroDescription}
-                </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Badge
-                    variant="secondary"
-                    className="gap-1 border-amber-500/25 bg-background/60 font-normal"
-                  >
-                    <Tag className="h-3 w-3" />
-                    {catalogHeroBadge}
-                  </Badge>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       <Tabs
         value={selectedItemType}
-        onValueChange={(value) => {
-          filteringState.setItemType(value as ItemType);
-          setItemConfirmOpen(false);
-        }}
-        className="contents"
+        onValueChange={selectCategory}
+        className={cardStall ? "contents" : "@container/shop"}
       >
         <div
-          className={cn(
-            "border-b px-2 py-3 md:px-6 md:py-4",
-            cardStall
-              ? "border-border"
-              : "bg-linear-to-b from-amber-950/10 to-muted/30",
-          )}
+          className={
+            cardStall ? "border-border border-b px-2 py-3 md:px-6 md:py-4" : "px-3 pt-3"
+          }
         >
-          <div className="mx-auto flex max-w-5xl flex-col gap-1.5 sm:gap-2">
-            <TabsList
-              className={
-                cardStall
-                  ? STALL.tabList
-                  : "flex flex-nowrap justify-start gap-0.5 overflow-x-auto overscroll-x-contain rounded-lg bg-muted/90 p-0.5 shadow-inner ring-1 ring-border/50 sm:grid sm:grid-cols-4 sm:gap-1 sm:overflow-visible sm:rounded-xl sm:p-1 lg:grid-cols-8 dark:bg-muted/40"
-              }
-              aria-label="Item category"
-            >
-              {itemTypeTabOptions.map((t) => (
-                <TabsTrigger
-                  key={t}
-                  value={t}
-                  className={
-                    cardStall
-                      ? cn(
-                          STALL.tab,
-                          selectedItemType === t ? STALL.tabActive : STALL.tabIdle,
-                        )
-                      : cn(
-                          "flex min-w-[4.5rem] shrink-0 flex-col items-center justify-center gap-0.5 whitespace-normal rounded-md px-1 py-1.5 font-semibold text-[10px] transition-all sm:min-w-0 sm:flex-row sm:gap-2 sm:rounded-lg sm:px-1 sm:py-3 sm:text-xs",
-                          selectedItemType === t
-                            ? "bg-background text-foreground shadow-sm ring-1 ring-border/60"
-                            : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
-                        )
-                  }
+          {!cardStall && (
+            <div className="flex items-center gap-3 @xl/shop:hidden">
+              <Label htmlFor={`${catalogSearchId}-category`}>Category</Label>
+              <Select value={selectedItemType} onValueChange={selectCategory}>
+                <SelectTrigger
+                  id={`${catalogSearchId}-category`}
+                  className="min-w-0 flex-1 pointer-coarse:h-[44px]"
                 >
-                  {categoryTabIcon(t, cardStall)}
-                  <span className="text-center leading-tight">{tabLabels[t]}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <p
-              className={cn(
-                "hidden text-balance text-center text-muted-foreground text-xs leading-relaxed sm:block",
-                cardStall && "text-muted-foreground block text-base",
-              )}
-            >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {itemTypeTabOptions.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {tabLabels[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          {/* The classic centre column is about 650px: its categories wrap at panel width. */}
+          <TabsList
+            className={
+              cardStall ? STALL.tabList : "hidden @xl/shop:flex @xl/shop:justify-start"
+            }
+            aria-label="Item category"
+          >
+            {itemTypeTabOptions.map((type) => (
+              <TabsTrigger
+                key={type}
+                value={type}
+                className={
+                  cardStall
+                    ? cn(
+                        STALL.tab,
+                        selectedItemType === type ? STALL.tabActive : STALL.tabIdle,
+                      )
+                    : "gap-1.5 px-2.5 py-2 text-sm"
+                }
+              >
+                {categoryTabIcon(type, cardStall)}
+                {tabLabels[type]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {cardStall && (
+            <p className="text-muted-foreground text-center text-base leading-relaxed text-balance">
               {tabHint}
             </p>
-          </div>
+          )}
         </div>
 
         <div
           className={cn(
-            "border-b px-2 py-3 md:px-5 md:py-4",
-            cardStall ? "border-border" : "bg-muted/25",
+            "border-b px-3 py-3",
+            cardStall ? "border-border" : "border-border/30",
           )}
         >
-          <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div className="min-w-0 flex-1">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-end gap-2">
+            <div className={cn("min-w-0 flex-1", cardStall && "basis-full")}>
               <Label
                 htmlFor={catalogSearchId}
-                className={cn(
-                  "text-muted-foreground text-xs uppercase",
-                  cardStall && "text-muted-foreground text-base normal-case",
-                )}
+                className={cardStall ? "text-muted-foreground text-base" : "sr-only"}
               >
                 {cardStall ? "Search the stall" : "Search catalog"}
               </Label>
-              <div className="relative mt-1">
+              <div className={cardStall ? "relative mt-1" : "relative"}>
                 <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   id={catalogSearchId}
                   placeholder={
-                    cardStall ? "Search by card or pack name…" : "Search by item name…"
+                    cardStall ? "Search by card or pack name…" : "Search items…"
                   }
                   value={filteringState.name}
                   onChange={(e) => filteringState.setName(e.target.value)}
                   className={cn(
-                    "h-11 rounded-xl border-border/80 bg-background pl-10 shadow-sm",
+                    "pl-10 pointer-coarse:h-[44px]",
                     cardStall && STALL.search,
                   )}
                 />
@@ -798,15 +757,38 @@ const Shop: React.FC<ShopProps> = (props) => {
               </button>
             )}
             {!cardStall && (
-              <p className="hidden text-muted-foreground text-xs sm:block lg:max-w-xs lg:text-right">
-                More filters (rarity, slot, effects, …) stay in the filter button above.
-              </p>
+              <ItemShopFiltering
+                state={filteringState}
+                filterTriggerId={catalog?.filterTriggerId}
+              />
             )}
           </div>
         </div>
 
+        {!cardStall && (
+          <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 px-3 pt-3 text-sm">
+            <p className="flex items-center gap-2" role="status">
+              <span className="text-card-foreground font-semibold">
+                {tabLabels[selectedItemType]}
+              </span>
+              <span>
+                {isFetching && !shownItems.length
+                  ? "Loading…"
+                  : `${shownItems.length}${hasNextPage ? "+" : ""} ${shownItems.length === 1 && !hasNextPage ? "item" : "items"}`}
+              </span>
+              {isFetching && shownItems.length > 0 && <span>Updating…</span>}
+            </p>
+            {(minCost ?? 0) > 0 && (
+              <p className="flex items-center gap-1">
+                <Tag className="h-3 w-3" aria-hidden />
+                Prices include your discounts
+              </p>
+            )}
+          </div>
+        )}
+
         <TabsContent value={selectedItemType} className="mt-0">
-          <div className="px-1.5 py-2 sm:px-3 sm:py-3 md:p-5" id={catalogListDomId}>
+          <div className="p-3" id={catalogListDomId}>
             {!shownItems.length && (isFetching || hasNextPage) ? (
               <div className="flex min-h-[40vh] flex-col items-center justify-center">
                 <Loader explanation="Loading catalog…" />
@@ -821,7 +803,7 @@ const Shop: React.FC<ShopProps> = (props) => {
                 <p className="mt-1 max-w-sm text-muted-foreground text-sm">
                   {filteringState.name.trim()
                     ? "Try clearing the name search or opening the filter panel to reset rarity, slot, or effects."
-                    : "Try another category tab or widen filters in the panel above."}
+                    : "Try another category or widen your filters."}
                 </p>
               </div>
             ) : (
@@ -834,7 +816,8 @@ const Shop: React.FC<ShopProps> = (props) => {
                       ? "grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2"
                       : cardStall
                         ? "grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] gap-2 sm:gap-3"
-                        : "grid-cols-3 gap-1 sm:gap-2 md:grid-cols-4 md:gap-3 lg:grid-cols-6",
+                        : // Four tiles fit from 432px; narrower panels keep two regardless of viewport.
+                          "grid-cols-2 gap-3 @xl/shop:grid-cols-4",
                   )}
                 >
                   {shownItems.map((row) => {
@@ -888,6 +871,12 @@ const Shop: React.FC<ShopProps> = (props) => {
                 )}
               </>
             )}
+            {!cardStall && shownItems.length > 0 && (
+              <p className="text-muted-foreground mt-3 flex items-center gap-1.5 text-sm">
+                <MousePointer2 className="h-3.5 w-3.5" aria-hidden />
+                Select an item to inspect and buy.
+              </p>
+            )}
           </div>
         </TabsContent>
       </Tabs>
@@ -907,7 +896,7 @@ const Shop: React.FC<ShopProps> = (props) => {
           {props.subtitle && (
             <p className="text-muted-foreground min-w-0 flex-1">{props.subtitle}</p>
           )}
-          {headerControls}
+          {catalog?.headerExtra}
         </div>
         {catalogBody}
       </section>
@@ -925,7 +914,7 @@ const Shop: React.FC<ShopProps> = (props) => {
       onBack={props.onBack}
       initialBreak={props.initialBreak}
       padding={false}
-      topRightContent={headerControls}
+      topRightContent={catalog?.headerExtra}
     >
       {catalogBody}
     </ContentBox>
@@ -962,12 +951,14 @@ function ShopCatalogCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        "flex h-full min-h-0 w-full flex-col overflow-hidden rounded-lg border bg-card text-center shadow-sm transition-colors sm:rounded-xl",
-        selected ? "border-primary bg-muted/40" : "border-border hover:bg-muted/30",
+        "border-input bg-card focus-visible:outline-ring flex h-full min-h-0 w-full flex-col overflow-hidden rounded-md border text-center shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+        selected
+          ? "border-primary bg-muted/40"
+          : "hover:border-primary hover:bg-muted/30",
       )}
     >
-      <div className="flex shrink-0 items-center justify-center px-1.5 pt-1.5 pb-1 sm:px-3 sm:pt-3 sm:pb-2">
-        <div className="relative aspect-square size-16 shrink-0 overflow-hidden rounded border border-border/70 bg-muted/20 sm:size-28 sm:rounded-md lg:size-32">
+      <div className="flex shrink-0 items-center justify-center p-3">
+        <div className="border-border/30 bg-muted/20 relative aspect-square w-full max-w-32 overflow-hidden rounded border">
           <ContentImage
             image={item.image}
             alt={item.name}
@@ -977,27 +968,26 @@ function ShopCatalogCard({
           />
         </div>
       </div>
-      <div className="flex min-h-0 w-full flex-1 flex-col gap-1 border-border border-t px-1.5 pt-1.5 pb-2 sm:px-2.5 sm:pt-2.5 sm:pb-3">
+      <div className="border-border/20 flex min-h-0 w-full flex-1 flex-col gap-1 border-t px-2 py-2.5">
         <div className="min-h-0 min-w-0 flex-1 text-balance">
-          <p className="break-words font-semibold text-[11px] leading-tight sm:text-sm">
+          <p className="text-base leading-tight font-semibold break-words">
             {item.name}
           </p>
+          {item.slot !== "NONE" && (
+            <p className="text-muted-foreground mt-0.5 text-sm">
+              {humanizeConstant(item.slot)}
+            </p>
+          )}
           {lineParts.length > 0 ? (
-            <p className="mt-0.5 text-[9px] text-muted-foreground sm:text-xs">
-              {lineParts.join(" · ")}
-            </p>
+            <p className="mt-1 text-base font-semibold">{lineParts.join(" · ")}</p>
           ) : (
-            <p className="mt-0.5 text-[9px] text-muted-foreground sm:text-xs">
-              Tap for details
-            </p>
+            <p className="text-muted-foreground mt-1 text-sm">Tap for details</p>
           )}
         </div>
         <div
           className={cn(
-            "-mx-1.5 flex shrink-0 items-center justify-center gap-0.5 rounded px-1.5 py-0.5 font-medium text-[9px] sm:-mx-2.5 sm:gap-1 sm:rounded-md sm:px-2.5 sm:py-1 sm:text-[11px]",
-            canAfford
-              ? "bg-emerald-500/15 text-emerald-900 ring-1 ring-emerald-600/30 ring-inset dark:bg-emerald-500/20 dark:text-emerald-50 dark:ring-emerald-400/35"
-              : "bg-destructive/10 text-destructive",
+            "flex shrink-0 items-center justify-center gap-1 text-sm",
+            canAfford ? "text-success" : "text-destructive",
           )}
         >
           {canAfford ? (
@@ -1006,7 +996,7 @@ function ShopCatalogCard({
                 className="h-2.5 w-2.5 shrink-0 opacity-90 sm:h-3 sm:w-3"
                 aria-hidden
               />
-              <span>Afford</span>
+              <span>Can afford</span>
             </>
           ) : (
             <>
@@ -1439,18 +1429,18 @@ const SHOP_ITEM_TYPE_TAB_HINT: Record<ItemType, string> = {
 };
 
 const SHOP_ITEM_TYPE_TAB_LABEL: Record<ItemType, string> = {
-  WEAPON: "Weapon",
-  CONSUMABLE: "Consumable",
+  WEAPON: "Weapons",
+  CONSUMABLE: "Consumables",
   ARMOR: "Armor",
-  ACCESSORY: "Accessory",
-  MATERIAL: "Material",
+  ACCESSORY: "Accessories",
+  MATERIAL: "Materials",
   COOKING: "Cooking",
   MEAL: "Meals",
   FURNITURE: "Furniture",
-  COSMETIC: "Cosmetic",
+  COSMETIC: "Cosmetics",
   CARD: "Cards",
-  KEYSTONE: "Keystone",
-  CRYSTAL: "Crystal",
+  KEYSTONE: "Keystones",
+  CRYSTAL: "Crystals",
   OTHER: "Other",
 };
 
@@ -1479,9 +1469,6 @@ function categoryTabIcon(type: ItemType, cardStall: boolean) {
 
 /** Optional overrides for the catalog UI (e.g. black-market reputation vs silver). */
 export interface ShopCatalogOverrides {
-  heroTitle?: string;
-  heroDescription?: string;
-  heroBadge?: string;
   searchId?: string;
   /** `false` omits the catalog list wrapper id; string overrides. Default: tutorial-itemshop when not `eventItems`. */
   listId?: string | false;

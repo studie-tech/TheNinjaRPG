@@ -97,6 +97,8 @@ const ItemShopFiltering: React.FC<ItemShopFilteringProps> = (props) => {
     <ContentFiltering
       schema={itemShopSchema}
       state={props.state.cf}
+      triggerLabel="Filters"
+      buttonVariant="outline"
       triggerButtonId={props.filterTriggerId ?? "filter-item"}
     />
   );

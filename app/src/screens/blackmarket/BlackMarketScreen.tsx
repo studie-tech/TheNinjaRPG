@@ -149,14 +149,13 @@ const BlackMarketItemCatalog: React.FC<{
         minRepsCost={isSilver ? undefined : 1}
         minSeichiSilverCost={isSilver ? 1 : undefined}
         title={isSilver ? "Silver Shop" : "Reputation Shop"}
-        subtitle="Browse categories, search the catalog, then open a card to buy."
+        subtitle={
+          isSilver
+            ? "Spend silver on exclusive goods."
+            : "Spend reputation on rare stock."
+        }
         catalog={{
           silverLabel: "silver",
-          heroTitle: isSilver ? "Silver catalog" : "Reputation catalog",
-          heroDescription: isSilver
-            ? "Spend silver on exclusive goods. Use tabs and search, then tap a card to review and purchase."
-            : "Spend reputation on rare stock. Category tabs and search match the village shop; filters refine rarity, slot, and effects.",
-          heroBadge: isSilver ? "Silver pricing" : "Reputation pricing",
           searchId: isSilver
             ? "blackmarket-seichi-catalog-search"
             : "blackmarket-rep-catalog-search",

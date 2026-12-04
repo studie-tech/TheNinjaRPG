@@ -685,6 +685,8 @@ export const ContentFiltering = <
   context,
   triggerButtonId = "filter-generic",
   buttonSize,
+  buttonVariant,
+  triggerLabel,
   popoverClassName,
   disabled = false,
 }: {
@@ -693,6 +695,9 @@ export const ContentFiltering = <
   context?: unknown;
   triggerButtonId?: string;
   buttonSize?: ButtonProps["size"];
+  buttonVariant?: ButtonProps["variant"];
+  /** Visible text beside the filter icon; omitted for an icon-only trigger. */
+  triggerLabel?: string;
   popoverClassName?: string;
   disabled?: boolean;
 }) => {
@@ -805,12 +810,17 @@ export const ContentFiltering = <
         <Button
           id={triggerButtonId}
           size={buttonSize}
+          variant={buttonVariant}
+          className={triggerLabel ? "gap-2 pointer-coarse:h-[44px]" : undefined}
           count={totalFilters}
-          hoverText="Filter"
-          aria-label="Filter"
+          hoverText={triggerLabel ?? "Filter"}
+          aria-label={triggerLabel ?? "Filter"}
           disabled={disabled}
         >
-          <Filter className="h-6 w-6 hover:text-orange-500" />
+          <Filter
+            className={triggerLabel ? "h-4 w-4" : "h-6 w-6 hover:text-orange-500"}
+          />
+          {triggerLabel}
         </Button>
       </PopoverTrigger>
 

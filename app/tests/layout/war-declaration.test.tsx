@@ -617,8 +617,9 @@ describe("objective war townhall health", () => {
       health.map((current) => `HP (${current} / 10000)`),
     );
     labels.forEach((label, index) => {
-      const width = (label.parentElement!.querySelector(".bg-red-500") as HTMLElement)
-        .style.width;
+      const width = (
+        label.closest(".group")!.querySelector(".bg-red-500") as HTMLElement
+      ).style.width;
       expect(width.endsWith("%")).toBe(true);
       expect(Number.parseFloat(width)).toBeCloseTo((health[index]! / 10000) * 100, 10);
     });
