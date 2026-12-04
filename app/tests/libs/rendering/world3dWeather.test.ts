@@ -1,16 +1,22 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
+  BoxGeometry,
   Color,
   FogExp2,
+  Group,
   type InstancedBufferAttribute,
   type InstancedBufferGeometry,
+  Matrix4,
   type Mesh,
+  MeshStandardMaterial,
   OrthographicCamera,
   Scene,
   type ShaderMaterial,
   Texture,
+  Mesh as ThreeMesh,
   Vector3,
 } from "three";
+import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import * as textures from "@/libs/rendering/world3d/modelTextures";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
@@ -76,6 +82,37 @@ it("keeps clear skies allocation-free and restores the original atmosphere when 
   expect(f.weather.container.children).toHaveLength(0);
   f.update("rain", Number.NaN);
   expect(f.weather.isFalling()).toBe(false);
+});
+
+it("keeps a clear-sky foliage breeze on the scene clock and stops it with weather or reduced motion", () => {
+  const f = fixture(),
+    source = new Group(),
+    geometry = new BoxGeometry(),
+    material = new MeshStandardMaterial();
+  source.add(new ThreeMesh(geometry, material));
+  const batch = instanceWorldModel(source, [new Matrix4()], 16, 0.11);
+  f.scene.add(batch.container);
+  const leaf = batch.container.children[0] as ThreeMesh;
+  // The actual draw binds the foliage to its weather owner without a separate animation loop.
+  leaf.onBeforeRender(
+    {} as Parameters<typeof leaf.onBeforeRender>[0],
+    f.scene,
+    f.camera,
+    geometry,
+    material,
+    new Group(),
+  );
+  f.update("clear");
+  expect(f.weather.isMoving()).toBe(true);
+  expect(f.weather.isFalling()).toBe(false);
+  expect(f.weather.container.children).toHaveLength(0);
+  f.update("clear", 1, false);
+  expect(f.weather.isMoving()).toBe(false);
+  f.update("clear", 1, true, true);
+  expect(f.weather.isMoving()).toBe(false);
+  batch.dispose();
+  geometry.dispose();
+  material.dispose();
 });
 
 it("reuses one depth-tested batch and immutable seeds across camera motion and precipitation kinds", () => {

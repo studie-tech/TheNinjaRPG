@@ -38,7 +38,12 @@ export const createWorldScenery = async (
         try {
           const source = await lease.resource;
           signal.throwIfAborted();
-          const batch = instanceWorldModel(source.scene, matrices, cellSize);
+          const batch = instanceWorldModel(
+            source.scene,
+            matrices,
+            cellSize,
+            definition.wind,
+          );
           instances.push(batch);
           container.add(batch.container);
           return 0;
