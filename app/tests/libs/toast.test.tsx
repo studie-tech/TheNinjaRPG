@@ -88,7 +88,7 @@ describe("showMutationToast", () => {
 });
 
 describe("triggerConfetti", () => {
-  it("plays the fanfare at 30% of the player's sound effect volume", () => {
+  it("plays the fanfare at 10% of the player's sound effect volume", () => {
     const play = vi
       .spyOn(audio, "playPreloadedAudio")
       .mockResolvedValue(undefined as never);
@@ -96,6 +96,6 @@ describe("triggerConfetti", () => {
     vi.spyOn(audioPreferences, "getAudioPreference").mockReturnValue(true);
     // The sound starts before the particles load; the test page has no canvas for them.
     void actualTriggerConfetti().catch(() => undefined);
-    expect(play).toHaveBeenCalledWith(CONFETTI_SFX_URL, expect.closeTo(0.15));
+    expect(play).toHaveBeenCalledWith(CONFETTI_SFX_URL, expect.closeTo(0.05));
   });
 });
