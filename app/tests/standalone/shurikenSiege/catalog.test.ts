@@ -1,40 +1,108 @@
 import { expect, it } from "bun:test";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import {
-  buildCharacterCatalog,
-  spriteLayerSheets,
-} from "@/libs/characterSprites/catalog";
-import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
-import { packCharacterCatalog } from "@/libs/characterSprites/transport";
-import { prepareCharacterCatalog } from "@/standalone/shurikenSiege/build";
-import { characterAssets } from "../../setup/characterSprites";
+import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
+import { collectShurikenSiegeMedia } from "@/standalone/shurikenSiege/media";
+import type { CharacterModelProfile } from "@/validators/characterModel";
 
-it("snapshots decoded scene definitions and all referenced atlas media for offline hero rendering", () => {
-  const source = buildCharacterCatalog(
-    characterAssets.filter((asset) =>
-      (CHARACTER_CORE_PROFILES as readonly string[]).includes(asset.id),
+const fixture = () => {
+  const ids = new Set([
+      "body",
+      ...[
+        resolveSpriteAppearance({ gender: "Male" }),
+        ...towerDefenseEnemyLooks().map((look) => look.appearance),
+      ].flatMap((look) => look.layers.map((layer) => layer.profile)),
+    ]),
+    url = (name: string) => `https://uploadthing.b-cdn.net/f/${name}`,
+    resource = (name: string) => ({
+      url: url(name),
+      bytes: 100,
+      sha256: "a".repeat(64),
+    }),
+    profiles = new Map<string, CharacterModelProfile>();
+  for (const id of ids) {
+    const category =
+      id === "body"
+        ? "body"
+        : id.startsWith("head-")
+          ? "head"
+          : id.startsWith("hair-")
+            ? "hair"
+            : "equipment";
+    const variant = (body: string, hand: string) => ({
+      media: {
+        ...resource(`${id}-${body}-${hand}`),
+        decodedBytes: 100,
+        textures: [{ ...resource(`${id}-texture`), width: 16, height: 16 }],
+      },
+      parts: [{ node: "mesh", skinned: true }],
+      attachments: ["bow", "shield"].includes(id) ? [{ node: "mesh", bone: hand }] : [],
+    });
+    profiles.set(id, {
+      version: 1,
+      format: "model",
+      profile: id,
+      metadata: {
+        category,
+        replacementSlots: [],
+        defaultColor: "gray",
+        defaultEyes: "brown",
+        ...(id === "bow" ? { twoHandedAnimations: ["shoot"] } : {}),
+      },
+      identity: {},
+      variants: {
+        male: { main: [variant("male", "right")], offhand: [variant("male", "left")] },
+        female: {
+          main: [variant("female", "right")],
+          offhand: [variant("female", "left")],
+        },
+      },
+    });
+  }
+  const index = {
+    version: 1,
+    format: "model",
+    revision: "a".repeat(64),
+    profiles: Object.fromEntries(
+      [...profiles].map(([id, profile]) => [
+        id,
+        {
+          name: id,
+          image: url(`${id}-poster`),
+          hidden: false,
+          manifest: {
+            ...resource(`${id}-definition`),
+            category: profile.metadata.category,
+          },
+        },
+      ]),
     ),
-  );
-  const wire = packCharacterCatalog(source);
-  const snapshot = prepareCharacterCatalog(wire);
-  expect(snapshot.characterCatalog).toEqual(source);
-  expect(new Set(snapshot.media)).toEqual(new Set(wire.images));
-  const appearance = resolveSpriteAppearance({ gender: "Male" });
-  const visit = (sheet: ReturnType<typeof spriteLayerSheets>[number]) => {
-    expect(snapshot.media).toContain(sheet.image);
-    if (sheet.depth) expect(snapshot.media).toContain(sheet.depth);
-    if (sheet.travel) visit(sheet.travel);
-    if (sheet.offhand) visit(sheet.offhand);
   };
-  for (const layer of appearance.layers)
-    for (const sheet of spriteLayerSheets(snapshot.characterCatalog, appearance, layer))
-      visit(sheet);
-  for (const palette of snapshot.characterCatalog.palettes ?? [])
-    for (const image of Object.values(palette.images))
-      expect(snapshot.media).toContain(image);
-  expect(
-    snapshot.media.every(
-      (url) => typeof url === "string" && url.startsWith("https://"),
-    ),
-  ).toBe(true);
+  const requested: string[] = [];
+  const read = async (target: string) => {
+    requested.push(target);
+    const id = [...ids].find((id) => target === url(`${id}-definition`));
+    return id ? profiles.get(id) : index;
+  };
+  return { index, profiles, requested, read, url };
+};
+
+it("archives complete native appearance and texture dependencies, including the shield's physical off-hand and ranged layout", async () => {
+  const f = fixture(),
+    media = await collectShurikenSiegeMedia(f.read);
+  expect(media.has(f.url("shield-male-left"))).toBe(true);
+  expect(media.has(f.url("bow-female-right"))).toBe(true);
+  expect(media.has(f.url("bow-texture"))).toBe(true);
+  expect(media.has(f.url("body-male-right"))).toBe(true);
+  expect(media.has(f.url("body-female-right"))).toBe(true);
+  expect([...media].some((url) => url.endsWith("-poster"))).toBe(false);
+  expect(f.requested.length).toBe(f.profiles.size + 1);
+  expect(new Set(f.requested).size).toBe(f.requested.length);
+});
+
+it("rejects an incomplete native dependency graph instead of shipping a partially offline archive", async () => {
+  const f = fixture();
+  delete f.index.profiles.bow;
+  await expect(collectShurikenSiegeMedia(f.read)).rejects.toThrow(
+    "Standalone character definition is unavailable: bow",
+  );
 });

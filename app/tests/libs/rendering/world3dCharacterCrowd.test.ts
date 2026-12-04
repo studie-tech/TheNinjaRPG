@@ -198,3 +198,31 @@ it("keeps reflected attachment faces oriented without changing the source equipm
   expect(rigid.geometry.index?.getX(2)).toBe(before[1]);
   expect(Array.from(source.array)).toEqual(before);
 });
+
+it("retains independent camouflage coverage and status tints in the same colour and shadow batches", () => {
+  const f = fixture(),
+    crowd = createCharacterCrowd(f, [f.clip], 2, { effects: true });
+  cleanups.push(crowd.dispose);
+  crowd.begin();
+  crowd.add(new Matrix4(), "walk", 0, true, { opacity: 0.25, tint: 0xff0000 });
+  crowd.add(new Matrix4().makeTranslation(3, 0, 0), "walk", 0.5);
+  crowd.commit();
+  for (const child of crowd.container.children) {
+    const mesh = child as InstancedMesh;
+    expect(mesh.geometry.getAttribute("crowdOpacity").getX(0)).toBeCloseTo(0.25);
+    expect(mesh.geometry.getAttribute("crowdOpacity").getX(1)).toBe(1);
+    expect(mesh.instanceColor?.getX(0)).toBe(1);
+    expect(mesh.instanceColor?.getY(0)).toBe(0);
+    expect(mesh.instanceColor?.getY(1)).toBe(1);
+    for (const material of [
+      mesh.material,
+      mesh.customDepthMaterial,
+      mesh.customDistanceMaterial,
+    ]) {
+      if (Array.isArray(material) || !material)
+        throw new Error("Missing crowd material");
+      expect(material.alphaHash).toBe(true);
+    }
+  }
+  expect(f.material.alphaHash).toBe(false);
+});

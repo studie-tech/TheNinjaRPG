@@ -46,10 +46,6 @@ export const TowerDefensePlayfield = (props: {
   /** The arena, loaded however the host loads its renderer. */
   Arena: ComponentType<ArenaProps>;
   appearance: ArenaProps["appearance"];
-  /** Enemy artwork, undefined while it loads. */
-  roster: ArenaProps["roster"] | undefined;
-  hitAsset?: ArenaProps["hitAsset"];
-  smokeAsset?: ArenaProps["smokeAsset"];
   sfxOn: boolean;
   /** Absent where the host owns sound, as YouTube does with its own mute. */
   onSound?: (enabled: boolean) => void;
@@ -219,18 +215,11 @@ export const TowerDefensePlayfield = (props: {
               <div className="flex h-full min-h-[320px] items-center justify-center bg-black/80 text-white">
                 Paused
               </div>
-            ) : !props.roster ? (
-              <div className="flex h-[400px] items-center justify-center">
-                <Loader explanation="Gathering enemies..." />
-              </div>
             ) : (
               run.runId && (
                 <Arena
                   runId={run.runId}
                   appearance={props.appearance}
-                  roster={props.roster}
-                  hitAsset={props.hitAsset}
-                  smokeAsset={props.smokeAsset}
                   fill={stage}
                   onFrame={run.advance}
                   playSound={props.playSound}
