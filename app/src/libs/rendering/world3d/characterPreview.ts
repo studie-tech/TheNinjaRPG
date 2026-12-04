@@ -4,6 +4,7 @@ import {
   CHARACTER_ATTACK_FRAME_MS,
   CHARACTER_IDLE_FRAME_MS,
 } from "@/libs/characterSprites/catalog";
+import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { readVisualEffects, subscribeVisualEffects } from "@/libs/visualEffects";
@@ -43,14 +44,6 @@ export const createCharacterModelPreviewScene = async (options: {
     request = 0;
   let visible = true,
     disposed = false;
-  const facings = [
-    Math.PI,
-    -Math.PI / 3,
-    0,
-    Math.PI / 3,
-    (-Math.PI * 2) / 3,
-    (Math.PI * 2) / 3,
-  ];
   const paint = (now: number) => {
     frame = 0;
     if (disposed || !shown || document.hidden || !visible) return;
@@ -69,7 +62,9 @@ export const createCharacterModelPreviewScene = async (options: {
         : playing
           ? elapsed
           : 0;
-      shown.actor.root.rotation.y = facings[inspection?.direction ?? direction] ?? 0;
+      shown.actor.root.rotation.y = characterModelYaw(
+        inspection?.direction ?? direction,
+      );
       // Inspection can sample backwards after a clamped fall reached its final pose.
       shown.action.paused = false;
       shown.mixer.setTime(time);

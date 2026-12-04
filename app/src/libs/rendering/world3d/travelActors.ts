@@ -28,10 +28,14 @@ import {
   travelAvatar,
 } from "@/libs/rendering/travelPlacements";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
-import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
+import {
+  acquireCharacterModelAnimation,
+  characterModelYaw,
+} from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
@@ -87,7 +91,7 @@ export const createWorldTravelActors = (options: {
     const signal = record.controller.signal;
     try {
       const user = record.placement.user;
-      if (user?.spriteAppearance && !user.bodyArt) {
+      if (user?.spriteAppearance) {
         const model = await loadCharacterModelAppearance(
           user.spriteAppearance,
           "idle",
@@ -121,12 +125,8 @@ export const createWorldTravelActors = (options: {
           record.placement.objective?.image ??
           (record.placement.battleId
             ? IMG_SECTOR_VS_ICON
-            : user?.bodyArt || (user && travelAvatar(user)) || IMG_AVATAR_DEFAULT);
-        const fallback = await loadWorldBillboard(
-          image,
-          user?.bodyArt ? 3.6 : 1.8,
-          signal,
-        );
+            : (user && travelAvatar(user)) || IMG_AVATAR_DEFAULT);
+        const fallback = await loadWorldBillboard(image, 1.8, signal);
         if (signal.aborted) {
           fallback.dispose();
           return;
@@ -187,7 +187,6 @@ export const createWorldTravelActors = (options: {
       for (const placement of placements) {
         const signature = JSON.stringify([
           placement.user?.spriteAppearance,
-          placement.user?.bodyArt,
           placement.user?.avatar,
           placement.user?.avatarLight,
           placement.user?.npcScale,
@@ -361,7 +360,24 @@ export const createWorldTravelActors = (options: {
             }
           }
         }
-        if (!walking && !reducedMotion && now >= record.turnAt) {
+        // Scripted story walks use the same server-corrected clock as speech and progression.
+        const script = user?.npcWalk;
+        if (script) {
+          const pose = npcWalkPose(script, clock);
+          const from = pose && options.point(snapshot.sector, pose.from.x, pose.from.y);
+          const to = pose && options.point(snapshot.sector, pose.to.x, pose.to.y);
+          if (pose && from && to) {
+            const progress = reducedMotion ? Math.round(pose.progress) : pose.progress;
+            x = from.x + (to.x - from.x) * progress;
+            y = from.y + (to.y - from.y) * progress;
+            z = from.z + (to.z - from.z) * progress;
+            walking = pose.isMoving && !reducedMotion;
+            record.yaw = pose.isMoving
+              ? Math.atan2(to.x - from.x, to.z - from.z)
+              : characterModelYaw(script.facing ?? 2);
+          }
+        }
+        if (!script && !walking && !reducedMotion && now >= record.turnAt) {
           record.yaw += ((Math.random() < 0.5 ? -1 : 1) * Math.PI) / 3;
           record.turnAt = now + 3000 + Math.random() * 4000;
         }
@@ -409,11 +425,12 @@ export const createWorldTravelActors = (options: {
         user = p.user;
       return {
         key: p.key,
-        type: p.quest ? "questMarker" : p.battleId ? "battleMarker" : "avatar",
+        type: p.questId ? "questMarker" : p.battleId ? "battleMarker" : "avatar",
         userId: user?.userId,
         npcPlacementId: user?.npcPlacementId,
         npcCopy: user?.npcCopy,
         battleId: p.battleId,
+        questId: p.questId,
         longitude: p.tile.col,
         latitude: p.tile.row,
       };
