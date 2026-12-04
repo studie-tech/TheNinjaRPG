@@ -10,7 +10,7 @@ import {
   runRawSql,
 } from "../setup/testDatabase";
 
-const OWNER = "user_2O6EtJ6JitCtQQJaY0gnApQQEVs";
+const OWNER = "user_2SBp5J5epcr9DwIiRJX5lg7Scgp";
 const migration = await readMigration("0210_aspiring_felicia_hardy.sql");
 const attribution = migration
   .slice(migration.indexOf("-- Staff attribution"))
