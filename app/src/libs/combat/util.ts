@@ -653,6 +653,16 @@ export const getFacingDirection = (
   users: ReturnedUserState[],
   fallback: AvatarFacing,
 ): AvatarFacing => {
+  const nearest = getFacingOpponent(user, users);
+  if (!nearest || nearest.longitude === user.longitude) return fallback;
+  return nearest.longitude < user.longitude ? "left" : "right";
+};
+
+/** Resolve the same stable opponent for sprite facing and physical three-dimensional orientation. */
+export const getFacingOpponent = (
+  user: ReturnedUserState,
+  users: ReturnedUserState[],
+) => {
   let nearest: ReturnedUserState | undefined;
   let nearestDistance = Infinity;
   for (const other of users) {
@@ -671,8 +681,7 @@ export const getFacingDirection = (
       nearestDistance = distance;
     }
   }
-  if (!nearest || nearest.longitude === user.longitude) return fallback;
-  return nearest.longitude < user.longitude ? "left" : "right";
+  return nearest;
 };
 
 /**

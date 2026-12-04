@@ -95,7 +95,27 @@ export const loadCharacterModelAppearance = async (
     ]);
     signal.throwIfAborted();
     actor = createCharacterModel(base.scene, pieces);
-    return { ...actor, clip, dispose };
+    const layouts = new Map<CharacterAnimationName, boolean>([
+      [requestedAnimation, true],
+    ]);
+    return {
+      ...actor,
+      clip,
+      dispose,
+      /** Reuse the rig when a motion keeps the same physical hand selections and covered body regions. */
+      matchesAnimationLayout: (animation: CharacterAnimationName) => {
+        if (disposed) return false;
+        let matches = layouts.get(animation);
+        if (matches === undefined) {
+          matches = characterModelLayoutsMatch(
+            plan,
+            characterModelAppearancePlan(appearance, definitions, animation),
+          );
+          layouts.set(animation, matches);
+        }
+        return matches;
+      },
+    };
   } catch (error) {
     dispose();
     throw error;
@@ -188,6 +208,23 @@ export const characterModelAppearancePlan = (
       }));
     });
 };
+
+/** Motion changes retain geometry only when physical pieces and body-region masks remain identical. */
+export const characterModelLayoutsMatch = (
+  current: ReturnType<typeof characterModelAppearancePlan>,
+  next: ReturnType<typeof characterModelAppearancePlan>,
+) =>
+  current.length === next.length &&
+  current.every((part, index) => {
+    const other = next[index];
+    return (
+      part.variant === other?.variant &&
+      (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
+      [...(part.hiddenRegions ?? [])].every((region) =>
+        other?.hiddenRegions?.has(region),
+      )
+    );
+  });
 
 /** Carry the same named identity colours and independent material/cloth-zone dyes into linear 3D albedo. */
 const characterModelLayerColors = (

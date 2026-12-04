@@ -1,0 +1,385 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  Sprite,
+  SpriteMaterial,
+  Vector3,
+} from "three";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import type { BattleUserState, ReturnedBattle } from "@/libs/combat/types";
+import { createHexGrid } from "@/libs/hexgrid";
+import * as billboards from "@/libs/rendering/world3d/billboard";
+import * as motions from "@/libs/rendering/world3d/characterMotion";
+import { createWorldCombatActors } from "@/libs/rendering/world3d/combatActors";
+import * as media from "@/libs/rendering/world3d/modelMedia";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
+import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+import { deferred } from "../../setup/deferred";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of cleanups.splice(0)) dispose();
+  vi.restoreAllMocks();
+});
+const makeMotion = (signal: AbortSignal) => {
+  const root = new Group(),
+    geometry = new BoxGeometry(0.6, 1.8, 0.4),
+    material = new MeshStandardMaterial(),
+    mesh = new Mesh(geometry, material);
+  mesh.position.y = 0.9;
+  root.add(mesh);
+  const dispose = vi.fn(() => {
+    root.removeFromParent();
+    geometry.dispose();
+    material.dispose();
+  });
+  signal.addEventListener("abort", dispose, { once: true });
+  return {
+    root,
+    prepare: vi.fn(async () => {}),
+    dispose,
+    readyFor: vi.fn(() => true),
+    duration: vi.fn(() => 1),
+    hasMissingAnimations: () => false,
+    render: vi.fn(() => true),
+  };
+};
+const fixture = () => {
+  const controller = new AbortController();
+  cleanups.push(() => controller.abort());
+  const loaded: ReturnType<typeof makeMotion>[] = [];
+  const load = vi
+    .spyOn(motions, "createCharacterModelMotion")
+    .mockImplementation(async (options) => {
+      const motion = makeMotion(options.signal);
+      loaded.push(motion);
+      return motion;
+    });
+  const image = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockImplementation(async (_image, _height, signal) => {
+      const material = new SpriteMaterial(),
+        sprite = new Sprite(material);
+      const dispose = vi.fn(() => {
+        sprite.removeFromParent();
+        material.dispose();
+      });
+      signal.addEventListener("abort", dispose, { once: true });
+      return { sprite, dispose };
+    });
+  const source = new Group(),
+    geometry = new BoxGeometry(0.8, 1, 0.2),
+    material = new MeshStandardMaterial(),
+    sourceRelease = vi.fn();
+  source.add(new Mesh(geometry, material));
+  cleanups.push(() => {
+    geometry.dispose();
+    material.dispose();
+  });
+  const grave = vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: Promise.resolve({ scene: source }) as ReturnType<
+      typeof media.acquireModelMedia
+    >["resource"],
+    release: sourceRelease,
+  });
+  const grid = createHexGrid(4, 8, 8, { x: 0, y: 0 }).map((tile) => {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground");
+    tile.terrace = tile.col > 2 ? 1 : 0;
+    tile.level = 0.5;
+    tile.cost = 2;
+    return tile;
+  });
+  const appearance = resolveSpriteAppearance({});
+  const user = (id: string, patch: Partial<BattleUserState> = {}) =>
+    makeBattleUser(id, {
+      isAi: false,
+      spriteAppearance: appearance,
+      longitude: 1,
+      latitude: 2,
+      direction: "left",
+      ...patch,
+    });
+  const snapshot = {
+    battle: makeCompleteBattle({
+      usersState: [user("a"), user("b", { longitude: 5, direction: "right" })],
+    }) as unknown as ReturnedBattle,
+  };
+  const options = {
+      grid,
+      signal: controller.signal,
+      onStep: vi.fn(),
+      onError: vi.fn(),
+      invalidate: vi.fn(),
+    },
+    actors = createWorldCombatActors(options),
+    camera = new OrthographicCamera();
+  actors.sync(snapshot);
+  const update = (now: number, delta = 0.016, reducedMotion = false) =>
+    actors.update({ now, delta, reducedMotion }, "a", undefined, camera, 30);
+  return {
+    actors,
+    options,
+    snapshot,
+    grid,
+    user,
+    update,
+    controller,
+    loaded,
+    load,
+    image,
+    grave,
+    sourceRelease,
+    geometry,
+    material,
+  };
+};
+
+it("keeps fighters on physical path heights and settles movement without mutating battle state", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const before = structuredClone(f.snapshot.battle);
+  f.update(0);
+  const start = f.actors.position("a")!.clone(),
+    user = f.snapshot.battle.usersState[0]!;
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [{ ...user, longitude: 4 }, f.snapshot.battle.usersState[1]!],
+  };
+  f.actors.sync(f.snapshot);
+  expect(f.update(100, 0.1)).toBe(true);
+  expect(f.actors.position("a")!.distanceTo(start)).toBeGreaterThan(0);
+  f.update(1000, 0.9);
+  const tile = f.grid.getHex({ col: 4, row: 2 })!,
+    point = worldGroundPoint(tile, tile.width);
+  expect(
+    f.actors
+      .position("a")!
+      .distanceTo(new Vector3(point.x, worldGroundHeight(tile), point.z)),
+  ).toBeLessThan(1e-8);
+  expect(f.options.onStep).toHaveBeenCalled();
+  expect(before.usersState[0]!.longitude).toBe(1);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.actors.missingAssets).toBe(0);
+});
+
+it("waits for a strike's art, reports its real cue progress and retriggers a new cue ID", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const motion = f.loaded[0]!;
+  motion.readyFor.mockReturnValue(false);
+  const attack = { id: "one", animation: "slash" as const, longitude: 5, latitude: 2 };
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      { ...f.snapshot.battle.usersState[0]!, spriteAction: attack },
+      f.snapshot.battle.usersState[1]!,
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  f.update(1000);
+  expect(f.actors.cue("a", "one")).toBe(0);
+  motion.readyFor.mockReturnValue(true);
+  f.update(1100);
+  f.update(1300);
+  expect(f.actors.cue("a", "one")).toBeCloseTo(0.2, 6);
+  expect(motion.render).toHaveBeenLastCalledWith("slash", 0.2, false);
+  f.update(2300);
+  expect(f.actors.cue("a", "one")).toBe(1);
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      { ...f.snapshot.battle.usersState[0]!, spriteAction: { ...attack, id: "two" } },
+      f.snapshot.battle.usersState[1]!,
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  f.update(2400);
+  expect(f.actors.cue("a", "two")).toBe(0);
+  expect(motion.render).toHaveBeenLastCalledWith("slash", 0, false);
+  expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("replaces original defeated fighters with one instanced marker batch while clones disappear", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: f.snapshot.battle.usersState.map((user, index) => ({
+      ...user,
+      curHealth: 0,
+      isOriginal: !index,
+    })),
+  };
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.update(1000);
+  expect(f.actors.records.get("a")!.art.visible).toBe(true);
+  f.update(2100);
+  expect(f.actors.records.get("a")!.art.visible).toBe(false);
+  expect(f.actors.records.get("b")!.art.visible).toBe(false);
+  expect(f.actors.proxies()).toHaveLength(1);
+  const graves: InstancedMesh[] = [];
+  f.actors.container.traverse((object) => {
+    if (object instanceof InstancedMesh && object.name !== "combat-resource-meters")
+      graves.push(object);
+  });
+  expect(graves).toHaveLength(1);
+  expect(graves[0]!.count).toBe(1);
+  const sharedDispose = vi.fn();
+  f.geometry.addEventListener("dispose", sharedDispose);
+  f.material.addEventListener("dispose", sharedDispose);
+  f.actors.dispose();
+  f.actors.dispose();
+  expect(f.sourceRelease).toHaveBeenCalledTimes(1);
+  expect(sharedDispose).not.toHaveBeenCalled();
+});
+
+it("keeps the previous complete outfit during an appearance load and releases a cancelled replacement", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const previous = f.loaded[0]!,
+    waiting = deferred<ReturnType<typeof makeMotion>>();
+  f.load.mockImplementationOnce(() => waiting.promise);
+  const appearance = structuredClone(
+    f.snapshot.battle.usersState[0]!.spriteAppearance!,
+  );
+  appearance.body = "female";
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      { ...f.snapshot.battle.usersState[0]!, spriteAppearance: appearance },
+      f.snapshot.battle.usersState[1]!,
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  expect(previous.root.parent).not.toBeNull();
+  expect(previous.dispose).not.toHaveBeenCalled();
+  const signal = f.load.mock.calls.at(-1)![0].signal;
+  f.controller.abort();
+  const late = makeMotion(signal);
+  waiting.resolve(late);
+  await f.actors.ready();
+  expect(signal.aborted).toBe(true);
+  expect(previous.dispose).toHaveBeenCalledTimes(1);
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  expect(f.actors.container.children.some((object) => object === late.root)).toBe(
+    false,
+  );
+});
+
+it("faces opponents in physical space even when they share the same logical column", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      f.snapshot.battle.usersState[0]!,
+      { ...f.snapshot.battle.usersState[1]!, longitude: 1, latitude: 5 },
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  f.actors.snap();
+  f.update(0);
+  const a = f.actors.position("a")!,
+    b = f.actors.position("b")!,
+    direction = b.clone().sub(a).normalize(),
+    actual = new Vector3(
+      Math.sin(f.actors.records.get("a")!.yaw),
+      0,
+      Math.cos(f.actors.records.get("a")!.yaw),
+    );
+  expect(actual.dot(direction)).toBeGreaterThan(0.99);
+  f.actors.records.get("a")!.yaw = -0.75;
+  f.actors.records.get("a")!.cue = {
+    id: "old-pose",
+    animation: "slash",
+    longitude: 7,
+    latitude: 0,
+  };
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  f.update(0);
+  const reset = f.actors.records.get("a")!.yaw;
+  expect(
+    new Vector3(Math.sin(reset), 0, Math.cos(reset)).dot(direction),
+  ).toBeGreaterThan(0.99);
+});
+
+it("closes a neighbouring melee gap at impact, keeps picking on the visible fighter and returns to its tile", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const user = f.snapshot.battle.usersState[0]!;
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [user, { ...f.snapshot.battle.usersState[1]!, longitude: 2 }],
+  };
+  f.actors.sync(f.snapshot);
+  f.actors.snap(true);
+  f.update(0);
+  const origin = f.actors.position("a")!.clone(),
+    target = f.actors.position("b")!.clone(),
+    record = f.actors.records.get("a")!;
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      {
+        ...user,
+        spriteAction: { id: "contact", animation: "slash", longitude: 2, latitude: 2 },
+      },
+      f.snapshot.battle.usersState[1]!,
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  f.update(1000);
+  expect(record.art.position.length()).toBe(0);
+  f.update(1500);
+  expect(origin.clone().add(record.art.position).distanceTo(target)).toBeLessThan(1.6);
+  expect(record.proxy.position.x).toBe(record.art.position.x);
+  expect(record.proxy.position.z).toBe(record.art.position.z);
+  expect(record.root.position.equals(origin)).toBe(true);
+  expect(record.user.longitude).toBe(1);
+  f.update(2000);
+  expect(record.art.position.length()).toBe(0);
+  expect(record.proxy.position.x).toBe(0);
+  expect(record.proxy.position.z).toBe(0);
+});
+
+it("keeps ranged, distant and reduced-motion attacks at their authoritative ground positions", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  for (const [index, scenario] of [
+    { animation: "shoot", longitude: 2, reduced: false },
+    { animation: "slash", longitude: 5, reduced: false },
+    { animation: "slash", longitude: 2, reduced: true },
+  ].entries()) {
+    const user = f.snapshot.battle.usersState[0]!;
+    f.snapshot.battle = {
+      ...f.snapshot.battle,
+      usersState: [
+        {
+          ...user,
+          spriteAction: {
+            id: `ground-${index}`,
+            animation: scenario.animation as "shoot" | "slash",
+            longitude: scenario.longitude,
+            latitude: 2,
+          },
+        },
+        f.snapshot.battle.usersState[1]!,
+      ],
+    };
+    f.actors.sync(f.snapshot);
+    f.update(index * 2000, 0, scenario.reduced);
+    f.update(index * 2000 + 500, 0, scenario.reduced);
+    expect(f.actors.records.get("a")!.art.position.length()).toBe(0);
+  }
+});
