@@ -518,4 +518,20 @@ describe("combat active effects", () => {
     expect(reduction.textContent).toContain("15%");
     expect(view.queryByRole("region", { name: "Damage Taken Increase" })).toBeNull();
   });
+
+  it("displays the highest active recoil instead of summing overlapping recoils", () => {
+    const strong = makeEffect(
+      "recoil",
+      { power: 40, rounds: 1, calculation: "percentage" },
+      { ...runtime, id: "recoil-strong" },
+    );
+    const weak = makeEffect(
+      "recoil",
+      { power: 20, rounds: 3, calculation: "percentage" },
+      { ...runtime, id: "recoil-weak" },
+    );
+    const view = render(<VisualizeEffects effects={[strong, weak]} userId={userId} />);
+    expect(view.getByText("Recoil +40% ↻ 3")).toBeTruthy();
+    expect(view.queryByText(/Recoil \+60%/)).toBeNull();
+  });
 });
