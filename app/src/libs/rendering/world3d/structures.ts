@@ -16,7 +16,7 @@ import {
   worldStructureMatrix,
 } from "@/libs/rendering/world3d/structureLayout";
 
-/** Load models and regional palettes in parallel; instances share geometry and own their material/sampler copies. */
+/** Load shared buildings, regional palettes and fitted details in parallel without duplicating base geometry. */
 export const createWorldStructures = async (
   structures: readonly VillageStructure[],
   grid: Grid<TerrainHex>,
@@ -50,14 +50,15 @@ export const createWorldStructures = async (
           const palette = definition.palette && acquireModelTexture(definition.palette);
           if (palette) palettes.push(palette);
           const lease = acquireModelMedia(definition.model);
-          leases.push(lease);
-          const [source, colours] = await Promise.all([
+          const overlays = (definition.overlays ?? []).map(acquireModelMedia);
+          leases.push(lease, ...overlays);
+          const [source, colours, details] = await Promise.all([
             lease.resource,
             palette?.resource,
+            Promise.allSettled(overlays.map((overlay) => overlay.resource)),
           ]);
           signal.throwIfAborted();
           const instance = new Group();
-          instance.add(source.scene.clone(true));
           instance.applyMatrix4(worldStructureMatrix(site.point, definition.entrance));
           instance.userData.structureId = site.structureIds[0];
           instance.userData.structureIds = site.structureIds;
@@ -84,17 +85,25 @@ export const createWorldStructures = async (
             textures.add(texture);
             return copy;
           };
-          instance.traverse((object) => {
-            if (!(object instanceof Mesh)) return;
-            if (colours)
-              object.material = Array.isArray(object.material)
-                ? object.material.map(recolour)
-                : recolour(object.material);
-            object.castShadow = true;
-            object.receiveShadow = true;
-          });
+          const available = details.flatMap((detail) =>
+            detail.status === "fulfilled" ? [detail.value] : [],
+          );
+          for (const [index, model] of [source, ...available].entries()) {
+            const object = model.scene.clone(true);
+            object.traverse((child) => {
+              if (!(child instanceof Mesh)) return;
+              // Snow and other fitted details retain their own materials, independent of regional dyes.
+              if (index === 0 && colours)
+                child.material = Array.isArray(child.material)
+                  ? child.material.map(recolour)
+                  : recolour(child.material);
+              child.castShadow = true;
+              child.receiveShadow = true;
+            });
+            instance.add(object);
+          }
           container.add(instance);
-          return 0;
+          return details.length - available.length;
         } catch (error) {
           if (signal.aborted) throw error;
           return 1;
