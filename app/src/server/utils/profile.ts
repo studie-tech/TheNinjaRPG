@@ -43,14 +43,12 @@ export const deliverUserAnnouncements = async (
     return;
   return {
     claimedAt,
-    announcements: summarizeAnnouncements(
-      unread,
-      user.unreadRecruitRewards,
-      claimedAt,
-    ).map((entry) => ({
-      ...entry,
-      toastId: `announcement-${nanoid()}`,
-    })),
+    announcements: summarizeAnnouncements(unread, user.unreadRecruitRewards).map(
+      (entry) => ({
+        ...entry,
+        toastId: `announcement-${nanoid()}`,
+      }),
+    ),
   };
 };
 

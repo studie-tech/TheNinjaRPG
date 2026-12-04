@@ -778,13 +778,6 @@ export const villageRouter = createTRPCRouter({
       // Mutate: pay the war funds first; relationships change only once paid
       const funded = await updateVillageForDeclareEnemy(ctx.drizzle, villageId);
       if (funded.rowsAffected === 0) return errorResponse("Insufficient funds");
-      const announcement = await insertNotificationForDeclareEnemy(
-        ctx.drizzle,
-        ctx,
-        userVillage,
-        target,
-      );
-      const notificationId = Number(announcement.insertId);
       await Promise.all([
         upsertAllianceStatus(ctx.drizzle, relationships, villageId, targetId, "ENEMY"),
         ...check.newEnemies.map((id) =>
@@ -793,14 +786,21 @@ export const villageRouter = createTRPCRouter({
         ...check.newNeutrals.map((id) =>
           upsertAllianceStatus(ctx.drizzle, relationships, villageId, id, "NEUTRAL"),
         ),
-        updateUserDataForDeclareEnemy(
-          ctx.drizzle,
-          notificationId,
-          villageId,
-          targetId,
-          user,
-        ),
-        updateUserDataForDeclareEnemy2(ctx.drizzle, notificationId, user),
+        (async () => {
+          // Paid diplomacy writes proceed independently of announcement insertion.
+          const [announcement] = await Promise.all([
+            insertNotificationForDeclareEnemy(ctx.drizzle, ctx, userVillage, target),
+            updateUserDataForDeclareEnemy2(ctx.drizzle, user),
+          ]);
+          // Finish the prestige debit before delivery also updates the kage's row.
+          await updateUserDataForDeclareEnemy(
+            ctx.drizzle,
+            Number(announcement.insertId),
+            villageId,
+            targetId,
+            user,
+          );
+        })(),
       ]);
       // Return
       return { success: true, message: "You have declared yourself an enemy" };

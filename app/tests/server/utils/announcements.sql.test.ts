@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
 import { eq } from "drizzle-orm";
 import { FACTION_RAID_MAX_DAYS } from "@/drizzle/constants";
 import { notification, territoryWar, userData, village, war } from "@/drizzle/schema";
@@ -10,6 +10,7 @@ import {
 } from "@/server/utils/profile";
 import { defaultWarRules } from "@/validators/war";
 import { insertUsers } from "../../setup/factories";
+import { aroundStatements } from "../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -98,6 +99,35 @@ describeWithDatabase("addressed announcement delivery", () => {
     expect((await readPlayer()).unreadNotifications).toBe(1);
     expect(await deliverUserAnnouncements(db, stale, loaded)).toBeUndefined();
     expect((await readPlayer()).unreadNotificationIds).toEqual([newest]);
+  });
+
+  it("checks expiry after a delayed counter claim while preserving its receipt time", async () => {
+    const db = await getTestDatabase();
+    const startedAt = new Date("2026-12-01T00:00:00.000Z");
+    await publish("Expiring invitation", [playerId], {
+      expiresAt: new Date(startedAt.getTime() + 100),
+    });
+    const snapshot = await readPlayer();
+    try {
+      setSystemTime(startedAt);
+      const loaded = await listUserAnnouncements(db, snapshot);
+      expect(loaded).toHaveLength(1);
+      const delayed = aroundStatements(db, userData, async (run) => {
+        const result = await run();
+        setSystemTime(startedAt.getTime() + 200);
+        return result;
+      });
+      const receipt = await deliverUserAnnouncements(delayed, snapshot, loaded);
+      expect(receipt?.claimedAt).toEqual(startedAt);
+      expect(receipt?.announcements).toEqual([]);
+      expect(await readPlayer()).toMatchObject({
+        unreadNotifications: 0,
+        unreadNotificationIds: [],
+        updatedAt: startedAt,
+      });
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("appends concurrent deliveries atomically without dropping either ID", async () => {
