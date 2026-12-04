@@ -15,12 +15,12 @@ import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack } from "@/utils/alliance";
 import { aleaUint32 } from "@/utils/math";
+import type { CharacterDirection } from "@/validators/characterSprites";
 
 /** Characters walk on water; frozen lakes, bridges and foundations remain dry. */
 const isOpenWater = (tile: TerrainHex) =>
   !!tile.spec?.isWater && !tile.frozen && !tile.hasStructure && tile.zone !== "road";
 
-/** Repeated NPC appearances remain distinct through placement identity; players use account identity. */
 /** Actor identity: one per player, and one per member of each NPC copy. */
 export const travelActorKey = (user: SectorUser) =>
   user.isNpc
@@ -28,12 +28,13 @@ export const travelActorKey = (user: SectorUser) =>
     : `user:${user.userId}`;
 /** Apply the same visibility policy before body selection and full-roster encounter recipes. */
 export const canShowTravelUser = (snapshot: TravelActorsSnapshot, user: SectorUser) =>
-  (snapshot.showUsers || user.userId === snapshot.viewer?.userId) &&
-  (snapshot.showAmbient !== false || user.npcInteractionType !== "AMBIENT") &&
-  (user.isNpc ||
-    user.userId === snapshot.viewer?.userId ||
-    user.isVillageDuty ||
-    passesBracketFilter(user, snapshot.bracketFilter));
+  user.isStoryActor ||
+  ((snapshot.showUsers || user.userId === snapshot.viewer?.userId) &&
+    (snapshot.showAmbient !== false || user.npcInteractionType !== "AMBIENT") &&
+    (user.isNpc ||
+      user.userId === snapshot.viewer?.userId ||
+      user.isVillageDuty ||
+      passesBracketFilter(user, snapshot.bracketFilter)));
 
 /** Viewer-filtered user/NPC/battle groups; stable recipe keys preserve actor identity between syncs. */
 export const travelActorPlacements = (
@@ -48,9 +49,10 @@ export const travelActorPlacements = (
   for (const user of snapshot.users) {
     if (!canShowTravelUser(snapshot, user)) continue;
     // Roaming NPCs own their positions independently of other occupants.
-    const key = user.npcWander
-      ? travelActorKey(user)
-      : `${user.longitude},${user.latitude}`;
+    const key =
+      user.npcWander || user.npcWalk
+        ? travelActorKey(user)
+        : `${user.longitude},${user.latitude}`;
     const group = grouped.get(key) ?? [];
     group.push(user);
     grouped.set(key, group);
@@ -98,9 +100,8 @@ export const travelActorPlacements = (
         offsets.set(key, scatterPosition(key, tile, snapshot.grid, offsets));
     }
     shown.forEach((user) => {
-      const appearanceUser = user.bodyArt
-        ? { ...user, spriteAppearance: undefined }
-        : !user.isMasked && user.userId === snapshot.viewer?.userId
+      const appearanceUser =
+        !user.isMasked && user.userId === snapshot.viewer?.userId
           ? { ...user, spriteAppearance: resolveSpriteAppearance(snapshot.viewer) }
           : user;
       recipes.push({
@@ -134,7 +135,7 @@ export const travelActorPlacements = (
       if (
         !("sector" in objective) ||
         Number(objective.sector) !== snapshot.sector ||
-        snapshot.structureObjectiveIds.has(objective.id) ||
+        snapshot.unmarkedObjectiveIds.has(objective.id) ||
         !("image" in objective) ||
         !objective.image ||
         !("longitude" in objective) ||
@@ -147,9 +148,9 @@ export const travelActorPlacements = (
       });
       if (!tile) continue;
       recipes.push({
-        key: `quest:${objective.id}`,
+        key: `quest:${objective.questId}:${objective.id}`,
         tile,
-        quest: true,
+        questId: objective.questId,
         offset: { x: 0, y: 0 },
         objective: { image: objective.image, task: objective.task },
       });
@@ -256,7 +257,7 @@ export type TravelActorsSnapshot = {
   showUsers: boolean;
   friendlyAttack: boolean;
   wars?: Parameters<typeof canShowMapAttack>[3];
-  structureObjectiveIds: ReadonlySet<string | undefined>;
+  unmarkedObjectiveIds: ReadonlySet<string | undefined>;
   /** Limits individual artwork only; encounters use the complete user list. */
   characterKeys?: ReadonlySet<string>;
   /** Published movement edges already supply interpolation; they need no second path search. */
@@ -271,6 +272,7 @@ export type TravelActorHit = {
   npcPlacementId?: string;
   npcCopy?: number;
   battleId?: string;
+  questId?: string;
   longitude: number;
   latitude: number;
 };
@@ -282,7 +284,7 @@ export type TravelActorPlacement = {
   user?: SectorUser;
   battleId?: string;
   fighters?: SectorUser[];
-  quest?: boolean;
+  questId?: string;
   objective?: { image: string; task: string };
 };
 
@@ -294,6 +296,8 @@ export type TravelActorMovement = {
   to?: { x: number; y: number };
   direction: WorldMotionDirection | null;
   facing: number;
+  /** Requested idle direction after a story actor stops walking. */
+  standing?: CharacterDirection;
 };
 
 export type TravelMotionStep = {

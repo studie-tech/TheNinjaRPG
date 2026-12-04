@@ -69,6 +69,14 @@ export const MapAnchored = ({
         element.style.top = `${rect.top}px`;
         element.style.width = `${rect.width}px`;
         element.style.height = `${rect.height}px`;
+        if (box.isOnTile && point.polygon && rect.width > 0 && rect.height > 0)
+          element.dataset.spotlightPolygon = point.polygon
+            .map(
+              ({ x, y }) =>
+                `${((x - rect.left) / rect.width).toFixed(4)},${((y - rect.top) / rect.height).toFixed(4)}`,
+            )
+            .join(" ");
+        else delete element.dataset.spotlightPolygon;
         if (pinWidth && pinHeight) {
           const width = point.tile * pinWidth;
           const height = point.tile * pinHeight;

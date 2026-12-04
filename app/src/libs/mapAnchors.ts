@@ -18,6 +18,8 @@ export type MapAnchorPoint = {
   /** The canvas it was measured on. A point outside it is off screen. */
   width: number;
   height: number;
+  /** Projected tile corners in canvas CSS pixels, when a physical map can rotate. */
+  polygon?: readonly { x: number; y: number }[];
 };
 
 /** Takes an anchor's point whenever it moves, or null once it is nowhere on the map. */
@@ -58,7 +60,15 @@ export const createMapAnchors = () => {
     /** Tell an overlay where its anchor is; whole pixels that did not change are skipped. */
     report: (id: string, point: MapAnchorPoint | null) => {
       const key = point
-        ? [point.x, point.foot, point.top, point.tile, point.width, point.height]
+        ? [
+            point.x,
+            point.foot,
+            point.top,
+            point.tile,
+            point.width,
+            point.height,
+            ...(point.polygon?.flatMap(({ x, y }) => [x, y]) ?? []),
+          ]
             .map(Math.round)
             .join(":")
         : "";
@@ -92,6 +102,20 @@ export const TILE_HEX_BOX: AnchoredBox = { width: 2, height: 1, isOnTile: true }
 
 /** Where such a box lies on the canvas: what stands on a tile rises from just below its centre. */
 export const anchoredRect = (point: MapAnchorPoint, box: AnchoredBox) => {
+  if (box.isOnTile && point.polygon?.length) {
+    const left = Math.min(...point.polygon.map((p) => p.x));
+    const top = Math.min(...point.polygon.map((p) => p.y));
+    const spanX = Math.max(...point.polygon.map((p) => p.x)) - left;
+    const spanY = Math.max(...point.polygon.map((p) => p.y)) - top;
+    const width = (spanX * box.width) / 2;
+    const height = spanY * box.height;
+    return {
+      left: left + (spanX - width) / 2,
+      top: top + (spanY - height) / 2,
+      width,
+      height,
+    };
+  }
   const width = point.tile * box.width;
   const height = point.tile * box.height;
   return {
