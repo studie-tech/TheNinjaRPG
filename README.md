@@ -2,6 +2,10 @@
 
 This is the official source code for the game [www.TheNinja-RPG.com](https://www.theninja-rpg.com).
 
+The [promotion-site reference](docs/PromotionSites.md) lists our game pages, voting
+topsites and screenshot sources, with guidance for keeping external listings current
+when the UI/UX changes.
+
 # :computer: Setting up locally
 
 The codebase relies on a variety of external services for e.g. auth, websockets, database, etc. Some of these are next to impossible to replicate locally, but provide free (or very cheap) tiers. To get up and running, it is therefore required to sign up for free accounts on the following services:
