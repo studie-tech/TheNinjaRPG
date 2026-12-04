@@ -24,7 +24,7 @@ it("summarizes a large backlog and recruit milestones in one bounded message", (
   expect(result).toHaveLength(1);
   expect(result[0]?.name).toContain("1000 new announcements");
   expect(result[0]?.name).toContain("2 rank milestone rewards");
-  expect(result[0]?.name.length).toBeLessThan(250);
+  expect(result[0]?.name.length).toBeLessThan(300);
 });
 
 it.each([
@@ -45,10 +45,23 @@ it.each([
       Array.from(document.querySelectorAll("a"), (link) => ({
         href: link.getAttribute("href"),
         text: link.textContent,
+        className: link.className,
       })),
     ).toEqual([
-      { href: "/event", text: "View announcement history" },
-      ...(recruits ? [{ href: "/profile/recruit", text: "View recruits" }] : []),
+      {
+        href: "/event",
+        text: "View announcement history",
+        className: "link-inline",
+      },
+      ...(recruits
+        ? [
+            {
+              href: "/profile/recruit",
+              text: "View recruits",
+              className: "link-inline",
+            },
+          ]
+        : []),
     ]);
     expect(document.querySelectorAll("p")).toHaveLength(recruits ? 2 : 1);
   },
