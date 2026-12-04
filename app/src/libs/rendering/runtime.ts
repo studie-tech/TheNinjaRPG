@@ -19,7 +19,7 @@ import {
   CHARACTER_PREVIEW_PIXELS_PER_UNIT,
 } from "@/libs/rendering/characterFrame";
 import { premultipliedClearColor } from "@/libs/rendering/color";
-import { createFrameLoop, MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import { renderingFrames as frames, MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import { releaseRenderer, takeParkedRenderer } from "@/libs/rendering/rendererPool";
 import {
   baseRenderResolution,
@@ -47,11 +47,6 @@ import {
 
 // Keep sub-texel UV offsets through sprite interpolation; Pixi falls back when highp is unavailable.
 GlProgram.defaultOptions.preferredFragmentPrecision = "highp";
-
-const frames = createFrameLoop(
-  (callback) => requestAnimationFrame(callback),
-  (id) => cancelAnimationFrame(id),
-);
 
 /**
  * Owns the renderer, frame subscription, input listeners and texture leases together.
