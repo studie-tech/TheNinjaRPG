@@ -611,6 +611,7 @@ const Shop: React.FC<ShopProps> = (props) => {
     }
   };
 
+  /** Close item inspection when either category control changes the catalog. */
   const selectCategory = (value: string) => {
     filteringState.setItemType(value as ItemType);
     setItemConfirmOpen(false);
@@ -815,7 +816,8 @@ const Shop: React.FC<ShopProps> = (props) => {
                       ? "grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2"
                       : cardStall
                         ? "grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] gap-2 sm:gap-3"
-                        : "grid-cols-2 gap-3 @xl/shop:grid-cols-4",
+                        : // Four tiles fit from 432px; narrower panels keep two regardless of viewport.
+                          "grid-cols-2 gap-3 @xl/shop:grid-cols-4",
                   )}
                 >
                   {shownItems.map((row) => {
