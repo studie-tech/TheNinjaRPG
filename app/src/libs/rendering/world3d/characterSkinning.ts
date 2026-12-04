@@ -29,7 +29,7 @@ export const configureCharacterSkinning = (root: Object3D) => {
         const key = source.customProgramCacheKey();
         derived.onBeforeCompile = (shader, renderer) => {
           before.call(derived, shader, renderer);
-          extendSkinShader(shader);
+          extendCharacterSkinShader(shader);
         };
         derived.customProgramCacheKey = () => `${key}/character-eight-weights`;
         materials.set(source, derived);
@@ -57,11 +57,12 @@ export const configureCharacterSkinning = (root: Object3D) => {
 };
 
 const patchSkinShader = (material: Material) => {
-  material.onBeforeCompile = extendSkinShader;
+  material.onBeforeCompile = extendCharacterSkinShader;
   material.customProgramCacheKey = () => "character-eight-weights";
 };
 
-const extendSkinShader = (shader: { vertexShader: string }) => {
+/** Apply additional garment influences to position and normal skinning in colour and shadow shaders. */
+export const extendCharacterSkinShader = (shader: { vertexShader: string }) => {
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <skinning_pars_vertex>",
