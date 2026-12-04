@@ -1,9 +1,12 @@
-import { type AnimationAction, AnimationMixer, Box3, LoopOnce, Vector3 } from "three";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
-  CHARACTER_ATTACK_FRAME_MS,
-  CHARACTER_IDLE_FRAME_MS,
-} from "@/libs/characterSprites/catalog";
+  type AnimationAction,
+  AnimationMixer,
+  type Bone,
+  Box3,
+  LoopOnce,
+  Vector3,
+} from "three";
+import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
   AMBIENT_FRAME_RATE,
   MAX_FRAME_RATE,
@@ -37,7 +40,7 @@ export const createCharacterModelPreviewScene = async (options: {
         mixer: AnimationMixer;
         action: AnimationAction;
         animation: CharacterAnimationName;
-        frameMs: number;
+        head?: { joint: Bone; offset: number };
       }
     | undefined;
   let pending: AbortController | undefined;
@@ -48,6 +51,8 @@ export const createCharacterModelPreviewScene = async (options: {
   let unsubscribeFrame: (() => void) | undefined,
     presentedAt = -Infinity,
     dirty = true;
+  const headCenter = new Vector3(),
+    headDelta = new Vector3();
   const paint = (now: number) => {
     if (disposed || !shown || !game.isActive()) {
       unsubscribeFrame?.();
@@ -72,7 +77,7 @@ export const createCharacterModelPreviewScene = async (options: {
       const time = inspection
         ? playing
           ? Math.max(0, now - (inspection.origin ?? 0)) / 1000
-          : (inspection.frame * shown.frameMs) / 1000
+          : inspection.time
         : playing
           ? elapsed
           : 0;
@@ -82,15 +87,19 @@ export const createCharacterModelPreviewScene = async (options: {
       // Inspection can sample backwards after a clamped fall reached its final pose.
       shown.action.paused = false;
       shown.mixer.setTime(time);
+      if (shown.head) {
+        shown.actor.root.updateMatrixWorld(true);
+        shown.head.joint.getWorldPosition(headCenter);
+        headCenter.y += shown.head.offset;
+        // Translate both ends of the portrait camera without refitting or resizing each pose.
+        headDelta.copy(headCenter).sub(game.controls.target);
+        game.camera.position.add(headDelta);
+        game.controls.target.copy(headCenter);
+      }
       game.renderNow({ now, startedAt, rate: playing ? rate : 0 });
       presentedAt = now;
       if (
-        !(
-          playing &&
-          (shown.animation !== "die" ||
-            inspection ||
-            elapsed < shown.actor.clip.duration)
-        )
+        !(playing && (shown.animation !== "die" || time < shown.actor.clip.duration))
       ) {
         unsubscribeFrame?.();
         unsubscribeFrame = undefined;
@@ -142,11 +151,11 @@ export const createCharacterModelPreviewScene = async (options: {
   options.signal.addEventListener("abort", dispose, { once: true });
   return {
     dispose,
-    /** Match the shared portrait interface; model definitions replace sprite atlas catalogs. */
+    /** Apply staff metadata to leased native geometry and report the actual motion duration. */
     show: async (
       appearance: SpriteAppearance,
       animation: CharacterAnimationName,
-      _catalog: CharacterCatalog | Promise<CharacterCatalog> | undefined,
+      catalog: CharacterCatalog | Promise<CharacterCatalog> | undefined,
       focus: "body" | "head" = "body",
     ) => {
       const id = ++request;
@@ -157,10 +166,13 @@ export const createCharacterModelPreviewScene = async (options: {
         | Awaited<ReturnType<typeof loadCharacterModelAppearance>>
         | undefined;
       try {
+        const draft = await catalog;
+        controller.signal.throwIfAborted();
         const actor = await loadCharacterModelAppearance(
           appearance,
           animation,
           controller.signal,
+          draft?.designs,
         );
         candidate = actor;
         if (disposed || id !== request) {
@@ -175,22 +187,25 @@ export const createCharacterModelPreviewScene = async (options: {
         }
         action.play();
         mixer.setTime(0);
+        if (focus === "head") direction = 2;
+        actor.root.rotation.y = characterModelYaw(inspection?.direction ?? direction);
         actor.root.updateMatrixWorld(true);
         const bounds = new Box3().setFromObject(actor.root);
+        let head: { joint: Bone; offset: number } | undefined;
         if (focus === "head") {
-          const center = bounds.getCenter(new Vector3());
-          const height = bounds.max.y - bounds.min.y;
-          bounds.min.set(
-            center.x - height * 0.18,
-            bounds.max.y - height * 0.28,
-            center.z - height * 0.18,
+          const joint = actor.skeleton.bones.find((bone) => bone.name === "head");
+          if (!joint) throw new Error("Character head joint is unavailable");
+          joint.getWorldPosition(headCenter);
+          const height = Math.max(
+            0.1,
+            headCenter.y - actor.root.getWorldPosition(headDelta).y,
           );
-          bounds.max.set(
-            center.x + height * 0.18,
-            bounds.max.y + height * 0.02,
-            center.z + height * 0.18,
+          head = { joint, offset: height * 0.065 };
+          headCenter.y += head.offset;
+          bounds.setFromCenterAndSize(
+            headCenter,
+            new Vector3(height * 0.42, height * 0.42, height * 0.42),
           );
-          direction = 2;
         }
         game.fit(bounds, new Vector3(0, 0.3, 5));
         game.scene.add(actor.root);
@@ -200,12 +215,12 @@ export const createCharacterModelPreviewScene = async (options: {
           mixer,
           action,
           animation,
-          frameMs:
-            animation === "idle" ? CHARACTER_IDLE_FRAME_MS : CHARACTER_ATTACK_FRAME_MS,
+          head,
         };
         candidate = undefined;
         elapsed = 0;
         invalidate();
+        return { duration: actor.clip.duration };
       } catch (error) {
         candidate?.dispose();
         if (disposed || id !== request) return;

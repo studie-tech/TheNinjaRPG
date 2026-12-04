@@ -314,6 +314,7 @@ export function CharacterAssetEditor({
             {sheets.length > 0 && (solo || designs) ? (
               <CharacterPreview
                 user={{}}
+                renderer="atlas"
                 catalog={catalog}
                 appearance={appearance}
                 animation={playing ? animation : "stand"}
