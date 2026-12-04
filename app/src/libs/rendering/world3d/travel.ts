@@ -28,6 +28,7 @@ import {
   watchTravelViewport,
 } from "@/libs/rendering/scenes/travelViewport";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
+import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldSector } from "@/libs/rendering/world3d/sector";
 import { worldStructureLayout } from "@/libs/rendering/world3d/structureLayout";
@@ -65,6 +66,9 @@ export const createWorldTravelScene = async (
     scene: game.scene,
     signal: options.signal,
     lightLayout: options.lightLayout,
+    invalidate: () => wake(),
+    onError: (error) =>
+      reportRendererFailure(error, { surface: "travel", phase: "init" }),
   });
   const sectors = new Map<number, Sector>();
   const pending = new Set<AbortController>();
@@ -362,6 +366,7 @@ export const createWorldTravelScene = async (
       game.camera.updateMatrixWorld(true);
       reportAnchors();
       const rect = game.canvas.getBoundingClientRect();
+      const sun = worldSunlight(snapshot.lightDate);
       weather.update({
         frame: { now, delta, reducedMotion: motion.matches },
         weather:
@@ -377,10 +382,11 @@ export const createWorldTravelScene = async (
         target: game.controls.target,
         enabled: effects.weather,
         brightness: snapshot.brightness,
+        sun,
+        shadows: effects.shadows && effects.sunlight,
         pixelsPerMetre:
           (rect.height * game.camera.zoom) / (game.camera.top - game.camera.bottom),
       });
-      const sun = worldSunlight(snapshot.lightDate);
       const ambient = effects.dayNight ? snapshot.brightness : 1;
       game.lighting.ambient.intensity = (0.2 + ambient * 1.8) * weather.light.ambient;
       game.lighting.sun.intensity = effects.sunlight
@@ -394,7 +400,7 @@ export const createWorldTravelScene = async (
       game.setShadows(effects.shadows && effects.sunlight && sun.day > 0.02);
       game.invalidate();
       if (
-        weather.isFalling() ||
+        weather.isMoving() ||
         (!reduced &&
           (moving ||
             cameraMoving ||
