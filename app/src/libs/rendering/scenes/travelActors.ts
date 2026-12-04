@@ -482,6 +482,17 @@ export const createTravelActors = (
         fallback.position.set(body.x, body.y);
         fallback.scale.set(body.size, -body.size);
         if (retainedFigure) fallback.visible = false;
+        else {
+          // Art still held in memory replaces the stand-in within a few frames, so it stays
+          // transparent (yet pickable and measurable) until a load has visibly taken a while.
+          fallback.alpha = 0;
+          const reveal = setTimeout(() => {
+            if (record.fallback !== fallback) return;
+            fallback.alpha = 1;
+            game.invalidate();
+          }, FALLBACK_REVEAL_MS);
+          scope.own(() => clearTimeout(reveal));
+        }
         root.addChild(fallback);
         record.fallback = fallback;
       }
@@ -532,7 +543,10 @@ export const createTravelActors = (
           if (avatar) {
             retirePrevious();
             record.retainedFigure = undefined;
-          } else if (record.fallback && !retainedFigure) record.fallback.visible = true;
+          } else if (record.fallback && !retainedFigure) {
+            record.fallback.visible = true;
+            record.fallback.alpha = 1;
+          }
           if (avatar?.description.shadowCaster === "character") {
             record.contactY = avatar.groundY;
             record.footprint = artFootprint(avatar);
@@ -1531,6 +1545,8 @@ export const travelAvatar = (
   (user.isNpc ? user.avatar || user.avatarLight : user.avatarLight || user.avatar) ||
   IMG_AVATAR_DEFAULT;
 // Keep the sprite-frame foot and shadow contact fixed when scaling travel artwork.
+/** A figure whose art is still loading after this long shows the grey stand-in. */
+const FALLBACK_REVEAL_MS = 300;
 const CHARACTER_TRAVEL_SCALE = 0.7;
 const CHARACTER_TRAVEL_HEIGHT = 1.8 * CHARACTER_TRAVEL_SCALE;
 const CHARACTER_TRAVEL_FOOT_Y = 0.1;

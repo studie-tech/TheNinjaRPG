@@ -1392,6 +1392,25 @@ describe("travel actor artwork loading", () => {
     ).toBe(true);
   });
 
+  it("shows the grey stand-in only once a figure's art has taken a while", () => {
+    holdCharacters();
+    vi.useFakeTimers();
+    try {
+      const { actors, snapshot } = fixture();
+      actors.sync(snapshot([player(0)]));
+      const body = actors.container.children[0]?.children.find(
+        (child) => child.label === "avatar",
+      );
+      expect(body?.alpha).toBe(0);
+      vi.advanceTimersByTime(299);
+      expect(body?.alpha).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(body?.alpha).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("retains the viewer, promotes real movement and ignores activity-only updates", () => {
     holdCharacters();
     const { actors, snapshot } = fixture();

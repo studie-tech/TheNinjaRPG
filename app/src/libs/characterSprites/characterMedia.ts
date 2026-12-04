@@ -253,6 +253,26 @@ export const shadeCharacterMedia = (
   return pixels;
 };
 
+/**
+ * Idle bytes each character art cache keeps once its scene closes: 16 MB per GB of memory
+ * the device reports (4 GB when the browser does not say), between 16 and 128 MB. A dressed
+ * figure is about six layers of roughly 5 MB decoded and 4 MB shaded, so the player's own
+ * figure and the last ones seen come back on the next map visit without being decoded again.
+ */
+export const CHARACTER_ART_IDLE_BUDGET =
+  Math.min(
+    8,
+    Math.max(
+      1,
+      (typeof navigator === "undefined"
+        ? undefined
+        : (navigator as { deviceMemory?: number }).deviceMemory) ?? 4,
+    ),
+  ) *
+  16 *
+  1024 *
+  1024;
+
 const media = createLeaseCache<CharacterMedia>({
   load: (key) =>
     withAbortTimeout(async (signal) => {
@@ -291,7 +311,7 @@ const media = createLeaseCache<CharacterMedia>({
   unload: () => Promise.resolve(),
   bytes: (source) =>
     source.depth.byteLength + source.indexes.byteLength + source.albedo.byteLength,
-  idleBudget: 16 * 1024 * 1024,
+  idleBudget: CHARACTER_ART_IDLE_BUDGET,
   // Outfit changes share this queue so compressed and expanded buffers cannot peak for every layer at once.
   maxConcurrentLoads: 2,
 });
