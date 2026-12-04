@@ -106,6 +106,7 @@ export function ActivityStreakListScreen() {
         by players.
       </p>
 
+      <h2 className="mb-2 text-lg font-semibold">Available streaks</h2>
       <Tabs
         value={typeFilter}
         onValueChange={(v) => setTypeFilter(v as typeof typeFilter)}

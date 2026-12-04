@@ -29,8 +29,26 @@ export function ForumScreen() {
   );
 }
 
-/** Keep the forum loading boundary consistent with the game layout. */
-const ForumSkeleton = () => <Loader explanation="Loading forum…" />;
+/** Preserve public navigation and the page outline while URL-backed views initialize. */
+const ForumSkeleton = () => (
+  <ContentBox title="Forum" subtitle="Ask, share and discuss.">
+    <ForumBrowseIntro />
+    <Loader explanation="Loading forum…" />
+  </ContentBox>
+);
+
+function ForumBrowseIntro() {
+  return (
+    <div className="mb-4">
+      <h2 className="mb-2 text-lg font-semibold">Browse discussions</h2>
+      <p className="text-muted-foreground text-sm">
+        Explore community boards, ask questions and share strategies. Catch up with{" "}
+        <Link href="/forum?view=latest">latest discussions</Link> or help with{" "}
+        <Link href="/forum?view=unanswered">unanswered topics</Link>.
+      </p>
+    </div>
+  );
+}
 
 /** Preserve in-progress filtering during local URL updates and reset browse state on navigation. */
 function ForumHome() {
@@ -144,6 +162,7 @@ function ForumBrowse({
       subtitle="Ask, share and discuss."
       topRightContent={<ForumNavigation showBrowseLinks={hasAppliedFilters} />}
     >
+      <ForumBrowseIntro />
       <div className="mb-4">
         <ForumSearch
           query={query}
@@ -207,7 +226,7 @@ function ForumBrowse({
           </Button>
         </p>
       )}
-      {isPending && <ForumSkeleton />}
+      {isPending && <Loader explanation="Loading forum…" />}
       {view === "boards" && boards && (
         <div className="space-y-6">
           {sectionIds.map((id) => {

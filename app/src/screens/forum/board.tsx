@@ -94,6 +94,7 @@ export default function Board({
       )}
       {board && (
         <div className="space-y-4">
+          <h2 className="text-lg font-semibold">Topics</h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <ForumWatchButton scope="BOARD" scopeId={board.id} />
             {canCreate && (

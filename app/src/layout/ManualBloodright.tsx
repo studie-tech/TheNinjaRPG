@@ -61,6 +61,7 @@ export const ManualBloodright = () => {
         Choose a bloodline, then a jutsu to configure its Bloodright options. Each
         option affects that jutsu and its evolutions and reskins.
       </p>
+      <h2 className="mb-2 text-lg font-semibold">Available enhancements</h2>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Label htmlFor="bloodright-bloodline">Bloodline</Label>
         <div className="w-full sm:w-64">

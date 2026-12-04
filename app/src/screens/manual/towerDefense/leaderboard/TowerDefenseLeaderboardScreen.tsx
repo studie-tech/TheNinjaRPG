@@ -62,9 +62,9 @@ export function TowerDefenseLeaderboardScreen() {
         <div className="flex items-center justify-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
           <Clock className="h-5 w-5 text-amber-500" />
           <div className="text-center">
-            <p className="font-semibold text-amber-600 dark:text-amber-400">
+            <h2 className="font-semibold text-amber-600 dark:text-amber-400">
               Leaderboard resets on the 1st of every month
-            </p>
+            </h2>
             <p className="text-muted-foreground text-sm">
               Next reset in:{" "}
               <Countdown targetDate={getFirstOfNextMonth()} className="font-bold" />

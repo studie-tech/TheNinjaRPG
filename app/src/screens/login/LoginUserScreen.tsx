@@ -30,6 +30,9 @@ export function LoginUserScreen() {
       alreadyHasH1={pathname !== "/login"}
       defaultBackHref="/"
     >
+      {pathname === "/login" && (
+        <h2 className="mb-4 text-lg font-semibold">Sign-in options</h2>
+      )}
       {webglError && <WebGLWarningBanner />}
       {pathname === "/login" && <NativeSignIn />}
       {/* The Clerk card waits for the shell check so native shells never show its
