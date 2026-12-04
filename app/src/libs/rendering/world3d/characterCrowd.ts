@@ -83,10 +83,9 @@ export const createCharacterCrowd = (
         bindMatrix: { value: new Matrix4() },
         bindMatrixInverse: { value: new Matrix4() },
       });
-      shader.vertexShader = shader.vertexShader.replace(
-        "#include <skinning_pars_vertex>",
-        boneShader,
-      );
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <skinning_pars_vertex>", boneShader)
+        .replace("#include <skinbase_vertex>", activeBonesShader);
       if (options.effects) {
         shader.vertexShader =
           `attribute float crowdOpacity; varying float crowdAlpha;\n${shader.vertexShader}`.replace(
@@ -103,7 +102,7 @@ export const createCharacterCrowd = (
     // Hashed coverage preserves scene depth and shadows without sorting translucent crowd members or adding a pass.
     if (options.effects) material.alphaHash = true;
     material.customProgramCacheKey = () =>
-      `${key}/crowd-pose-v1/${extra}/${depth}/${!!options.effects}`;
+      `${key}/crowd-pose-v2/${extra}/${depth}/${!!options.effects}`;
     materials.add(material);
     return material;
   };
@@ -256,6 +255,16 @@ export const createCharacterCrowd = (
     throw error;
   }
 };
+
+// Rigid equipment and sparse skinning avoid fetching four pose matrices for one active influence.
+const activeBonesShader = `
+  #ifdef USE_SKINNING
+    mat4 boneMatX = skinWeight.x > 0.0 ? getBoneMatrix(skinIndex.x) : mat4(0.0);
+    mat4 boneMatY = skinWeight.y > 0.0 ? getBoneMatrix(skinIndex.y) : mat4(0.0);
+    mat4 boneMatZ = skinWeight.z > 0.0 ? getBoneMatrix(skinIndex.z) : mat4(0.0);
+    mat4 boneMatW = skinWeight.w > 0.0 ? getBoneMatrix(skinIndex.w) : mat4(0.0);
+  #endif
+`;
 
 const boneShader = `
   uniform mat4 bindMatrix;
