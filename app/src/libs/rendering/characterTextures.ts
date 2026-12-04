@@ -3,6 +3,7 @@ import type { CharacterSheet } from "@/libs/characterSprites/catalog";
 import type { CharacterMedia } from "@/libs/characterSprites/characterMedia";
 import {
   acquireCharacterMedia,
+  CHARACTER_ART_IDLE_BUDGET,
   shadeCharacterMedia,
 } from "@/libs/characterSprites/characterMedia";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
@@ -45,7 +46,7 @@ const atlasCache = createLeaseCache({
   },
   bytes: (value) =>
     value.texture.source.pixelWidth * value.texture.source.pixelHeight * 4,
-  idleBudget: 16 * 1024 * 1024,
+  idleBudget: CHARACTER_ART_IDLE_BUDGET,
 });
 
 /** Shared dye-specific colour views lease one immutable shade/depth source across scenes. */
