@@ -401,6 +401,7 @@ it.each([false, true])(
       result: typeof result | null;
       isPending: boolean;
     } = { battle, result: null, isPending: true };
+    let heldResultVersion: number | undefined;
     let options!: {
       onSuccess: (data: object, input: object, context: object) => Promise<void>;
       onError: (error: Error, input: { battleId: string }) => void;
@@ -424,6 +425,9 @@ it.each([false, true])(
       suid: "player",
       actionInFlightRef: { current: true },
       setPendingAction() {},
+      setHeldResultVersion: (version: number) => {
+        heldResultVersion = version;
+      },
       combat: { scene: { current: {} } },
       resolveControlledActorId: () => "player",
       haptics: { notify() {} },
@@ -458,6 +462,7 @@ it.each([false, true])(
     );
     expect(state.result).toBe(result);
     expect(state.isPending).toBe(false);
+    expect(heldResultVersion).toBe(battle.version);
     expect(events).toEqual(["result", "history"]);
     finish();
     if (fails) {
