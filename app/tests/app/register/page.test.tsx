@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
+import * as clerk from "@clerk/nextjs";
 import * as resolvers from "@hookform/resolvers/zod";
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -17,6 +18,10 @@ import {
 } from "@/libs/campaignSource";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { characterFeatureProfiles } from "@/libs/characterSprites/features";
+import {
+  DEVICE_PLAYED_STORAGE_KEY,
+  FIRST_SESSION_REPLAY_STORAGE_KEY,
+} from "@/libs/sessionReplay";
 import * as toast from "@/libs/toast";
 import {
   installBrowserGlobals,
@@ -26,7 +31,13 @@ import { mockUserContextValue } from "../../setup/userContext";
 
 const { default: RegisterPage } = await import("@/app/[shell]/register/page");
 
-type Outcome = { success: boolean; message: string; isAdClickLinked?: boolean };
+type Outcome = {
+  success: boolean;
+  message: string;
+  isAdClickLinked?: boolean;
+  registrationId?: string;
+  isFirstAccount?: boolean;
+};
 
 const clients: QueryClient[] = [];
 
@@ -85,6 +96,11 @@ const mount = (
     errors: {},
   })) as never);
   vi.spyOn(characterPreview, "CharacterPreview").mockReturnValue(null as never);
+  // A Clerk identity that signed up moments ago, alone in this browser.
+  vi.spyOn(clerk, "useClerk").mockReturnValue({
+    client: { sessions: [{ user: { id: "new-player" } }] },
+    user: { createdAt: new Date() },
+  } as never);
   vi.spyOn(navigation, "useRouter").mockReturnValue({
     push: vi.fn(),
     replace: vi.fn(),
@@ -263,6 +279,45 @@ it("sends the device's ad click and consent, and marks the click linked", async 
   } finally {
     delete window.tnrConsent;
     localStorage.clear();
+  }
+});
+
+it("claims the tab's first-session replay for a first-time player", async () => {
+  const { form } = mount(async () => ({
+    success: true,
+    message: "Character created",
+    registrationId: "new-player",
+    isFirstAccount: true,
+  }));
+  try {
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(sessionStorage.getItem(FIRST_SESSION_REPLAY_STORAGE_KEY)).toContain(
+        "new-player",
+      ),
+    );
+  } finally {
+    sessionStorage.clear();
+  }
+});
+
+it("claims no replay when a character already played in this browser", async () => {
+  const createCharacter = vi.fn(async (_input: object) => ({
+    success: true,
+    message: "Character created",
+    registrationId: "new-player",
+    isFirstAccount: true,
+  }));
+  const { form } = mount(createCharacter);
+  localStorage.setItem(DEVICE_PLAYED_STORAGE_KEY, "1");
+  try {
+    fireEvent.submit(form);
+    await waitFor(() => expect(createCharacter).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(sessionStorage.getItem(FIRST_SESSION_REPLAY_STORAGE_KEY)).toBeNull();
+  } finally {
+    localStorage.clear();
+    sessionStorage.clear();
   }
 });
 

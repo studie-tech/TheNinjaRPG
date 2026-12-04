@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import ReactDOM from "react-dom";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useFirstSessionReplay } from "@/hooks/useFirstSessionReplay";
 import { FONT_SCALE_STORAGE_KEY } from "@/hooks/useFontScale";
 import { useGameMenu } from "@/hooks/useGameMenu";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -299,6 +300,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     isOutlaw: user.isOutlaw,
     bloodlineId: user.bloodlineId,
   }));
+  useFirstSessionReplay(layoutUser);
 
   const closeLeftSidebarOnNavigate = () => {
     if (!keepSidebarsOpen) setLeftSideBarOpen(false);

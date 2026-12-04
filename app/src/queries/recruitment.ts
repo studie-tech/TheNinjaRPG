@@ -160,28 +160,28 @@ export const executePaidForAwardStripeReferralReputation = (
           AND buyer.createdAt = ${receipt.buyerCreatedAt}
       `);
 
-/** Build the `historicalIp` selection for `checkRecruitSignupEligibility`, using predicates on `ip` and `userId`. */
-export const selectHistoricalIpForCheckRecruitSignupEligibility = (
+/** Build the `historicalIp` selection for `isIpSharedWithOtherAccount`, using predicates on `ip` and `userId`. */
+export const selectHistoricalIpForIsIpSharedWithOtherAccount = (
   client: Pick<DrizzleClient, "select">,
-  signupIp: string,
-  recruitUserId: string,
+  ip: string,
+  userId: string,
 ) =>
   client
     .select({ userId: historicalIp.userId })
     .from(historicalIp)
-    .where(and(eq(historicalIp.ip, signupIp), ne(historicalIp.userId, recruitUserId)))
+    .where(and(eq(historicalIp.ip, ip), ne(historicalIp.userId, userId)))
     .limit(1);
 
-/** Build the `userData` selection for `checkRecruitSignupEligibility`, using predicates on `lastIp` and `userId`. */
-export const selectUserDataForCheckRecruitSignupEligibility = (
+/** Build the `userData` selection for `isIpSharedWithOtherAccount`, using predicates on `lastIp` and `userId`. */
+export const selectUserDataForIsIpSharedWithOtherAccount = (
   client: Pick<DrizzleClient, "select">,
-  signupIp: string,
-  recruitUserId: string,
+  ip: string,
+  userId: string,
 ) =>
   client
     .select({ userId: userData.userId })
     .from(userData)
-    .where(and(eq(userData.lastIp, signupIp), ne(userData.userId, recruitUserId)))
+    .where(and(eq(userData.lastIp, ip), ne(userData.userId, userId)))
     .limit(1);
 
 /** Build the `recruitReferral` lookup for `awardRecruitRankMilestones`, using predicates on `recruitUserId`. */

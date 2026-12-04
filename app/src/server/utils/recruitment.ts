@@ -13,11 +13,11 @@ import {
   insertActionLogForAwardRecruitRankMilestones,
   insertRecruitmentRewardsForAwardRecruitRankMilestones,
   insertRecruitRankMilestoneForAwardRecruitRankMilestones,
-  selectHistoricalIpForCheckRecruitSignupEligibility,
+  selectHistoricalIpForIsIpSharedWithOtherAccount,
   selectRecruitRankMilestoneForAwardRecruitRankMilestones,
   selectRecruitRankMilestoneForFetchRecruitMilestoneSummary,
   selectRecruitReferralForFetchRecruitMilestoneSummary,
-  selectUserDataForCheckRecruitSignupEligibility,
+  selectUserDataForIsIpSharedWithOtherAccount,
   updateUserDataForAwardRecruitRankMilestones,
 } from "@/queries/recruitment";
 import type { DrizzleClient } from "@/server/db";
@@ -53,31 +53,40 @@ export type RecruitEligibility = {
 };
 
 /**
+ * Whether an IP is already recorded for any account other than `userId`, in HistoricalIp or
+ * as UserData.lastIp. Anonymous VisitorLog tracking is ignored, since every visitor hits it
+ * before signing up. Signup uses it to tell a player's first account from a further one.
+ */
+export const isIpSharedWithOtherAccount = async (
+  client: DrizzleClient,
+  ip: string,
+  userId: string,
+) => {
+  const [historical, lastIp] = await Promise.all([
+    selectHistoricalIpForIsIpSharedWithOtherAccount(client, ip, userId),
+    selectUserDataForIsIpSharedWithOtherAccount(client, ip, userId),
+  ]);
+  return historical.length > 0 || lastIp.length > 0;
+};
+
+/**
  * Decide at signup whether a referral may earn rank milestone rewards.
  *
- * The recruit is ineligible when its signup IP is already recorded for any other account
- * (recruiter included) in HistoricalIp or as UserData.lastIp. The recruit's own rows are
- * ignored, and so is anonymous VisitorLog tracking, which every recruit hits before signing
- * up. Without a client IP there is nothing to compare, so the referral stays eligible and the
- * reason records that it was not checked.
+ * The recruit is ineligible when its signup IP is shared with another account (recruiter
+ * included; see `isIpSharedWithOtherAccount`). Without a client IP there is nothing to
+ * compare (`isSignupIpShared` is null), so the referral stays eligible and the reason
+ * records that it was not checked.
  */
-export const checkRecruitSignupEligibility = async (props: {
-  client: DrizzleClient;
+export const recruitSignupEligibility = (props: {
   recruitUserId: string;
   recruiterId: string;
-  signupIp: string | null | undefined;
-}): Promise<RecruitEligibility> => {
-  const { client, recruitUserId, recruiterId, signupIp } = props;
+  isSignupIpShared: boolean | null;
+}): RecruitEligibility => {
+  const { recruitUserId, recruiterId, isSignupIpShared } = props;
   if (recruiterId === recruitUserId)
     return { isEligible: false, reason: "SELF_REFERRAL" };
-  if (!isKnownIp(signupIp)) return { isEligible: true, reason: "IP_UNKNOWN" };
-  const [historical, lastIp] = await Promise.all([
-    selectHistoricalIpForCheckRecruitSignupEligibility(client, signupIp, recruitUserId),
-    selectUserDataForCheckRecruitSignupEligibility(client, signupIp, recruitUserId),
-  ]);
-  if (historical.length > 0 || lastIp.length > 0) {
-    return { isEligible: false, reason: "SHARED_IP" };
-  }
+  if (isSignupIpShared === null) return { isEligible: true, reason: "IP_UNKNOWN" };
+  if (isSignupIpShared) return { isEligible: false, reason: "SHARED_IP" };
   return { isEligible: true, reason: "IP_NOT_SHARED" };
 };
 
