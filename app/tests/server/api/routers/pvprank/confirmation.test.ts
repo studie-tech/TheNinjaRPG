@@ -117,7 +117,7 @@ describeWithDatabase("ranked reward confirmation recovery", () => {
     );
     const callbacks = source
       .slice(source.indexOf("api.pvpRank.claimSeasonRewards.useMutation("))
-      .match(/useMutation\((\{[\s\S]*?\n  \})\);/)?.[1];
+      .match(/useMutation\((\{[\s\S]*?\n {2}\})\);/)?.[1];
     if (!callbacks) throw new Error("Season reward callbacks were not found");
     const options = new Function(
       "utils",
@@ -234,14 +234,15 @@ describeWithDatabase("ranked reward confirmation recovery", () => {
         .where(eq(rankedSeason.id, "confirmation-season"));
       const profileApi = await callerFor(profile.profileRouter, userId);
       const initial = await profileApi.getUser();
-      await db
+      const [announcement] = await db
         .insert(notification)
-        .values({ userId, content: "A new event has started." });
+        .values({ userId, content: "A new event has started." })
+        .$returningId();
       await db
         .update(userData)
         .set(
           feedback === "announcement"
-            ? { unreadNotifications: 1 }
+            ? { unreadNotifications: 1, unreadNotificationIds: [announcement!.id] }
             : { unreadRecruitRewards: 1 },
         )
         .where(eq(userData.userId, userId));
@@ -271,7 +272,7 @@ describeWithDatabase("ranked reward confirmation recovery", () => {
           await db.query.userData.findFirst({ where: eq(userData.userId, userId) }),
         ).toMatchObject(
           feedback === "announcement"
-            ? { unreadNotifications: 1 }
+            ? { unreadNotifications: 1, unreadNotificationIds: [announcement!.id] }
             : { unreadRecruitRewards: 1 },
         );
         await updateUserCache(cache, key, result.userPatch, {
@@ -294,6 +295,7 @@ describeWithDatabase("ranked reward confirmation recovery", () => {
           await db.query.userData.findFirst({ where: eq(userData.userId, userId) }),
         ).toMatchObject({
           unreadNotifications: 0,
+          unreadNotificationIds: [],
           unreadRecruitRewards: 0,
           medicalExperience: 1,
         });

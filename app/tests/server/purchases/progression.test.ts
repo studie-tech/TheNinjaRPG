@@ -700,14 +700,15 @@ describeWithDatabase("purchase reputation progression", () => {
           new Error("Bootstrap unavailable"),
         );
       else {
-        await db
+        const [announcement] = await db
           .insert(notification)
-          .values({ userId, content: "A new event has started." });
+          .values({ userId, content: "A new event has started." })
+          .$returningId();
         await db
           .update(userData)
           .set(
             failure === "announcement"
-              ? { unreadNotifications: 1 }
+              ? { unreadNotifications: 1, unreadNotificationIds: [announcement!.id] }
               : { unreadRecruitRewards: 1 },
           )
           .where(eq(userData.userId, userId));
@@ -736,7 +737,11 @@ describeWithDatabase("purchase reputation progression", () => {
           );
           expect(
             await db.query.userData.findFirst({ where: eq(userData.userId, userId) }),
-          ).toMatchObject({ unreadNotifications: 0, unreadRecruitRewards: 0 });
+          ).toMatchObject({
+            unreadNotifications: 0,
+            unreadNotificationIds: [],
+            unreadRecruitRewards: 0,
+          });
         } else
           expect(goal(cache.getQueryData(key))).toMatchObject({
             value: upgradeCost * 2,
