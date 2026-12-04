@@ -22,6 +22,37 @@ export const prepareCombatTerrain = (
   prng: () => number,
   lightLayout: boolean,
 ) => {
+  const { grid, looks, scenery } = prepareCombatField(width, battle, prng, lightLayout);
+  const terrain = buildHexTerrainData(
+    grid,
+    (tile) => {
+      const look = looks.get(`${tile.col},${tile.row}`);
+      if (!look) throw new Error("Combat terrain look is missing");
+      return {
+        color: look.spec.colors[look.variant] ?? look.spec.colors[0],
+        texture: look.spec.textureUrl,
+        depression: look.spec.depression,
+        isWater: look.spec.isWater,
+        waterDepth: look.spec.key === "ocean",
+        frost: terrainFrost(look.spec.key),
+        waveOffset:
+          look.spec.isWater && !lightLayout
+            ? (Math.floor(prng() * 8) * Math.PI) / 4
+            : -1,
+      };
+    },
+    lightLayout,
+  );
+  return { grid, terrain, scenery };
+};
+
+/** Seed navigation costs and scenery once, independently of the field's rendering projection. */
+export const prepareCombatField = (
+  width: number,
+  battle: ReturnedBattle,
+  prng: () => number,
+  lightLayout: boolean,
+) => {
   const hexSize = width / stackedHexWidths(battle.width);
   const noise = createNoise2D(prng),
     assets = createNoise2D(prng);
@@ -50,27 +81,7 @@ export const prepareCombatTerrain = (
     )
       scenery.push(description);
   }
-  const terrain = buildHexTerrainData(
-    grid,
-    (tile) => {
-      const look = looks.get(`${tile.col},${tile.row}`);
-      if (!look) throw new Error("Combat terrain look is missing");
-      return {
-        color: look.spec.colors[look.variant] ?? look.spec.colors[0],
-        texture: look.spec.textureUrl,
-        depression: look.spec.depression,
-        isWater: look.spec.isWater,
-        waterDepth: look.spec.key === "ocean",
-        frost: terrainFrost(look.spec.key),
-        waveOffset:
-          look.spec.isWater && !lightLayout
-            ? (Math.floor(prng() * 8) * Math.PI) / 4
-            : -1,
-      };
-    },
-    lightLayout,
-  );
-  return { grid, terrain, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
+  return { grid, looks, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
 };
 
 export const isCombatTile = (
