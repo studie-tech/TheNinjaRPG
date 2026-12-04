@@ -258,9 +258,11 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
             (e.detailElements ?? "") === detailElements,
         );
         if (found) {
-          // Diffuse uses the strongest active percentage rather than adding effects.
+          // Diffuse and recoil use the strongest active value rather than adding effects.
           found.value =
-            val.type === "diffuse" ? Math.max(found.value, value) : found.value + value;
+            val.type === "diffuse" || val.type === "recoil"
+              ? Math.max(found.value, value)
+              : found.value + value;
           if (val.type === "parry") {
             found.value = Math.min(PARRY_MAX_PERCENTAGE, found.value);
           }

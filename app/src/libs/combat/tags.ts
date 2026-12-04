@@ -1857,14 +1857,6 @@ export const recoil = (
   consequences: Map<string, Consequence>,
   target: BattleUserState,
 ) => {
-  const prevented = olderPreventResponse(
-    effect,
-    usersEffects,
-    "debuffprevent",
-    target,
-    "cannot be debuffed with recoil",
-  );
-  if (prevented) return prevented;
   const { power, qualifier } = getPower(effect);
   if (hasEffectActivated(effect)) {
     consequences.forEach((consequence, effectId) => {
@@ -1877,7 +1869,9 @@ export const recoil = (
         if (damageEffect) {
           const ratio = getEfficiencyRatio(damageEffect, effect);
           const convert = capConversion(effect, power, consequence.damage) * ratio;
-          consequence.recoil = convert;
+          if (convert > 0) {
+            consequence.recoil = Math.max(consequence.recoil ?? 0, convert);
+          }
         }
       }
     });
