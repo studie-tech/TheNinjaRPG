@@ -8,7 +8,7 @@ import { characterConfigValidator } from "@/validators/characterAsset";
 import { characterAssets } from "../../setup/characterSprites";
 
 describe("character imports", () => {
-  it("retains all existing design variants and custom poses", () => {
+  it("retains bundled design and variant coverage", () => {
     expect(characterAssets.length).toBeGreaterThan(63);
     expect(
       characterAssets.reduce(
@@ -16,11 +16,16 @@ describe("character imports", () => {
         0,
       ),
     ).toBeGreaterThan(1566);
-    for (const asset of characterAssets)
+  });
+
+  // Each design keeps its own validation budget as the catalog grows.
+  for (const asset of characterAssets) {
+    it(`validates variants and custom poses for ${asset.id}`, () => {
       expect(characterConfigValidator.safeParse(asset.characterConfig).success).toBe(
         true,
       );
-  }, 30_000);
+    }, 30_000);
+  }
 
   it("requires the configured default variant for both bodies", () => {
     const config = structuredClone(
