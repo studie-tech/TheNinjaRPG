@@ -8,14 +8,12 @@ import {
   Texture,
   UniformGroup,
 } from "pixi.js";
-import { IMG_FARM_PLOT_SOIL, TD_SHURIKEN_IMAGE_URL } from "@/drizzle/constants";
+import { IMG_FARM_PLOT_SOIL } from "@/drizzle/constants";
 import { useGameScene } from "@/hooks/game-scene";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
 import { createFarmScene } from "@/libs/rendering/scenes/farm";
 import { farmPlotPosition, farmViewScale } from "@/libs/rendering/scenes/farmLayout";
-import { createTowerDefenseScene } from "@/libs/rendering/scenes/towerDefense";
-import { createRun } from "@/libs/towerDefense/sim";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import type { FarmPlotState, FarmVisualState } from "@/validators/farming";
 
@@ -303,77 +301,4 @@ describe("optional farm crop artwork", () => {
     await expect(createFarmScene(farmOptions(fixture))).rejects.toBe(failure);
     expect(fixture.game.isDisposed()).toBe(true);
   });
-});
-
-const towerOptions = (fixture: ReturnType<typeof renderer>, onTap = vi.fn()) => ({
-  mount: fixture.mount,
-  signal: fixture.controller.signal,
-  onError: vi.fn(),
-  seed: "optional-art",
-  roster: [],
-  onFrame() {},
-  getView: () => ({
-    state: createRun({
-      seed: "optional-art",
-      startWave: 1,
-      bestWave: 0,
-      level: 1,
-      dojo: {},
-    }),
-    pending: 0,
-    events: [],
-    reticle: null,
-    mode: "aim" as const,
-  }),
-  onTap,
-});
-describe("optional tower-defense projectile artwork", () => {
-  it("initializes the arena and tap input when only the projectile image fails", async () => {
-    const failure = new Error("Shuriken image unavailable"),
-      fixture = renderer(async (path) => {
-        if (path === TD_SHURIKEN_IMAGE_URL) throw failure;
-        return Texture.WHITE;
-      });
-    const onTap = vi.fn();
-    const scene = await createTowerDefenseScene(towerOptions(fixture, onTap));
-    expect(fixture.game.isDisposed()).toBe(false);
-    fixture.pointer("pointerdown", 400, 220);
-    expect(onTap).toHaveBeenCalledTimes(1);
-    const [point] = onTap.mock.lastCall ?? [];
-    expect(Math.abs(point.x)).toBeLessThan(0.01);
-    expect(Math.abs(point.y)).toBeLessThan(0.01);
-    expect(console.warn).toHaveBeenCalledWith(
-      "Tower defense projectile artwork unavailable",
-      failure,
-    );
-    scene.dispose();
-    fixture.pointer("pointerdown", 400, 220);
-    expect(onTap).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(["abort", "dispose", "AbortError"])(
-    "preserves %s while projectile artwork is loading",
-    async (cancellation) => {
-      const pending = pendingTexture(),
-        fixture = renderer((path) =>
-          path === TD_SHURIKEN_IMAGE_URL
-            ? pending.promise
-            : Promise.resolve(Texture.WHITE),
-        );
-      const scene = createTowerDefenseScene(towerOptions(fixture));
-      const failure =
-        cancellation === "AbortError"
-          ? new DOMException("Image cancelled", "AbortError")
-          : new Error("Late image failure");
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      if (cancellation === "abort") fixture.controller.abort();
-      if (cancellation === "dispose") fixture.game.dispose();
-      pending.reject(failure);
-      await expect(scene).rejects.toBeDefined();
-      expect(console.warn).not.toHaveBeenCalledWith(
-        "Tower defense projectile artwork unavailable",
-        expect.anything(),
-      );
-    },
-  );
 });

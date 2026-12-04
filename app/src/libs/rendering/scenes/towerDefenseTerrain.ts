@@ -65,7 +65,7 @@ const TD_GROUND_DETAIL_SHARE = 0.4;
  * the rest of the battlefield stays dry ground, and its trees and rocks stand exactly
  * where the simulation collides with them.
  */
-export const prepareTowerDefenseTerrain = (
+export const prepareTowerDefenseField = (
   seed: string,
   size: number,
   openZone: { tiles: number } | { units: number } = { tiles: 9 },
@@ -128,28 +128,12 @@ export const prepareTowerDefenseTerrain = (
     );
     scenery.push(description);
   });
-  const terrain = buildHexTerrainData(
-    grid,
-    (tile) => {
-      const look = looks.get(`${tile.col},${tile.row}`);
-      if (!look) throw new Error("Tower defense terrain look is missing");
-      // The same water shelf, seabed and frozen coasts as combat and sector maps.
-      return {
-        color: look.spec.colors[look.variant] ?? look.spec.colors[0],
-        texture: look.spec.textureUrl,
-        depression: look.spec.depression,
-        isWater: look.spec.isWater,
-        waterDepth: look.spec.key === "ocean",
-        frost: terrainFrost(look.spec.key),
-        waveOffset: look.spec.isWater ? (Math.floor(prng() * 4) * Math.PI) / 2 : -1,
-      };
-    },
-    false,
-  );
   // The ragged hex rim leaves gaps up to a tile deep, so the solid ground ends one tile in.
   const solid = (edge: number) => Math.max(0, edge / unitPx - 1);
   return {
-    terrain,
+    grid,
+    looks,
+    prng,
     scenery: scenery.sort((a, b) => b.groundY - a.groundY),
     unitPx,
     /** The arena's centre in world pixels. */
@@ -159,5 +143,39 @@ export const prepareTowerDefenseTerrain = (
       x: solid(Math.min(centerPx.x - Math.min(...xs), Math.max(...xs) - centerPx.x)),
       y: solid(Math.min(centerPx.y - Math.min(...ys), Math.max(...ys) - centerPx.y)),
     },
+  };
+};
+
+/** Build the painted terrain representation from the same seeded field used by physical arenas. */
+export const prepareTowerDefenseTerrain = (
+  ...args: Parameters<typeof prepareTowerDefenseField>
+) => {
+  const field = prepareTowerDefenseField(...args);
+  const terrain = buildHexTerrainData(
+    field.grid,
+    (tile) => {
+      const look = field.looks.get(`${tile.col},${tile.row}`);
+      if (!look) throw new Error("Tower defense terrain look is missing");
+      // The same water shelf, seabed and frozen coasts as combat and sector maps.
+      return {
+        color: look.spec.colors[look.variant] ?? look.spec.colors[0],
+        texture: look.spec.textureUrl,
+        depression: look.spec.depression,
+        isWater: look.spec.isWater,
+        waterDepth: look.spec.key === "ocean",
+        frost: terrainFrost(look.spec.key),
+        waveOffset: look.spec.isWater
+          ? (Math.floor(field.prng() * 4) * Math.PI) / 2
+          : -1,
+      };
+    },
+    false,
+  );
+  return {
+    terrain,
+    scenery: field.scenery,
+    unitPx: field.unitPx,
+    center: field.center,
+    reach: field.reach,
   };
 };
