@@ -2,6 +2,7 @@ import type { AnimationClip, Material } from "three";
 import {
   Bone,
   Box3,
+  Color,
   DynamicDrawUsage,
   Float32BufferAttribute,
   Group,
@@ -29,6 +30,7 @@ export const createCharacterCrowd = (
   model: Pick<ReturnType<typeof createCharacterModel>, "root" | "skeleton">,
   clips: readonly AnimationClip[],
   capacity: number,
+  options: { effects?: boolean } = {},
 ) => {
   if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1024)
     throw new Error("Character crowd needs a bounded capacity");
@@ -37,6 +39,10 @@ export const createCharacterCrowd = (
     pose = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
       DynamicDrawUsage,
     ),
+    opacity = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(
+      DynamicDrawUsage,
+    ),
+    color = new Color(),
     meshes: InstancedMesh[] = [],
     materials = new Set<Material>(),
     bounds = new Box3(),
@@ -77,8 +83,23 @@ export const createCharacterCrowd = (
         "#include <skinning_pars_vertex>",
         boneShader,
       );
+      if (options.effects) {
+        shader.vertexShader =
+          `attribute float crowdOpacity; varying float crowdAlpha;\n${shader.vertexShader}`.replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\ncrowdAlpha = crowdOpacity;",
+          );
+        shader.fragmentShader =
+          `varying float crowdAlpha;\n${shader.fragmentShader}`.replace(
+            "#include <alphatest_fragment>",
+            "diffuseColor.a *= crowdAlpha;\n#include <alphatest_fragment>",
+          );
+      }
     };
-    material.customProgramCacheKey = () => `${key}/crowd-pose-v1/${extra}/${depth}`;
+    // Hashed coverage preserves scene depth and shadows without sorting translucent crowd members or adding a pass.
+    if (options.effects) material.alphaHash = true;
+    material.customProgramCacheKey = () =>
+      `${key}/crowd-pose-v1/${extra}/${depth}/${!!options.effects}`;
     materials.add(material);
     return material;
   };
@@ -145,6 +166,11 @@ export const createCharacterCrowd = (
       }
       const extra = geometry.hasAttribute("skinWeight1");
       geometry.setAttribute("crowdPose", pose);
+      if (options.effects) {
+        geometry.setAttribute("crowdOpacity", opacity);
+        mesh.setColorAt(0, color);
+        mesh.instanceColor?.setUsage(DynamicDrawUsage);
+      }
       geometry.boundingBox = atlas.bounds.clone();
       geometry.boundingSphere = atlas.bounds.getBoundingSphere(new Sphere());
       mesh.material = Array.isArray(source.material)
@@ -172,12 +198,24 @@ export const createCharacterCrowd = (
         bounds.makeEmpty();
       },
       /** Append one independently posed figure; zero allocation is needed in the caller's frame loop. */
-      add: (matrix: Matrix4, clip: string, seconds: number, loop = true) => {
+      add: (
+        matrix: Matrix4,
+        clip: string,
+        seconds: number,
+        loop = true,
+        effect?: { opacity?: number; tint?: number },
+      ) => {
         if (disposed) return;
         if (count >= capacity) throw new Error("Character crowd exceeds its capacity");
         atlas.sample(clip, seconds, loop, sampled);
         pose.setXYZ(count, sampled.x, sampled.y, sampled.z);
-        for (const mesh of meshes) mesh.setMatrixAt(count, matrix);
+        if (options.effects)
+          opacity.setX(count, Math.max(0, Math.min(1, effect?.opacity ?? 1)));
+        for (const mesh of meshes) {
+          mesh.setMatrixAt(count, matrix);
+          if (options.effects)
+            mesh.setColorAt(count, color.setHex(effect?.tint ?? 0xffffff));
+        }
         bounds.union(placed.copy(atlas.bounds).applyMatrix4(matrix));
         count++;
       },
@@ -185,10 +223,13 @@ export const createCharacterCrowd = (
       commit: () => {
         if (disposed) return;
         pose.needsUpdate = true;
+        if (options.effects) opacity.needsUpdate = true;
         for (const mesh of meshes) {
           mesh.count = count;
           mesh.visible = count > 0;
           mesh.instanceMatrix.needsUpdate = true;
+          if (options.effects && mesh.instanceColor)
+            mesh.instanceColor.needsUpdate = true;
           mesh.boundingBox ??= new Box3();
           mesh.boundingBox.copy(bounds);
           mesh.boundingSphere ??= new Sphere();

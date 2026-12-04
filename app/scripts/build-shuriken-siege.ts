@@ -6,8 +6,8 @@
  *     [--source itch] [--version 1.0.0] [--api https://www.theninja-rpg.com]
  *     [--out ../dist/shuriken-siege] [--cache ~/.cache/shuriken-siege]
  *
- * The roster, sounds and character catalog are snapshotted from the live game, and every
- * media file the arena can load is downloaded into the zip, so a portal serves the whole
+ * Sounds are snapshotted from the live game; immutable manifests identify native media.
+ * Every arena dependency is downloaded into the zip, so a portal serves the whole
  * game from its own CDN. See docs/ShurikenSiege.md.
  */
 import { execFileSync } from "node:child_process";
@@ -29,31 +29,20 @@ import { fileURLToPath } from "node:url";
 import tailwind from "@tailwindcss/postcss";
 import postcss from "postcss";
 import {
-  ID_ANIMATION_HIT,
-  ID_ANIMATION_SMOKE,
   IMG_LOADER,
   IMG_LOGO_FULL,
   IMG_LOGO_SHORT,
   SHURIKEN_SIEGE_LOGO_URL,
-  TD_BLAST_ANIMATION,
-  TD_SENTRY_ATLAS,
-  TD_SENTRY_EFFECTS,
   TD_SFX,
-  TD_SHURIKEN_IMAGE_URL,
   TD_STAGE_IMAGE_URLS,
 } from "@/drizzle/constants";
-import bakedWorldSources from "@/libs/rendering/bakedWorldSources.json";
-import { packCharacterCatalog } from "@/libs/characterSprites/transport";
-import { loadCharacterSceneSources, type CharacterSceneSources } from "@/libs/characterSprites/manifest";
-import { prepareTowerDefenseTerrain } from "@/libs/rendering/scenes/towerDefenseTerrain";
-import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
 import {
   SHURIKEN_SIEGE_TARGETS,
-  prepareCharacterCatalog,
   type ShurikenSiegeBuild,
   type ShurikenSiegeData,
   type ShurikenSiegeTarget,
 } from "@/standalone/shurikenSiege/build";
+import { collectShurikenSiegeMedia } from "@/standalone/shurikenSiege/media";
 import { bundledMediaKey, transformImageUrl } from "@/utils/image";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -62,10 +51,6 @@ const bun = (globalThis as unknown as { Bun: BunBundler }).Bun;
 const ENTRY = join(APP, "src/standalone/shurikenSiege/main.tsx");
 const STYLES = join(APP, "src/standalone/shurikenSiege/styles.css");
 const SHIMS = join(APP, "src/standalone/shurikenSiege/shims");
-/** Arena terrain is seeded per run; this many seeds cover every look it can roll. */
-const TERRAIN_SEEDS = 400;
-const TERRAIN_SIZE = 29;
-
 /** Each target's links, and the portal SDK its page loads. */
 const TARGETS: Record<ShurikenSiegeTarget, { links: boolean; sdk?: string }> = {
   // itch.io, Newgrounds: links back to TheNinja-RPG are welcome.
@@ -119,17 +104,11 @@ console.log(`Shuriken Siege ${version}: ${targets.join(", ")} from ${api}`);
 mkdirSync(cache, { recursive: true });
 
 // 1. Game data, as the live game serves it
-const [roster, assets, packedCatalog] = await Promise.all([
-  trpcQuery<ShurikenSiegeData["roster"]>("towerDefense.getRoster", null),
-  trpcQuery<ShurikenSiegeData["assets"]>("misc.getAllGameAssetNames", {
-    ids: [ID_ANIMATION_HIT, ID_ANIMATION_SMOKE, ...Object.values(TD_SFX)],
-  }),
-  trpcQuery<CharacterSceneSources>("gameAsset.getCharacterSceneCatalog", undefined),
+const [assets, nativeMedia] = await Promise.all([
+  trpcQuery<ShurikenSiegeData["assets"]>("misc.getAllGameAssetNames", { ids: Object.values(TD_SFX) }),
+  collectShurikenSiegeMedia(),
 ]);
-const { characterCatalog, media: characterMedia } = prepareCharacterCatalog(
-  packCharacterCatalog(await loadCharacterSceneSources(packedCatalog)),
-);
-console.log(`Data: ${roster.length} enemies, ${assets.length} assets`);
+console.log(`Data: ${assets.length} sound assets, ${nativeMedia.size} native media files`);
 
 // 2. Every media file the game can request
 const media = new Set<string>();
@@ -137,14 +116,10 @@ const addMedia = (url: string | null | undefined) => {
   if (url && /^https?:\/\//.test(url)) media.add(bundledMediaKey(transformImageUrl(url)));
 };
 for (const url of [
-  TD_SHURIKEN_IMAGE_URL,
-  TD_SENTRY_ATLAS.url,
-  TD_BLAST_ANIMATION.image,
   SHURIKEN_SIEGE_LOGO_URL,
   IMG_LOGO_FULL,
   IMG_LOGO_SHORT,
   IMG_LOADER,
-  ...Object.values(TD_SENTRY_EFFECTS).map((effect) => effect.image),
   ...Object.values(TD_STAGE_IMAGE_URLS),
 ])
   addMedia(url);
@@ -152,29 +127,7 @@ for (const asset of assets) {
   addMedia(asset.url);
   addMedia(asset.image);
 }
-for (const enemy of roster) {
-  addMedia(enemy.avatar);
-  for (const animation of Object.values(enemy.animations ?? {})) {
-    if (!animation) continue;
-    // The arena draws enemies from the small sheets; older art has only the full one.
-    addMedia(animation.smallUrl ?? animation.url);
-  }
-}
-for (const url of characterMedia) addMedia(url);
-const worldPaths = new Set<string>();
-for (let seed = 0; seed < TERRAIN_SEEDS; seed++)
-  collectStrings(prepareTowerDefenseTerrain(`shuriken-siege-${seed}`, TERRAIN_SIZE), (value) => {
-    if (value.startsWith("/world-art/")) worldPaths.add(value);
-    else addMedia(value);
-  });
-for (const path of worldPaths) collectStrings(worldAssetSource(path), addMedia);
-// Scenery casts baked shadows from atlases keyed by the artwork they belong to.
-const scenery = [...media];
-for (const [key, source] of Object.entries(bakedWorldSources))
-  if (scenery.some((url) => key.includes(url) || key.includes(rawUploadUrl(url)))) {
-    collectStrings(JSON.parse(key), addMedia);
-    collectStrings(source, addMedia);
-  }
+for (const url of nativeMedia) addMedia(url);
 console.log(`Media: ${media.size} files`);
 
 // 3. Download them once into the cache, named by content so portals serve the right type
@@ -219,11 +172,10 @@ const bundle = await bun.build({
           "@/layout/Link": "Link.tsx",
           "@/layout/Image": "Image.tsx",
           "@/libs/toast": "toast.tsx",
-          "@/hooks/characterSprites": "characterSprites.ts",
           "@sentry/nextjs": "sentry.ts",
         };
         builder.onResolve(
-          { filter: /^(@\/layout\/(Link|Image)|@\/libs\/toast|@\/hooks\/character|@sentry\/nextjs)$/ },
+          { filter: /^(@\/layout\/(Link|Image)|@\/libs\/toast|@sentry\/nextjs)$/ },
           (resolved: { path: string }) => ({ path: join(SHIMS, shims[resolved.path] ?? "") }),
         );
         // Anything Next.js-specific left in the game's imports is a mistake to surface.
@@ -265,7 +217,7 @@ for (const target of targets) {
     copyFileSync(join(cache, name), join(dir, "assets", name));
     mediaMap[url] = `assets/${name}`;
   }
-  const data: ShurikenSiegeData = { roster, assets, characterCatalog, media: mediaMap };
+  const data: ShurikenSiegeData = { assets, media: mediaMap };
   writeFileSync(join(dir, "data.json"), JSON.stringify(data));
   const build: ShurikenSiegeBuild = {
     target,
@@ -366,20 +318,6 @@ async function trpcQuery<T>(path: string, input: unknown): Promise<T> {
   const body = (await response.json()) as { result?: { data?: { json?: T } } };
   if (body.result?.data?.json === undefined) throw new Error(`No data from ${path}`);
   return body.result.data.json;
-}
-
-/** A Bunny URL as its UploadThing original, the host baked sources may still name. */
-function rawUploadUrl(url: string) {
-  return url.replace("https://uploadthing.b-cdn.net/", "https://ui0arpl8sm.ufs.sh/");
-}
-
-/** Every string inside a value, at any depth. */
-function collectStrings(value: unknown, visit: (value: string) => void, seen = new Set()) {
-  if (typeof value === "string") visit(value);
-  else if (value && typeof value === "object" && !seen.has(value)) {
-    seen.add(value);
-    for (const child of Object.values(value)) collectStrings(child, visit, seen);
-  }
 }
 
 /** A file extension for a media file; extensionless uploads are named by their type. */

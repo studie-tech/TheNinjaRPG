@@ -1,0 +1,50 @@
+{
+  "kunai": {
+    "bytes": 5367,
+    "decodedBytes": 18404,
+    "sha256": "fa0c91f9c0b475469745247273b25289568a95a89cb3440d0990033c385d1bce",
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw0srx5T2j854CWbaITZyegfXimvd7s16cO0h"
+  },
+  "mortar": {
+    "bytes": 5694,
+    "decodedBytes": 15192,
+    "sha256": "5f72a1a341ef9cb901e8beea8d7a91673a564dd65d98f007fd5767f1a8333fb4",
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrfSLVchuJPmdY8zI2ptZXAoEj1c6BMKvrQOx"
+  },
+  "rod": {
+    "bytes": 7950,
+    "decodedBytes": 18532,
+    "sha256": "ce13040e0df6e62fac9acf7ccc96757c08874bcc750cf83acc2034625590d7eb",
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm3FXM2HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap"
+  },
+  "frost": {
+    "bytes": 4683,
+    "decodedBytes": 12480,
+    "sha256": "cfd77850db19276509189b4085bf465e2d762a9f45dc102d50e35c8cd20bc2ad",
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJY27usnOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d"
+  },
+  "sensor": {
+    "bytes": 4340,
+    "decodedBytes": 12080,
+    "sha256": "60e81975e74da7b7ecd40fb26d3ef7b780b16d333456bfa5c01d0b885212d673",
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6Kuq9LDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH"
+  },
+  "projectile-kunai": {
+    "bytes": 1971,
+    "decodedBytes": 5640,
+    "sha256": "90eb12185e1d0980909e34aba88c121684fbaf2be321b61c5c229178a30a736e",
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6IIuIQDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH"
+  },
+  "projectile-bomb": {
+    "bytes": 1962,
+    "decodedBytes": 4076,
+    "sha256": "c2060deef2ec7a80d339036b9292f66ab37529379e80c63136b4caa7bd226485",
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2Q65aSnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8"
+  },
+  "shuriken": {
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe7zjnXyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+    "sha256": "3293f98788d43bc55ec6bbb2ef5d6d40b10bea620bc2729bda486b1355a99175",
+    "bytes": 2671,
+    "decodedBytes": 6560
+  }
+}
