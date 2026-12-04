@@ -85,6 +85,8 @@ export type WorldSceneryCatalog = {
       /** Projected extent at the reference world camera, so low cover keeps its footprint instead of becoming tall. */
       displayHeight: number;
       randomRotation: boolean;
+      /** Peak horizontal bend per metre of height about the ground pivot; rigid props omit this field. */
+      wind?: number;
     }
   >;
 };
