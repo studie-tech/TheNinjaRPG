@@ -52,7 +52,7 @@ const fixture = (own = false) => {
     near: (_point, radius) =>
       visibility === "near" || (visibility === "retained" && radius >= 10),
   });
-  const snapshot = {
+  const snapshot: TravelActorsSnapshot = {
     sector: 724,
     grid: createHexGrid(40, 12, 12, { x: 0, y: 0 }),
     users: [
@@ -78,7 +78,7 @@ const fixture = (own = false) => {
     showUsers: true,
     bracketFilter: null,
     friendlyAttack: false,
-    structureObjectiveIds: new Set<string>(),
+    unmarkedObjectiveIds: new Set<string>(),
   } satisfies TravelActorsSnapshot;
   actors.sync(snapshot);
   return {
@@ -172,4 +172,39 @@ it("backs off failed model and fallback downloads instead of repeating them on e
   await settle();
   expect(f.load).toHaveBeenCalledTimes(2);
   expect(fallback).toHaveBeenCalledTimes(2);
+});
+
+it("uses scripted story waypoints, terrain height and fixed dialogue facing independently of idle turns", async () => {
+  const f = fixture();
+  const user = f.snapshot.users[0]!;
+  user.isStoryActor = true;
+  user.npcWalk = {
+    tiles: [
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+      { x: 3, y: 4 },
+    ],
+    startAt: 1000,
+    stepMs: 1000,
+    facing: 4,
+  };
+  f.snapshot.showUsers = false;
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.actors.update(1000, 0.1, false, undefined, 1500);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  expect(record.root.position.toArray()).toEqual([7.5, 0, -6]);
+  expect(record.yaw).toBeCloseTo(Math.PI / 2);
+  f.actors.update(2000, 0.1, false, undefined, 2500);
+  expect(record.root.position.toArray()).toEqual([9, 0, -9]);
+  expect(Math.abs(record.yaw)).toBeCloseTo(Math.PI);
+  f.actors.update(100000, 0.1, false, undefined, 4000);
+  expect(record.root.position.toArray()).toEqual([9, 0, -12]);
+  expect(record.yaw).toBeCloseTo((-Math.PI * 2) / 3);
+  f.actors.update(200000, 0.1, false, undefined, 5000);
+  expect(record.yaw).toBeCloseTo((-Math.PI * 2) / 3);
+  f.actors.update(300000, 0.1, true, undefined, 1400);
+  expect(record.root.position.toArray()).toEqual([6, 0, -6]);
+  expect(record.moving).toBe(false);
 });

@@ -129,8 +129,8 @@ export const Spotlight = ({
         className={cn("absolute", shape === "rect" && "rounded-lg", holeClassName)}
         style={spotlightHoleStyle(box)}
       >
-        {shape === "hex" ? (
-          <HexRing box={box} ping={ping} pin={getPinCutout(pin, box)} />
+        {shape !== "rect" ? (
+          <HexRing box={box} shape={shape} ping={ping} pin={getPinCutout(pin, box)} />
         ) : (
           ping && (
             <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
@@ -173,10 +173,12 @@ export const Spotlight = ({
  */
 const HexRing = ({
   box,
+  shape,
   ping,
   pin,
 }: {
   box: SpotlightBox;
+  shape: SpotlightShape;
   ping: boolean;
   pin?: PinCutout;
 }) => {
@@ -209,7 +211,7 @@ const HexRing = ({
       )}
       {ping && (
         <polygon
-          points={HEX_RING_POINTS}
+          points={ringPoints(shape)}
           mask={mask}
           className="animate-spotlight-hex-ping fill-none stroke-amber-300 [transform-box:fill-box] [transform-origin:center] motion-reduce:hidden"
           style={
@@ -223,7 +225,7 @@ const HexRing = ({
         />
       )}
       <polygon
-        points={HEX_RING_POINTS}
+        points={ringPoints(shape)}
         mask={mask}
         className="fill-none stroke-amber-400"
         strokeWidth={3}
@@ -261,8 +263,8 @@ export const SpotlightDim = ({
       <defs>
         <mask id={maskId}>
           <rect width="100%" height="100%" fill="white" />
-          {box && shape === "hex" ? (
-            <polygon points={hexPoints(box, HOLE_PADDING_PX)} fill="black" />
+          {box && shape !== "rect" ? (
+            <polygon points={hexPoints(box, HOLE_PADDING_PX, shape)} fill="black" />
           ) : box ? (
             <rect
               x={box.left - HOLE_PADDING_PX}
@@ -805,8 +807,20 @@ export const setToastClearance = (source: string, top: number | null) => {
 };
 
 /** The outline a spotlight on `element` takes, as the element marks it. */
-export const getSpotlightShape = (element: Element): SpotlightShape =>
-  element.getAttribute("data-spotlight-shape") === "hex" ? "hex" : "rect";
+export const getSpotlightShape = (element: Element): SpotlightShape => {
+  if (element.getAttribute("data-spotlight-shape") !== "hex") return "rect";
+  const polygon = element.getAttribute("data-spotlight-polygon");
+  const points = polygon?.split(" ").map((point) => point.split(",").map(Number));
+  // Only six finite projected corners become SVG coordinates; other elements keep the normal hex.
+  return points?.length === 6 &&
+    points.every((point) => point.length === 2 && point.every(Number.isFinite))
+    ? `hex:${points.map((point) => point.map((n) => n * 100).join(",")).join(" ")}`
+    : "hex";
+};
+
+/** A physical map supplies its projected corners; flat maps use the fixed tile outline. */
+const ringPoints = (shape: SpotlightShape) =>
+  shape.startsWith("hex:") ? shape.slice(4) : HEX_RING_POINTS;
 
 /**
  * Where a map pin standing on a ringed hex stands, as an element marks it: `left,top,width,
@@ -864,12 +878,13 @@ const getPinCutout = (
 };
 
 /** The flat-topped hex filling `box` grown by `padding`, as SVG polygon points. */
-const hexPoints = (box: SpotlightBox, padding: number) => {
+const hexPoints = (box: SpotlightBox, padding: number, shape: SpotlightShape) => {
   const left = box.left - padding,
     top = box.top - padding,
     width = box.width + padding * 2,
     height = box.height + padding * 2;
-  return HEX_RING_POINTS.split(" ")
+  return ringPoints(shape)
+    .split(" ")
     .map((point) => {
       const [x = 0, y = 0] = point.split(",").map(Number);
       return `${left + (width * x) / 100},${top + (height * y) / 100}`;
@@ -987,7 +1002,7 @@ const MARK_PADDING_PX = 3;
 /** A highlighted element's viewport box. */
 export type SpotlightBox = TutorialScreenBox;
 /** The outline of a spotlight's hole. */
-export type SpotlightShape = "rect" | "hex";
+export type SpotlightShape = "rect" | "hex" | `hex:${string}`;
 /** A pin cut out of the hex ring, in its viewBox units. */
 type PinCutout = {
   head: { cx: number; cy: number; rx: number; ry: number };

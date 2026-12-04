@@ -10,16 +10,23 @@ import {
   Mesh,
   MeshStandardMaterial,
   MOUSE,
+  Raycaster,
   Sphere,
   TOUCH,
+  Vector2,
   Vector3,
 } from "three";
+import type { MapAnchor } from "@/libs/mapAnchors";
 import type {
   createTravelScene,
   TravelPick,
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
 import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
+import {
+  travelViewportHeight,
+  watchTravelViewport,
+} from "@/libs/rendering/scenes/travelViewport";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldSector } from "@/libs/rendering/world3d/sector";
@@ -44,11 +51,11 @@ export const createWorldTravelScene = async (
 ) => {
   const game = createWorldScene({
     ...options,
-    height: (width) =>
+    height: () =>
       options.mount.closest<HTMLElement>("[data-travel-viewport]")?.clientHeight ||
       (options.mount.closest('[data-world-expanded="true"]')
         ? window.innerHeight
-        : Math.max(width * 0.7, Math.min(window.innerHeight * 0.6, 600))),
+        : travelViewportHeight(options.mount, 300, 640, { hasRowBelow: true })),
   });
   const generator = createSectorGenerator();
   const sectors = new Map<number, Sector>();
@@ -128,6 +135,67 @@ export const createWorldTravelScene = async (
     return Number.isFinite(min.x)
       ? new DOMRect(min.x, min.y, max.x - min.x, max.y - min.y)
       : null;
+  };
+  /** Physical standing positions also drive speech, lessons and the conversation camera. */
+  const anchorPose = (anchor: MapAnchor) => {
+    if (anchor.kind !== "tile") {
+      const record =
+        anchor.kind === "actor"
+          ? actors.records.get(anchor.key)
+          : [...actors.records.values()].find((entry) => entry.placement.questId);
+      if (!record) return null;
+      return { foot: record.root.position, height: 1.9 * record.root.scale.y };
+    }
+    const foot = point(anchor.sector, anchor.x, anchor.y);
+    return foot ? { foot, height: 1.9 } : null;
+  };
+  const reportAnchors = () => {
+    const anchors = options.anchors;
+    if (!anchors) return;
+    const { width, height } = game.canvas.getBoundingClientRect();
+    const project = (at: { x: number; y: number; z: number }) => {
+      const p = new Vector3(at.x, at.y, at.z).project(game.camera);
+      return { x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 };
+    };
+    for (const [id, { anchor }] of anchors.wanted()) {
+      const pose = anchorPose(anchor);
+      if (!pose) {
+        anchors.report(id, null);
+        continue;
+      }
+      const foot = project(pose.foot);
+      const top = project({ ...pose.foot, y: pose.foot.y + pose.height });
+      const tileBack = project({ ...pose.foot, z: pose.foot.z - Math.sqrt(3) });
+      const tileFront = project({ ...pose.foot, z: pose.foot.z + Math.sqrt(3) });
+      const entry = anchor.kind === "tile" ? sectors.get(anchor.sector) : undefined;
+      const tile =
+        anchor.kind === "tile"
+          ? entry?.grid.getHex({ col: anchor.x, row: anchor.y })
+          : undefined;
+      const polygon =
+        tile && entry
+          ? tile.corners.map((corner) => {
+              const at = worldGroundPoint(corner, tile.width);
+              return project({
+                x: at.x + entry.model.container.position.x,
+                y: pose.foot.y,
+                z: at.z + entry.model.container.position.z,
+              });
+            })
+          : undefined;
+      anchors.report(id, {
+        x: foot.x,
+        foot: foot.y,
+        top: top.y,
+        tile: Math.max(
+          1,
+          Math.hypot(tileFront.x - tileBack.x, tileFront.y - tileBack.y),
+        ),
+        width,
+        height,
+        polygon,
+      });
+    }
   };
   const pick = (event: { clientX: number; clientY: number }): TravelPick => {
     const ray = game.rayAt(event);
@@ -240,7 +308,7 @@ export const createWorldTravelScene = async (
           snapshot.viewer,
           snapshot.showUsers,
           snapshot.bracketFilter,
-          snapshot.structureObjectiveIds,
+          snapshot.unmarkedObjectiveIds,
           effects.wildlife,
           entry.model.grid,
         ];
@@ -265,15 +333,26 @@ export const createWorldTravelScene = async (
       const own =
         actors.records.get(`user:${snapshot.viewer?.userId}`)?.root.position ??
         point(snapshot.sector, snapshot.col, snapshot.row);
+      let cameraMoving = false;
       if (own && !manualCamera) {
-        const target = new Vector3(own.x, own.y, own.z),
-          shift = target
-            .sub(game.controls.target)
-            .multiplyScalar(reduced ? 1 : -Math.expm1(-8 * delta));
+        const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
+        const target = focus
+          ? new Vector3(
+              (own.x + focus.foot.x) / 2,
+              (own.y + focus.foot.y + focus.height / 2) / 2,
+              (own.z + focus.foot.z) / 2,
+            )
+          : new Vector3(own.x, own.y, own.z);
+        cameraMoving = target.distanceToSquared(game.controls.target) > 0.000001;
+        const shift = target
+          .sub(game.controls.target)
+          .multiplyScalar(reduced ? 1 : -Math.expm1(-8 * delta));
         game.camera.position.add(shift);
         game.controls.target.add(shift);
         game.controls.update();
       }
+      game.camera.updateMatrixWorld(true);
+      reportAnchors();
       const sun = worldSunlight(snapshot.lightDate);
       const ambient = effects.dayNight ? snapshot.brightness : 1;
       game.lighting.ambient.intensity = 0.2 + ambient * 1.8;
@@ -288,9 +367,13 @@ export const createWorldTravelScene = async (
       if (
         !reduced &&
         (moving ||
+          cameraMoving ||
           [...actors.records.values()].some(
             (record) =>
-              record.root.visible && (record.model || record.placement.user?.npcWander),
+              record.root.visible &&
+              (record.model ||
+                record.placement.user?.npcWander ||
+                record.placement.user?.npcWalk),
           ))
       )
         frame = requestAnimationFrame(tick);
@@ -479,6 +562,7 @@ export const createWorldTravelScene = async (
     }
   };
   let windowRequest: Promise<void> | null = null;
+  let currentSceneryReady: Promise<void> = Promise.resolve();
   const requestWindowUpdate = () => {
     // Presence, locations and a crossing's window arrive together; reconcile their latest snapshot once.
     windowRequest ??= new Promise<void>((resolve) => setTimeout(resolve, 50)).then(
@@ -487,6 +571,7 @@ export const createWorldTravelScene = async (
         return disposed ? undefined : updateWindow();
       },
     );
+    currentSceneryReady = windowRequest;
     return windowRequest;
   };
   const down = new Map<number, { x: number; y: number }>();
@@ -546,7 +631,7 @@ export const createWorldTravelScene = async (
   game.controls.touches.TWO = TOUCH.DOLLY_PAN;
   game.controls.screenSpacePanning = false;
   game.controls.minZoom = 0.8;
-  game.controls.maxZoom = 3;
+  game.controls.maxZoom = 5;
   game.canvas.setAttribute(
     "aria-label",
     "Three-dimensional world map. Drag to pan, right-drag to rotate; scroll or pinch to zoom.",
@@ -559,6 +644,11 @@ export const createWorldTravelScene = async (
   game.canvas.addEventListener("pointercancel", pointerCancel);
   document.addEventListener("visibilitychange", wake);
   motion.addEventListener("change", wake);
+  const stopAnchors = options.anchors?.onWanted(wake);
+  const stopViewport = watchTravelViewport(() => {
+    game.resize();
+    wake();
+  });
   const unsubscribe = subscribeVisualEffects((effect, enabled) => {
     effects[effect] = enabled;
     wake();
@@ -577,6 +667,8 @@ export const createWorldTravelScene = async (
       snapshot.showUsers,
       snapshot.bracketFilter,
       snapshot.motionSteps,
+      snapshot.cameraFocus,
+      snapshot.unmarkedObjectiveIds,
       effects.sunlight || effects.dayNight
         ? Math.floor((snapshot.weatherTime ?? Date.now()) / 1000)
         : 0,
@@ -606,6 +698,10 @@ export const createWorldTravelScene = async (
     route.geometry.dispose();
     lineMaterial.dispose();
     unsubscribe();
+    stopAnchors?.();
+    stopViewport();
+    for (const [id] of options.anchors?.wanted() ?? [])
+      options.anchors?.report(id, null);
     game.controls.removeEventListener("change", changed);
     document.removeEventListener("visibilitychange", wake);
     motion.removeEventListener("change", wake);
@@ -657,6 +753,33 @@ export const createWorldTravelScene = async (
       return record?.root.visible
         ? projectBounds(new Box3().setFromObject(record.proxy))
         : null;
+    },
+    /** The current sector is installed only after its scenery owners have settled. */
+    sceneryReady: () => currentSceneryReady,
+    /** Test actual scene triangles along the camera ray, including instanced scenery. */
+    isTileCovered: (sector: number, at: { x: number; y: number }) => {
+      const foot = point(sector, at.x, at.y);
+      if (!foot) return false;
+      game.scene.updateMatrixWorld(true);
+      game.camera.updateMatrixWorld(true);
+      const target = new Vector3(foot.x, foot.y + 0.9, foot.z);
+      const projected = target.clone().project(game.camera);
+      const ray = new Raycaster();
+      ray.setFromCamera(new Vector2(projected.x, projected.y), game.camera);
+      ray.far = Math.max(
+        0,
+        target.clone().sub(ray.ray.origin).dot(ray.ray.direction) - 0.1,
+      );
+      return (
+        ray.intersectObjects(
+          [...sectors.values()].flatMap((entry) => [
+            entry.model.structures.container,
+            entry.model.scenery.container,
+            entry.model.walls.container,
+          ]),
+          true,
+        ).length > 0
+      );
     },
     structureBounds: (id: string) => {
       for (const entry of sectors.values()) {

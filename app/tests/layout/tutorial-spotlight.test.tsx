@@ -7,6 +7,7 @@ import {
   getPanelPlaceOverDialog,
   getSpotlightPanel,
   getSpotlightScene,
+  getSpotlightShape,
   getToastClearance,
   getUsableHighlightElement,
   Spotlight,
@@ -489,4 +490,27 @@ describe("toast clearance", () => {
     view.unmount();
     expect(root.getPropertyValue("--tutorial-toast-top")).toBe("");
   });
+});
+
+it("rings the projected corners of a rotated map hex and rejects malformed geometry", () => {
+  const tile = document.createElement("div");
+  tile.dataset.spotlightShape = "hex";
+  tile.dataset.spotlightPolygon = "0,0.6 0.2,0.2 0.65,0 1,0.4 0.8,0.8 0.35,1";
+  const shape = getSpotlightShape(tile);
+  render(
+    <Spotlight
+      box={{ top: 100, left: 100, width: 200, height: 120 }}
+      shape={shape}
+      pointer={false}
+      ping={false}
+    />,
+  );
+  const ring = document.querySelector("polygon.stroke-amber-400");
+  expect(ring?.getAttribute("points")).toBe("0,60 20,20 65,0 100,40 80,80 35,100");
+  const hole = document.querySelector('polygon[fill="black"]');
+  expect(hole?.getAttribute("points")).toBe(
+    "92,173.6 135.2,119.2 232.4,92 308,146.4 264.8,200.8 167.6,228",
+  );
+  tile.dataset.spotlightPolygon = "NaN,0 0,1";
+  expect(getSpotlightShape(tile)).toBe("hex");
 });
