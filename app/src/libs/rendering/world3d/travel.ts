@@ -2,12 +2,15 @@ import {
   Box3,
   BufferGeometry,
   CylinderGeometry,
+  Frustum,
   Group,
   Line,
   LineBasicMaterial,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   MOUSE,
+  Sphere,
   TOUCH,
   Vector3,
 } from "three";
@@ -52,6 +55,9 @@ export const createWorldTravelScene = async (
   const pending = new Set<AbortController>();
   const effects = readVisualEffects();
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const view = new Frustum(),
+    viewMatrix = new Matrix4(),
+    sphere = new Sphere();
   const markerGeometry = new CylinderGeometry(0.25, 0.35, 1, 6);
   const markerMaterial = new MeshStandardMaterial({ color: "#b49851", roughness: 0.8 });
   const lineMaterial = new LineBasicMaterial({ color: "#67ead4", depthWrite: false });
@@ -87,6 +93,11 @@ export const createWorldTravelScene = async (
       wake();
     },
     point,
+    near: (point, radius) => {
+      sphere.center.set(point.x, point.y, point.z);
+      sphere.radius = radius;
+      return view.intersectsSphere(sphere);
+    },
     map: (duty) => {
       const snapshot = options.getSnapshot(),
         entry = snapshot.window.find((e) => e.sector === snapshot.sector);
@@ -121,7 +132,9 @@ export const createWorldTravelScene = async (
   const pick = (event: { clientX: number; clientY: number }): TravelPick => {
     const ray = game.rayAt(event);
     game.scene.updateMatrixWorld(true);
-    const proxies = [...actors.records.values()].map((record) => record.proxy);
+    const proxies = [...actors.records.values()]
+      .filter((record) => record.root.visible && (record.model || record.fallback))
+      .map((record) => record.proxy);
     const roots = [...sectors.values()].flatMap((entry) => [
       entry.model.terrain.container,
       entry.model.structures.container,
@@ -211,6 +224,13 @@ export const createWorldTravelScene = async (
       const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       const reduced = motion.matches || !effects.spriteAnimations;
+      game.camera.updateMatrixWorld(true);
+      view.setFromProjectionMatrix(
+        viewMatrix.multiplyMatrices(
+          game.camera.projectionMatrix,
+          game.camera.matrixWorldInverse,
+        ),
+      );
       if (entry && now - lastSync >= 100) {
         lastSync = now;
         const next = [
@@ -268,7 +288,8 @@ export const createWorldTravelScene = async (
         !reduced &&
         (moving ||
           [...actors.records.values()].some(
-            (record) => record.model || record.placement.user?.npcWander,
+            (record) =>
+              record.root.visible && (record.model || record.placement.user?.npcWander),
           ))
       )
         frame = requestAnimationFrame(tick);
@@ -631,7 +652,9 @@ export const createWorldTravelScene = async (
     },
     actorBounds: (key: string) => {
       const record = actors.records.get(key);
-      return record ? projectBounds(new Box3().setFromObject(record.proxy)) : null;
+      return record?.root.visible
+        ? projectBounds(new Box3().setFromObject(record.proxy))
+        : null;
     },
     structureBounds: (id: string) => {
       for (const entry of sectors.values()) {
