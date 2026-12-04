@@ -17,6 +17,7 @@ import {
   getHighlightScrollDirection,
   isUsableHighlightRect,
   TUTORIAL_LAYOUT_EVENT,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
   type TutorialScreenBox,
 } from "@/libs/tutorial";
 import { getScrollBehavior } from "@/utils/dom";
@@ -375,7 +376,8 @@ const SpotlightMarkRing = ({ mark }: { mark: SpotlightMark }) => {
 export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
   const direction = getHighlightScrollDirection(box, window.innerHeight);
   if (direction) return <SpotlightEdgePointer box={box} direction={direction} />;
-  const below = box.top + box.height + 64 < window.innerHeight;
+  const below =
+    box.top + box.height + TUTORIAL_MAP_POINTER_CLEARANCE_PX < window.innerHeight;
   return (
     <Image
       src={IMG_URL_HANDPOINTER}
@@ -389,7 +391,9 @@ export const SpotlightPointer = ({ box }: { box: SpotlightBox }) => {
       width={80}
       height={80}
       style={{
-        top: below ? box.top + box.height + 8 : Math.max(0, box.top - 64),
+        top: below
+          ? box.top + box.height + 8
+          : Math.max(0, box.top - TUTORIAL_MAP_POINTER_CLEARANCE_PX),
         left: Math.max(
           4,
           Math.min(window.innerWidth - 60, box.left + box.width / 2 - 20),

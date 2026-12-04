@@ -536,8 +536,8 @@ export const createWorldTravelScene = async (
             // The same local volume gives nearby characters readable scale and sharper shadows.
             game.fit(
               new Box3(
-                new Vector3(center.x - 12, center.y, center.z - 12),
-                new Vector3(center.x + 12, center.y + 5, center.z + 12),
+                new Vector3(center.x - 36, center.y, center.z - 36),
+                new Vector3(center.x + 36, center.y + 5, center.z + 36),
               ),
               new Vector3(0, 40, 35),
             );
@@ -762,24 +762,24 @@ export const createWorldTravelScene = async (
       if (!foot) return false;
       game.scene.updateMatrixWorld(true);
       game.camera.updateMatrixWorld(true);
-      const target = new Vector3(foot.x, foot.y + 0.9, foot.z);
-      const projected = target.clone().project(game.camera);
+      const obstacles = [...sectors.values()].flatMap((entry) => [
+        entry.model.terrain.container,
+        entry.model.structures.container,
+        entry.model.scenery.container,
+        entry.model.walls.container,
+      ]);
       const ray = new Raycaster();
-      ray.setFromCamera(new Vector2(projected.x, projected.y), game.camera);
-      ray.far = Math.max(
-        0,
-        target.clone().sub(ray.ray.origin).dot(ray.ray.direction) - 0.1,
-      );
-      return (
-        ray.intersectObjects(
-          [...sectors.values()].flatMap((entry) => [
-            entry.model.structures.container,
-            entry.model.scenery.container,
-            entry.model.walls.container,
-          ]),
-          true,
-        ).length > 0
-      );
+      // A low roof edge can hide the feet while leaving the torso clear, or the reverse.
+      return [0.1, 0.9, 1.7].some((height) => {
+        const target = new Vector3(foot.x, foot.y + height, foot.z);
+        const projected = target.clone().project(game.camera);
+        ray.setFromCamera(new Vector2(projected.x, projected.y), game.camera);
+        ray.far = Math.max(
+          0,
+          target.clone().sub(ray.ray.origin).dot(ray.ray.direction) - 0.1,
+        );
+        return ray.intersectObjects(obstacles, true).length > 0;
+      });
     },
     structureBounds: (id: string) => {
       for (const entry of sectors.values()) {
