@@ -144,4 +144,33 @@ describe("3D village walls", () => {
     expect(root.children).toEqual([mesh]);
     expect(mesh.position.y).toBe(2);
   });
+
+  it("keeps distant scenery in independently culled batches without duplicating source resources", () => {
+    const root = new Group();
+    const source = new Mesh(new BoxGeometry(1, 2, 1), new MeshStandardMaterial());
+    root.add(source);
+    const placements = [
+      new Matrix4().makeTranslation(1, 3, 1),
+      new Matrix4().makeTranslation(2, 3, 2),
+      new Matrix4().makeTranslation(101, 3, 101),
+    ];
+    const instances = instanceWorldModel(root, placements, 8);
+    const batches = instances.container.children as InstancedMesh[];
+    expect(batches.map((mesh) => mesh.count)).toEqual([2, 1]);
+    const actual = new Matrix4();
+    let index = 0;
+    for (const mesh of batches) {
+      expect(mesh.geometry).toBe(source.geometry);
+      expect(mesh.material).toBe(source.material);
+      expect(mesh.boundingSphere!.radius).toBeLessThan(3);
+      expect(mesh.frustumCulled).toBe(true);
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, actual);
+        expect(actual.elements).toEqual(placements[index++]!.elements);
+      }
+    }
+    instances.dispose();
+    source.geometry.dispose();
+    source.material.dispose();
+  });
 });

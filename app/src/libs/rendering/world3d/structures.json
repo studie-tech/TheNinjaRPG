@@ -105,6 +105,51 @@
         "y": 0,
         "z": 4.1
       }
+    },
+    "akikaze/traininggrounds": {
+      "route": "/traininggrounds",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-traininggrounds-b9e4388e442d1ec07b5ad424.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmAo7B9HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+        "sha256": "1db92b28f092af761fcf90d93e5271662e74748c052d41af5dc244f872e3c703",
+        "bytes": 20812,
+        "decodedBytes": 67912
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.7
+      }
+    },
+    "akikaze/battlearena": {
+      "route": "/battlearena",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-battlearena-792ea43be789c5c473f4aa8c.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzWiXvDemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+        "sha256": "5832c6f9ddb36d5cd122fc6d3d4793ed24300e17a97098ff701bc75cba7e8320",
+        "bytes": 40220,
+        "decodedBytes": 116440
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.3
+      }
+    },
+    "akikaze/clanhall": {
+      "route": "/clanhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-clanhall-7db23a45d7276e8218d0b38e.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zhOXD86bo95WClq4K0wxZUmJcvThgdVenO3",
+        "sha256": "eec0348a8e6f62805a70d9b7eb44d1de11ede3dfb4747a1b0ae49f8835488371",
+        "bytes": 48618,
+        "decodedBytes": 137728
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
     }
   }
 }
