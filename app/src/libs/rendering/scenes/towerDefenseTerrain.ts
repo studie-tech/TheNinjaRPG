@@ -23,7 +23,7 @@ export interface ArenaField {
  * deepest at their middle, and the rest of the battlefield rises clear of any water the
  * noise made.
  */
-const fieldLevel = (
+export const arenaFieldLevel = (
   field: ArenaField,
   biome: CombatBiome,
   level: number,
@@ -96,7 +96,7 @@ export const prepareTowerDefenseTerrain = (
     tile.level = noise(tile.col / size - 0.5, tile.row / size - 0.5) / 2 + 0.5;
     tile.assetStrength = assets(tile.col / size - 0.5, tile.row / size - 0.5) / 2 + 0.5;
     if (field)
-      tile.level = fieldLevel(field, biome, tile.level, {
+      tile.level = arenaFieldLevel(field, biome, tile.level, {
         x: (tile.x - centerPx.x) / unitPx,
         y: (tile.y - centerPx.y) / unitPx,
       });
