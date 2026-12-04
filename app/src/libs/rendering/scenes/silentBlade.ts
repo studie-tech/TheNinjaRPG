@@ -1,5 +1,5 @@
 import { Box3, Color, Group, type Material, Mesh, type Object3D, Vector3 } from "three";
-import { SB_PROP_ART, type SbSfx } from "@/drizzle/constants";
+import type { SbSfx } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import {
   MAX_FRAME_RATE,
@@ -12,10 +12,6 @@ import {
   silentBladeSun,
 } from "@/libs/rendering/silentBladePresentation";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
-import {
-  acquireWorldTexture,
-  loadWorldBillboard,
-} from "@/libs/rendering/world3d/billboard";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import {
@@ -24,10 +20,11 @@ import {
 } from "@/libs/rendering/world3d/silentBladeCamp";
 import { createSilentBladeCones } from "@/libs/rendering/world3d/silentBladeCones";
 import { createSilentBladeEffects } from "@/libs/rendering/world3d/silentBladeEffects";
+import { createSilentBladeHound } from "@/libs/rendering/world3d/silentBladeHound";
 import { createSilentBladeOverlay } from "@/libs/rendering/world3d/silentBladeOverlay";
 import { createSilentBladeProjectiles } from "@/libs/rendering/world3d/silentBladeProjectiles";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
-import { SB_REGION_INFO, SB_TICK_SECONDS } from "@/libs/silentBlade/content";
+import { SB_BITE, SB_REGION_INFO, SB_TICK_SECONDS } from "@/libs/silentBlade/content";
 import { type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
 import { SB_DIRECTIONS } from "@/libs/silentBlade/nav";
 import {
@@ -90,8 +87,7 @@ export const createSilentBladeScene = async (options: {
   game.scene.fog = null;
   const sun = silentBladeSun(region.sun),
     motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const actors = new Map<number, Actor>(),
-    leases: ReturnType<typeof acquireWorldTexture>[] = [];
+  const actors = new Map<number, Actor>();
   const cones = createSilentBladeCones(level.guards.length),
     effects = createSilentBladeEffects();
   let overlay: ReturnType<typeof createSilentBladeOverlay>;
@@ -139,12 +135,9 @@ export const createSilentBladeScene = async (options: {
     unsubscribe = undefined;
     owner.abort();
     hero?.motion?.dispose();
-    hero?.fallback?.dispose();
     for (const actor of actors.values()) {
       actor.motion?.dispose();
-      actor.fallback?.dispose();
     }
-    for (const lease of leases) lease.release();
     projectile?.dispose();
     camp?.dispose();
     cones.dispose();
@@ -186,6 +179,8 @@ export const createSilentBladeScene = async (options: {
       x,
       y,
       downAt: 0,
+      biteAt: -Infinity,
+      gait: 0,
       materials: new WeakMap(),
       ghost: false,
     };
@@ -211,28 +206,19 @@ export const createSilentBladeScene = async (options: {
       ...level.guards.map(async (guard, index) => {
         let a: Actor;
         if (guard.kind === "hound") {
-          const fallback = await loadWorldBillboard(
-            SB_PROP_ART["hound-stand"].url,
-            0.95,
-            signal,
-          );
-          const images = await Promise.all(
-            (["hound-stand", "hound-run1", "hound-run2"] as const).map(async (id) => {
-              const lease = acquireWorldTexture(SB_PROP_ART[id].url, 256);
-              leases.push(lease);
-              return lease.resource;
-            }),
-          );
+          const model = await createSilentBladeHound(signal);
+          signal.throwIfAborted();
           const root = new Group();
-          root.add(fallback.sprite);
+          root.add(model.root);
           game.scene.add(root);
           a = {
             root,
-            fallback,
-            images,
+            motion: model,
             x: guard.x,
             y: guard.y,
             downAt: 0,
+            biteAt: -Infinity,
+            gait: index * 0.17,
             materials: new WeakMap(),
             ghost: false,
           };
@@ -275,6 +261,10 @@ export const createSilentBladeScene = async (options: {
       if (event.type === "takedown") {
         const a = actors.get(event.id);
         if (a) a.downAt = now;
+      }
+      if (event.type === "bite") {
+        const a = actors.get(event.id);
+        if (a) a.biteAt = now;
       }
       if (event.type === "alert" || event.type === "hurt" || event.type === "over") {
         flashAt = now;
@@ -404,36 +394,43 @@ export const createSilentBladeScene = async (options: {
             moving = Math.abs(dx) + Math.abs(dy) > 0.006;
           a.x += dx * smoothing;
           a.y += dy * smoothing;
+          // Distance-driven phase keeps patrol and chase gait independent of the render cadence.
+          a.gait += (Math.hypot(dx, dy) * smoothing * SILENT_BLADE_UNIT) / 1.15;
           a.root.position.copy(world.point(a.x, a.y));
           if (guard.state !== "down")
             a.root.rotation.y = Math.atan2(guard.fx, -guard.fy);
           const down = guard.state === "down",
             stunned = state.tick < guard.stunUntil;
+          const biteLength = SB_BITE.everySeconds * 0.8,
+            biting =
+              guard.kind === "hound" && !stunned && now - a.biteAt < biteLength * 1000;
           const name: CharacterAnimationName = down
             ? "die"
             : guard.state === "grabbed"
               ? "hurt"
-              : moving && !stunned
-                ? "walk"
-                : guard.state === "alert"
-                  ? "combat"
-                  : "idle";
+              : biting
+                ? "slash"
+                : moving && !stunned
+                  ? "walk"
+                  : guard.state === "alert"
+                    ? "combat"
+                    : "idle";
           a.motion?.render(
             name,
-            reduced ? 0 : down ? Math.max(0, now - a.downAt) / 1000 : now / 1000,
-            !down,
+            down
+              ? reduced
+                ? (a.motion?.duration("die") ?? 0)
+                : Math.max(0, now - a.downAt) / 1000
+              : reduced
+                ? 0
+                : biting
+                  ? ((now - a.biteAt) / 1000 / biteLength) *
+                    (a.motion?.duration("slash") ?? 0)
+                  : guard.kind === "hound" && name === "walk"
+                    ? a.gait * (a.motion?.duration("walk") ?? 0)
+                    : now / 1000,
+            !down && !biting,
           );
-          if (a.fallback) {
-            a.root.rotation.y = 0;
-            const image =
-              moving && !reduced
-                ? a.images?.[1 + (Math.floor(now / 110) % 2)]
-                : a.images?.[0];
-            if (image) a.fallback.sprite.material.map = image;
-            a.fallback.sprite.scale.x =
-              Math.abs(a.fallback.sprite.scale.x) * (guard.fx < 0 ? -1 : 1);
-            a.fallback.sprite.scale.y = down ? 0.5 : 0.95;
-          }
         }
         blade.update(state.kunai, ahead, now, reduced, world.point);
         world.syncPouches(state.pouches);
@@ -586,12 +583,15 @@ const clampRoom = (value: number, limit: number) =>
 
 type Actor = {
   root: Group;
-  motion?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
-  fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
-  images?: Awaited<ReturnType<typeof acquireWorldTexture>["resource"]>[];
+  motion?: Pick<
+    Awaited<ReturnType<typeof createCharacterModelMotion>>,
+    "root" | "render" | "duration" | "dispose"
+  >;
   x: number;
   y: number;
   downAt: number;
+  biteAt: number;
+  gait: number;
   materials: WeakMap<
     Material,
     { transparent: boolean; depthWrite: boolean; depthTest: boolean; opacity: number }
