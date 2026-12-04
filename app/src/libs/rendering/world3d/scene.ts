@@ -14,9 +14,14 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { renderingFrames } from "@/libs/rendering/frameLoop";
-import { baseRenderResolution } from "@/libs/rendering/renderQuality";
-import { readRenderQuality, subscribeRenderQuality } from "@/libs/visualEffects";
+import { setGameSceneVisible } from "@/libs/gameSceneVisibility";
+import {
+  MAX_FRAME_RATE,
+  renderingFrames,
+  TIMED_FRAME_RATE,
+} from "@/libs/rendering/frameLoop";
+import { createRendererQuality } from "@/libs/rendering/rendererQuality";
+import { observeRenderer, type RendererSurface } from "@/libs/rendering/telemetry";
 
 /** A scene-owned 3D canvas renders on demand and releases its context on cancellation. */
 export const createWorldScene = (options: {
@@ -24,6 +29,7 @@ export const createWorldScene = (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   presentation?: "world" | "portrait";
+  surface?: RendererSurface;
   /** Logical output width for an offscreen/editor capture; displayed canvases remain responsive. */
   width?: number;
   height?: (width: number) => number;
@@ -36,6 +42,15 @@ export const createWorldScene = (options: {
     powerPreference: "low-power",
   });
   const canvas = renderer.domElement;
+  const surface = options.surface ?? (portrait ? "character-preview" : "travel");
+  const isScene = !surface.endsWith("-preview");
+  const telemetry = observeRenderer(surface, {
+    gl: renderer.getContext(),
+    canvas,
+    get resolution() {
+      return renderer.getPixelRatio();
+    },
+  });
   canvas.tabIndex = 0;
   canvas.setAttribute(
     "aria-label",
@@ -78,29 +93,100 @@ export const createWorldScene = (options: {
   const ray = new Raycaster(),
     pointer = new Vector2();
   let disposed = false,
-    pending: (() => void) | undefined,
-    framing = { width: 40, height: 30 };
-  let height = 400;
+    visible = true,
+    paused = false;
+  let pending: (() => void) | undefined, previous: WorldFrameSample | undefined;
+  let framing = { width: 40, height: 30 },
+    height = 400,
+    width = Math.max(1, options.width ?? options.mount.clientWidth);
+  let onChange = () => {};
+  const isActive = () =>
+    !disposed &&
+    visible &&
+    !paused &&
+    !document.hidden &&
+    !renderer.getContext().isContextLost();
   const contextLost = (event: Event) => {
     event.preventDefault();
+    previous = undefined;
+    telemetry.contextLost();
     if (!disposed) options.onError(new Error("The 3D graphics context was lost"));
   };
+  const contextRestored = () => {
+    if (disposed) return;
+    telemetry.contextRestored();
+    changed();
+  };
   canvas.addEventListener("webglcontextlost", contextLost);
-  const render = () => {
+  canvas.addEventListener("webglcontextrestored", contextRestored);
+  const render = (frame?: WorldFrameSample) => {
     pending?.();
     pending = undefined;
-    if (disposed || document.hidden) return;
+    // Explicit, unpaced editor captures also render when detached from the document.
+    if (
+      disposed ||
+      paused ||
+      document.hidden ||
+      renderer.getContext().isContextLost() ||
+      (frame && !visible)
+    ) {
+      previous = undefined;
+      return;
+    }
     try {
       renderer.render(scene, camera);
+      if (
+        frame &&
+        previous &&
+        frame.rate >= TIMED_FRAME_RATE &&
+        frame.rate === previous.rate
+      ) {
+        const interval = frame.now - previous.now;
+        quality.sample(interval, 1000 / frame.rate, frame.rate >= MAX_FRAME_RATE);
+        if (frame.rate >= MAX_FRAME_RATE)
+          telemetry.frame(interval, performance.now() - frame.startedAt);
+      }
+      previous = frame;
     } catch (error) {
       options.onError(error);
     }
   };
   const invalidate = () => {
-    if (!disposed && !pending) pending = renderingFrames.subscribe(render);
+    if (isActive() && !pending) pending = renderingFrames.subscribe(() => render());
   };
+  const changed = () => {
+    previous = undefined;
+    if (!isActive()) {
+      pending?.();
+      pending = undefined;
+    }
+    invalidate();
+    onChange();
+  };
+  const renderSize = new Vector2();
+  const quality = createRendererQuality({
+    surface,
+    telemetry,
+    isScene,
+    renderer: {
+      get width() {
+        return renderer.getSize(renderSize).x;
+      },
+      get height() {
+        return renderer.getSize(renderSize).y;
+      },
+      get resolution() {
+        return renderer.getPixelRatio();
+      },
+    },
+    isPaused: () => disposed || paused,
+    isVisible: () => visible && !document.hidden,
+    resize: (nextWidth, nextHeight, resolution) =>
+      renderer.setDrawingBufferSize(nextWidth, nextHeight, resolution),
+    invalidate: changed,
+  });
   const resize = () => {
-    const width = Math.max(1, options.width ?? options.mount.clientWidth);
+    width = Math.max(1, options.width ?? options.mount.clientWidth);
     height =
       options.height?.(width) ??
       (portrait ? width * 1.25 : Math.max(300, Math.min(640, width * 0.8)));
@@ -111,23 +197,18 @@ export const createWorldScene = (options: {
     camera.top = span / 2;
     camera.bottom = -span / 2;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(
-      baseRenderResolution({
-        quality: readRenderQuality(),
-        width,
-        height,
-        devicePixelRatio: window.devicePixelRatio,
-        isTouch: matchMedia("(pointer: coarse)").matches,
-      }),
-    );
-    renderer.setSize(width, height, false);
-    invalidate();
+    quality.update(true, width, height);
   };
   const observer = new ResizeObserver(resize);
-  const unsubscribeQuality = subscribeRenderQuality(resize);
+  const visibility = new IntersectionObserver(([entry]) => {
+    visible = entry?.isIntersecting ?? true;
+    if (isScene) setGameSceneVisible(canvas, visible);
+    quality.update();
+  });
   observer.observe(options.mount);
+  visibility.observe(canvas);
   controls.addEventListener("change", invalidate);
-  document.addEventListener("visibilitychange", invalidate);
+  document.addEventListener("visibilitychange", changed);
   options.mount.appendChild(canvas);
   const dispose = () => {
     if (disposed) return;
@@ -135,11 +216,16 @@ export const createWorldScene = (options: {
     pending?.();
     pending = undefined;
     observer.disconnect();
-    unsubscribeQuality();
+    visibility.disconnect();
+    quality.dispose();
+    telemetry.dispose();
+    if (isScene) setGameSceneVisible(canvas, false);
+    onChange = () => {};
     controls.dispose();
-    document.removeEventListener("visibilitychange", invalidate);
+    document.removeEventListener("visibilitychange", changed);
     options.signal.removeEventListener("abort", dispose);
     canvas.removeEventListener("webglcontextlost", contextLost);
+    canvas.removeEventListener("webglcontextrestored", contextRestored);
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
@@ -153,6 +239,19 @@ export const createWorldScene = (options: {
     camera,
     controls,
     lighting: { sun, ambient },
+    visualEffects: quality.visualEffects,
+    isActive,
+    /** Scene controllers resample lighting and motion when quality or visibility changes. */
+    setOnChange: (callback: () => void) => {
+      onChange = callback;
+    },
+    /** A retained canvas stays intact while an overlaid host owns interaction. */
+    setPaused: (value: boolean) => {
+      if (paused === value || disposed) return;
+      paused = value;
+      if (!paused) resize();
+      else changed();
+    },
     /** Changing the light's shadow count refreshes Three's shader variants when daylight or preferences change. */
     setShadows: (enabled: boolean) => {
       if (sun.castShadow === enabled) return;
@@ -202,3 +301,6 @@ export const createWorldScene = (options: {
     },
   };
 };
+
+/** Continuous presentation metadata; manual captures do not participate in pacing statistics. */
+export type WorldFrameSample = { now: number; startedAt: number; rate: number };

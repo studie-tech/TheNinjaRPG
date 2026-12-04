@@ -10,6 +10,8 @@ export const STILL_FRAME_RATE = 1;
  */
 export const waitingFrameRate = (reducedMotion: boolean) =>
   reducedMotion ? STILL_FRAME_RATE : AMBIENT_FRAME_RATE;
+/** Below this rate continuous scenes sleep between frames rather than measuring every refresh. */
+export const TIMED_FRAME_RATE = 10;
 /** Assumed until measured so initial frames use a paced interval on high-refresh displays. */
 const DEFAULT_REFRESH_MS = 1000 / 120;
 /** Consecutive callback gaps sampled for the refresh estimate; longer gaps are stalls, not vsyncs. */
