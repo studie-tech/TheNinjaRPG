@@ -1,12 +1,14 @@
 import type { Matrix4, Object3D } from "three";
 import { Group, InstancedMesh, Mesh, SkinnedMesh } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { createWorldWindMaterials } from "@/libs/rendering/world3d/wind";
 
 /** Batch static copies with shared source resources; finite ground cells let the camera cull distant copies independently. */
 export const instanceWorldModel = (
   template: Object3D,
   placements: readonly Matrix4[],
   cellSize = Number.POSITIVE_INFINITY,
+  windBend?: number,
 ) => {
   if (!(cellSize > 0)) throw new Error("Instance cells require a positive size");
   const container = new Group();
@@ -20,6 +22,10 @@ export const instanceWorldModel = (
   }
   template.updateWorldMatrix(true, true);
   const inverse = template.matrixWorld.clone().invert();
+  const wind =
+    windBend !== undefined && windBend !== 0
+      ? createWorldWindMaterials(template, inverse, windBend)
+      : undefined;
   try {
     if (placements.length)
       template.traverseVisible((source) => {
@@ -36,11 +42,13 @@ export const instanceWorldModel = (
           mesh.receiveShadow = true;
           mesh.computeBoundingBox();
           mesh.computeBoundingSphere();
+          wind?.apply(source, local, mesh);
           container.add(mesh);
           meshes.push(mesh);
         }
       });
   } catch (error) {
+    wind?.dispose();
     for (const mesh of meshes) mesh.dispose();
     throw error;
   }
@@ -52,6 +60,7 @@ export const instanceWorldModel = (
       if (disposed) return;
       disposed = true;
       releaseLighting();
+      wind?.dispose();
       container.removeFromParent();
       container.clear();
       for (const mesh of meshes) mesh.dispose();
