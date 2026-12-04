@@ -95,6 +95,23 @@ const fixture = (own = false) => {
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+it("loads the authored NPC outfit and shared walk clip instead of its image", async () => {
+  const f = fixture();
+  const user = f.snapshot.users[0]!;
+  user.spriteAppearance = undefined;
+  user.isNpc = true;
+  user.avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const appearance = f.load.mock.calls[0]?.[0];
+  expect(appearance?.layers.some((layer) => layer.profile === "scarf")).toBe(true);
+  expect(f.clip).toHaveBeenCalledWith("male", "walk");
+  expect([...f.actors.records.values()][0]?.model).toBeDefined();
+});
+
 it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {
   const f = fixture();
   f.update(1000);

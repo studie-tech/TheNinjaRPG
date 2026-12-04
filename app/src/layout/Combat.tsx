@@ -39,7 +39,6 @@ import { MapAnchored } from "@/layout/map/MapAnchored";
 import { VisualizeEffects, VisualizeGroundEffects } from "@/layout/VisualizeEffects";
 import WebGlError from "@/layout/WebGLError";
 import { getAudioPreference } from "@/libs/audioPreferences";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
   availableUserActions,
   calcActiveUser,
@@ -67,12 +66,12 @@ import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import { haptics } from "@/libs/native";
 import { findConsecutiveQuestId } from "@/libs/questRun";
-import {
-  type CombatHover,
-  type CombatPresented,
-  type CombatSceneSnapshot,
-  createCombatScene,
+import type {
+  CombatHover,
+  CombatPresented,
+  CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import { showMutationToast } from "@/libs/toast";
 import { announceTutorialLayout, TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -107,8 +106,6 @@ interface CombatProps {
   endTurnKey?: string;
   /** Arena retries are owned by the page so layout remounts retain paid actions. */
   arenaActions?: React.ReactNode;
-  /** Pages start the artwork catalog request alongside their battle query. */
-  loadCharacterCatalog: () => Promise<CharacterCatalog>;
 }
 
 /** Coordinate battle controls and snapshots with the owned battlefield renderer. */
@@ -380,9 +377,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     "combat",
     mountRef,
     async (mount, signal, onError) =>
-      createCombatScene({
-        // Keep one artwork snapshot for this scene; later scene loads pick up saved edits.
-        characterCatalog: await props.loadCharacterCatalog(),
+      createWorldCombatScene({
         mount,
         signal,
         onError,
