@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+import { getTableColumns, getTableName, isTable } from "drizzle-orm";
 import { z } from "zod";
 import {
   BLACKSTEEL_DOUBLE_AI_ID,
@@ -6,6 +7,7 @@ import {
   TUTORIAL_STARTER_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
 } from "@/drizzle/constants";
+import * as schema from "@/drizzle/schema";
 import { GENIN_QUEST_OBJECTIVES, STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
 import { AllObjectives } from "@/validators/objectives";
 import { readMigration } from "../setup/migrations";
@@ -92,4 +94,24 @@ it("moves every saved step to one the tutorial has, or past its end", () => {
   expect(cases.length).toBe(49);
   expect(Math.max(...cases)).toBe(TUTORIAL_STEPS_COUNT);
   expect(Math.min(...cases)).toBe(0);
+});
+
+it("inserts only into columns the schema still has", () => {
+  const columns = new Map(
+    Object.values(schema)
+      .filter(isTable)
+      .map((table) => [
+        getTableName(table),
+        Object.values(getTableColumns(table)).map((column) => column.name),
+      ]),
+  );
+  for (const [, table, list] of migration.matchAll(
+    /INSERT INTO `(\w+)` \(([^)]*)\)/g,
+  )) {
+    const named = [...(list ?? "").matchAll(/`([^`]+)`/g)].map(([, column]) => column);
+    expect({
+      table,
+      unknown: named.filter((column) => !columns.get(table!)?.includes(column!)),
+    }).toEqual({ table, unknown: [] });
+  }
 });
