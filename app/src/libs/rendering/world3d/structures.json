@@ -240,6 +240,51 @@
         "y": 0,
         "z": 4.4
       }
+    },
+    "akikaze/scout-post": {
+      "route": "/chakraStorm",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-scout-post-9e62abc161dc04d7c29a52b9.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRcuz8oV0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
+        "sha256": "8f25b6a21a1271e056cea9658300129f2fb4e70fbd38c14ae087a5df3e88850e",
+        "bytes": 46145,
+        "decodedBytes": 128784
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.75
+      }
+    },
+    "akikaze/guard-hall": {
+      "route": "/towerDefense",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-dojo-9dc84c5336b2873c0cbbff94.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQ28spDjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "sha256": "59022371d28f173dc3c492795f814c995f7a6b2880e56f31ee0cdf328769512d",
+        "bytes": 56815,
+        "decodedBytes": 155184
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.05
+      }
+    },
+    "akikaze/shadow-den": {
+      "route": "/silentBlade",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-shadow-den-abb73057e94491fc11daff8c.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmEPa67HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+        "sha256": "e1dbe8f87d061b20bc0b8ef0f9a07fa4a5037d23472fd36e116c1d4e3195a580",
+        "bytes": 44020,
+        "decodedBytes": 135444
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.75
+      }
     }
   }
 }
