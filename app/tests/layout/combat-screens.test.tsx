@@ -30,7 +30,7 @@ import type {
   ReturnedBattle,
 } from "@/libs/combat/types";
 import { createHexGrid } from "@/libs/hexgrid";
-import * as combatScene from "@/libs/rendering/scenes/combat";
+import * as combatScene from "@/libs/rendering/world3d/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
@@ -312,7 +312,6 @@ const mount = (
         }
         endTurnKey="w"
         arenaActions={extra.arenaActions}
-        loadCharacterCatalog={async () => ({}) as never}
       />
     </QueryClientProvider>
   );
@@ -982,12 +981,12 @@ describe("battlefield details", () => {
   /** Builds the scene through Combat's own factory and returns the callbacks it hands the field. */
   const startScene = (current: object | null = null) => {
     let factory: ((...args: unknown[]) => Promise<unknown>) | undefined;
-    let options: Parameters<typeof combatScene.createCombatScene>[0] | undefined;
+    let options: Parameters<typeof combatScene.createWorldCombatScene>[0] | undefined;
     stub(gameScene, "useGameScene", (_name: string, _mount: unknown, build: never) => {
       factory = build;
       return { scene: { current }, isReady: true, error: false };
     });
-    stub(combatScene, "createCombatScene", async (sceneOptions: never) => {
+    stub(combatScene, "createWorldCombatScene", async (sceneOptions: never) => {
       options = sceneOptions;
       return {};
     });

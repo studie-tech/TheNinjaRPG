@@ -215,17 +215,20 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       up = new Vector3();
     let viewport = game.canvas.getBoundingClientRect();
     const project = (at: Vector3) => {
-      const rect = viewport;
+      // Detached staff captures have no layout box; their explicit output size is still authoritative.
+      const width = viewport.width || game.canvas.width;
+      const height = viewport.height || game.canvas.height;
       const p = at.clone().project(game.camera);
       return {
-        x: ((p.x + 1) * rect.width) / 2,
-        y: ((1 - p.y) * rect.height) / 2,
+        x: ((p.x + 1) * width) / 2,
+        y: ((1 - p.y) * height) / 2,
         depth: p.z,
       };
     };
     const reportAnchors = () => {
       if (!options.anchors) return;
-      const { width, height } = viewport;
+      const width = viewport.width || game.canvas.width;
+      const height = viewport.height || game.canvas.height;
       for (const [id, { anchor }] of options.anchors.wanted()) {
         const tile =
           anchor.kind === "tile"

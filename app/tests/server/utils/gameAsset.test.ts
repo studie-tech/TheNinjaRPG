@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { env } from "@/env/server.mjs";
 import {
+  createModelAsset,
   createSpriteAsset,
   downloadSpriteFile,
   GameAssetError,
   gameAssetEnabled,
   getGameAssetAccount,
+  getModelAsset,
+  uploadCharacterImage,
 } from "@/server/utils/gameAsset";
 
 const key = env.GAMEASSET_API_KEY;
@@ -41,6 +44,42 @@ afterEach(() => {
 });
 
 describe("gameasset.dev client", () => {
+  it("queues an idempotent model job and reads its GLB without requiring sprite fields", async () => {
+    const model = { ...asset, files: { glb: "https://utfs.io/f/model.glb" } };
+    Reflect.deleteProperty(model, "sprite");
+    const fetched = respond(model, 202);
+    const queued = await createModelAsset("image", "model-request", 42);
+    expect(queued.files?.glb).toBe("https://utfs.io/f/model.glb");
+    const init = fetched.mock.calls[0]![1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual({
+      type: "3d",
+      imageId: "image",
+      seed: 42,
+    });
+    expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe(
+      "model-request",
+    );
+    await getModelAsset("model/id");
+    expect(fetched.mock.calls.at(-1)?.[0]).toBe(
+      "https://gameasset.dev/api/v1/assets/model%2Fid",
+    );
+  });
+
+  it("keeps model input uploads in their own image type and sends the retained upload key", async () => {
+    const fetched = respond({ id: "image", url: "https://utfs.io/f/source.png" });
+    await uploadCharacterImage(Buffer.from("png"), "Character", {
+      type: "3d",
+      idempotencyKey: "image-request",
+    });
+    expect(fetched.mock.calls[0]![0]).toBe(
+      "https://gameasset.dev/api/v1/images/upload?type=3d&title=Character",
+    );
+    const init = fetched.mock.calls[0]![1] as RequestInit;
+    expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe(
+      "image-request",
+    );
+  });
+
   it("disables itself without a key and never calls out", async () => {
     env.GAMEASSET_API_KEY = undefined;
     const fetched = respond({});
