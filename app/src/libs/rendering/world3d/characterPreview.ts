@@ -24,7 +24,7 @@ export const createCharacterModelPreviewScene = async (options: {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const effects = readVisualEffects();
   let animations = effects.spriteAnimations;
-  game.renderer.shadowMap.enabled = effects.shadows;
+  game.setShadows(effects.shadows);
   let inspection: CharacterPreviewInspection | undefined;
   let direction: CharacterDirection = 2;
   let shown:
@@ -45,11 +45,11 @@ export const createCharacterModelPreviewScene = async (options: {
     disposed = false;
   const facings = [
     Math.PI,
-    Math.PI / 3,
-    0,
     -Math.PI / 3,
-    (Math.PI * 2) / 3,
+    0,
+    Math.PI / 3,
     (-Math.PI * 2) / 3,
+    (Math.PI * 2) / 3,
   ];
   const paint = (now: number) => {
     frame = 0;
@@ -119,8 +119,7 @@ export const createCharacterModelPreviewScene = async (options: {
       invalidate();
     }
     if (effect === "shadows") {
-      game.renderer.shadowMap.enabled = enabled;
-      game.invalidate();
+      game.setShadows(enabled);
     }
   });
   motion.addEventListener("change", invalidate);

@@ -23,6 +23,7 @@ export const createWorldScene = (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   presentation?: "world" | "portrait";
+  height?: (width: number) => number;
 }) => {
   options.signal.throwIfAborted();
   const portrait = options.presentation === "portrait";
@@ -50,7 +51,7 @@ export const createWorldScene = (options: {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 400);
-  camera.position.set(30, 40, -35);
+  camera.position.set(30, 40, 35);
   const controls = new OrbitControls(camera, canvas);
   if (!portrait) controls.listenToKeyEvents(canvas);
   controls.enabled = !portrait;
@@ -69,7 +70,8 @@ export const createWorldScene = (options: {
   sun.shadow.mapSize.set(portrait ? 512 : 2048, portrait ? 512 : 2048);
   sun.shadow.normalBias = 0.035;
   sun.shadow.bias = -0.0002;
-  scene.add(sun, sun.target, new HemisphereLight("#c5deeb", "#6e7353", 2));
+  const ambient = new HemisphereLight("#c5deeb", "#6e7353", 2);
+  scene.add(sun, sun.target, ambient);
   const ray = new Raycaster(),
     pointer = new Vector2();
   let disposed = false,
@@ -95,7 +97,9 @@ export const createWorldScene = (options: {
   };
   const resize = () => {
     const width = Math.max(1, options.mount.clientWidth);
-    height = portrait ? width * 1.25 : Math.max(300, Math.min(640, width * 0.8));
+    height =
+      options.height?.(width) ??
+      (portrait ? width * 1.25 : Math.max(300, Math.min(640, width * 0.8)));
     const aspect = width / height;
     const span = Math.max(framing.height, framing.width / aspect);
     camera.left = (-span * aspect) / 2;
@@ -143,10 +147,18 @@ export const createWorldScene = (options: {
     canvas,
     camera,
     controls,
+    lighting: { sun, ambient },
+    /** Changing the light's shadow count refreshes Three's shader variants when daylight or preferences change. */
+    setShadows: (enabled: boolean) => {
+      if (sun.castShadow === enabled) return;
+      sun.castShadow = enabled;
+      invalidate();
+    },
+    resize,
     invalidate,
     dispose,
     /** Fit the camera and directional shadow volume to the same physical scene bounds. */
-    fit: (bounds: Box3, cameraOffset = new Vector3(30, 40, -35)) => {
+    fit: (bounds: Box3, cameraOffset = new Vector3(30, 40, 35)) => {
       const size = bounds.getSize(new Vector3());
       const center = bounds.getCenter(new Vector3());
       controls.target.copy(center);

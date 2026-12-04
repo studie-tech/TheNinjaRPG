@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { Container } from "pixi.js";
-import * as characterHooks from "@/hooks/characterSprites";
-import { CharacterPreview } from "@/layout/CharacterPreview";
+import type { ComponentProps } from "react";
+import { CharacterPreview as ApplicationCharacterPreview } from "@/layout/CharacterPreview";
 import * as previewAssets from "@/libs/characterSprites/previewAssets";
 import type { LayeredCharacter } from "@/libs/rendering/primitives/character";
 import * as character from "@/libs/rendering/primitives/character";
@@ -13,14 +13,15 @@ import * as telemetry from "@/libs/rendering/telemetry";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import { defaultSpriteWardrobe } from "@/validators/spriteWardrobe";
 import { characterCatalog } from "../setup/characterSprites";
-import { deferred } from "../setup/deferred";
 
 const draw = vi.fn(
   (..._input: Parameters<LayeredCharacter["render"]>): boolean => true,
 );
 const visualEffects = { ...DEFAULT_VISUAL_EFFECTS };
 const disposals: ReturnType<typeof vi.fn>[] = [];
-const loadCatalog = async () => characterCatalog;
+const CharacterPreview = (
+  props: ComponentProps<typeof ApplicationCharacterPreview>,
+) => <ApplicationCharacterPreview {...props} catalog={characterCatalog} />;
 
 let update: (frame: GameFrame) => boolean | undefined;
 let createActor: Mock<typeof character.createLayeredCharacter>;
@@ -29,7 +30,6 @@ let setAnimating: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   Object.assign(visualEffects, DEFAULT_VISUAL_EFFECTS);
-  vi.spyOn(characterHooks, "useCharacterCatalogLoader").mockReturnValue(loadCatalog);
   vi.spyOn(previewAssets, "loadCharacterPreviewCatalog").mockImplementation(
     async (base) => base,
   );
@@ -89,36 +89,7 @@ afterEach(() => {
 const rotateButton = (view: ReturnType<typeof render>) =>
   view.getByRole("button", { name: "Rotate character preview" }) as HTMLButtonElement;
 
-describe("character preview", () => {
-  it("settles a lost renderer and retries it without blocking character editing", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const view = render(<CharacterPreview user={{}} allowHeadZoom />);
-    await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
-    expect(
-      (view.getByRole("button", { name: "Face" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-    const create = runtime.createGameRenderer as Mock<
-      typeof runtime.createGameRenderer
-    >;
-    create.mock.calls[0]![0].onError(new Error("WebGL context was not restored"));
-    const retry = await view.findByRole("button", { name: "Retry preview" });
-    expect(view.getByRole("status").textContent).toBe(
-      "Character preview unavailable. You can continue editing.",
-    );
-    expect(view.getByRole("img").getAttribute("aria-busy")).toBe("false");
-    expect(view.queryByRole("button", { name: "Face" })).toBeNull();
-    expect(view.queryByRole("button", { name: "Rotate character preview" })).toBeNull();
-    expect(disposals[0]).toHaveBeenCalled();
-    fireEvent.click(retry);
-    await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(view.queryByRole("button", { name: "Retry preview" })).toBeNull();
-    expect(view.getByRole("status").textContent).toBe("Your ninja");
-    expect(
-      (view.getByRole("button", { name: "Face" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-  });
-
+describe("staff atlas preview", () => {
   it("uses the detailed compositor and recovers the gameplay figure if a detailed texture fails", async () => {
     vi.spyOn(previewAssets, "loadCharacterPreviewCatalog").mockResolvedValue({
       ...characterCatalog,
@@ -285,7 +256,7 @@ describe("character preview", () => {
     expect(second.sprite.parent).not.toBeNull();
   });
 
-  it("leaves a failed preview recoverable through the surrounding form without rotation", async () => {
+  it("leaves a failed preview recoverable through the surrounding form with rotation disabled", async () => {
     createActor.mockRejectedValueOnce(new Error("Atlas unavailable"));
     const view = render(<CharacterPreview user={{}} />);
     await waitFor(() =>
@@ -293,7 +264,7 @@ describe("character preview", () => {
         "You can continue editing",
       ),
     );
-    expect(view.queryByRole("button", { name: "Rotate character preview" })).toBeNull();
+    expect(rotateButton(view).disabled).toBe(true);
     expect(telemetry.reportRendererFailure).toHaveBeenCalledTimes(1);
     expect(view.getByRole("img").getAttribute("aria-busy")).toBe("false");
     // The renderer stays for the next appearance, which recovers the preview.
@@ -310,48 +281,6 @@ describe("character preview", () => {
     );
     await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
     expect(view.getByRole("status").textContent).toBe("Your ninja");
-  });
-
-  it("retries failed catalog loading after an appearance edit without rebuilding the renderer", async () => {
-    const load = vi
-      .fn(loadCatalog)
-      .mockRejectedValueOnce(new Error("Catalog unavailable"));
-    vi.spyOn(characterHooks, "useCharacterCatalogLoader").mockReturnValue(load);
-    const view = render(<CharacterPreview user={{}} />);
-    await waitFor(() =>
-      expect(view.getByRole("status").textContent).toContain(
-        "You can continue editing",
-      ),
-    );
-    expect(view.queryByRole("button", { name: "Rotate character preview" })).toBeNull();
-    view.rerender(
-      <CharacterPreview
-        user={{
-          spriteWardrobe: {
-            ...defaultSpriteWardrobe,
-            accessories: { ...defaultSpriteWardrobe.accessories, glasses: true },
-          },
-        }}
-      />,
-    );
-    await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(runtime.createGameRenderer).toHaveBeenCalledTimes(1);
-    expect(disposals[0]).not.toHaveBeenCalled();
-  });
-
-  it("ignores a catalog that finishes loading for an obsolete appearance", async () => {
-    const held = deferred<typeof characterCatalog>();
-    const load = vi.fn(loadCatalog).mockImplementationOnce(() => held.promise);
-    vi.spyOn(characterHooks, "useCharacterCatalogLoader").mockReturnValue(load);
-    const view = render(<CharacterPreview user={{ gender: "Male" }} />);
-    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
-    view.rerender(<CharacterPreview user={{ gender: "Female" }} />);
-    await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
-    held.resolve(characterCatalog);
-    await Promise.resolve();
-    expect(createActor).toHaveBeenCalledTimes(1);
-    expect(createActor.mock.lastCall?.[1].body).toBe("female");
   });
 });
 

@@ -17,6 +17,16 @@ const terrain = (width = 2, height = 1) =>
   });
 
 describe("physical hex terrain", () => {
+  it("keeps east and north consistent with the compass and six-direction movement", () => {
+    const grid = terrain(3, 3);
+    const center = grid.getHex({ col: 1, row: 1 });
+    const east = grid.getHex({ col: 2, row: 1 });
+    const north = grid.getHex({ col: 1, row: 2 });
+    if (!center || !east || !north) throw new Error("Missing test hex");
+    const at = worldGroundPoint(center, center.width);
+    expect(worldGroundPoint(east, east.width).x).toBeGreaterThan(at.x);
+    expect(worldGroundPoint(north, north.width).z).toBeLessThan(at.z);
+  });
   it("keeps every triangle inside its owning hex across translated rows and columns", () => {
     const grid = terrain(7, 5);
     const data = buildWorldTerrain(grid);
