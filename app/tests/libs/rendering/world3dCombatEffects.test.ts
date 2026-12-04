@@ -1,0 +1,316 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  CanvasTexture,
+  InstancedMesh,
+  type Object3D,
+  OrthographicCamera,
+  Vector3,
+} from "three";
+import type { GameAsset } from "@/drizzle/schema";
+import { projectileTravelMs } from "@/libs/combat/projectiles";
+import type { GroundEffect, UserEffect } from "@/libs/combat/types";
+import { createHexGrid } from "@/libs/hexgrid";
+import { planCombatEffects } from "@/libs/rendering/combatEffectPlan";
+import { createWorldCombatEffects } from "@/libs/rendering/world3d/combatEffects";
+import * as atlases from "@/libs/rendering/world3d/effectAtlas";
+import { worldGroundHeight } from "@/libs/rendering/world3d/terrain";
+import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+import { deferred } from "../../setup/deferred";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  vi.restoreAllMocks();
+});
+
+const fixture = () => {
+  const controller = new AbortController(),
+    grid = createHexGrid(4, 12, 10, { x: 0, y: 0 }),
+    texture = new CanvasTexture(document.createElement("canvas")),
+    release = vi.fn(),
+    layout = atlases.worldEffectAtlasLayout(4, 16, 4),
+    atlas: atlases.WorldEffectAtlas = {
+      ...layout,
+      pages: layout.pages.map((page) => ({ ...page, texture })),
+      bounds: { x: 0, y: 0, width: 1, height: 1 },
+    },
+    load = vi.spyOn(atlases, "acquireWorldEffectAtlas").mockImplementation(() => ({
+      resource: Promise.resolve(atlas),
+      release,
+    })),
+    play = vi.fn(),
+    onError = vi.fn(),
+    position = vi.fn<(_: string) => Vector3 | undefined>(() => undefined),
+    effects = createWorldCombatEffects({
+      grid,
+      signal: controller.signal,
+      invalidate: () => {},
+      onError,
+      play,
+      position,
+    }),
+    camera = new OrthographicCamera(-100, 100, 100, -100, 0.1, 200);
+  camera.position.set(0, 40, 50);
+  camera.lookAt(0, 0, 0);
+  camera.updateWorldMatrix(true, false);
+  const effect = {
+    id: "field",
+    type: "visual",
+    creatorId: "caster",
+    actionId: "cast",
+    createdRound: 1,
+    longitude: 3,
+    latitude: 1,
+    power: 100,
+    staticAnimation: "animation",
+    appearSfx: "appear",
+    disappearSfx: "disappear",
+  } as GroundEffect;
+  const snapshot = {
+    battle: makeCompleteBattle({
+      width: 12,
+      height: 10,
+      groundEffects: [effect],
+      usersState: [makeBattleUser("caster", { longitude: 0, latitude: 0 })],
+    }),
+    assets: [
+      {
+        id: "animation",
+        image: "https://uploadthing.b-cdn.net/f/test",
+        frames: 4,
+        speed: 10,
+      },
+      { id: "appear", url: "appear.wav" },
+      { id: "disappear", url: "disappear.wav" },
+    ] as unknown as GameAsset[],
+    sound: true,
+    volume: 0.4,
+  };
+  const animate = (
+    now: number,
+    moving = false,
+    reducedMotion = false,
+    hoveredId: string | null = null,
+  ) =>
+    effects.animate({
+      now,
+      moving,
+      reducedMotion,
+      camera,
+      pixelsPerMetre: 20,
+      hoveredId,
+    });
+  const nodes = () => {
+    const result: Object3D[] = [];
+    effects.container.traverse((node) => {
+      if (node.userData.effectId) result.push(node);
+    });
+    return result;
+  };
+  cleanups.push(() => {
+    controller.abort();
+    texture.dispose();
+  });
+  return {
+    controller,
+    grid,
+    texture,
+    release,
+    atlas,
+    load,
+    play,
+    onError,
+    effects,
+    camera,
+    effect,
+    snapshot,
+    animate,
+    nodes,
+    position,
+  };
+};
+
+it("keeps retained effect identities and queues cast audio until 50ms after movement stops", async () => {
+  const f = fixture();
+  await f.effects.sync(f.snapshot);
+  f.animate(0, true);
+  expect(f.play).not.toHaveBeenCalled();
+  f.animate(20, false);
+  expect(f.effects.isPlaying()).toBe(true);
+  f.animate(69);
+  expect(f.play).not.toHaveBeenCalled();
+  f.animate(70);
+  expect(f.play).toHaveBeenCalledTimes(1);
+  expect(f.play).toHaveBeenCalledWith("appear.wav", 0.4);
+  const first = f.nodes()[0];
+  await f.effects.sync(f.snapshot);
+  f.animate(80);
+  expect(f.nodes()[0]).toBe(first);
+  expect(f.play).toHaveBeenCalledTimes(1);
+  f.effect.power = 0;
+  await f.effects.sync(f.snapshot);
+  f.animate(90);
+  expect(first!.parent!.visible).toBe(false);
+  expect(f.play).toHaveBeenLastCalledWith("disappear.wav", 0.4);
+  await f.effects.sync(f.snapshot);
+  f.animate(100);
+  expect(f.play).toHaveBeenCalledTimes(2);
+  f.snapshot.battle.groundEffects = [];
+  await f.effects.sync(f.snapshot);
+  expect(f.nodes()).toHaveLength(0);
+  expect(f.release).toHaveBeenCalledTimes(1);
+});
+
+it("suppresses initial arrival clips and cast sounds while retaining static loops", async () => {
+  const f = fixture();
+  f.effect.appearAnimation = "animation";
+  await f.effects.sync(f.snapshot, true);
+  f.animate(0);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.nodes()).toHaveLength(1);
+  expect(f.effects.isPlaying()).toBe(false);
+  expect(f.effects.clipFrameRate()).toBe(100);
+  expect(f.play).not.toHaveBeenCalled();
+});
+
+it("waits for projectile artwork, then samples physical endpoints and releases the flight on impact identity changes", async () => {
+  const f = fixture(),
+    waiting = deferred<atlases.WorldEffectAtlas>();
+  f.effect.projectileOnly = true;
+  f.effect.projectileAnimation = "animation";
+  f.load.mockReturnValue({ resource: waiting.promise, release: f.release });
+  const loading = f.effects.sync(f.snapshot);
+  expect(f.effects.projectilesArrived(10000)).toBe(false);
+  waiting.resolve(f.atlas);
+  await loading;
+  expect(f.effects.projectilesArrived(10000)).toBe(false);
+  f.animate(100);
+  const node = f.nodes()[0]!,
+    from = node.getWorldPosition(new Vector3());
+  const duration = projectileTravelMs(f.snapshot.battle.usersState[0]!, f.effect);
+  f.animate(100 + duration / 2);
+  const middle = node.getWorldPosition(new Vector3());
+  expect(f.effects.isPlaying()).toBe(true);
+  expect(middle.distanceTo(from)).toBeGreaterThan(0);
+  expect(f.effects.projectilesArrived(100 + duration - 1)).toBe(false);
+  f.animate(100 + duration);
+  const end = node.getWorldPosition(new Vector3());
+  expect(middle.distanceTo(from)).toBeCloseTo(middle.distanceTo(end));
+  expect(f.effects.projectilesArrived(100 + duration)).toBe(true);
+  expect(node.visible).toBe(false);
+  expect(f.play).not.toHaveBeenCalled();
+  f.effect.projectileOnly = false;
+  await f.effects.sync(f.snapshot);
+  expect(f.release).toHaveBeenCalledTimes(1);
+  f.animate(100 + duration + 1);
+  expect(f.play).toHaveBeenCalledTimes(1);
+  expect(f.play).toHaveBeenCalledWith("appear.wav", 0.4);
+});
+
+it("settles a failed projectile and reports it without stalling playback or adding late objects after cancellation", async () => {
+  const f = fixture();
+  f.effect.projectileOnly = true;
+  f.effect.projectileAnimation = "animation";
+  f.load.mockReturnValue({
+    resource: Promise.reject(new Error("Offline")),
+    release: f.release,
+  });
+  await f.effects.sync(f.snapshot);
+  expect(f.effects.projectilesArrived(0)).toBe(true);
+  expect(f.effects.missingAssets).toBe(1);
+  expect(f.onError).toHaveBeenCalledTimes(1);
+  expect(f.nodes()).toHaveLength(0);
+  const waiting = deferred<atlases.WorldEffectAtlas>();
+  f.load.mockReturnValue({ resource: waiting.promise, release: f.release });
+  f.effect.id = "another-flight";
+  const loading = f.effects.sync(f.snapshot);
+  f.controller.abort();
+  waiting.resolve(f.atlas);
+  await loading;
+  expect(f.nodes()).toHaveLength(0);
+  expect(f.release).toHaveBeenCalledTimes(2);
+  expect(f.onError).toHaveBeenCalledTimes(1);
+});
+
+it("follows a moving fighter and restores the authored loop after a reduced-motion corner badge", async () => {
+  const f = fixture(),
+    at = new Vector3(10, 4, -8);
+  f.snapshot.battle.groundEffects = [];
+  f.snapshot.battle.usersEffects = [{ ...f.effect, targetId: "caster" } as UserEffect];
+  f.position.mockReturnValue(at);
+  await f.effects.sync(f.snapshot);
+  f.animate(0);
+  const node = f.nodes()[0]!,
+    scale = node.scale.clone(),
+    local = node.position.clone();
+  expect(node.parent!.position.toArray()).toEqual(at.toArray());
+  f.animate(20, false, true);
+  expect(node.scale.x).toBeLessThan(scale.x);
+  expect(f.effects.clipFrameRate()).toBe(0);
+  at.x += 3;
+  f.animate(30);
+  expect(node.parent!.position.x).toBe(13);
+  expect(node.scale.toArray()).toEqual(scale.toArray());
+  expect(node.position.toArray()).toEqual(local.toArray());
+});
+
+it("shares a primary cast sound across tiles but gives exposed cliff edges their own feather", async () => {
+  const f = fixture(),
+    a = f.grid.getHex({ col: 3, row: 1 })!,
+    b = f.grid.getHex({ col: 4, row: 1 })!;
+  f.effect.staticAssetPath = "animation";
+  f.effect.groundStyle = "DECAL";
+  f.effect.appearSfxPrimary = true;
+  const other = { ...f.effect, id: "second", longitude: b.col, latitude: b.row };
+  f.snapshot.battle.groundEffects.push(other);
+  const flat = planCombatEffects(f.snapshot, f.grid, worldGroundHeight);
+  expect(flat.boundaries.get(f.effect.id)!.filter(Boolean)).toHaveLength(5);
+  b.terrace = (a.terrace ?? 0) + 2;
+  const cliff = planCombatEffects(f.snapshot, f.grid, worldGroundHeight);
+  expect(cliff.boundaries.get(f.effect.id)!.every(Boolean)).toBe(true);
+  expect(cliff.boundaries.get(other.id)!.every(Boolean)).toBe(true);
+  // Keep this test about lifecycle and audio; static decal pixels have separate browser coverage.
+  f.effect.staticAssetPath = other.staticAssetPath = "";
+  await f.effects.sync(f.snapshot);
+  f.animate(0);
+  expect(f.play).toHaveBeenCalledTimes(1);
+  expect(f.play).toHaveBeenCalledWith("appear.wav", 0.4);
+});
+
+it("keeps barrier health rows hover-only even after damage", async () => {
+  const f = fixture();
+  Object.assign(f.effect, {
+    type: "barrier",
+    curHealth: 100,
+    maxHealth: 100,
+    staticAssetPath: "animation",
+    staticAnimation: "",
+  });
+  await f.effects.sync(f.snapshot);
+  f.animate(0);
+  const batch = f.effects.container.children[1]!.children.find(
+    (node) => node instanceof InstancedMesh,
+  ) as InstancedMesh;
+  expect(batch.count).toBe(0);
+  f.animate(1, false, false, f.effect.id);
+  expect(batch.count).toBeGreaterThan(0);
+  Object.assign(f.effect, { curHealth: 20 });
+  f.animate(2);
+  expect(batch.count).toBe(0);
+});
+
+it("suppresses a retained arrival when initial synchronization overtakes its pending artwork", async () => {
+  const f = fixture(),
+    waiting = deferred<atlases.WorldEffectAtlas>();
+  f.effect.appearAnimation = "animation";
+  f.effect.staticAnimation = "";
+  f.load.mockReturnValue({ resource: waiting.promise, release: f.release });
+  const loading = f.effects.sync(f.snapshot);
+  await f.effects.sync(f.snapshot, true);
+  waiting.resolve(f.atlas);
+  await loading;
+  f.animate(0);
+  expect(f.nodes()).toHaveLength(0);
+  expect(f.play).not.toHaveBeenCalled();
+  expect(f.release).toHaveBeenCalledTimes(1);
+});

@@ -41,3 +41,14 @@ it("rejects malformed or oversized source frames before creating texture pages",
   ] as const)
     expect(() => worldEffectAtlasLayout(width, height, frames)).toThrow();
 });
+
+it("keeps the decoded pages of a complete five-effect spell set within the idle CPU/GPU budget", () => {
+  const bytes = [31, 35, 9, 26, 13].reduce((total, frames) => {
+    const layout = worldEffectAtlasLayout(128, 128 * frames, frames);
+    expect(layout.pages).toHaveLength(1);
+    return (
+      total + layout.pages.reduce((sum, page) => sum + page.width * page.height * 8, 0)
+    );
+  }, 0);
+  expect(bytes).toBeLessThanOrEqual(16 * 1024 * 1024);
+});
