@@ -1,16 +1,7 @@
 import type { Object3D } from "three";
-import {
-  Box3,
-  Color,
-  DynamicDrawUsage,
-  Group,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  Quaternion,
-  Vector3,
-} from "three";
+import { Box3, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { createWorldModelInstances } from "@/libs/rendering/world3d/modelInstances";
 import {
   acquireModelMedia,
   type ModelMediaReference,
@@ -238,14 +229,10 @@ export const createTowerDefenseModels = async (
 
 /** All pieces retain their authored local transforms; only the held star is re-centred for flight. */
 const createProjectilePool = (source: Object3D, star: boolean) => {
-  const container = new Group(),
-    parts: { mesh: InstancedMesh; local: Matrix4 }[] = [],
-    sourceBounds = new Box3().setFromObject(source),
+  const sourceBounds = new Box3().setFromObject(source),
     size = sourceBounds.getSize(new Vector3()),
     centre = sourceBounds.getCenter(new Vector3()),
-    normalization = new Matrix4(),
-    temporary = new Matrix4(),
-    color = new Color();
+    normalization = new Matrix4();
   source.updateWorldMatrix(true, true);
   if (star) {
     const diameter = Math.max(size.x, size.y, size.z);
@@ -259,49 +246,7 @@ const createProjectilePool = (source: Object3D, star: boolean) => {
     else if (size.x <= size.y)
       normalization.premultiply(new Matrix4().makeRotationZ(Math.PI / 2));
   }
-  source.traverseVisible((part) => {
-    if (!(part instanceof Mesh)) return;
-    const mesh = new InstancedMesh(part.geometry, part.material, 160);
-    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    mesh.setColorAt(0, color);
-    mesh.instanceColor?.setUsage(DynamicDrawUsage);
-    mesh.count = 0;
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
-    parts.push({ mesh, local: normalization.clone().multiply(part.matrixWorld) });
-    container.add(mesh);
-  });
-  const release = configureWorldCloudMaterials(container);
-  let count = 0;
-  return {
-    container,
-    begin: () => {
-      count = 0;
-    },
-    add: (matrix: Matrix4, tint: number) => {
-      if (count >= 160) return;
-      for (const part of parts) {
-        part.mesh.setMatrixAt(count, temporary.multiplyMatrices(matrix, part.local));
-        part.mesh.setColorAt(count, color.setHex(tint));
-      }
-      count++;
-    },
-    commit: () => {
-      for (const { mesh } of parts) {
-        mesh.count = count;
-        mesh.visible = count > 0;
-        if (count) {
-          mesh.instanceMatrix.needsUpdate = true;
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        }
-      }
-    },
-    dispose: () => {
-      release();
-      for (const { mesh } of parts) mesh.dispose();
-      container.removeFromParent();
-    },
-  };
+  return createWorldModelInstances(source, 160, normalization);
 };
 
 type Point = (x: number, y: number, above?: number, target?: Vector3) => Vector3;

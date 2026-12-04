@@ -31,6 +31,8 @@ export const createWorldScene = (options: {
   signal: AbortSignal;
   onError: (error: unknown) => void;
   presentation?: "world" | "portrait";
+  /** Enable a stencil attachment only for scenes that mask occluded player geometry. */
+  stencil?: boolean;
   surface?: RendererSurface;
   /** Logical output width for an offscreen/editor capture; displayed canvases remain responsive. */
   width?: number;
@@ -40,6 +42,7 @@ export const createWorldScene = (options: {
   const portrait = options.presentation === "portrait";
   const renderer = new WebGLRenderer({
     antialias: true,
+    stencil: options.stencil ?? false,
     alpha: portrait,
     powerPreference: "low-power",
   });

@@ -12,6 +12,5 @@ export const CDN_CACHED_QUERY_PATHS: readonly string[] = [
   "silentBlade.getLeaderboard",
   "silentBlade.getVillageStandings",
   "towerDefense.getLeaderboard",
-  "towerDefense.getRoster",
   "travel.getStoryCast",
 ];
