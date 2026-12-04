@@ -140,6 +140,8 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       scene: game.scene,
       signal: owner.signal,
       lightLayout: options.lightLayout,
+      invalidate: wake,
+      onError: optionalFailure,
     });
     const point = (tile: TerrainHex) => {
       const at = worldGroundPoint(tile, tile.width);
@@ -530,7 +532,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         (snapshot.cycleEnabled
           ? new Date(Date.now() - snapshot.timeDiff - (snapshot.sky?.shiftMs ?? 0))
           : null);
-      const sun = worldSunlight(lightDate, 60000);
+      const sun = worldSunlight(lightDate);
       weather.update({
         frame: { now: clock, delta, reducedMotion: motion.matches },
         weather:
@@ -544,6 +546,8 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         target: game.controls.target,
         enabled: preferences.weather,
         brightness: sun.day,
+        sun,
+        shadows: preferences.shadows && preferences.sunlight,
         pixelsPerMetre: scale,
       });
       game.lighting.sun.intensity = preferences.sunlight
@@ -592,7 +596,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         moving ||
         playback.isPlaying() ||
         transformation.isPlaying() ||
-        weather.isFalling() ||
+        weather.isMoving() ||
         actors.isAnimating() ||
         effects.isPlaying() ||
         feedback.active() > 0 ||
@@ -845,6 +849,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
                 effectsReady,
                 sceneryReady,
                 feedback.ready(),
+                weather.ready(),
               ]),
               aborted,
             ]);
@@ -860,6 +865,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
             actors.missingAssets +
             effects.missingAssets +
             feedback.missingAssets +
+            weather.missingAssets +
             (scenery?.missingAssets ?? 0)
           );
         },

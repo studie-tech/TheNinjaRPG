@@ -9,6 +9,7 @@ import {
 } from "three";
 import type { VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
+import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { acquireModelTexture } from "@/libs/rendering/world3d/modelTextures";
 import {
@@ -28,10 +29,12 @@ export const createWorldStructures = async (
   const palettes: ReturnType<typeof acquireModelTexture>[] = [];
   const materials = new Set<Material>();
   const textures = new Set<Texture>();
+  const lighting: (() => void)[] = [];
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    for (const release of lighting) release();
     container.removeFromParent();
     container.clear();
     for (const material of materials) material.dispose();
@@ -107,6 +110,7 @@ export const createWorldStructures = async (
         }
       }),
     );
+    lighting.push(configureWorldCloudMaterials(container));
     return {
       container,
       dispose,
