@@ -37,9 +37,12 @@ import {
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
+import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
+import { getBiomeFromTileType } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
 import { readVisualEffects, subscribeVisualEffects } from "@/libs/visualEffects";
 
@@ -58,6 +61,11 @@ export const createWorldTravelScene = async (
         : travelViewportHeight(options.mount, 300, 640, { hasRowBelow: true })),
   });
   const generator = createSectorGenerator();
+  const weather = createWorldWeather3d({
+    scene: game.scene,
+    signal: options.signal,
+    lightLayout: options.lightLayout,
+  });
   const sectors = new Map<number, Sector>();
   const pending = new Set<AbortController>();
   const effects = readVisualEffects();
@@ -353,10 +361,31 @@ export const createWorldTravelScene = async (
       }
       game.camera.updateMatrixWorld(true);
       reportAnchors();
+      const rect = game.canvas.getBoundingClientRect();
+      weather.update({
+        frame: { now, delta, reducedMotion: motion.matches },
+        weather:
+          snapshot.weather ??
+          getWorldWeather(
+            getBiomeFromTileType(
+              snapshot.window.find((region) => region.sector === snapshot.sector)
+                ?.globalTileType ?? 1,
+            ),
+            snapshot.weatherTime ?? Number.NaN,
+          ),
+        camera: game.camera,
+        target: game.controls.target,
+        enabled: effects.weather,
+        brightness: snapshot.brightness,
+        pixelsPerMetre:
+          (rect.height * game.camera.zoom) / (game.camera.top - game.camera.bottom),
+      });
       const sun = worldSunlight(snapshot.lightDate);
       const ambient = effects.dayNight ? snapshot.brightness : 1;
-      game.lighting.ambient.intensity = 0.2 + ambient * 1.8;
-      game.lighting.sun.intensity = effects.sunlight ? 0.1 + sun.day * 2.9 : 0;
+      game.lighting.ambient.intensity = (0.2 + ambient * 1.8) * weather.light.ambient;
+      game.lighting.sun.intensity = effects.sunlight
+        ? (0.1 + sun.day * 2.9) * weather.light.sun
+        : 0;
       game.lighting.sun.target.position.copy(game.controls.target);
       game.lighting.sun.position
         .copy(game.controls.target)
@@ -365,16 +394,17 @@ export const createWorldTravelScene = async (
       game.setShadows(effects.shadows && effects.sunlight && sun.day > 0.02);
       game.invalidate();
       if (
-        !reduced &&
-        (moving ||
-          cameraMoving ||
-          [...actors.records.values()].some(
-            (record) =>
-              record.root.visible &&
-              (record.model ||
-                record.placement.user?.npcWander ||
-                record.placement.user?.npcWalk),
-          ))
+        weather.isFalling() ||
+        (!reduced &&
+          (moving ||
+            cameraMoving ||
+            [...actors.records.values()].some(
+              (record) =>
+                record.root.visible &&
+                (record.model ||
+                  record.placement.user?.npcWander ||
+                  record.placement.user?.npcWalk),
+            )))
       )
         frame = requestAnimationFrame(tick);
     } catch (error) {
@@ -669,7 +699,8 @@ export const createWorldTravelScene = async (
       snapshot.motionSteps,
       snapshot.cameraFocus,
       snapshot.unmarkedObjectiveIds,
-      effects.sunlight || effects.dayNight
+      snapshot.weather,
+      effects.sunlight || effects.dayNight || effects.weather
         ? Math.floor((snapshot.weatherTime ?? Date.now()) / 1000)
         : 0,
     ];
@@ -693,6 +724,7 @@ export const createWorldTravelScene = async (
     }
     sectors.clear();
     actors.dispose();
+    weather.dispose();
     markerGeometry.dispose();
     markerMaterial.dispose();
     route.geometry.dispose();

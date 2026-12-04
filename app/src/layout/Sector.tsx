@@ -99,7 +99,7 @@ import {
   travelAvatar,
 } from "@/libs/rendering/travelPlacements";
 import { worldMotionHeading } from "@/libs/rendering/worldArt";
-import type { WorldWeather } from "@/libs/rendering/worldWeather";
+import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   beyondSectorMapEdge,
   findNearestWalkableEdgeTile,
