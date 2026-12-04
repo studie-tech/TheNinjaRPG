@@ -150,6 +150,96 @@
         "y": 0,
         "z": 4.25
       }
+    },
+    "akikaze/anbu": {
+      "route": "/anbu",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-anbu-0109de7f135ace195571b3b8.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuzDKjtCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "sha256": "40fadfd965758a203d93afb0bad335d0417ef9c47abc6af2b2d23458aa60f2ea",
+        "bytes": 74613,
+        "decodedBytes": 220644
+      },
+      "entrance": {
+        "x": -1.55,
+        "y": 0,
+        "z": 3.7
+      }
+    },
+    "akikaze/blackmarket": {
+      "route": "/blackmarket",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-blackmarket-802795aafe1982f27a66b4fa.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw7absIpT2j854CWbaITZyegfXimvd7s16cO0",
+        "sha256": "5c18d09bb44bc74706acb9089a0f19dbab4e9629d5be8299a13ff5a00357d09a",
+        "bytes": 45091,
+        "decodedBytes": 122128
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 3.9
+      }
+    },
+    "akikaze/science": {
+      "route": "/science",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-science-0bdf2e51f69ab8619f4e99f4.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQIGChjmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+        "sha256": "07865e1c4f592a59951de2e1e8c5a0c1791a7afe3c2b7c66622b951944858319",
+        "bytes": 47232,
+        "decodedBytes": 134724
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.35
+      }
+    },
+    "akikaze/townhall": {
+      "route": "/townhall",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-townhall-329a15fe1f944ab148f2d0f2.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAvuAMvoZUC4muiGcQNzjfEndY5y1w20B8hTW",
+        "sha256": "63cb31da296ceb44fa6dc1dbe3f884c68b73f60cb207bca20e8ff7f3c4066380",
+        "bytes": 73309,
+        "decodedBytes": 220920
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.5
+      }
+    },
+    "akikaze/auctionhouse": {
+      "route": "/auctionhouse",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-native-akikaze-auctionhouse-c2277aae7aa41ff01c074681.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyyzR2hukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "sha256": "5d420c638ac368dc2a0db29f2fe59d745d9693ada4aa12cdb2414eb6dfea0262",
+        "bytes": 40763,
+        "decodedBytes": 122480
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.25
+      }
+    },
+    "akikaze/shrine": {
+      "route": "/shrine",
+      "sourceImage": "https://ui0arpl8sm.ufs.sh/f/world-shrine-akikaze-c1602b7764686d7d1bdf028f.webp",
+      "model": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQMuMAVmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+        "sha256": "0af2eaec6688ce97aaaf7f0c61be1543f3223878981dda69e38ff54886ae0637",
+        "bytes": 51092,
+        "decodedBytes": 144092
+      },
+      "entrance": {
+        "x": 0,
+        "y": 0,
+        "z": 4.4
+      }
     }
   }
 }
