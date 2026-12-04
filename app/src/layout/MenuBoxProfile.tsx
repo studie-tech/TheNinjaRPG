@@ -223,6 +223,26 @@ export const ProfileLevel: React.FC<{
   showProgress?: boolean;
 }> = ({ compact = false, onInspect, showProgress = true }) => {
   const { data: userData } = useUserDataSelector(selectLevel);
+  const assignExperienceAction =
+    !compact && userData && userData.unassignedExperience > 0 ? (
+      <TooltipProvider delayDuration={50}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link
+              href="/profile/experience"
+              aria-label={`Assign XP: ${userData.unassignedExperience.toLocaleString()} unassigned experience`}
+              className="shrink-0 rounded-sm text-sm leading-none font-semibold text-orange-700 underline decoration-dotted underline-offset-2 hover:text-orange-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 dark:text-orange-400 dark:hover:text-orange-300"
+            >
+              Assign XP
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent>
+            {userData.unassignedExperience.toLocaleString()} unassigned XP. Assign it to
+            your stats to progress toward your next level.
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    ) : null;
   if (!compact && userData?.rank === "ELITE JONIN")
     return (
       <Link href="/academy" className="block text-center text-sm underline">
@@ -248,21 +268,14 @@ export const ProfileLevel: React.FC<{
           }
           color="bg-yellow-500"
           showText={true}
+          labelAction={assignExperienceAction}
           regen={0}
           status={userData?.status}
           current={userData?.earnedExperience ?? 0}
           total={userData?.requiredExperience}
         />
       )}
-      {!compact && userData && userData.unassignedExperience > 0 && (
-        <Link
-          href="/profile/experience"
-          className="block text-center text-xs underline"
-        >
-          {userData.unassignedExperience.toLocaleString()} unassigned XP, assign toward
-          your next level
-        </Link>
-      )}
+      {!showProgress && assignExperienceAction}
     </>
   );
 };

@@ -19,6 +19,8 @@ export interface StatusBarProps {
   lastRegenAt?: Date | null;
   tooltip?: string;
   showText?: boolean;
+  /** Optional action beside the non-compact resource label. */
+  labelAction?: React.ReactNode;
   /** Slim labeled meter with values available to touch, keyboard and screen-reader users. */
   compact?: boolean;
   /** Open the detailed character readings from a compact HUD meter. */
@@ -126,9 +128,17 @@ const StatusBar: React.FC<StatusBarProps> = (props) => {
       {/* Hidden rather than removed in battle: the status flips to and from BATTLE
           mid-session, and removing the line moved everything below the bars. */}
       {showText && !compact && (
-        <div className={cn("leading-none", isInBattle && "invisible")}>
-          {title} ({total ? `${Math.round(state.current)} / ${total}` : "?? / ??"})
-          {state.nextTickSeconds !== undefined && ` (${state.nextTickSeconds}s)`}
+        <div
+          className={cn(
+            "flex items-center justify-between gap-1 leading-none",
+            isInBattle && "invisible",
+          )}
+        >
+          <span>
+            {title} ({total ? `${Math.round(state.current)} / ${total}` : "?? / ??"})
+            {state.nextTickSeconds !== undefined && ` (${state.nextTickSeconds}s)`}
+          </span>
+          {props.labelAction}
         </div>
       )}
 
