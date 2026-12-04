@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import type { ReactElement } from "react";
 import * as uiToast from "@/components/ui/use-toast";
-import { actualShowMutationToast } from "../setup/preload";
+import { CONFETTI_SFX_URL } from "@/drizzle/constants";
+import * as audioPreferences from "@/libs/audioPreferences";
+import * as audio from "@/utils/audio";
+import { actualShowMutationToast, actualTriggerConfetti } from "../setup/preload";
 
 type ActionProps = {
   altText: string;
@@ -81,5 +84,18 @@ describe("showMutationToast", () => {
       });
       expect(options.action).toBe(action);
     }
+  });
+});
+
+describe("triggerConfetti", () => {
+  it("plays the fanfare at 30% of the player's sound effect volume", () => {
+    const play = vi
+      .spyOn(audio, "playPreloadedAudio")
+      .mockResolvedValue(undefined as never);
+    vi.spyOn(audio, "savedSfxVolume").mockReturnValue(0.5);
+    vi.spyOn(audioPreferences, "getAudioPreference").mockReturnValue(true);
+    // The sound starts before the particles load; the test page has no canvas for them.
+    void actualTriggerConfetti().catch(() => undefined);
+    expect(play).toHaveBeenCalledWith(CONFETTI_SFX_URL, expect.closeTo(0.15));
   });
 });

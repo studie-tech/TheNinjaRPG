@@ -27,6 +27,7 @@ export const actualLink = Link;
 export const actualContentBox = ContentBox;
 export const actualImage = Image;
 export const actualShowMutationToast = toast.showMutationToast;
+export const actualTriggerConfetti = toast.triggerConfetti;
 export const actualUserContext = { ...userContext };
 
 // Suites seed their own players and content, so none may read another suite's cache.
