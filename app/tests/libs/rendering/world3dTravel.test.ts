@@ -16,14 +16,21 @@ import {
   type WebGLRenderer,
 } from "three";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
+import { createHexGrid } from "@/libs/hexgrid";
 import { createMapAnchors } from "@/libs/mapAnchors";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
 import * as sectors from "@/libs/rendering/world3d/sector";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import {
+  buildWorldTerrain,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
+import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { readVisualEffects } from "@/libs/visualEffects";
 import { deferred } from "../../setup/deferred";
 
@@ -228,6 +235,46 @@ it("keeps newly loaded foliage moving after its first draw on an otherwise still
     expect.objectContaining({ rate: 0 }),
   );
   // The draw binds foliage only after the current frame has sampled its cadence.
+  await Promise.resolve();
+  f.game.renderNow.mockClear();
+  f.advance(5200);
+  expect(f.game.renderNow).toHaveBeenCalled();
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("keeps newly loaded water moving after its first draw on an otherwise still map", async () => {
+  const f = fixture();
+  f.state.weather = { kind: "clear", intensity: 0 };
+  f.game.visualEffects.weather = true;
+  const scene = await createWorldTravelScene(f.options);
+  for (let time = 1000; time <= 5000; time += 100) f.advance(time);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: 0 }),
+  );
+  const grid = createHexGrid(40, 1, 1, { x: 0, y: 0 }).map((tile) => {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean");
+    tile.terrace = -1;
+    tile.level = 0.5;
+    return tile;
+  });
+  const terrain = createWorldTerrainMesh(buildWorldTerrain(grid));
+  cleanups.push(terrain.dispose);
+  f.game.scene.add(terrain.container);
+  const water = terrain.container.getObjectByName("world-water") as Mesh;
+  const material = water.material as MeshStandardMaterial;
+  f.game.renderNow.mockImplementation(() =>
+    material.onBeforeRender(
+      {} as WebGLRenderer,
+      f.game.scene,
+      f.game.camera,
+      water.geometry,
+      water,
+      new Group(),
+    ),
+  );
+  scene.recenter();
+  f.advance(5100);
   await Promise.resolve();
   f.game.renderNow.mockClear();
   f.advance(5200);

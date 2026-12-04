@@ -8,6 +8,7 @@ import {
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import type { WorldTerrainData } from "@/libs/rendering/world3d/terrain";
+import { configureWorldWaterMaterial } from "@/libs/rendering/world3d/water";
 
 /** Own the solid/water GPU passes and resolve hits through their elevated triangle ownership. */
 export const createWorldTerrainMesh = (data: WorldTerrainData) => {
@@ -15,6 +16,16 @@ export const createWorldTerrainMesh = (data: WorldTerrainData) => {
   const solid = terrainMesh(data.solid, false),
     water = terrainMesh(data.water, true);
   container.add(solid, water);
+  // One normalized byte per water vertex distinguishes ice without another GPU pass.
+  const live = new Uint8Array(data.water.positions.length / 3);
+  for (const [triangle, owner] of data.water.tileIndices.entries())
+    if (!data.tiles[owner]?.frozen) live.fill(255, triangle * 3, triangle * 3 + 3);
+  const releaseWater = live.some(Boolean)
+    ? configureWorldWaterMaterial(water)
+    : undefined;
+  if (releaseWater)
+    water.geometry.setAttribute("waterLive", new BufferAttribute(live, 1, true));
+  water.visible = data.water.positions.length > 0;
   const originals = [solid.material, water.material];
   const releaseLighting = configureWorldCloudMaterials(container);
   let disposed = false;
@@ -32,6 +43,7 @@ export const createWorldTerrainMesh = (data: WorldTerrainData) => {
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      releaseWater?.();
       releaseLighting();
       for (const material of originals) material.dispose();
       container.removeFromParent();
