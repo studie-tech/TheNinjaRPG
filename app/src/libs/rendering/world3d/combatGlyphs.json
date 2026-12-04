@@ -1,0 +1,37 @@
+{
+  "characters": "0123456789,+!.-e",
+  "tones": [
+    "light",
+    "heavy",
+    "crushing",
+    "heal"
+  ],
+  "cellWidth": 64,
+  "cellHeight": 80,
+  "fontSize": 48,
+  "advances": [
+    27.734375,
+    20.28125,
+    26.09375,
+    27.453125,
+    25.9765625,
+    27.7578125,
+    27.9921875,
+    20.796875,
+    27.6640625,
+    27.9921875,
+    10.0625,
+    27.59375,
+    14.9609375,
+    10.859375,
+    16.1328125,
+    26.5390625
+  ],
+  "media": {
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgh59nkcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
+    "bytes": 24859,
+    "sha256": "3b3d632c03f97a58bb52c034e1ef8dbd4dfa7fbc466d406562b6be3f914c5cc8",
+    "width": 1024,
+    "height": 320
+  }
+}

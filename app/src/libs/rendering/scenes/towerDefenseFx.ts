@@ -1,11 +1,11 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
-import { createGlowTexture } from "@/libs/rendering/primitives/shadow";
-import type { GameFrame } from "@/libs/rendering/runtime";
 import {
   NUMBER_FONT_FAMILY,
   NUMBER_STOPS,
   overshoot,
-} from "@/libs/rendering/scenes/combatFeedback";
+} from "@/libs/rendering/combatFeedbackStyle";
+import { createGlowTexture } from "@/libs/rendering/primitives/shadow";
+import type { GameFrame } from "@/libs/rendering/runtime";
 import type { TdElement } from "@/libs/towerDefense/content";
 import { formatTdNumber } from "@/libs/towerDefense/format";
 
