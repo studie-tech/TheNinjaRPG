@@ -408,7 +408,8 @@ export const createWorldTravelScene = async (
           (rect.height * game.camera.zoom) / (game.camera.top - game.camera.bottom),
       });
       const ambient = effects.dayNight ? snapshot.brightness : 1;
-      game.lighting.ambient.intensity = (0.2 + ambient * 1.8) * weather.light.ambient;
+      // Sky fill keeps dark clothing readable when the directional light is below the horizon.
+      game.lighting.ambient.intensity = (0.65 + ambient * 1.35) * weather.light.ambient;
       game.lighting.sun.intensity = effects.sunlight
         ? (0.1 + sun.day * 2.9) * weather.light.sun
         : 0;
