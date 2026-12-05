@@ -31,7 +31,7 @@ import type {
 import * as combatScene from "@/libs/rendering/scenes/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
-import type * as tutorialSteps from "@/libs/tutorialSteps";
+import * as tutorialSteps from "@/libs/tutorialSteps";
 import { combatActionIdAtom } from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { makeCompleteBattle, makeEffect, makeUser } from "../setup/combat";
@@ -659,7 +659,11 @@ describe("combat result screen", () => {
         userData: { tutorialOn: true, tutorialStep: 9, status: "AWAKE" },
       };
       await act(async () => settle(profile));
-      expect(returnPage).toHaveBeenCalledWith(profile.userData, "QUEST");
+      expect(returnPage).toHaveBeenCalledWith(
+        profile.userData,
+        "QUEST",
+        tutorialSteps.TUTORIAL_STEPS[9]?.page,
+      );
       expect(state.push).toHaveBeenCalledWith("/travel");
       await waitFor(() => expect(view.getByRole("link", { name })).toBeTruthy());
     },
@@ -681,6 +685,36 @@ describe("combat result screen", () => {
     });
     expect(buttonTexts(view)).toEqual(["Return to Profile", "Back to Shrine"]);
   });
+
+  it.each([
+    ["Won", "/profile", "/profile"],
+    ["Lost", "/travel", "/travel"],
+  ] as const)(
+    "opens the profile for the first fight's reward, and the map for a rematch (%s)",
+    async (outcome, nextLessonPage, destination) => {
+      state.profile = { ...state.profile, tutorialOn: true, tutorialStep: 8 };
+      state.currentStep = {
+        id: "combat-fight",
+        chapter: "arrival",
+        title: "Fight!",
+        description: "",
+        page: "/combat",
+      };
+      const nextPage = vi
+        .spyOn(tutorialLib, "getTutorialNextLessonPage")
+        .mockReturnValue(nextLessonPage);
+      spies.push(nextPage);
+      const { view } = mount({
+        battle: makeGuidedBattle({ battleType: "QUEST" }),
+        result: result({ outcome, curHealth: 50 } as never),
+        isPending: false,
+      });
+      fireEvent.click(view.getByRole("link", { name: "Continue" }));
+      await waitFor(() => expect(state.push).toHaveBeenCalledWith(destination));
+      // The lesson after the fight is read from the confirmed profile and the outcome.
+      expect(nextPage).toHaveBeenCalledWith(expect.anything(), 9, outcome);
+    },
+  );
 
   it("keeps the player on the result screen when the profile cannot load", async () => {
     state.profile = { ...state.profile, tutorialOn: true };
