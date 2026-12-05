@@ -54,8 +54,10 @@ import {
   PAYPAL_DISCOUNT_PERCENT,
   PET_FED_COLLECTION_SLOTS,
   QUEUE_WAITING_SLOTS,
+  REP_TRADE_MIN_LEVEL,
   SKILL_TREE_RESET_FREE,
   TRAINING_CAPTCHA_INTERVAL,
+  VOTE_REWARD_REPUTATION,
   WEB_REP_MAX,
   WEB_REP_MIN,
   WEB_REP_PRESETS,
@@ -66,6 +68,7 @@ import BanInfo from "@/layout/BanInfo";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import SliderField from "@/layout/SliderField";
@@ -473,6 +476,66 @@ const ReputationStore = () => {
           </CardContent>
         </Card>
       </div>
+      <section
+        aria-labelledby="free-reputation-heading"
+        className="space-y-2 border-t pt-4 text-sm"
+      >
+        <h2 id="free-reputation-heading" className="font-semibold">
+          Other ways to get reputation
+        </h2>
+        <p className="text-muted-foreground">
+          You can also get reputation without spending real money:
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <Link
+              href="/profile?tab=edit&settings=activity&setting=rewards"
+              className="text-link font-medium hover:underline"
+            >
+              Daily activity streaks
+            </Link>
+            : Keep your streak going and claim reputation on reward days that include
+            it.
+          </li>
+          <li>
+            <Link
+              href="/profile?tab=sharing"
+              className="text-link font-medium hover:underline"
+            >
+              Voting
+            </Link>
+            : Vote on every listed site, then claim {VOTE_REWARD_REPUTATION} reputation
+            per day.
+          </li>
+          <li>
+            <Link
+              href="/profile?tab=sharing"
+              className="text-link font-medium hover:underline"
+            >
+              Promotion links
+            </Link>
+            : Share the game on other websites or social media, then submit your link in
+            Recruitment's Guide tab. Rewards depend on staff review.
+          </li>
+          <li>
+            <Link
+              href="/profile?tab=sharing"
+              className="text-link font-medium hover:underline"
+            >
+              Recruit friends
+            </Link>
+            : Share your recruitment link and earn reputation when eligible recruits
+            reach rank milestones.
+          </li>
+          <li>
+            <Link href="/blackmarket" className="text-link font-medium hover:underline">
+              Trade in-game ryo
+            </Link>
+            : From level {REP_TRADE_MIN_LEVEL}, exchange ryo for other players'
+            reputation in the Black Market's Ryo tab.
+          </li>
+        </ul>
+      </section>
     </div>
   );
 };
