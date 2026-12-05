@@ -110,6 +110,12 @@ it.each([
   ["Hzww9EQvYURJpHUDxtbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D", "male", "hairstyle-484f0b39fa"],
   ["Hzww9EQvYURJQNreYGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "female", "paired-katana"],
   ["Hzww9EQvYURJv4LkhhEmSnXwslYEpV1yOeNL8gMtqhjPdf36", "male", "trousers-21e129b314"],
+  ["Hzww9EQvYURJQNsgUGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "male", "flail"],
+  [
+    "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
+    "male",
+    "paired-katana",
+  ],
 ] as const)(
   "retains the authored native body and equipment for %s",
   (file, body, profile) => {
