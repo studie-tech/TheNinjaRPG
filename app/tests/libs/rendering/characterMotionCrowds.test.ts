@@ -187,6 +187,7 @@ it("retains complete grip batches while detail loads and reuses the already held
 });
 
 it("backs off a failed tier and disposes a superseded late model without losing ready batches", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(200000);
   const current = {
       dispose: vi.fn(),
       matchesDetail: (next: string) => next === "full",
@@ -224,7 +225,7 @@ it("backs off a failed tier and disposes a superseded late model without losing 
   expect(load).toHaveBeenCalledTimes(2);
   expect(onError).toHaveBeenCalledTimes(1);
   expect(current.dispose).not.toHaveBeenCalled();
-  vi.spyOn(performance, "now").mockReturnValue(100000);
+  clock.mockReturnValue(230001);
   load.mockRejectedValueOnce(new Error("Still missing tier"));
   pool.begin();
   await pool.setDetail(0, "medium");
