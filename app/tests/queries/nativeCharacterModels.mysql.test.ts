@@ -236,18 +236,18 @@ describeWithDatabase("native character catalog migration", () => {
       format: "model",
       category: "body",
     });
-    expect(byId.get("elemental-staff")).toMatchObject({
-      name: "Elemental staff",
-      hidden: false,
-      characterConfig: null,
-      characterManifest: { format: "model", category: "equipment" },
-    });
-    expect(byId.get("great-katana")).toMatchObject({
-      name: "Great katana",
-      hidden: false,
-      characterConfig: null,
-      characterManifest: { format: "model", category: "equipment" },
-    });
+    for (const [id, name] of [
+      ["elemental-staff", "Elemental staff"],
+      ["great-katana", "Great katana"],
+      ["neck-wrap", "Neck wrap"],
+      ["back-polearm", "Back-mounted polearm"],
+    ] as const)
+      expect(byId.get(id)).toMatchObject({
+        name,
+        hidden: false,
+        characterConfig: null,
+        characterManifest: { format: "model", category: "equipment" },
+      });
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(actual);
   });
@@ -262,6 +262,8 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
+      { ...asset, id: "neck-wrap", name: "Custom collar" },
+      { ...asset, id: "back-polearm", name: "Custom back attachment" },
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);

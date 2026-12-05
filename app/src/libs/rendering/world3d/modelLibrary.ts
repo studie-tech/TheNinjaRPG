@@ -69,8 +69,8 @@ export const characterModelDesign = (profile: CharacterModelProfile) => {
     surfaces: presentation.surfaces,
     thumbnails: presentation.thumbnails,
     held: ["male", "female"].every((body) =>
-      profile.variants[body as "male" | "female"].main.some(
-        (part) => part.attachments.length,
+      profile.variants[body as "male" | "female"].main.some((part) =>
+        part.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
       ),
     ),
   };
