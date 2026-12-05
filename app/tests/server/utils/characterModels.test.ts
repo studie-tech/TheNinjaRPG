@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from "bun:test";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import {
   validateCharacterModelDocument,
   validateCharacterModelResources,
@@ -14,10 +16,11 @@ const document = () => ({
   meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
   buffers: [{ byteLength: 0 }],
 });
-const glb = (data: unknown) => {
+const glb = (data: unknown, binary?: Uint8Array) => {
   const json = new TextEncoder().encode(JSON.stringify(data));
   const size = Math.ceil(json.length / 4) * 4;
-  const bytes = new Uint8Array(20 + size);
+  const binarySize = binary ? Math.ceil(binary.length / 4) * 4 : 0;
+  const bytes = new Uint8Array(20 + size + (binary ? 8 + binarySize : 0));
   bytes.fill(32, 20);
   const view = new DataView(bytes.buffer);
   view.setUint32(0, 0x46546c67, true);
@@ -26,8 +29,87 @@ const glb = (data: unknown) => {
   view.setUint32(12, size, true);
   view.setUint32(16, 0x4e4f534a, true);
   bytes.set(json, 20);
+  if (binary) {
+    view.setUint32(20 + size, binarySize, true);
+    view.setUint32(24 + size, 0x004e4942, true);
+    bytes.set(binary, 28 + size);
+  }
   return bytes;
 };
+
+/** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
+const zonedModel = (zones: number[]) => {
+  const arrays = [
+    ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
+    ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
+    ["JOINTS_0", "VEC4", new Uint16Array(12)],
+    ["WEIGHTS_0", "VEC4", new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])],
+    ["_SURFACE", "SCALAR", new Float32Array(3).fill(4)],
+    ["_BODY_REGION", "SCALAR", new Float32Array(3)],
+    ["_DYE_CHANNEL", "SCALAR", new Float32Array(3).fill(1)],
+    ["_DYE_SHADE", "SCALAR", new Float32Array(3).fill(1)],
+    ["_DYE_REGION", "SCALAR", new Float32Array(zones)],
+  ] as const;
+  const binary = new Uint8Array(arrays.reduce((sum, [, , a]) => sum + a.byteLength, 0));
+  let offset = 0;
+  const bufferViews = arrays.map(([, , array]) => {
+    const view = { buffer: 0, byteOffset: offset, byteLength: array.byteLength };
+    binary.set(new Uint8Array(array.buffer), offset);
+    offset += array.byteLength;
+    return view;
+  });
+  return glb(
+    {
+      ...document(),
+      scene: 0,
+      scenes: [{ nodes: [0, 1] }],
+      buffers: [{ byteLength: binary.byteLength }],
+      bufferViews,
+      accessors: arrays.map(([, type, a], i) => ({
+        bufferView: i,
+        componentType: a instanceof Uint16Array ? 5123 : 5126,
+        type,
+        count: a.length / (type === "VEC4" ? 4 : type === "VEC3" ? 3 : 1),
+      })),
+      meshes: [
+        {
+          primitives: [
+            { attributes: Object.fromEntries(arrays.map(([name], i) => [name, i])) },
+          ],
+        },
+      ],
+    },
+    binary,
+  );
+};
+
+const validateZonedModel = (zones: number[]) => {
+  const bytes = gzipSync(zonedModel(zones)),
+    model = nativeCharacterModel(),
+    reference = {
+      url: "https://uploadthing.b-cdn.net/f/native-dye-region-test",
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+      decodedBytes: zonedModel(zones).byteLength,
+    };
+  for (const body of ["male", "female"] as const)
+    model.variants[body].main[0]!.media = reference;
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
+  return validateCharacterModelResources(model, null);
+};
+
+it("imports garment dye regions without treating their fabric as natural body coverage", async () => {
+  const result = await validateZonedModel([2, 2, 2]);
+  expect(result.presentation.surfaces).toEqual({
+    male: { materials: ["cloth"], regions: [2] },
+    female: { materials: ["cloth"], regions: [2] },
+  });
+});
+
+it("rejects incomplete or invalid garment dye labels before publication", async () => {
+  await expect(validateZonedModel([2, 2])).rejects.toThrow("label each model vertex");
+  await expect(validateZonedModel([2, 8, 2])).rejects.toThrow("invalid cloth region");
+});
 it("accepts bounded native geometry and the selected named skinned part", () => {
   expect(() => validateCharacterModelDocument(glb(document()), variant)).not.toThrow();
   const missing = document();
