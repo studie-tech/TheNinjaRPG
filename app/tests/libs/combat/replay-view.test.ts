@@ -4,6 +4,7 @@ import {
   createBattleReplayRecorder,
 } from "@/libs/combat/replay";
 import {
+  replayActionActor,
   replayActionDetails,
   replayDamageModifiers,
   replayEffectScope,
@@ -137,4 +138,23 @@ it("uses public historical text without inventing an AP cost or requiring privat
       replay: null,
     }).image,
   ).toBeTruthy();
+});
+
+it("keeps a removed action owner's public identity while respecting a currently hidden fighter", () => {
+  const actor = makeBattleUser("summon", {
+    username: "Recorded summon",
+    isSummon: true,
+  });
+  const before = makeCompleteBattle({ usersState: [actor] });
+  const after = { ...before, usersState: [] };
+  expect(replayActionActor(after, before, actor.userId)?.username).toBe(
+    "Recorded summon",
+  );
+  expect(
+    replayActionActor(
+      { ...after, usersState: [{ ...actor, hidden: true }] },
+      before,
+      actor.userId,
+    ),
+  ).toBeUndefined();
 });

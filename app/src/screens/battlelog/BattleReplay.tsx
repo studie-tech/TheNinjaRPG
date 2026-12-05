@@ -427,6 +427,7 @@ export const BattleReplayPlayer = ({
         entry={entry}
         playing={playing && isActive}
         isFinished={complete && visiblePosition === last}
+        previousBattle={frames[visiblePosition - 1]}
         seek={seek}
       />
       <ReplayField

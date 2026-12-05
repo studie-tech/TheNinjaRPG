@@ -3,6 +3,7 @@ import { getDefaultBasicActions } from "@/libs/combat/actions";
 import { getEffectMagnitude } from "@/libs/combat/power";
 import type { ReturnedBattle, UserEffect } from "@/libs/combat/types";
 import {
+  getStatTypeLabels,
   hasEffectActivated,
   isEffectActive,
   isEffectEnabled,
@@ -95,6 +96,17 @@ export const replayActionDetails = (
   };
 };
 
+/** A cast can remove its own actor; its preceding public frame still identifies the action owner. */
+export const replayActionActor = (
+  battle: ReturnedBattle | undefined,
+  previous: ReturnedBattle | undefined,
+  userId: string | undefined,
+) => {
+  const current = battle?.usersState.find((user) => user.userId === userId);
+  if (current) return current.hidden ? undefined : current;
+  return previous?.usersState.find((user) => user.userId === userId && !user.hidden);
+};
+
 /** Preserve the selectors that make a modifier conditional instead of implying it affects every hit. */
 export const replayEffectScope = (effect: UserEffect) =>
   [
@@ -102,7 +114,7 @@ export const replayEffectScope = (effect: UserEffect) =>
     ...("masteryTypes" in effect ? (effect.masteryTypes ?? []) : []),
     ...("elements" in effect ? (effect.elements ?? []) : []),
     ...("poolsAffected" in effect ? (effect.poolsAffected ?? []) : []),
-    ...("statTypes" in effect ? (effect.statTypes ?? []) : []),
+    ...getStatTypeLabels(effect),
   ].join(", ");
 
 /** Concise names match the combat effect vocabulary while separating concatenated tag names. */

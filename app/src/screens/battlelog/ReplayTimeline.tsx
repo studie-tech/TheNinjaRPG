@@ -5,7 +5,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import AvatarImage from "@/layout/Avatar";
 import Image from "@/layout/Image";
 import { actionPointsAfterAction } from "@/libs/combat/actions";
-import { replayActionDetails } from "@/libs/combat/replayView";
+import { replayActionActor, replayActionDetails } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
 import { replaySideClass } from "@/screens/battlelog/ReplayFighters";
@@ -41,8 +41,10 @@ export const ReplayTimeline = ({
     <section aria-label="Action timeline" className="min-w-0">
       <ol ref={list} className="relative flex gap-1 overflow-x-auto pb-2">
         {entries.map((entry, index) => {
-          const actor = frames[index]?.usersState.find(
-            (user) => user.userId === entry.userId && !user.hidden,
+          const actor = replayActionActor(
+            frames[index],
+            frames[index - 1],
+            entry.userId,
           );
           const action = replayActionDetails(entry);
           const label =
@@ -89,12 +91,14 @@ export const ReplayNotifications = ({
   playing,
   seek,
   isFinished = false,
+  previousBattle,
 }: {
   battle: ReturnedBattle;
   entry: TimelineEntry | undefined;
   playing: boolean;
   seek: number;
   isFinished?: boolean;
+  previousBattle?: ReturnedBattle;
 }) => {
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [notice, setNotice] = useState(false);
@@ -150,9 +154,7 @@ export const ReplayNotifications = ({
   const user = battle.usersState.find(
     (row) => row.userId === battle.activeUserId && !row.hidden,
   );
-  const actor = battle.usersState.find(
-    (row) => row.userId === entry?.userId && !row.hidden,
-  );
+  const actor = replayActionActor(battle, previousBattle, entry?.userId);
   const action = entry && replayActionDetails(entry);
   return (
     <section
