@@ -74,25 +74,49 @@ describe("resolveOverworldPosition", () => {
     expect(pos.sector).toBe((MAP_WAKE_ISLAND_SECTOR + 1) % MAP_TOTAL_SECTORS);
   });
 
-  it("falls back to a placeable sector when from_list holds only reserved sectors", () => {
-    // List and the fixed fallback are both reserved → resolver must still pick a placeable one
+  it("honours a reserved sector staff list explicitly in from_list", () => {
     const pos = resolveOverworldPosition(
       {
         ...cfg,
         sectorType: "from_list",
-        sector: MAP_WAKE_ISLAND_SECTOR,
         sectorList: [MAP_WAKE_ISLAND_SECTOR],
+      },
+      () => 0,
+    );
+    expect(pos.sector).toBe(MAP_WAKE_ISLAND_SECTOR);
+  });
+
+  it("falls back to a placeable sector when from_list and the sector are off the map", () => {
+    const pos = resolveOverworldPosition(
+      {
+        ...cfg,
+        sectorType: "from_list",
+        sector: MAP_TOTAL_SECTORS,
+        sectorList: [MAP_TOTAL_SECTORS + 1],
       },
       () => 0,
     );
     expect(isPlaceableSector(pos.sector)).toBe(true);
   });
 
-  it("never pins a specific NPC to a reserved sector", () => {
-    // An admin-chosen reserved sector must be rerouted to a placeable one, matching the
-    // exclusion the random/from_list branches already enforce.
+  it("pins a specific NPC to Wake Island on its fixed tile, on every roll", () => {
+    const fixed = {
+      ...cfg,
+      sectorType: "specific" as const,
+      sector: MAP_WAKE_ISLAND_SECTOR,
+    };
+    for (const roll of [0, 0.37, 0.99]) {
+      expect(resolveOverworldPosition(fixed, () => roll)).toEqual({
+        sector: MAP_WAKE_ISLAND_SECTOR,
+        longitude: 3,
+        latitude: 4,
+      });
+    }
+  });
+
+  it("rerolls a specific sector that is off the map", () => {
     const pos = resolveOverworldPosition(
-      { ...cfg, sectorType: "specific", sector: MAP_WAKE_ISLAND_SECTOR },
+      { ...cfg, sectorType: "specific", sector: MAP_TOTAL_SECTORS },
       () => 0,
     );
     expect(isPlaceableSector(pos.sector)).toBe(true);

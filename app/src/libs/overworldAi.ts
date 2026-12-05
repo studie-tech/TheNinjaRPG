@@ -22,6 +22,7 @@ import {
   wanderSeed,
   wanderSpots,
 } from "@/libs/overworldWander";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { findNearestWalkableCoordinate } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -32,9 +33,9 @@ const RESERVED_SECTORS = new Set<number>([
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
 ]);
 
-/** Returns whether a sector can host an overworld AI placement. */
+/** Returns whether a randomly rolled overworld AI placement may land in a sector. */
 export const isPlaceableSector = (sector: number): boolean =>
-  sector >= 0 && sector < MAP_TOTAL_SECTORS && !RESERVED_SECTORS.has(sector);
+  isValidSectorId(sector) && !RESERVED_SECTORS.has(sector);
 
 /** Converts an RNG sample into an integer in `[0, maxExclusive)`. */
 const randInt = (maxExclusive: number, rng: () => number) =>
@@ -72,7 +73,9 @@ export type OverworldSectorPool = readonly number[];
 
 /**
  * Resolves a placement configuration into concrete sector and tile coordinates.
- * Invalid or reserved configured sectors fall back to a randomly selected placeable sector.
+ * Random and biome rolls avoid the reserved Wake Island / War-Torn Battleground sectors, but a
+ * sector staff name explicitly (specific or from_list) is honoured, reserved or not. Only a
+ * sector id outside the map falls back to a randomly selected placeable sector.
  */
 export const resolveOverworldPosition = (
   cfg: OverworldPositionConfig,
@@ -86,17 +89,17 @@ export const resolveOverworldPosition = (
       ? (pool[randInt(pool.length, rng)] as number)
       : pickPlaceableSector(rng);
   } else if (cfg.sectorType === "from_list") {
-    const candidates = cfg.sectorList.filter(isPlaceableSector);
+    const candidates = cfg.sectorList.filter(isValidSectorId);
     if (candidates.length > 0) {
       sector = candidates[randInt(candidates.length, rng)] as number;
     } else {
-      // An all-reserved list falls back to a valid configured sector or a fresh roll.
-      sector = isPlaceableSector(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
+      // An empty or invalid list falls back to a valid configured sector or a fresh roll.
+      sector = isValidSectorId(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
     }
   } else {
-    // "specific": honor the admin-chosen sector, but guard it the same way random/from_list
-    // do so a reserved sector (Wake Island / War-Torn Battleground) can never be pinned.
-    sector = isPlaceableSector(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
+    // "specific": staff pinned this sector on purpose, so keep it even when it is reserved
+    // (e.g. an NPC on Wake Island). Rerolling it would scatter the NPC across the map.
+    sector = isValidSectorId(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
   }
   const longitude =
     cfg.locationType === "random" ? randInt(SECTOR_WIDTH, rng) : cfg.longitude;
