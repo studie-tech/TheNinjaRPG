@@ -22,6 +22,7 @@ import {
   wanderSeed,
   wanderSpots,
 } from "@/libs/overworldWander";
+import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { findNearestWalkableCoordinate } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -32,13 +33,9 @@ const RESERVED_SECTORS = new Set<number>([
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
 ]);
 
-/** Returns whether a sector id exists on the world map. */
-const isMapSector = (sector: number): boolean =>
-  Number.isInteger(sector) && sector >= 0 && sector < MAP_TOTAL_SECTORS;
-
 /** Returns whether a randomly rolled overworld AI placement may land in a sector. */
 export const isPlaceableSector = (sector: number): boolean =>
-  isMapSector(sector) && !RESERVED_SECTORS.has(sector);
+  isValidSectorId(sector) && !RESERVED_SECTORS.has(sector);
 
 /** Converts an RNG sample into an integer in `[0, maxExclusive)`. */
 const randInt = (maxExclusive: number, rng: () => number) =>
@@ -92,17 +89,17 @@ export const resolveOverworldPosition = (
       ? (pool[randInt(pool.length, rng)] as number)
       : pickPlaceableSector(rng);
   } else if (cfg.sectorType === "from_list") {
-    const candidates = cfg.sectorList.filter(isMapSector);
+    const candidates = cfg.sectorList.filter(isValidSectorId);
     if (candidates.length > 0) {
       sector = candidates[randInt(candidates.length, rng)] as number;
     } else {
       // An empty or invalid list falls back to a valid configured sector or a fresh roll.
-      sector = isMapSector(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
+      sector = isValidSectorId(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
     }
   } else {
     // "specific": staff pinned this sector on purpose, so keep it even when it is reserved
     // (e.g. an NPC on Wake Island). Rerolling it would scatter the NPC across the map.
-    sector = isMapSector(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
+    sector = isValidSectorId(cfg.sector) ? cfg.sector : pickPlaceableSector(rng);
   }
   const longitude =
     cfg.locationType === "random" ? randInt(SECTOR_WIDTH, rng) : cfg.longitude;

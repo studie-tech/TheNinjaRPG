@@ -100,8 +100,6 @@ describe("resolveOverworldPosition", () => {
   });
 
   it("pins a specific NPC to Wake Island on its fixed tile, on every roll", () => {
-    // Regression: a fixed Wake Island placement used to be rerolled into a random sector on
-    // every save, scattering the NPC across the map.
     const fixed = {
       ...cfg,
       sectorType: "specific" as const,
