@@ -102,3 +102,156 @@ it("disposes a model resolving after cancellation instead of creating orphaned G
   expect(release).toHaveBeenCalledTimes(1);
   expect(make).not.toHaveBeenCalled();
 });
+
+it("retains complete grip batches while detail loads and reuses the already held clips", async () => {
+  const models: { dispose: ReturnType<typeof vi.fn> }[] = [],
+    batches: {
+      container: Group;
+      add: ReturnType<typeof vi.fn>;
+      dispose: ReturnType<typeof vi.fn>;
+    }[] = [];
+  const load = vi
+    .spyOn(appearances, "loadCharacterModelAppearance")
+    .mockImplementation(async (_, animation, _signal, options) => {
+      const detail = options?.detail ?? "full",
+        result = {
+          dispose: vi.fn(),
+          matchesDetail: (next: string) => next === detail,
+          matchesAnimationLayout: (next: string) =>
+            (next === "slash") === (animation === "slash"),
+        };
+      models.push(result);
+      return result as never;
+    });
+  const motions = vi
+    .spyOn(clips, "acquireCharacterModelAnimation")
+    .mockImplementation((_, name) => ({
+      resource: Promise.resolve(new AnimationClip(name, 1, [])),
+      release: vi.fn(),
+    }));
+  vi.spyOn(crowds, "createCharacterCrowd").mockImplementation(() => {
+    const container = new Group(),
+      batch = {
+        container,
+        begin: vi.fn(),
+        add: vi.fn(),
+        commit: vi.fn(),
+        dispose: vi.fn(() => container.removeFromParent()),
+      };
+    batches.push(batch);
+    return batch;
+  });
+  const owner = new AbortController(),
+    invalidate = vi.fn(),
+    pool = await createCharacterMotionCrowds(
+      [{ appearance: resolveSpriteAppearance({}), animations: ["walk", "slash"] }],
+      10,
+      owner.signal,
+      undefined,
+      { invalidate },
+    );
+  let resume!: (value: never) => void;
+  load.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resume = resolve;
+      }),
+  );
+  const pending = pool.setDetail(0, "distant");
+  pool.add(0, new Matrix4(), "walk", 0.3);
+  expect(batches[0]?.add).toHaveBeenCalledTimes(1);
+  expect(pool.container.children).toEqual(batches.slice(0, 2).map((b) => b.container));
+  const lower = {
+    dispose: vi.fn(),
+    matchesDetail: (next: string) => next === "distant",
+    matchesAnimationLayout: (next: string) => next !== "slash",
+  };
+  resume(lower as never);
+  await pending;
+  pool.add(0, new Matrix4(), "walk", 0.3);
+  expect(batches[2]?.add).toHaveBeenCalledWith(
+    expect.any(Matrix4),
+    "walk",
+    0.3,
+    true,
+    undefined,
+  );
+  expect(batches[0]?.dispose).toHaveBeenCalledTimes(1);
+  expect(batches[1]?.dispose).toHaveBeenCalledTimes(1);
+  expect(motions).toHaveBeenCalledTimes(2);
+  expect(invalidate).toHaveBeenCalledTimes(1);
+  expect(pool.container.children).toHaveLength(2);
+  owner.abort();
+  for (const model of models) expect(model.dispose).toHaveBeenCalledTimes(1);
+  expect(lower.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("backs off a failed tier and disposes a superseded late model without losing ready batches", async () => {
+  const current = {
+      dispose: vi.fn(),
+      matchesDetail: (next: string) => next === "full",
+      matchesAnimationLayout: () => true,
+    },
+    load = vi
+      .spyOn(appearances, "loadCharacterModelAppearance")
+      .mockResolvedValue(current as never),
+    container = new Group(),
+    dispose = vi.fn(),
+    add = vi.fn(),
+    onError = vi.fn();
+  vi.spyOn(clips, "acquireCharacterModelAnimation").mockReturnValue({
+    resource: Promise.resolve(new AnimationClip("walk", 1, [])),
+    release: vi.fn(),
+  });
+  vi.spyOn(crowds, "createCharacterCrowd").mockReturnValue({
+    container,
+    begin: vi.fn(),
+    add,
+    commit: vi.fn(),
+    dispose,
+  });
+  const owner = new AbortController(),
+    pool = await createCharacterMotionCrowds(
+      [{ appearance: resolveSpriteAppearance({}), animations: ["walk"] }],
+      10,
+      owner.signal,
+      undefined,
+      { onError },
+    );
+  load.mockRejectedValueOnce(new Error("Missing tier"));
+  await pool.setDetail(0, "medium");
+  for (let i = 0; i < 60; i++) await pool.setDetail(0, "medium");
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(current.dispose).not.toHaveBeenCalled();
+  vi.spyOn(performance, "now").mockReturnValue(100000);
+  load.mockRejectedValueOnce(new Error("Still missing tier"));
+  pool.begin();
+  await pool.setDetail(0, "medium");
+  expect(load).toHaveBeenCalledTimes(3);
+  expect(onError).toHaveBeenCalledTimes(2);
+  let resume!: (value: never) => void;
+  load.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resume = resolve;
+      }),
+  );
+  const pending = pool.setDetail(0, "distant"),
+    signal = load.mock.calls.at(-1)![2];
+  await pool.setDetail(0, "medium");
+  expect(signal.aborted).toBe(true);
+  expect(load).toHaveBeenCalledTimes(4);
+  await pool.setDetail(0, "full");
+  expect(signal.aborted).toBe(true);
+  const late = { dispose: vi.fn() };
+  resume(late as never);
+  await pending;
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  pool.add(0, new Matrix4(), "walk", 0.4);
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(pool.container.children).toEqual([container]);
+  owner.abort();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(current.dispose).toHaveBeenCalledTimes(1);
+});
