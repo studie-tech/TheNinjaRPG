@@ -89,7 +89,9 @@ export const createCombatPresentation = () => {
       const event = events.find((entry) => entry.kind === "knockout") ?? events[0];
       if (
         !event ||
-        (active?.event.kind === "knockout" && now < active.at + active.life)
+        (active?.event.kind === "knockout" &&
+          event.kind !== "knockout" &&
+          now < active.at + active.life)
       )
         return;
       active = { event, at: now, life: event.kind === "knockout" ? 1400 : 900 };

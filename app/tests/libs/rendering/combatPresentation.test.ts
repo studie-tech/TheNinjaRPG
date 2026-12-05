@@ -118,4 +118,27 @@ describe("combat presentation cues", () => {
     expect(presentation.isPlaying()).toBe(false);
     presentation.dispose();
   });
+
+  it("replaces a knockout with a later defeat and gives it its full lifetime", () => {
+    const presentation = createCombatPresentation();
+    presentation.show(
+      [{ kind: "knockout", name: "First", detail: "K.O.", side: "left" }],
+      100,
+    );
+    presentation.show(
+      [{ kind: "knockout", name: "Second", detail: "K.O.", side: "right" }],
+      600,
+    );
+    const title = presentation.container.children[1] as { text?: string };
+    expect(title.text).toBe("Second");
+    presentation.show(
+      [{ kind: "strike", name: "Blocked", detail: "Strike", side: "left" }],
+      1500,
+    );
+    expect(title.text).toBe("Second");
+    expect(presentation.isFinishing()).toBe(true);
+    presentation.animate(2000, false, 650, 400);
+    expect(presentation.isFinishing()).toBe(false);
+    presentation.dispose();
+  });
 });

@@ -1,0 +1,130 @@
+import type { BattleAction } from "@/drizzle/schema";
+import { getDefaultBasicActions } from "@/libs/combat/actions";
+import { getEffectMagnitude } from "@/libs/combat/power";
+import type { ReturnedBattle, UserEffect } from "@/libs/combat/types";
+import {
+  hasEffectActivated,
+  isEffectActive,
+  isEffectEnabled,
+} from "@/libs/combat/util";
+import { stripHtmlPreview } from "@/utils/string";
+import { isNegativeUserEffect, isPositiveUserEffect } from "@/validators/combat";
+
+const BASIC_ACTION_ART = new Map(
+  Object.values(getDefaultBasicActions(undefined)).map(({ id, name, image }) => [
+    id,
+    { name, image },
+  ]),
+);
+
+const PRESENTATION_ONLY = new Set([
+  "visual",
+  "move",
+  "flee",
+  "clone",
+  "summon",
+  "injectjutsus",
+  "activatesagemode",
+]);
+
+/** Classify the effects in this frame, without inspecting future actions or simulating combat. */
+export const replayFighterEffects = (battle: ReturnedBattle, userId: string) => {
+  const effects = battle.usersEffects.filter(
+    (effect) =>
+      effect.targetId === userId &&
+      isEffectActive(effect) &&
+      !PRESENTATION_ONLY.has(effect.type),
+  );
+  const active = effects.filter(hasEffectActivated);
+  return {
+    buffs: active.filter(isPositiveUserEffect),
+    debuffs: active.filter(isNegativeUserEffect),
+    other: active.filter(
+      (effect) => !isPositiveUserEffect(effect) && !isNegativeUserEffect(effect),
+    ),
+    pending: effects.filter((effect) => !hasEffectActivated(effect)),
+  };
+};
+
+/** Percentage-point totals describe active modifiers, never a predicted damage multiplier. */
+export const replayDamageModifiers = (battle: ReturnedBattle, userId: string) => {
+  const gear = battle.extraState.preBattleGearModifiers?.[userId];
+  const result = {
+    deals: {
+      increase:
+        (gear?.incDamageGivenFromGear ?? 0) + (gear?.incDamageGivenFromKeystone ?? 0),
+      reduction: (gear?.drGivenFromGear ?? 0) + (gear?.drGivenFromKeystone ?? 0),
+    },
+    takes: {
+      increase:
+        (gear?.incDamageTakenFromGear ?? 0) + (gear?.incDamageTakenFromKeystone ?? 0),
+      reduction: (gear?.drTakenFromGear ?? 0) + (gear?.drTakenFromKeystone ?? 0),
+    },
+  };
+  for (const effect of battle.usersEffects) {
+    if (
+      effect.targetId !== userId ||
+      effect.calculation !== "percentage" ||
+      !hasEffectActivated(effect) ||
+      !isEffectEnabled(effect, battle.usersEffects)
+    )
+      continue;
+    const power = getEffectMagnitude(effect);
+    if (!Number.isFinite(power)) continue;
+    if (effect.type === "increasedamagegiven") result.deals.increase += power;
+    if (effect.type === "decreasedamagegiven") result.deals.reduction += power;
+    if (effect.type === "increasedamagetaken") result.takes.increase += power;
+    if (effect.type === "decreasedamagetaken") result.takes.reduction += power;
+  }
+  return result;
+};
+
+/** Use immutable cast metadata when present; historical descriptions remain public fallbacks. */
+export const replayActionDetails = (
+  entry: Pick<BattleAction, "replay" | "actionId" | "description">,
+) => {
+  if (entry.replay?.kind === "step" && entry.replay.action) return entry.replay.action;
+  const basic = BASIC_ACTION_ART.get(entry.actionId);
+  return {
+    name:
+      basic?.name ??
+      (stripHtmlPreview(entry.description).split(". It is now ")[0]?.trim() ||
+        "Action"),
+    image: basic?.image,
+    apCost: undefined,
+  };
+};
+
+/** Preserve the selectors that make a modifier conditional instead of implying it affects every hit. */
+export const replayEffectScope = (effect: UserEffect) =>
+  [
+    ...("generalTypes" in effect ? (effect.generalTypes ?? []) : []),
+    ...("masteryTypes" in effect ? (effect.masteryTypes ?? []) : []),
+    ...("elements" in effect ? (effect.elements ?? []) : []),
+    ...("poolsAffected" in effect ? (effect.poolsAffected ?? []) : []),
+    ...("statTypes" in effect ? (effect.statTypes ?? []) : []),
+  ].join(", ");
+
+/** Concise names match the combat effect vocabulary while separating concatenated tag names. */
+export const replayEffectLabel = (effect: UserEffect) => {
+  const words: Record<string, string> = {
+    damagegiven: "damage given",
+    damagetaken: "damage taken",
+    maxpools: "maximum pools",
+    poolcost: "pool cost",
+    stat: "stat",
+    mastery: "mastery",
+    cooldown: "cooldown",
+    potency: "potency",
+    heal: "healing",
+    range: "range",
+    aggro: "enmity",
+  };
+  const match = /^(increase|decrease)(.+)$/.exec(effect.type);
+  if (match)
+    return `${match[1] === "increase" ? "Increase" : "Decrease"} ${words[match[2] ?? ""] ?? match[2]}`;
+  return (
+    effect.type.charAt(0).toUpperCase() +
+    effect.type.slice(1).replace(/prevent$/, " prevention")
+  );
+};

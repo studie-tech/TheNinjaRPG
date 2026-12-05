@@ -86,6 +86,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import {
   availableUserActions,
+  getActionPointCost,
   getDefaultBasicActions,
   performBattleAction,
 } from "@/libs/combat/actions";
@@ -128,7 +129,12 @@ import { createCombatPlaybackRecorder } from "@/libs/combat/playback";
 import { applyEffects, checkFriendlyFire } from "@/libs/combat/process";
 import { addQuestStartingEffects } from "@/libs/combat/questEffects";
 import { filterCombatQuests } from "@/libs/combat/quests";
-import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
+import {
+  type BattleReplayAction,
+  captureBattleReplay,
+  captureBattleReplayAction,
+  createBattleReplayRecorder,
+} from "@/libs/combat/replay";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import {
@@ -791,6 +797,7 @@ export const combatRouter = createTRPCRouter({
         const actionEffects: ActionEffect[] = [...expiredBeforeAction];
         let performedActionId: string | undefined;
         let performedByUserId: string | undefined;
+        let replayAction: BattleReplayAction | undefined;
         if (
           !isAITurn &&
           isUserTurn &&
@@ -810,6 +817,11 @@ export const combatRouter = createTRPCRouter({
             return { notification: `Action not valid anymore. Try something else` };
           performedActionId = action.id;
           performedByUserId = actor.userId;
+          replayAction = captureBattleReplayAction(
+            action,
+            getActionPointCost(actor.userId, newBattle, action),
+            actor.hidden,
+          );
           if (AutoBattleTypes.includes(battle.battleType)) {
             throw serverError("FORBIDDEN", `Cheater`);
           }
@@ -851,6 +863,7 @@ export const combatRouter = createTRPCRouter({
             battleDescriptions.push(...aiState.aiDescriptions);
             performedActionId = aiState.nextActionId ?? performedActionId;
             performedByUserId = actor.userId;
+            replayAction = aiState.replayAction;
           } catch (error) {
             let notification = "Unknown Error";
             if (error instanceof Error) notification = error.message;
@@ -896,7 +909,11 @@ export const combatRouter = createTRPCRouter({
         // Round expiry can change the battlefield without an action description.
         if (description || actionEffects.length) {
           history.push({
-            replay: replay.record(newBattle, newBattle.version + nActions),
+            replay: replay.record(
+              newBattle,
+              newBattle.version + nActions,
+              replayAction,
+            ),
             battleRound: actionRound,
             appliedEffects: actionEffects,
             description: description || "Battlefield effects expire.",

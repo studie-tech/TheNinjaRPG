@@ -20,7 +20,10 @@ import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchors } from "@/libs/mapAnchors";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
-import { combatEffectRenditions } from "@/libs/rendering/combatEffectAssets";
+import {
+  combatEffectAssetIds,
+  combatEffectRenditions,
+} from "@/libs/rendering/combatEffectAssets";
 import {
   combatGridEdges,
   combatHighlightEdges,
@@ -545,6 +548,10 @@ export const createCombatScene = async (options: {
           .map((user) => ({ col: user.longitude, row: user.latitude })),
       );
       const known = [
+        ...combatEffectAssetIds([
+          ...snapshot.battle.groundEffects,
+          ...snapshot.battle.usersEffects,
+        ]),
         ...(snapshot.battle.extraState.textureAssets ?? []),
         ...(snapshot.battle.extraState.sfxAssets ?? []),
       ].every((id) => snapshot.requestedIds.has(id));

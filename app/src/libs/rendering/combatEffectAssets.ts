@@ -1,6 +1,21 @@
 import type { GameAsset } from "@/drizzle/schema";
 import type { GroundEffect } from "@/libs/combat/types";
 
+/** Public effect references also identify artwork when a recording omits its loadout catalog. */
+export const combatEffectAssetIds = (effects: GroundEffect[]) => [
+  ...new Set(
+    effects
+      .flatMap((effect) => [
+        effect.appearAnimation,
+        effect.disappearAnimation,
+        effect.projectileAnimation,
+        effect.staticAnimation,
+        effect.staticAssetPath,
+      ])
+      .filter((id): id is string => !!id),
+  ),
+];
+
 /** Texture widths consumed by a combat asset's static artwork and clip uses. */
 export const combatEffectRenditions = (
   asset: Pick<GameAsset, "id" | "frames">,

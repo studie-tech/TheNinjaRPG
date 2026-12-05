@@ -14,14 +14,16 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Progress } from "@/components/ui/progress";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import CombatHistory from "@/layout/CombatHistory";
 import Loader from "@/layout/Loader";
-import { VisualizeEffects } from "@/layout/VisualizeEffects";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
-import type { ReturnedBattle } from "@/libs/combat/types";
-import { getEffectiveCurPool, getEffectiveMaxPool } from "@/libs/combat/util";
+import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
+import { ReplayFighters, ReplayNextRound } from "@/screens/battlelog/ReplayFighters";
+import {
+  ReplayNotifications,
+  ReplayTimeline,
+} from "@/screens/battlelog/ReplayTimeline";
 
 /** Playback consumes saved public actions, including the recorded prefix of an ongoing fight. */
 export const BattleReplay = ({
@@ -69,21 +71,13 @@ export const BattleReplayPlayer = ({
     [entries, visiblePosition],
   );
   const assetIds = useMemo(
-    () => [
-      ...new Set(
-        (frames ?? [])
-          .flatMap((frame) =>
-            [...frame.usersEffects, ...frame.groundEffects].flatMap((effect) => [
-              effect.appearAnimation,
-              effect.disappearAnimation,
-              effect.projectileAnimation,
-              effect.staticAnimation,
-              effect.staticAssetPath,
-            ]),
-          )
-          .filter((id): id is string => !!id),
+    () =>
+      combatEffectAssetIds(
+        (frames ?? []).flatMap((frame) => [
+          ...frame.usersEffects,
+          ...frame.groundEffects,
+        ]),
       ),
-    ],
     [frames],
   );
   const present = useCallback(
@@ -428,6 +422,13 @@ export const BattleReplayPlayer = ({
           </Button>
         )}
       </section>
+      <ReplayNotifications
+        battle={battle}
+        entry={entry}
+        playing={playing && isActive}
+        isFinished={complete && visiblePosition === last}
+        seek={seek}
+      />
       <ReplayField
         key={battleId}
         seek={seek}
@@ -437,44 +438,20 @@ export const BattleReplayPlayer = ({
         actorId={entries[position]?.userId}
         animate={isActive && playing && position > 0 && position < last + 1}
       />
-      {/* At 432px, the classic centre column fits two readable fighter panels. */}
-      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
-        {battle.usersState.map((user) => {
-          const health = Math.max(0, getEffectiveCurPool(user, "Health"));
-          const max = getEffectiveMaxPool(user, battle.usersEffects, "Health");
-          return (
-            <section
-              key={user.userId}
-              aria-label={`${user.username} status`}
-              className="min-w-0 rounded-md border p-3"
-            >
-              <div className="mb-1 flex flex-wrap justify-between gap-1 font-semibold">
-                <span>{user.username}</span>
-                <span className="text-sm tabular-nums">
-                  {Math.round(health).toLocaleString()} /{" "}
-                  {Math.round(max).toLocaleString()} HP
-                </span>
-              </div>
-              <Progress
-                aria-label={`${user.username} health`}
-                value={max > 0 ? (health / max) * 100 : 0}
-                className="mb-3 h-2"
-                indicatorClassName="bg-red-600"
-              />
-              {battle.extraState.preBattleGearModifiers?.[user.userId] && (
-                <GearModifiers battle={battle} userId={user.userId} />
-              )}
-              <VisualizeEffects
-                effects={battle.usersEffects.filter(
-                  (effect) => effect.targetId === user.userId,
-                )}
-                userId={user.userId}
-                diffuseDamage={user.diffuseDamage}
-              />
-            </section>
-          );
-        })}
-      </div>
+      <ReplayTimeline
+        entries={entries}
+        frames={frames}
+        position={visiblePosition}
+        onSelect={jump}
+      />
+      <ReplayFighters
+        battle={battle}
+        isFinished={complete && visiblePosition === last}
+      />
+      <ReplayNextRound
+        battle={battle}
+        isFinished={complete && visiblePosition === last}
+      />
       <section aria-label="Action log">
         <CombatHistory
           battleId={battleId}
@@ -483,8 +460,9 @@ export const BattleReplayPlayer = ({
         />
       </section>
       <p className="text-muted-foreground text-xs">
-        Effects are shown as recorded in combat. Modifiers describe active effects; they
-        do not predict damage. Replays expire with their battle logs.
+        Modifier bars total active percentage points, including gear and keystones.
+        Conditions are listed with each effect; these bars do not predict damage.
+        Replays expire with their battle logs.
       </p>
     </div>
   );
@@ -530,38 +508,3 @@ const ReplayField = dynamic(() => import("@/screens/battlelog/BattleReplayField"
   ssr: false,
   loading: () => <Loader explanation="Loading Battlefield" />,
 });
-
-/** Show frozen equipment and keystone modifiers beside recorded active effects. */
-const GearModifiers = ({
-  battle,
-  userId,
-}: {
-  battle: ReturnedBattle;
-  userId: string;
-}) => {
-  const gear = battle.extraState.preBattleGearModifiers?.[userId];
-  if (!gear) return null;
-  const rows = [
-    [
-      "Damage Given Buffs",
-      gear.incDamageGivenFromGear + gear.incDamageGivenFromKeystone,
-    ],
-    ["Damage Given Reduction", gear.drGivenFromGear + gear.drGivenFromKeystone],
-    ["Damage Taken Reduction", gear.drTakenFromGear + gear.drTakenFromKeystone],
-    [
-      "Damage Taken Increase",
-      gear.incDamageTakenFromGear + gear.incDamageTakenFromKeystone,
-    ],
-  ] as const;
-  return (
-    <div className="mb-3 text-xs">
-      {rows
-        .filter(([, value]) => value !== 0)
-        .map(([label, value]) => (
-          <div key={label}>
-            {label} (gear): {value}%
-          </div>
-        ))}
-    </div>
-  );
-};

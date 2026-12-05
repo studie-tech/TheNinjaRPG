@@ -345,50 +345,54 @@ describe("combat scene startup", () => {
     );
   });
 
-  it("keeps effects present at load from replaying their arrival when their assets arrive after the first frames", async () => {
-    const original = combatEffects.createCombatEffects;
-    const phases: boolean[] = [];
-    vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
-      const effects = original(...args);
-      const sync = effects.sync;
-      effects.sync = (next, initial = false) => {
-        phases.push(initial);
-        return sync(next, initial);
-      };
-      return effects;
-    });
-    const asset = {
-      id: "late-art",
-      image: "https://example.com/late-art.png",
-    } as GameAsset;
-    const present = {
-      id: "present-at-load",
-      type: "visual",
-      longitude: 6,
-      latitude: 5,
-      power: 100,
-      appearAnimation: asset.id,
-    } as unknown as GroundEffect;
-    const fixture = start({ groundEffects: [present], assets: [asset] });
-    await settle();
-    fixture.tick();
-    fixture.tick();
-    // Without the battle's asset names the field draws, but effects wait for them.
-    expect(phases).toEqual([]);
-    // Visible fighters alone do not release autonomous turns before the active effects sync.
-    fixture.fighterArt.resolve(Texture.WHITE);
-    await settle();
-    expect(fixture.isDrawing()).toBe(true);
-    expect(fixture.isResolved()).toBe(false);
-    fixture.patchSnapshot({ assets: [asset], requestedIds: new Set([asset.id]) });
-    fixture.tick();
-    expect(phases).toEqual([true]);
-    await fixture.scene;
-    expect(fixture.isResolved()).toBe(true);
-    fixture.patchSnapshot({ revision: 1 });
-    fixture.tick();
-    expect(phases).toEqual([true, false]);
-  });
+  it.each(["live", "recorded"])(
+    "keeps %s effects present at load from replaying their arrival when their assets arrive after the first frames",
+    async (kind) => {
+      const original = combatEffects.createCombatEffects;
+      const phases: boolean[] = [];
+      vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
+        const effects = original(...args);
+        const sync = effects.sync;
+        effects.sync = (next, initial = false) => {
+          phases.push(initial);
+          return sync(next, initial);
+        };
+        return effects;
+      });
+      const asset = {
+        id: "late-art",
+        image: "https://example.com/late-art.png",
+      } as GameAsset;
+      const present = {
+        id: "present-at-load",
+        type: "visual",
+        longitude: 6,
+        latitude: 5,
+        power: 100,
+        appearAnimation: asset.id,
+      } as unknown as GroundEffect;
+      const fixture = start({ groundEffects: [present], assets: [asset] });
+      if (kind === "recorded") fixture.snapshot().battle.extraState.textureAssets = [];
+      await settle();
+      fixture.tick();
+      fixture.tick();
+      // Without the battle's asset names the field draws, but effects wait for them.
+      expect(phases).toEqual([]);
+      // Visible fighters alone do not release autonomous turns before the active effects sync.
+      fixture.fighterArt.resolve(Texture.WHITE);
+      await settle();
+      expect(fixture.isDrawing()).toBe(true);
+      expect(fixture.isResolved()).toBe(false);
+      fixture.patchSnapshot({ assets: [asset], requestedIds: new Set([asset.id]) });
+      fixture.tick();
+      expect(phases).toEqual([true]);
+      await fixture.scene;
+      expect(fixture.isResolved()).toBe(true);
+      fixture.patchSnapshot({ revision: 1 });
+      fixture.tick();
+      expect(phases).toEqual([true, false]);
+    },
+  );
 
   it("builds grid numbers only once a player shows them", async () => {
     const fixture = start();
@@ -409,6 +413,84 @@ describe("combat scene startup", () => {
     fixture.patchSnapshot({ showGridNumbers: true });
     fixture.tick();
     expect(labels.children).toHaveLength(built);
+  });
+
+  it("loads static and looping replay artwork after a tail fetch without replacing existing effects", async () => {
+    const original = combatEffects.createCombatEffects;
+    let layer: ReturnType<typeof original> | undefined;
+    vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
+      layer = original(...args);
+      return layer;
+    });
+    const fixture = start();
+    fixture.fighterArt.resolve(Texture.WHITE);
+    const scene = await fixture.scene;
+    const asset = {
+      id: "loop",
+      image: "https://example.com/tail-loop.png",
+      frames: 1,
+      speed: 100,
+    } as GameAsset;
+    const staticArt = {
+      ...asset,
+      id: "static",
+      image: "https://example.com/tail-static.png",
+    };
+    const effect = {
+      id: "late-effect",
+      type: "visual",
+      longitude: 6,
+      latitude: 5,
+      power: 100,
+      staticAnimation: asset.id,
+      staticAssetPath: staticArt.id,
+    } as GroundEffect;
+    const before = fixture.snapshot().battle;
+    fixture.patchSnapshot({
+      active: false,
+      battle: { ...before, version: before.version + 1, groundEffects: [effect] },
+    });
+    scene.refresh();
+    fixture.tick();
+    expect(layer?.container.children).toHaveLength(0);
+    fixture.patchSnapshot({
+      assets: [asset, staticArt],
+      requestedIds: new Set([asset.id, staticArt.id]),
+    });
+    scene.refresh();
+    fixture.tick();
+    await settle();
+    fixture.tick();
+    const root = layer?.container.getChildByLabel(effect.id);
+    expect(root?.children).toHaveLength(1);
+    expect(layer?.ground.children).toHaveLength(1);
+    const later = {
+      ...effect,
+      id: "another-effect",
+      staticAnimation: "second-loop",
+      staticAssetPath: "",
+    };
+    fixture.patchSnapshot({
+      battle: {
+        ...fixture.snapshot().battle,
+        version: before.version + 2,
+        groundEffects: [effect, later],
+      },
+    });
+    scene.refresh();
+    fixture.tick();
+    expect(layer?.container.getChildByLabel(effect.id)).toBe(root);
+    expect(root?.children).toHaveLength(1);
+    fixture.patchSnapshot({
+      assets: [asset, staticArt, { ...asset, id: "second-loop" }],
+      requestedIds: new Set([asset.id, staticArt.id, "second-loop"]),
+    });
+    scene.refresh();
+    fixture.tick();
+    await settle();
+    fixture.tick();
+    expect(layer?.container.getChildByLabel(effect.id)).toBe(root);
+    expect(layer?.container.getChildByLabel(later.id)?.children).toHaveLength(1);
   });
 
   it("centers each grid number on its hex's visible face", async () => {

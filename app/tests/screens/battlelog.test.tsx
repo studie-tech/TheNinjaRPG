@@ -11,11 +11,14 @@ import {
 import { getQueryKey } from "@trpc/react-query";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
+import { IMG_BASIC_ATTACK, IMG_BASIC_CLEANSE } from "@/drizzle/constants";
+import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as ContentBox from "@/layout/ContentBox";
 import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
 import { BattleReplay } from "@/screens/battlelog/BattleReplay";
 import * as ReplayField from "@/screens/battlelog/BattleReplayField";
+import { ReplayNotifications } from "@/screens/battlelog/ReplayTimeline";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -135,6 +138,255 @@ const makeRecording = (complete = false, healthValues = [80, 60, 40]) => {
     replay,
   }));
 };
+
+it("keeps fighter colors, AP, modifiers, effect timing and icon selections aligned with the selected frame", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const buff = makeEffect(
+    "increasedamagegiven",
+    { power: 20, calculation: "percentage", rounds: 2 },
+    {
+      id: "buff",
+      creatorId: "hero",
+      targetId: "hero",
+      isNew: false,
+      castThisRound: false,
+    },
+  );
+  const debuff = makeEffect(
+    "decreasedamagegiven",
+    { power: 5, calculation: "percentage", rounds: 2 },
+    {
+      id: "debuff",
+      creatorId: "rival",
+      targetId: "hero",
+      isNew: false,
+      castThisRound: false,
+    },
+  );
+  const pending = makeEffect(
+    "increasedamagetaken",
+    { power: 25, calculation: "percentage", rounds: 2 },
+    {
+      id: "pending",
+      creatorId: "hero",
+      targetId: "rival",
+      isNew: true,
+      castThisRound: true,
+    },
+  );
+  const battle = makeCompleteBattle({
+    round: 1,
+    version: 1,
+    activeUserId: "hero",
+    usersState: [
+      makeBattleUser("hero", {
+        username: "Hero",
+        direction: "left",
+        actionPoints: 100,
+      }),
+      makeBattleUser("rival", {
+        username: "Rival",
+        direction: "right",
+        actionPoints: 80,
+      }),
+    ],
+    usersEffects: [buff, debuff, pending],
+  });
+  const start = {
+    format: 2 as const,
+    kind: "start" as const,
+    state: captureBattleReplay(battle),
+  };
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.actionPoints = 83;
+  battle.activeUserId = "rival";
+  const first = recorder.record(battle, 1, {
+    name: "Flame",
+    image: IMG_BASIC_ATTACK,
+    type: "jutsu",
+    apCost: 17,
+  });
+  battle.round = 2;
+  battle.usersEffects = [{ ...pending, isNew: false, castThisRound: false, rounds: 1 }];
+  const final = recorder.record(battle, 2, {
+    name: "Cleanse",
+    image: IMG_BASIC_CLEANSE,
+    type: "item",
+    apCost: 15,
+  });
+  recorder.finish(battle, true);
+  const entries = [start, first, final].map((replay, index) => ({
+    id: `ui-${index}`,
+    userId: index === 2 ? "rival" : "hero",
+    actionId: index === 2 ? "cleanse" : "basicAttack",
+    battleVersion: index === 0 ? -1 : index,
+    battleRound: index === 2 ? 2 : 1,
+    description: `Overview action ${index}`,
+    appliedEffects: [],
+    replay,
+  }));
+  const { view } = setup({ readReplay: () => ({ entries, nextCursor: undefined }) });
+  await view.findByRole("slider");
+  const hero = within(view.getByRole("region", { name: "Hero status" }));
+  const rival = within(view.getByRole("region", { name: "Rival status" }));
+  expect(hero.getByRole("img", { name: "Hero portrait" })).toBeTruthy();
+  expect(hero.getByRole("img", { name: "Hero available AP: 100 AP" })).toBeTruthy();
+  expect(
+    hero.getByRole("img", { name: "Deals: 5% reduction, 20% increase" }),
+  ).toBeTruthy();
+  expect(
+    within(hero.getByRole("region", { name: "Hero buffs" })).getByText(
+      "Increase damage given",
+    ),
+  ).toBeTruthy();
+  expect(
+    within(hero.getByRole("region", { name: "Hero debuffs" })).getByText(
+      "Decrease damage given",
+    ),
+  ).toBeTruthy();
+  expect(
+    rival.getByRole("img", { name: "Takes: 0% reduction, 0% increase" }),
+  ).toBeTruthy();
+  const next = within(view.getByRole("region", { name: "Next round effects" }));
+  expect(next.getByText("Increase damage taken")).toBeTruthy();
+  expect(next.getByText("Rival")).toBeTruthy();
+  const timeline = within(view.getByRole("region", { name: "Action timeline" }));
+  const flame = timeline.getByRole("button", {
+    name: "Action 1 by Hero: Flame, 17 AP",
+  });
+  fireEvent.click(flame);
+  expect(flame.getAttribute("aria-current")).toBe("step");
+  expect(hero.getByRole("img", { name: "Hero available AP: 83 AP" })).toBeTruthy();
+  fireEvent.click(
+    timeline.getByRole("button", { name: "Action 2 by Rival: Cleanse, 15 AP" }),
+  );
+  expect(
+    hero.getByRole("img", { name: "Deals: 0% reduction, 0% increase" }),
+  ).toBeTruthy();
+  expect(
+    rival.getByRole("img", { name: "Takes: 0% reduction, 25% increase" }),
+  ).toBeTruthy();
+  expect(next.getByText("The battle has ended.")).toBeTruthy();
+  fireEvent.click(flame);
+  expect(
+    hero.getByRole("img", { name: "Deals: 5% reduction, 20% increase" }),
+  ).toBeTruthy();
+});
+
+it("announces the presented action and turn briefly and clears both on seek", async () => {
+  let expire: (() => void) | undefined;
+  const schedule = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: () => void,
+    delay?: number,
+  ) => {
+    if (delay === 1600) {
+      expire = callback;
+      return schedule(() => {}, 60000);
+    }
+    return schedule(callback, delay);
+  }) as typeof schedule);
+  const entries = makeRecording(true);
+  const battle = makeCompleteBattle({
+    activeUserId: "hero",
+    usersState: [
+      makeBattleUser("hero", { username: "Hero" }),
+      makeBattleUser("rival", { username: "Rival" }),
+    ],
+  });
+  const first = {
+    ...entries[1]!,
+    actionId: "basicAttack",
+    replay: {
+      format: 2 as const,
+      kind: "step" as const,
+      previousVersion: 0,
+      action: {
+        name: "Flame cue",
+        image: IMG_BASIC_ATTACK,
+        type: "jutsu" as const,
+        apCost: 17,
+      },
+    },
+  };
+  const second = {
+    ...first,
+    id: "second-cue",
+    replay: { ...first.replay, action: { ...first.replay.action, name: "Second cue" } },
+  };
+  const view = render(
+    <ReplayNotifications
+      battle={battle}
+      entry={entries[0] as never}
+      playing
+      seek={0}
+    />,
+  );
+  view.rerender(
+    <ReplayNotifications
+      battle={{ ...battle, activeUserId: "rival", round: 2 }}
+      entry={first}
+      playing
+      seek={0}
+    />,
+  );
+  expect(view.getByText("Flame cue")).toBeTruthy();
+  expect(view.getByText("Rival begins their turn")).toBeTruthy();
+  expect(view.getByText(/Hero · 17 AP/)).toBeTruthy();
+  expect(expire).toBeDefined();
+  act(() => expire!());
+  expect(view.queryByText("Flame cue")).toBeNull();
+  view.rerender(
+    <ReplayNotifications battle={battle} entry={second} playing seek={0} />,
+  );
+  expect(view.getByText("Second cue")).toBeTruthy();
+  view.rerender(<ReplayNotifications battle={battle} entry={first} playing seek={1} />);
+  expect(view.queryByText("Second cue")).toBeNull();
+  expect(view.queryByText("Flame cue")).toBeNull();
+});
+
+it("keeps turn information visible without transient notices under reduced motion", () => {
+  vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(true);
+  const battle = makeCompleteBattle({
+    activeUserId: "hero",
+    usersState: [makeBattleUser("hero", { username: "Hero" })],
+  });
+  const entries = makeRecording(true);
+  const first = {
+    ...entries[1]!,
+    actionId: "basicAttack",
+    replay: {
+      format: 2 as const,
+      kind: "step" as const,
+      previousVersion: 0,
+      action: {
+        name: "Reduced motion cue",
+        image: IMG_BASIC_ATTACK,
+        type: "jutsu" as const,
+        apCost: 17,
+      },
+    },
+  };
+  const view = render(
+    <ReplayNotifications
+      battle={battle}
+      entry={{ ...entries[0]!, actionId: "start" }}
+      playing
+      seek={0}
+    />,
+  );
+  view.rerender(
+    <ReplayNotifications
+      battle={{ ...battle, round: 2 }}
+      entry={first}
+      playing
+      seek={0}
+    />,
+  );
+  expect(view.queryByText("Reduced motion cue")).toBeNull();
+  expect(view.getByText("Hero's turn")).toBeTruthy();
+  expect(view.getByText(/Round 2/)).toBeTruthy();
+});
 
 it("opens Replay and Log tabs without loading interactive combat", async () => {
   vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
@@ -847,6 +1099,7 @@ it("labels the presented action and waits for the final presentation before anno
     </TrpcTestProviders>,
   );
   await waitFor(() => expect(field).toBeDefined());
+  const actionLog = within(view.getByRole("region", { name: "Action log" }));
   act(() => field!.onPresent());
   let advance: (() => void) | undefined;
   const setTimeout = globalThis.setTimeout;
@@ -866,8 +1119,8 @@ it("labels the presented action and waits for the final presentation before anno
   expect(field?.battle.usersState[0]?.curHealth).toBe(50);
   expect(view.getByRole("slider").getAttribute("value")).toBe("1");
   expect(view.getByText("Battle start")).toBeTruthy();
-  expect(view.queryByText(/Recorded action 0$/)).toBeNull();
-  expect(view.queryByText(/Recorded action 1$/)).toBeNull();
+  expect(actionLog.queryByText(/Recorded action 0$/)).toBeNull();
+  expect(actionLog.queryByText(/Recorded action 1$/)).toBeNull();
   expect(view.getByText("100 / 100 HP")).toBeTruthy();
   act(() => field!.onPresent(1));
   expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
@@ -876,12 +1129,12 @@ it("labels the presented action and waits for the final presentation before anno
   expect(field?.battle.usersState[0]?.curHealth).toBe(0);
   expect(view.getByRole("slider").getAttribute("value")).toBe("2");
   expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
-  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(actionLog.getByText(/Recorded action 1$/)).toBeTruthy();
   expect(view.queryByText("Battle finished")).toBeNull();
   act(() => field!.onPresent(2));
   expect(view.getByText("Action 2 / 2 · Round 3")).toBeTruthy();
-  expect(view.getByText(/Recorded action 2$/)).toBeTruthy();
-  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(actionLog.getByText(/Recorded action 2$/)).toBeTruthy();
+  expect(actionLog.getByText(/Recorded action 1$/)).toBeTruthy();
   expect(
     Array.from(
       view
@@ -892,7 +1145,7 @@ it("labels the presented action and waits for the final presentation before anno
   expect(view.getByText("0 / 100 HP")).toBeTruthy();
   expect(view.getByText("Battle finished")).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Previous action" }));
-  expect(view.queryByText(/Recorded action 2$/)).toBeNull();
-  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(actionLog.queryByText(/Recorded action 2$/)).toBeNull();
+  expect(actionLog.getByText(/Recorded action 1$/)).toBeTruthy();
   expect(view.getByText("50 / 100 HP")).toBeTruthy();
 });
