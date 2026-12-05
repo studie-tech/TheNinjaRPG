@@ -104,6 +104,7 @@ const NotificationList: React.FC<NotificationListProps> = ({
         </span>
         {notification.detail && (
           <span className="ml-auto shrink-0 pl-1 text-[0.85em] text-white tabular-nums whitespace-nowrap">
+            <span aria-hidden="true">{"· "}</span>
             {notification.detail}
           </span>
         )}
