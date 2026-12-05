@@ -30,6 +30,7 @@ import {
   createChakraStormTerrain,
   CHAKRA_STORM_UNIT as UNIT,
 } from "@/libs/rendering/world3d/chakraStormTerrain";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import { createWorldCombatFeedback } from "@/libs/rendering/world3d/combatFeedback";
@@ -166,12 +167,27 @@ export const createChakraStormScene = async (options: {
       invalidate: () => wake(),
       onError: report,
     });
+    const initialWidth = Math.max(1, game.canvas.clientWidth),
+      initialHeight = Math.max(1, game.canvas.clientHeight),
+      initialSpan = 15 * UNIT * Math.max(1, initialWidth / initialHeight),
+      initialDetail = characterModelDetail((2.7 * initialWidth) / initialSpan),
+      crowdOptions = {
+        detail: initialDetail,
+        invalidate: () => wake(),
+        onError: report,
+      };
+    let heroDetail = initialDetail;
     const results = await Promise.allSettled([
       createChakraStormTerrain(options.seed, options.stage, signal).then((value) => {
         terrain = value;
         game.scene.add(value.container);
       }),
-      createChakraStormActors(options.stage, signal, options.sources).then((value) => {
+      createChakraStormActors(
+        options.stage,
+        signal,
+        options.sources,
+        crowdOptions,
+      ).then((value) => {
         actors = value;
         game.scene.add(value.container);
       }),
@@ -183,6 +199,7 @@ export const createChakraStormScene = async (options: {
         sources: options.sources,
         appearance: options.appearance ?? resolveSpriteAppearance({ gender: "Male" }),
         animation: "combat",
+        detail: initialDetail,
         signal,
         invalidate: () => wake(),
         onError: report,
@@ -282,6 +299,8 @@ export const createChakraStormScene = async (options: {
         game.camera.updateProjectionMatrix();
         game.camera.updateMatrixWorld(true);
         const pixelsPerMetre = width / spanX;
+        heroDetail = characterModelDetail(2.7 * pixelsPerMetre, heroDetail);
+        hero?.setDetail(heroDetail);
         crowd.sync(state, delta, now);
         numbers.animate(now, reduced, pixelsPerMetre, game.camera);
         let count = 0;
@@ -364,7 +383,7 @@ export const createChakraStormScene = async (options: {
           animation === "walk" || animation === "combat",
         );
         silhouette.render();
-        crowd.render(state, now, reduced, world.point, game.camera);
+        crowd.render(state, now, reduced, world.point, game.camera, pixelsPerMetre);
         equipment.render(state, ahead, now, reduced, world.point, {
           x: heroX,
           y: heroY,

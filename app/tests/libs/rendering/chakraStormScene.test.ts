@@ -101,6 +101,7 @@ const fixture = () => {
     hero = {
       root: new Group(),
       prepare: vi.fn(async () => {}),
+      setDetail: vi.fn(),
       render: vi.fn(),
       duration: () => 0.6,
       dispose: vi.fn(),
