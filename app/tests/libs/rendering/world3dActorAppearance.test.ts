@@ -138,6 +138,9 @@ it.each([
   ["Hzww9EQvYURJ8BzIa3Ykkp45TvAnoIBa0rtCf1lbyXYjVKQ2", "male", "hairstyle-5e22ec20ef"],
   ["Hzww9EQvYURJhItWPDMfUBdnwAX5LTajlNc4mrgzi0RJtqpM", "male", "headwear-5eefabeac6"],
   ["Hzww9EQvYURJdwDwY0P62PI3ciLaYzgVX8FopBADxSrGmvQl", "male", "great-katana"],
+  ["Hzww9EQvYURJtxNzH9GUYJDfpFXWm3nrcPluEtIZqyLkaSV1", "male", "tunic-7115ecdb31"],
+  ["Hzww9EQvYURJVRemPkOF2veAXohUuE59nTQHRJIYjtiG18aF", "male", "neck-wrap"],
+  ["Hzww9EQvYURJvWQ2jpEmSnXwslYEpV1yOeNL8gMtqhjPdf36", "male", "back-polearm"],
   [
     "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
     "male",

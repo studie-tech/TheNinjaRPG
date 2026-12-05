@@ -20,7 +20,9 @@ const profile = (
       decodedBytes: 100,
     },
     parts: [{ node: `${body}-${hand}`, skinned: id !== "sword" && id !== "bow" }],
-    attachments: ["sword", "bow"].includes(id) ? [{ node: hand, bone: hand }] : [],
+    attachments: ["sword", "bow"].includes(id)
+      ? [{ node: hand, bone: hand === "right" ? "hand_r" : "hand_l" }]
+      : [],
   });
   return {
     version: 1,
@@ -184,6 +186,31 @@ describe("3D appearance selection", () => {
     appearance.layers[0]!.mirror = false;
     const right = characterModelAppearancePlan(appearance, profiles, "walk");
     expect(right[0]?.variant.attachments[0]?.bone).toBe("hand_r");
+  });
+
+  it("keeps torso equipment while a ranged pose occupies both hands", () => {
+    const back = profile("back"),
+      bow = profile("bow", { twoHandedAnimations: ["shoot"] });
+    for (const body of ["male", "female"] as const)
+      back.variants[body].main[0]!.attachments = [
+        { node: "torso-socket", bone: "spine_03" },
+      ];
+    const definitions = new Map([back, bow].map((p) => [p.profile, p]));
+    for (const body of ["male", "female"] as const) {
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body,
+        layers: [
+          { profile: "back", slot: "BACK", color: "gray" },
+          { profile: "bow", slot: "HAND_1", color: "gray" },
+        ],
+      };
+      const plan = characterModelAppearancePlan(appearance, definitions, "shoot");
+      expect(plan.map((p) => p.variant.attachments[0]?.bone)).toEqual([
+        "spine_03",
+        "hand_r",
+      ]);
+    }
   });
 
   it("removes covered triangles without dropping visible sections, skin attributes or material groups", () => {

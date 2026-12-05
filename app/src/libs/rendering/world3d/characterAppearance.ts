@@ -175,7 +175,9 @@ export const characterModelAppearancePlan = (
   const held = visible.filter((layer) =>
     definitions
       .get(layer.profile)
-      ?.variants[appearance.body].main.some((variant) => variant.attachments.length),
+      ?.variants[appearance.body].main.some((variant) =>
+        variant.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
+      ),
   );
   const occupied = new Set<string>();
   const twoHanded = (layer: SpriteLayer) =>
