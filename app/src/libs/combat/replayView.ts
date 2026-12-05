@@ -92,7 +92,11 @@ export const replayActionDetails = (
   const description = stripHtmlPreview(entry.description)
     .split(". It is now ")[0]
     ?.trim();
-  const name = actorName ? description?.split(`: ${actorName}`)[0] : description;
+  const actorPrefix = actorName ? `: ${actorName}` : undefined;
+  const name =
+    actorPrefix && description?.includes(actorPrefix)
+      ? description.split(actorPrefix)[0]
+      : description?.split(": ")[0];
   return {
     name: basic?.name ?? (name || "Action"),
     image: basic?.image ?? entry.actionImage ?? undefined,

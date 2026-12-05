@@ -180,6 +180,18 @@ it("separates a historical action name from its public cast description while pr
   ).toEqual({ name: "Godstorm Mantle: Tempest", image: undefined, apCost: undefined });
 });
 
+it("keeps actor-independent item descriptions out of historical action names", () => {
+  const entry = {
+    actionId: "smoke-bomb",
+    description:
+      "Elite Smoke Bomb: A blast of smoke covers the battlefield, obscuring everyone inside. on D4. It is now Rival's turn.",
+    replay: null,
+  };
+  for (const actor of ["Zak", undefined]) {
+    expect(replayActionDetails(entry, actor).name).toBe("Elite Smoke Bomb");
+  }
+});
+
 it("keeps a removed action owner's public identity while respecting a currently hidden fighter", () => {
   const actor = makeBattleUser("summon", {
     username: "Recorded summon",
