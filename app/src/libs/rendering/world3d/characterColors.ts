@@ -74,6 +74,11 @@ export const colorCharacterPixels = (
     region < 0 ||
     region > 7 ||
     !Number.isFinite(reference) ||
+    (metadata.fixedZero !== undefined && typeof metadata.fixedZero !== "boolean") ||
+    (metadata.references !== undefined &&
+      (!Array.isArray(metadata.references) ||
+        metadata.references.length > characterMaterials.length ||
+        metadata.references.some((value) => !Number.isFinite(value) || value <= 0))) ||
     !Array.isArray(channels) ||
     channels.length > 256
   )
@@ -105,11 +110,14 @@ export const colorCharacterPixels = (
       color.r *= base[0];
       color.g *= base[1];
       color.b *= base[2];
-      const target = targetColor(selection, surface, region, channel);
+      const target =
+        metadata.fixedZero && channel === 0
+          ? undefined
+          : targetColor(selection, surface, region, channel);
       if (target) {
         const intensity = characterDyeIntensity(
           [color.r, color.g, color.b],
-          reference,
+          metadata.references?.[channel - 1] ?? reference,
           metadata.original,
         );
         color.setRGB(
@@ -128,7 +136,12 @@ export const colorCharacterPixels = (
   return pixels;
 };
 
-/** Own only the derived material/texture; the original bitmap and remaining maps stay leased. */
+const paintedMaterials = new WeakMap<
+  MeshStandardMaterial,
+  Map<string, { material: MeshStandardMaterial; users: number }>
+>();
+
+/** Share identical painted dyes while actors hold them; source bitmaps and other maps stay leased. */
 export const createCharacterColorMaterial = (
   source: MeshStandardMaterial,
   selection: CharacterModelColors,
@@ -136,6 +149,17 @@ export const createCharacterColorMaterial = (
   const metadata = source.userData.characterDyes as ModelDyeMask | undefined;
   const original = source.map;
   if (!metadata || !original) return { material: source, dispose: () => undefined };
+  const targets = Array.from({ length: characterMaterials.length + 1 }, (_, channel) =>
+    metadata.fixedZero && channel === 0
+      ? undefined
+      : targetColor(selection, metadata.surface, metadata.region, channel),
+  );
+  if (targets.every((target) => !target))
+    return { material: source, dispose: () => undefined };
+  const key = JSON.stringify(targets);
+  const variants = paintedMaterials.get(source) ?? new Map();
+  const held = variants.get(key);
+  if (held) return leasePaintedMaterial(variants, key, held);
   const image = original.image as {
     width: number;
     height: number;
@@ -172,14 +196,29 @@ export const createCharacterColorMaterial = (
   const material = source.clone();
   material.color.setRGB(1, 1, 1);
   material.map = texture;
+  paintedMaterials.set(source, variants);
+  const entry = { material, users: 0 };
+  variants.set(key, entry);
+  return leasePaintedMaterial(variants, key, entry);
+};
+
+/** The last visible owner releases a palette without retaining an idle GPU texture cache. */
+const leasePaintedMaterial = (
+  variants: Map<string, { material: MeshStandardMaterial; users: number }>,
+  key: string,
+  entry: { material: MeshStandardMaterial; users: number },
+) => {
+  entry.users++;
   let disposed = false;
   return {
-    material,
+    material: entry.material,
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      texture.dispose();
-      material.dispose();
+      if (--entry.users) return;
+      variants.delete(key);
+      entry.material.map?.dispose();
+      entry.material.dispose();
     },
   };
 };
@@ -239,5 +278,9 @@ type ModelDyeMask = {
   region: number;
   reference: number;
   original?: boolean;
+  /** Unpainted emblems retain their authored colour even when the garment's base colour changes. */
+  fixedZero?: boolean;
+  /** Painted surfaces keep their individual shading range when one texture carries several materials. */
+  references?: number[];
   channels: string[];
 };
