@@ -140,6 +140,20 @@ it("uses public historical text without inventing an AP cost or requiring privat
   ).toBeTruthy();
 });
 
+it("separates a historical action name from its public cast description while preserving colons in names", () => {
+  expect(
+    replayActionDetails(
+      {
+        actionId: "missing",
+        description:
+          "Godstorm Mantle: Tempest: <b>Hero</b> channels lightning. It is now Rival's turn.",
+        replay: null,
+      },
+      "Hero",
+    ),
+  ).toEqual({ name: "Godstorm Mantle: Tempest", image: undefined, apCost: undefined });
+});
+
 it("keeps a removed action owner's public identity while respecting a currently hidden fighter", () => {
   const actor = makeBattleUser("summon", {
     username: "Recorded summon",

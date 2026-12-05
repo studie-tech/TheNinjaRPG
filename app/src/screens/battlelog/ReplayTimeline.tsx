@@ -1,5 +1,12 @@
-import { Flag, Swords } from "lucide-react";
+import { Flag, Swords, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import type { BattleAction } from "@/drizzle/schema";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import AvatarImage from "@/layout/Avatar";
@@ -9,10 +16,11 @@ import { replayActionActor, replayActionDetails } from "@/libs/combat/replayView
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
 import { replaySideClass } from "@/screens/battlelog/ReplayFighters";
+import { stripHtmlPreview } from "@/utils/string";
 
 type TimelineEntry = Pick<
   BattleAction,
-  "id" | "userId" | "actionId" | "description" | "replay"
+  "id" | "userId" | "actionId" | "description" | "replay" | "battleRound"
 >;
 
 /** Public action icons retain their fighter color; selection seeks to an exact recorded frame. */
@@ -21,14 +29,20 @@ export const ReplayTimeline = ({
   frames,
   position,
   onSelect,
+  isActive = true,
 }: {
   entries: TimelineEntry[];
   frames: ReturnedBattle[];
   position: number;
   onSelect: (index: number) => void;
+  isActive?: boolean;
 }) => {
+  const [detailsId, setDetailsId] = useState<string>();
   const current = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (!isActive) setDetailsId(undefined);
+  }, [isActive]);
   useEffect(() => {
     const item = current.current,
       strip = list.current;
@@ -38,44 +52,132 @@ export const ReplayTimeline = ({
       strip.scrollLeft = item.offsetLeft + item.offsetWidth - strip.clientWidth;
   }, [position]);
   return (
-    <section aria-label="Action timeline" className="min-w-0">
-      <ol ref={list} className="relative flex gap-1 overflow-x-auto pb-2">
+    <section aria-label="Action timeline" className="min-w-0 flex-1">
+      <ol ref={list} className="relative flex items-stretch gap-1 overflow-x-auto p-1">
         {entries.map((entry, index) => {
           const actor = replayActionActor(
             frames[index],
             frames[index - 1],
             entry.userId,
           );
-          const action = replayActionDetails(entry);
+          const action = replayActionDetails(entry, actor?.username);
           const label =
             index === 0
               ? "Battle start"
               : `Action ${index} by ${actor?.username ?? "Battlefield"}: ${action.name}, ${action.apCost === undefined ? "AP cost unavailable" : `${action.apCost} AP`}`;
           return (
             <li key={entry.id} className="shrink-0">
-              <button
-                type="button"
-                ref={index === position ? current : undefined}
-                aria-label={label}
-                title={label}
-                aria-current={index === position ? "step" : undefined}
-                onClick={() => onSelect(index)}
-                className={cn(
-                  "focus-visible:ring-ring flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-md border-2 px-2 py-1 text-xs focus-visible:ring-2",
-                  actor ? replaySideClass(actor.direction) : "border-muted",
-                  index === position
-                    ? "ring-foreground ring-2 ring-offset-1"
-                    : "opacity-65 hover:opacity-100",
-                )}
+              <Popover
+                open={isActive && index === position && detailsId === entry.id}
+                onOpenChange={(open) => setDetailsId(open ? entry.id : undefined)}
               >
-                {index === 0 ? (
-                  <Flag aria-hidden className="size-5" />
-                ) : (
-                  <ActionIcon image={action.image} />
-                )}
-                <span aria-hidden>{index === 0 ? "Start" : index}</span>
-                {index > 0 && <span className="sr-only">{actor?.username}</span>}
-              </button>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    ref={index === position ? current : undefined}
+                    aria-label={label}
+                    title={label}
+                    aria-current={index === position ? "step" : undefined}
+                    onClick={() => onSelect(index)}
+                    onKeyDown={(event) => {
+                      const next =
+                        event.key === "ArrowLeft"
+                          ? Math.max(0, index - 1)
+                          : event.key === "ArrowRight"
+                            ? Math.min(entries.length - 1, index + 1)
+                            : event.key === "Home"
+                              ? 0
+                              : event.key === "End"
+                                ? entries.length - 1
+                                : undefined;
+                      if (next === undefined) return;
+                      event.preventDefault();
+                      setDetailsId(undefined);
+                      onSelect(next);
+                      list.current?.children[next]?.querySelector("button")?.focus();
+                    }}
+                    className={cn(
+                      "focus-visible:ring-ring flex min-h-14 w-36 items-center gap-2 rounded-md border-2 px-2 py-1 text-left text-xs focus-visible:ring-2",
+                      actor ? replaySideClass(actor.direction) : "border-muted",
+                      index === position
+                        ? "bg-muted/50 ring-foreground ring-2 ring-offset-1"
+                        : "opacity-75 hover:opacity-100",
+                      index === 0 && "w-16 flex-col justify-center gap-0.5 text-center",
+                    )}
+                  >
+                    {index === 0 ? (
+                      <Flag aria-hidden className="size-5" />
+                    ) : (
+                      <ActionIcon image={action.image} />
+                    )}
+                    <span aria-hidden className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {index === 0 ? "Start" : action.name}
+                      </span>
+                      {index > 0 && (
+                        <span className="text-muted-foreground block truncate tabular-nums">
+                          {index} · Round {entry.battleRound}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  side="top"
+                  align="start"
+                  aria-label={
+                    index === 0 ? "Battle start details" : `Action ${index} details`
+                  }
+                  className="max-h-[min(24rem,60dvh)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-3"
+                  onOpenAutoFocus={(event) => event.preventDefault()}
+                  onEscapeKeyDown={(event) => event.stopPropagation()}
+                >
+                  <div className="flex items-center gap-2">
+                    {index === 0 ? (
+                      <Flag aria-hidden className="size-5" />
+                    ) : (
+                      <ActionIcon image={action.image} />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold break-words">
+                        {index === 0 ? "Battle start" : action.name}
+                      </p>
+                      <p className="text-muted-foreground text-xs">
+                        {index === 0
+                          ? `Round ${entry.battleRound}`
+                          : `${actor?.username ?? "Battlefield"} · Round ${entry.battleRound}`}
+                      </p>
+                    </div>
+                    <PopoverClose asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 shrink-0 self-start"
+                        aria-label="Close action details"
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </PopoverClose>
+                  </div>
+                  {index > 0 && (
+                    <>
+                      <p className="text-muted-foreground mt-2 text-xs">
+                        {"type" in action && (
+                          <span className="capitalize">{action.type} · </span>
+                        )}
+                        {action.apCost === undefined
+                          ? "AP cost unavailable"
+                          : `${action.apCost} AP`}
+                      </p>
+                      {stripHtmlPreview(entry.description) !== action.name && (
+                        <p className="mt-2 text-sm break-words">
+                          {stripHtmlPreview(entry.description)}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </PopoverContent>
+              </Popover>
             </li>
           );
         })}
@@ -155,7 +257,7 @@ export const ReplayNotifications = ({
     (row) => row.userId === battle.activeUserId && !row.hidden,
   );
   const actor = replayActionActor(battle, previousBattle, entry?.userId);
-  const action = entry && replayActionDetails(entry);
+  const action = entry && replayActionDetails(entry, actor?.username);
   return (
     <section
       aria-label="Turn and action notifications"

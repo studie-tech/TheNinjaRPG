@@ -270,205 +270,6 @@ export const BattleReplayPlayer = ({
       <div className="shrink-0 empty:hidden">
         <BattleReplayUpdates replay={replay} />
       </div>
-      <section
-        aria-label="Playback controls"
-        className={cn(
-          "-order-1 flex min-w-0 shrink-0 flex-col gap-1",
-          isFullscreen &&
-            "order-2 @min-[60rem]/replay:flex-row @min-[60rem]/replay:items-center",
-        )}
-      >
-        {/* Keeping transport and timeline together leaves a useful scrubber even in a 280px phone column. */}
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          <Button
-            variant="ghost"
-            className="size-11 shrink-0 p-0"
-            aria-label="Previous action"
-            title="Previous action"
-            onClick={() => jump(position - 1)}
-            disabled={position === 0}
-          >
-            <SkipBack className="size-4" />
-          </Button>
-          <Button
-            className="size-11 shrink-0 p-0"
-            aria-label={isPlaying ? "Pause replay" : "Play replay"}
-            title={isPlaying ? "Pause" : "Play"}
-            onClick={togglePlayback}
-            disabled={complete && last === 0}
-          >
-            {isPlaying ? <Pause className="size-5" /> : <Play className="size-5" />}
-          </Button>
-          <Button
-            variant="ghost"
-            className="size-11 shrink-0 p-0"
-            aria-label="Next action"
-            title="Next action"
-            onClick={() => jump(position + 1)}
-            disabled={position === last}
-          >
-            <SkipForward className="size-4" />
-          </Button>
-          <input
-            aria-label="Replay action"
-            type="range"
-            min={0}
-            max={last}
-            value={position}
-            onChange={(event) => jump(Number(event.target.value))}
-            className="accent-primary h-11 min-w-0 flex-1 cursor-pointer"
-          />
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                className="size-11 shrink-0 p-0"
-                aria-label="More playback options"
-                title="Playback options"
-              >
-                <Ellipsis className="size-5" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              align="end"
-              aria-label="Playback options"
-              className="w-64 p-2"
-            >
-              <label className="flex h-11 items-center justify-between gap-3 px-2 text-sm">
-                Speed
-                <select
-                  aria-label="Playback speed"
-                  className="bg-background text-foreground h-11 rounded-md border px-2"
-                  value={speed}
-                  onChange={(event) => setSpeed(Number(event.target.value))}
-                >
-                  {[0.5, 1, 2, 4].map((value) => (
-                    <option key={value} value={value}>
-                      {value}×
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                variant="ghost"
-                className="h-11 w-full justify-start gap-2 px-2"
-                aria-label="Restart replay"
-                onClick={() => jump(0)}
-                disabled={position === 0}
-              >
-                <RotateCcw className="size-4" />
-                Restart replay
-              </Button>
-              <Button
-                variant="ghost"
-                className="h-11 w-full justify-start gap-2 px-2"
-                aria-label="Share replay"
-                onClick={async () => {
-                  const url = new URL(window.location.href);
-                  url.hash = `replay=${visiblePosition}`;
-                  window.history.replaceState(null, "", url);
-                  try {
-                    await navigator.clipboard.writeText(url.href);
-                    setShareMessage("Replay link copied.");
-                  } catch {
-                    setShareMessage("Copy the replay link from your address bar.");
-                  }
-                }}
-              >
-                <Share2 className="size-4" />
-                Copy action link
-              </Button>
-              {shareMessage && (
-                <p role="status" className="text-muted-foreground px-2 pt-2 text-sm">
-                  {shareMessage}
-                </p>
-              )}
-            </PopoverContent>
-          </Popover>
-        </div>
-        <div className="flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-2 text-sm">
-          <span
-            className="min-w-0 truncate tabular-nums"
-            title={
-              visiblePosition === 0
-                ? "Battle start"
-                : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`
-            }
-          >
-            {visiblePosition === 0
-              ? "Battle start"
-              : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`}
-          </span>
-
-          <span
-            role="status"
-            className={
-              isCatchUpVisible
-                ? "sr-only"
-                : "text-muted-foreground flex shrink-0 items-center gap-1"
-            }
-          >
-            {query.hasNextPage ? (
-              "Loading actions…"
-            ) : complete ? (
-              visiblePosition === last ? (
-                "Battle finished"
-              ) : (
-                "Recorded battle"
-              )
-            ) : following ? (
-              <>
-                <span className="size-2 rounded-full bg-green-600" />
-                {isLiveConnected
-                  ? position === last
-                    ? "Live · Waiting for action"
-                    : "Live"
-                  : "Live updates disconnected"}
-              </>
-            ) : playing ? (
-              "Playing recording"
-            ) : (
-              "Paused from live"
-            )}
-          </span>
-
-          {isCatchUpVisible && (
-            <Button
-              variant={newActions > 0 ? "default" : "outline"}
-              className="h-8 min-w-0 shrink-0 gap-1 px-2 text-xs"
-              aria-label={complete ? "Go to latest action" : "Go live"}
-              title={
-                newActions > 0
-                  ? `${newActions} new actions · ${complete ? "Go to latest action" : "Go live"}`
-                  : "Go live"
-              }
-              onClick={followLive}
-            >
-              <Radio className="size-3 shrink-0" />
-              {newActions > 0
-                ? `${newActions} new · ${complete ? "Latest" : "Live"}`
-                : "Go live"}
-            </Button>
-          )}
-        </div>
-        {newActions > 0 && (
-          <p role="status" className="sr-only">
-            {newActions} new {newActions === 1 ? "action" : "actions"} available. Your
-            position is unchanged.
-          </p>
-        )}
-        {!complete && !isLiveConnected && (
-          <Button
-            size="sm"
-            variant="link"
-            className="h-auto self-end p-0"
-            disabled={isSyncing}
-            onClick={() => void sync()}
-          >
-            Check for updates
-          </Button>
-        )}
-      </section>
       <div className="shrink-0">
         <ReplayNotifications
           battle={battle}
@@ -495,7 +296,7 @@ export const BattleReplayPlayer = ({
         <div
           className={cn(
             isFullscreen
-              ? "grid h-full min-h-0 grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_4.5rem),60cqh))_minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
+              ? "grid h-full min-h-0 grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
               : "contents",
           )}
         >
@@ -535,12 +336,209 @@ export const BattleReplayPlayer = ({
               </div>
             </div>
             <div className="min-w-0 shrink-0">
-              <ReplayTimeline
-                entries={entries}
-                frames={frames}
-                position={visiblePosition}
-                onSelect={jump}
-              />
+              <section
+                aria-label="Playback controls"
+                className="flex min-w-0 flex-col gap-1"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-1">
+                  <Button
+                    className="size-11 shrink-0 p-0"
+                    aria-label={isPlaying ? "Pause replay" : "Play replay"}
+                    title={isPlaying ? "Pause" : "Play"}
+                    onClick={togglePlayback}
+                    disabled={complete && last === 0}
+                  >
+                    {isPlaying ? (
+                      <Pause className="size-5" />
+                    ) : (
+                      <Play className="size-5" />
+                    )}
+                  </Button>
+                  <ReplayTimeline
+                    entries={entries}
+                    frames={frames}
+                    position={visiblePosition}
+                    onSelect={jump}
+                    isActive={isActive && !isPlaying}
+                  />
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="size-11 shrink-0 p-0"
+                        aria-label="More playback options"
+                        title="Playback options"
+                      >
+                        <Ellipsis className="size-5" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="end"
+                      aria-label="Playback options"
+                      className="w-64 p-2"
+                    >
+                      <div className="flex gap-1">
+                        <Button
+                          variant="ghost"
+                          className="h-11 flex-1 gap-1 px-2"
+                          aria-label="Previous action"
+                          onClick={() => jump(position - 1)}
+                          disabled={position === 0}
+                        >
+                          <SkipBack className="size-4" />
+                          Previous
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="h-11 flex-1 gap-1 px-2"
+                          aria-label="Next action"
+                          onClick={() => jump(position + 1)}
+                          disabled={position === last}
+                        >
+                          Next
+                          <SkipForward className="size-4" />
+                        </Button>
+                      </div>
+                      <label className="flex h-11 items-center justify-between gap-3 px-2 text-sm">
+                        Speed
+                        <select
+                          aria-label="Playback speed"
+                          className="bg-background text-foreground h-11 rounded-md border px-2"
+                          value={speed}
+                          onChange={(event) => setSpeed(Number(event.target.value))}
+                        >
+                          {[0.5, 1, 2, 4].map((value) => (
+                            <option key={value} value={value}>
+                              {value}×
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Button
+                        variant="ghost"
+                        className="h-11 w-full justify-start gap-2 px-2"
+                        aria-label="Restart replay"
+                        onClick={() => jump(0)}
+                        disabled={position === 0}
+                      >
+                        <RotateCcw className="size-4" />
+                        Restart replay
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="h-11 w-full justify-start gap-2 px-2"
+                        aria-label="Share replay"
+                        onClick={async () => {
+                          const url = new URL(window.location.href);
+                          url.hash = `replay=${visiblePosition}`;
+                          window.history.replaceState(null, "", url);
+                          try {
+                            await navigator.clipboard.writeText(url.href);
+                            setShareMessage("Replay link copied.");
+                          } catch {
+                            setShareMessage(
+                              "Copy the replay link from your address bar.",
+                            );
+                          }
+                        }}
+                      >
+                        <Share2 className="size-4" />
+                        Copy action link
+                      </Button>
+                      {shareMessage && (
+                        <p
+                          role="status"
+                          className="text-muted-foreground px-2 pt-2 text-sm"
+                        >
+                          {shareMessage}
+                        </p>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                <div className="flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-2 text-sm">
+                  <span
+                    className="min-w-0 truncate tabular-nums"
+                    title={
+                      visiblePosition === 0
+                        ? "Battle start"
+                        : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`
+                    }
+                  >
+                    {visiblePosition === 0
+                      ? "Battle start"
+                      : `Action ${visiblePosition} / ${last} · Round ${entry?.battleRound}`}
+                  </span>
+
+                  <span
+                    role="status"
+                    className={
+                      isCatchUpVisible
+                        ? "sr-only"
+                        : "text-muted-foreground flex shrink-0 items-center gap-1"
+                    }
+                  >
+                    {query.hasNextPage ? (
+                      "Loading actions…"
+                    ) : complete ? (
+                      visiblePosition === last ? (
+                        "Battle finished"
+                      ) : (
+                        "Recorded battle"
+                      )
+                    ) : following ? (
+                      <>
+                        <span className="size-2 rounded-full bg-green-600" />
+                        {isLiveConnected
+                          ? position === last
+                            ? "Live · Waiting for action"
+                            : "Live"
+                          : "Live updates disconnected"}
+                      </>
+                    ) : playing ? (
+                      "Playing recording"
+                    ) : (
+                      "Paused from live"
+                    )}
+                  </span>
+
+                  {isCatchUpVisible && (
+                    <Button
+                      variant={newActions > 0 ? "default" : "outline"}
+                      className="h-8 min-w-0 shrink-0 gap-1 px-2 text-xs"
+                      aria-label={complete ? "Go to latest action" : "Go live"}
+                      title={
+                        newActions > 0
+                          ? `${newActions} new actions · ${complete ? "Go to latest action" : "Go live"}`
+                          : "Go live"
+                      }
+                      onClick={followLive}
+                    >
+                      <Radio className="size-3 shrink-0" />
+                      {newActions > 0
+                        ? `${newActions} new · ${complete ? "Latest" : "Live"}`
+                        : "Go live"}
+                    </Button>
+                  )}
+                </div>
+                {newActions > 0 && (
+                  <p role="status" className="sr-only">
+                    {newActions} new {newActions === 1 ? "action" : "actions"}{" "}
+                    available. Your position is unchanged.
+                  </p>
+                )}
+                {!complete && !isLiveConnected && (
+                  <Button
+                    size="sm"
+                    variant="link"
+                    className="h-auto self-end p-0"
+                    disabled={isSyncing}
+                    onClick={() => void sync()}
+                  >
+                    Check for updates
+                  </Button>
+                )}
+              </section>
             </div>
           </div>
           <ReplayDetails

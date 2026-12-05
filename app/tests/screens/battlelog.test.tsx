@@ -118,6 +118,25 @@ const setup = ({
   return { view: render(screen()), screen, reads };
 };
 
+const actionButton = (view: ReturnType<typeof render>, index: number) =>
+  within(view.getByRole("region", { name: "Action timeline" })).getByRole("button", {
+    name: index === 0 ? "Battle start" : new RegExp(`^Action ${index} by `),
+  });
+
+const selectedAction = (view: ReturnType<typeof render>) => {
+  const selected = view
+    .getByRole("region", { name: "Action timeline" })
+    .querySelector('[aria-current="step"]');
+  const label = selected?.getAttribute("aria-label");
+  return label === "Battle start" ? "0" : /^Action (\d+) by /.exec(label ?? "")?.[1];
+};
+
+const selectAction = (view: ReturnType<typeof render>, index: number) => {
+  fireEvent.keyDown(actionButton(view, Math.max(0, index - 1)), {
+    key: index === 0 ? "Home" : "ArrowRight",
+  });
+};
+
 const makeRecording = (
   complete = false,
   healthValues = [80, 60, 40],
@@ -251,7 +270,7 @@ it("keeps fighter colors, AP, modifiers, effect timing and icon selections align
     replay,
   }));
   const { view } = setup({ readReplay: () => ({ entries, nextCursor: undefined }) });
-  await view.findByRole("slider");
+  await view.findByRole("region", { name: "Action timeline" });
   const hero = within(view.getByRole("region", { name: "Hero status" }));
   const rival = within(view.getByRole("region", { name: "Rival status" }));
   expect(hero.getByRole("img", { name: "Hero portrait" })).toBeTruthy();
@@ -279,11 +298,20 @@ it("keeps fighter colors, AP, modifiers, effect timing and icon selections align
   const flame = timeline.getByRole("button", {
     name: "Action 1 by Hero: Flame, 17 AP",
   });
-  fireEvent.click(flame);
+  await act(async () => fireEvent.click(flame));
   expect(flame.getAttribute("aria-current")).toBe("step");
+  const details = within(view.getByRole("dialog", { name: "Action 1 details" }));
+  expect(details.getByText("Flame")).toBeTruthy();
+  expect(details.getByText("Hero · Round 1")).toBeTruthy();
+  expect(details.getByText("17 AP")).toBeTruthy();
+  expect(details.getByText(/jutsu/)).toBeTruthy();
+  expect(details.getByText("Overview action 1")).toBeTruthy();
+
   expect(hero.getByRole("img", { name: "Hero available AP: 83 AP" })).toBeTruthy();
-  fireEvent.click(
-    timeline.getByRole("button", { name: "Action 2 by Rival: Cleanse, 15 AP" }),
+  await act(async () =>
+    fireEvent.click(
+      timeline.getByRole("button", { name: "Action 2 by Rival: Cleanse, 15 AP" }),
+    ),
   );
   expect(
     hero.getByRole("img", { name: "Deals: 0% reduction, 0% increase" }),
@@ -292,10 +320,18 @@ it("keeps fighter colors, AP, modifiers, effect timing and icon selections align
     rival.getByRole("img", { name: "Takes: 0% reduction, 25% increase" }),
   ).toBeTruthy();
   expect(next.getByText("The battle has ended.")).toBeTruthy();
-  fireEvent.click(flame);
+  await act(async () => fireEvent.click(flame));
   expect(
     hero.getByRole("img", { name: "Deals: 5% reduction, 20% increase" }),
   ).toBeTruthy();
+  await act(async () => fireEvent.keyDown(flame, { key: "ArrowRight" }));
+  expect(selectedAction(view)).toBe("2");
+  expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
+  expect(document.activeElement).toBe(actionButton(view, 2));
+  fireEvent.keyDown(actionButton(view, 2), { key: "Home" });
+  expect(selectedAction(view)).toBe("0");
+  fireEvent.keyDown(actionButton(view, 0), { key: "End" });
+  expect(selectedAction(view)).toBe("2");
 });
 
 it("announces the presented action and turn briefly and clears both on seek", async () => {
@@ -418,7 +454,9 @@ it("opens Replay and Log tabs without loading interactive combat", async () => {
   const { view, reads } = setup({
     readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
   });
-  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  await waitFor(() =>
+    expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
+  );
   expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
     "Replay",
     "Log",
@@ -434,8 +472,10 @@ it("keeps speed, sharing and restart available through playback options", async 
   const { view } = setup({
     readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
   });
-  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
-  fireEvent.change(view.getByRole("slider"), { target: { value: "2" } });
+  await waitFor(() =>
+    expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
+  );
+  selectAction(view, 2);
   expect(view.queryByRole("combobox", { name: "Playback speed" })).toBeNull();
   expect(view.queryByRole("button", { name: "Restart replay" })).toBeNull();
   expect(view.queryByRole("button", { name: "Share replay" })).toBeNull();
@@ -444,6 +484,17 @@ it("keeps speed, sharing and restart available through playback options", async 
     fireEvent.click(view.getByRole("button", { name: "More playback options" })),
   );
   const options = within(view.getByRole("dialog", { name: "Playback options" }));
+  expect(view.queryByRole("slider")).toBeNull();
+  expect(
+    view
+      .getByRole("region", { name: "Playback controls" })
+      .contains(view.getByRole("region", { name: "Action timeline" })),
+  ).toBe(true);
+  fireEvent.click(options.getByRole("button", { name: "Previous action" }));
+  expect(selectedAction(view)).toBe("1");
+  fireEvent.click(options.getByRole("button", { name: "Next action" }));
+  expect(selectedAction(view)).toBe("2");
+
   fireEvent.change(options.getByRole("combobox", { name: "Playback speed" }), {
     target: { value: "4" },
   });
@@ -451,7 +502,7 @@ it("keeps speed, sharing and restart available through playback options", async 
   await waitFor(() => expect(window.location.hash).toBe("#replay=2"));
   fireEvent.click(options.getByRole("button", { name: "Restart replay" }));
   expect(view.getByText("Battle start")).toBeTruthy();
-  expect(view.getByRole("slider").getAttribute("value")).toBe("0");
+  expect(selectedAction(view)).toBe("0");
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
 
   await act(async () =>
@@ -474,11 +525,10 @@ it("keeps the complete log separate from the replay position and retains the rep
   const { view, reads } = setup({
     readReplay: () => ({ entries, nextCursor: undefined }),
   });
-  await view.findByRole("slider");
-  fireEvent.change(view.getByRole("slider"), { target: { value: "1" } });
+  await view.findByRole("region", { name: "Action timeline" });
+  selectAction(view, 1);
   const canvas = view.getByTestId("replay-canvas");
   expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
-  expect(view.queryByText(/Recorded action 1$/)).toBeNull();
   await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
   const log = within(view.getByRole("tabpanel", { name: "Log" }));
   expect(log.getByText(/Recorded action 3$/)).toBeTruthy();
@@ -486,9 +536,9 @@ it("keeps the complete log separate from the replay position and retains the rep
   fireEvent.click(log.getByRole("button", { name: "Round 2" }));
   expect(log.getByText(/Recorded action 1$/)).toBeTruthy();
   fireEvent.click(log.getByRole("switch", { name: "Dark battle log" }));
-  expect(view.queryByRole("slider")).toBeNull();
+  expect(view.queryByRole("region", { name: "Action timeline" })).toBeNull();
   await act(async () => fireEvent.click(view.getByRole("tab", { name: "Replay" })));
-  expect(view.getByRole("slider").getAttribute("value")).toBe("1");
+  expect(selectedAction(view)).toBe("1");
   expect(view.getByTestId("replay-canvas")).toBe(canvas);
   expect(view.queryByRole("switch", { name: "Dark battle log" })).toBeNull();
   await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
@@ -507,11 +557,11 @@ it("keeps descriptions and effects in Log independent of replay seeking", async 
     appliedEffects: [{ txt: `Opponent takes ${index * 10} damage`, color: "red" }],
   }));
   const { view } = setup({ readReplay: () => ({ entries, nextCursor: undefined }) });
-  await view.findByRole("slider");
-  fireEvent.change(view.getByRole("slider"), { target: { value: "2" } });
+  await view.findByRole("region", { name: "Action timeline" });
+  selectAction(view, 2);
   expect(view.container.querySelector("[data-log-effect]")).toBeNull();
   for (const action of [2, 1]) {
-    fireEvent.change(view.getByRole("slider"), { target: { value: String(action) } });
+    selectAction(view, action);
     await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
     const log = within(view.getByRole("tabpanel", { name: "Log" }));
     expect(log.getByText(/Recorded action 1$/)).toBeTruthy();
@@ -545,13 +595,9 @@ it("pauses replay while the full log continues receiving live actions", async ()
   const log = within(view.getByRole("tabpanel", { name: "Log" }));
   await log.findByText(/Recorded action 3$/);
   await act(async () => fireEvent.click(view.getByRole("tab", { name: "Replay" })));
-  expect(view.getByRole("slider").getAttribute("value")).toBe("2");
+  expect(selectedAction(view)).toBe("2");
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
-  expect(
-    within(view.getByRole("tabpanel", { name: "Replay" })).queryByText(
-      /Recorded action 3$/,
-    ),
-  ).toBeNull();
+  expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
 });
 
 it("lets the full text log recover when a legacy history read fails", async () => {
@@ -595,7 +641,7 @@ it("keeps loaded rounds readable and retries missing pages from the Log tab", as
           ? { entries: entries.slice(100), nextCursor: undefined }
           : next.promise,
   });
-  await view.findByRole("slider");
+  await view.findByRole("region", { name: "Action timeline" });
   await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
   const log = within(view.getByRole("tabpanel", { name: "Log" }));
   expect(log.getByText(/Recorded action 99$/)).toBeTruthy();
@@ -835,7 +881,7 @@ it("opens the Log tab for battles without a usable recording", async () => {
     "Replay",
     "Log",
   ]);
-  expect(view.queryByRole("slider")).toBeNull();
+  expect(view.queryByRole("region", { name: "Action timeline" })).toBeNull();
   expect(reads).toContain("combat.getBattleEntries");
   expect(reads).not.toContain("combat.getBattle");
 });
@@ -894,7 +940,6 @@ it("keeps paused action details fixed as new actions arrive and resumes at Go li
   act(() => socketHandlers.get("event")!());
   await waitFor(() => expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy());
   expect(view.getByText("80 / 100 HP")).toBeTruthy();
-  expect(view.queryByText(/Recorded action 1$/)).toBeNull();
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Go live" }).textContent).toContain("1 new");
   fireEvent.click(view.getByRole("button", { name: /Go live/ }));
@@ -950,9 +995,8 @@ it("pauses at the presented action while the next live animation is pending", as
   expect(field?.battle.usersState[0]?.curHealth).toBe(60);
   expect(field?.animate).toBe(false);
   expect(view.getByText("Action 2 / 3 · Round 3")).toBeTruthy();
-  expect(view.queryByText(/Recorded action 2$/)).toBeNull();
   expect(view.getByText("60 / 100 HP")).toBeTruthy();
-  expect(view.getByRole("slider").getAttribute("value")).toBe("2");
+  expect(selectedAction(view)).toBe("2");
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
 });
 
@@ -975,7 +1019,6 @@ it("retains a paused frame through update failure and retries a completed tail i
     expect(view.getByRole("alert").textContent).toContain("Saved actions"),
   );
   expect(view.getByText("80 / 100 HP")).toBeTruthy();
-  expect(view.queryByText(/Recorded action 1$/)).toBeNull();
   failing = false;
   available = entries;
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
@@ -1008,16 +1051,17 @@ it("keeps saved playback usable while another page loads and retries its failure
           ? { entries: entries.slice(100), nextCursor: undefined }
           : next.promise,
   });
-  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  await waitFor(() =>
+    expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
+  );
   const field = view.getByTestId("replay-field");
-  fireEvent.change(view.getByRole("slider"), { target: { value: "1" } });
+  selectAction(view, 1);
   expect(view.getByText("80 / 100 HP")).toBeTruthy();
   await act(async () => next.reject(new Error("Page unavailable")));
   await waitFor(() =>
     expect(view.getByRole("alert").textContent).toContain("Could not load"),
   );
   expect(view.getByTestId("replay-field")).toBe(field);
-  expect(view.queryByText(/Recorded action 1$/)).toBeNull();
   retrying = true;
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(view.getByText("Action 1 / 103 · Round 2")).toBeTruthy());
@@ -1037,7 +1081,9 @@ it("recovers an initial recording failure through Retry", async () => {
   await waitFor(() => expect(view.getByRole("alert")).toBeTruthy());
   failing = false;
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
-  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  await waitFor(() =>
+    expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
+  );
   expect(view.getByText("100 / 100 HP")).toBeTruthy();
   expect(reads).not.toContain("combat.getBattle");
 });
@@ -1116,7 +1162,7 @@ it("keeps persisted timed stat buffs and health maxima visible after their real 
   expect(view.getByText("Stats")).toBeTruthy();
   expect(view.getByText("100 / 120 HP")).toBeTruthy();
   expect(view.getByText("+20%")).toBeTruthy();
-  fireEvent.click(view.getByRole("button", { name: "Next action" }));
+  selectAction(view, Number(selectedAction(view)) + 1);
   expect(view.getByText("Stats")).toBeTruthy();
   expect(view.getByText("90 / 120 HP")).toBeTruthy();
 });
@@ -1175,7 +1221,7 @@ it("labels the presented action and waits for the final presentation before anno
   expect(advance).toBeDefined();
   act(() => advance!());
   expect(field?.battle.usersState[0]?.curHealth).toBe(50);
-  expect(view.getByRole("slider").getAttribute("value")).toBe("1");
+  expect(selectedAction(view)).toBe("0");
   expect(view.getByText("Battle start")).toBeTruthy();
   expect(view.getByText("100 / 100 HP")).toBeTruthy();
   act(() => field!.onPresent(1));
@@ -1183,25 +1229,27 @@ it("labels the presented action and waits for the final presentation before anno
   expect(view.getByText("50 / 100 HP")).toBeTruthy();
   act(() => advance!());
   expect(field?.battle.usersState[0]?.curHealth).toBe(0);
-  expect(view.getByRole("slider").getAttribute("value")).toBe("2");
+  expect(selectedAction(view)).toBe("1");
   expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
   expect(view.queryByText("Battle finished")).toBeNull();
   act(() => field!.onPresent(2));
   expect(view.getByText("Action 2 / 2 · Round 3")).toBeTruthy();
   expect(view.getByText("0 / 100 HP")).toBeTruthy();
   expect(view.getByText("Battle finished")).toBeTruthy();
-  fireEvent.click(view.getByRole("button", { name: "Previous action" }));
+  selectAction(view, Number(selectedAction(view)) - 1);
   expect(view.getByText("50 / 100 HP")).toBeTruthy();
 });
 
 it("keeps the replay frame mounted through full screen, tabs and Escape", async () => {
   vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
   const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
-  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
-  fireEvent.click(view.getByRole("button", { name: "Next action" }));
+  await waitFor(() =>
+    expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
+  );
+  selectAction(view, Number(selectedAction(view)) + 1);
   const field = view.container.querySelector("canvas");
   expect(field).toBeTruthy();
-  const position = view.getByRole("slider").getAttribute("aria-valuenow");
+  const position = selectedAction(view);
   fireEvent.click(view.getByRole("button", { name: "Full screen" }));
   expect(document.body.style.overflow).toBe("hidden");
   expect(
@@ -1218,11 +1266,29 @@ it("keeps the replay frame mounted through full screen, tabs and Escape", async 
   fireEvent.mouseDown(view.getByRole("tab", { name: "Log" }));
   fireEvent.mouseDown(view.getByRole("tab", { name: "Replay" }));
   expect(view.container.querySelector("canvas")).toBe(field);
-  expect(view.getByRole("slider").getAttribute("aria-valuenow")).toBe(position);
+  expect(selectedAction(view)).toBe(position);
   fireEvent.keyDown(window, { key: "Escape" });
   expect(view.getByRole("button", { name: "Full screen" })).toBeTruthy();
   expect(document.body.style.overflow).toBe("");
   expect(view.container.querySelector("canvas")).toBe(field);
+});
+
+it("dismisses action details before leaving viewport full screen and closes them when reading Log", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
+  const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
+  await view.findByRole("region", { name: "Action timeline" });
+  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+  await act(async () => fireEvent.click(actionButton(view, 1)));
+  expect(view.getByRole("dialog", { name: "Action 1 details" })).toBeTruthy();
+  await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+  expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
+  expect(view.getByRole("button", { name: "Exit full screen" })).toBeTruthy();
+  await act(async () => fireEvent.click(actionButton(view, 1)));
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Replay" })));
+  expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
+  expect(selectedAction(view)).toBe("1");
 });
 
 it("keeps combat settings inside browser full screen and follows a system exit", async () => {
@@ -1271,7 +1337,9 @@ it("shows fighters and upcoming effects together on wide full-screen views", asy
   );
   vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
   const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
-  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  await waitFor(() =>
+    expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
+  );
   fireEvent.click(view.getByRole("button", { name: "Full screen" }));
   expect(view.queryByRole("navigation", { name: "Replay details" })).toBeNull();
   expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
