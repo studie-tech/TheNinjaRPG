@@ -155,7 +155,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {
     const db = await getTestDatabase();
     const migration = await readFile(
-      new URL("../../drizzle/migrations/0213_third_queen_noir.sql", import.meta.url),
+      new URL("../../drizzle/migrations/0214_medical_nomad.sql", import.meta.url),
       "utf8",
     );
     const native = migration.slice(
