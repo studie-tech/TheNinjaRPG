@@ -12,6 +12,7 @@ import { canonicalJson } from "@/utils/canonicalJson";
 import { textureImageUrl } from "@/utils/image";
 import {
   type CharacterModelProfile,
+  characterFlameValidator,
   characterModelProfileValidator,
 } from "@/validators/characterModel";
 import { characterMaterials } from "@/validators/characterSprites";
@@ -256,6 +257,15 @@ export const validateCharacterModelDocument = (
     checked.add(index);
   };
   for (let index = 0; index < nodes.length; index++) checkHierarchy(index, 0);
+  for (const node of nodes) {
+    if (node.mesh === undefined) continue;
+    for (const primitive of meshes[node.mesh]?.primitives ?? []) {
+      const material = document.materials[primitive.material ?? -1];
+      if (!material?.extras?.characterFlame) continue;
+      if (node.skin !== undefined || !material.extensions?.KHR_materials_unlit)
+        throw new Error("Character flames require rigid unlit geometry.");
+    }
+  }
   const textures = new Set(
     variant.media.textures?.map((texture) => `model-texture:${texture.sha256}`),
   );
@@ -334,6 +344,19 @@ export const validateCharacterModelDocument = (
 const modelIndex = z.number().int().nonnegative();
 const modelDocumentValidator = z.object({
   asset: z.object({ version: z.literal("2.0") }),
+  materials: z
+    .array(
+      z.object({
+        extras: z
+          .object({ characterFlame: characterFlameValidator.optional() })
+          .optional(),
+        extensions: z
+          .object({ KHR_materials_unlit: z.object({}).optional() })
+          .optional(),
+      }),
+    )
+    .max(512)
+    .default([]),
   nodes: z
     .array(
       z.object({
@@ -409,6 +432,7 @@ const modelDocumentValidator = z.object({
             z.object({
               attributes: z.record(z.string().max(64), modelIndex),
               indices: modelIndex.optional(),
+              material: modelIndex.optional(),
               mode: z.literal(4).optional(),
             }),
           )
