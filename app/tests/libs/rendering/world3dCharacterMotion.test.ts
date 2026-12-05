@@ -4,6 +4,7 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 import { deferred } from "../../setup/deferred";
 
@@ -16,13 +17,14 @@ const clip = (name: CharacterAnimationName) =>
   new AnimationClip(name, 1, [new NumberKeyframeTrack(".position[x]", [0, 1], [0, 2])]);
 const alternate = (animation: CharacterAnimationName) =>
   animation === "shoot" || animation === "crossbow";
-const model = (animation: CharacterAnimationName) => {
+const model = (animation: CharacterAnimationName, detail?: CharacterModelDetail) => {
   const root = new Group(),
     skeleton = new Skeleton();
   return {
     root,
     skeleton,
     clip: clip(animation),
+    matchesDetail: (next: CharacterModelDetail) => !detail || next === detail,
     matchesAnimationLayout: (next: CharacterAnimationName) =>
       alternate(next) === alternate(animation),
     dispose: vi.fn(() => {
@@ -148,4 +150,81 @@ it("disposes a late grip after cancellation without swapping it onto the field",
   expect(actor.root.children).toHaveLength(0);
   expect(actor.readyFor("combat")).toBe(false);
   for (const release of f.released) expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("keeps animation time and a visible fallback while a new geometry tier loads", async () => {
+  const f = fixture();
+  f.load.mockImplementation(async (_, animation, _signal, options) => {
+    const result = model(animation, options?.detail ?? "full");
+    f.loaded.push(result);
+    return result;
+  });
+  const actor = await createCharacterModelMotion(f.options),
+    original = f.loaded[0]!,
+    waiting = deferred<ReturnType<typeof model>>();
+  actor.render("combat", 0.1);
+  f.load.mockImplementationOnce(() => waiting.promise);
+  actor.setDetail("distant");
+  const pending = actor.prepare("combat");
+  for (let frame = 0; frame < 5; frame++) actor.render("combat", 0.2);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(actor.root.children).toEqual([original.root]);
+  expect(original.root.position.x).toBeCloseTo(0.4);
+  const lower = model("combat", "distant");
+  waiting.resolve(lower);
+  await pending;
+  actor.render("combat", 0.3);
+  expect(actor.root.children).toEqual([lower.root]);
+  expect(lower.root.position.x).toBeCloseTo(0.6);
+  actor.setDetail("full");
+  actor.render("combat", 0.4);
+  expect(actor.root.children).toEqual([original.root]);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  actor.dispose();
+  expect(lower.dispose).toHaveBeenCalledTimes(1);
+  expect(original.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("backs off unavailable detail without stopping the ready animation", async () => {
+  const f = fixture();
+  f.load.mockResolvedValueOnce(model("combat", "full"));
+  const actor = await createCharacterModelMotion(f.options);
+  f.load.mockRejectedValueOnce(new Error("Missing reduced geometry"));
+  actor.setDetail("distant");
+  await actor.prepare("combat");
+  for (let frame = 0; frame < 60; frame++)
+    expect(actor.render("combat", frame / 60)).toBe(true);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.options.onError).toHaveBeenCalledTimes(1);
+  expect(actor.hasMissingAnimations()).toBe(false);
+  expect(actor.readyFor("combat")).toBe(true);
+});
+
+it("disposes superseded detail and bounds retained geometry across tier changes", async () => {
+  const f = fixture();
+  f.load.mockResolvedValueOnce(model("combat", "full"));
+  const actor = await createCharacterModelMotion(f.options),
+    waiting = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => waiting.promise);
+  actor.setDetail("distant");
+  const pending = actor.prepare("combat");
+  const signal = f.load.mock.calls.at(-1)![2];
+  actor.setDetail("medium");
+  expect(signal.aborted).toBe(true);
+  const late = model("combat", "distant");
+  waiting.resolve(late);
+  await pending;
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  const medium = model("combat", "medium"),
+    distant = model("combat", "distant");
+  f.load.mockResolvedValueOnce(medium);
+  await actor.prepare("combat");
+  actor.render("combat", 0.1);
+  f.load.mockResolvedValueOnce(distant);
+  actor.setDetail("distant");
+  await actor.prepare("combat");
+  actor.render("combat", 0.2);
+  actor.dispose();
+  expect(medium.dispose).toHaveBeenCalledTimes(1);
+  expect(distant.dispose).toHaveBeenCalledTimes(1);
 });

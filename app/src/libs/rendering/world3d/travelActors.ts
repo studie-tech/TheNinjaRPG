@@ -1,11 +1,4 @@
-import {
-  AnimationMixer,
-  BoxGeometry,
-  Group,
-  Mesh,
-  MeshBasicMaterial,
-  type Object3D,
-} from "three";
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
 import {
   IMG_AVATAR_DEFAULT,
   IMG_SECTOR_VS_ICON,
@@ -29,21 +22,21 @@ import {
 } from "@/libs/rendering/travelPlacements";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
-import {
-  acquireCharacterModelAnimation,
-  characterModelYaw,
-} from "@/libs/rendering/world3d/characterAnimation";
-import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
+import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
   sources?: CharacterModelSources;
   signal: AbortSignal;
+  pixelsPerMetre?: () => number;
   invalidate: () => void;
   point: (
     sector: number,
@@ -63,16 +56,10 @@ export const createWorldTravelActors = (options: {
   let disposed = false;
   const unload = (record: Actor) => {
     record.controller.abort();
-    record.mixer?.stopAllAction();
-    if (record.model) record.mixer?.uncacheRoot(record.model.root);
     record.model?.dispose();
     record.fallback?.dispose();
-    record.walk?.release();
     record.model = undefined;
-    record.mixer = undefined;
     record.fallback = undefined;
-    record.walk = undefined;
-    record.walkClip = record.currentClip = undefined;
     record.loading = false;
   };
   const release = (record: Actor) => {
@@ -96,8 +83,15 @@ export const createWorldTravelActors = (options: {
       const user = record.placement.user;
       const appearance = user && resolveWorldActorAppearance(user);
       if (appearance) {
-        const model = await loadCharacterModelAppearance(appearance, "idle", signal, {
+        const model = await createCharacterModelMotion({
+          appearance,
+          animation: "idle",
+          detail: record.detail,
+          signal,
           sources: options.sources,
+          invalidate: options.invalidate,
+          onError: (error) =>
+            reportRendererFailure(error, { surface: "travel", phase: "init" }),
         });
         if (signal.aborted) {
           model.dispose();
@@ -105,20 +99,7 @@ export const createWorldTravelActors = (options: {
         }
         record.model = model;
         record.root.add(model.root);
-        record.mixer = new AnimationMixer(model.root);
-        record.mixer.clipAction(model.clip).play();
-        // Walking can begin as soon as its small clip arrives; the current pose remains visible.
-        record.walk = acquireCharacterModelAnimation(appearance.body, "walk");
-        void record.walk.resource
-          .then((clip) => {
-            if (signal.aborted) return;
-            record.walkClip = clip;
-            options.invalidate();
-          })
-          .catch((error: unknown) => {
-            if (!signal.aborted)
-              reportRendererFailure(error, { surface: "travel", phase: "init" });
-          });
+        void model.prepare("walk");
       } else {
         const image =
           record.placement.objective?.image ??
@@ -233,6 +214,7 @@ export const createWorldTravelActors = (options: {
     ) => {
       if (!snapshot) return false;
       let moving = false;
+      const pixelsPerMetre = options.pixelsPerMetre?.() ?? Infinity;
       for (const record of records.values()) {
         const placement = record.placement;
         const user = placement.user;
@@ -389,6 +371,10 @@ export const createWorldTravelActors = (options: {
         record.root.visible = near;
         if (retained) record.lastNear = now;
         if (!retained && now - record.lastNear > 5000) unload(record);
+        record.detail = characterModelDetail(
+          1.8 * record.root.scale.y * pixelsPerMetre,
+          record.detail,
+        );
         if (
           (own || near) &&
           now >= record.retryAt &&
@@ -401,16 +387,13 @@ export const createWorldTravelActors = (options: {
           void load(record);
         }
         if (record.model) record.model.root.rotation.y = record.yaw;
-        if (near && record.mixer && record.model) {
-          const clip = walking && record.walkClip ? record.walkClip : record.model.clip;
-          if (record.moving !== walking || record.currentClip !== clip) {
-            record.mixer.stopAllAction();
-            record.mixer.clipAction(clip).reset().play();
-            record.currentClip = clip;
-            record.moving = walking;
-          }
-          if (!reducedMotion) record.mixer.update(delta);
-          else record.mixer.setTime(0);
+        if (near && record.model) {
+          record.model.setDetail(record.detail);
+          record.model.render(
+            walking ? "walk" : "idle",
+            reducedMotion ? 0 : now / 1000,
+          );
+          record.moving = walking;
         }
         moving ||= walking && near;
       }
@@ -443,11 +426,8 @@ type Actor = {
   placement: TravelActorPlacement;
   signature: string;
   controller: AbortController;
-  model?: Awaited<ReturnType<typeof loadCharacterModelAppearance>>;
-  mixer?: AnimationMixer;
-  walk?: ReturnType<typeof acquireCharacterModelAnimation>;
-  walkClip?: Awaited<ReturnType<typeof acquireCharacterModelAnimation>["resource"]>;
-  currentClip?: Awaited<ReturnType<typeof acquireCharacterModelAnimation>["resource"]>;
+  model?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
+  detail?: CharacterModelDetail;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
   loading: boolean;

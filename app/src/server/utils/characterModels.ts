@@ -30,10 +30,17 @@ export const validateCharacterModelResources = async (
     model.metadata.category !== previous.metadata.category
   )
     throw new Error("Core character designs must keep their role.");
-  const variants = Object.values(model.variants).flatMap((body) => [
-    ...body.main,
-    ...(body.offhand ?? []),
-  ]);
+  const levels = (
+    variant: CharacterModelProfile["variants"]["male"]["main"][number],
+  ) => [
+    variant,
+    ...Object.values(variant.detail ?? {}).flatMap((media) =>
+      media ? [{ ...variant, media }] : [],
+    ),
+  ];
+  const variants = Object.values(model.variants).flatMap((body) =>
+    [...body.main, ...(body.offhand ?? [])].flatMap(levels),
+  );
   const unchanged = new Set(
     (["male", "female"] as const).filter(
       (body) =>
@@ -45,9 +52,9 @@ export const validateCharacterModelResources = async (
     (["male", "female"] as const)
       .filter((body) => !unchanged.has(body))
       .flatMap((body) =>
-        [...model.variants[body].main, ...(model.variants[body].offhand ?? [])].map(
-          (variant) => [canonicalJson(variant), variant] as const,
-        ),
+        [...model.variants[body].main, ...(model.variants[body].offhand ?? [])]
+          .flatMap(levels)
+          .map((variant) => [canonicalJson(variant), variant] as const),
       ),
   );
   const resources = new Map(
@@ -109,6 +116,21 @@ export const validateCharacterModelResources = async (
       ...model.variants[body].main,
       ...(model.variants[body].offhand ?? []),
     ];
+    for (const row of rows) {
+      const expected = surfaces.get(canonicalJson(row));
+      for (const reduced of levels(row).slice(1)) {
+        const actual = surfaces.get(canonicalJson(reduced));
+        if (canonicalJson(actual?.rigs) !== canonicalJson(expected?.rigs))
+          throw new Error("Character detail levels must preserve the source rig.");
+        if (
+          canonicalJson([actual?.materials, actual?.regions]) !==
+          canonicalJson([expected?.materials, expected?.regions])
+        )
+          throw new Error(
+            "Character detail levels must preserve every dye surface and region.",
+          );
+      }
+    }
     const actual = rows.map((row) => surfaces.get(canonicalJson(row)));
     if (actual.some((row) => !row))
       throw new Error("Could not inspect every model surface.");
@@ -419,7 +441,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
   const [
     { GLTFLoader },
     { MeshoptDecoder },
-    { Mesh, MeshStandardMaterial, LoadingManager },
+    { Mesh, SkinnedMesh, MeshStandardMaterial, LoadingManager },
   ] = await Promise.all([
     import("three/addons/loaders/GLTFLoader.js"),
     import("three/addons/libs/meshopt_decoder.module.js"),
@@ -441,12 +463,15 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
     .parseAsync(bytes.slice().buffer, "");
   const materials = new Set<number>(),
     regions = new Set<number>(),
+    rigs = new Set<string>(),
     geometries = new Set<BufferGeometry>(),
     shaded = new Set<Material>();
   try {
     loaded.scene.traverse((node) => {
       if (!(node instanceof Mesh)) return;
       geometries.add(node.geometry);
+      if (node instanceof SkinnedMesh)
+        rigs.add(canonicalJson(node.skeleton.bones.map((bone) => bone.name).sort()));
       for (const source of Array.isArray(node.material)
         ? node.material
         : [node.material])
@@ -503,6 +528,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
     return {
       materials: [...materials].map((id) => characterMaterials[id - 1]!).sort(),
       regions: [...regions].sort(),
+      rigs: [...rigs].sort(),
     };
   } finally {
     for (const geometry of geometries) geometry.dispose();
