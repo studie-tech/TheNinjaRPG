@@ -130,9 +130,17 @@ export const CharacterPreview = ({
         aria-busy={!error && (!ready || updating)}
       />
       {/* The rotate control sits below the figure so it never covers the character. */}
-      <div className="mt-1 flex items-center justify-center gap-2">
+      <div
+        className={cn(
+          "mt-1 flex items-center justify-center gap-2",
+          error && "flex-col",
+        )}
+      >
         <figcaption
-          className="text-muted-foreground flex min-h-6 min-w-0 items-center text-sm"
+          className={cn(
+            "text-muted-foreground flex min-h-6 min-w-0 items-center text-sm",
+            error && "w-full justify-center",
+          )}
           role="status"
         >
           {error
@@ -156,7 +164,7 @@ export const CharacterPreview = ({
             Retry preview
           </Button>
         )}
-        {allowHeadZoom && (
+        {allowHeadZoom && !error && (
           <Button
             type="button"
             variant="outline"
@@ -169,7 +177,7 @@ export const CharacterPreview = ({
             {focus === "head" ? "Full body" : "Face"}
           </Button>
         )}
-        {!inspection && (
+        {!inspection && !error && (
           <Button
             type="button"
             variant="outline"
