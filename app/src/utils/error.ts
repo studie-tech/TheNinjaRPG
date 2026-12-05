@@ -259,8 +259,7 @@ export const isRetryableError = (message?: string, stackFrames?: Array<StackFram
   isSafariJsonError(message, stackFrames) ||
   isProxyError(message, stackFrames) ||
   isHtmlResponseError(message, stackFrames) ||
-  isFirefoxJsonError(message, stackFrames) ||
-  isIncompleteJsonError(message, stackFrames);
+  isFirefoxJsonError(message, stackFrames);
 
 /**
  * Convenience wrapper for checking if a tRPC error object is retryable.
@@ -285,7 +284,10 @@ export const isRetryableTrpcError = (error: {
   )
     return true;
   const stackFrames = extractStackFramesFromError(error);
-  return isRetryableError(error.message, stackFrames);
+  return (
+    (!error.data && isIncompleteJsonError(error.message, stackFrames)) ||
+    isRetryableError(error.message, stackFrames)
+  );
 };
 
 /**

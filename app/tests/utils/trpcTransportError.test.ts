@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { TRPCClientError } from "@trpc/client";
 import { isRetryableTrpcError } from "@/utils/error";
 
 describe("tRPC response transport errors", () => {
@@ -6,14 +7,33 @@ describe("tRPC response transport errors", () => {
     const cause = new SyntaxError("Unexpected end of JSON input");
     cause.stack = `${cause.message}\n at r (https://www.theninja-rpg.com/_next/static/chunks/client.js:1:20)`;
     expect(
-      isRetryableTrpcError({
-        message: cause.message,
-        cause,
-        meta: { response: new Response("", { status: 200 }) },
-      }),
+      isRetryableTrpcError(
+        TRPCClientError.from(cause, {
+          meta: { response: new Response("", { status: 200 }) },
+        }),
+      ),
     ).toBe(true);
     // An application parse failure without a response remains reportable.
     expect(isRetryableTrpcError({ message: cause.message, cause })).toBe(false);
+  });
+
+  it.each([
+    "Unexpected end of JSON input",
+    "JSON.parse: unexpected end of data at line 1 column 1 of the JSON data",
+  ])("preserves a structured server parse failure: %s", (message) => {
+    const error = TRPCClientError.from(
+      {
+        error: {
+          message,
+          code: -32603,
+          data: { code: "INTERNAL_SERVER_ERROR" },
+        },
+      },
+      { meta: { response: new Response("", { status: 500 }) } },
+    );
+    expect(error.cause).toBeUndefined();
+    expect(error.data?.code).toBe("INTERNAL_SERVER_ERROR");
+    expect(isRetryableTrpcError(error)).toBe(false);
   });
 
   it("preserves structured server errors and unrelated failures", () => {

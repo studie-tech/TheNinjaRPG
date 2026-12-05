@@ -874,6 +874,38 @@ it.each([502, 503, 504, 200])(
   },
 );
 
+it.each([
+  "Unexpected end of JSON input",
+  "JSON.parse: unexpected end of data at line 1 column 1 of the JSON data",
+])("reports a structured server parse failure: %s", async (message) => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json(
+      [
+        {
+          error: superjson.serialize({
+            message,
+            code: -32603,
+            data: { code: "INTERNAL_SERVER_ERROR" },
+          }),
+        },
+      ],
+      { status: 500 },
+    ),
+  );
+  const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { trpc } = mountProvider(session("a"));
+  const mutation = queryClient.getMutationCache().build(queryClient, {
+    mutationKey: [["home", "toggleSleep"]],
+    mutationFn: () => trpc.home.toggleSleep.mutate(),
+  });
+  await expect(mutation.execute(undefined)).rejects.toThrow(message);
+  expect(mutation.state.status).toBe("error");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(capture).toHaveBeenCalledTimes(1);
+  expect(toastMessages()).toEqual([message]);
+});
+
 it.each([true, false])(
   "preserves catch-based recovery without hiding server errors: transport=%s",
   async (transport) => {
