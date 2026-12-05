@@ -73,7 +73,7 @@ const createRaidProgressClient = ({
   });
   const notificationValues = vi.fn(async () => {
     calls.push("notify");
-    return { rowsAffected: 1 };
+    return { rowsAffected: 1, insertId: "1" };
   });
   const participationValues = vi.fn(async () => {
     calls.push("insertClaim");

@@ -1289,10 +1289,12 @@ export const updateRaidProgress = async (
   // Doing this beside the HP write would announce a kill from a stale HP
   // snapshot, or insert a second inbox row if the claim gate were skipped.
   const raidName = updatedQuest?.name ?? "the raid";
-  await Promise.all([
-    insertNotificationForUpdateRaidProgress(client, userId, raidName),
-    incrementNotificationCounters(client, [userId]),
-  ]);
+  const announcement = await insertNotificationForUpdateRaidProgress(
+    client,
+    userId,
+    raidName,
+  );
+  await incrementNotificationCounters(client, Number(announcement.insertId), [userId]);
 };
 
 /**

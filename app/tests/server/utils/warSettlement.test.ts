@@ -380,10 +380,14 @@ describeWithDatabase("guarded war settlement and delivery", () => {
     expect(await balance(db, "ally")).toBe(tokens + WAR_VICTORY_TOKEN_BONUS / 2);
     expect(await balance(db, "defender")).toBe(tokens);
     expect(await balance(db, "other")).toBe(tokens);
-    expect(await db.select().from(notification)).toHaveLength(1);
+    const announcements = await db.select().from(notification);
+    expect(announcements).toHaveLength(1);
     expect(
       (await db.select().from(userData)).every(
-        (user) => user.unreadNotifications === 1,
+        (user) =>
+          user.unreadNotifications === 1 &&
+          user.unreadNotificationIds.length === 1 &&
+          user.unreadNotificationIds[0] === announcements[0]?.id,
       ),
     ).toBe(true);
     expect(await savedWar(db)).toMatchObject({
@@ -489,10 +493,14 @@ describeWithDatabase("guarded war settlement and delivery", () => {
     expect(await fetchActiveWars(db, "attacker")).toHaveLength(0);
     expect(await savedWar(db)).toMatchObject({ settlementPending: false });
     expect(await balance(db, "attacker")).toBe(tokens + WAR_VICTORY_TOKEN_BONUS);
-    expect(await db.select().from(notification)).toHaveLength(1);
+    const announcements = await db.select().from(notification);
+    expect(announcements).toHaveLength(1);
     expect(
       (await db.select().from(userData)).every(
-        (user) => user.unreadNotifications === 1,
+        (user) =>
+          user.unreadNotifications === 1 &&
+          user.unreadNotificationIds.length === 1 &&
+          user.unreadNotificationIds[0] === announcements[0]?.id,
       ),
     ).toBe(true);
   });

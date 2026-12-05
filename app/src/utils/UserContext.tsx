@@ -21,10 +21,10 @@ import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
 import type { StructureRoute } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useActionPreferenceCacheUpdate } from "@/hooks/useActionPreferenceCacheUpdate";
+import { useAnnouncementToasts } from "@/hooks/useAnnouncementToasts";
 import { useMasteryQueueRefresh } from "@/hooks/useMasteryQueueRefresh";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { useSectorVillage } from "@/hooks/useSectorVillage";
-import { LazyParsedHtml } from "@/layout/LazyParsedHtml";
 import { usePusherHandler } from "@/layout/PusherHandler";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import type { NavBarDropdownLink } from "@/libs/menus";
@@ -281,22 +281,7 @@ export function UserContextProvider(props: {
     }
   }, [data?.serverTime]);
 
-  // Show user notifications in toast
-  useEffect(() => {
-    data?.notifications
-      .filter((n) => n.color === "toast")
-      .forEach((n) => {
-        showMutationToast({
-          success: true,
-          message: (
-            <div>
-              <LazyParsedHtml html={n.name} />
-            </div>
-          ),
-          title: "Notification!",
-        });
-      });
-  }, [data?.notifications]);
+  useAnnouncementToasts(data?.notifications);
 
   // Update Sentry user context when userData changes
   useEffect(() => {

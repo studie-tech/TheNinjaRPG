@@ -47,6 +47,7 @@ import {
   war,
 } from "@/drizzle/schema";
 import { hasRequiredRank } from "@/libs/rank";
+import { announcementDeliverySet } from "@/queries/notifications";
 import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
@@ -616,19 +617,19 @@ export const insertNotificationForDeclareEnemy = (
  */
 export const updateUserDataForDeclareEnemy = (
   client: Pick<DrizzleClient, "update">,
+  notificationId: number,
   villageId: string,
   targetId: string,
   user: { userId: string },
 ) =>
   client
     .update(userData)
-    .set({ unreadNotifications: sql`${userData.unreadNotifications} + 1` })
-    // Only members of the two villages; the kage's own row is bumped by the
-    // prestige update below, as overlapping UserData updates can deadlock.
+    .set(announcementDeliverySet(notificationId))
+    // Include the declaring kage even if their village membership changes in flight.
     .where(
-      and(
+      or(
         inArray(userData.villageId, [villageId, targetId]),
-        ne(userData.userId, user.userId),
+        eq(userData.userId, user.userId),
       ),
     );
 
@@ -643,8 +644,7 @@ export const updateVillageForDeclareEnemy = (
     .where(and(eq(village.id, villageId), gte(village.tokens, WAR_FUNDS_COST)));
 
 /**
- * Build the `userData` update for `declareEnemy`, setting `villagePrestige` and
- * `unreadNotifications`, using predicates on `userId`.
+ * Build the declaring kage's prestige debit independently of announcement delivery.
  */
 export const updateUserDataForDeclareEnemy2 = (
   client: Pick<DrizzleClient, "update">,
@@ -654,7 +654,6 @@ export const updateUserDataForDeclareEnemy2 = (
     .update(userData)
     .set({
       villagePrestige: sql`${userData.villagePrestige} - ${KAGE_WAR_DECLARE_COST}`,
-      unreadNotifications: sql`${userData.unreadNotifications} + 1`,
     })
     .where(eq(userData.userId, user.userId));
 

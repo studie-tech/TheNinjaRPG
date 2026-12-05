@@ -32,6 +32,7 @@ const PLAYER_ID = "profile-tail-player";
 const HOUR_MS = 3600000;
 
 describeWithDatabase("profile read notification waves", () => {
+  let announcementIds: number[];
   beforeEach(async () => {
     await resetTables(
       userData,
@@ -63,13 +64,17 @@ describeWithDatabase("profile read notification waves", () => {
     await db
       .insert(village)
       .values({ id: "home", name: "Home", kageId: "other", sector: 1 });
-    await db.insert(notification).values(
-      ["Older news", "Latest news"].map((content, index) => ({
-        userId: STAFF_ID,
-        content,
-        createdAt: new Date(Date.now() - (2 - index) * HOUR_MS),
-      })),
-    );
+    const announcements = await db
+      .insert(notification)
+      .values(
+        ["Older news", "Latest news"].map((content, index) => ({
+          userId: STAFF_ID,
+          content,
+          createdAt: new Date(Date.now() - (2 - index) * HOUR_MS),
+        })),
+      )
+      .$returningId();
+    announcementIds = announcements.map((entry) => entry.id);
     // Settle first-read bookkeeping (vote rows) so later reads measure the steady state.
     await Promise.all(
       [STAFF_ID, PLAYER_ID].map(async (id) =>
@@ -122,7 +127,7 @@ describeWithDatabase("profile read notification waves", () => {
   it("claims a dungeon queue and reads announcements in the staff count wave", async () => {
     const quiet = await readProfile(STAFF_ID);
     await seedLobby(STAFF_ID);
-    await setUnread(STAFF_ID, 2);
+    await setUnread(STAFF_ID, announcementIds);
     const busy = await readProfile(STAFF_ID);
 
     // Only the guarded announcement claim follows the shared wave.
@@ -130,23 +135,33 @@ describeWithDatabase("profile read notification waves", () => {
     expect(busy.result.userData?.status).toBe("QUEUED");
     const names = busy.result.notifications.map((link) => link.name);
     expect(names[0]).toBe("Active Dungeon Squad");
-    expect(names.slice(-2)).toEqual(["Latest news", "Older news"]);
+    expect(busy.result.notifications.filter((link) => link.color === "toast")).toEqual([
+      expect.objectContaining({
+        name: '<div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-2"> <strong>2 new announcements</strong> <a href="/event" class="link-inline whitespace-nowrap">View history</a> </div>',
+        href: "/event",
+      }),
+    ]);
     expect(await readUser(STAFF_ID)).toMatchObject({
       status: "QUEUED",
       unreadNotifications: 0,
+      unreadNotificationIds: [],
     });
   });
 
   it("delivers announcements once, after the feed is read", async () => {
     const quiet = await readProfile(PLAYER_ID);
-    await setUnread(PLAYER_ID, 1);
+    await setUnread(PLAYER_ID, announcementIds.slice(-1));
     const first = await readProfile(PLAYER_ID);
     const second = await readProfile(PLAYER_ID);
 
     expect(first.roundTrips - quiet.roundTrips).toBe(2);
     expect(first.result.notifications).toContainEqual(
-      expect.objectContaining({ name: "Latest news", href: "/news", color: "toast" }),
+      expect.objectContaining({ name: "Latest news", href: "/event", color: "toast" }),
     );
+    expect(await readUser(PLAYER_ID)).toMatchObject({
+      unreadNotifications: 0,
+      unreadNotificationIds: [],
+    });
     expect(second.roundTrips).toBe(quiet.roundTrips);
     expect(second.result.notifications.map((link) => link.name)).not.toContain(
       "Latest news",
@@ -231,9 +246,12 @@ const seedLobby = async (userId: string) => {
     .values({ runId: "lobby", userId, activeUserId: userId });
 };
 
-/** Mark `count` global announcements unread for `userId`. */
-const setUnread = async (userId: string, count: number) =>
+/** Queue the addressed global announcements for `userId`. */
+const setUnread = async (userId: string, announcementIds: number[]) =>
   (await getTestDatabase())
     .update(userData)
-    .set({ unreadNotifications: count })
+    .set({
+      unreadNotifications: announcementIds.length,
+      unreadNotificationIds: announcementIds,
+    })
     .where(eq(userData.userId, userId));

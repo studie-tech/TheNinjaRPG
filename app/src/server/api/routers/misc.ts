@@ -247,10 +247,15 @@ export const miscRouter = createTRPCRouter({
         return errorResponse("You or an AI must be marked as sender");
       }
       // Update database
-      await Promise.all([
-        insertNotificationForSubmitNotification(ctx.drizzle, sender, input),
-        updateUserDataForSubmitNotification(ctx.drizzle),
-      ]);
+      const announcement = await insertNotificationForSubmitNotification(
+        ctx.drizzle,
+        sender,
+        input,
+      );
+      await updateUserDataForSubmitNotification(
+        ctx.drizzle,
+        Number(announcement.insertId),
+      );
       return { success: true, message: "Notification sent" };
     }),
   getPreviousNotifications: protectedProcedure

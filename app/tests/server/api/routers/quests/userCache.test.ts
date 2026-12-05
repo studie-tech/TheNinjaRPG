@@ -173,13 +173,20 @@ describeWithDatabase("confirmed quest cache responses", () => {
           .where(eq(quest.id, missionId));
       const profileApi = await callerFor(profileRouter, playerId);
       const before = await profileApi.getUser();
-      await db.insert(notification).values([
-        { userId: playerId, content: "First announcement" },
-        { userId: playerId, content: "Second announcement" },
-      ]);
+      const announcements = await db
+        .insert(notification)
+        .values([
+          { userId: playerId, content: "First announcement" },
+          { userId: playerId, content: "Second announcement" },
+        ])
+        .$returningId();
       await db
         .update(userData)
-        .set({ unreadNotifications: 2, unreadRecruitRewards: 1 })
+        .set({
+          unreadNotifications: 2,
+          unreadRecruitRewards: 1,
+          unreadNotificationIds: announcements.map((entry) => entry.id),
+        })
         .where(eq(userData.userId, playerId));
       const api = await callerFor(questsRouter, playerId);
       const result =
@@ -204,11 +211,9 @@ describeWithDatabase("confirmed quest cache responses", () => {
         unreadNotifications: 0,
         unreadRecruitRewards: 0,
       });
-      expect(result.announcements).toContain("First announcement");
-      expect(result.announcements).toContain("Second announcement");
-      expect(result.announcements).toContain(
-        "Your recruits earned you 1 rank milestone reward",
-      );
+      expect(result.announcements).toHaveLength(1);
+      expect(result.announcements?.[0]).toContain("2 new announcements");
+      expect(result.announcements?.[0]).toContain("1 recruit milestone reward");
       expect(await readPlayer()).toEqual(
         expect.objectContaining({
           unreadNotifications: 0,
@@ -248,10 +253,14 @@ describeWithDatabase("confirmed quest cache responses", () => {
 
   it("lets only one announcement consumer claim feedback and preserves newly changed counters", async () => {
     const db = await getTestDatabase();
-    await db.insert(notification).values({ userId: playerId, content: "Claim once" });
+    const [announcement] = await db
+      .insert(notification)
+      .values({ userId: playerId, content: "Claim once" })
+      .$returningId();
     const snapshot = {
       userId: playerId,
       unreadNotifications: 1,
+      unreadNotificationIds: [announcement!.id],
       unreadRecruitRewards: 1,
     };
     await db.update(userData).set(snapshot).where(eq(userData.userId, playerId));
@@ -260,8 +269,9 @@ describeWithDatabase("confirmed quest cache responses", () => {
       consumeUserAnnouncements(db, snapshot),
     ]);
     expect(receipts.filter(Boolean)).toHaveLength(1);
-    expect(receipts.find(Boolean)?.announcements.map((entry) => entry.name)).toContain(
-      "Claim once",
+    expect(receipts.find(Boolean)?.announcements).toHaveLength(1);
+    expect(receipts.find(Boolean)?.announcements[0]?.name).toContain(
+      "1 new announcement",
     );
     await db
       .update(userData)
@@ -276,12 +286,13 @@ describeWithDatabase("confirmed quest cache responses", () => {
 
   it("retains profile delivery for clients without announcement response support", async () => {
     const db = await getTestDatabase();
-    await db
+    const [announcement] = await db
       .insert(notification)
-      .values({ userId: playerId, content: "Legacy delivery" });
+      .values({ userId: playerId, content: "Legacy delivery" })
+      .$returningId();
     await db
       .update(userData)
-      .set({ unreadNotifications: 1 })
+      .set({ unreadNotifications: 1, unreadNotificationIds: [announcement!.id] })
       .where(eq(userData.userId, playerId));
     const result = await (await callerFor(questsRouter, playerId)).startQuest({
       questId: missionId,

@@ -786,9 +786,21 @@ export const villageRouter = createTRPCRouter({
         ...check.newNeutrals.map((id) =>
           upsertAllianceStatus(ctx.drizzle, relationships, villageId, id, "NEUTRAL"),
         ),
-        insertNotificationForDeclareEnemy(ctx.drizzle, ctx, userVillage, target),
-        updateUserDataForDeclareEnemy(ctx.drizzle, villageId, targetId, user),
-        updateUserDataForDeclareEnemy2(ctx.drizzle, user),
+        (async () => {
+          // Paid diplomacy writes proceed independently of announcement insertion.
+          const [announcement] = await Promise.all([
+            insertNotificationForDeclareEnemy(ctx.drizzle, ctx, userVillage, target),
+            updateUserDataForDeclareEnemy2(ctx.drizzle, user),
+          ]);
+          // Finish the prestige debit before delivery also updates the kage's row.
+          await updateUserDataForDeclareEnemy(
+            ctx.drizzle,
+            Number(announcement.insertId),
+            villageId,
+            targetId,
+            user,
+          );
+        })(),
       ]);
       // Return
       return { success: true, message: "You have declared yourself an enemy" };

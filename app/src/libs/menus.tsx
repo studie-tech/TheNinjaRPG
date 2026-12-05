@@ -10,6 +10,8 @@ import type { ReactNode } from "react";
 
 export interface NavBarDropdownLink {
   id?: string;
+  /** Delivery identity for a consumed announcement, preserved through cache updates. */
+  toastId?: string;
   href: string;
   name: string;
   requireAwake?: boolean;

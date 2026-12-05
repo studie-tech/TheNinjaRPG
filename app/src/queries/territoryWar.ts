@@ -39,6 +39,7 @@ import {
   withoutActivityReservation,
   withoutCaravanEscort,
 } from "@/queries/activityReservation";
+import { announcementDeliverySet } from "@/queries/notifications";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 
@@ -150,10 +151,11 @@ export const executeRowsForResolveTerritoryWar = (
 /** Build the `userData` update for `resolveTerritoryWar`, setting `unreadNotifications`, using predicates on `isAi`. */
 export const updateUserDataForResolveTerritoryWar = (
   client: Pick<DrizzleClient, "update">,
+  notificationId: number,
 ) =>
   client
     .update(userData)
-    .set({ unreadNotifications: sql`${userData.unreadNotifications} + 1` })
+    .set(announcementDeliverySet(notificationId))
     .where(eq(userData.isAi, false));
 
 /** Build the `sector` listing for `syncTerritoryWars`, selecting only `sector`. */
@@ -232,9 +234,13 @@ export const insertNotificationForSyncTerritoryWars = (
   client: Pick<DrizzleClient, "insert">,
   guardianId: string,
   sectorNumber: number,
+  territoryWarId: string,
+  expiresAt: Date,
 ) =>
   client.insert(notification).values({
     userId: guardianId,
+    territoryWarId,
+    expiresAt,
     content: `Territory War! A guardian has appeared in sector ${sectorNumber} for ${TERRITORY_WAR_DURATION_MINUTES} minutes. First to ${TERRITORY_WAR_TARGET_POINTS} wins early; otherwise the highest positive score wins at the deadline. [Join the battle](/territory-war).`,
   });
 
