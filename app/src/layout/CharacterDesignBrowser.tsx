@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterDesigns } from "@/hooks/characterModels";
 import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import Loader from "@/layout/Loader";
 import {
