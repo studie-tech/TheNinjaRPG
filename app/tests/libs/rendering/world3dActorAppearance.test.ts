@@ -104,6 +104,12 @@ it.each([
   ["Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r", "male", "backwear-a82035900a"],
   ["Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "male", "hair-ponytail"],
   ["Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM", "male", "hair-messy"],
+  ["061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png", "male", "hood"],
+  ["Hzww9EQvYURJ6sTnvrDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH", "male", "weapon-428138924b"],
+  ["Hzww9EQvYURJG3ShUARfoVrha0LP4mAS5KM7wtiZbUNXJxdC", "male", "dagger"],
+  ["Hzww9EQvYURJpHUDxtbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D", "male", "hairstyle-484f0b39fa"],
+  ["Hzww9EQvYURJQNreYGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "female", "paired-katana"],
+  ["Hzww9EQvYURJv4LkhhEmSnXwslYEpV1yOeNL8gMtqhjPdf36", "male", "trousers-21e129b314"],
 ] as const)(
   "retains the authored native body and equipment for %s",
   (file, body, profile) => {
