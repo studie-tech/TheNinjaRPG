@@ -17,6 +17,7 @@ import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEqui
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
 import type {
@@ -34,6 +35,7 @@ export const createCharacterModelPreviewScene = async (options: {
   onError: (error: unknown) => void;
 }) => {
   const game = createWorldScene({ ...options, presentation: "portrait" });
+  const measure = createWorldShadowBounds(true);
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const effects = game.visualEffects;
   game.setShadows(effects.shadows);
@@ -45,6 +47,8 @@ export const createCharacterModelPreviewScene = async (options: {
         mixer: AnimationMixer;
         action: AnimationAction;
         animation: CharacterAnimationName;
+        direction: CharacterDirection;
+        framing: Map<CharacterDirection, Box3>;
         head?: { joint: Bone; offset: number };
       }
     | undefined;
@@ -86,9 +90,22 @@ export const createCharacterModelPreviewScene = async (options: {
         : playing
           ? elapsed
           : 0;
-      shown.actor.root.rotation.y = characterModelYaw(
-        inspection?.direction ?? direction,
-      );
+      const facing = inspection?.direction ?? direction;
+      shown.actor.root.rotation.y = characterModelYaw(facing);
+      if (!shown.head && shown.direction !== facing) {
+        let bounds = shown.framing.get(facing);
+        if (!bounds) {
+          bounds = characterPreviewBounds(
+            shown.actor,
+            shown.mixer,
+            shown.action,
+            measure,
+          );
+          shown.framing.set(facing, bounds);
+        }
+        game.fit(bounds, new Vector3(0, 0.3, 5));
+        shown.direction = facing;
+      }
       // Inspection can sample backwards after a clamped fall reached its final pose.
       shown.action.paused = false;
       shown.mixer.setTime(time);
@@ -194,7 +211,10 @@ export const createCharacterModelPreviewScene = async (options: {
         if (focus === "head") direction = 2;
         actor.root.rotation.y = characterModelYaw(inspection?.direction ?? direction);
         actor.root.updateMatrixWorld(true);
-        const bounds = new Box3().setFromObject(actor.root);
+        const bounds =
+          focus === "head"
+            ? new Box3().setFromObject(actor.root)
+            : characterPreviewBounds(actor, mixer, action, measure);
         let head: { joint: Bone; offset: number } | undefined;
         if (focus === "head") {
           const joint = actor.skeleton.bones.find((bone) => bone.name === "head");
@@ -220,6 +240,8 @@ export const createCharacterModelPreviewScene = async (options: {
           action,
           animation,
           head,
+          direction: inspection?.direction ?? direction,
+          framing: new Map([[inspection?.direction ?? direction, bounds]]),
         };
         candidate = undefined;
         elapsed = 0;
@@ -245,4 +267,47 @@ export const createCharacterModelPreviewScene = async (options: {
       invalidate();
     },
   };
+};
+
+/** Fit the complete motion once per inspected facing; cheap bone bounds retain eight-weight garments and long rigid gear. */
+const characterPreviewBounds = (
+  actor: Pick<
+    Awaited<ReturnType<typeof loadCharacterModelAppearance>>,
+    "root" | "clip"
+  >,
+  mixer: AnimationMixer,
+  action: AnimationAction,
+  measure: ReturnType<typeof createWorldShadowBounds>,
+) => {
+  const bounds = new Box3(),
+    at = mixer.time,
+    { loop, repetitions, clampWhenFinished } = action,
+    intervals = Math.ceil(actor.clip.duration * 30),
+    times = new Set([
+      ...Array.from(
+        { length: intervals + 1 },
+        (_, i) => (i / intervals) * actor.clip.duration,
+      ),
+      ...actor.clip.tracks.flatMap((track) => Array.from(track.times)),
+    ]);
+  try {
+    action.setLoop(LoopOnce, 1);
+    action.clampWhenFinished = true;
+    for (const time of [...times].sort((a, b) => a - b)) {
+      action.enabled = true;
+      action.paused = false;
+      mixer.setTime(time);
+      sampleCharacterEquipment(actor.root, mixer, actor.clip, time);
+      actor.root.updateMatrixWorld(true);
+      bounds.union(measure(actor.root));
+    }
+  } finally {
+    action.reset().setLoop(loop, repetitions);
+    action.clampWhenFinished = clampWhenFinished;
+    action.play();
+    mixer.setTime(at);
+    sampleCharacterEquipment(actor.root, mixer, actor.clip, action.time);
+    actor.root.updateMatrixWorld(true);
+  }
+  return bounds.expandByScalar(0.04);
 };

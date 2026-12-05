@@ -135,6 +135,38 @@ it("reports native duration and seeks arbitrary times and facings without downlo
   expect(f.actor.root.position.x).toBeCloseTo(0.19);
   expect(f.actor.root.rotation.y).toBeCloseTo((-Math.PI * 2) / 3);
   expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.game.fit).toHaveBeenCalledTimes(3);
+  expect(f.errors).not.toHaveBeenCalled();
+});
+
+it("frames the full swing of a long weapon once instead of cropping its animation or refitting every frame", async () => {
+  const f = await fixture(),
+    pivot = new Group(),
+    weapon = new Mesh(new BoxGeometry(0.1, 2, 0.1), new MeshStandardMaterial());
+  pivot.name = "SwordPivot";
+  pivot.position.y = 1;
+  weapon.position.y = 1;
+  pivot.add(weapon);
+  f.actor.root.add(pivot);
+  f.actor.clip = new AnimationClip("slash", 1, [
+    new NumberKeyframeTrack(
+      "SwordPivot.rotation[z]",
+      [0, 0.5, 1],
+      [Math.PI / 2, 0, Math.PI / 2],
+    ),
+  ]);
+  cleanups.push(() => {
+    weapon.geometry.dispose();
+    weapon.material.dispose();
+  });
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "slash");
+  const bounds = f.game.fit.mock.lastCall?.[0];
+  expect(bounds?.containsPoint(new Vector3(0, 3, 0))).toBe(true);
+  expect(pivot.rotation.z).toBeCloseTo(Math.PI / 2);
+  for (const time of [0.2, 0.5, 0.8]) {
+    f.scene.setInspection({ direction: 2, playing: false, time });
+    f.tick(1000 + time * 1000);
+  }
   expect(f.game.fit).toHaveBeenCalledTimes(1);
   expect(f.errors).not.toHaveBeenCalled();
 });
