@@ -64,3 +64,25 @@ it("retains viewer-safe outfits and player clones while original summons use the
     }),
   ).toBeUndefined();
 });
+
+it("selects the articulated practice figure only for its authored NPC media", () => {
+  const image =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-main-5ef5c0a7c909.webp",
+    expected = resolveWorldActorAppearance({ isNpc: true, avatar: image });
+  expect(expected?.layers).toEqual([
+    { slot: "body", profile: "training-dummy", color: "brown" },
+  ]);
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight: image.replace(
+        "main-5ef5c0a7c909.webp",
+        "thumbnail-be6944d77933.png",
+      ),
+    }),
+  ).toBe(expected);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+});

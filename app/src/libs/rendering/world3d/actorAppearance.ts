@@ -46,11 +46,33 @@ const proctor: SpriteAppearance = {
   ],
 };
 
-const byImage = new Map(
+const trainingDummy: SpriteAppearance = {
+  version: 1,
+  body: "male",
+  layers: [{ slot: "body", profile: "training-dummy", color: "brown" }],
+};
+
+const byImage = new Map<string, SpriteAppearance>(
   [
-    "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
-    "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png",
-  ].map((file) => [`https://uploadthing.b-cdn.net/f/${file}`, proctor]),
+    {
+      appearance: proctor,
+      files: [
+        "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+        "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png",
+      ],
+    },
+    {
+      appearance: trainingDummy,
+      files: [
+        "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-main-5ef5c0a7c909.webp",
+        "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-thumbnail-be6944d77933.png",
+      ],
+    },
+  ].flatMap(({ appearance, files }) =>
+    files.map(
+      (file) => [`https://uploadthing.b-cdn.net/f/${file}`, appearance] as const,
+    ),
+  ),
 );
 
 /**
