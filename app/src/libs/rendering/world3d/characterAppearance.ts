@@ -33,7 +33,6 @@ export const loadCharacterModelAppearance = async (
   appearance: SpriteAppearance,
   requestedAnimation: CharacterAnimationName,
   signal: AbortSignal,
-  metadata?: Readonly<Record<string, CharacterModelProfile["metadata"]>>,
 ) => {
   signal.throwIfAborted();
   const releases: (() => void)[] = [];
@@ -69,7 +68,6 @@ export const loadCharacterModelAppearance = async (
       appearance,
       definitions,
       requestedAnimation,
-      metadata,
     );
     const animation = acquireCharacterModelAnimation(
       appearance.body,
@@ -112,7 +110,7 @@ export const loadCharacterModelAppearance = async (
         if (matches === undefined) {
           matches = characterModelLayoutsMatch(
             plan,
-            characterModelAppearancePlan(appearance, definitions, animation, metadata),
+            characterModelAppearancePlan(appearance, definitions, animation),
           );
           layouts.set(animation, matches);
         }
@@ -130,33 +128,24 @@ export const characterModelAppearancePlan = (
   appearance: SpriteAppearance,
   definitions: ReadonlyMap<string, CharacterModelProfile>,
   animation: CharacterAnimationName,
-  metadata?: Readonly<Record<string, CharacterModelProfile["metadata"]>>,
 ) => {
-  // Draft coverage and dyes belong to this inspection, never to the shared immutable profile.
-  const profiles = metadata
-    ? new Map(
-        [...definitions].map(([id, profile]) => [
-          id,
-          metadata[id] ? { ...profile, metadata: metadata[id] } : profile,
-        ]),
-      )
-    : definitions;
+  // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
   const catalog = {
     designs: Object.fromEntries(
-      [...profiles].map(([id, profile]) => [id, profile.metadata]),
+      [...definitions].map(([id, profile]) => [id, profile.metadata]),
     ),
   };
   const visible = visibleSpriteLayers(catalog, appearance);
   const masks = spriteBodyPartMasks(catalog, visible);
   const selected = new Set(visible);
   const held = visible.filter((layer) =>
-    profiles
+    definitions
       .get(layer.profile)
       ?.variants[appearance.body].main.some((variant) => variant.attachments.length),
   );
   const occupied = new Set<string>();
   const twoHanded = (layer: SpriteLayer) =>
-    profiles.get(layer.profile)?.metadata.twoHandedAnimations?.includes(animation) ??
+    definitions.get(layer.profile)?.metadata.twoHandedAnimations?.includes(animation) ??
     false;
   const priority = (layer: SpriteLayer) =>
     layer.slot === "THROWN" && animation === "throw"
@@ -172,14 +161,14 @@ export const characterModelAppearancePlan = (
   }
   const identity = (category: "body" | "hair" | "head") =>
     visible.find(
-      (layer) => profiles.get(layer.profile)?.metadata.category === category,
+      (layer) => definitions.get(layer.profile)?.metadata.category === category,
     );
   const skin = identity("body")?.color ?? "light",
     hair = identity("hair")?.color ?? "black",
     eyes = identity("head")?.eyes ?? "blue";
   const identityProfile = (category: "body" | "hair" | "head") => {
     const layer = identity(category);
-    return layer && profiles.get(layer.profile);
+    return layer && definitions.get(layer.profile);
   };
   const identityPalettes = {
     skin: identityProfile("body")?.identity.skin,
@@ -189,7 +178,7 @@ export const characterModelAppearancePlan = (
   return visible
     .filter((layer) => selected.has(layer))
     .flatMap((layer) => {
-      const profile = profiles.get(layer.profile);
+      const profile = definitions.get(layer.profile);
       if (!profile)
         throw new Error(`Character model definition is unavailable: ${layer.profile}`);
       const variants = profile.variants[appearance.body];
