@@ -1,6 +1,6 @@
 import { ChevronsDown, Moon } from "lucide-react";
 import type React from "react";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -24,6 +24,8 @@ interface CombatHistoryProps {
   results?: CombatResult | null;
   /** Saved views supply already-loaded actions without another read. */
   entries?: CombatHistoryEntry[];
+  /** Keep a loaded recording prefix visible while a saved-text fallback is fetched. */
+  fallbackEntries?: CombatHistoryEntry[];
 }
 
 type CombatHistoryEntry = Pick<
@@ -39,6 +41,7 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
     battleRound,
     results,
     entries: suppliedEntries,
+    fallbackEntries,
   } = props;
   const [prefersDarkLog, setIsDarkLog] = useLocalStorage("combatLogDarkMode", false);
   // Match the server surface during hydration, then apply the stored preference.
@@ -94,7 +97,14 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
       trpc: { abortOnUnmount: true },
     },
   );
-  const allEntries = suppliedEntries ?? savedEntries;
+  const allEntries = useMemo(() => {
+    if (suppliedEntries) return suppliedEntries;
+    if (!fallbackEntries) return savedEntries;
+    const entries = new Map(
+      [...fallbackEntries, ...(savedEntries ?? [])].map((entry) => [entry.id, entry]),
+    );
+    return [...entries.values()].sort((a, b) => b.battleVersion - a.battleVersion);
+  }, [suppliedEntries, savedEntries, fallbackEntries]);
   const groups = allEntries && groupBy(allEntries, "battleRound");
 
   // Fill in missing entries

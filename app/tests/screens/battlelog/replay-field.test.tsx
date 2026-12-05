@@ -228,6 +228,7 @@ it("supplies only the performed public action to its cue without replacing the s
   const entry = {
     userId: "hero",
     actionId: "recorded-jutsu",
+    battleVersion: 1,
     battleRound: 4,
     description: "Public cast",
     replay: {
@@ -239,6 +240,7 @@ it("supplies only the performed public action to its cue without replacing the s
   };
   view.rerender(screen(nextBattle, [first.id], 0, true, nextBattle, entry));
   const action = instances[0]!.options.getSnapshot().presentationAction;
+  expect(instances[0]!.options.getSnapshot().recordedVersion).toBe(1);
   expect(action).toMatchObject({
     actorId: "hero",
     cueId: "recorded-cue",
@@ -481,4 +483,21 @@ it("invalidates a paused field when artwork arrives before scene initialization 
   await act(async () => sceneReady.resolve());
   view.unmount();
   expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("uses provider sound state even when browser storage cannot save a mute", async () => {
+  audio.sfxOn = true;
+  const { view, screen, battle } = setup(() => []);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const scene = instances[0]!;
+  expect(scene.options.getSnapshot().sound).toBe(true);
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("Storage unavailable");
+  });
+  audio.sfxOn = false;
+  view.rerender(screen(battle, []));
+  expect(view.getByRole("button", { name: "Unmute combat sounds" })).toBeTruthy();
+  expect(scene.options.getSnapshot().sound).toBe(false);
+  expect(instances).toHaveLength(1);
+  write.mockRestore();
 });

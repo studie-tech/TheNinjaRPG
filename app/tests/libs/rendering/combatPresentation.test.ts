@@ -236,3 +236,32 @@ describe("combat presentation cues", () => {
     presentation.dispose();
   });
 });
+
+it("aggregates every simultaneous knockout and keeps the normal replacement lifetime", () => {
+  const presentation = createCombatPresentation();
+  presentation.show(
+    [
+      { kind: "strike", name: "Caster", detail: "Strike", side: "left" },
+      { kind: "knockout", name: "First", detail: "K.O.", side: "left" },
+      { kind: "knockout", name: "Second", detail: "K.O.", side: "right" },
+    ],
+    0,
+  );
+  const title = presentation.container.children[1] as Text;
+  const detail = presentation.container.children[2] as Text;
+  expect(title.text).toBe("First & Second");
+  expect(detail.text).toBe("2 fighters defeated");
+  presentation.animate(500, false, 650, 400);
+  expect(title.text).toBe("First & Second");
+  expect(presentation.isFinishing()).toBe(true);
+  presentation.show(
+    [{ kind: "knockout", name: "Third", detail: "K.O.", side: "right" }],
+    1000,
+  );
+  expect(title.text).toBe("Third");
+  presentation.animate(2399, false, 650, 400);
+  expect(presentation.isFinishing()).toBe(true);
+  presentation.animate(2400, false, 650, 400);
+  expect(presentation.isFinishing()).toBe(false);
+  presentation.dispose();
+});

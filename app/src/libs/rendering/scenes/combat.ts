@@ -769,20 +769,23 @@ export const createCombatScene = async (options: {
               cue: actors.cue,
               projectilesArrived: effects.projectilesArrived,
             });
-      if (!instant && presented !== lastPresented.battle)
-        presentation.show(
-          combatPresentationEvents(
-            lastPresented.battle,
-            presented,
-            snapshot.presentationAction,
-          ),
-          clock,
+      let landedKnockout = false;
+      if (!instant && presented !== lastPresented.battle) {
+        const announcements = combatPresentationEvents(
+          lastPresented.battle,
+          presented,
+          snapshot.presentationAction,
         );
+        landedKnockout = announcements.some((event) => event.kind === "knockout");
+        presentation.show(announcements, clock);
+      }
       // The final health and log line are visible, but rewards wait for the knockout cue.
       const logVersion =
         playback.logVersion() ??
         (presentation.isFinishing()
-          ? (lastPresented.logVersion ?? lastPresented.battle.version)
+          ? landedKnockout
+            ? (snapshot.recordedVersion ?? lastPresented.battle.version)
+            : (lastPresented.logVersion ?? lastPresented.battle.version)
           : undefined);
       let hits: CombatHit[] = NO_HITS;
       const arrival = instant
@@ -1092,6 +1095,8 @@ export type CombatSceneSnapshot = {
   action?: CombatAction;
   /** Public performed-action details, bound to the exact cue the scene presents. */
   presentationAction?: CombatPresentationAction;
+  /** Saved action version for recordings without live playback steps. */
+  recordedVersion?: number;
   /** Keep action announcements below screen-space battlefield controls. */
   presentationTopInset?: number;
   actions: CombatAction[];

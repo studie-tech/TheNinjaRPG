@@ -626,7 +626,7 @@ it("settles initial artwork failure without poisoning effects for a successful r
   expect(syncs[0]).toBe(true);
 });
 
-it("keeps the last landed log version through the knockout hold", async () => {
+it("keeps the landed cutoff through a hold and advances it for another cueless knockout", async () => {
   let frame: CombatSceneSnapshot["battle"];
   let cutoff: number | undefined;
   vi.spyOn(combatPlayback, "createCombatPlayback").mockImplementation((initial) => {
@@ -645,13 +645,17 @@ it("keeps the last landed log version through the knockout hold", async () => {
   const fixture = start({ onPresent: (value) => presented.push(value) });
   fixture.fighterArt.resolve(Texture.WHITE);
   await fixture.scene;
+  fixture
+    .snapshot()
+    .battle.usersState.push(makeBattleUser("second", { curHealth: 100 }));
   fixture.tick();
   frame = {
     ...fixture.snapshot().battle,
     version: 5,
-    usersState: fixture
-      .snapshot()
-      .battle.usersState.map((user) => ({ ...user, curHealth: 0 })),
+    usersState: fixture.snapshot().battle.usersState.map((user, index) => ({
+      ...user,
+      curHealth: index === 0 ? 0 : 100,
+    })),
   };
   cutoff = 5;
   fixture.tick();
@@ -660,6 +664,14 @@ it("keeps the last landed log version through the knockout hold", async () => {
   cutoff = undefined;
   fixture.tick();
   expect(presented.at(-1)?.logVersion).toBe(5);
+  frame = {
+    ...frame,
+    version: 7,
+    usersState: frame.usersState.map((user) => ({ ...user, curHealth: 0 })),
+  };
+  fixture.patchSnapshot({ recordedVersion: 6 });
+  fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBe(6);
   for (let index = 0; index < 90; index++) fixture.tick();
   expect(presented.at(-1)?.logVersion).toBeUndefined();
 });

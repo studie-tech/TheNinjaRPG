@@ -554,7 +554,15 @@ export const commentsRouter = createTRPCRouter({
       // Sanitize authored content before attaching trusted quote metadata.
       const { processedContent, mentionedUserNames } = processMentions(input.comment);
       const quoteContent = quotes
-        .map((q) => buildQuoteBlock({ ...q, username: q.user?.username }))
+        .map((q) =>
+          buildQuoteBlock({
+            ...q,
+            username:
+              q.challengeMatch?.type === "BATTLE"
+                ? "Battle announcer"
+                : q.user?.username,
+          }),
+        )
         .join("");
       const sanitized = `${quoteContent}${quoteContent ? "\n\n" : ""}${sanitize(processedContent)}`;
 
@@ -572,7 +580,7 @@ export const commentsRouter = createTRPCRouter({
 
       // Extract quoted user IDs - filter out null/undefined values
       const quotedUserIds = quotes.flatMap((q) =>
-        q.user?.userId ? [q.user.userId] : [],
+        q.challengeMatch?.type !== "BATTLE" && q.user?.userId ? [q.user.userId] : [],
       );
 
       // A profile read after counting begins may already include this message.
@@ -794,6 +802,8 @@ export const commentsRouter = createTRPCRouter({
       if (!convo || !canViewConversation(convo, ctx.userId, user.role))
         return errorResponse("Conversation not found");
       if (convo.sendRestriction) return errorResponse(convo.sendRestriction);
+      if (comment.challengeMatch?.type === "BATTLE")
+        return errorResponse("Automatic battle announcements cannot be edited");
       if (!moderated.success) return moderated;
       // Mutate
       const commentId = input.object_id;

@@ -19,7 +19,7 @@ import {
   ID_SFX_TRANSFORMATION_BURST,
   ID_SFX_TRANSFORMATION_SURGE,
 } from "@/drizzle/constants";
-import { useBattleReplay } from "@/hooks/useBattleReplay";
+import type { useBattleReplay } from "@/hooks/useBattleReplay";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { GameSettingsUser } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
@@ -34,18 +34,6 @@ import {
   ReplayNotifications,
   ReplayTimeline,
 } from "@/screens/battlelog/ReplayTimeline";
-
-/** Playback consumes saved public actions, including the recorded prefix of an ongoing fight. */
-export const BattleReplay = ({
-  battleId,
-  isActive = true,
-}: {
-  battleId: string;
-  isActive?: boolean;
-}) => {
-  const replay = useBattleReplay(battleId);
-  return <BattleReplayPlayer battleId={battleId} isActive={isActive} replay={replay} />;
-};
 
 /** Present public recording frames with synchronized fighter and effect panels. */
 export const BattleReplayPlayer = ({
@@ -144,7 +132,14 @@ export const BattleReplayPlayer = ({
 
   // Ordinary live visits start at the edge; shared action links and finished fights stay paused.
   useEffect(() => {
-    if (initialized || query.isPending || query.hasNextPage || !frames?.length) return;
+    if (
+      !isActive ||
+      initialized ||
+      query.isPending ||
+      query.hasNextPage ||
+      !frames?.length
+    )
+      return;
     const match = /^#replay(?:=(\d+))?$/.exec(window.location.hash);
     const follow = isActive && !match && !complete;
     const initial = follow ? last : Math.min(Number(match?.[1] ?? 0), last);
@@ -426,8 +421,8 @@ export const BattleReplayPlayer = ({
                           variant="ghost"
                           className="h-11 flex-1 gap-1 px-2"
                           aria-label="Previous action"
-                          onClick={() => jump(position - 1)}
-                          disabled={position === 0}
+                          onClick={() => jump(visiblePosition - 1)}
+                          disabled={visiblePosition === 0}
                         >
                           <SkipBack className="size-4" />
                           Previous
@@ -436,8 +431,8 @@ export const BattleReplayPlayer = ({
                           variant="ghost"
                           className="h-11 flex-1 gap-1 px-2"
                           aria-label="Next action"
-                          onClick={() => jump(position + 1)}
-                          disabled={position === last}
+                          onClick={() => jump(visiblePosition + 1)}
+                          disabled={visiblePosition === last}
                         >
                           Next
                           <SkipForward className="size-4" />

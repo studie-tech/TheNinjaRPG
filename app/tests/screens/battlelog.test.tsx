@@ -12,12 +12,13 @@ import { getQueryKey } from "@trpc/react-query";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { IMG_BASIC_ATTACK, IMG_BASIC_CLEANSE } from "@/drizzle/constants";
+import { useBattleReplay } from "@/hooks/useBattleReplay";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as ContentBox from "@/layout/ContentBox";
 import * as globalAudio from "@/layout/GlobalAudioProvider";
 import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
-import { BattleReplay } from "@/screens/battlelog/BattleReplay";
+import { BattleReplayPlayer } from "@/screens/battlelog/BattleReplay";
 import * as ReplayField from "@/screens/battlelog/BattleReplayField";
 import { ReplayNotifications } from "@/screens/battlelog/ReplayTimeline";
 import {
@@ -34,6 +35,16 @@ import { mockUserContextValue } from "../setup/userContext";
 let queryClient: QueryClient;
 const restoreFullscreen: (() => void)[] = [];
 const battleId = "recorded-battle";
+const BattleReplay = ({
+  battleId,
+  isActive,
+}: {
+  battleId: string;
+  isActive?: boolean;
+}) => {
+  const replay = useBattleReplay(battleId);
+  return <BattleReplayPlayer battleId={battleId} isActive={isActive} replay={replay} />;
+};
 const socketHandlers = new Map<
   string,
   (payload?: { finished?: boolean; version?: number }) => void
@@ -1489,4 +1500,72 @@ it("centers the field between each side's fighters and their recipient-specific 
   expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
   expect(view.queryByRole("region", { name: "Blue side details" })).toBeNull();
   expect(view.container.querySelector("canvas")).toBe(field);
+});
+
+it("opens an initially hidden live replay at the live edge after its first pages finish", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const initial = deferred<{
+    entries: ReturnType<typeof makeRecording>;
+    nextCursor: undefined;
+  }>();
+  const { view } = setup({ readReplay: () => initial.promise });
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  await act(async () =>
+    initial.resolve({ entries: makeRecording(), nextCursor: undefined }),
+  );
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Replay" })));
+  await view.findByText("Action 3 / 3 · Round 4");
+  expect(view.getByRole("button", { name: "Pause replay" })).toBeTruthy();
+});
+
+it.each(["Previous action", "Next action"])(
+  "steps %s from the presented action while another action is animating",
+  async (button) => {
+    let field: ComponentProps<typeof ReplayField.default> | undefined;
+    vi.spyOn(ReplayField, "default").mockImplementation((props) => {
+      field = props;
+      return <div />;
+    });
+    let available = makeRecording().slice(0, 3);
+    const { view } = setup({
+      readReplay: () => ({ entries: available, nextCursor: undefined }),
+    });
+    await view.findByText("Action 2 / 2 · Round 3");
+    act(() => field!.onPresent(2));
+    available = makeRecording();
+    act(() => socketHandlers.get("event")!());
+    await waitFor(() => expect(field?.battle.usersState[0]?.curHealth).toBe(40));
+    expect(selectedAction(view)).toBe("2");
+    await act(async () =>
+      fireEvent.click(view.getByRole("button", { name: "More playback options" })),
+    );
+    fireEvent.click(view.getByRole("button", { name: button }));
+    expect(selectedAction(view)).toBe(button === "Previous action" ? "1" : "3");
+  },
+);
+
+it("fills a failed recording page from saved text while keeping the loaded prefix visible", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const entries = makeRecording(true);
+  const tail = deferred<{ entries: typeof entries; nextCursor: undefined }>();
+  const saved = deferred<unknown[]>();
+  const { view, reads } = setup({
+    readReplay: (input) =>
+      (input as { cursor?: number }).cursor === undefined
+        ? { entries: entries.slice(0, 3), nextCursor: 2 }
+        : tail.promise,
+    readEntries: () => saved.promise,
+  });
+  await view.findByRole("region", { name: "Action timeline" });
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  const log = within(view.getByRole("tabpanel", { name: "Log" }));
+  await log.findByText(/Recorded action 2$/);
+  await act(async () => tail.reject(new Error("Recording page failed")));
+  await waitFor(() => expect(reads).toContain("combat.getBattleEntries"));
+  expect(log.getByText(/Recorded action 2$/)).toBeTruthy();
+  await act(async () =>
+    saved.resolve(entries.filter((entry) => entry.replay.kind !== "start")),
+  );
+  await log.findByText(/Recorded action 3$/);
+  expect(log.getByText(/Recorded action 2$/)).toBeTruthy();
 });

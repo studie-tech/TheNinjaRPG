@@ -243,7 +243,8 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 <CombatHistory
                   key={battleId}
                   battleId={battleId}
-                  entries={logEntries}
+                  entries={replay.query.isFetchNextPageError ? undefined : logEntries}
+                  fallbackEntries={logEntries}
                 />
               </TabsContent>
             </ContentBox>

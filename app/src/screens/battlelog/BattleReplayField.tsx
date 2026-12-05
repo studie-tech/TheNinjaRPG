@@ -12,7 +12,6 @@ import { useLightLayout } from "@/hooks/light-layout";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { type GameSettingsUser, useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
-import { getAudioPreference } from "@/libs/audioPreferences";
 import { replayActionDetails, replayFieldBattle } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
@@ -46,12 +45,13 @@ export default function BattleReplayField({
   userData?: GameSettingsUser | null;
   actionEntry?: Pick<
     BattleAction,
-    "userId" | "actionId" | "description" | "replay" | "battleRound"
+    "userId" | "actionId" | "description" | "replay" | "battleRound" | "battleVersion"
   >;
 }) {
   const config = useCombatPreferences();
   const { audioEnabled, setMusicEnabled, sfxOn, setSfxEnabled } =
     useGameSettings(userData);
+  const sound = useRef(sfxOn);
   const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
@@ -86,6 +86,7 @@ export default function BattleReplayField({
   }, [loadedAssets]);
   useLayoutEffect(() => {
     presented.current = onPresent;
+    sound.current = sfxOn;
     if (artwork.current.battleId !== battle.id)
       artwork.current = { battleId: battle.id, assets: [], requestedIds: new Set() };
     // Keep loaded art during a tail fetch or retry; pending IDs are not resolved names yet.
@@ -97,6 +98,7 @@ export default function BattleReplayField({
       };
     snapshot.current = {
       battle: fieldBattle,
+      recordedVersion: actionEntry?.battleVersion,
       userId: "",
       actions: [],
       timeDiff: 0,
@@ -104,7 +106,7 @@ export default function BattleReplayField({
       requestedIds: artwork.current.requestedIds,
       assetsFailed: assets.isError,
       active: animate,
-      sound: getAudioPreference("sfxOn"),
+      sound: sound.current,
       volume: savedSfxVolume(),
       showGridNumbers: config.showGridNumbers,
       showHexOutlines: config.showHexOutlines,
@@ -135,7 +137,7 @@ export default function BattleReplayField({
           if (!snapshot.current) throw new Error("Replay snapshot unavailable");
           return {
             ...snapshot.current,
-            sound: getAudioPreference("sfxOn"),
+            sound: sound.current,
             volume: savedSfxVolume(),
             presentationTopInset: audioInset.current,
           };

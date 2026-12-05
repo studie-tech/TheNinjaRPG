@@ -115,7 +115,16 @@ export const createCombatPresentation = () => {
   return {
     container,
     show: (events: CombatAnnouncement[], now: number) => {
-      const event = events.find((entry) => entry.kind === "knockout") ?? events[0];
+      const knockouts = events.filter((entry) => entry.kind === "knockout");
+      const first = knockouts[0];
+      const event =
+        first && knockouts.length > 1
+          ? {
+              ...first,
+              name: knockouts.map((entry) => entry.name).join(" & "),
+              detail: `${knockouts.length} fighters defeated`,
+            }
+          : (first ?? events[0]);
       if (
         !event ||
         (active?.event.kind === "knockout" &&
@@ -125,7 +134,7 @@ export const createCombatPresentation = () => {
         return;
       active = { event, at: now, life: event.kind === "knockout" ? 1400 : 1800 };
       title.text = event.name;
-      detail.text = event.kind === "knockout" ? "Defeated" : event.detail;
+      detail.text = announcementDetail(event);
       context.text = event.context ?? "";
       title.style.fontSize = event.kind === "knockout" ? 22 : 13;
       detail.style.fontSize = event.kind === "knockout" ? 13 : 20;
@@ -163,7 +172,7 @@ export const createCombatPresentation = () => {
         detail.style.wordWrapWidth = available;
         detail.text = fitText(
           detail,
-          isKnockout ? "Defeated" : active.event.detail,
+          announcementDetail(active.event),
           available,
           isKnockout ? 20 : 46,
         );
@@ -230,6 +239,9 @@ export const createCombatPresentation = () => {
     },
   };
 };
+
+const announcementDetail = (event: CombatAnnouncement) =>
+  event.kind === "knockout" && event.detail === "K.O." ? "Defeated" : event.detail;
 
 /** Ellipsize within the measured line or two-line box without shrinking readable type. */
 const fitText = (text: Text, value: string, width: number, height = Infinity) => {
