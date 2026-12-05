@@ -57,6 +57,8 @@ describeWithDatabase("battle announcement destinations", () => {
         userId: "secret-player",
         username: "SecretIdentity",
         role: "MODERATOR",
+        isElder: true,
+        isOutlaw: true,
         level: 99,
       },
       { userId: "reader", username: "Reader" },
@@ -104,6 +106,8 @@ describeWithDatabase("battle announcement destinations", () => {
         authorId: "",
         username: "Battle announcer",
         role: "USER",
+        isElder: false,
+        isOutlaw: false,
         level: 0,
         villageName: null,
         displayTitle: null,
@@ -119,6 +123,8 @@ describeWithDatabase("battle announcement destinations", () => {
       userId: "secret-player",
       authorId: "secret-player",
       username: "SecretIdentity",
+      isElder: true,
+      isOutlaw: true,
       level: 99,
     });
     const nameSearch = await selectConversationCommentForGetConversationComments(

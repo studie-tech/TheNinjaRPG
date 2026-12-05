@@ -311,6 +311,8 @@ export const BattleReplayPlayer = ({
         style={
           {
             "--replay-field-ratio": hexGridHeightRatio(battle.width, battle.height),
+            "--replay-field-aspect":
+              1 / hexGridHeightRatio(battle.width, battle.height),
           } as CSSProperties
         }
       >
@@ -318,9 +320,9 @@ export const BattleReplayPlayer = ({
         <div
           className={cn(
             hasSidePanels
-              ? "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,min(60cqw,calc((100cqh_-_7rem)/var(--replay-field-ratio))))_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3"
+              ? "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,60%)_minmax(0,1fr)] supports-[width:1cqw]:grid-cols-[minmax(0,1fr)_minmax(0,min(60cqw,calc((100cqh_-_7rem)/var(--replay-field-ratio))))_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3"
               : isFullscreen
-                ? "grid h-full min-h-0 grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
+                ? "grid h-full min-h-0 grid-rows-[minmax(0,60%)_minmax(0,1fr)] supports-[width:1cqw]:grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-cols-[minmax(0,62%)_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-rows-[minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
                 : "contents",
           )}
         >
@@ -347,7 +349,12 @@ export const BattleReplayPlayer = ({
               )}
             >
               <div
-                className={cn(!isFullscreen && "contents")}
+                // iOS 15.4 fits by height and aspect ratio when container units are unavailable.
+                className={cn(
+                  isFullscreen
+                    ? "flex h-[calc(100%_-_2px)] w-auto max-w-full min-w-0 items-center [aspect-ratio:var(--replay-field-aspect)] supports-[width:1cqw]:h-auto"
+                    : "contents",
+                )}
                 style={
                   isFullscreen
                     ? {

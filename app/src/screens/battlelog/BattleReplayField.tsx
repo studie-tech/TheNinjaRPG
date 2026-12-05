@@ -194,7 +194,7 @@ export default function BattleReplayField({
     config.showHexOutlines,
   ]);
   return (
-    <div className="relative overflow-hidden rounded-md border">
+    <div className="relative w-full overflow-hidden rounded-md border">
       <div ref={mount} />
       {scene.isReady && (
         <fieldset

@@ -304,8 +304,12 @@ const conversationCommentColumns = (poster: typeof posterUser | typeof userData)
     poster.rank,
     "STUDENT",
   ),
-  isElder: battleNoticeAuthorField<boolean>(poster.isElder, false),
-  isOutlaw: battleNoticeAuthorField<boolean>(poster.isOutlaw, false),
+  isElder: battleNoticeAuthorField<boolean>(poster.isElder, false).mapWith(
+    poster.isElder,
+  ),
+  isOutlaw: battleNoticeAuthorField<boolean>(poster.isOutlaw, false).mapWith(
+    poster.isOutlaw,
+  ),
   level: battleNoticeAuthorField<number>(poster.level, 0),
   role: battleNoticeAuthorField<UserRole>(poster.role, "USER"),
   displayTitle: battleNoticeAuthorField<string | null>(displayTitleSql(poster), null),
