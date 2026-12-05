@@ -546,15 +546,16 @@ describe("AI battlefield footprints", () => {
         latitude: 4,
       }),
     ).toBe(true);
-    for (const effect of battle.groundEffects)
-      if (effect.type === "wound")
-        effect.footprintTimeTrackers = {
-          giant: { originalDamage: 100 },
-          second: { originalDamage: 50 },
-        };
+    const woundId = battle.groundEffects.find((effect) => effect.type === "wound")!
+      .footprintEffectId!;
+    battle.extraState.groundEffectTimeTrackers = {
+      [woundId]: {
+        giant: { originalDamage: 100 },
+        second: { originalDamage: 50 },
+      },
+    };
     const result = applyEffects(battle, "hero").newBattle;
-    const trackers = result.groundEffects.find((effect) => effect.type === "wound")!
-      .footprintTimeTrackers!;
+    const trackers = result.extraState.groundEffectTimeTrackers![woundId]!;
     expect(trackers.giant!.originalDamage).toBeGreaterThan(0);
     expect(trackers.second!.originalDamage).toBeGreaterThan(0);
     expect(trackers.second!.originalDamage).toBeLessThan(

@@ -341,6 +341,7 @@ export const expireGroundEffects = (battle: CompleteBattle, actionRounds: number
     return false;
   });
   battle.groundEffects.push(...visuals);
+  pruneGroundEffectTimeTrackers(battle.extraState, battle.groundEffects);
   return actionEffects;
 };
 
@@ -798,6 +799,7 @@ export const applyEffects = (
     ...newUsersEffects,
     ...usersEffects.filter((effect) => effect.fromGround && isEffectActive(effect)),
   ]);
+  pruneGroundEffectTimeTrackers(battle.extraState, newGroundEffects);
 
   return {
     newBattle: {
@@ -808,6 +810,20 @@ export const applyEffects = (
     },
     actionEffects,
   };
+};
+
+/** Keep cast history while any cell survives expiry or removal. */
+const pruneGroundEffectTimeTrackers = (
+  extraState: CompleteBattle["extraState"],
+  groundEffects: GroundEffect[],
+) => {
+  if (!extraState.groundEffectTimeTrackers) return;
+  const survivingCasts = new Set(
+    groundEffects.map((effect) => effect.footprintEffectId),
+  );
+  for (const id of Object.keys(extraState.groundEffectTimeTrackers)) {
+    if (!survivingCasts.has(id)) delete extraState.groundEffectTimeTrackers[id];
+  }
 };
 
 /** Convert ground effects into user effects on the users standing on their tiles. */
@@ -824,17 +840,12 @@ const applyGroundEffects = ({
 > & { actor: BattleUserState | undefined }) => {
   const { usersEffects, groundEffects, round } = battle;
   let spawnGrid: ReturnType<typeof getBattleGrid> | undefined;
-  const groundTimers = new Map<string, Record<string, Record<string, number>>>();
   for (const effect of groundEffects) {
     if (!effect.footprintEffectId) continue;
-    const timers = groundTimers.get(effect.footprintEffectId) ?? {};
-    for (const [userId, tracker] of Object.entries(effect.footprintTimeTrackers ?? {}))
-      timers[userId] = { ...timers[userId], ...tracker };
-    groundTimers.set(effect.footprintEffectId, timers);
+    battle.extraState.groundEffectTimeTrackers ??= {};
+    battle.extraState.groundEffectTimeTrackers[effect.footprintEffectId] ??= {};
   }
   groundEffects.sort(sortEffects).forEach((e) => {
-    if (e.footprintEffectId)
-      e.footprintTimeTrackers = groundTimers.get(e.footprintEffectId);
     // Get the round information for the effect
     const { startRound, curRound } = calcEffectRoundInfo(e, battle);
     e.castThisRound = startRound === curRound;
@@ -904,7 +915,14 @@ const applyGroundEffects = ({
           creatorId)
         : creatorId;
     if (e.type === "move") {
-      move(e, usersEffects, newUsersState, newGroundEffects, battle);
+      move(
+        e,
+        usersEffects,
+        newUsersState,
+        newGroundEffects,
+        battle,
+        battle.extraState.groundEffectTimeTrackers,
+      );
     } else {
       // Special handling of clone & summon ground-effects
       if (e.type === "clone") {
@@ -938,10 +956,13 @@ const applyGroundEffects = ({
               // NOTE:
               // 1. If the effect is instant, it is applied immediately
               // 2. User effects from Ground effects are not forwarded to the next round
-              if (e.footprintTimeTrackers) e.footprintTimeTrackers[user.userId] ??= {};
+              const timers = e.footprintEffectId
+                ? battle.extraState.groundEffectTimeTrackers?.[e.footprintEffectId]
+                : undefined;
+              if (timers) timers[user.userId] ??= {};
               usersEffects.push({
                 ...e,
-                timeTracker: e.footprintTimeTrackers?.[user.userId] ?? e.timeTracker,
+                timeTracker: timers?.[user.userId] ?? e.timeTracker,
                 rounds: isInstant ? 0 : 1,
                 targetId: user.userId,
                 createdRound: isInstant ? curRound : curRound - 1,
@@ -1849,6 +1870,7 @@ export const applySingleEffect = (resolution: EffectResolution, effect: UserEffe
             newTarget,
             newUsersState,
             newGroundEffects,
+            battle.extraState.groundEffectTimeTrackers,
           );
         } else if (effect.type === "finalstand") {
           info = finalStand(effect, curTarget);

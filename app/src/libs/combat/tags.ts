@@ -86,6 +86,7 @@ import type {
   BattleEffect,
   BattleUserState,
   Consequence,
+  ExtraState,
   GroundEffect,
   ReturnedBattle,
   ReturnedUserState,
@@ -2278,6 +2279,7 @@ export const move = (
   usersState: BattleUserState[],
   groundEffects: GroundEffect[],
   bounds?: { width: number; height: number },
+  groundTimers?: ExtraState["groundEffectTimeTrackers"],
 ): void => {
   const user = usersState.find((u) => u.userId === effect.creatorId);
   if (user) {
@@ -2306,6 +2308,7 @@ export const move = (
       effect.latitude,
       groundEffects,
       effect.createdRound,
+      groundTimers,
     );
   }
 };
@@ -2317,15 +2320,21 @@ const relocateUser = (
   latitude: number,
   groundEffects: GroundEffect[],
   round: number,
+  groundTimers?: ExtraState["groundEffectTimeTrackers"],
 ) => {
+  for (const timers of Object.values(groundTimers ?? {})) {
+    const tracker = timers[user.userId];
+    if (tracker) delete tracker[user.userId];
+  }
   groundEffects.forEach((g) => {
     if (g.timeTracker && user.userId in g.timeTracker) {
       delete g.timeTracker[user.userId];
     }
-    const tracker = g.footprintTimeTrackers?.[user.userId];
-    if (tracker) delete tracker[user.userId];
   });
   groundEffects.forEach((g) => {
+    const timers = g.footprintEffectId
+      ? groundTimers?.[g.footprintEffectId]
+      : undefined;
     if (
       g.timeTracker &&
       occupiesCombatTile({ ...user, longitude, latitude }, g.longitude, g.latitude)
@@ -2333,11 +2342,11 @@ const relocateUser = (
       g.timeTracker[user.userId] = round;
     }
     if (
-      g.footprintTimeTrackers &&
+      timers &&
       occupiesCombatTile({ ...user, longitude, latitude }, g.longitude, g.latitude)
     ) {
-      const tracker = g.footprintTimeTrackers[user.userId] ?? {};
-      g.footprintTimeTrackers[user.userId] = tracker;
+      const tracker = timers[user.userId] ?? {};
+      timers[user.userId] = tracker;
       tracker[user.userId] = round;
     }
   });
@@ -2594,6 +2603,7 @@ export const redirection = (
   target: BattleUserState,
   usersState: BattleUserState[],
   groundEffects: GroundEffect[],
+  groundTimers?: ExtraState["groundEffectTimeTrackers"],
 ): ActionEffect | undefined => {
   // Check if redirection is prevented
   const { pass } = preventCheck(usersEffects, "moveprevent", target, effect);
@@ -2672,6 +2682,7 @@ export const redirection = (
     destination.row,
     groundEffects,
     effect.createdRound,
+    groundTimers,
   );
 
   const actualDistance = oddQHexDistance(
