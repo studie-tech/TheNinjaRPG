@@ -3,6 +3,21 @@ import { TRPCClientError } from "@trpc/client";
 import { isRetryableTrpcError } from "@/utils/error";
 
 describe("tRPC response transport errors", () => {
+  it.each([undefined, {}])(
+    "recognizes a wrapped browser JSON rejection without response metadata: %j",
+    (meta) => {
+      const cause = new SyntaxError(
+        "Failed to execute 'json' on 'Response': Unexpected end of JSON input",
+      );
+      cause.stack = `${cause.name}: ${cause.message}\n at httpRequest (http://localhost:3442/_next/static/chunks/node_modules_%40trpc_client_dist_x.js:680:28)\n at async Object.fetch (http://localhost:3442/_next/static/chunks/node_modules_%40trpc_client_dist_x.js:252:33)`;
+      const error = TRPCClientError.from(cause, { meta });
+      expect(error.data).toBeUndefined();
+      expect(error.meta?.response).toBeUndefined();
+      expect(isRetryableTrpcError(error)).toBe(true);
+      expect(isRetryableTrpcError({ message: cause.message, cause })).toBe(false);
+    },
+  );
+
   it("recognizes a truncated response even with a minified browser stack", () => {
     const cause = new SyntaxError("Unexpected end of JSON input");
     cause.stack = `${cause.message}\n at r (https://www.theninja-rpg.com/_next/static/chunks/client.js:1:20)`;

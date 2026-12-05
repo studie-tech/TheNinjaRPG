@@ -847,6 +847,75 @@ it("leaves transport feedback to a caller's onError without a duplicate notice",
   expect(toastMessages()).toEqual(["Failed to fetch"]);
 });
 
+it("settles a browser response JSON rejection without metadata or a mutation retry", async () => {
+  const response = new Response("", { status: 200 });
+  const readJson = response.json.bind(response);
+  vi.spyOn(response, "json").mockImplementation(async () => {
+    try {
+      return await readJson();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      error.message =
+        "Failed to execute 'json' on 'Response': Unexpected end of JSON input";
+      error.stack = `${error.name}: ${error.message}\n at httpRequest (http://localhost:3442/_next/static/chunks/node_modules_%40trpc_client_dist_x.js:680:28)\n at async Object.fetch (http://localhost:3442/_next/static/chunks/node_modules_%40trpc_client_dist_x.js:252:33)`;
+      throw error;
+    }
+  });
+  let resolveFetch!: (response: Response) => void;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(
+    () =>
+      new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      }),
+  );
+  const capture = vi.spyOn(Sentry, "captureException");
+  const onSuccess = vi.fn();
+  let change!: () => Promise<unknown>;
+  const EventAction = () => {
+    const mutation = testApi.misc.setEventGameSetting.useMutation({ onSuccess });
+    change = () =>
+      mutation.mutateAsync({
+        setting: "regenGainMultiplier",
+        multiplier: "2",
+        days: 1,
+      });
+    return (
+      <button type="button" disabled={mutation.isPending}>
+        Change setting
+      </button>
+    );
+  };
+  mountProvider(session("a"), <EventAction />);
+  let settled!: Promise<PromiseSettledResult<unknown>[]>;
+  act(() => {
+    settled = Promise.allSettled([change()]);
+  });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(true),
+  );
+  await act(async () => {
+    resolveFetch(response);
+    await settled;
+  });
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(false),
+  );
+  const state = queryClient.getMutationCache().getAll()[0]!.state;
+  expect(state.status).toBe("error");
+  expect(state.error).toBeInstanceOf(TRPCClientError);
+  const error = state.error as TRPCClientError<AppRouter>;
+  expect(error.cause).toBeInstanceOf(SyntaxError);
+  expect(error.data).toBeUndefined();
+  expect(error.meta?.response).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(onSuccess).not.toHaveBeenCalled();
+  expect(toastMessages()).toEqual([
+    "Could not confirm whether this action completed. Refresh the page to check the result before trying again.",
+  ]);
+  expect(capture).not.toHaveBeenCalled();
+});
+
 it.each([502, 503, 504, 200])(
   "settles a non-tRPC %s response with transport feedback and no mutation retry",
   async (status) => {

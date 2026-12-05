@@ -269,11 +269,21 @@ export const isRetryableError = (message?: string, stackFrames?: Array<StackFram
  * @returns true if the error matches any retryable pattern
  */
 export const isRetryableTrpcError = (error: {
+  name?: string;
   message?: string;
   cause?: unknown;
   data?: { code?: string } | null;
   meta?: Record<string, unknown>;
 }): boolean => {
+  // tRPC drops response metadata when Response.json rejects. Bundled browser stacks
+  // cannot identify the transport, but its wrapper and SyntaxError cause survive.
+  if (
+    !error.data &&
+    error.name === "TRPCClientError" &&
+    error.cause instanceof SyntaxError &&
+    isIncompleteJsonError(error.message)
+  )
+    return true;
   // A gateway can answer without a tRPC error envelope, leaving only "Unknown error".
   // Preserve structured server errors; their code and message still need diagnosis.
   const response = error.meta?.response;
