@@ -34,6 +34,7 @@ import {
   repTradeLevelMessage,
 } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useNow } from "@/hooks/useNow";
 import { AvatarNameCell } from "@/layout/AvatarNameCell";
 import { CurrentBloodline, PurchaseBloodline } from "@/layout/Bloodline";
 import Confirm from "@/layout/Confirm";
@@ -372,7 +373,8 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       staleTime: 1000 * 60 * 30, // every 30min
     },
   );
-  const now = new Date();
+  // Keep expiry and delisting controls current while the active list stays open.
+  const now = new Date(useNow(5_000, { enabled: showActive }));
   const allOffers = data?.pages
     .flatMap((page) => page.data)
     .map((offer) => {
