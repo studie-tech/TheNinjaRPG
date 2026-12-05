@@ -2,19 +2,21 @@ import { AnimationMixer, Group, LoopOnce, LoopRepeat } from "three";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
 } from "@/validators/characterSprites";
 
 /**
- * Own one visible rig and at most one alternate hand layout. Ordinary motion changes reuse
+ * Own one visible rig and at most one alternate geometry/detail layout. Ordinary motion changes reuse
  * geometry; a different physical grip loads beside the visible actor and swaps only when ready.
  */
 export const createCharacterModelMotion = async (options: {
   sources?: CharacterModelSources;
   appearance: SpriteAppearance;
   animation: CharacterAnimationName;
+  detail?: CharacterModelDetail;
   signal: AbortSignal;
   invalidate: () => void;
   /** Optional motion failures retain the visible actor and must not hold combat replay indefinitely. */
@@ -24,7 +26,7 @@ export const createCharacterModelMotion = async (options: {
     options.appearance,
     options.animation,
     options.signal,
-    { sources: options.sources },
+    { sources: options.sources, detail: options.detail },
   );
   const root = new Group();
   type Model = Awaited<ReturnType<typeof loadCharacterModelAppearance>>;
@@ -34,9 +36,12 @@ export const createCharacterModelMotion = async (options: {
   root.add(initial.root);
   const clips = new Map<CharacterAnimationName, Clip>();
   const failures = new Map<CharacterAnimationName, number>();
+  const detailFailures = new Map<string, number>();
+  let detail = options.detail ?? "full";
   let loading:
     | {
         animation: CharacterAnimationName;
+        detail: CharacterModelDetail;
         controller: AbortController;
         promise: Promise<void>;
       }
@@ -97,20 +102,33 @@ export const createCharacterModelMotion = async (options: {
     return record.promise;
   };
   const loadLayout = (animation: CharacterAnimationName) => {
-    if (models.some((record) => record.model.matchesAnimationLayout(animation)))
+    if (
+      models.some(
+        (record) =>
+          record.model.matchesAnimationLayout(animation) &&
+          record.model.matchesDetail(detail),
+      )
+    )
       return Promise.resolve();
-    if (loading?.animation === animation) return loading.promise;
-    if (disposed || failed(animation)) return Promise.resolve();
+    if (loading?.animation === animation && loading.detail === detail)
+      return loading.promise;
+    const key = `${animation}/${detail}`;
+    if (
+      disposed ||
+      failed(animation) ||
+      (detailFailures.get(key) ?? 0) > performance.now()
+    )
+      return Promise.resolve();
     // A superseded grip never replaces the actor selected by a newer combat cue.
     loading?.controller.abort();
     const controller = new AbortController();
-    const pending = { animation, controller, promise: Promise.resolve() };
+    const pending = { animation, detail, controller, promise: Promise.resolve() };
     loading = pending;
     pending.promise = loadCharacterModelAppearance(
       options.appearance,
       animation,
       controller.signal,
-      { sources: options.sources },
+      { sources: options.sources, detail: pending.detail },
     )
       .then((model) => {
         if (disposed || controller.signal.aborted) {
@@ -126,7 +144,13 @@ export const createCharacterModelMotion = async (options: {
         options.invalidate();
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) fail(animation, error);
+        if (!controller.signal.aborted) {
+          if (models.some((record) => record.model.matchesAnimationLayout(animation))) {
+            // Optional geometry failure keeps the ready pose animating and backs off further downloads.
+            detailFailures.set(key, performance.now() + 30000);
+            options.onError(error);
+          } else fail(animation, error);
+        }
       })
       .finally(() => {
         if (loading === pending) loading = undefined;
@@ -146,6 +170,13 @@ export const createCharacterModelMotion = async (options: {
       root,
       prepare,
       dispose,
+      /** Request geometry without hiding the ready actor or restarting its motion clock. */
+      setDetail: (next: CharacterModelDetail) => {
+        if (detail === next) return;
+        detail = next;
+        loading?.controller.abort();
+        loading = undefined;
+      },
       /** A failed optional motion is settled so its cue can finish using the retained actor. */
       readyFor: (animation: CharacterAnimationName) =>
         !disposed &&
@@ -160,9 +191,14 @@ export const createCharacterModelMotion = async (options: {
       render: (animation: CharacterAnimationName, seconds: number, loop = true) => {
         if (disposed || failed(animation)) return false;
         const clip = clips.get(animation)?.clip;
+        const compatible = (record: (typeof models)[number]) =>
+          record.model.matchesAnimationLayout(animation);
+        const preferred = models.find(
+          (record) => compatible(record) && record.model.matchesDetail(detail),
+        );
         const selected =
-          (shown.model.matchesAnimationLayout(animation) && shown) ||
-          models.find((record) => record.model.matchesAnimationLayout(animation));
+          preferred || (compatible(shown) && shown) || models.find(compatible);
+        if (!preferred) void loadLayout(animation);
         if (!clip || !selected) {
           void prepare(animation);
           return false;
