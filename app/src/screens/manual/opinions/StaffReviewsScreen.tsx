@@ -259,6 +259,7 @@ const StaffReviewDetail = ({
   days: number;
 }) => {
   const [rating, setRating] = useState("all");
+  const [dailyDataOpen, setDailyDataOpen] = useState(false);
   const {
     data,
     isPending,
@@ -311,26 +312,32 @@ const StaffReviewDetail = ({
           overwritten ratings cannot be recovered; history is preserved from saved
           submissions onward. Today's snapshot is partial.
         </p>
-        <details className="text-xs">
+        <details
+          className="text-xs"
+          open={dailyDataOpen}
+          onToggle={(event) => setDailyDataOpen(event.currentTarget.open)}
+        >
           <summary className="cursor-pointer font-medium">
             View daily rating data
           </summary>
-          <div className="mt-2 max-h-60 overflow-y-auto">
-            <Table
-              compact
-              data={[...member.trend].reverse().map((day) => ({
-                ...day,
-                approval: day.approval === null ? "—" : `${day.approval}%`,
-              }))}
-              columns={[
-                { key: "date", header: "Date (UTC)", type: "string" },
-                { key: "positive", header: "Positive", type: "number" },
-                { key: "negative", header: "Negative", type: "number" },
-                { key: "total", header: "Ratings", type: "number" },
-                { key: "approval", header: "Positive (%)", type: "string" },
-              ]}
-            />
-          </div>
+          {dailyDataOpen && (
+            <div className="mt-2 max-h-60 overflow-y-auto">
+              <Table
+                compact
+                data={[...member.trend].reverse().map((day) => ({
+                  ...day,
+                  approval: day.approval === null ? "—" : `${day.approval}%`,
+                }))}
+                columns={[
+                  { key: "date", header: "Date (UTC)", type: "string" },
+                  { key: "positive", header: "Positive", type: "number" },
+                  { key: "negative", header: "Negative", type: "number" },
+                  { key: "total", header: "Ratings", type: "number" },
+                  { key: "approval", header: "Positive (%)", type: "string" },
+                ]}
+              />
+            </div>
+          )}
         </details>
         <div className="border-t pt-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

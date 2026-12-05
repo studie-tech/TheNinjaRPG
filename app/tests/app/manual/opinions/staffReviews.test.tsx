@@ -245,13 +245,32 @@ it("prevents loading another feedback page while refreshing loaded data", () => 
   expect(view.getByText("<script>untrusted</script>")).toBeDefined();
 });
 
-it("provides the chart's exact approval percentage in the daily data", () => {
+it("mounts yearly daily data only while its disclosure is open and preserves exact values", () => {
   signIn("OWNER");
-  overview.data = { staff: [summary] };
+  const trend = Array.from({ length: 365 }, (_, index) => ({
+    ...summary.trend[0]!,
+    date: new Date(Date.UTC(2025, 11, 6 + index)).toISOString().slice(0, 10),
+  }));
+  overview.data = { staff: [{ ...summary, trend }] };
   const view = render(<StaffReviewsScreen />);
-  expect(view.container.querySelector("details table")?.textContent).toContain(
-    `${summary.approval}%`,
-  );
+  const details = view.getByText("View daily rating data").parentElement!;
+  expect(details.tagName).toBe("DETAILS");
+  expect(details.querySelector("table")).toBeNull();
+  expect(view.getByRole("img", { name: /Staff approval percentage/ })).toBeDefined();
+
+  for (const open of [true, false, true]) {
+    (details as HTMLDetailsElement).open = open;
+    fireEvent(details, new window.Event("toggle"));
+    if (open) {
+      const rows = details.querySelectorAll("tbody tr");
+      expect(rows).toHaveLength(365);
+      expect(rows[0]?.textContent).toContain("2026-12-05");
+      expect(rows[364]?.textContent).toContain("2025-12-06");
+      expect(rows[0]?.textContent).toContain(`${summary.approval}%`);
+    } else {
+      expect(details.querySelector("table")).toBeNull();
+    }
+  }
 });
 
 it("asks for a rating before feedback and saves a rating without a comment", async () => {

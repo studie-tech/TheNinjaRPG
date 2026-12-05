@@ -3945,7 +3945,11 @@ export const userReview = mysqlTable(
   },
   (table) => {
     return {
-      authorUserIdIdx: index("UserReview_authorUserId_idx").on(table.authorUserId),
+      authorTargetCreatedAtIdx: index("UserReview_authorTargetCreatedAt_idx").on(
+        table.authorUserId,
+        table.targetUserId,
+        table.createdAt,
+      ),
       targetUserIdIdx: index("UserReview_targetUserId_idx").on(table.targetUserId),
     };
   },
