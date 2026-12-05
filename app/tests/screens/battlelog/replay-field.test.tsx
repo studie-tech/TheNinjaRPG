@@ -1,0 +1,195 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import * as client from "@/app/_trpc/client";
+import { type GameAsset, gameAsset } from "@/drizzle/schema";
+import * as characterSprites from "@/hooks/characterSprites";
+import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
+import type { ReturnedBattle } from "@/libs/combat/types";
+import * as combatScene from "@/libs/rendering/scenes/combat";
+import BattleReplayField from "@/screens/battlelog/BattleReplayField";
+import { makeBattleUser, makeCompleteBattle, tableDefaults } from "../../setup/combat";
+import { deferred } from "../../setup/deferred";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
+
+type SceneOptions = Parameters<typeof combatScene.createCombatScene>[0];
+const instances: {
+  options: SceneOptions;
+  canvas: HTMLCanvasElement;
+  dispose: ReturnType<typeof vi.fn>;
+  refresh: ReturnType<typeof vi.fn>;
+  seek: ReturnType<typeof vi.fn>;
+}[] = [];
+let queryClient: QueryClient;
+
+beforeEach(() => {
+  instances.length = 0;
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  Object.assign(vi.spyOn(client, "api" as never), { misc: testApi.misc });
+  vi.spyOn(characterSprites, "useCharacterCatalogLoader").mockReturnValue(async () =>
+    buildCharacterCatalog([]),
+  );
+  vi.spyOn(combatScene, "createCombatScene").mockImplementation(async (options) => {
+    const canvas = document.createElement("canvas");
+    options.mount.appendChild(canvas);
+    const instance = {
+      options,
+      canvas,
+      dispose: vi.fn(() => canvas.remove()),
+      refresh: vi.fn(),
+      seek: vi.fn(),
+    };
+    instances.push(instance);
+    return instance as never;
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  vi.restoreAllMocks();
+});
+
+const artwork = (id: string) =>
+  ({ ...tableDefaults(gameAsset), id, name: id }) as GameAsset;
+const first = artwork("first-effect");
+const next = artwork("next-effect");
+const initialBattle = () =>
+  makeCompleteBattle({
+    id: "recorded-battle",
+    usersState: [makeBattleUser("hero")],
+  });
+
+const setup = (read: (ids: string[]) => unknown) => {
+  const trpc = fakeTrpcClient((path, input) => {
+    if (path !== "misc.getAllGameAssetNames")
+      throw new Error(`Unexpected procedure ${path}`);
+    return read((input as { ids: string[] }).ids);
+  });
+  const onPresent = vi.fn();
+  const screen = (battle: ReturnedBattle, ids: string[], seek = 0, animate = true) => (
+    <TrpcTestProviders client={trpc} queryClient={queryClient}>
+      <BattleReplayField
+        battle={battle}
+        assetIds={ids}
+        animate={animate}
+        seek={seek}
+        actorId="hero"
+        onPresent={onPresent}
+      />
+    </TrpcTestProviders>
+  );
+  const battle = initialBattle();
+  const view = render(screen(battle, [first.id]));
+  return { view, screen, battle, onPresent };
+};
+
+it("draws the battlefield while the first artwork request is pending", async () => {
+  const waiting = deferred<GameAsset[]>();
+  const { view } = setup(() => waiting.promise);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const instance = instances[0]!;
+  expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+  expect(instance.options.getSnapshot().assets).toEqual([]);
+  expect(instance.options.getSnapshot().requestedIds.size).toBe(0);
+  await act(async () => waiting.resolve([first]));
+  await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
+  expect(instances).toHaveLength(1);
+  expect(instance.dispose).not.toHaveBeenCalled();
+});
+
+it("keeps the same canvas and loaded artwork as replay actions request more assets", async () => {
+  const waiting = deferred<GameAsset[]>();
+  const { view, screen, battle } = setup((ids) =>
+    ids.includes(next.id) ? waiting.promise : [first],
+  );
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const instance = instances[0]!;
+  await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
+  view.rerender(
+    screen({ ...battle, version: battle.version + 1 }, [first.id, next.id]),
+  );
+  expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+  expect(instance.options.getSnapshot().assets).toEqual([first]);
+  expect([...instance.options.getSnapshot().requestedIds]).toEqual([first.id]);
+  expect(instance.dispose).not.toHaveBeenCalled();
+  await act(async () => waiting.resolve([first, next]));
+  await waitFor(() =>
+    expect(instance.options.getSnapshot().assets).toEqual([first, next]),
+  );
+  expect([...instance.options.getSnapshot().requestedIds]).toEqual([first.id, next.id]);
+  expect(instances).toHaveLength(1);
+  expect(instance.refresh).toHaveBeenCalled();
+  expect(instance.dispose).not.toHaveBeenCalled();
+});
+
+it("keeps the field usable through an artwork failure and retry", async () => {
+  const failed = deferred<GameAsset[]>();
+  const retry = deferred<GameAsset[]>();
+  let attempts = 0;
+  const { view, screen, battle, onPresent } = setup((ids) =>
+    ids.includes(next.id)
+      ? ++attempts === 1
+        ? failed.promise
+        : retry.promise
+      : [first],
+  );
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const instance = instances[0]!;
+  await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
+  await waitFor(() => expect(onPresent).toHaveBeenCalled());
+  onPresent.mockClear();
+  view.rerender(screen(battle, [first.id, next.id]));
+  await act(async () => failed.reject(new Error("Artwork is temporarily unavailable")));
+  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("artwork"));
+  expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+  expect(instance.options.getSnapshot().assets).toEqual([first]);
+  expect(onPresent).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(attempts).toBe(2));
+  expect(instance.dispose).not.toHaveBeenCalled();
+  await act(async () => retry.resolve([first, next]));
+  await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
+  expect(instance.options.getSnapshot().assets).toEqual([first, next]);
+  expect(instances).toHaveLength(1);
+  view.unmount();
+  expect(instance.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("recreates the scene only for a different battle and does not carry its artwork over", async () => {
+  const waiting = deferred<GameAsset[]>();
+  const { view, screen, battle } = setup((ids) =>
+    ids.includes(next.id) ? waiting.promise : [first],
+  );
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const previous = instances[0]!;
+  await waitFor(() => expect(previous.options.getSnapshot().assets).toEqual([first]));
+  view.rerender(screen({ ...battle, id: "another-battle" }, [next.id]));
+  await waitFor(() => expect(instances).toHaveLength(2));
+  const current = instances[1]!;
+  expect(previous.dispose).toHaveBeenCalledTimes(1);
+  expect(view.container.querySelector("canvas")).toBe(current.canvas);
+  expect(current.options.getSnapshot().assets).toEqual([]);
+  expect(current.options.getSnapshot().requestedIds.size).toBe(0);
+  await act(async () => waiting.resolve([next]));
+  await waitFor(() => expect(current.options.getSnapshot().assets).toEqual([next]));
+  expect([...current.options.getSnapshot().requestedIds]).toEqual([next.id]);
+});
+
+it("seeks and pauses in place without rebuilding the scene", async () => {
+  const { view, screen, battle } = setup(() => [first]);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const instance = instances[0]!;
+  await waitFor(() => expect(instance.seek).toHaveBeenCalled());
+  instance.seek.mockClear();
+  view.rerender(
+    screen({ ...battle, version: battle.version + 1 }, [first.id], 1, false),
+  );
+  expect(instance.seek).toHaveBeenCalledTimes(1);
+  expect(instance.options.getSnapshot().active).toBe(false);
+  expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+  expect(instances).toHaveLength(1);
+  expect(instance.dispose).not.toHaveBeenCalled();
+});

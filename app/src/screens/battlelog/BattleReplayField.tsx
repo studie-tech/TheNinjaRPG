@@ -34,7 +34,16 @@ export default function BattleReplayField({
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const loadCatalog = useCharacterCatalogLoader({ preload: true });
   const ids = assetIds;
-  const assets = api.misc.getAllGameAssetNames.useQuery({ ids });
+  const assets = api.misc.getAllGameAssetNames.useQuery(
+    { ids },
+    { placeholderData: (previous) => previous },
+  );
+  const loadedAssets = assets.isPlaceholderData ? undefined : assets.data;
+  const artwork = useRef({
+    battleId: battle.id,
+    assets: loadedAssets ?? [],
+    requestedIds: new Set(loadedAssets ? ids : []),
+  });
   // The target stored in the actor's public cue uses the combat board's own coordinates.
   const actor = battle.usersState.find((user) => user.userId === actorId);
   const cue = actor?.spriteAction;
@@ -42,13 +51,22 @@ export default function BattleReplayField({
     cue && getBattleGrid(1, battle).getHex({ col: cue.longitude, row: cue.latitude });
   useLayoutEffect(() => {
     presented.current = onPresent;
+    if (artwork.current.battleId !== battle.id)
+      artwork.current = { battleId: battle.id, assets: [], requestedIds: new Set() };
+    // Keep loaded art during a tail fetch or retry; pending IDs are not resolved names yet.
+    if (loadedAssets)
+      artwork.current = {
+        battleId: battle.id,
+        assets: loadedAssets,
+        requestedIds: new Set(ids),
+      };
     snapshot.current = {
       battle,
       userId: "",
       actions: [],
       timeDiff: 0,
-      assets: assets.data ?? [],
-      requestedIds: new Set(ids),
+      assets: artwork.current.assets,
+      requestedIds: artwork.current.requestedIds,
       active: animate,
       sound: false,
       volume: 0,
@@ -82,20 +100,19 @@ export default function BattleReplayField({
         showInitialAppearance: false,
       }),
     battle.id,
-    !!assets.data,
   );
   useLayoutEffect(() => {
     if (scene.isReady) presented.current();
   }, [scene.isReady]);
   useLayoutEffect(() => {
-    if (scene.error || assets.isError) presented.current();
-  }, [scene.error, assets.isError, battle.version]);
+    if (scene.error || (assets.isError && !scene.isReady)) presented.current();
+  }, [scene.error, scene.isReady, assets.isError, battle.version]);
   useLayoutEffect(() => {
     scene.scene.current?.seek();
   }, [seek, scene.isReady]);
   useLayoutEffect(() => {
     scene.scene.current?.refresh();
-  }, [battle, animate, assets.data, scene.isReady]);
+  }, [battle, animate, loadedAssets, scene.isReady]);
   return (
     <div className="overflow-hidden rounded-md border">
       <div ref={mount} />
