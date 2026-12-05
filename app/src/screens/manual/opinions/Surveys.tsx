@@ -170,7 +170,7 @@ const SurveyCard = ({
   const { setActive } = useManageSurveys();
   return (
     <article className="space-y-3 rounded-md border p-3">
-      <h3 className="text-lg font-bold">
+      <h3 className="text-lg font-bold break-words">
         {prompt.title}
         {!prompt.isActive && " (closed)"}
       </h3>
