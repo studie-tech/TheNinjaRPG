@@ -65,6 +65,7 @@ export const BOTID_PROTECTED_PROCEDURES = [
   "caravanOps.startOperation",
   // Daily and once-per-period rewards
   "profile.claimVotes",
+  "survey.submit",
   "activityStreak.claimStreakDay",
   "resourceSilos.claim",
   "bank.claimInterest",

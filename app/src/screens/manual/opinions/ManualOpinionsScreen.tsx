@@ -13,11 +13,12 @@ import Loader from "@/layout/Loader";
 import RichInput from "@/layout/RichInput";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
+import { Surveys } from "@/screens/manual/opinions/Surveys";
 import { humanizeConstant } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 import { type UserReviewSchema, userReviewSchema } from "@/validators/reports";
 
-/** Let players submit staff reviews and inspect their existing submissions. */
+/** Collect anonymous survey responses and staff reviews. */
 export function ManualOpinionsScreen() {
   // User state
   const { data: userData } = useUserDataSelector((profile) => ({
@@ -45,9 +46,10 @@ export function ManualOpinionsScreen() {
       >
         TNR has always been community-driven; it&apos;s been our strength, but it&apos;s
         also been our weakness, with poor trust between users and staff, toxic
-        atmosphere, etc. We wish to change that, and it starts with collecting public
-        opinions.
+        atmosphere, etc. We wish to change that, and it starts with collecting honest
+        player feedback.
       </ContentBox>
+      <Surveys />
       <ContentBox
         title="Review Staff"
         subtitle="Anonymously share your thoughts"

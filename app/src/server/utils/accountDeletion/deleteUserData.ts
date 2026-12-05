@@ -16,6 +16,7 @@ import {
   metaTracking,
   userCosmetic,
   userCosmeticSlot,
+  userSurveyParticipation,
   warehouseDepositLedger,
   warehouseMember,
 } from "@/drizzle/schema";
@@ -235,6 +236,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     // A linked ad click goes with the character, so a recreated one is not reported again.
     ...[
       huntingSession,
+      userSurveyParticipation,
       huntingProgress,
       huntingReceipt,
       adClick,

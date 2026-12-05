@@ -6415,6 +6415,43 @@ export const warKillRelations = relations(warKill, ({ one }) => ({
 }));
 
 // Poll schema
+export const survey = mysqlTable(
+  "Survey",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    description: text("description").notNull(),
+    reputationReward: int("reputationReward", { unsigned: true }).default(0).notNull(),
+    isActive: boolean("isActive").default(true).notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+  },
+  (table) => ({ isActiveIdx: index("Survey_isActive_idx").on(table.isActive) }),
+);
+
+// Participation prevents repeated rewards without linking an account to its response.
+export const userSurveyParticipation = mysqlTable(
+  "UserSurveyParticipation",
+  {
+    userId: varchar("userId", { length: 191 }).notNull(),
+    surveyId: varchar("surveyId", { length: 191 }).notNull(),
+  },
+  (table) => ({ pk: primaryKey({ columns: [table.userId, table.surveyId] }) }),
+);
+
+// No account, IP, timestamp or participation identifier belongs on an anonymous response.
+export const surveyResponse = mysqlTable(
+  "SurveyResponse",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    surveyId: varchar("surveyId", { length: 191 }).notNull(),
+    score: tinyint("score", { unsigned: true }).notNull(),
+    description: text("description").notNull(),
+  },
+  (table) => ({ surveyIdIdx: index("SurveyResponse_surveyId_idx").on(table.surveyId) }),
+);
+
 export const poll = mysqlTable(
   "Poll",
   {

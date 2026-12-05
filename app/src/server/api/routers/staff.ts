@@ -36,6 +36,7 @@ import {
   towerDefenseRun,
   userQuestAttempt,
   userSkill,
+  userSurveyParticipation,
   userTowerDefenseUpgrade,
   warehouseDepositLedger,
   warehouseLog,
@@ -872,6 +873,7 @@ export const staffRouter = createTRPCRouter({
         updateUserHomeForUpdateUserId(ctx.drizzle, input),
         ...[
           huntingSession,
+          userSurveyParticipation,
           huntingProgress,
           huntingReceipt,
           adClick,

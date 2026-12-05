@@ -201,6 +201,7 @@ import {
   fetchAllActiveWars,
   fetchAllGameSettings,
   fetchAttributes,
+  fetchHasUnansweredSurveys,
   fetchHasUnvotedPolls,
   fetchUser,
   fetchViewerRole,
@@ -1145,12 +1146,14 @@ export const profileRouter = createTRPCRouter({
         questInvitations,
         tournamentNoticeState,
         activeDungeonRuns,
+        unansweredSurveys,
       ] = await Promise.all([
         fetchUser(),
         selectFarmPlotCountsForGetUser(ctx.drizzle, ctx, now, currentDayCycleStartedAt),
         listQuestInvitations(ctx.drizzle, ctx),
         fetchEventNoticeState(ctx.drizzle, ctx.userId),
         findActiveDungeonRun(ctx.drizzle, ctx.userId),
+        fetchHasUnansweredSurveys(ctx.drizzle, ctx.userId),
       ]);
       let updatedUser = initialUser;
       let activeDungeon = activeDungeonRuns[0]?.run;
@@ -1285,6 +1288,14 @@ export const profileRouter = createTRPCRouter({
 
       notifications.push(...getUserFactionNotifications(user, now));
       notifications.push(...getNoJutsuEquippedNotifications(user));
+
+      if (user && !user.isBanned && unansweredSurveys.length > 0) {
+        notifications.push({
+          href: "/manual/opinions#surveys",
+          name: "Unanswered Surveys",
+          color: "blue",
+        });
+      }
 
       // Add notification for unvoted polls
       if (
