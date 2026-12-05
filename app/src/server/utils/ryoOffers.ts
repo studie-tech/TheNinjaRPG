@@ -28,7 +28,15 @@ export const returnRyoOffer = async (
     client.transaction(async (tx) => {
       const claimed = await deleteOpenRyoTrade(tx, offer.id);
       if (claimed.rowsAffected === 0) return false;
-      await refundUserReputationPoints(tx, offer.repsForSale, offer.creatorUserId);
+      const refunded = await refundUserReputationPoints(
+        tx,
+        offer.repsForSale,
+        offer.creatorUserId,
+      );
+      // Roll back the deletion if a seller rename made the selected ownership stale.
+      if (refunded.rowsAffected === 0) {
+        throw new Error("Offer seller changed; please try again");
+      }
       return true;
     }),
   );

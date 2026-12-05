@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { RYO_FOR_REP_DAYS_LISTED } from "@/drizzle/constants";
 import { ryoTrade, userData } from "@/drizzle/schema";
-import { expireRyoOffers } from "@/server/utils/ryoOffers";
+import { expireRyoOffers, returnRyoOffer } from "@/server/utils/ryoOffers";
 import { insertUsers } from "../../setup/factories";
 import {
   describeWithDatabase,
@@ -79,6 +79,31 @@ describeWithDatabase("expireRyoOffers", () => {
     expect(await expireRyoOffers(database, NOW)).toEqual({ returned: 1 });
     expect(await expireRyoOffers(database, NOW)).toEqual({ returned: 0 });
     expect(await reputationOf("seller")).toBe(10);
+  });
+
+  it("preserves the offer when a renamed seller cannot receive a stale refund", async () => {
+    await listOffer("expired", RYO_FOR_REP_DAYS_LISTED + 1);
+    const database = await getTestDatabase();
+    const offer = await database.query.ryoTrade.findFirst({
+      where: eq(ryoTrade.id, "expired"),
+    });
+    if (!offer) throw new Error("Offer fixture missing");
+    await database
+      .update(userData)
+      .set({ userId: "renamed-seller" })
+      .where(eq(userData.userId, "seller"));
+    await database
+      .update(ryoTrade)
+      .set({ creatorUserId: "renamed-seller" })
+      .where(eq(ryoTrade.id, offer.id));
+
+    await expect(returnRyoOffer(database, offer)).rejects.toThrow(
+      "Offer seller changed; please try again",
+    );
+    expect(await offerIds()).toEqual(["expired"]);
+    expect(await reputationOf("renamed-seller")).toBe(0);
+    expect(await expireRyoOffers(database, NOW)).toEqual({ returned: 1 });
+    expect(await reputationOf("renamed-seller")).toBe(10);
   });
 
   it("refunds each offer once when two runs overlap", async () => {
