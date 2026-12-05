@@ -20,7 +20,7 @@ import { characterAssets } from "../setup/characterSprites";
 import { customCharacterConfig } from "../setup/customCharacters";
 
 beforeEach(() => {
-  vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
+  vi.spyOn(characterHooks, "useCharacterSheetDesigns").mockReturnValue({
     data: characterAssets,
     isPending: false,
     error: undefined,
