@@ -19,8 +19,8 @@ import type {
 } from "@/validators/characterSprites";
 
 /**
- * Preview appearances as rigged models, including staff metadata drafts. Atlas authoring
- * explicitly selects its own renderer so a catalog never silently changes presentation.
+ * Preview appearances with the native definitions used in gameplay. Atlas authoring
+ * explicitly selects its renderer and catalog for sheet metadata drafts.
  * One renderer serves the component's lifetime: a recipe change keeps the current figure on
  * screen until its replacement loads. Load failures leave the surrounding form usable.
  */
@@ -52,6 +52,7 @@ export const CharacterPreview = ({
 }) => {
   const animation = characterPreviewAnimation(requestedAnimation);
   const usesModel = renderer === "model";
+  const previewCatalog = usesModel ? undefined : catalog;
   const animationDuration = useRef(onAnimationDuration);
   animationDuration.current = onAnimationDuration;
   const mount = useRef<HTMLDivElement>(null);
@@ -93,7 +94,12 @@ export const CharacterPreview = ({
     setUpdating(true);
     // Loading failures belong to this appearance, so another edit can retry on the same renderer.
     scene
-      .show(JSON.parse(signature), animation, catalog, allowHeadZoom ? focus : "body")
+      .show(
+        JSON.parse(signature),
+        animation,
+        previewCatalog,
+        allowHeadZoom ? focus : "body",
+      )
       .then(
         (result) => {
           if (isCurrent) {
@@ -118,7 +124,7 @@ export const CharacterPreview = ({
     sceneRef,
     signature,
     animation,
-    catalog,
+    previewCatalog,
     focus,
     allowHeadZoom,
     retry,
