@@ -136,13 +136,16 @@ const makeRecording = (complete = false, healthValues = [80, 60, 40]) => {
   }));
 };
 
-it("opens one Spectate view without loading interactive combat", async () => {
+it("opens Replay and Log tabs without loading interactive combat", async () => {
   vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
   const { view, reads } = setup({
     readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
   });
   await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
-  expect(view.queryByRole("tab")).toBeNull();
+  expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "Replay",
+    "Log",
+  ]);
   expect(view.getByText("Battle start")).toBeTruthy();
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(reads).not.toContain("combat.getBattle");
@@ -184,6 +187,142 @@ it("keeps speed, sharing and restart available through playback options", async 
   expect(
     (view.getByRole("combobox", { name: "Playback speed" }) as HTMLSelectElement).value,
   ).toBe("4");
+});
+
+it("keeps the complete log separate from the replay position and retains the replay canvas across tabs", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => (
+    <canvas data-testid="replay-canvas" />
+  ));
+  const entries = makeRecording(true);
+  const { view, reads } = setup({
+    readReplay: () => ({ entries, nextCursor: undefined }),
+  });
+  await view.findByRole("slider");
+  fireEvent.change(view.getByRole("slider"), { target: { value: "1" } });
+  const canvas = view.getByTestId("replay-canvas");
+  const replayLog = within(view.getByRole("region", { name: "Action log" }));
+  expect(replayLog.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(replayLog.queryByText(/Recorded action 3$/)).toBeNull();
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  const log = within(view.getByRole("tabpanel", { name: "Log" }));
+  expect(log.getByText(/Recorded action 3$/)).toBeTruthy();
+  expect(log.getByText(/Recorded action 2$/)).toBeTruthy();
+  fireEvent.click(log.getByRole("button", { name: "Round 2" }));
+  expect(log.getByText(/Recorded action 1$/)).toBeTruthy();
+  fireEvent.click(log.getByRole("switch", { name: "Dark battle log" }));
+  expect(view.queryByRole("slider")).toBeNull();
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Replay" })));
+  expect(view.getByRole("slider").getAttribute("value")).toBe("1");
+  expect(view.getByTestId("replay-canvas")).toBe(canvas);
+  expect(
+    replayLog
+      .getByRole("switch", { name: "Dark battle log" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(replayLog.queryByText(/Recorded action 3$/)).toBeNull();
+  expect(reads).not.toContain("combat.getBattleEntries");
+  expect(reads).not.toContain("combat.getBattle");
+});
+
+it("accumulates descriptions and effects within a round and trims them when seeking backward", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const entries = makeRecording(true).map((row, index) => ({
+    ...row,
+    battleRound: 1,
+    appliedEffects: [{ txt: `Opponent takes ${index * 10} damage`, color: "red" }],
+  }));
+  const { view } = setup({ readReplay: () => ({ entries, nextCursor: undefined }) });
+  await view.findByRole("slider");
+  fireEvent.change(view.getByRole("slider"), { target: { value: "2" } });
+  const log = within(view.getByRole("region", { name: "Action log" }));
+  expect(log.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(log.getByText(/Recorded action 2$/)).toBeTruthy();
+  const effects = () =>
+    Array.from(
+      view
+        .getByRole("region", { name: "Action log" })
+        .querySelectorAll("[data-log-effect]"),
+    ).map((row) => row.textContent);
+  expect(effects()).toEqual(["Opponent takes 20 damage", "Opponent takes 10 damage"]);
+  expect(log.queryByText(/Recorded action 3$/)).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Previous action" }));
+  expect(log.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(log.queryByText(/Recorded action 2$/)).toBeNull();
+  expect(effects()).toEqual(["Opponent takes 10 damage"]);
+});
+
+it("pauses replay while the full log continues receiving live actions", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  let entries = makeRecording().slice(0, 3);
+  const { view } = setup({ readReplay: () => ({ entries, nextCursor: undefined }) });
+  await view.findByText("Action 2 / 2 · Round 3");
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  entries = makeRecording();
+  await act(async () => socketHandlers.get("event")!({ version: 4 }));
+  const log = within(view.getByRole("tabpanel", { name: "Log" }));
+  await log.findByText(/Recorded action 3$/);
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Replay" })));
+  expect(view.getByRole("slider").getAttribute("value")).toBe("2");
+  expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
+  expect(
+    within(view.getByRole("region", { name: "Action log" })).queryByText(
+      /Recorded action 3$/,
+    ),
+  ).toBeNull();
+});
+
+it("lets the full text log recover when a legacy history read fails", async () => {
+  let failing = true;
+  const { view } = setup({
+    readEntries: () => {
+      if (failing) throw new Error("History unavailable");
+      return [
+        {
+          id: "legacy",
+          battleVersion: 1,
+          battleRound: 1,
+          description: "Legacy battle action",
+          appliedEffects: [],
+        },
+      ];
+    },
+  });
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  const log = within(view.getByRole("tabpanel", { name: "Log" }));
+  await log.findByRole("alert");
+  failing = false;
+  fireEvent.click(log.getByRole("button", { name: "Retry" }));
+  await log.findByText(/Legacy battle action/);
+  expect(log.queryByRole("alert")).toBeNull();
+});
+
+it("keeps loaded rounds readable and retries missing pages from the Log tab", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
+  const entries = makeRecording(
+    true,
+    Array.from({ length: 103 }, () => 80),
+  );
+  const next = deferred<{ entries: typeof entries; nextCursor: undefined }>();
+  let retrying = false;
+  const { view } = setup({
+    readReplay: (input) =>
+      (input as { cursor?: number }).cursor === undefined
+        ? { entries: entries.slice(0, 100), nextCursor: 99 }
+        : retrying
+          ? { entries: entries.slice(100), nextCursor: undefined }
+          : next.promise,
+  });
+  await view.findByRole("slider");
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  const log = within(view.getByRole("tabpanel", { name: "Log" }));
+  expect(log.getByText(/Recorded action 99$/)).toBeTruthy();
+  await act(async () => next.reject(new Error("Missing page")));
+  await log.findByRole("alert");
+  expect(log.getByText(/Recorded action 99$/)).toBeTruthy();
+  retrying = true;
+  fireEvent.click(log.getByRole("button", { name: "Retry" }));
+  await log.findByText(/Recorded action 103$/);
+  expect(log.queryByRole("alert")).toBeNull();
 });
 
 it("refreshes partial fighter results on settlement without rereading them on ordinary turns", async () => {
@@ -389,7 +528,10 @@ it("shows ordinary text history inline for battles without a usable recording", 
   expect(view.container.querySelector("[data-log-effect]")?.textContent).toBe(
     "The defender lost 20 health",
   );
-  expect(view.queryByRole("tab")).toBeNull();
+  expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "Replay",
+    "Log",
+  ]);
   expect(view.queryByRole("slider")).toBeNull();
   expect(reads).toContain("combat.getBattleEntries");
   expect(reads).not.toContain("combat.getBattle");
@@ -411,7 +553,10 @@ it("keeps reporting available beside the result for a recorded battle", async ()
   await header.findByRole("button", { name: /Report/ });
   expect(header.getByText("Won")).toBeTruthy();
   expect(header.getByText("Lost")).toBeTruthy();
-  expect(view.queryByRole("tab")).toBeNull();
+  expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "Replay",
+    "Log",
+  ]);
 });
 
 it("follows the newest saved action when entering an ongoing battle", async () => {
@@ -438,7 +583,7 @@ it("keeps paused action details fixed as new actions arrive and resumes at Go li
   act(() => socketHandlers.get("event")!());
   await waitFor(() => expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy());
   expect(view.getByText("80 / 100 HP")).toBeTruthy();
-  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(view.getByRole("button", { name: "Go live" }).textContent).toContain("1 new");
   fireEvent.click(view.getByRole("button", { name: /Go live/ }));
@@ -494,7 +639,7 @@ it("pauses at the presented action while the next live animation is pending", as
   expect(field?.battle.usersState[0]?.curHealth).toBe(60);
   expect(field?.animate).toBe(false);
   expect(view.getByText("Action 2 / 3 · Round 3")).toBeTruthy();
-  expect(view.getByText("Recorded action 2")).toBeTruthy();
+  expect(view.getByText(/Recorded action 2$/)).toBeTruthy();
   expect(view.getByText("60 / 100 HP")).toBeTruthy();
   expect(view.getByRole("slider").getAttribute("value")).toBe("2");
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
@@ -519,7 +664,7 @@ it("retains a paused frame through update failure and retries a completed tail i
     expect(view.getByRole("alert").textContent).toContain("Saved actions"),
   );
   expect(view.getByText("80 / 100 HP")).toBeTruthy();
-  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
   failing = false;
   available = entries;
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
@@ -561,7 +706,7 @@ it("keeps saved playback usable while another page loads and retries its failure
     expect(view.getByRole("alert").textContent).toContain("Could not load"),
   );
   expect(view.getByTestId("replay-field")).toBe(field);
-  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
   retrying = true;
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(view.getByText("Action 1 / 103 · Round 2")).toBeTruthy());
@@ -721,7 +866,8 @@ it("labels the presented action and waits for the final presentation before anno
   expect(field?.battle.usersState[0]?.curHealth).toBe(50);
   expect(view.getByRole("slider").getAttribute("value")).toBe("1");
   expect(view.getByText("Battle start")).toBeTruthy();
-  expect(view.getByText("Recorded action 0")).toBeTruthy();
+  expect(view.queryByText(/Recorded action 0$/)).toBeNull();
+  expect(view.queryByText(/Recorded action 1$/)).toBeNull();
   expect(view.getByText("100 / 100 HP")).toBeTruthy();
   act(() => field!.onPresent(1));
   expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
@@ -730,11 +876,23 @@ it("labels the presented action and waits for the final presentation before anno
   expect(field?.battle.usersState[0]?.curHealth).toBe(0);
   expect(view.getByRole("slider").getAttribute("value")).toBe("2");
   expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy();
-  expect(view.getByText("Recorded action 1")).toBeTruthy();
+  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
   expect(view.queryByText("Battle finished")).toBeNull();
   act(() => field!.onPresent(2));
   expect(view.getByText("Action 2 / 2 · Round 3")).toBeTruthy();
-  expect(view.getByText("Recorded action 2")).toBeTruthy();
+  expect(view.getByText(/Recorded action 2$/)).toBeTruthy();
+  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(
+    Array.from(
+      view
+        .getByRole("region", { name: "Action log" })
+        .querySelectorAll("ol > li > div > div > p"),
+    ).map((row) => row.textContent),
+  ).toEqual(["#2: Recorded action 2", "#1: Recorded action 1"]);
   expect(view.getByText("0 / 100 HP")).toBeTruthy();
   expect(view.getByText("Battle finished")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Previous action" }));
+  expect(view.queryByText(/Recorded action 2$/)).toBeNull();
+  expect(view.getByText(/Recorded action 1$/)).toBeTruthy();
+  expect(view.getByText("50 / 100 HP")).toBeTruthy();
 });

@@ -2,8 +2,10 @@ import { ChevronsDown, Moon } from "lucide-react";
 import type React from "react";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { api } from "@/app/_trpc/client";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { BATTLE_LOG_DEFAULT_LIMIT, BATTLE_LOG_FULL_LIMIT } from "@/drizzle/constants";
+import type { BattleLogEntry } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { CombatLogDescription, CombatLogEffect } from "@/layout/combatLogText";
 import ElementImage from "@/layout/ElementImage";
@@ -20,11 +22,24 @@ interface CombatHistoryProps {
   battleVersion?: number;
   battleRound?: number;
   results?: CombatResult | null;
+  /** Saved views supply already-loaded actions without another read. */
+  entries?: CombatHistoryEntry[];
 }
+
+type CombatHistoryEntry = Pick<
+  BattleLogEntry,
+  "id" | "battleVersion" | "battleRound" | "description" | "appliedEffects"
+> & { createdAt?: Date };
 
 const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
   // State
-  const { battleId, battleVersion, battleRound, results } = props;
+  const {
+    battleId,
+    battleVersion,
+    battleRound,
+    results,
+    entries: suppliedEntries,
+  } = props;
   const [prefersDarkLog, setIsDarkLog] = useLocalStorage("combatLogDarkMode", false);
   // Match the server surface during hydration, then apply the stored preference.
   const isHydrated = useSyncExternalStore(
@@ -57,7 +72,12 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
     : false;
 
   // From database
-  const { data: allEntries, isFetching } = api.combat.getBattleEntries.useQuery(
+  const {
+    data: savedEntries,
+    isFetching,
+    isError,
+    refetch,
+  } = api.combat.getBattleEntries.useQuery(
     {
       battleId: battleId,
       refreshKey: battleVersion ?? 0,
@@ -65,7 +85,7 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
       limit: canViewFull ? BATTLE_LOG_FULL_LIMIT : BATTLE_LOG_DEFAULT_LIMIT,
     },
     {
-      enabled: !!battleId && !!userData,
+      enabled: suppliedEntries === undefined && !!battleId && !!userData,
       placeholderData: (previousData) => previousData,
       // Unversioned saved logs may predate the final insert. Live keys are seeded
       // from committed deltas and must keep their cache across layout/tab remounts.
@@ -74,6 +94,7 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
       trpc: { abortOnUnmount: true },
     },
   );
+  const allEntries = suppliedEntries ?? savedEntries;
   const groups = allEntries && groupBy(allEntries, "battleRound");
 
   // Fill in missing entries
@@ -88,12 +109,8 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
       groups?.set(i, [
         {
           id: "0",
-          userId: "unknown",
-          actionId: "unknown",
           description: "No information on what happened during this round.",
           createdAt: new Date(),
-          updatedAt: new Date(),
-          battleId: battleId,
           battleVersion: 0,
           battleRound: i,
           appliedEffects: [],
@@ -241,7 +258,13 @@ const CombatHistory: React.FC<CombatHistoryProps> = (props) => {
         </label>
         <Switch id={themeToggleId} checked={isDarkLog} onCheckedChange={setIsDarkLog} />
       </div>
-      {isFetching && (
+      {suppliedEntries === undefined && isError && (
+        <div role="alert" className="p-3 text-sm">
+          Could not load the battle log.{" "}
+          <Button onClick={() => void refetch()}>Retry</Button>
+        </div>
+      )}
+      {suppliedEntries === undefined && isFetching && (
         <div className="absolute top-2 right-2">
           <Loader />
         </div>

@@ -17,18 +17,35 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Progress } from "@/components/ui/progress";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import CombatHistory from "@/layout/CombatHistory";
-import { CombatLogDescription, CombatLogEffect } from "@/layout/combatLogText";
 import Loader from "@/layout/Loader";
 import { VisualizeEffects } from "@/layout/VisualizeEffects";
-import { EFFECT_TEXT_COLORS } from "@/libs/combat/constants";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getEffectiveCurPool, getEffectiveMaxPool } from "@/libs/combat/util";
 
 /** Playback consumes saved public actions, including the recorded prefix of an ongoing fight. */
-export const BattleReplay = ({ battleId }: { battleId: string }) => {
-  const { query, entries, complete, sync, isSyncing, syncError, isLiveConnected } =
-    useBattleReplay(battleId);
+export const BattleReplay = ({
+  battleId,
+  isActive = true,
+}: {
+  battleId: string;
+  isActive?: boolean;
+}) => {
+  const replay = useBattleReplay(battleId);
+  return <BattleReplayPlayer battleId={battleId} isActive={isActive} replay={replay} />;
+};
+
+/** Present a shared recording while the spectator's full log follows the same actions. */
+export const BattleReplayPlayer = ({
+  battleId,
+  isActive = true,
+  replay,
+}: {
+  battleId: string;
+  isActive?: boolean;
+  replay: ReturnType<typeof useBattleReplay>;
+}) => {
+  const { query, entries, complete, sync, isSyncing, isLiveConnected } = replay;
   const { fetchNextPage } = query;
   const [index, setIndex] = useState(0);
   const [presentedIndex, setPresentedIndex] = useState(0);
@@ -47,6 +64,10 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
   const visiblePosition = playing ? Math.min(presentedIndex, last) : position;
   const battle = frames?.[visiblePosition];
   const entry = entries[visiblePosition];
+  const presentedEntries = useMemo(
+    () => entries.slice(1, visiblePosition + 1),
+    [entries, visiblePosition],
+  );
   const assetIds = useMemo(
     () => [
       ...new Set(
@@ -85,7 +106,7 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
   useEffect(() => {
     if (initialized || query.isPending || query.hasNextPage || !frames?.length) return;
     const match = /^#replay(?:=(\d+))?$/.exec(window.location.hash);
-    const follow = !match && !complete;
+    const follow = isActive && !match && !complete;
     const initial = follow ? last : Math.min(Number(match?.[1] ?? 0), last);
     setIndex(initial);
     setPresentedIndex(initial);
@@ -94,10 +115,27 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
     setPlaying(follow);
     setSeek((value) => value + 1);
     setInitialized(true);
-  }, [initialized, query.isPending, query.hasNextPage, frames, complete, last]);
+  }, [
+    initialized,
+    query.isPending,
+    query.hasNextPage,
+    frames,
+    complete,
+    last,
+    isActive,
+  ]);
+  useEffect(() => {
+    if (isActive || !playing) return;
+    // Reading the full log pauses at the presented action and retains the replay position.
+    setIndex(visiblePosition);
+    setPlaying(false);
+    setFollowing(false);
+    setSeek((value) => value + 1);
+  }, [isActive, playing, visiblePosition]);
   useEffect(() => {
     if (
       !initialized ||
+      !isActive ||
       !hasPresented ||
       !playing ||
       position >= last ||
@@ -112,6 +150,7 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
     return () => clearTimeout(timer);
   }, [
     initialized,
+    isActive,
     hasPresented,
     playing,
     following,
@@ -196,28 +235,7 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
 
   return (
     <div className="@container flex flex-col gap-3">
-      {(query.isRefetchError || syncError || query.isFetchNextPageError) && (
-        <div
-          role="alert"
-          className="text-destructive flex flex-wrap items-center justify-between gap-2 text-sm"
-        >
-          <span>Could not load new actions. Saved actions are still available.</span>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={query.isFetching || isSyncing}
-            onClick={() =>
-              void (query.isFetchNextPageError
-                ? fetchNextPage()
-                : query.isRefetchError
-                  ? query.refetch()
-                  : sync())
-            }
-          >
-            Retry
-          </Button>
-        </div>
-      )}
+      <BattleReplayUpdates replay={replay} />
       <section aria-label="Playback controls" className="flex min-w-0 flex-col gap-1">
         {/* Keeping transport and timeline together leaves a useful scrubber even in a 280px phone column. */}
         <div className="flex min-w-0 items-center gap-1">
@@ -417,7 +435,7 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
         assetIds={assetIds}
         onPresent={present}
         actorId={entries[position]?.userId}
-        animate={playing && position > 0 && position < last + 1}
+        animate={isActive && playing && position > 0 && position < last + 1}
       />
       {/* At 432px, the classic centre column fits two readable fighter panels. */}
       <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
@@ -457,26 +475,54 @@ export const BattleReplay = ({ battleId }: { battleId: string }) => {
           );
         })}
       </div>
-      {entry && (
-        <section aria-label="Action log" className="rounded-md border p-3 text-sm">
-          <div className="mb-2 font-semibold">
-            <CombatLogDescription description={entry.description} />
-          </div>
-          {entry.appliedEffects.map((effect, effectIndex) => (
-            <div
-              key={`${entry.id}-${effectIndex}`}
-              className={EFFECT_TEXT_COLORS[effect.color]}
-            >
-              <CombatLogEffect text={effect.txt} />
-            </div>
-          ))}
-        </section>
-      )}
+      <section aria-label="Action log">
+        <CombatHistory
+          battleId={battleId}
+          battleRound={entry?.battleRound}
+          entries={presentedEntries}
+        />
+      </section>
       <p className="text-muted-foreground text-xs">
         Effects are shown as recorded in combat. Modifiers describe active effects; they
         do not predict damage. Replays expire with their battle logs.
       </p>
     </div>
+  );
+};
+
+/** Keep loaded actions readable and retry the failed recording read from either view. */
+export const BattleReplayUpdates = ({
+  replay,
+}: {
+  replay: ReturnType<typeof useBattleReplay>;
+}) => {
+  const { query, syncError, sync, isSyncing } = replay;
+  const { fetchNextPage } = query;
+  return (
+    <>
+      {(query.isRefetchError || syncError || query.isFetchNextPageError) && (
+        <div
+          role="alert"
+          className="text-destructive flex flex-wrap items-center justify-between gap-2 text-sm"
+        >
+          <span>Could not load new actions. Saved actions are still available.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={query.isFetching || isSyncing}
+            onClick={() =>
+              void (query.isFetchNextPageError
+                ? fetchNextPage()
+                : query.isRefetchError
+                  ? query.refetch()
+                  : sync())
+            }
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+    </>
   );
 };
 
