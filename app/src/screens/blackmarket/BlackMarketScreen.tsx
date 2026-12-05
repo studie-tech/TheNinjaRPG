@@ -302,7 +302,7 @@ const Bloodline: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
 const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   userData,
 }) => {
-  const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
+  const { prepareUserUpdate, updateUser, timeDiff } = useRequiredUserInfo();
 
   // State
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
@@ -373,8 +373,8 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       staleTime: 1000 * 60 * 30, // every 30min
     },
   );
-  // Keep expiry and delisting controls current while the active list stays open.
-  const now = new Date(useNow(5_000, { enabled: showActive }));
+  // Keep expiry and delisting controls current in server time while the active list stays open.
+  const now = new Date(useNow(5_000, { enabled: showActive }) - timeDiff);
   const allOffers = data?.pages
     .flatMap((page) => page.data)
     .map((offer) => {
