@@ -9,7 +9,7 @@ import {
   Share2,
   Undo2,
 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCharacterDesigns } from "@/hooks/characterModels";
+import { useLocalStorage } from "@/hooks/localstorage";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
 import ContentBox from "@/layout/ContentBox";
@@ -51,6 +52,7 @@ import { moveItem } from "@/utils/array";
 import { downloadBlob } from "@/utils/dom";
 import { canChangeContent } from "@/utils/permissions";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
+import { characterPlaygroundRecipeValidator } from "@/validators/characterPlayground";
 import { characterPreviewAnimationNames } from "@/validators/characterSprites";
 
 type Recipe = CharacterPlaygroundRecipe;
@@ -60,17 +62,29 @@ export function CharacterPlaygroundScreen() {
   const { hasAccess, userData } = useRequireRole(canChangeContent);
   if (!userData || !hasAccess)
     return <Loader explanation="Checking character playground access" />;
-  return <CharacterPlayground key={userData.userId} />;
+  return <CharacterPlayground key={userData.userId} userId={userData.userId} />;
 }
 
-function CharacterPlayground() {
+function CharacterPlayground({ userId }: { userId: string }) {
   const designs = useCharacterDesigns();
+  const [storedRecipe, storeRecipe] = useLocalStorage<Recipe>(
+    `character-playground:${userId}`,
+    defaultCharacterPlaygroundRecipe(),
+  );
   const [draft, setDraft] = useState<{
     recipe: Recipe;
     past: Recipe[];
     future: Recipe[];
-  }>(() => ({ recipe: defaultCharacterPlaygroundRecipe(), past: [], future: [] }));
+  }>(() => ({
+    recipe:
+      characterPlaygroundRecipeValidator.safeParse(storedRecipe).data ??
+      defaultCharacterPlaygroundRecipe(),
+    past: [],
+    future: [],
+  }));
   const { recipe } = draft;
+  // Shell changes can remount this screen; retain the bounded look, not its playback clock or undo history.
+  useEffect(() => storeRecipe(recipe), [recipe, storeRecipe]);
   const [selected, setSelected] = useState("hair");
   const [stackPieces, setStackPieces] = useState(false);
   const [playing, setPlaying] = useState(true);

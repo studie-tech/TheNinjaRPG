@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import * as designs from "@/hooks/characterModels";
@@ -7,11 +7,20 @@ import * as preview from "@/layout/CharacterPreview";
 import * as thumbnail from "@/layout/CharacterThumbnail";
 import * as content from "@/layout/ContentBox";
 import { CharacterPlaygroundScreen } from "@/screens/manual/character_playground/CharacterPlaygroundScreen";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../../setup/browserGlobals";
 import { characterAssets } from "../../setup/characterSprites";
+
+beforeEach(() => installBrowserGlobals());
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  localStorage.removeItem("character-playground:staff-preview");
+  localStorage.removeItem("character-playground:another-staff-preview");
+  restoreBrowserGlobals();
 });
 
 /** Retain the real wardrobe, history and playback controls; only scene/media and staff access are substituted. */
@@ -31,7 +40,7 @@ const Preview = ({
   );
 };
 
-it("inspects native motion in seconds, resumes from the chosen pose and preserves it when turning or changing gender", async () => {
+it("inspects native motion and retains each staff character’s look across remounts", async () => {
   let now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(access, "useRequireRole").mockReturnValue({
@@ -73,4 +82,19 @@ it("inspects native motion in seconds, resumes from the chosen pose and preserve
   fireEvent.click(view.getByRole("button", { name: "Pause animation" }));
   expect(read().inspection.time).toBeCloseTo(0.83);
   expect(read().inspection.playing).toBe(false);
+  view.unmount();
+  const restored = render(<CharacterPlaygroundScreen />);
+  expect(
+    JSON.parse(restored.getByTestId("native-inspection").textContent!).appearance.body,
+  ).toBe("female");
+  restored.unmount();
+  vi.spyOn(access, "useRequireRole").mockReturnValue({
+    hasAccess: true,
+    userData: { userId: "another-staff-preview" },
+  } as ReturnType<typeof access.useRequireRole>);
+  const other = render(<CharacterPlaygroundScreen />);
+  expect(
+    JSON.parse(other.getByTestId("native-inspection").textContent!).appearance.body,
+  ).toBe("male");
+  localStorage.removeItem("character-playground:another-staff-preview");
 });
