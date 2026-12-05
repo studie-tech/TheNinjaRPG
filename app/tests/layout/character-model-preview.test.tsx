@@ -80,7 +80,7 @@ it("keeps native coverage independent of sheet drafts without reloading on catal
     />,
   );
   await waitFor(() => expect(duration).toHaveBeenCalledWith(1.6));
-  expect(scene.show.mock.lastCall?.[2]).toBeUndefined();
+  expect(scene.show.mock.lastCall?.[2] === undefined).toBe(true);
   view.rerender(
     <CharacterPreview
       user={{}}
