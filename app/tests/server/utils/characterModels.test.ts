@@ -38,14 +38,14 @@ const glb = (data: unknown, binary?: Uint8Array) => {
 };
 
 /** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
-const zonedModel = (zones: number[], jointName = "root") => {
+const zonedModel = (zones: number[], jointName = "root", coverage = 0) => {
   const arrays = [
     ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
     ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
     ["JOINTS_0", "VEC4", new Uint16Array(12)],
     ["WEIGHTS_0", "VEC4", new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])],
     ["_SURFACE", "SCALAR", new Float32Array(3).fill(4)],
-    ["_BODY_REGION", "SCALAR", new Float32Array(3)],
+    ["_BODY_REGION", "SCALAR", new Float32Array(3).fill(coverage)],
     ["_DYE_CHANNEL", "SCALAR", new Float32Array(3).fill(1)],
     ["_DYE_SHADE", "SCALAR", new Float32Array(3).fill(1)],
     ["_DYE_REGION", "SCALAR", new Float32Array(zones)],
@@ -228,11 +228,16 @@ it("preserves the role of core designs used by player appearance recipes", async
   );
 });
 
-it("inspects every detail resource and rejects reduced geometry that drops a dye region", async () => {
+it("inspects every detail resource and rejects lost dyes, rigs or body coverage", async () => {
   const model = nativeCharacterModel(),
     payloads = new Map<string, Uint8Array<ArrayBuffer>>();
-  const reference = (name: string, zones: number[], jointName = "root") => {
-    const raw = zonedModel(zones, jointName),
+  const reference = (
+    name: string,
+    zones: number[],
+    jointName = "root",
+    coverage = 2,
+  ) => {
+    const raw = zonedModel(zones, jointName, coverage),
       packed = gzipSync(raw);
     const ref = {
       url: `https://uploadthing.b-cdn.net/f/detail-${name}`,
@@ -270,5 +275,14 @@ it("inspects every detail resource and rejects reduced geometry that drops a dye
   );
   await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
     "preserve the source rig",
+  );
+  model.variants.female.main[0]!.detail!.distant = reference(
+    "wrong-coverage",
+    [2, 2, 2],
+    "root",
+    0,
+  );
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve body coverage",
   );
 });
