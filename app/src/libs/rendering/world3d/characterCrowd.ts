@@ -133,8 +133,13 @@ export const createCharacterCrowd = (
         geometry.applyMatrix4(source.bindMatrix);
       } else {
         let parent = source.parent;
-        while (parent && !(parent instanceof Bone)) parent = parent.parent;
-        const joint = model.skeleton.bones.indexOf(parent as Bone);
+        let joint = -1;
+        while (parent && joint < 0) {
+          joint =
+            atlas.attachments.get(parent) ??
+            (parent instanceof Bone ? model.skeleton.bones.indexOf(parent) : -1);
+          parent = parent.parent;
+        }
         if (joint < 0) throw new Error("Crowd equipment needs a canonical attachment");
         const bind = new Matrix4().multiplyMatrices(inverseRoot, source.matrixWorld);
         geometry.applyMatrix4(bind);

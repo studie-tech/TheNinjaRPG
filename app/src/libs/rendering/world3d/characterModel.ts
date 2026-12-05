@@ -16,6 +16,7 @@ import {
   colorCharacterGeometry,
   createCharacterColorMaterial,
 } from "@/libs/rendering/world3d/characterColors";
+import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
@@ -64,11 +65,14 @@ export const createCharacterModel = (
   let releaseSkinning: (() => void) | undefined;
   let releaseLighting: (() => void) | undefined;
   let releaseFlames: (() => void) | undefined;
+  let releaseEquipment: (() => void) | undefined;
+  const heldSockets: Object3D[] = [];
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     root.removeFromParent();
+    releaseEquipment?.();
     releaseLighting?.();
     releaseFlames?.();
     batch?.dispose();
@@ -134,11 +138,14 @@ export const createCharacterModel = (
           object.receiveShadow = true;
         });
         bone.add(socket);
+        if (attachment.bone === "hand_r" || attachment.bone === "hand_l")
+          heldSockets.push(socket);
       }
     }
     batch = batchCharacterMeshes(outfit);
     releaseSkinning = configureCharacterSkinning(outfit);
     releaseFlames = configureCharacterFlames(root);
+    releaseEquipment = configureCharacterEquipment(root, heldSockets);
     releaseLighting = configureWorldCloudMaterials(root);
     return { root, skeleton, dispose };
   } catch (error) {
