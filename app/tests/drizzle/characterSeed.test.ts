@@ -10,12 +10,15 @@ import {
 } from "@/libs/characterSprites/catalog";
 import { decodeCharacterManifest } from "@/libs/characterSprites/manifest";
 import { CHARACTER_CONFIG_MAX_BYTES } from "@/validators/characterAsset";
-import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
 import { characterAssets } from "../setup/characterSprites";
+import { publishedCharacterSpriteAssets } from "../setup/publishedCharacterSprites";
 
 it("round-trips every verified publication without losing atlas, palette or hand metadata", async () => {
   const references = new Map(
-    characterSeedAssets().map((asset) => [asset.id, asset.characterManifest]),
+    publishedCharacterSpriteAssets().map((asset) => [
+      asset.id,
+      asset.characterManifest,
+    ]),
   );
   expect(characterAssets.map((asset) => asset.id).sort()).toEqual(
     [...references.keys()].sort(),

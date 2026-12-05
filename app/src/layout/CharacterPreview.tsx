@@ -10,7 +10,6 @@ import {
   resolveSpriteAppearance,
   type SpriteUser,
 } from "@/libs/characterSprites/appearance";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { cn } from "@/libs/shadui";
 import type { CharacterModelProfile } from "@/validators/characterModel";
@@ -21,8 +20,7 @@ import type {
 } from "@/validators/characterSprites";
 
 /**
- * Preview appearances with the native definitions used in gameplay. Atlas authoring
- * explicitly selects its renderer and catalog for sheet metadata drafts.
+ * Preview appearances with the native definitions used in gameplay.
  * One renderer serves the component's lifetime: a recipe change keeps the current figure on
  * screen until its replacement loads. Load failures leave the surrounding form usable.
  */
@@ -31,35 +29,26 @@ export const CharacterPreview = ({
   animation: requestedAnimation = "idle",
   className,
   label = "Your ninja",
-  catalog,
   appearance,
   allowHeadZoom = false,
-  resolution,
   inspection,
-  renderer = "model",
   onAnimationDuration,
   modelDrafts,
 }: {
   user: SpriteUser;
-  catalog?: CharacterCatalog;
   modelDrafts?: ReadonlyMap<string, CharacterModelProfile>;
   appearance?: SpriteAppearance;
   animation?: CharacterAnimationName;
   className?: string;
   label?: string;
   allowHeadZoom?: boolean;
-  /** Defaults to detailed artwork, or gameplay artwork on touch and low-memory devices. */
-  resolution?: "gameplay" | "preview";
   inspection?: CharacterPreviewInspection;
-  renderer?: "model" | "atlas";
   onAnimationDuration?: (duration: number) => void;
 }) => {
   const sources = useCharacterModelSources();
   const drafts = useRef(modelDrafts);
   drafts.current = modelDrafts;
   const animation = characterPreviewAnimation(requestedAnimation);
-  const usesModel = renderer === "model";
-  const previewCatalog = usesModel ? undefined : catalog;
   const animationDuration = useRef(onAnimationDuration);
   animationDuration.current = onAnimationDuration;
   const mount = useRef<HTMLDivElement>(null);
@@ -74,29 +63,18 @@ export const CharacterPreview = ({
     "character-preview",
     mount,
     async (element, signal, onError) => {
-      if (usesModel) {
-        const { createCharacterModelPreviewScene } = await import(
-          "@/libs/rendering/world3d/characterPreview"
-        );
-        return createCharacterModelPreviewScene({
-          mount: element,
-          signal,
-          onError,
-          sources,
-          getDrafts: () => drafts.current,
-        });
-      }
-      const { createCharacterPreviewScene } = await import(
-        "@/libs/rendering/scenes/characterPreview"
+      const { createCharacterModelPreviewScene } = await import(
+        "@/libs/rendering/world3d/characterPreview"
       );
-      return createCharacterPreviewScene({
+      return createCharacterModelPreviewScene({
         mount: element,
         signal,
         onError,
-        characterResolution: resolution,
+        sources,
+        getDrafts: () => drafts.current,
       });
     },
-    `${usesModel}:${resolution ?? "device"}:${rendererAttempt}`,
+    rendererAttempt,
   );
   const { scene: sceneRef, isReady } = preview;
   useEffect(() => {
@@ -106,29 +84,22 @@ export const CharacterPreview = ({
     setFailed(false);
     setUpdating(true);
     // Loading failures belong to this appearance, so another edit can retry on the same renderer.
-    scene
-      .show(
-        JSON.parse(signature),
-        animation,
-        previewCatalog,
-        allowHeadZoom ? focus : "body",
-      )
-      .then(
-        (result) => {
-          if (isCurrent) {
-            setReady(true);
-            setUpdating(false);
-            if (result) animationDuration.current?.(result.duration);
-          }
-        },
-        (cause: unknown) => {
-          if (!isCurrent) return;
-          reportRendererFailure(cause, { surface: "character-preview", phase: "init" });
-          setFailed(true);
-          setReady(false);
+    scene.show(JSON.parse(signature), animation, allowHeadZoom ? focus : "body").then(
+      (result) => {
+        if (isCurrent) {
+          setReady(true);
           setUpdating(false);
-        },
-      );
+          if (result) animationDuration.current?.(result.duration);
+        }
+      },
+      (cause: unknown) => {
+        if (!isCurrent) return;
+        reportRendererFailure(cause, { surface: "character-preview", phase: "init" });
+        setFailed(true);
+        setReady(false);
+        setUpdating(false);
+      },
+    );
     return () => {
       isCurrent = false;
     };
@@ -137,12 +108,10 @@ export const CharacterPreview = ({
     sceneRef,
     signature,
     animation,
-    previewCatalog,
     modelDrafts,
     focus,
     allowHeadZoom,
     retry,
-    usesModel,
   ]);
   useEffect(() => {
     if (isReady) sceneRef.current?.setInspection(inspection);
