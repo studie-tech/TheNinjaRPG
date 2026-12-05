@@ -9,6 +9,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   NumberKeyframeTrack,
   OrthographicCamera,
@@ -18,6 +19,7 @@ import {
   Vector3,
 } from "three";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
+import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 
@@ -69,7 +71,10 @@ const fixture = () => {
   }
   const skin = new SkinnedMesh(geometry, material),
     weaponGeometry = new BoxGeometry(0.1, 0.4, 0.1),
-    weapon = new Mesh(weaponGeometry, material);
+    weapon = new Mesh<BufferGeometry, MeshStandardMaterial | MeshBasicMaterial>(
+      weaponGeometry,
+      material,
+    );
   root.add(skin);
   skin.bind(skeleton, new Matrix4());
   skin.castShadow =
@@ -93,6 +98,40 @@ const fixture = () => {
   });
   return { root, skeleton, body, hand, geometry, material, clip, weapon };
 };
+
+it("retains emitter origins in bind space and independent flame clocks when instancing equipment", () => {
+  const f = fixture(),
+    material = new MeshBasicMaterial();
+  material.userData.characterFlame = { origin: [0, 0.2, 0], height: 0.4 };
+  f.weapon.material = material;
+  const release = configureCharacterFlames(f.root),
+    crowd = createCharacterCrowd(f, [f.clip], 2);
+  cleanups.push(release, crowd.dispose, () => material.dispose());
+  const flame = crowd.container.children.find(
+    (mesh) =>
+      mesh instanceof InstancedMesh &&
+      mesh.geometry.hasAttribute("characterFlameOrigin"),
+  );
+  if (!(flame instanceof InstancedMesh)) throw new Error("Missing instanced flame");
+  const origin = flame.geometry.getAttribute("characterFlameOrigin"),
+    source = f.weapon.geometry.getAttribute("characterFlameOrigin"),
+    expected = new Vector3()
+      .fromBufferAttribute(source, 0)
+      .applyMatrix4(f.weapon.matrixWorld);
+  expect(
+    new Vector3().fromBufferAttribute(origin, 0).distanceTo(expected),
+  ).toBeLessThan(1e-6);
+  expect(source.getY(0)).toBeCloseTo(0.2);
+  crowd.begin();
+  crowd.add(new Matrix4(), "walk", 0.25);
+  crowd.add(new Matrix4().makeTranslation(3, 0, 0), "walk", 0.75);
+  crowd.commit();
+  const times = flame.geometry.getAttribute("characterFlameTime");
+  expect(times.getX(0)).toBe(0.25);
+  expect(times.getX(1)).toBe(0.75);
+  expect(flame.castShadow).toBe(false);
+  expect(flame.geometry.boundingBox!.getSize(new Vector3()).y).toBeGreaterThan(0.4);
+});
 
 it("stores clamped end poses, loops and finite sampled transforms without leaving the source posed", () => {
   const f = fixture(),

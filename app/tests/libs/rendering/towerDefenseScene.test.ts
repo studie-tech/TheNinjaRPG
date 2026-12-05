@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import {
   AnimationClip,
+  BoxGeometry,
   Color,
   Group,
+  Mesh,
+  MeshBasicMaterial,
   OrthographicCamera,
   Raycaster,
   Scene,
@@ -193,6 +196,23 @@ const fixture = () => {
 };
 
 describe("native tower defence controller", () => {
+  it("keeps unlit equipment translucent and shadowless on hero decoys", async () => {
+    const f = fixture(),
+      geometry = new BoxGeometry(),
+      material = new MeshBasicMaterial(),
+      flame = new Mesh(geometry, material);
+    flame.castShadow = true;
+    f.clone.container.add(flame);
+    const instance = await createTowerDefenseScene(f.options);
+    cleanups.push(instance.dispose, () => {
+      geometry.dispose();
+      material.dispose();
+    });
+    expect(flame.castShadow).toBe(false);
+    expect(material.opacity).toBe(0.5);
+    expect(material.transparent).toBe(true);
+    expect(material.depthWrite).toBe(false);
+  });
   it("drains events once, preserves due ticks and sound throttles, and releases every owned scene resource", async () => {
     const f = fixture(),
       instance = await createTowerDefenseScene(f.options);

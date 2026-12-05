@@ -10,7 +10,7 @@ import {
 } from "three";
 
 /** Bound shadow participants without reskinning every vertex on each frame. */
-export const createWorldShadowBounds = () => {
+export const createWorldShadowBounds = (includeNonShadowing = false) => {
   const bounds = new Box3(),
     part = new Box3(),
     transformed = new Box3();
@@ -21,7 +21,10 @@ export const createWorldShadowBounds = () => {
   return (root: Object3D) => {
     bounds.makeEmpty();
     root.traverseVisible((object) => {
-      if (!(object instanceof Mesh) || (!object.castShadow && !object.receiveShadow))
+      if (
+        !(object instanceof Mesh) ||
+        (!includeNonShadowing && !object.castShadow && !object.receiveShadow)
+      )
         return;
       part.makeEmpty();
       if (

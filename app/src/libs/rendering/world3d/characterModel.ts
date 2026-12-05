@@ -16,6 +16,7 @@ import {
   colorCharacterGeometry,
   createCharacterColorMaterial,
 } from "@/libs/rendering/world3d/characterColors";
+import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
@@ -62,12 +63,14 @@ export const createCharacterModel = (
   let batch: ReturnType<typeof batchCharacterMeshes> | undefined;
   let releaseSkinning: (() => void) | undefined;
   let releaseLighting: (() => void) | undefined;
+  let releaseFlames: (() => void) | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     root.removeFromParent();
     releaseLighting?.();
+    releaseFlames?.();
     batch?.dispose();
     releaseSkinning?.();
     for (const geometry of owned) geometry.dispose();
@@ -135,6 +138,7 @@ export const createCharacterModel = (
     }
     batch = batchCharacterMeshes(outfit);
     releaseSkinning = configureCharacterSkinning(outfit);
+    releaseFlames = configureCharacterFlames(root);
     releaseLighting = configureWorldCloudMaterials(root);
     return { root, skeleton, dispose };
   } catch (error) {

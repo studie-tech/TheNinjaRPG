@@ -5,6 +5,30 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it.each([
+  ["Hzww9EQvYURJ2rVyuJnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8", "robe"],
+  ["Hzww9EQvYURJYiZTrMOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d", "robe"],
+  ["Hzww9EQvYURJzutuUjlemvaQu94EYJs8HpxVzofny6iPtbgC", "robe"],
+  ["Hzww9EQvYURJeCmP948yV3OvUJQExAi0bGoIZDF74LqSnHRd", "tunic-ddb2c12959"],
+  ["Hzww9EQvYURJrJzcGqhuJPmdY8zI2ptZXAoEj1c6BMKvrQOx", "tunic-ddb2c12959"],
+])("equips a caster only for its exact NPC art: %s", (file, costume) => {
+  const image = `https://uploadthing.b-cdn.net/f/${file}`,
+    look = resolveWorldActorAppearance({ isAi: true, avatar: `${image}?width=128` });
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(costume);
+  expect(
+    look?.layers.find((layer) => layer.profile === "elemental-staff")?.materialColors,
+  ).toEqual({
+    wood: "brown",
+    metal: "gold",
+    cloth: "orange",
+    secondary: "yellow",
+  });
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+});
+
 it("matches authored NPC media across the CDN host and thumbnail rendition", () => {
   const expected = resolveWorldActorAppearance({ isNpc: true, avatar });
   expect(expected?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(
