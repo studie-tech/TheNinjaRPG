@@ -3,8 +3,10 @@ import * as three from "three";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
 import { sessionRenderQuality } from "@/libs/rendering/renderQuality";
 import * as diagnostics from "@/libs/rendering/telemetry";
+import * as environments from "@/libs/rendering/world3d/environment";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { setRenderQuality, setVisualEffect } from "@/libs/visualEffects";
+import { deferred } from "../../setup/deferred";
 
 const globals = {
   ResizeObserver: globalThis.ResizeObserver,
@@ -24,6 +26,15 @@ afterEach(() => {
 
 /** Substitute only the GPU bridge; retain real cameras, controls, quality and scene ownership. */
 const fixture = (presentation?: "portrait") => {
+  const environment =
+    deferred<
+      Awaited<ReturnType<typeof environments.acquireWorldEnvironment>["resource"]>
+    >();
+  const releaseEnvironment = vi.fn();
+  vi.spyOn(environments, "acquireWorldEnvironment").mockReturnValue({
+    resource: environment.promise,
+    release: releaseEnvironment,
+  });
   localStorage.clear();
   sessionRenderQuality.clear();
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
@@ -113,6 +124,8 @@ const fixture = (presentation?: "portrait") => {
   });
   return {
     game,
+    environment,
+    releaseEnvironment,
     gpu,
     telemetry,
     callbacks,
@@ -137,6 +150,56 @@ const fixture = (presentation?: "portrait") => {
     },
   };
 };
+
+it("updates reflected daylight with irradiance and releases it on scene disposal", async () => {
+  const f = fixture();
+  const texture = Object.assign(
+    new three.CompressedCubeTexture(
+      Array.from({ length: 6 }, () => ({ width: 64, height: 64 })),
+    ),
+    { isPMREMTexture: true },
+  );
+  cleanups.push(() => texture.dispose());
+  f.environment.resolve(texture);
+  await f.environment.promise;
+  expect(f.game.scene.environment).toBe(texture);
+  f.game.lighting.ambient.intensity = 2;
+  f.game.renderNow();
+  expect(f.game.scene.environmentIntensity).toBe(0.5);
+  f.game.lighting.ambient.intensity = 0.2;
+  f.game.renderNow();
+  expect(f.game.scene.environmentIntensity).toBeCloseTo(0.05);
+  f.game.dispose();
+  f.game.dispose();
+  expect(f.game.scene.environment).toBeNull();
+  expect(f.releaseEnvironment).toHaveBeenCalledTimes(1);
+});
+
+it("keeps direct lighting usable on a failed environment download and ignores late completion", async () => {
+  const report = vi
+    .spyOn(diagnostics, "reportRendererFailure")
+    .mockImplementation(() => {});
+  const failed = fixture();
+  failed.environment.reject(new Error("Environment unavailable"));
+  await Promise.resolve();
+  expect(report).toHaveBeenCalledTimes(1);
+  failed.game.renderNow();
+  expect(failed.gpu.render).toHaveBeenCalled();
+  expect(failed.onError).not.toHaveBeenCalled();
+  const late = fixture(),
+    texture = Object.assign(
+      new three.CompressedCubeTexture(
+        Array.from({ length: 6 }, () => ({ width: 64, height: 64 })),
+      ),
+      { isPMREMTexture: true },
+    );
+  cleanups.push(() => texture.dispose());
+  late.game.dispose();
+  late.environment.resolve(texture);
+  await late.environment.promise;
+  expect(late.game.scene.environment).toBeNull();
+  expect(late.releaseEnvironment).toHaveBeenCalledTimes(1);
+});
 
 it("keeps logical camera dimensions independent of density and applies live quality settings", () => {
   const f = fixture();

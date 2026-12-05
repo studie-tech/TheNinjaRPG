@@ -21,7 +21,12 @@ import {
   TIMED_FRAME_RATE,
 } from "@/libs/rendering/frameLoop";
 import { createRendererQuality } from "@/libs/rendering/rendererQuality";
-import { observeRenderer, type RendererSurface } from "@/libs/rendering/telemetry";
+import {
+  observeRenderer,
+  type RendererSurface,
+  reportRendererFailure,
+} from "@/libs/rendering/telemetry";
+import { acquireWorldEnvironment } from "@/libs/rendering/world3d/environment";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
 
@@ -141,6 +146,9 @@ export const createWorldScene = (options: {
       return;
     }
     try {
+      // Reflected sky follows the same daylight/weather irradiance as the diffuse light.
+      if (scene.environment)
+        scene.environmentIntensity = Math.max(0, ambient.intensity) * 0.25;
       const updatesWorld = scene.matrixWorldAutoUpdate;
       if (updatesWorld) scene.updateMatrixWorld();
       const bounds = shadowBounds(scene);
@@ -237,6 +245,7 @@ export const createWorldScene = (options: {
   controls.addEventListener("change", invalidate);
   document.addEventListener("visibilitychange", changed);
   options.mount.appendChild(canvas);
+  const environment = acquireWorldEnvironment();
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -254,12 +263,25 @@ export const createWorldScene = (options: {
     options.signal.removeEventListener("abort", dispose);
     canvas.removeEventListener("webglcontextlost", contextLost);
     canvas.removeEventListener("webglcontextrestored", contextRestored);
+    scene.environment = null;
+    environment.release();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
   };
   options.signal.addEventListener("abort", dispose, { once: true });
   resize();
+  void environment.resource.then(
+    (texture) => {
+      if (disposed) return;
+      scene.environment = texture;
+      invalidate();
+    },
+    (error: unknown) => {
+      // Direct and hemisphere lights keep the scene usable if this optional download fails.
+      if (!disposed) reportRendererFailure(error, { surface, phase: "init" });
+    },
+  );
   return {
     scene,
     renderer,
