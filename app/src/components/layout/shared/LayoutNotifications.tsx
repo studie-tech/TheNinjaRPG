@@ -67,6 +67,16 @@ const NotificationList: React.FC<NotificationListProps> = ({
       key={key}
       href={notification.href}
       id={notification.id}
+      aria-label={
+        notification.detail
+          ? `${notification.name} · ${notification.detail}`
+          : undefined
+      }
+      title={
+        notification.detail
+          ? `${notification.name} · ${notification.detail}`
+          : undefined
+      }
       className={layout === "mobile" ? "block w-full" : undefined}
       onClick={onNavigate}
     >
@@ -77,14 +87,39 @@ const NotificationList: React.FC<NotificationListProps> = ({
             ? "w-full shrink-0 whitespace-normal px-3 py-2 text-xs"
             : "py-[1px] pl-3 text-xs lg:text-base",
           notificationBg(notification.color),
+          notification.detail && "@container/notification min-w-0 pr-2",
           isInPopover && "border border-slate-600 px-3 py-2",
         )}
       >
         <NotificationIcon
           color={notification.color}
-          className={cn("mr-1 text-white", isInPopover ? "mr-2 h-4 w-4" : "h-5 w-5")}
+          className={cn(
+            "mr-1 text-white",
+            isInPopover ? "mr-2 h-4 w-4" : "h-5 w-5",
+            notification.detail && "shrink-0",
+          )}
         />
-        <span className="text-white">{notification.name}</span>
+        <span className={cn("text-white", notification.detail && "min-w-0 truncate")}>
+          {notification.name}
+        </span>
+        {notification.detail && (
+          <span className="shrink-0 pl-1 whitespace-nowrap text-white tabular-nums">
+            <span aria-hidden="true">{"· "}</span>
+            {notification.compactDetail ? (
+              // The row width in em keeps the full label proportional to the player's font size.
+              <>
+                <span className="hidden @min-[15em]/notification:inline">
+                  {notification.detail}
+                </span>
+                <span className="@min-[15em]/notification:hidden">
+                  {notification.compactDetail}
+                </span>
+              </>
+            ) : (
+              notification.detail
+            )}
+          </span>
+        )}
       </div>
     </Link>
   );
