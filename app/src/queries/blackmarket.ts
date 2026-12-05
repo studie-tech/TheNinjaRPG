@@ -215,12 +215,14 @@ export const findRyoTradeForTakeOffer = (
 /**
  * Execute the `takeOffer` trade as one statement: claim the open offer, debit the buyer's
  * pocket and credit the seller's bank. Every balance guard sits in the WHERE, so a lost race
- * on any of the three rows moves nothing.
+ * on any of the three rows moves nothing. Offers listed before `expiryCutoff` belong to the
+ * cleaner, which returns them to their sellers.
  */
 export const executeResultForTakeOffer = (
   client: Pick<DrizzleClient, "execute">,
   offer: { id: string; requestedRyo: number; repsForSale: number },
   buyerId: string,
+  expiryCutoff: Date,
 ) =>
   client.execute(sql`
     UPDATE ${ryoTrade}
@@ -233,6 +235,7 @@ export const executeResultForTakeOffer = (
     WHERE ${and(
       eq(ryoTrade.id, offer.id),
       isNull(ryoTrade.purchaserUserId),
+      gte(ryoTrade.createdAt, expiryCutoff),
       ne(creator.userId, buyer.userId),
       gte(buyer.money, offer.requestedRyo),
       lte(creator.bank, RYO_CAP - offer.requestedRyo),

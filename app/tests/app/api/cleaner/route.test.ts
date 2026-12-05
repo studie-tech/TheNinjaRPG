@@ -26,6 +26,7 @@ import * as processor from "@/server/utils/accountDeletion/process";
 import * as cleanerUtils from "@/server/utils/cleaner";
 import * as diamondBloodline from "@/server/utils/diamondBloodline";
 import * as federalStatus from "@/server/utils/purchases/federalStatus";
+import * as ryoOffers from "@/server/utils/ryoOffers";
 import { acceptWarAllyOffer } from "@/server/utils/warAlly";
 import { restoreEnvAfterEach } from "../../../setup/env";
 import {
@@ -111,6 +112,7 @@ const stubCleanerCollaborators = () => {
     reverted: 0,
     cleared: 0,
   });
+  vi.spyOn(ryoOffers, "expireRyoOffers").mockResolvedValue({ returned: 0 });
   process.env["CRON_SECRET"] = "test-cron";
 };
 

@@ -28,7 +28,7 @@ import {
   repTradeLevelMessage,
 } from "@/drizzle/constants";
 import { userData } from "@/drizzle/schema";
-import { getRyoOfferUnfreezeDate } from "@/libs/blackmarket";
+import { getRyoOfferExpiryCutoff, getRyoOfferUnfreezeDate } from "@/libs/blackmarket";
 import {
   getJutsuSlotIncreaseError,
   getJutsuSlotIncreaseLimit,
@@ -208,6 +208,8 @@ export const blackMarketRouter = createTRPCRouter({
       if (!offer) return errorResponse("Offer not found");
       if (offer.purchaserUserId) return errorResponse("Offer already taken");
       if (offer.creatorUserId === ctx.userId) return errorResponse("Your own offer");
+      const expiryCutoff = getRyoOfferExpiryCutoff(new Date());
+      if (offer.createdAt < expiryCutoff) return errorResponse("Offer has expired");
       if (offer.allowedPurchaserId && offer.allowedPurchaserId !== ctx.userId) {
         return errorResponse("You are not allowed to purchase this offer");
       }
@@ -230,7 +232,12 @@ export const blackMarketRouter = createTRPCRouter({
       }
 
       // Claim the offer and move the ryo and reputation in one guarded statement
-      const result = await executeResultForTakeOffer(ctx.drizzle, offer, ctx.userId);
+      const result = await executeResultForTakeOffer(
+        ctx.drizzle,
+        offer,
+        ctx.userId,
+        expiryCutoff,
+      );
       if (result.rowsAffected === 0) {
         return errorResponse(
           "The offer was taken or a balance changed. Please try again",
