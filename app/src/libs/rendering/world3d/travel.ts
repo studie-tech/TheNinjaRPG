@@ -34,6 +34,7 @@ import {
 } from "@/libs/rendering/scenes/travelViewport";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldSector } from "@/libs/rendering/world3d/sector";
 import { worldStructureLayout } from "@/libs/rendering/world3d/structureLayout";
@@ -54,6 +55,7 @@ import { villageDutyNavigationMap } from "@/libs/villageDuty";
 /** Render the live travel window with physical terrain, authored models and independently animated occupants. */
 export const createWorldTravelScene = async (
   options: Omit<Parameters<typeof createTravelScene>[0], "characterCatalog"> & {
+    sources?: CharacterModelSources;
     onActorHover: (key: string | null, pointerType: string | null) => void;
   },
 ) => {
@@ -114,6 +116,7 @@ export const createWorldTravelScene = async (
     };
   };
   const actors = createWorldTravelActors({
+    sources: options.sources,
     signal: options.signal,
     invalidate: () => {
       game.invalidate();

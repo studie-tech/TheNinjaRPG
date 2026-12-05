@@ -9,6 +9,7 @@ import { characterMediaCatalogValidator } from "@/validators/characterMedia";
 
 /** Immutable compressed design identity; the digest covers the delivered gzip bytes. */
 export const characterManifestReferenceValidator = z.object({
+  format: z.literal("model").optional(),
   url: characterMediaUrlValidator,
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   bytes: z.number().int().positive().max(CHARACTER_CONFIG_MAX_BYTES),

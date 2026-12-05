@@ -49,6 +49,12 @@ import {
   fetchCharacterSceneSources,
   invalidateCharacterSceneCatalog,
 } from "@/server/utils/caches/characterSceneCatalog";
+import {
+  publishCharacterModel,
+  readEditableCharacterModel,
+  validateCharacterModelResources,
+} from "@/server/utils/characterModels";
+import { canonicalJson } from "@/utils/canonicalJson";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent } from "@/utils/permissions";
 import { gameAssetCreationValidator, gameAssetValidator } from "@/validators/asset";
@@ -56,6 +62,8 @@ import {
   characterLayoutValidator,
   characterSheetValidator,
 } from "@/validators/characterAsset";
+import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+import { characterModelProfileValidator } from "@/validators/characterModel";
 import { idSchema } from "@/validators/misc";
 
 /** Public asset discovery and authenticated staff mutations through asset query helpers. */
@@ -107,6 +115,48 @@ export const gameAssetRouter = createTRPCRouter({
       } catch (error) {
         return errorResponse(
           error instanceof Error ? error.message : "Could not process this sheet.",
+        );
+      }
+    }),
+  /** Prepare verified model resources without changing the saved design until its asset is submitted. */
+  prepareCharacterModel: protectedProcedure
+    .input(
+      z.object({
+        id: z.string().min(1).max(32),
+        model: characterModelProfileValidator,
+      }),
+    )
+    .output(
+      baseServerResponse.extend({
+        manifest: characterManifestReferenceValidator.optional(),
+        model: characterModelProfileValidator.optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [user, asset] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        fetchGameAsset(ctx.drizzle, input.id),
+      ]);
+      if (!asset || user.isBanned || !canChangeContent(user.role))
+        return errorResponse("Not allowed to prepare character models.");
+      if (input.model.profile !== input.id)
+        return errorResponse("The model must belong to this character design.");
+      try {
+        const previous = await readEditableCharacterModel(
+          input.id,
+          asset.characterManifest,
+        );
+        const prepared = await publishCharacterModel(input.model, previous);
+        return {
+          success: true,
+          message: "Model prepared. Save the asset to publish this design.",
+          ...prepared,
+        };
+      } catch (error) {
+        return errorResponse(
+          error instanceof Error
+            ? error.message
+            : "Could not prepare the character model.",
         );
       }
     }),
@@ -231,7 +281,9 @@ export const gameAssetRouter = createTRPCRouter({
       const nextCursor = ids.length > limit ? currentCursor + 1 : null;
       return {
         data: packCharacterDesigns(
-          await Promise.all(results.map(resolveCharacterAsset)),
+          results.map((row) =>
+            row.type === "CHARACTER" ? { ...row, characterConfig: null } : row,
+          ),
         ),
         nextCursor: nextCursor,
       };
@@ -250,7 +302,9 @@ export const gameAssetRouter = createTRPCRouter({
       if (!result) {
         throw serverError("NOT_FOUND", "gameAsset not found");
       }
-      return resolveCharacterAsset(result);
+      return result.type === "CHARACTER"
+        ? { ...result, characterConfig: null }
+        : result;
     }),
   update: protectedProcedure
     .input(z.object({ id: z.string(), data: gameAssetValidator }))
@@ -263,17 +317,47 @@ export const gameAssetRouter = createTRPCRouter({
       if (!storedEntry || !canChangeContent(user.role) || user.isBanned) {
         return errorResponse(`Not allowed to edit gameAsset`);
       }
-      const entry = await resolveCharacterAsset(storedEntry);
+      const native = input.data.characterManifest;
+      const entry = native ? storedEntry : await resolveCharacterAsset(storedEntry);
       if (entry.type === "CHARACTER" && input.data.type !== "CHARACTER")
         return errorResponse("Character designs must remain character assets.");
       if (input.data.type === "CHARACTER" && entry.id.length > 32)
         return errorResponse(
           "Character design IDs must be at most 32 characters. Create a new character asset instead.",
         );
-      if (input.data.type === "CHARACTER" && !input.data.characterConfig)
+      if (input.data.type === "CHARACTER" && !input.data.characterConfig && !native)
         return errorResponse("Configure both body styles before saving this design.");
-      if (input.data.type !== "CHARACTER" && input.data.characterConfig)
+      if (input.data.type !== "CHARACTER" && (input.data.characterConfig || native))
         return errorResponse("Character settings require a character asset.");
+      if (native) {
+        if (input.data.characterConfig)
+          return errorResponse("Native designs cannot include sprite sheet settings.");
+        try {
+          const model = await readEditableCharacterModel(entry.id, native);
+          if (!model) return errorResponse("The native model is unavailable.");
+          const previous = await readEditableCharacterModel(
+            entry.id,
+            entry.characterManifest,
+          );
+          const verified = await validateCharacterModelResources(model, previous);
+          if (
+            canonicalJson(verified.presentation.surfaces) !==
+            canonicalJson(model.presentation?.surfaces)
+          )
+            return errorResponse(
+              "Prepare the model to refresh its surface controls before saving.",
+            );
+          input.data.image = model.presentation?.poster ?? entry.image;
+          input.data.licenseDetails = "";
+          input.data.url = "";
+        } catch (error) {
+          return errorResponse(
+            error instanceof Error
+              ? error.message
+              : "Could not validate this character model.",
+          );
+        }
+      }
       if (input.data.characterConfig) {
         input.data.licenseDetails = "";
         input.data.url = "";

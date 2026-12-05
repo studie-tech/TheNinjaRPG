@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { TOWER_DEFENSE_UNIT } from "@/libs/rendering/world3d/towerDefenseTerrain";
 import { TD_MAX_ALIVE } from "@/libs/towerDefense/balance";
 import type { TdEnemyKind } from "@/libs/towerDefense/content";
@@ -98,7 +99,10 @@ export const towerDefenseEnemyLooks = (): EnemyLook[] => {
 };
 
 /** One pool per appearance and physical grip shares pose tables across every live member of that role. */
-export const createTowerDefenseActors = async (signal: AbortSignal) => {
+export const createTowerDefenseActors = async (
+  signal: AbortSignal,
+  sources?: CharacterModelSources,
+) => {
   signal.throwIfAborted();
   const looks = towerDefenseEnemyLooks(),
     native = await createCharacterMotionCrowds(
@@ -108,6 +112,7 @@ export const createTowerDefenseActors = async (signal: AbortSignal) => {
       })),
       TD_MAX_ALIVE * 2,
       signal,
+      sources,
     ),
     records = new Map<number, Actor>();
   const dispose = () => {

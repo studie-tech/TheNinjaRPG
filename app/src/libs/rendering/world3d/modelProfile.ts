@@ -12,6 +12,11 @@ import {
   characterModelProfileValidator,
 } from "@/validators/characterModel";
 
+/** A scene shares a current directory; null identifies a design awaiting native publication. */
+export type CharacterModelSources = () => Promise<
+  Readonly<Record<string, CharacterManifestReference | null>>
+>;
+
 let index: Promise<CharacterModelIndex> | undefined;
 
 /** Load the deployment's immutable baseline index once; transient failures remain retryable. */
