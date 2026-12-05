@@ -78,11 +78,28 @@ const {
   twoHandedAnimations,
 } = characterConfigValidator.shape;
 
+const surfaces = z.object({
+  materials: z.array(z.enum(characterMaterials)).max(characterMaterials.length),
+  regions: z.array(z.number().int().min(1).max(7)).max(7),
+});
+const thumbnail = z.object({
+  image: characterMediaUrlValidator,
+  x: z.number().int().min(0).max(896).multipleOf(128),
+  y: z.number().int().min(0).max(896).multipleOf(128),
+});
+
 /** Small profile definitions preserve appearance semantics without downloading sprite pose tables. */
 export const characterModelProfileValidator = z.object({
   version: z.literal(1),
   format: z.literal("model"),
   profile: z.string().min(1).max(32),
+  presentation: z
+    .object({
+      surfaces: z.object({ male: surfaces, female: surfaces }),
+      thumbnails: z.object({ male: thumbnail, female: thumbnail }),
+      poster: characterMediaUrlValidator.optional(),
+    })
+    .optional(),
   metadata: z
     .object({
       category,
@@ -121,16 +138,6 @@ export const characterModelIndexValidator = characterCatalogIndexValidator.exten
   format: z.literal("model"),
 });
 export type CharacterModelIndex = z.infer<typeof characterModelIndexValidator>;
-
-const surfaces = z.object({
-  materials: z.array(z.enum(characterMaterials)).max(characterMaterials.length),
-  regions: z.array(z.number().int().min(1).max(7)).max(7),
-});
-const thumbnail = z.object({
-  image: characterMediaUrlValidator,
-  x: z.number().int().min(0).max(896).multipleOf(128),
-  y: z.number().int().min(0).max(896).multipleOf(128),
-});
 
 /** Staff discovery carries actual model surfaces and baked thumbnail cells, without geometry or pose tables. */
 export const characterModelDesignValidator =

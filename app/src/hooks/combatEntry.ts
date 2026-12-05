@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { api } from "@/app/_trpc/client";
 import { getCombatStateUpdate } from "@/deltas/combat";
-import { fetchCharacterSceneCatalog } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { BATTLE_SFX_ASSET_IDS } from "@/libs/combat/constants";

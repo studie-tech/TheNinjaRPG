@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { api } from "@/app/_trpc/client";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import ContentBox from "@/layout/ContentBox";
 import { getDefaultBattleSizes } from "@/libs/combat/util";
 import {
@@ -21,13 +22,16 @@ import { battlefieldSheetsSchema } from "@/validators/contentReview";
  * .github/scripts/render-battlefield.mjs). It reads only public asset rows.
  */
 export function BattlefieldCaptureScreen() {
+  const sources = useCharacterModelSources();
   const utils = api.useUtils();
 
   useEffect(() => {
     window.tnrBattlefield = {
       renderSheets: (input) =>
-        captureBattlefieldSheets(battlefieldSheetsSchema.parse(input), (ids) =>
-          utils.misc.getAllGameAssetNames.fetch({ ids }),
+        captureBattlefieldSheets(
+          battlefieldSheetsSchema.parse(input),
+          (ids) => utils.misc.getAllGameAssetNames.fetch({ ids }),
+          sources,
         ),
       createPreview: async (input, viewport = "desktop", reverse = false) => {
         const parsed = battlefieldSheetsSchema.parse(input);
@@ -44,6 +48,7 @@ export function BattlefieldCaptureScreen() {
           ids: [...new Set([...sceneAssetIds(scene), ...sceneSoundIds(scene)])],
         });
         return createBattlefieldPreview({
+          sources,
           scene,
           assets,
           viewport,
@@ -62,7 +67,7 @@ export function BattlefieldCaptureScreen() {
     return () => {
       delete window.tnrBattlefield;
     };
-  }, [utils]);
+  }, [utils, sources]);
 
   return (
     <ContentBox title="Battlefield renders" subtitle="Used by the content audit">

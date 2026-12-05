@@ -14,7 +14,9 @@ import {
 } from "@/libs/rendering/frameLoop";
 import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
 import type {
   CharacterAnimationName,
@@ -24,6 +26,8 @@ import type {
 
 /** An on-demand portrait keeps the visible actor until its replacement has finished loading. */
 export const createCharacterModelPreviewScene = async (options: {
+  sources?: CharacterModelSources;
+  getDrafts?: () => ReadonlyMap<string, CharacterModelProfile> | undefined;
   mount: HTMLElement;
   signal: AbortSignal;
   onError: (error: unknown) => void;
@@ -170,6 +174,7 @@ export const createCharacterModelPreviewScene = async (options: {
           appearance,
           animation,
           controller.signal,
+          { sources: options.sources, profiles: options.getDrafts?.() },
         );
         candidate = actor;
         if (disposed || id !== request) {

@@ -13,6 +13,7 @@ import {
 } from "@/libs/rendering/silentBladePresentation";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import {
   createWorldSilentBladeCamp,
@@ -53,6 +54,7 @@ const SETTLE_MS = 2500;
 export const createSilentBladeScene = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
+  sources?: CharacterModelSources;
   onError: (error: unknown) => void;
   level: SbLevelRef;
   appearance?: SpriteAppearance;
@@ -158,6 +160,7 @@ export const createSilentBladeScene = async (options: {
     const root = new Group();
     root.scale.setScalar(scale);
     const model = await createCharacterModelMotion({
+      sources: options.sources,
       appearance,
       animation: "idle",
       signal,

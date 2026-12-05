@@ -161,19 +161,6 @@ export const useCharacterCatalogInvalidation = () => {
         utils.gameAsset.getCharacterLibrary.invalidate(),
         utils.gameAsset.getCharacterCatalog.invalidate(undefined, filters),
         utils.gameAsset.getCharacterSceneCatalog.invalidate(undefined, filters),
-        utils.client.gameAsset.getCharacterSceneCatalog
-          .query(undefined, { context: { skipBatch: true } })
-          .then((catalog) => {
-            // Stop stale writes, then supply saved artwork before pending scene readers settle.
-            const cancelled = utils.gameAsset.getCharacterSceneCatalog.cancel();
-            utils.gameAsset.getCharacterSceneCatalog.setData(undefined, catalog);
-            return cancelled;
-          })
-          .catch(async () => {
-            // A pending obsolete response must not mark the failed refresh as fresh.
-            await utils.gameAsset.getCharacterSceneCatalog.cancel();
-            return utils.gameAsset.getCharacterSceneCatalog.invalidate();
-          }),
       ]);
     },
     [utils],

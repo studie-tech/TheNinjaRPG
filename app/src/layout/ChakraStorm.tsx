@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import type { CsSfx } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import WebGlError from "@/layout/WebGLError";
 import type { CsStage } from "@/libs/chakraStorm/content";
@@ -16,11 +17,13 @@ const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
+  const sources = useCharacterModelSources();
   const { scene, error, isReady } = useGameScene(
     "chakra-storm",
     mount,
     async (element, signal, onError) =>
       createChakraStormScene({
+        sources,
         mount: element,
         signal,
         onError,

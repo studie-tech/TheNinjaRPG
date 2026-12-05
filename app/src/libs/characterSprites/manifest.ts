@@ -137,7 +137,12 @@ export const resolveCharacterAsset = async <
 >(
   asset: T,
 ): Promise<T> => {
-  if (!asset.characterManifest || asset.characterConfig) return asset;
+  if (
+    !asset.characterManifest ||
+    asset.characterManifest.format === "model" ||
+    asset.characterConfig
+  )
+    return asset;
   const { metadata, catalog } = await readCharacterManifest(
     asset.id,
     asset.characterManifest,

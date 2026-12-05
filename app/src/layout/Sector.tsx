@@ -28,6 +28,7 @@ import {
 } from "@/drizzle/constants";
 import type { UserData, VillageStructure } from "@/drizzle/schema";
 import { AUTO_ATTACK_SETTINGS, readAutoAttackSetting } from "@/hooks/autoAttack";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
@@ -2670,6 +2671,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     locations: questLocations,
     mapAssets: sectorWindow.mapAssets,
   };
+  const sources = useCharacterModelSources();
   const travel = useGameScene(
     "travel",
     mountRef,
@@ -2678,6 +2680,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         "@/libs/rendering/world3d/travel"
       );
       return createWorldTravelScene({
+        sources,
         onActorHover: (key, pointerType) => {
           if (key || pointerType !== null) setHoveredActorKey(key);
         },

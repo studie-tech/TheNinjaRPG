@@ -37,6 +37,7 @@ import {
   type CombatMeterFighter,
   createWorldCombatMeters,
 } from "@/libs/rendering/world3d/combatMeters";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import type {
@@ -57,6 +58,7 @@ export interface ChakraStormSceneView {
 export const createChakraStormScene = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
+  sources?: CharacterModelSources;
   onError: (error: unknown) => void;
   seed: string;
   stage: CsStage;
@@ -169,7 +171,7 @@ export const createChakraStormScene = async (options: {
         terrain = value;
         game.scene.add(value.container);
       }),
-      createChakraStormActors(options.stage, signal).then((value) => {
+      createChakraStormActors(options.stage, signal, options.sources).then((value) => {
         actors = value;
         game.scene.add(value.container);
       }),
@@ -178,6 +180,7 @@ export const createChakraStormScene = async (options: {
         game.scene.add(value.container);
       }),
       createCharacterModelMotion({
+        sources: options.sources,
         appearance: options.appearance ?? resolveSpriteAppearance({ gender: "Male" }),
         animation: "combat",
         signal,
