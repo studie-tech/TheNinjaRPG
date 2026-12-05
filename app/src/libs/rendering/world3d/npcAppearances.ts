@@ -393,4 +393,81 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },
+          { slot: "hair", profile: "hair-ponytail", color: "green" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { cloth: "black", secondary: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-aad010a02b",
+            color: "green",
+            materialColors: {
+              cloth: "green",
+              metal: "green",
+              leather: "green",
+              secondary: "green",
+              trim: "black",
+            },
+          },
+          { slot: "BELT", profile: "sash", color: "green" },
+          {
+            slot: "BACK",
+            profile: "backwear-0592743168",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              leather: "brown",
+              metal: "black",
+              secondary: "red",
+              trim: "black",
+            },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },
+          { slot: "hair", profile: "hair-messy", color: "green" },
+          { slot: "legs", profile: "pants", color: "white" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { cloth: "black", secondary: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-ef1ffdc9ab",
+            color: "green",
+            materialColors: {
+              cloth: "green",
+              metal: "green",
+              leather: "green",
+              secondary: "green",
+              trim: "black",
+            },
+          },
+          { slot: "NECKLACE", profile: "scarf", color: "white" },
+          { slot: "BELT", profile: "sash", color: "green" },
+        ],
+      },
+      files: ["Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM"],
+    },
   ];
