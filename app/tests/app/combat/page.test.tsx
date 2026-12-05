@@ -1280,6 +1280,8 @@ it("starts each battle and each visit without the previous battle's selection", 
   );
   const store = getDefaultStore();
   await view.findByText("Active battle first");
+  // The committed battle binds its keyboard listener in a passive effect.
+  await act(async () => {});
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
 
@@ -1289,6 +1291,7 @@ it("starts each battle and each visit without the previous battle's selection", 
     expect(store.get(userContext.combatActionIdAtom)).toBeUndefined(),
   );
 
+  await act(async () => {});
   fireEvent.keyDown(document, { key: "a" });
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicAttack");
   view.unmount();
