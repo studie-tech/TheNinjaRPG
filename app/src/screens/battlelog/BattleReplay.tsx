@@ -357,9 +357,10 @@ export const BattleReplayPlayer = ({
                 aria-label="Playback controls"
                 className="flex min-w-0 flex-col gap-1"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-1">
+                <div className="bg-muted/20 flex min-w-0 flex-1 items-stretch overflow-hidden rounded-lg border">
                   <Button
-                    className="size-11 shrink-0 p-0"
+                    variant="ghost"
+                    className="bg-muted/30 h-auto min-h-14 w-14 shrink-0 self-stretch rounded-none border-r p-0 focus-visible:z-10 focus-visible:ring-inset"
                     aria-label={isPlaying ? "Pause replay" : "Play replay"}
                     title={isPlaying ? "Pause" : "Play"}
                     onClick={togglePlayback}
@@ -382,7 +383,7 @@ export const BattleReplayPlayer = ({
                     <PopoverTrigger asChild>
                       <Button
                         variant="ghost"
-                        className="size-11 shrink-0 p-0"
+                        className="bg-muted/30 data-[state=open]:bg-accent h-auto min-h-14 w-14 shrink-0 self-stretch rounded-none border-l p-0 focus-visible:z-10 focus-visible:ring-inset"
                         aria-label="More playback options"
                         title="Playback options"
                       >
