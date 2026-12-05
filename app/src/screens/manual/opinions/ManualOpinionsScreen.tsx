@@ -44,6 +44,7 @@ export function ManualOpinionsScreen() {
     data: userReviews,
     isPending: reviewsPending,
     isError: reviewsError,
+    fetchStatus: reviewsFetchStatus,
     refetch: retryReviews,
   } = api.reports.getUserStaffReviews.useQuery(undefined, { enabled: !!userData });
 
@@ -106,7 +107,11 @@ export function ManualOpinionsScreen() {
                   positive={review?.positive}
                   review={review?.review}
                   isLoggedIn={!!userData}
-                  isReviewReady={userReviews !== undefined}
+                  canOpenReview={
+                    userReviews !== undefined &&
+                    !reviewsError &&
+                    reviewsFetchStatus === "idle"
+                  }
                 />
               );
             })}
@@ -122,7 +127,7 @@ const StaffReviewCard = ({
   positive,
   review,
   isLoggedIn,
-  isReviewReady,
+  canOpenReview,
 }: StaffReviewCardProps) => {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"rating" | "feedback">("rating");
@@ -156,7 +161,7 @@ const StaffReviewCard = ({
       ),
   });
   const onOpenChange = (next: boolean) => {
-    if (mutation.isPending || (next && !isReviewReady)) return;
+    if (mutation.isPending || (next && !canOpenReview)) return;
     if (next) {
       form.reset({ positive, review: review ?? "", staffUserId: user.userId });
       setStep("rating");
@@ -208,7 +213,7 @@ const StaffReviewCard = ({
           type="button"
           className="focus-visible:outline-ring min-w-0 cursor-pointer rounded-md p-1 text-center focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
           aria-label={`Review ${user.username}`}
-          disabled={!isReviewReady}
+          disabled={!canOpenReview}
         >
           {card}
         </button>
@@ -270,7 +275,7 @@ const StaffReviewCard = ({
         ) : (
           <form
             onSubmit={form.handleSubmit((input) => {
-              if (isReviewReady) mutation.mutate(input);
+              if (!mutation.isPending) mutation.mutate(input);
             })}
             className="space-y-4"
           >
@@ -341,7 +346,7 @@ const StaffReviewCard = ({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={mutation.isPending || !isReviewReady}>
+              <Button type="submit" disabled={mutation.isPending}>
                 <Check className="mr-2 h-4 w-4" />
                 {mutation.isPending ? "Saving…" : "Save review"}
               </Button>
@@ -364,5 +369,5 @@ type StaffReviewCardProps = {
   positive?: boolean;
   review?: string;
   isLoggedIn: boolean;
-  isReviewReady: boolean;
+  canOpenReview: boolean;
 };
