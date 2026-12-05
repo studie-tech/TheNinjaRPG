@@ -23,7 +23,12 @@ export const characterWardrobeCategory = (config: CharacterConfig) => {
     return "outfits";
   if (parts.includes("torso") || config.replacementSlots.includes("shirt"))
     return "tops";
-  if (parts.includes("hips") || parts.includes("legs")) return "bottoms";
+  if (
+    parts.includes("hips") ||
+    parts.includes("legs") ||
+    config.replacementSlots.includes("legs")
+  )
+    return "bottoms";
   if (parts.includes("feet") || config.replacementSlots.includes("feet"))
     return "footwear";
   if (parts.length) return "arms";
