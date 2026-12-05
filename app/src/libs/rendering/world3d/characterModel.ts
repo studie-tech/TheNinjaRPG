@@ -11,6 +11,7 @@ import {
 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { batchCharacterMeshes } from "@/libs/rendering/world3d/characterBatch";
+import { extendCharacterClothRig } from "@/libs/rendering/world3d/characterCloth";
 import {
   type CharacterModelColors,
   colorCharacterGeometry,
@@ -45,7 +46,8 @@ export const createCharacterModel = (
     }
   });
   if (!base) throw new Error("Character model needs a canonical skeleton");
-  const bones = base.skeleton.bones;
+  const bones = [...base.skeleton.bones];
+  const cloth = extendCharacterClothRig(root, bones, pieces);
   const byName = new Map(bones.map((bone) => [bone.name, bone]));
   if (byName.size !== bones.length)
     throw new Error("Character joint names must be unique");
@@ -145,7 +147,7 @@ export const createCharacterModel = (
     batch = batchCharacterMeshes(outfit);
     releaseSkinning = configureCharacterSkinning(outfit);
     releaseFlames = configureCharacterFlames(root);
-    releaseEquipment = configureCharacterEquipment(root, heldSockets);
+    releaseEquipment = configureCharacterEquipment(root, heldSockets, cloth);
     releaseLighting = configureWorldCloudMaterials(root);
     return { root, skeleton, dispose };
   } catch (error) {

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { readCharacterImage } from "@/libs/characterSprites/import";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
+import { readCharacterClothSettings } from "@/libs/rendering/world3d/characterCloth";
 import { readWorldMediaResource } from "@/libs/rendering/world3d/mediaResource";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { chunkArray } from "@/utils/array";
@@ -12,6 +13,7 @@ import { canonicalJson } from "@/utils/canonicalJson";
 import { textureImageUrl } from "@/utils/image";
 import {
   type CharacterModelProfile,
+  characterClothValidator,
   characterFlameValidator,
   characterModelProfileValidator,
 } from "@/validators/characterModel";
@@ -257,6 +259,19 @@ export const validateCharacterModelDocument = (
     checked.add(index);
   };
   for (let index = 0; index < nodes.length; index++) checkHierarchy(index, 0);
+  const clothNodes = nodes.flatMap((node, index) =>
+    node.extras?.characterCloth ? [{ node, index }] : [],
+  );
+  if (clothNodes.length > 16)
+    throw new Error("A character design must use at most 16 secondary cloth joints");
+  const jointNodes = new Set(skins.flatMap((skin) => skin.joints));
+  for (const { node, index } of clothNodes)
+    if (
+      !/^cloth_[a-z0-9_]{1,48}$/.test(node.name ?? "") ||
+      !jointNodes.has(index) ||
+      !nodes.some((parent) => parent.name && parent.children?.includes(index))
+    )
+      throw new Error("Cloth controls need reserved joint names and a named parent");
   for (const node of nodes) {
     if (node.mesh === undefined) continue;
     for (const primitive of meshes[node.mesh]?.primitives ?? []) {
@@ -364,6 +379,9 @@ const modelDocumentValidator = z.object({
         mesh: modelIndex.optional(),
         skin: modelIndex.optional(),
         children: z.array(modelIndex).max(2048).optional(),
+        extras: z
+          .object({ characterCloth: characterClothValidator.optional() })
+          .optional(),
       }),
     )
     .max(2048)
@@ -497,6 +515,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
     shaded = new Set<Material>();
   try {
     loaded.scene.traverse((node) => {
+      if (node.userData.characterCloth) readCharacterClothSettings(node);
       if (!(node instanceof Mesh)) return;
       geometries.add(node.geometry);
       if (node instanceof SkinnedMesh)
