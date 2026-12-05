@@ -185,7 +185,7 @@ export const deleteOpenRyoTrade = (
     .delete(ryoTrade)
     .where(and(eq(ryoTrade.id, offerId), isNull(ryoTrade.purchaserUserId)));
 
-/** Build the `ryoTrade` selection of unsold offers listed before `cutoff`, oldest first. */
+/** Select expired unsold offers whose sellers still exist, so orphaned offers cannot block refunds. */
 export const listExpiredRyoTrades = (
   client: Pick<DrizzleClient, "select">,
   cutoff: Date,
@@ -198,6 +198,7 @@ export const listExpiredRyoTrades = (
       repsForSale: ryoTrade.repsForSale,
     })
     .from(ryoTrade)
+    .innerJoin(creator, eq(ryoTrade.creatorUserId, creator.userId))
     .where(and(isNull(ryoTrade.purchaserUserId), lt(ryoTrade.createdAt, cutoff)))
     .orderBy(asc(ryoTrade.createdAt))
     .limit(limit);

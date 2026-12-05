@@ -81,6 +81,20 @@ describeWithDatabase("expireRyoOffers", () => {
     expect(await reputationOf("seller")).toBe(10);
   });
 
+  it("returns valid offers without an orphaned seller blocking the cleaner", async () => {
+    await listOffer("orphaned", RYO_FOR_REP_DAYS_LISTED + 2, {
+      creatorUserId: "deleted-seller",
+    });
+    await listOffer("expired", RYO_FOR_REP_DAYS_LISTED + 1);
+    const database = await getTestDatabase();
+
+    expect(await expireRyoOffers(database, NOW)).toEqual({ returned: 1 });
+    expect(await offerIds()).toEqual(["orphaned"]);
+    expect(await reputationOf("seller")).toBe(10);
+    expect(await expireRyoOffers(database, NOW)).toEqual({ returned: 0 });
+    expect(await reputationOf("seller")).toBe(10);
+  });
+
   it("preserves the offer when a renamed seller cannot receive a stale refund", async () => {
     await listOffer("expired", RYO_FOR_REP_DAYS_LISTED + 1);
     const database = await getTestDatabase();
