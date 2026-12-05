@@ -122,6 +122,7 @@ import {
   canAssignExperience,
   clampStoredPools,
   cloneAiUsernameCandidates,
+  EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE,
   experienceAssignmentBlockMessage,
   getAssignedCombatStatTotal,
   levelUpBlockMessage,
@@ -2267,7 +2268,7 @@ export const profileRouter = createTRPCRouter({
         ],
       });
       if (!result.success) {
-        return errorResponse("Stats changed while assigning points. Please try again");
+        return errorResponse(EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE);
       } else {
         return actionReadinessResponse(
           {

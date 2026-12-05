@@ -489,6 +489,10 @@ export const experienceAssignmentBlockMessage = (user: Pick<UserData, "rank">) =
     ? "Elite Jonin cannot assign experience. Complete academy milestones to increase your combat stats and level."
     : null;
 
+/** Explains a concurrent profile update so the player can retry the rejected allocation. */
+export const EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE =
+  "Your stats just updated (a training may have finished). Please try assigning your points again.";
+
 /** Assign stats of user, meant for the training dummy and ranked equalization */
 export function manuallyAssignUserStats(user: UserData, stats: AssignableUserStats) {
   for (const stat of CombatStatNames) user[stat] = stats[stat];
