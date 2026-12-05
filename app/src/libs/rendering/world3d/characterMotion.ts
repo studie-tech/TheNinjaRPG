@@ -1,6 +1,7 @@
 import { AnimationMixer, Group, LoopOnce, LoopRepeat } from "three";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -225,6 +226,7 @@ export const createCharacterModelMotion = async (options: {
         action.enabled = true;
         action.paused = false;
         shown.mixer.setTime(Number.isFinite(seconds) ? Math.max(0, seconds) : 0);
+        sampleCharacterEquipment(shown.model.root, shown.mixer, clip, action.time);
         sampleCharacterFlames(shown.model.root, seconds);
         return true;
       },
