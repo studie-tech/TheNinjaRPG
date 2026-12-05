@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterDesigns } from "@/hooks/characterModels";
 import { CharacterAnimationCoverage } from "@/layout/CharacterAnimationCoverage";
 import { CharacterColorSwatches } from "@/layout/CharacterColorSwatches";
 import { CharacterDesignBrowser } from "@/layout/CharacterDesignBrowser";

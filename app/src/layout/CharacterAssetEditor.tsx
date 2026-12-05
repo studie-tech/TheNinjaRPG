@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterSheetDesigns } from "@/hooks/characterSprites";
 import { CharacterAnimationCoverage } from "@/layout/CharacterAnimationCoverage";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
 import {
@@ -66,7 +66,7 @@ export function CharacterAssetEditor({
     data: designs,
     error: catalogError,
     refetch: retryCatalog,
-  } = useCharacterDesigns();
+  } = useCharacterSheetDesigns();
   const [body, setBody] = useState<CharacterBody>("male");
   const [color, setColor] = useState(config.defaultColor);
   const [eyes, setEyes] = useState(config.defaultEyes);

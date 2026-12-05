@@ -1,5 +1,5 @@
+import type { CharacterDesignConfig } from "@/libs/characterSprites/designs";
 import { characterDesignCoverage } from "@/libs/characterSprites/designs";
-import type { CharacterConfig } from "@/validators/characterAsset";
 import type {
   CharacterBody,
   CharacterMaterialColors,
@@ -13,12 +13,18 @@ export const CharacterAnimationCoverage = ({
   eyes,
   materialColors,
 }: {
-  config: CharacterConfig;
+  config: CharacterDesignConfig;
   body: CharacterBody;
   color?: string;
   eyes?: string;
   materialColors?: CharacterMaterialColors;
 }) => {
+  if ("format" in config)
+    return (
+      <p className="text-muted-foreground text-xs">
+        Uses the shared character rig. Preview each motion to check the fit.
+      </p>
+    );
   const coverage = characterDesignCoverage(config, body, color, eyes, materialColors);
   const supplied = coverage
     .filter((pose) => pose.supplied)
