@@ -687,20 +687,23 @@ describe("combat result screen", () => {
   });
 
   it.each([
-    ["Won", "/profile"],
-    ["Lost", "/travel"],
+    ["Won", "/profile", "/profile"],
+    ["Lost", "/travel", "/travel"],
   ] as const)(
     "opens the profile for the first fight's reward, and the map for a rematch (%s)",
-    async (outcome, destination) => {
-      const fight = tutorialSteps.TUTORIAL_STEPS.findIndex(
-        (step) => step.id === "combat-fight",
-      );
-      state.profile = { ...state.profile, tutorialOn: true, tutorialStep: fight };
-      state.currentStep = tutorialSteps.TUTORIAL_STEPS[fight];
-      // The win's progress write may still be on its way when Continue is pressed.
-      state.fetchProfile.mockResolvedValueOnce({
-        userData: { tutorialOn: true, tutorialStep: fight, status: "AWAKE" },
-      });
+    async (outcome, nextLessonPage, destination) => {
+      state.profile = { ...state.profile, tutorialOn: true, tutorialStep: 8 };
+      state.currentStep = {
+        id: "combat-fight",
+        chapter: "arrival",
+        title: "Fight!",
+        description: "",
+        page: "/combat",
+      };
+      const nextPage = vi
+        .spyOn(tutorialLib, "getTutorialNextLessonPage")
+        .mockReturnValue(nextLessonPage);
+      spies.push(nextPage);
       const { view } = mount({
         battle: makeGuidedBattle({ battleType: "QUEST" }),
         result: result({ outcome, curHealth: 50 } as never),
@@ -708,6 +711,8 @@ describe("combat result screen", () => {
       });
       fireEvent.click(view.getByRole("link", { name: "Continue" }));
       await waitFor(() => expect(state.push).toHaveBeenCalledWith(destination));
+      // The lesson after the fight is read from the confirmed profile and the outcome.
+      expect(nextPage).toHaveBeenCalledWith(expect.anything(), 9, outcome);
     },
   );
 
