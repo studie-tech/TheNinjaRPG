@@ -122,6 +122,10 @@ export const validateCharacterModelResources = async (
         const actual = surfaces.get(canonicalJson(reduced));
         if (canonicalJson(actual?.rigs) !== canonicalJson(expected?.rigs))
           throw new Error("Character detail levels must preserve the source rig.");
+        if (canonicalJson(actual?.coverage) !== canonicalJson(expected?.coverage))
+          throw new Error(
+            "Character detail levels must preserve body coverage labels.",
+          );
         if (
           canonicalJson([actual?.materials, actual?.regions]) !==
           canonicalJson([expected?.materials, expected?.regions])
@@ -464,6 +468,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
   const materials = new Set<number>(),
     regions = new Set<number>(),
     rigs = new Set<string>(),
+    coverage = new Set<number>(),
     geometries = new Set<BufferGeometry>(),
     shaded = new Set<Material>();
   try {
@@ -481,6 +486,9 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
         region =
           node.geometry.getAttribute("_dye_region") ??
           node.geometry.getAttribute("_body_region");
+      const natural = node.geometry.getAttribute("_body_region");
+      if (natural && (natural.itemSize !== 1 || natural.count !== position.count))
+        throw new Error("Body coverage must label each model vertex.");
       if (region && (region.itemSize !== 1 || region.count !== position.count))
         throw new Error("Cloth regions must label each model vertex.");
       for (let i = 0; i < position.count; i++) {
@@ -488,6 +496,10 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
           ![position.getX(i), position.getY(i), position.getZ(i)].every(Number.isFinite)
         )
           throw new Error("Model positions must be finite.");
+        const covered = natural?.getX(i) ?? 0;
+        if (!Number.isInteger(covered) || covered < 0 || covered > 7)
+          throw new Error("The model has an invalid body coverage label.");
+        coverage.add(covered);
         const code = channel?.getX(i) ?? 0;
         if (!Number.isInteger(code) || code < 0 || code > characterMaterials.length)
           throw new Error("The model has an invalid dye channel.");
@@ -529,6 +541,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
       materials: [...materials].map((id) => characterMaterials[id - 1]!).sort(),
       regions: [...regions].sort(),
       rigs: [...rigs].sort(),
+      coverage: [...coverage].sort(),
     };
   } finally {
     for (const geometry of geometries) geometry.dispose();
