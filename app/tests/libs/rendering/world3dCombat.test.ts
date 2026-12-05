@@ -20,6 +20,7 @@ import * as effects from "@/libs/rendering/world3d/combatEffects";
 import * as feedback from "@/libs/rendering/world3d/combatFeedback";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { readVisualEffects } from "@/libs/visualEffects";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
@@ -364,6 +365,53 @@ it("holds later turns behind a form arrival and clears the hold on a recorded se
   expect(f.options.onPresent.mock.calls.at(-1)?.[0].battle.version).toBe(3);
   expect(field.isPresenting()).toBe(false);
   expect(f.options.onError).not.toHaveBeenCalled();
+});
+
+it("targets and inspects a large AI from an occupied outer hex", async () => {
+  const f = fixture();
+  const target = f.state.battle.usersState[1]!;
+  target.isAi = true;
+  target.battleFootprintRadius = 1;
+  const field = await createWorldCombatScene(f.options);
+  const tile = field.grid.getHex({ col: 5, row: 2 })!;
+  const ground = worldGroundPoint(tile, tile.width);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(
+      new Vector3(ground.x, worldGroundHeight(tile) + 10, ground.z),
+      new Vector3(0, -1, 0),
+    ),
+  );
+  f.game.canvas.dispatchEvent(
+    new MouseEvent("pointermove", { clientX: 5, clientY: 5 }),
+  );
+  f.advance(100);
+  expect(f.options.onHover).toHaveBeenLastCalledWith(
+    expect.objectContaining({ tileKey: "5,2", userId: "target" }),
+  );
+  const tap = () => {
+    for (const type of ["pointerdown", "pointerup"])
+      f.game.canvas.dispatchEvent(
+        new MouseEvent(type, { button: 0, clientX: 5, clientY: 5 }),
+      );
+  };
+  tap();
+  expect(f.options.onTap).toHaveBeenLastCalledWith(
+    tile,
+    expect.objectContaining({ tileKey: "5,2", userId: "target" }),
+  );
+  f.state.battle = {
+    ...f.state.battle,
+    version: 2,
+    usersState: f.state.battle.usersState.map((user) => ({
+      ...user,
+      battleFootprintRadius: 0,
+    })),
+  };
+  field.seek();
+  f.advance(200);
+  tap();
+  expect(f.options.onTap).toHaveBeenLastCalledWith(tile, undefined);
+  expect(f.options.onHover).toHaveBeenLastCalledWith(null);
 });
 
 it("does not pick fighters through a nearer physical obstacle", async () => {

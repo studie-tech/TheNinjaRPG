@@ -56,19 +56,38 @@ it("keeps a model renderer through gender, face-focus and facing edits without a
 
 it("retains usable form controls and retries an unavailable model on the same renderer", async () => {
   scene.show.mockRejectedValueOnce(new Error("Model unavailable"));
-  const view = render(<CharacterPreview user={{}} />);
+  const view = render(<CharacterPreview user={{}} allowHeadZoom />);
   const retry = await view.findByRole("button", { name: "Retry preview" });
   expect(view.getByRole("img").getAttribute("aria-busy")).toBe("false");
-  expect(
-    view
-      .getByRole("button", { name: "Rotate character preview" })
-      .hasAttribute("disabled"),
-  ).toBe(true);
+  expect(view.queryByRole("button", { name: "Rotate character preview" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Face" })).toBeNull();
   expect(view.getByRole("status").textContent).toContain("You can continue editing");
   fireEvent.click(retry);
   await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
   expect(scene.show).toHaveBeenCalledTimes(2);
   expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
+});
+
+it("rebuilds a failed renderer on retry and restores preview controls", async () => {
+  const view = render(<CharacterPreview user={{}} allowHeadZoom />);
+  await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
+  const failedScene = scene;
+  const failure = new Error("Graphics context lost");
+  const factory = vi.spyOn(modelScene, "createCharacterModelPreviewScene");
+  factory.mock.calls[0]![0].onError(failure);
+  const retry = await view.findByRole("button", { name: "Retry preview" });
+  expect(failedScene.dispose).toHaveBeenCalledTimes(1);
+  expect(view.getByRole("img").getAttribute("aria-busy")).toBe("false");
+  expect(view.queryByRole("button", { name: "Face" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Rotate character preview" })).toBeNull();
+  scene = controller();
+  fireEvent.click(retry);
+  await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
+  expect(factory).toHaveBeenCalledTimes(2);
+  expect(scene.show).toHaveBeenCalledTimes(1);
+  expect(view.getByRole("button", { name: "Face" })).toBeDefined();
+  fireEvent.click(view.getByRole("button", { name: "Rotate character preview" }));
+  expect(scene.rotate).toHaveBeenCalledTimes(1);
 });
 
 it("keeps renderer callbacks live without reloading the current model", async () => {

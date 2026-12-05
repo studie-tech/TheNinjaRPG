@@ -12,6 +12,7 @@ import {
   Vector3,
 } from "three";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
+import { combatFootprintScale } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { CUE_IMPACT, type HitSeverity } from "@/libs/combat/playback";
 import { isClone } from "@/libs/combat/summon";
@@ -160,7 +161,10 @@ export const createWorldCombatActors = (options: {
               appearance,
               animation: "combat",
               detail: characterModelDetail(
-                1.8 * CHARACTER_SCALE * (options.pixelsPerMetre?.() ?? Infinity),
+                1.8 *
+                  CHARACTER_SCALE *
+                  combatFootprintScale(record.user) *
+                  (options.pixelsPerMetre?.() ?? Infinity),
               ),
               signal: controller.signal,
               invalidate: options.invalidate,
@@ -215,9 +219,7 @@ export const createWorldCombatActors = (options: {
           const art = visual.motion?.root ?? visual.fallback?.sprite;
           if (art) {
             const bounds = new Box3().setFromObject(art);
-            record.height =
-              (bounds.isEmpty() ? 2 : Math.max(1.7, bounds.max.y)) * CHARACTER_SCALE +
-              0.25;
+            record.modelHeight = bounds.isEmpty() ? 2 : Math.max(1.7, bounds.max.y);
             record.art.add(art);
           }
         }
@@ -296,7 +298,7 @@ export const createWorldCombatActors = (options: {
           target: tile,
           head,
           hud: { id: user.userId, head, visible: true, show: false },
-          height: 2.2,
+          modelHeight: 2,
           phase: alea(user.userId)() * 2,
           yaw: user.direction === "left" ? -Math.PI / 2 : Math.PI / 2,
           signature: "",
@@ -308,6 +310,9 @@ export const createWorldCombatActors = (options: {
         records.set(user.userId, record);
       }
       record.user = user;
+      const scale = CHARACTER_SCALE * combatFootprintScale(user);
+      record.art.scale.setScalar(scale);
+      record.ring.scale.setScalar(scale);
       if (seek) record.arrival = undefined;
       const appearance = resolveWorldActorAppearance(user),
         signature = JSON.stringify(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
@@ -485,6 +490,7 @@ export const createWorldCombatActors = (options: {
       }
       for (const record of records.values()) {
         const { user, root, art, visual } = record,
+          scale = CHARACTER_SCALE * combatFootprintScale(user),
           alive = stillInBattle(user),
           held = heldForms.has(user.userId),
           standing = held || alive || (user.isOriginal && user.risesAgain);
@@ -578,11 +584,11 @@ export const createWorldCombatActors = (options: {
           (!record.arrival || record.arrival.startedAt !== undefined);
         if (grave && root.visible) fallen.push(record);
         record.proxy.scale.set(
-          grave ? 1 : CHARACTER_SCALE,
-          grave ? 0.55 : CHARACTER_SCALE,
-          grave ? 1 : CHARACTER_SCALE,
+          grave ? 1 : scale,
+          grave ? 0.55 : scale,
+          grave ? 1 : scale,
         );
-        record.proxy.position.y = grave ? 0.55 : CHARACTER_SCALE;
+        record.proxy.position.y = grave ? 0.55 : scale;
         record.proxy.visible =
           ((!!visual && (art.visible || grave)) || record.missing) &&
           (!record.arrival || record.arrival.startedAt !== undefined);
@@ -613,7 +619,7 @@ export const createWorldCombatActors = (options: {
         record.proxy.position.z = art.position.z;
         if (motion && art.visible) {
           record.detail = characterModelDetail(
-            1.8 * CHARACTER_SCALE * pixelsPerMetre,
+            1.8 * scale * pixelsPerMetre,
             record.detail,
           );
           motion.setDetail(record.detail);
@@ -662,7 +668,7 @@ export const createWorldCombatActors = (options: {
             : 0.8;
         record.head.copy(root.position);
         record.head.x += art.position.x;
-        record.head.y += record.height;
+        record.head.y += record.modelHeight * scale + 0.25;
         record.head.z += art.position.z;
         record.hud.visible = root.visible && art.visible && alive;
         record.hud.show = selected || hovered;
@@ -746,7 +752,7 @@ type Fighter = {
   target: TerrainHex;
   head: Vector3;
   hud: CombatMeterFighter;
-  height: number;
+  modelHeight: number;
   detail?: CharacterModelDetail;
   phase: number;
   yaw: number;
