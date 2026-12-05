@@ -102,6 +102,8 @@ it.each([
   ["Hzww9EQvYURJOyy9xQVHevxIThUauQkGJEBY3D2cPqy8f5sp", "male", "gloves"],
   ["Hzww9EQvYURJUWiiuGPILCIhwPniJ69VxpvAbTDWkOyGzS8r", "male", "bow-recurve-01"],
   ["Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r", "male", "backwear-a82035900a"],
+  ["Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "male", "hair-ponytail"],
+  ["Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM", "male", "hair-messy"],
 ] as const)(
   "retains the authored native body and equipment for %s",
   (file, body, profile) => {
@@ -134,4 +136,20 @@ it("does not assign a named outfit to shared fallback artwork", () => {
         "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxxDnnmUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
     })?.layers.some((layer) => layer.profile === "paired-katana"),
   ).toBe(true);
+});
+
+it.each([
+  "Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+  "Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+])("preserves the authored green hair independently of clothing for %s", (file) => {
+  const appearance = resolveWorldActorAppearance({
+    isNpc: true,
+    avatar: `https://uploadthing.b-cdn.net/f/${file}`,
+  });
+  expect(appearance?.layers.find((layer) => layer.slot === "hair")?.color).toBe(
+    "green",
+  );
+  expect(appearance?.layers.find((layer) => layer.slot === "body")?.color).toBe(
+    "light",
+  );
 });
