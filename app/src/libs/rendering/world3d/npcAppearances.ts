@@ -918,4 +918,178 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "red",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "robe",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "red",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-5c7f7cc8ec",
+            color: "red",
+            materialColors: {
+              cloth: "black",
+              secondary: "red",
+              leather: "red",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "sash",
+            color: "red",
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {},
+          },
+          {
+            slot: "HAND_1",
+            profile: "elemental-staff",
+            color: "orange",
+            materialColors: {
+              wood: "brown",
+              metal: "gold",
+              cloth: "orange",
+              secondary: "yellow",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "hood-sack",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "Hzww9EQvYURJ2rVyuJnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
+        "Hzww9EQvYURJYiZTrMOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+        "Hzww9EQvYURJzutuUjlemvaQu94EYJs8HpxVzofny6iPtbgC",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "red",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "LEGS",
+            profile: "trousers-2d0d87cf7a",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "red",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-ddb2c12959",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "red",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-1937fffde3",
+            color: "red",
+            materialColors: {
+              cloth: "black",
+              secondary: "red",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "sash",
+            color: "red",
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {},
+          },
+          {
+            slot: "HAND_1",
+            profile: "elemental-staff",
+            color: "orange",
+            materialColors: {
+              wood: "brown",
+              metal: "gold",
+              cloth: "orange",
+              secondary: "yellow",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "hood-sack",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "Hzww9EQvYURJeCmP948yV3OvUJQExAi0bGoIZDF74LqSnHRd",
+        "Hzww9EQvYURJrJzcGqhuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+      ],
+    },
   ];

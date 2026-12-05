@@ -236,19 +236,26 @@ describeWithDatabase("native character catalog migration", () => {
       format: "model",
       category: "body",
     });
+    expect(byId.get("elemental-staff")).toMatchObject({
+      name: "Elemental staff",
+      hidden: false,
+      characterConfig: null,
+      characterManifest: { format: "model", category: "equipment" },
+    });
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(actual);
   });
 
-  it("preserves staff edits to an existing practice figure", async () => {
+  it("preserves staff edits to existing authored designs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL("../../drizzle/migrations/0217_next_spiral.sql", import.meta.url),
         "utf8",
       );
-    await db
-      .insert(gameAsset)
-      .values({ ...asset, id: "training-dummy", name: "Custom dummy" });
+    await db.insert(gameAsset).values([
+      { ...asset, id: "training-dummy", name: "Custom dummy" },
+      { ...asset, id: "elemental-staff", name: "Custom staff" },
+    ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(before);

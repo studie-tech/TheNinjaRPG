@@ -58,7 +58,8 @@ export const createCharacterPoseAtlas = (
     throw new Error("Crowd motion table exceeds its GPU budget");
   const data = new Float32Array(width * height * 4),
     bounds = new Box3(),
-    measure = createWorldShadowBounds(),
+    // Unlit attachments do not cast shadows but still need conservative crowd culling bounds.
+    measure = createWorldShadowBounds(true),
     mixer = new AnimationMixer(model.root);
   model.root.updateMatrixWorld(true);
   const inverseRoot = model.root.matrixWorld.clone().invert(),
