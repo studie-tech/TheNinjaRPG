@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
   BoxGeometry,
+  Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -69,3 +70,76 @@ it("rejects malformed or lit effects before changing the mesh", () => {
   expect(() => configureCharacterFlames(root)).toThrow();
   expect(mesh.material).toBe(source);
 });
+
+it("keeps independent emitter origins, heights and phases in one mesh and material", () => {
+  const root = new Group(),
+    source = new MeshBasicMaterial(),
+    geometry = new BoxGeometry(0.1, 0.6, 0.1),
+    mesh = new Mesh(geometry, source),
+    count = geometry.getAttribute("position").count,
+    origins = new Float32BufferAttribute(new Float32Array(count * 3), 3),
+    heights = new Float32BufferAttribute(new Float32Array(count), 1);
+  for (let i = 0; i < count; i++) {
+    origins.setXYZ(i, i < count / 2 ? -0.5 : 0.5, 0, 0);
+    heights.setX(i, i < count / 2 ? 0.2 : 0.4);
+  }
+  geometry.setAttribute("_flame_origin", origins);
+  geometry.setAttribute("_flame_height", heights);
+  source.userData.characterFlame = { origin: [0, 0, 0], height: 0.6 };
+  root.add(mesh);
+  const release = configureCharacterFlames(root);
+  expect(root.children).toEqual([mesh]);
+  expect(Array.isArray(mesh.material)).toBe(false);
+  expect(mesh.geometry.getAttribute("characterFlameOrigin").getX(0)).toBe(-0.5);
+  expect(mesh.geometry.getAttribute("characterFlameOrigin").getX(count - 1)).toBe(0.5);
+  expect(mesh.geometry.getAttribute("characterFlameExtent").getX(0)).toBeCloseTo(0.2);
+  expect(
+    mesh.geometry.getAttribute("characterFlameExtent").getX(count - 1),
+  ).toBeCloseTo(0.4);
+  expect(mesh.geometry.getAttribute("characterFlamePhase").getX(0)).not.toBe(
+    mesh.geometry.getAttribute("characterFlamePhase").getX(count - 1),
+  );
+  expect(mesh.geometry.boundingBox!.min.x).toBeLessThan(-0.5);
+  expect(mesh.geometry.boundingBox!.max.x).toBeGreaterThan(0.5);
+  release();
+  expect(mesh.geometry).toBe(geometry);
+  expect(mesh.material).toBe(source);
+  geometry.dispose();
+  source.dispose();
+});
+
+it.each(["missing-height", "bad-size", "bad-count", "nonfinite-origin", "zero-height"])(
+  "rejects %s emitter data without taking ownership of the source",
+  (fault) => {
+    const root = new Group(),
+      source = new MeshBasicMaterial(),
+      geometry = new BoxGeometry(),
+      mesh = new Mesh(geometry, source),
+      count = geometry.getAttribute("position").count,
+      origins = new Float32BufferAttribute(new Float32Array(count * 3), 3),
+      heights = new Float32BufferAttribute(new Float32Array(count).fill(0.3), 1);
+    geometry.setAttribute("_flame_origin", origins);
+    if (fault !== "missing-height") geometry.setAttribute("_flame_height", heights);
+    if (fault === "bad-size")
+      geometry.setAttribute(
+        "_flame_origin",
+        new Float32BufferAttribute(new Float32Array(count), 1),
+      );
+    if (fault === "bad-count")
+      geometry.setAttribute(
+        "_flame_origin",
+        new Float32BufferAttribute(new Float32Array((count - 1) * 3), 3),
+      );
+    if (fault === "nonfinite-origin") origins.setX(count - 1, Number.NaN);
+    if (fault === "zero-height") heights.setX(count - 1, 0);
+    source.userData.characterFlame = { origin: [0, 0, 0], height: 0.6 };
+    root.add(mesh);
+    const cloned = vi.spyOn(geometry, "clone");
+    expect(() => configureCharacterFlames(root)).toThrow();
+    expect(cloned).not.toHaveBeenCalled();
+    expect(mesh.geometry).toBe(geometry);
+    expect(mesh.material).toBe(source);
+    geometry.dispose();
+    source.dispose();
+  },
+);
