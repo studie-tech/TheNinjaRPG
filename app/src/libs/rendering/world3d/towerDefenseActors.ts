@@ -1,10 +1,12 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { TOWER_DEFENSE_UNIT } from "@/libs/rendering/world3d/towerDefenseTerrain";
 import { TD_MAX_ALIVE } from "@/libs/towerDefense/balance";
 import type { TdEnemyKind } from "@/libs/towerDefense/content";
 import { type TdEnemy, type TdState, tdIsPhased } from "@/libs/towerDefense/sim";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
@@ -102,6 +104,7 @@ export const towerDefenseEnemyLooks = (): EnemyLook[] => {
 export const createTowerDefenseActors = async (
   signal: AbortSignal,
   sources?: CharacterModelSources,
+  options: Parameters<typeof createCharacterMotionCrowds>[4] = {},
 ) => {
   signal.throwIfAborted();
   const looks = towerDefenseEnemyLooks(),
@@ -113,8 +116,14 @@ export const createTowerDefenseActors = async (
       TD_MAX_ALIVE * 2,
       signal,
       sources,
+      options,
     ),
-    records = new Map<number, Actor>();
+    records = new Map<number, Actor>(),
+    heights = new Float32Array(looks.length),
+    details: (CharacterModelDetail | undefined)[] = Array.from(
+      { length: looks.length },
+      () => options.detail ?? "full",
+    );
   const dispose = () => {
     native.dispose();
     records.clear();
@@ -188,7 +197,33 @@ export const createTowerDefenseActors = async (
         if (record) record.attackAt = now;
       },
       /** Clamped death poses and independent distance-driven walks use the same canonical geometry as individual rigs. */
-      render: (state: TdState, now: number, reduced: boolean, point: Point) => {
+      render: (
+        state: TdState,
+        now: number,
+        reduced: boolean,
+        point: Point,
+        pixelsPerMetre = Infinity,
+      ) => {
+        // One tier per family follows its largest active silhouette, including enlarged bosses.
+        heights.fill(0);
+        for (const record of records.values()) {
+          const family = enemyFamily(record.enemy.kind);
+          heights[family] = Math.max(
+            heights[family] ?? 0,
+            1.8 *
+              (1.5 * record.enemy.size * (record.enemy.boss ? 1.25 : 1)) *
+              pixelsPerMetre,
+          );
+        }
+        for (let family = 0; family < looks.length; family++) {
+          const height = heights[family] ?? 0;
+          if (!height) continue;
+          const detail = characterModelDetail(height, details[family]);
+          if (detail !== details[family]) {
+            details[family] = detail;
+            void native.setDetail(family, detail);
+          }
+        }
         native.begin();
         for (const record of records.values()) {
           const enemy = record.enemy,
