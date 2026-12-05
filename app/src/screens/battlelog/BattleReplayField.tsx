@@ -1,17 +1,22 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
+import { useLightLayout } from "@/hooks/light-layout";
+import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import Loader from "@/layout/Loader";
+import { getAudioPreference } from "@/libs/audioPreferences";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import {
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
+import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 
 /** The combat scene without combat drivers, subscriptions, inputs or tutorial effects. */
 export default function BattleReplayField({
@@ -21,6 +26,7 @@ export default function BattleReplayField({
   actorId,
   assetIds,
   onPresent,
+  resourceBattle = battle,
 }: {
   battle: ReturnedBattle;
   animate: boolean;
@@ -28,7 +34,10 @@ export default function BattleReplayField({
   actorId?: string;
   assetIds: string[];
   onPresent: (logVersion?: number) => void;
+  resourceBattle?: ReturnedBattle;
 }) {
+  const config = useCombatPreferences();
+  const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
@@ -49,6 +58,12 @@ export default function BattleReplayField({
   const cue = actor?.spriteAction;
   const target =
     cue && getBattleGrid(1, battle).getHex({ col: cue.longitude, row: cue.latitude });
+  useEffect(() => {
+    const urls = loadedAssets
+      ?.filter((asset) => asset.type === "SFX")
+      .map((asset) => asset.url);
+    if (urls?.length) void preloadAudioBuffers(urls);
+  }, [loadedAssets]);
   useLayoutEffect(() => {
     presented.current = onPresent;
     if (artwork.current.battleId !== battle.id)
@@ -68,10 +83,10 @@ export default function BattleReplayField({
       assets: artwork.current.assets,
       requestedIds: artwork.current.requestedIds,
       active: animate,
-      sound: false,
-      volume: 0,
-      showGridNumbers: true,
-      showHexOutlines: true,
+      sound: getAudioPreference("sfxOn"),
+      volume: savedSfxVolume(),
+      showGridNumbers: config.showGridNumbers,
+      showHexOutlines: config.showHexOutlines,
       inspect: false,
       targetTiles: target ? [target] : [],
     };
@@ -87,19 +102,25 @@ export default function BattleReplayField({
         characterCatalog: await loadCatalog(),
         getSnapshot: () => {
           if (!snapshot.current) throw new Error("Replay snapshot unavailable");
-          return snapshot.current;
+          return {
+            ...snapshot.current,
+            sound: getAudioPreference("sfxOn"),
+            volume: savedSfxVolume(),
+          };
         },
         onPresent: ({ logVersion }) => presented.current(logVersion),
         onTap: () => {},
         onHover: () => {},
         onZoom: () => {},
-        play: () => {},
+        play: (url, volume) => {
+          void playPreloadedAudio(url, volume);
+        },
         initialZoom: 1,
-        lightLayout: false,
+        lightLayout,
         interactive: false,
         showInitialAppearance: false,
       }),
-    battle.id,
+    `${battle.id}:${lightLayout}`,
   );
   useLayoutEffect(() => {
     if (scene.isReady) presented.current();
@@ -112,10 +133,24 @@ export default function BattleReplayField({
   }, [seek, scene.isReady]);
   useLayoutEffect(() => {
     scene.scene.current?.refresh();
-  }, [battle, animate, loadedAssets, scene.isReady]);
+  }, [
+    battle,
+    animate,
+    loadedAssets,
+    scene.isReady,
+    config.showGridNumbers,
+    config.showHexOutlines,
+  ]);
   return (
-    <div className="overflow-hidden rounded-md border">
+    <div className="relative overflow-hidden rounded-md border">
       <div ref={mount} />
+      {scene.isReady && (
+        <CombatResourceBars
+          battle={resourceBattle}
+          userId={resourceBattle.activeUserId ?? ""}
+          visibility={config.resourceBarsVisibility}
+        />
+      )}
       {assets.isError ? (
         <div role="alert" className="p-3">
           Could not load replay artwork.{" "}

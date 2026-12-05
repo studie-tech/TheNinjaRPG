@@ -14,6 +14,11 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  ID_SFX_MOVE,
+  ID_SFX_TRANSFORMATION_BURST,
+  ID_SFX_TRANSFORMATION_SURGE,
+} from "@/drizzle/constants";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import CombatHistory from "@/layout/CombatHistory";
 import Loader from "@/layout/Loader";
@@ -71,13 +76,28 @@ export const BattleReplayPlayer = ({
     [entries, visiblePosition],
   );
   const assetIds = useMemo(
-    () =>
-      combatEffectAssetIds(
-        (frames ?? []).flatMap((frame) => [
-          ...frame.usersEffects,
-          ...frame.groundEffects,
-        ]),
-      ),
+    () => [
+      ...new Set([
+        ID_SFX_MOVE,
+        ID_SFX_TRANSFORMATION_BURST,
+        ID_SFX_TRANSFORMATION_SURGE,
+        ...combatEffectAssetIds(
+          (frames ?? []).flatMap((frame) => [
+            ...frame.usersEffects,
+            ...frame.groundEffects,
+          ]),
+        ),
+        ...(frames ?? [])
+          .flatMap((frame) => [
+            ...(frame.extraState.sfxAssets ?? []),
+            ...[...frame.usersEffects, ...frame.groundEffects].flatMap((effect) => [
+              effect.appearSfx,
+              effect.disappearSfx,
+            ]),
+          ])
+          .filter((id): id is string => !!id),
+      ]),
+    ],
     [frames],
   );
   const present = useCallback(
@@ -434,6 +454,7 @@ export const BattleReplayPlayer = ({
         key={battleId}
         seek={seek}
         battle={desiredBattle}
+        resourceBattle={battle}
         assetIds={assetIds}
         onPresent={present}
         actorId={entries[position]?.userId}

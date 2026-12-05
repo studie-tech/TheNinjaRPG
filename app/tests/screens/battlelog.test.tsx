@@ -14,6 +14,7 @@ import * as client from "@/app/_trpc/client";
 import { IMG_BASIC_ATTACK, IMG_BASIC_CLEANSE } from "@/drizzle/constants";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as ContentBox from "@/layout/ContentBox";
+import * as globalAudio from "@/layout/GlobalAudioProvider";
 import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
 import { BattleLogScreen } from "@/screens/battlelog/BattleLogScreen";
 import { BattleReplay } from "@/screens/battlelog/BattleReplay";
@@ -23,6 +24,7 @@ import {
   flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
+  swapProperty,
 } from "../setup/browserGlobals";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../setup/combat";
 import { deferred } from "../setup/deferred";
@@ -30,6 +32,7 @@ import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 let queryClient: QueryClient;
+const restoreFullscreen: (() => void)[] = [];
 const battleId = "recorded-battle";
 const socketHandlers = new Map<
   string,
@@ -46,8 +49,10 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     combat: testApi.combat,
     reports: testApi.reports,
+    profile: testApi.profile,
     useUtils: testApi.useUtils,
   });
+  vi.spyOn(globalAudio, "useGlobalAudio").mockReturnValue({} as never);
   mockUserContextValue({
     data: { userId: "hero", role: "USER", showBattleDescription: true },
     pusher: {
@@ -80,6 +85,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   cleanup();
+  for (const restore of restoreFullscreen.splice(0)) restore();
   await flushRadixFocus();
   restoreBrowserGlobals();
   queryClient.clear();
@@ -1148,4 +1154,67 @@ it("labels the presented action and waits for the final presentation before anno
   expect(actionLog.queryByText(/Recorded action 2$/)).toBeNull();
   expect(actionLog.getByText(/Recorded action 1$/)).toBeTruthy();
   expect(view.getByText("50 / 100 HP")).toBeTruthy();
+});
+
+it("keeps the replay frame mounted through full screen, tabs and Escape", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
+  const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
+  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  fireEvent.click(view.getByRole("button", { name: "Next action" }));
+  const field = view.container.querySelector("canvas");
+  expect(field).toBeTruthy();
+  const position = view.getByRole("slider").getAttribute("aria-valuenow");
+  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+  expect(document.body.style.overflow).toBe("hidden");
+  expect(
+    view.getByRole("button", { name: "Exit full screen" }).getAttribute("aria-pressed"),
+  ).toBe("true");
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Log" }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Replay" }));
+  expect(view.container.querySelector("canvas")).toBe(field);
+  expect(view.getByRole("slider").getAttribute("aria-valuenow")).toBe(position);
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(view.getByRole("button", { name: "Full screen" })).toBeTruthy();
+  expect(document.body.style.overflow).toBe("");
+  expect(view.container.querySelector("canvas")).toBe(field);
+});
+
+it("keeps combat settings inside browser full screen and follows a system exit", async () => {
+  let fullscreenElement: Element | null = null;
+  restoreFullscreen.push(swapProperty(document, "fullscreenElement", null));
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    get: () => fullscreenElement,
+  });
+  const request = vi.fn(function (this: HTMLElement) {
+    fullscreenElement = this;
+    document.dispatchEvent(new Event("fullscreenchange"));
+    return Promise.resolve();
+  });
+  restoreFullscreen.push(
+    swapProperty(HTMLElement.prototype, "requestFullscreen", request),
+  );
+  const { view } = setup();
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "Full screen" })),
+  );
+  expect(request).toHaveBeenCalledWith({ navigationUI: "hide" });
+  fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
+  const settings = await view.findByRole("dialog", { name: "Combat settings" });
+  expect(document.fullscreenElement?.contains(settings)).toBe(true);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Battle" }));
+  expect(view.getByRole("switch", { name: "Grid numbers" })).toBeTruthy();
+  expect(view.getByRole("combobox", { name: "Resource bars" })).toBeTruthy();
+  expect(view.queryByRole("switch", { name: "Small action icons" })).toBeNull();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Layout" }));
+  expect(view.getByRole("switch", { name: "Light layout" })).toBeTruthy();
+  expect(view.queryByRole("switch", { name: "Use tabs" })).toBeNull();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Visual effects" }));
+  expect(view.getByRole("tabpanel", { name: "Visual effects" })).toBeTruthy();
+  act(() => {
+    fullscreenElement = null;
+    document.dispatchEvent(new Event("fullscreenchange"));
+  });
+  expect(view.getByRole("button", { name: "Full screen" })).toBeTruthy();
+  expect(document.body.style.overflow).toBe("");
 });

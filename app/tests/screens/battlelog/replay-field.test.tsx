@@ -69,10 +69,17 @@ const setup = (read: (ids: string[]) => unknown) => {
     return read((input as { ids: string[] }).ids);
   });
   const onPresent = vi.fn();
-  const screen = (battle: ReturnedBattle, ids: string[], seek = 0, animate = true) => (
+  const screen = (
+    battle: ReturnedBattle,
+    ids: string[],
+    seek = 0,
+    animate = true,
+    resourceBattle = battle,
+  ) => (
     <TrpcTestProviders client={trpc} queryClient={queryClient}>
       <BattleReplayField
         battle={battle}
+        resourceBattle={resourceBattle}
         assetIds={ids}
         animate={animate}
         seek={seek}
@@ -192,4 +199,96 @@ it("seeks and pauses in place without rebuilding the scene", async () => {
   expect(view.container.querySelector("canvas")).toBe(instance.canvas);
   expect(instances).toHaveLength(1);
   expect(instance.dispose).not.toHaveBeenCalled();
+});
+
+it("applies shared battlefield preferences without replacing the canvas or seeking", async () => {
+  const keys = [
+    "showGridNumbers",
+    "combatShowHexOutlines",
+    "combatResourceBarsVisibility",
+  ];
+  const saved = keys.map((key) => localStorage.getItem(key));
+  const update = (key: string, value: unknown) =>
+    act(() => {
+      window.dispatchEvent(
+        new window.CustomEvent("localStorageSync", {
+          detail: { key, value: JSON.stringify(value) },
+        }),
+      );
+    });
+  try {
+    localStorage.setItem(keys[0]!, "false");
+    localStorage.setItem(keys[1]!, "false");
+    localStorage.setItem(keys[2]!, '"off"');
+    const { view } = setup(() => [first]);
+    await waitFor(() => expect(instances).toHaveLength(1));
+    const instance = instances[0]!;
+    await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
+    instance.seek.mockClear();
+    instance.refresh.mockClear();
+    expect(instance.options.getSnapshot().showGridNumbers).toBe(false);
+    expect(instance.options.getSnapshot().showHexOutlines).toBe(false);
+    update(keys[0]!, true);
+    update(keys[1]!, true);
+    expect(instance.options.getSnapshot().showGridNumbers).toBe(true);
+    expect(instance.options.getSnapshot().showHexOutlines).toBe(true);
+    expect(instance.refresh).toHaveBeenCalled();
+    expect(instance.seek).not.toHaveBeenCalled();
+    expect(instance.dispose).not.toHaveBeenCalled();
+    expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+  } finally {
+    keys.forEach((key, index) => {
+      const value = saved[index];
+      if (value === null || value === undefined) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    });
+  }
+});
+
+it("shows the presented fighter's resources and hides them with the shared preference", async () => {
+  const saved = localStorage.getItem("combatResourceBarsVisibility");
+  localStorage.setItem("combatResourceBarsVisibility", '"on"');
+  try {
+    const { view, screen, battle } = setup(() => [first]);
+    const shown = {
+      ...battle,
+      activeUserId: "hero",
+      usersState: [
+        makeBattleUser("hero", { username: "Hero", curHealth: 80, maxHealth: 100 }),
+      ],
+    };
+    await waitFor(() => expect(instances).toHaveLength(1));
+    view.rerender(
+      screen(
+        {
+          ...shown,
+          version: battle.version + 1,
+          usersState: [makeBattleUser("hero", { curHealth: 40 })],
+        },
+        [first.id],
+        0,
+        true,
+        shown,
+      ),
+    );
+    expect(
+      view
+        .getByRole("progressbar", { name: "Hero: Health" })
+        .getAttribute("aria-valuenow"),
+    ).toBe("80");
+    expect(view.getByRole("progressbar", { name: "Hero: Chakra" })).toBeTruthy();
+    expect(view.getByRole("progressbar", { name: "Hero: Stamina" })).toBeTruthy();
+    act(() =>
+      window.dispatchEvent(
+        new window.CustomEvent("localStorageSync", {
+          detail: { key: "combatResourceBarsVisibility", value: '"off"' },
+        }),
+      ),
+    );
+    expect(view.queryByRole("progressbar", { name: "Hero: Health" })).toBeNull();
+    expect(instances).toHaveLength(1);
+  } finally {
+    if (saved === null) localStorage.removeItem("combatResourceBarsVisibility");
+    else localStorage.setItem("combatResourceBarsVisibility", saved);
+  }
 });
