@@ -141,6 +141,8 @@ it.each([
   ["Hzww9EQvYURJtxNzH9GUYJDfpFXWm3nrcPluEtIZqyLkaSV1", "male", "tunic-7115ecdb31"],
   ["Hzww9EQvYURJVRemPkOF2veAXohUuE59nTQHRJIYjtiG18aF", "male", "neck-wrap"],
   ["Hzww9EQvYURJvWQ2jpEmSnXwslYEpV1yOeNL8gMtqhjPdf36", "male", "back-polearm"],
+  ["Hzww9EQvYURJuJlo2UCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b", "male", "glowing-eyes"],
+  ["Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA", "male", "shadow-body"],
   [
     "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
     "male",
