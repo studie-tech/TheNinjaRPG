@@ -47,7 +47,7 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
     userQuests: u.userQuests,
   }));
 
-  // A fight the tutorial teaches ends with one way forward: back where it began.
+  // A fight the tutorial teaches ends with one way forward to its next lesson.
   // The battle carries that identity from initiation (isTutorialGuidedBattle), so an
   // ordinary fight during the tutorial keeps its usual follow-ups.
   const isTutorialFight =

@@ -182,10 +182,9 @@ export const isTutorialPageMatch = (stepPage: string | undefined, pathname: stri
 };
 
 /**
- * Where a fight the tutorial taught leaves the player: back where it began, from where the
- * next lesson shows the way. A lesson waiting on the profile, where every other fight
- * returns the player anyway, opens at once: the first fight's reward is claimed there,
- * and a trip back to the map only to be sent to the profile lost new players.
+ * Where a guided fight leaves the player: the hospital when healing is needed, or the
+ * profile when the next lesson waits there so its reward is within reach. Other fights
+ * return where they began, from where the next lesson shows the way.
  * Undefined for a player the tutorial no longer guides.
  */
 export const getTutorialBattleReturnPage = (
