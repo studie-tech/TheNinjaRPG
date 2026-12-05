@@ -1,9 +1,10 @@
 import { isPlainObject } from "@/utils/typeutils";
 
-/** Suppress operations containing credentials, private image bytes or signed source URLs. */
+/** Suppress operations containing credentials, anonymous feedback, private image bytes or signed source URLs. */
 export const hasSensitiveTrpcInput = (path: string | undefined) =>
   Boolean(
-    path === "upload.image" ||
+    path?.startsWith("survey.") ||
+      path === "upload.image" ||
       path?.startsWith("meta.") ||
       path === "register.createCharacter" ||
       path?.startsWith("merch.") ||

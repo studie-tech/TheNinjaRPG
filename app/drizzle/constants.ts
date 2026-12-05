@@ -5835,3 +5835,9 @@ export const KESSEN_LACQUER_RARE_SLOT_WEIGHTS: Record<KessenPackTier, number> = 
   FORBIDDEN: 10,
 };
 export const KESSEN_PACK_NORMAL_SLOTS = 4;
+
+/** Anonymous survey response scale and authoring limits. */
+export const SURVEY_SCORE_MIN = 1;
+export const SURVEY_SCORE_MAX = 5;
+export const SURVEY_MAX_REPUTATION_REWARD = 10000;
+export const SURVEY_DESCRIPTION_MAX_LENGTH = 10000;

@@ -79,6 +79,7 @@ import { staffRouter } from "./routers/staff";
 import { stealthRouter } from "./routers/stealth";
 import { stripeRouter } from "./routers/stripe";
 import { supportRouter } from "./routers/support";
+import { surveyRouter } from "./routers/survey";
 import { territoryWarRouter } from "./routers/territoryWar";
 import { titleRouter } from "./routers/title";
 import { tournamentRouter } from "./routers/tournament";
@@ -149,6 +150,7 @@ export const appRouter = createTRPCRouter({
   parentalControls: parentalControlsRouter,
 
   poll: pollRouter,
+  survey: surveyRouter,
   profile: profileRouter,
   pets: petsRouter,
   petSpecies: petSpeciesRouter,

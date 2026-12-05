@@ -101,6 +101,7 @@ import {
 import { revisionSql } from "@/queries/definitionRevisions";
 import { questPartyRelations } from "@/queries/questParty";
 import { questRevisionColumns, questRevisionRelation } from "@/queries/questRevisions";
+import { selectUnansweredSurveys } from "@/queries/survey";
 import { userCardColumns } from "@/queries/userColumns";
 import {
   activeWarAllyWhere,
@@ -118,6 +119,7 @@ import {
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { fetchGameSettings } from "@/server/utils/caches/gameSettings";
 import { hasOpenPoll } from "@/server/utils/caches/openPolls";
+import { hasOpenSurvey } from "@/server/utils/caches/openSurveys";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { hashIp } from "@/server/utils/ipHash";
 import { resolveQuestRevisions } from "@/server/utils/questRevisions";
@@ -347,6 +349,13 @@ export const fetchAllGameSettings = async (client: DrizzleClient) => {
  * caller a clone for its own subset. The lobby and raid cutoffs are evaluated against
  * the first caller's `now`, which is well inside the minute-scale windows they describe.
  */
+
+/** Request-scoped survey alerts use a small shared gate to avoid idle per-user reads. */
+export const fetchHasUnansweredSurveys = (client: DrizzleClient, userId: string) =>
+  scopedRead(`unansweredSurveys:${userId}`, async () => {
+    if (!(await hasOpenSurvey(client))) return [];
+    return selectUnansweredSurveys(client, userId);
+  });
 
 /**
  * Load a request-scoped active-poll lookup excluding polls already voted on by this user.

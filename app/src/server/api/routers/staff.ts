@@ -32,6 +32,7 @@ import {
   rankedUserRewards,
   silentBladeClaimReceipt,
   silentBladeProgress,
+  surveyResponse,
   towerDefenseClaimReceipt,
   towerDefenseRun,
   userQuestAttempt,
@@ -872,6 +873,7 @@ export const staffRouter = createTRPCRouter({
         updateUserHomeForUpdateUserId(ctx.drizzle, input),
         ...[
           huntingSession,
+          surveyResponse,
           huntingProgress,
           huntingReceipt,
           adClick,

@@ -14,6 +14,7 @@ import {
   kessenRankedQueue,
   metaConsent,
   metaTracking,
+  surveyResponse,
   userCosmetic,
   userCosmeticSlot,
   warehouseDepositLedger,
@@ -235,6 +236,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     // A linked ad click goes with the character, so a recreated one is not reported again.
     ...[
       huntingSession,
+      surveyResponse,
       huntingProgress,
       huntingReceipt,
       adClick,

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { buildMetadata } from "@/libs/seo";
 
 export const metadata: Metadata = buildMetadata({
-  title: "Staff Feedback",
+  title: "Opinions",
   description:
-    "Anonymously review the staff of TheNinja-RPG, the free browser-based ninja MMORPG. Only the game owner sees the reviews.",
+    "Share anonymous game feedback through owner surveys and staff reviews in TheNinja-RPG, the free browser-based ninja MMORPG.",
   path: "/manual/opinions",
 });
 

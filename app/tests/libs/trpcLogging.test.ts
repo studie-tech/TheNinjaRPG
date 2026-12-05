@@ -46,6 +46,8 @@ const request = async (
 
 describe("credential-safe client logging", () => {
   for (const path of [
+    "survey.submit",
+    "survey.getResponses",
     "upload.image",
     "meta.synchronizeConsent",
     "register.createCharacter",

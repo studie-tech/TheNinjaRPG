@@ -570,6 +570,9 @@ export const canEditClans = (role: UserRole) => {
 export const canAddNonCustomPollOptions = (role: UserRole) =>
   CONTENT_MANAGER_ROLES.includes(role);
 
+/** Only game owners manage surveys and read anonymous responses. */
+export const canManageSurveys = (role: UserRole) => role === "OWNER";
+
 export const canCreatePolls = (role: UserRole) => CONTENT_MANAGER_ROLES.includes(role);
 
 export const canEditPolls = (role: UserRole) => CONTENT_MANAGER_ROLES.includes(role);

@@ -8,6 +8,8 @@ import {
   jutsu,
   jutsuLoadout,
   notification,
+  survey,
+  surveyResponse,
   userData,
   userJutsu,
   userVote,
@@ -16,6 +18,7 @@ import {
 import { getWorldCyclePosition } from "@/libs/dayNight";
 import { NO_JUTSU_EQUIPPED_NOTIFICATION } from "@/libs/userNotifications";
 import { profileRouter } from "@/server/api/routers/profile";
+import { invalidateOpenSurveys } from "@/server/utils/caches/openSurveys";
 import { dungeonBattleState, dungeonContent } from "../../../../setup/dungeon";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
 import {
@@ -41,6 +44,8 @@ describeWithDatabase("profile read notification waves", () => {
       dungeonRun,
       dungeonMember,
       notification,
+      survey,
+      surveyResponse,
       farmPlot,
       jutsu,
       jutsuLoadout,
@@ -81,6 +86,43 @@ describeWithDatabase("profile read notification waves", () => {
         (await callerFor(profileRouter, id)).getUser(),
       ),
     );
+  });
+
+  it("notifies players of unanswered surveys and clears answered or closed surveys", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(profileRouter, PLAYER_ID);
+    await db.insert(survey).values({
+      id: "profile-survey",
+      title: "Game feedback",
+      description: "Your thoughts",
+    });
+    await invalidateOpenSurveys();
+    const opened = await caller.getUser();
+    expect(opened.notifications).toContainEqual({
+      href: "/manual/opinions#surveys",
+      name: "Unanswered Surveys",
+      color: "blue",
+    });
+    await db.insert(surveyResponse).values({
+      id: "profile-response",
+      userId: PLAYER_ID,
+      surveyId: "profile-survey",
+      score: 3,
+      description: "Feedback",
+    });
+    expect(
+      (await caller.getUser()).notifications.some(
+        (notice) => notice.href === "/manual/opinions#surveys",
+      ),
+    ).toBe(false);
+    await db.delete(surveyResponse);
+    await db.update(survey).set({ isActive: false });
+    await invalidateOpenSurveys();
+    expect(
+      (await caller.getUser()).notifications.some(
+        (notice) => notice.href === "/manual/opinions#surveys",
+      ),
+    ).toBe(false);
   });
 
   it.each([false, true])(
