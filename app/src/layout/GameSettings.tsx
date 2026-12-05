@@ -1,7 +1,7 @@
 "use client";
 
 import { RefreshCw, Settings, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { NativeSettingsEntry } from "@/components/native/NativeSettingsEntry";
 import { Button } from "@/components/ui/button";
@@ -24,11 +24,7 @@ import { GameLayoutPicker } from "@/layout/GameLayoutPicker";
 import { useGlobalAudio } from "@/layout/GlobalAudioProvider";
 import Link from "@/layout/Link";
 import { UncontrolledSliderField } from "@/layout/SliderField";
-import {
-  getAudioPreference,
-  isLocalAudioSession,
-  setLocalAudioPreference,
-} from "@/libs/audioPreferences";
+import { isLocalAudioSession, setLocalAudioPreference } from "@/libs/audioPreferences";
 import {
   LIGHT_LAYOUT_STORAGE_KEY,
   SWAP_SIDEBARS_STORAGE_KEY,
@@ -42,7 +38,7 @@ import {
 import type { UserWithRelations } from "@/routers/profile";
 import { useActiveLayout } from "@/utils/LayoutContext";
 import { clamp } from "@/utils/math";
-import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
+import { safeLocalStorageSetItem } from "@/utils/storage";
 
 /** Audio and preference fields consumed by settings and playback. */
 export type GameSettingsUser = Pick<
@@ -82,24 +78,14 @@ export const useGameSettings = (
   const {
     audioEnabled,
     setAudioEnabled,
+    sfxOn,
+    setSfxEnabled: applySfxEnabled,
     buttonSfxOn,
     setButtonSfxOn,
     sfxVolume,
     setSfxVolume,
     requiresInteraction,
   } = useGlobalAudio();
-
-  // Mount flag to keep SSR/CSR output in sync
-  const [isClient, setIsClient] = useState(false);
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
-
-  // SFX preference state
-  const getInitialSfxState = (): boolean => {
-    return getAudioPreference("sfxOn", userData?.sfxOn);
-  };
-  const [sfxOn, setSfxOn] = useState<boolean>(true);
 
   // Light layout preference state
   const [lightLayout, setLightLayout] = useLocalStorage<boolean>(
@@ -116,23 +102,6 @@ export const useGameSettings = (
   // Embedded iframe mute state
   const { isIframesMuted, setIframesMuted } = useIframeMute();
 
-  // Sync saved SFX changes without overwriting a local toggle on unrelated profile refreshes.
-  const savedSfxOn = userData?.sfxOn;
-  useEffect(() => {
-    if (!isClient) return;
-    if (isLocalAudioSession()) {
-      setSfxOn(getInitialSfxState());
-      return;
-    }
-    if (typeof savedSfxOn === "boolean") {
-      setSfxOn(savedSfxOn);
-      // Non-React celebration playback reads the current account preference from storage.
-      safeLocalStorageSetItem("sfxOn", JSON.stringify(savedSfxOn));
-    } else {
-      setSfxOn(safeLocalStorageGetItem("sfxOn") !== "false");
-    }
-  }, [isClient, savedSfxOn]);
-
   // Update preferences mutation
   const { mutate: updatePreferences } = api.profile.updatePreferences.useMutation({
     onSuccess: async (result) => {
@@ -143,12 +112,8 @@ export const useGameSettings = (
   });
 
   const setSfxEnabled = (enabled: boolean) => {
-    const isLocalPreference = setLocalAudioPreference("sfxOn", enabled);
-    if (!isLocalPreference) {
-      safeLocalStorageSetItem("sfxOn", JSON.stringify(enabled));
-    }
-    setSfxOn(enabled);
-    if (userData && !isLocalPreference) {
+    applySfxEnabled(enabled);
+    if (userData && !isLocalAudioSession()) {
       updatePreferences({ sfxOn: enabled });
       if (updateUser) {
         void updateUser({ sfxOn: enabled });
