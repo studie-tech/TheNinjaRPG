@@ -106,6 +106,7 @@ export function ManualOpinionsScreen() {
                   positive={review?.positive}
                   review={review?.review}
                   isLoggedIn={!!userData}
+                  isReviewReady={userReviews !== undefined}
                 />
               );
             })}
@@ -121,6 +122,7 @@ const StaffReviewCard = ({
   positive,
   review,
   isLoggedIn,
+  isReviewReady,
 }: StaffReviewCardProps) => {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"rating" | "feedback">("rating");
@@ -154,7 +156,7 @@ const StaffReviewCard = ({
       ),
   });
   const onOpenChange = (next: boolean) => {
-    if (mutation.isPending) return;
+    if (mutation.isPending || (next && !isReviewReady)) return;
     if (next) {
       form.reset({ positive, review: review ?? "", staffUserId: user.userId });
       setStep("rating");
@@ -204,8 +206,9 @@ const StaffReviewCard = ({
       <DialogTrigger asChild>
         <button
           type="button"
-          className="focus-visible:outline-ring min-w-0 cursor-pointer rounded-md p-1 text-center focus-visible:outline-2"
+          className="focus-visible:outline-ring min-w-0 cursor-pointer rounded-md p-1 text-center focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
           aria-label={`Review ${user.username}`}
+          disabled={!isReviewReady}
         >
           {card}
         </button>
@@ -266,7 +269,9 @@ const StaffReviewCard = ({
           </div>
         ) : (
           <form
-            onSubmit={form.handleSubmit((input) => mutation.mutate(input))}
+            onSubmit={form.handleSubmit((input) => {
+              if (isReviewReady) mutation.mutate(input);
+            })}
             className="space-y-4"
           >
             <div className="flex items-center justify-between gap-2 rounded-md border p-3">
@@ -336,7 +341,7 @@ const StaffReviewCard = ({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={mutation.isPending}>
+              <Button type="submit" disabled={mutation.isPending || !isReviewReady}>
                 <Check className="mr-2 h-4 w-4" />
                 {mutation.isPending ? "Saving…" : "Save review"}
               </Button>
@@ -359,4 +364,5 @@ type StaffReviewCardProps = {
   positive?: boolean;
   review?: string;
   isLoggedIn: boolean;
+  isReviewReady: boolean;
 };

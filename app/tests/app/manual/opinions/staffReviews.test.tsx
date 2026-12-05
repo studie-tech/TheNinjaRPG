@@ -45,6 +45,7 @@ let overview: {
   isFetching: boolean;
 };
 const refetch = vi.fn();
+const retryOwnReviews = vi.fn();
 const ownerQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
   ...overview,
   refetch,
@@ -82,7 +83,7 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     profile: {
       getPublicUsers: {
-        useQuery: () => ({ data: { data: [member] }, isPending: false }),
+        useQuery: () => ({ data: { data: [member] }, isPending: false, refetch }),
       },
     },
     reports: {
@@ -113,7 +114,9 @@ beforeEach(() => {
           refetch,
         }),
       },
-      getUserStaffReviews: { useQuery: () => ownReviews },
+      getUserStaffReviews: {
+        useQuery: () => ({ ...ownReviews, refetch: retryOwnReviews }),
+      },
       upsertStaffReview: { useMutation: () => ({ mutate, isPending: false }) },
     },
   });
@@ -198,8 +201,47 @@ it("offers recovery after an owner query fails", () => {
   expect(refetch).toHaveBeenCalled();
 });
 
-it("keeps a review draft open when a background read fails", () => {
+it("blocks reviewing after an initial read failure until retry loads existing feedback", async () => {
   signIn("USER");
+  ownReviews = { isPending: false, isError: true };
+  const view = render(<ManualOpinionsScreen />);
+  const trigger = view.getByRole("button", {
+    name: "Review DemoModerator",
+  }) as HTMLButtonElement;
+  expect(trigger.disabled).toBe(true);
+  fireEvent.click(trigger);
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(mutate).not.toHaveBeenCalled();
+
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  expect(retryOwnReviews).toHaveBeenCalledTimes(1);
+  ownReviews = {
+    data: [{ targetUserId: "staff", positive: true, review: "Helpful explanations" }],
+    isPending: false,
+    isError: false,
+  };
+  view.rerender(<ManualOpinionsScreen />);
+  expect(trigger.disabled).toBe(false);
+  fireEvent.click(trigger);
+  fireEvent.click(view.getByRole("button", { name: "Needs improvement" }));
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Helpful explanations",
+  );
+  fireEvent.click(view.getByRole("button", { name: "Save review" }));
+  await waitFor(() =>
+    expect(mutate).toHaveBeenCalledWith({
+      staffUserId: "staff",
+      positive: false,
+      review: "Helpful explanations",
+    }),
+  );
+});
+
+it("keeps a review draft open and saveable when a background read fails", async () => {
+  signIn("USER");
+  ownReviews.data = [
+    { targetUserId: "staff", positive: true, review: "Helpful explanations" },
+  ];
   const view = render(<ManualOpinionsScreen />);
   fireEvent.click(view.getByRole("button", { name: "Review DemoModerator" }));
   fireEvent.click(view.getByRole("button", { name: "Needs improvement" }));
@@ -210,6 +252,17 @@ it("keeps a review draft open when a background read fails", () => {
   view.rerender(<ManualOpinionsScreen />);
   expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
     "Unsaved feedback",
+  );
+  expect(
+    (view.getByRole("button", { name: "Save review" }) as HTMLButtonElement).disabled,
+  ).toBe(false);
+  fireEvent.click(view.getByRole("button", { name: "Save review" }));
+  await waitFor(() =>
+    expect(mutate).toHaveBeenCalledWith({
+      staffUserId: "staff",
+      positive: false,
+      review: "Unsaved feedback",
+    }),
   );
   fireEvent.click(view.getByRole("button", { name: "Cancel" }));
   expect(view.getByRole("alert").textContent).toContain(
