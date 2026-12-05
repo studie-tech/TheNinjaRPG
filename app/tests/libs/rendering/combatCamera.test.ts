@@ -108,6 +108,7 @@ const setup = async (
   } as unknown as GameRenderer;
   vi.spyOn(runtime, "createGameRenderer").mockResolvedValue(game);
   const onTap = vi.fn(),
+    onZoom = vi.fn(),
     scene = await createCombatScene({
       mount: document.createElement("div"),
       signal: game.signal,
@@ -115,7 +116,7 @@ const setup = async (
       getSnapshot: () => snapshot,
       onTap,
       onHover: vi.fn(),
-      onZoom: vi.fn(),
+      onZoom,
       play() {},
       initialZoom: zoom,
       lightLayout,
@@ -170,6 +171,7 @@ const setup = async (
     drag,
     refresh,
     onTap,
+    onZoom,
     resize: () => resize(390, height),
   };
 };
@@ -185,6 +187,51 @@ describe("combat camera gestures", () => {
     expect(world.y + bounds.minY * world.scale.y).toBeLessThanOrEqual(
       game.renderer.height + 0.001,
     );
+  });
+
+  it("persists ordinary absolute zoom and restores it on scene recreation", async () => {
+    const fixture = await setup(1.5);
+    vi.useFakeTimers();
+    try {
+      fixture.game.canvas.dispatchEvent(
+        new window.WheelEvent("wheel", { deltaY: -100, cancelable: true }),
+      );
+      fixture.tick();
+      vi.advanceTimersByTime(300);
+      expect(fixture.onZoom).toHaveBeenLastCalledWith(fixture.world.scale.x);
+    } finally {
+      vi.useRealTimers();
+    }
+    const saved = fixture.onZoom.mock.calls[0]![0] as number;
+    fixture.scene.dispose();
+    const recreated = await setup(saved);
+    expect(recreated.world.scale.x).toBeCloseTo(saved);
+  });
+
+  it("keeps enlarged manual zoom in its scene and reopens fitted without changing saved zoom", async () => {
+    const fixture = await setup(1.5, true, { footprintRadius: 2 });
+    const fitted = fixture.world.scale.x;
+    expect(fitted).toBeLessThan(1);
+    vi.useFakeTimers();
+    try {
+      fixture.game.canvas.dispatchEvent(
+        new window.WheelEvent("wheel", { deltaY: -100, cancelable: true }),
+      );
+      fixture.tick();
+      expect(fixture.world.scale.x).toBeGreaterThan(fitted);
+      const manual = fixture.world.scale.x;
+      fixture.refresh();
+      fixture.resize();
+      fixture.tick();
+      expect(fixture.world.scale.x).toBeCloseTo(manual);
+      vi.advanceTimersByTime(300);
+      expect(fixture.onZoom).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+    fixture.scene.dispose();
+    const recreated = await setup(1.5, true, { footprintRadius: 2 });
+    expect(recreated.world.scale.x).toBeCloseTo(fitted);
   });
 
   it("defers scenery reconciliation to the first frame's appearance suppression", async () => {

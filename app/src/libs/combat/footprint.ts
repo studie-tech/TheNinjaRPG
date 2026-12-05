@@ -102,22 +102,15 @@ export const planCombatPlacements = (
   const placed = [...occupied];
   // Authored packs must not turn admission into an unbounded combinatorial search.
   let budget = 20_000;
+  const fits = (user: Footprint, p: { x: number; y: number }) =>
+    budget-- > 0 &&
+    canPlaceCombatant({ ...user, userId: undefined }, p.x, p.y, placed, [], bounds);
   const place = (offset: number): boolean => {
     const entry = ordered[offset];
     if (!entry) return true;
     for (const p of candidates[entry.index] ?? []) {
-      if (--budget < 0) return false;
-      if (
-        !canPlaceCombatant(
-          { ...entry.user, userId: undefined },
-          p.x,
-          p.y,
-          placed,
-          [],
-          bounds,
-        )
-      )
-        continue;
+      if (budget <= 0) return false;
+      if (!fits(entry.user, p)) continue;
       locations[entry.index] = p;
       placed.push({
         ...entry.user,
@@ -127,7 +120,26 @@ export const planCombatPlacements = (
         curHealth: 1,
         fledBattle: false,
       });
-      if (place(offset + 1)) return true;
+      // The next recursion checks its own candidates. Check later fighters now so
+      // a blocked arrival cannot multiply unrelated earlier arrangements.
+      let canFinish = true;
+      for (let later = offset + 2; later < ordered.length; later++) {
+        const remaining = ordered[later];
+        if (!remaining) break;
+        let hasCandidate = false;
+        for (const p of candidates[remaining.index] ?? []) {
+          if (budget <= 0) break;
+          if (fits(remaining.user, p)) {
+            hasCandidate = true;
+            break;
+          }
+        }
+        if (!hasCandidate) {
+          canFinish = false;
+          break;
+        }
+      }
+      if (canFinish && place(offset + 1)) return true;
       placed.pop();
     }
     return false;

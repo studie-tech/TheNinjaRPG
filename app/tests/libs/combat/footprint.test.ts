@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import { getTargetUser, insertAction } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
 import { advanceEncounterWave } from "@/libs/combat/encounters";
@@ -10,7 +10,10 @@ import {
   planCombatPlacements,
 } from "@/libs/combat/footprint";
 import { rollStartingGroundEffects } from "@/libs/combat/initiation";
-import { allocateBattleSpawnLocations } from "@/libs/combat/participants";
+import {
+  allocateBattleSpawnLocations,
+  getBattleSpawnLocations,
+} from "@/libs/combat/participants";
 import { applyEffects } from "@/libs/combat/process";
 import { move, redirection } from "@/libs/combat/tags";
 import { placeTutorialOpponentsNearby } from "@/libs/combat/tutorialPlacement";
@@ -20,6 +23,8 @@ import {
   combatActorParts,
   combatFrameBounds,
 } from "@/libs/rendering/scenes/combatActors";
+import { shuffle } from "@/utils/array";
+import { aleaUint32, secureRandomInt } from "@/utils/math";
 import { insertAiSchema } from "@/validators/aiInput";
 import { DamageTag, MoveTag, SummonTag, WoundTag } from "@/validators/combat";
 import {
@@ -350,6 +355,78 @@ describe("AI battlefield footprints", () => {
       };
       expect(combatFootprintDistance(a, b)).toBeGreaterThan(0);
     }
+  });
+
+  it("fits a crowded mixed-size roster under a blocked-last-fighter shuffle", () => {
+    const users = [0, 0, 0, 1, 1, 0, 2, 2].map((radius, index) => ({
+      ...giant(radius),
+      userId: `arrival-${index}`,
+    }));
+    const side = (index: number) => (index < 5 ? "left" : "right");
+    let draw = 1;
+    const source = vi
+      .spyOn(crypto, "getRandomValues")
+      .mockImplementation((array: Uint32Array) => {
+        array[0] = aleaUint32(draw++);
+        return array;
+      });
+    try {
+      const candidates = users.map((_, index) =>
+        shuffle(getBattleSpawnLocations(12, 10, side(index)), secureRandomInt),
+      );
+      draw = 1;
+      const allocated = allocateBattleSpawnLocations(users, side, 12, 10);
+      const planned = planCombatPlacements(users, candidates, [], {
+        width: 12,
+        height: 10,
+      });
+      expect(planned).toBeDefined();
+      expect([...allocated.values()]).toEqual(planned!);
+      const placed = users.map((user, index) => ({
+        ...user,
+        longitude: allocated.get(index)!.x,
+        latitude: allocated.get(index)!.y,
+      }));
+      for (const [index, user] of placed.entries()) {
+        expect(candidates[index]).toContainEqual(allocated.get(index));
+        expect(
+          canPlaceCombatant(user, user.longitude, user.latitude, placed, [], {
+            width: 12,
+            height: 10,
+          }),
+        ).toBe(true);
+      }
+    } finally {
+      source.mockRestore();
+    }
+  });
+
+  it("counts forward checks within the placement work limit", () => {
+    let checks = 0;
+    const blocked = {
+      get x() {
+        checks++;
+        return -1;
+      },
+      y: 1,
+    };
+    const users = [0, 1, 2].map((index) => ({
+      ...giant(0),
+      userId: `arrival-${index}`,
+    }));
+    expect(
+      planCombatPlacements(
+        users,
+        [
+          [{ x: 1, y: 1 }],
+          [{ x: 2, y: 1 }],
+          Array.from({ length: 20_001 }, () => blocked),
+        ],
+        [],
+        { width: 12, height: 10 },
+      ),
+    ).toBeUndefined();
+    expect(checks).toBeLessThan(20_000);
   });
 
   it("keeps a cramped next wave pending without mutating its fighters, then spawns once space opens", () => {

@@ -440,10 +440,10 @@ export const createCombatScene = async (options: {
         transform();
         invalidateHighlights();
         if (zoomTimer !== null) clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(
-          () => options.onZoom(zoom / frameBounds.minimumZoom),
-          300,
-        );
+        zoomTimer = setTimeout(() => {
+          // Enlarged bounds reopen fitted; their manual zoom stays within this scene.
+          if (frameBounds.minimumZoom === 1) options.onZoom(zoom);
+        }, 300);
       },
     });
     game.setResize(() => {
