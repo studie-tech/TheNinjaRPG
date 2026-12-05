@@ -151,11 +151,11 @@ export const createCharacterModelPreviewScene = async (options: {
   options.signal.addEventListener("abort", dispose, { once: true });
   return {
     dispose,
-    /** Apply staff metadata to leased native geometry and report the actual motion duration. */
+    /** Preview the same verified native appearance as gameplay and report its motion duration. */
     show: async (
       appearance: SpriteAppearance,
       animation: CharacterAnimationName,
-      catalog: CharacterCatalog | Promise<CharacterCatalog> | undefined,
+      _catalog: CharacterCatalog | undefined,
       focus: "body" | "head" = "body",
     ) => {
       const id = ++request;
@@ -166,13 +166,10 @@ export const createCharacterModelPreviewScene = async (options: {
         | Awaited<ReturnType<typeof loadCharacterModelAppearance>>
         | undefined;
       try {
-        const draft = await catalog;
-        controller.signal.throwIfAborted();
         const actor = await loadCharacterModelAppearance(
           appearance,
           animation,
           controller.signal,
-          draft?.designs,
         );
         candidate = actor;
         if (disposed || id !== request) {

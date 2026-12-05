@@ -142,6 +142,30 @@ it("replaces a garment in one click, preserves base clothing and clears a confli
   );
 });
 
+it("replaces leg garments in the same clothing destination even without skin coverage masks", () => {
+  const config = {
+    ...configs.get("pants")!,
+    replacesBodyParts: [],
+  };
+  expect(characterWardrobeCategory(config)).toBe("bottoms");
+  const library = new Map([...configs, ["shorts", config], ["skirt", config]]);
+  let recipe = wearCharacterDesign(
+    defaultCharacterPlaygroundRecipe(),
+    { id: "shorts", characterConfig: config },
+    library,
+  );
+  recipe = wearCharacterDesign(
+    recipe,
+    { id: "skirt", characterConfig: config },
+    library,
+  );
+  expect(recipe.layers.some((layer) => layer.profile === "shorts")).toBe(false);
+  expect(recipe.layers.find((layer) => layer.profile === "skirt")?.slot).toBe(
+    "wardrobe-bottoms",
+  );
+  expect(recipe.layers.some((layer) => layer.slot === "legs")).toBe(true);
+});
+
 it("equips independent hands without stacking weapons on one hand", () => {
   let recipe = wear(defaultCharacterPlaygroundRecipe(), "katana");
   recipe = wear(recipe, "axe", "left");

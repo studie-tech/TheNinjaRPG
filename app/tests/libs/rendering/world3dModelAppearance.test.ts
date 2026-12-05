@@ -49,45 +49,26 @@ const profile = (
 };
 
 describe("3D appearance selection", () => {
-  it("applies staff coverage and dye drafts without retaining removed settings or changing shared definitions", () => {
+  it("lets fitted clothing own covered legs while preserving its exposed natural skin", () => {
     const body = profile("body", { category: "body" }),
-      shirt = profile("shirt", { replacesBodyParts: ["torso"] }),
-      armor = profile("armor", {
-        replacementSlots: ["shirt"],
-        replacesBodyParts: ["torso"],
-        materialPalette: { gray: [0.2, 0.2, 0.2] },
-      });
-    const definitions = new Map([body, shirt, armor].map((p) => [p.profile, p]));
+      shorts = profile("shorts", { replacesBodyParts: ["hips", "legs"] });
+    const definitions = new Map([body, shorts].map((p) => [p.profile, p]));
     const appearance: SpriteAppearance = {
       version: 1,
       body: "female",
       layers: [
-        { profile: "body", slot: "body", color: "gray" },
-        { profile: "shirt", slot: "shirt", color: "gray" },
-        { profile: "armor", slot: "armor", color: "gray" },
+        { profile: "body", slot: "body", color: "olive" },
+        { profile: "shorts", slot: "legs", color: "gray" },
       ],
     };
-    const initial = characterModelAppearancePlan(appearance, definitions, "walk");
-    expect(initial).toHaveLength(2);
-    const draft = characterModelAppearancePlan(appearance, definitions, "walk", {
-      armor: {
-        category: "equipment",
-        replacementSlots: [],
-        defaultColor: "gray",
-        defaultEyes: "blue",
-        materialPalette: { gray: [0.8, 0.4, 0.1] },
-      },
-      shirt: { ...shirt.metadata, replacesBodyParts: [] },
-    });
-    expect(draft).toHaveLength(3);
-    expect(draft[0]?.hiddenRegions?.size ?? 0).toBe(0);
-    expect(draft[2]?.colors.base).toEqual([0.8, 0.4, 0.1]);
-    expect(armor.metadata.replacementSlots).toEqual(["shirt"]);
-    expect(armor.metadata.replacesBodyParts).toEqual(["torso"]);
-    expect(characterModelAppearancePlan(appearance, definitions, "walk")).toEqual(
-      initial,
-    );
-    expect(draft[2]?.variant).toBe(initial[1]?.variant);
+    const plan = characterModelAppearancePlan(appearance, definitions, "slash");
+    expect(plan).toHaveLength(2);
+    expect(plan[0]?.hiddenRegions?.has(5)).toBe(true);
+    expect(plan[0]?.hiddenRegions?.has(6)).toBe(true);
+    expect(plan[0]?.hiddenRegions?.has(7)).toBe(false);
+    expect(plan[1]?.hiddenRegions?.size ?? 0).toBe(0);
+    expect(plan[1]?.colors.skin).toEqual([0.2, 0.3, 0.4]);
+    expect(shorts.metadata.replacesBodyParts).toEqual(["hips", "legs"]);
   });
 
   it("preserves body coverage, gender, identity and independent material/cloth-zone dyes", () => {
