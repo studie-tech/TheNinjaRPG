@@ -30,8 +30,8 @@ export const useCharacterFeatureOptions = () => {
   return { ...library, options };
 };
 
-/** Share staff discovery; item forms load only their selection and closed browsers remain dormant. */
-export const useCharacterDesigns = ({
+/** Load explicit sheet-authoring sources; native wardrobe and item browsing use model discovery. */
+export const useCharacterSheetDesigns = ({
   profiles,
   enabled = true,
 }: {

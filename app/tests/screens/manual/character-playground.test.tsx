@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
-import * as designs from "@/hooks/characterSprites";
+import * as designs from "@/hooks/characterModels";
 import * as access from "@/hooks/useRequireRole";
 import * as preview from "@/layout/CharacterPreview";
 import * as thumbnail from "@/layout/CharacterThumbnail";

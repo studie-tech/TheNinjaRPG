@@ -5,6 +5,7 @@ import {
   characterMediaUrlValidator,
 } from "@/validators/characterAsset";
 import { characterCatalogIndexValidator } from "@/validators/characterManifest";
+import { characterMaterials } from "@/validators/characterSprites";
 
 const resource = z.object({
   url: characterMediaUrlValidator,
@@ -120,3 +121,35 @@ export const characterModelIndexValidator = characterCatalogIndexValidator.exten
   format: z.literal("model"),
 });
 export type CharacterModelIndex = z.infer<typeof characterModelIndexValidator>;
+
+const surfaces = z.object({
+  materials: z.array(z.enum(characterMaterials)).max(characterMaterials.length),
+  regions: z.array(z.number().int().min(1).max(7)).max(7),
+});
+const thumbnail = z.object({
+  image: characterMediaUrlValidator,
+  x: z.number().int().min(0).max(896).multipleOf(128),
+  y: z.number().int().min(0).max(896).multipleOf(128),
+});
+
+/** Staff discovery carries actual model surfaces and baked thumbnail cells, without geometry or pose tables. */
+export const characterModelDesignValidator =
+  characterModelProfileValidator.shape.metadata.safeExtend({
+    format: z.literal("model"),
+    identity: z.partialRecord(
+      z.enum(["skin", "hair", "eyes"]),
+      z.array(z.string().min(1).max(32)).max(32),
+    ),
+    surfaces: z.object({ male: surfaces, female: surfaces }),
+    held: z.boolean(),
+    thumbnails: z.object({ male: thumbnail, female: thumbnail }),
+  });
+export type CharacterModelDesign = z.infer<typeof characterModelDesignValidator>;
+
+/** Bind browsing metadata to the same immutable model publication used by scenes. */
+export const characterModelLibraryValidator = z.object({
+  version: z.literal(1),
+  modelRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  designs: z.record(z.string().min(1).max(32), characterModelDesignValidator),
+});
+export type CharacterModelLibrary = z.infer<typeof characterModelLibraryValidator>;

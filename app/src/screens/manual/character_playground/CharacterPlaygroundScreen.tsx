@@ -28,16 +28,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterDesigns } from "@/hooks/characterModels";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
+import { visibleSpriteLayers } from "@/libs/characterSprites/catalog";
 import {
-  buildCharacterCatalog,
-  visibleSpriteLayers,
-} from "@/libs/characterSprites/catalog";
-import { characterDesignName as wardrobeName } from "@/libs/characterSprites/designs";
+  type CharacterDesignConfig,
+  characterDesignColors,
+  characterDesignName as wardrobeName,
+} from "@/libs/characterSprites/designs";
 import {
   characterPlaygroundAppearance,
   defaultCharacterPlaygroundRecipe,
@@ -49,7 +50,6 @@ import { CharacterWardrobe } from "@/screens/manual/character_playground/Charact
 import { moveItem } from "@/utils/array";
 import { downloadBlob } from "@/utils/dom";
 import { canChangeContent } from "@/utils/permissions";
-import type { CharacterConfig } from "@/validators/characterAsset";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
 import { characterPreviewAnimationNames } from "@/validators/characterSprites";
 
@@ -82,10 +82,6 @@ function CharacterPlayground() {
   const [recipeText, setRecipeText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const catalog = useMemo(
-    () => buildCharacterCatalog(designs.data ?? []),
-    [designs.data],
-  );
   const configs = useMemo(
     () =>
       new Map(
@@ -95,6 +91,7 @@ function CharacterPlayground() {
       ),
     [designs.data],
   );
+  const catalog = useMemo(() => ({ designs: Object.fromEntries(configs) }), [configs]);
   const appearance = useMemo(() => characterPlaygroundAppearance(recipe), [recipe]);
   const coveredSlots = useMemo(() => {
     const visible = new Set(visibleSpriteLayers(catalog, appearance));
@@ -151,9 +148,10 @@ function CharacterPlayground() {
           change.color &&
           ["body", "head"].includes(slot) &&
           ["body", "head"].includes(layer.slot) &&
-          configs.get(layer.profile)?.variants[
-            `${current.body}/${change.color}/${layer.eyes ?? configs.get(layer.profile)?.defaultEyes}`
-          ]
+          configs.has(layer.profile) &&
+          characterDesignColors(configs.get(layer.profile)!, [current.body]).includes(
+            change.color,
+          )
         )
           return { ...layer, color: change.color };
         return layer;
@@ -166,7 +164,7 @@ function CharacterPlayground() {
         : { ...current, layers: current.layers.filter((layer) => layer.slot !== slot) },
     );
   const wear = (
-    design: { id: string; characterConfig: CharacterConfig },
+    design: { id: string; characterConfig: CharacterDesignConfig },
     hand: "left" | "right",
     extraSlot?: string,
   ) => {
@@ -210,7 +208,7 @@ function CharacterPlayground() {
   const serialized = JSON.stringify(recipe, null, 2);
   const applyRecipe = () => {
     try {
-      const imported = parseCharacterPlaygroundRecipe(recipeText, catalog);
+      const imported = parseCharacterPlaygroundRecipe(recipeText, configs);
       update(imported);
       setSelected(imported.layers[0]!.slot);
       restart();
@@ -339,7 +337,6 @@ function CharacterPlayground() {
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 @[480px]:grid-cols-1">
                 <CharacterPreview
                   user={{}}
-                  catalog={catalog}
                   appearance={appearance}
                   animation={recipe.animation}
                   inspection={inspection}

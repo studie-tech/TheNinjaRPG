@@ -5,7 +5,11 @@ import {
   spriteLayerSheets,
   visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
-import type { CharacterConfig } from "@/validators/characterAsset";
+import {
+  type CharacterDesignConfig,
+  characterDesignColors,
+  characterDesignEyes,
+} from "@/libs/characterSprites/designs";
 import {
   type CharacterPlaygroundRecipe,
   characterPlaygroundRecipeValidator,
@@ -13,7 +17,7 @@ import {
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** Wardrobe destinations follow authored replacement masks and hand sockets, not asset names. */
-export const characterWardrobeCategory = (config: CharacterConfig) => {
+export const characterWardrobeCategory = (config: CharacterDesignConfig) => {
   if (["body", "head", "hair", "beard"].includes(config.category))
     return config.category as "body" | "head" | "hair" | "beard";
   if (config.category === "headgear") return "headwear";
@@ -33,9 +37,11 @@ export const characterWardrobeCategory = (config: CharacterConfig) => {
     return "footwear";
   if (parts.length) return "arms";
   if (
-    Object.values(config.variants).some((sheets) =>
-      sheets.some((sheet) => sheet.offhand),
-    )
+    "format" in config
+      ? config.held
+      : Object.values(config.variants).some((sheets) =>
+          sheets.some((sheet) => sheet.offhand),
+        )
   )
     return "weapons";
   return "accessories";
@@ -44,8 +50,8 @@ export const characterWardrobeCategory = (config: CharacterConfig) => {
 /** Dress a logical slot in one click while retaining skin/hair palettes and the uncovered base outfit. */
 export const wearCharacterDesign = (
   recipe: CharacterPlaygroundRecipe,
-  design: { id: string; characterConfig: CharacterConfig },
-  configs: ReadonlyMap<string, CharacterConfig>,
+  design: { id: string; characterConfig: CharacterDesignConfig },
+  configs: ReadonlyMap<string, CharacterDesignConfig>,
   hand: "right" | "left" = "right",
   extraSlot?: string,
 ): CharacterPlaygroundRecipe => {
@@ -75,13 +81,17 @@ export const wearCharacterDesign = (
   );
   const preferred = previous?.color ?? (natural ? linked?.color : undefined);
   const color =
-    preferred && config.variants[`${recipe.body}/${preferred}/${config.defaultEyes}`]
+    preferred &&
+    characterDesignColors(config, [recipe.body]).includes(
+      preferred === "blonde" ? "yellow" : preferred,
+    )
       ? preferred
       : config.defaultColor;
   const preferredEyes =
     previous?.eyes ?? recipe.layers.find((layer) => layer.slot === "head")?.eyes;
   const eyes =
-    preferredEyes && config.variants[`${recipe.body}/${color}/${preferredEyes}`]
+    preferredEyes &&
+    characterDesignEyes(config, recipe.body, color).includes(preferredEyes)
       ? preferredEyes
       : config.defaultEyes;
   const layers = recipe.layers.filter((layer) => {
@@ -152,7 +162,7 @@ export const characterPlaygroundAppearance = (
 /** Reject unknown library references before mounting a renderer or importing an unbounded draft. */
 export const parseCharacterPlaygroundRecipe = (
   text: string,
-  catalog: CharacterCatalog,
+  configs: ReadonlyMap<string, CharacterDesignConfig>,
 ) => {
   if (new TextEncoder().encode(text).byteLength > 64 * 1024)
     throw new Error("Character recipes must be at most 64 KB.");
@@ -162,20 +172,23 @@ export const parseCharacterPlaygroundRecipe = (
       "Use a character playground JSON recipe with valid layers and colours.",
     );
   const missing = parsed.data.layers
-    .filter((layer) => !catalog.designs[layer.profile])
+    .filter((layer) => !configs.has(layer.profile))
     .map((layer) => layer.profile);
   if (missing.length)
     throw new Error(`Unknown character designs: ${[...new Set(missing)].join(", ")}`);
   for (const layer of parsed.data.layers) {
-    const eyes = layer.eyes ?? catalog.designs[layer.profile]!.defaultEyes;
-    const design = catalog.designs[layer.profile]!;
+    const design = configs.get(layer.profile)!;
+    const eyes = layer.eyes ?? design.defaultEyes;
     if (
-      !catalog.entries[`${layer.profile}/${parsed.data.body}/${layer.color}/${eyes}`] ||
+      !characterDesignColors(design, [parsed.data.body]).includes(
+        layer.color === "blonde" ? "yellow" : layer.color,
+      ) ||
+      !characterDesignEyes(design, parsed.data.body, layer.color).includes(eyes) ||
       Object.values(layer.materialColors ?? {}).some(
         (color) =>
           color !== null &&
           !design.materialPalette?.[color] &&
-          !catalog.entries[`${layer.profile}/${parsed.data.body}/${color}/${eyes}`],
+          !characterDesignColors(design, [parsed.data.body]).includes(color),
       )
     )
       throw new Error(`This build or palette is unavailable for ${layer.profile}.`);

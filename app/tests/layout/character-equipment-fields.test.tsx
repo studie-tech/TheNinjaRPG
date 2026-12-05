@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { useForm } from "react-hook-form";
-import * as characterHooks from "@/hooks/characterSprites";
+import * as characterHooks from "@/hooks/characterModels";
 import { CharacterEquipmentFields } from "@/layout/CharacterEquipmentFields";
 import * as characterPreview from "@/layout/CharacterPreview";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
@@ -21,6 +21,7 @@ import {
 } from "../setup/browserGlobals";
 import { characterAssets } from "../setup/characterSprites";
 import { customCharacterConfig } from "../setup/customCharacters";
+import { nativeCharacterDesign } from "../setup/nativeCharacterDesign";
 
 type Fields = {
   characterProfile: string | null;
@@ -444,4 +445,42 @@ it("opens body-specific visual categories and keeps natural features out of equi
   fireEvent.click(view.getByRole("button", { name: /Choose katana/i }));
   expect(result.current.getValues("characterProfile")).toBe("katana");
   expect(view.queryByRole("dialog")).toBeNull();
+});
+
+it("browses clipped native cells and only offers dye channels present on both bodies", () => {
+  vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
+    data: [
+      {
+        id: "plate",
+        name: "Plate",
+        hidden: false,
+        characterConfig: nativeCharacterDesign(),
+      },
+    ],
+    error: null,
+  } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
+  const { result } = renderHook(() =>
+    useForm<Fields>({
+      defaultValues: {
+        characterProfile: "plate",
+        characterColor: "red",
+        characterMaterialColors: null,
+      },
+    }),
+  );
+  const view = render(
+    <CharacterEquipmentFields control={result.current.control} item={item} />,
+  );
+  fireEvent.click(view.getByText("Individual colours"));
+  expect(view.getByRole("button", { name: "Cloth colour: Red" })).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Trim colour: Red" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Female" }));
+  fireEvent.click(view.getByRole("button", { name: "Change design" }));
+  const cell = view.getByRole("img", { name: "Plate, female" });
+  expect(cell.getAttribute("viewBox")).toBe("256 0 128 128");
+  expect(cell.querySelector("image")?.getAttribute("href")).toBe(
+    "https://uploadthing.b-cdn.net/f/native-design-fixture",
+  );
+  expect(cell.querySelector("clipPath rect")?.getAttribute("x")).toBe("256");
+  expect(cell.querySelector("canvas")).toBeNull();
 });
