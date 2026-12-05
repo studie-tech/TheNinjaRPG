@@ -86,3 +86,46 @@ it("selects the articulated practice figure only for its authored NPC media", ()
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
 });
+
+it.each([
+  ["Hzww9EQvYURJ0ScE6E1grYldRWJcD6vE10SjNsXHeA9pVMfQ", "male", "katana"],
+  [
+    "Hzww9EQvYURJ2HlPwhynMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+    "female",
+    "hairstyle-17b4801af2",
+  ],
+  ["Hzww9EQvYURJHzcxhkQvYURJhgs76VZtf9wxpMa13Cq0iOnr", "female", "paired-katana"],
+  ["Hzww9EQvYURJUTnubyILCIhwPniJ69VxpvAbTDWkOyGzS8rM", "male", "mask"],
+] as const)(
+  "retains the authored native body and equipment for %s",
+  (file, body, profile) => {
+    const avatar = `https://ui0arpl8sm.ufs.sh/f/${file}`;
+    const appearance = resolveWorldActorAppearance({ isNpc: true, avatar });
+    expect(appearance?.body).toBe(body);
+    expect(appearance?.layers.some((layer) => layer.profile === profile)).toBe(true);
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatarLight: `https://uploadthing.b-cdn.net/f/${file}?width=128`,
+      }),
+    ).toBe(appearance);
+    expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+  },
+);
+
+it("does not assign a named outfit to shared fallback artwork", () => {
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar:
+        "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    }),
+  ).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxxDnnmUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+    })?.layers.some((layer) => layer.profile === "paired-katana"),
+  ).toBe(true);
+});
