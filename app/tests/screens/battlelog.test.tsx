@@ -118,10 +118,26 @@ const setup = ({
   return { view: render(screen()), screen, reads };
 };
 
-const makeRecording = (complete = false, healthValues = [80, 60, 40]) => {
+const makeRecording = (
+  complete = false,
+  healthValues = [80, 60, 40],
+  withOpponent = false,
+) => {
   const battle = makeCompleteBattle({
     version: 1,
-    usersState: [makeBattleUser("hero", { curHealth: 100, maxHealth: 100 })],
+    usersState: [
+      makeBattleUser("hero", { curHealth: 100, maxHealth: 100 }),
+      ...(withOpponent
+        ? [
+            makeBattleUser("opponent", {
+              username: "Opponent",
+              direction: "right",
+              curHealth: 200,
+              maxHealth: 200,
+            }),
+          ]
+        : []),
+    ],
   });
   const start = {
     format: 2 as const,
@@ -144,6 +160,9 @@ const makeRecording = (complete = false, healthValues = [80, 60, 40]) => {
     replay,
   }));
 };
+
+const makeDuelRecording = (complete = false) =>
+  makeRecording(complete, undefined, true);
 
 it("keeps fighter colors, AP, modifiers, effect timing and icon selections aligned with the selected frame", async () => {
   vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
@@ -592,7 +611,7 @@ it("keeps loaded rounds readable and retries missing pages from the Log tab", as
 it("refreshes partial fighter results on settlement without rereading them on ordinary turns", async () => {
   window.location.hash = "#replay=1";
   vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
-  let available = makeRecording().slice(0, 2);
+  let available = makeDuelRecording().slice(0, 2);
   let attackerOutcome: "Won" | null = null;
   let defenderOutcome: "Lost" | null = null;
   const otherEntryKey = getQueryKey(
@@ -611,6 +630,8 @@ it("refreshes partial fighter results on settlement without rereading them on or
     readReplay: () => ({ entries: available, nextCursor: undefined }),
     readHistory: () => ({
       createdAt: new Date(),
+      attackedId: "hero",
+      defenderId: "opponent",
       attacker: { userId: "hero", username: "Hero" },
       defender: { userId: "opponent", username: "Opponent" },
       attackerOutcome,
@@ -621,16 +642,18 @@ it("refreshes partial fighter results on settlement without rereading them on or
   const historyReads = () =>
     reads.filter((path) => path === "combat.getBattleHistoryEntry").length;
   const before = historyReads();
-  available = makeRecording().slice(0, 3);
+  available = makeDuelRecording().slice(0, 3);
   await act(async () => socketHandlers.get("event")!({ version: 3 }));
   await waitFor(() => expect(view.getByText("Action 1 / 2 · Round 2")).toBeTruthy());
   expect(historyReads()).toBe(before);
 
   attackerOutcome = "Won";
-  available = makeRecording();
+  available = makeDuelRecording();
   await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
   await waitFor(() => {
-    expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy();
+    expect(
+      within(view.getByRole("region", { name: "hero status" })).getByText("Won"),
+    ).toBeTruthy();
     expect(view.getByText("Action 1 / 3 · Round 2")).toBeTruthy();
   });
   expect(historyReads()).toBe(before + 1);
@@ -638,10 +661,12 @@ it("refreshes partial fighter results on settlement without rereading them on or
   expect(view.queryByText("Recorded battle")).toBeNull();
 
   defenderOutcome = "Lost";
-  available = makeRecording(true);
+  available = makeDuelRecording(true);
   await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
   await waitFor(() => {
-    expect(within(view.getByTestId("battle-header")).getByText("Lost")).toBeTruthy();
+    expect(
+      within(view.getByRole("region", { name: "Opponent status" })).getByText("Lost"),
+    ).toBeTruthy();
     expect(view.getByText("Recorded battle")).toBeTruthy();
   });
   expect(historyReads()).toBe(before + 2);
@@ -656,12 +681,14 @@ it.each(["idle", "pending"])(
   async (headerRead) => {
     window.location.hash = "#replay=1";
     vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
-    let available = makeRecording().slice(0, 2);
+    let available = makeDuelRecording().slice(0, 2);
     let attackerOutcome: "Won" | null = null;
     let defenderOutcome: "Lost" | null = null;
     let heldHeader: Promise<unknown> | undefined;
     const historyRow = () => ({
       createdAt: new Date(),
+      attackedId: "hero",
+      defenderId: "opponent",
       attacker: { userId: "hero", username: "Hero" },
       defender: { userId: "opponent", username: "Opponent" },
       attackerOutcome,
@@ -672,12 +699,14 @@ it.each(["idle", "pending"])(
       readHistory: () => heldHeader ?? historyRow(),
     });
     await waitFor(() => expect(view.getByText("Action 1 / 1 · Round 2")).toBeTruthy());
-    available = makeRecording(true);
+    available = makeDuelRecording(true);
     defenderOutcome = "Lost";
     await act(async () => socketHandlers.get("event")!({ finished: true, version: 4 }));
     await waitFor(() => {
       expect(view.getByText("Recorded battle")).toBeTruthy();
-      expect(within(view.getByTestId("battle-header")).getByText("Lost")).toBeTruthy();
+      expect(
+        within(view.getByRole("region", { name: "Opponent status" })).getByText("Lost"),
+      ).toBeTruthy();
     });
     const replayReads = reads.filter(
       (path) => path === "combat.getBattleReplay",
@@ -700,7 +729,9 @@ it.each(["idle", "pending"])(
     if (headerRead === "pending")
       await act(async () => pendingHeader.resolve(staleHeader));
     await waitFor(() =>
-      expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy(),
+      expect(
+        within(view.getByRole("region", { name: "hero status" })).getByText("Won"),
+      ).toBeTruthy(),
     );
     expect(view.getByText("Recorded battle")).toBeTruthy();
     expect(reads.filter((path) => path === "combat.getBattleReplay")).toHaveLength(
@@ -728,9 +759,11 @@ it.each(["subscription", "focus"])(
     vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
     let settled = false;
     const { view, reads } = setup({
-      readReplay: () => ({ entries: makeRecording(), nextCursor: undefined }),
+      readReplay: () => ({ entries: makeDuelRecording(), nextCursor: undefined }),
       readHistory: () => ({
         createdAt: new Date(),
+        attackedId: "hero",
+        defenderId: "opponent",
         attacker: { userId: "hero", username: "Hero" },
         defender: { userId: "opponent", username: "Opponent" },
         attackerOutcome: settled ? "Won" : null,
@@ -751,7 +784,9 @@ it.each(["subscription", "focus"])(
       }
     });
     await waitFor(() =>
-      expect(within(view.getByTestId("battle-header")).getByText("Won")).toBeTruthy(),
+      expect(
+        within(view.getByRole("region", { name: "hero status" })).getByText("Won"),
+      ).toBeTruthy(),
     );
     expect(
       reads.filter((path) => path === "combat.getBattleHistoryEntry"),
@@ -805,12 +840,14 @@ it("opens the Log tab for battles without a usable recording", async () => {
   expect(reads).not.toContain("combat.getBattle");
 });
 
-it("keeps reporting available beside the result for a recorded battle", async () => {
+it("shows recorded results on fighter cards and keeps the header free of outcomes", async () => {
   vi.spyOn(ReplayField, "default").mockImplementation(() => <div />);
   const { view } = setup({
-    readReplay: () => ({ entries: makeRecording(true), nextCursor: undefined }),
+    readReplay: () => ({ entries: makeDuelRecording(true), nextCursor: undefined }),
     readHistory: () => ({
       createdAt: new Date(),
+      attackedId: "hero",
+      defenderId: "opponent",
       attacker: { userId: "hero", username: "Hero" },
       defender: { userId: "opponent", username: "Opponent" },
       attackerOutcome: "Won",
@@ -819,8 +856,14 @@ it("keeps reporting available beside the result for a recorded battle", async ()
   });
   const header = within(view.getByTestId("battle-header"));
   await header.findByRole("button", { name: /Report/ });
-  expect(header.getByText("Won")).toBeTruthy();
-  expect(header.getByText("Lost")).toBeTruthy();
+  expect(header.queryByText("Won")).toBeNull();
+  expect(header.queryByText("Lost")).toBeNull();
+  expect(
+    within(await view.findByRole("region", { name: "hero status" })).getByText("Won"),
+  ).toBeTruthy();
+  expect(
+    within(view.getByRole("region", { name: "Opponent status" })).getByText("Lost"),
+  ).toBeTruthy();
   expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
     "Replay",
     "Log",

@@ -9,7 +9,6 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
-import { BattleResultSummary } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
@@ -21,6 +20,7 @@ import {
   BattleReplayPlayer,
   BattleReplayUpdates,
 } from "@/screens/battlelog/BattleReplay";
+import type { ReplayFighterOutcomes } from "@/screens/battlelog/ReplayFighters";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Spectate saved public actions without mounting combat drivers or touching a fighter's state. */
@@ -45,6 +45,16 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
     { enabled: !!battleId, staleTime: 0 },
   );
   const entry = history.data;
+  const outcomes = useMemo<ReplayFighterOutcomes>(
+    () =>
+      entry
+        ? {
+            [entry.attackedId]: entry.attackerOutcome,
+            [entry.defenderId]: entry.defenderOutcome,
+          }
+        : {},
+    [entry],
+  );
   const attackerId = entry?.attacker?.userId;
   const viewerId = userData?.userId;
   const otherUser = attackerId === viewerId ? entry?.defender : entry?.attacker;
@@ -108,11 +118,6 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                       label="Battle view"
                     />
                   ),
-                },
-                {
-                  key: "result",
-                  priority: fullscreen.isFullscreen ? 2 : 1,
-                  node: entry && <BattleResultSummary entry={entry} />,
                 },
                 {
                   key: "settings",
@@ -184,6 +189,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                   battleId={battleId}
                   isActive={tab === "Replay"}
                   replay={replay}
+                  outcomes={outcomes}
                   isFullscreen={fullscreen.isFullscreen}
                   onOpenLog={() => setTab("Log")}
                 />

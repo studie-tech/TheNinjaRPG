@@ -1,6 +1,8 @@
 import { ArrowRight, HeartPulse, Shield, Swords, Zap } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
+import type { BattleOutcome } from "@/drizzle/constants";
 import AvatarImage from "@/layout/Avatar";
+import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
 import ElementImage from "@/layout/ElementImage";
 import { VisualizeEffects } from "@/layout/VisualizeEffects";
 import { actionPointsAfterAction } from "@/libs/combat/actions";
@@ -28,10 +30,12 @@ export const ReplayFighters = ({
   battle,
   isFinished = false,
   compact = false,
+  outcomes = {},
 }: {
   battle: ReturnedBattle;
   isFinished?: boolean;
   compact?: boolean;
+  outcomes?: ReplayFighterOutcomes;
 }) => (
   // Compact fullscreen cards fit side by side at 288px; regular cards need 432px.
   <div
@@ -49,6 +53,7 @@ export const ReplayFighters = ({
           user={user}
           isFinished={isFinished}
           compact={compact}
+          outcome={recordedOutcome(user, outcomes)}
         />
       ))}
   </div>
@@ -122,11 +127,13 @@ const FighterPanel = ({
   user,
   isFinished,
   compact,
+  outcome,
 }: {
   battle: ReturnedBattle;
   user: ReturnedUserState;
   isFinished: boolean;
   compact: boolean;
+  outcome?: BattleOutcome | null;
 }) => {
   const health = Math.max(0, getEffectiveCurPool(user, "Health"));
   const max = getEffectiveMaxPool(user, battle.usersEffects, "Health");
@@ -170,9 +177,22 @@ const FighterPanel = ({
             {Math.round(health).toLocaleString()} / {Math.round(max).toLocaleString()}{" "}
             HP
           </div>
-          {!isFinished && battle.activeUserId === user.userId && (
-            <span className="text-muted-foreground text-xs">Current turn</span>
-          )}
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs empty:hidden">
+            {!isFinished && battle.activeUserId === user.userId && (
+              <span className="text-muted-foreground">Current turn</span>
+            )}
+            {outcome && (
+              <span
+                role="img"
+                aria-label={`${user.username} final result: ${outcome}`}
+                title="Recorded battle result"
+                className="bg-background/70 flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5"
+              >
+                <span className="text-muted-foreground">Final:</span>
+                <BattleOutcomeLabel outcome={outcome} />
+              </span>
+            )}
+          </div>
         </div>
       </div>
       <Progress
@@ -349,3 +369,14 @@ export const replaySideClass = (side: "left" | "right") =>
 
 const number = (value: number) =>
   value.toLocaleString(undefined, { maximumFractionDigits: 1 });
+
+const recordedOutcome = (user: ReturnedUserState, outcomes: ReplayFighterOutcomes) => {
+  if (Object.hasOwn(outcomes, user.userId)) return outcomes[user.userId];
+  if (user.isOriginal && !user.isSummon && Object.hasOwn(outcomes, user.controllerId))
+    return outcomes[user.controllerId];
+};
+
+/** Recorded results are keyed by fighter identity, independently of replay position. */
+export type ReplayFighterOutcomes = Readonly<
+  Partial<Record<string, BattleOutcome | null>>
+>;

@@ -3,15 +3,21 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import NavTabs from "@/layout/NavTabs";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
-import { ReplayFighters, ReplayNextRound } from "@/screens/battlelog/ReplayFighters";
+import {
+  type ReplayFighterOutcomes,
+  ReplayFighters,
+  ReplayNextRound,
+} from "@/screens/battlelog/ReplayFighters";
 
 /** Fighter status and upcoming effects stay available beside the fitted battlefield. */
 export const ReplayDetails = ({
   battle,
+  outcomes,
   isFinished,
   isFullscreen,
 }: {
   battle: ReturnedBattle;
+  outcomes?: ReplayFighterOutcomes;
   isFinished: boolean;
   isFullscreen: boolean;
 }) => {
@@ -48,6 +54,7 @@ export const ReplayDetails = ({
       >
         <ReplayFighters
           battle={battle}
+          outcomes={outcomes}
           isFinished={isFinished}
           compact={isFullscreen}
         />

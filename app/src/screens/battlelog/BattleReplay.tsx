@@ -26,6 +26,7 @@ import { hexGridHeightRatio } from "@/libs/hexgrid";
 import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { cn } from "@/libs/shadui";
 import { ReplayDetails } from "@/screens/battlelog/ReplayDetails";
+import type { ReplayFighterOutcomes } from "@/screens/battlelog/ReplayFighters";
 import {
   ReplayNotifications,
   ReplayTimeline,
@@ -50,12 +51,14 @@ export const BattleReplayPlayer = ({
   replay,
   isFullscreen = false,
   onOpenLog,
+  outcomes,
 }: {
   battleId: string;
   isActive?: boolean;
   replay: ReturnType<typeof useBattleReplay>;
   isFullscreen?: boolean;
   onOpenLog?: () => void;
+  outcomes?: ReplayFighterOutcomes;
 }) => {
   const { query, entries, complete, sync, isSyncing, isLiveConnected } = replay;
   const { fetchNextPage } = query;
@@ -542,6 +545,7 @@ export const BattleReplayPlayer = ({
           </div>
           <ReplayDetails
             battle={battle}
+            outcomes={outcomes}
             isFinished={complete && visiblePosition === last}
             isFullscreen={isFullscreen}
           />
