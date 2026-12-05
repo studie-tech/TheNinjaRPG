@@ -14,6 +14,7 @@ import {
 } from "three";
 import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
+import * as playback from "@/libs/rendering/scenes/combatPlayback";
 import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import * as fighters from "@/libs/rendering/world3d/combatActors";
 import * as effects from "@/libs/rendering/world3d/combatEffects";
@@ -225,6 +226,63 @@ it("keeps initial arrivals quiet, presents physical terrain and releases its own
   expect(f.options.onError).not.toHaveBeenCalled();
 });
 
+it("reports native camera limits, clamps toolbar zoom and restores the fitted battlefield", async () => {
+  const f = fixture(),
+    onCameraChange = vi.fn(),
+    field = await createWorldCombatScene({ ...f.options, onCameraChange });
+  expect(onCameraChange).toHaveBeenLastCalledWith({
+    zoom: 1,
+    minimumZoom: 1,
+    maximumZoom: 3,
+  });
+  field.zoomBy(1.25);
+  expect(onCameraChange).toHaveBeenLastCalledWith({
+    zoom: 1.25,
+    minimumZoom: 1,
+    maximumZoom: 3,
+  });
+  field.zoomBy(100);
+  expect(f.game.camera.zoom).toBe(3);
+  for (const invalid of [0, -1, NaN, Infinity]) field.zoomBy(invalid);
+  expect(f.game.camera.zoom).toBe(3);
+  f.game.controls.target.set(99, 2, 99);
+  field.resetCamera();
+  expect(f.game.camera.zoom).toBe(1);
+  expect(f.game.controls.target.x).not.toBe(99);
+  expect(onCameraChange).toHaveBeenLastCalledWith({
+    zoom: 1,
+    minimumZoom: 1,
+    maximumZoom: 3,
+  });
+  field.dispose();
+  const calls = onCameraChange.mock.calls.length;
+  field.zoomBy(2);
+  field.resetCamera();
+  expect(onCameraChange).toHaveBeenCalledTimes(calls);
+});
+
+it("exposes invalidation before initial actor loading finishes and retires it on disposal", async () => {
+  const f = fixture(),
+    ready = deferred<never[]>(),
+    onInvalidateReady = vi.fn();
+  f.actor.ready.mockImplementationOnce(() => ready.promise);
+  const pending = createWorldCombatScene({ ...f.options, onInvalidateReady });
+  expect(onInvalidateReady).toHaveBeenCalledTimes(1);
+  const invalidate = onInvalidateReady.mock.calls[0]![0] as () => void;
+  f.advance(100);
+  const before = f.actor.sync.mock.calls.length;
+  invalidate();
+  f.advance(200);
+  expect(f.actor.sync.mock.calls.length).toBeGreaterThan(before);
+  ready.resolve([]);
+  const field = await pending;
+  field.dispose();
+  const frames = f.game.renderNow.mock.calls.length;
+  invalidate();
+  f.advance(300);
+  expect(f.game.renderNow).toHaveBeenCalledTimes(frames);
+});
+
 it("keeps weather and foliage on the ambient cadence while combat is idle", async () => {
   const f = fixture();
   f.state.weather = { kind: "rain", intensity: 1 };
@@ -279,6 +337,21 @@ it("settles a late initial artwork lookup offscreen without requiring a playback
   field.dispose();
 });
 
+it("keeps a failed initial artwork lookup recoverable and synchronizes its retry", async () => {
+  const f = fixture();
+  f.state.battle.extraState.textureAssets = ["missing"];
+  f.state.assetsFailed = true;
+  const field = await createWorldCombatScene(f.options);
+  expect(f.effect.sync).not.toHaveBeenCalled();
+  f.state.assetsFailed = false;
+  f.state.requestedIds = new Set(["missing"]);
+  field.refresh();
+  f.advance(100);
+  expect(f.effect.sync).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  field.dispose();
+});
+
 it("holds health and feedback until the shared replay's strike cue lands, and skips them on seek", async () => {
   const f = fixture();
   const field = await createWorldCombatScene(f.options);
@@ -327,6 +400,52 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
   expect(f.actor.snap).toHaveBeenCalledWith(true);
   expect(f.numbers.reset).toHaveBeenCalled();
   expect(f.numbers.show).toHaveBeenCalledTimes(1);
+});
+
+it("keeps recorded log cutoffs during a knockout and releases them when the cue finishes", async () => {
+  const f = fixture();
+  let frame = f.state.battle,
+    cutoff: number | undefined;
+  vi.spyOn(playback, "createCombatPlayback").mockImplementation(() => ({
+    receive: () => {},
+    tick: () => frame,
+    presented: () => frame,
+    logVersion: () => cutoff,
+    takeHits: () => undefined,
+    isPlaying: () => false,
+    actorId: () => undefined,
+  }));
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  frame = {
+    ...frame,
+    version: 5,
+    usersState: frame.usersState.map((user, i) => ({
+      ...user,
+      curHealth: i === 0 ? 0 : 100,
+    })),
+  };
+  cutoff = 5;
+  field.refresh();
+  f.advance(200);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBe(5);
+  expect(field.isPresenting()).toBe(true);
+  frame = { ...frame, version: 6 };
+  cutoff = undefined;
+  f.advance(300);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBe(5);
+  frame = {
+    ...frame,
+    version: 7,
+    usersState: frame.usersState.map((user) => ({ ...user, curHealth: 0 })),
+  };
+  f.state.recordedVersion = 6;
+  f.advance(400);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBe(6);
+  for (let i = 0; i < 50; i++) f.advance(500 + i * 40);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBeUndefined();
+  expect(field.isPresenting()).toBe(false);
+  field.dispose();
 });
 
 it("holds later turns behind a form arrival and clears the hold on a recorded seek", async () => {

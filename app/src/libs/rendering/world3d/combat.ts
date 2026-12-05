@@ -7,8 +7,10 @@ import { combatHits, type HitSeverity } from "@/libs/combat/playback";
 import { findUser } from "@/libs/combat/util";
 import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
+import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
 import { nextCombatHoverCursor } from "@/libs/rendering/combatHover";
+import { combatPresentationEvents } from "@/libs/rendering/combatPresentation";
 import { findTransformation } from "@/libs/rendering/combatTransformation";
 import {
   AMBIENT_FRAME_RATE,
@@ -27,6 +29,7 @@ import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { createWorldCombatActors } from "@/libs/rendering/world3d/combatActors";
 import { createWorldCombatEffects } from "@/libs/rendering/world3d/combatEffects";
 import { createWorldCombatFeedback } from "@/libs/rendering/world3d/combatFeedback";
+import { createWorldCombatPresentation } from "@/libs/rendering/world3d/combatPresentation";
 import {
   createWorldCombatTerrain,
   prepareWorldCombatTerrain,
@@ -189,6 +192,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     const ownsPosition = getComputedStyle(options.mount).position === "static";
     if (ownsPosition) options.mount.style.position = "relative";
     options.mount.appendChild(overlay);
+    const presentation = createWorldCombatPresentation(overlay);
     const transformation = createWorldCombatTransformation({
       overlay,
       signal: owner.signal,
@@ -218,6 +222,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     let publishedZoom = game.camera.zoom,
       zoomTimer: ReturnType<typeof setTimeout> | undefined;
     let followed = "";
+    const announcementOccupants: { top: number; bottom: number }[] = [];
     const shake = new Vector3(),
       right = new Vector3(),
       up = new Vector3();
@@ -299,10 +304,18 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         { battle: snapshot.battle, viewer: snapshot.viewer, aggro: snapshot.aggro },
         seek,
       );
+      const knownIds = new Set([
+        ...snapshot.requestedIds,
+        ...snapshot.assets.map((asset) => asset.id),
+      ]);
       const known = [
+        ...combatEffectAssetIds([
+          ...snapshot.battle.groundEffects,
+          ...snapshot.battle.usersEffects,
+        ]),
         ...(snapshot.battle.extraState.textureAssets ?? []),
         ...(snapshot.battle.extraState.sfxAssets ?? []),
-      ].every((id) => snapshot.requestedIds.has(id));
+      ].every((id) => knownIds.has(id));
       if (known) {
         effectsReady = effects.sync(
           { ...snapshot, sound: snapshot.active && snapshot.sound },
@@ -310,6 +323,9 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         );
         if (!effectsKnown) void effectsReady.then(settleEffects, settleEffects);
         effectsKnown = true;
+      } else if (snapshot.assetsFailed) {
+        // The replay exposes its retry control; missing metadata must not hold the native field.
+        settleEffects();
       }
       previous = snapshot;
       dirty = false;
@@ -423,7 +439,26 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
             cue: actors.cue,
             projectilesArrived: effects.projectilesArrived,
           });
-      const logVersion = held ? presented.logVersion : playback.logVersion();
+      if (instant) presentation.clear();
+      let landedKnockout = false;
+      if (!instant && shown !== presented.battle) {
+        const announcements = combatPresentationEvents(
+          presented.battle,
+          shown,
+          snapshot.presentationAction,
+        );
+        landedKnockout = announcements.some((event) => event.kind === "knockout");
+        presentation.show(announcements, clock);
+      }
+      // Final health is visible while the knockout cue holds replay rewards on the field.
+      const logVersion = held
+        ? presented.logVersion
+        : (playback.logVersion() ??
+          (presentation.isFinishing()
+            ? landedKnockout
+              ? (snapshot.recordedVersion ?? presented.battle.version)
+              : (presented.logVersion ?? presented.battle.version)
+            : undefined));
       const arrival = instant ? undefined : findTransformation(presented.battle, shown);
       const hits =
         shown !== presented.battle || logVersion !== presented.logVersion
@@ -444,6 +479,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         snapshot.revision !== previous.revision ||
         snapshot.assets !== previous.assets ||
         snapshot.requestedIds !== previous.requestedIds ||
+        snapshot.assetsFailed !== previous.assetsFailed ||
         snapshot.viewer !== previous.viewer ||
         snapshot.aggro !== previous.aggro ||
         snapshot.active !== previous.active ||
@@ -501,6 +537,27 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         pixelsPerMetre: scale,
       });
       feedback.animate(clock, reduced, scale, game.camera);
+      let occupied = 0;
+      if (presentation.isPlaying())
+        for (const user of shown.usersState) {
+          if (user.hidden) continue;
+          const head = actors.headPosition(user.userId),
+            foot = actors.position(user.userId);
+          if (!head || !foot) continue;
+          const band = announcementOccupants[occupied] ?? { top: 0, bottom: 0 };
+          band.top = project(head).y - 6;
+          band.bottom = project(foot).y + 6;
+          announcementOccupants[occupied++] = band;
+        }
+      announcementOccupants.length = occupied;
+      presentation.animate(
+        clock,
+        reduced,
+        viewport.width,
+        viewport.height,
+        snapshot.presentationTopInset ?? 0,
+        announcementOccupants,
+      );
       transformation.animate(clock);
       const self = snapshot.battle.usersState.find(
         (user) => user.userId === snapshot.userId,
@@ -607,6 +664,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         transformation.isPlaying() ||
         actors.isAnimating() ||
         effects.isPlaying() ||
+        presentation.isPlaying() ||
         feedback.active() > 0 ||
         dragging ||
         following;
@@ -664,8 +722,33 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         publishedZoom = game.camera.zoom;
         if (zoomTimer) clearTimeout(zoomTimer);
         zoomTimer = setTimeout(() => options.onZoom(publishedZoom), 300);
+        publishCamera();
       }
       wake();
+    };
+    const publishCamera = () =>
+      options.onCameraChange?.({
+        zoom: game.camera.zoom,
+        minimumZoom: game.controls.minZoom,
+        maximumZoom: game.controls.maxZoom,
+      });
+    const zoomBy = (factor: number) => {
+      if (disposed || !Number.isFinite(factor) || factor <= 0) return;
+      game.camera.zoom = Math.max(
+        game.controls.minZoom,
+        Math.min(game.controls.maxZoom, game.camera.zoom * factor),
+      );
+      game.camera.updateProjectionMatrix();
+      changed();
+    };
+    const resetCamera = () => {
+      if (disposed) return;
+      shake.set(0, 0, 0);
+      game.fit(bounds, new Vector3(0, 40, 35));
+      game.camera.zoom = game.controls.minZoom;
+      game.camera.updateProjectionMatrix();
+      manualCamera = false;
+      changed();
     };
     const pointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch" && event.button !== 0) return;
@@ -749,6 +832,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         s.revision,
         s.assets,
         s.requestedIds,
+        s.assetsFailed,
         s.action,
         s.actions,
         s.viewer,
@@ -801,6 +885,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       terrain.dispose();
       scenery?.dispose();
       overlay.remove();
+      presentation.dispose();
       if (ownsPosition && options.mount.style.position === "relative")
         options.mount.style.position = priorPosition;
       game.controls.removeEventListener("change", changed);
@@ -820,6 +905,12 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       settleEffects();
     }
     try {
+      publishCamera();
+      options.onInvalidateReady?.(() => {
+        if (disposed) return;
+        dirty = true;
+        wake();
+      });
       sync(initial);
       wake();
       const first = Promise.all([actors.ready(), firstEffects]);
@@ -851,6 +942,8 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         grid: data.grid,
         canvas: game.canvas,
         dispose,
+        zoomBy,
+        resetCamera,
         /** Recorded seeks replace the presented state without replaying hits or sounds. */
         seek: () => {
           seeking = dirty = true;
@@ -861,7 +954,9 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
           wake();
         },
         isPresenting: () =>
-          (playback.isPlaying() || transformation.isPlaying()) &&
+          (playback.isPlaying() ||
+            transformation.isPlaying() ||
+            presentation.isFinishing()) &&
           performance.now() - lastFrameAt < 500,
         /** Sample an absolute presentation time after all currently referenced artwork settles. */
         renderAt: async (timeMs: number) => {
