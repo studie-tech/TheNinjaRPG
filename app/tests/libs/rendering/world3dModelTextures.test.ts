@@ -22,6 +22,12 @@ const png = Uint8Array.from(
     "base64",
   ),
 );
+const webp = Uint8Array.from(
+  Buffer.from(
+    "UklGRjoCAABXRUJQVlA4WAoAAAAgAAAAAAAAAAAASUNDUOABAAAAAAHgbGNtcwQgAABtbnRyUkdCIFhZWiAH4gADABQACQAOAB1hY3NwTVNGVAAAAABzYXdzY3RybAAAAAAAAAAAAAAAAAAA9tYAAQAAAADTLWhhbmR56b9WWj4BtoMjhVVG90+qAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAApkZXNjAAAA/AAAACRjcHJ0AAABIAAAACJ3dHB0AAABRAAAABRjaGFkAAABWAAAACxyWFlaAAABhAAAABRnWFlaAAABmAAAABRiWFlaAAABrAAAABRyVFJDAAABwAAAACBnVFJDAAABwAAAACBiVFJDAAABwAAAACBtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAYAAAAcAEMAQwAwAABYWVogAAAAAAAA9tYAAQAAAADTLXNmMzIAAAAAAAEMPwAABd3///MmAAAHkAAA/ZL///uh///9ogAAA9wAAMBxWFlaIAAAAAAAAG+gAAA48gAAA49YWVogAAAAAAAAYpYAALeJAAAY2lhZWiAAAAAAAAAkoAAAD4UAALbEcGFyYQAAAAAAAwAAAAJmaQAA8qcAAA1ZAAAT0AAACltWUDggNAAAABACAJ0BKgEAAQAAgAgloAJ0ugH4AfoAA8gA/v1Xs//rlrQT2z/1y7//us+eMXef/+6hAAA=",
+    "base64",
+  ),
+);
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const decodedTexture = () => {
   const image = document.createElement("img");
@@ -36,11 +42,18 @@ afterEach(() => {
   TextureLoader.prototype.loadAsync = originalDecode;
 });
 
-const fixture = (name: string, offset = 0, clamp = false, uri?: string) => {
+const fixture = (
+  name: string,
+  offset = 0,
+  clamp = false,
+  uri?: string,
+  compressed = false,
+) => {
+  const pixels = compressed ? webp : png;
   const image = {
     url: `https://uploadthing.b-cdn.net/f/world-image-${name}`,
-    bytes: png.length,
-    sha256: hash(png),
+    bytes: pixels.length,
+    sha256: hash(pixels),
     width: 1,
     height: 1,
   };
@@ -69,8 +82,26 @@ const fixture = (name: string, offset = 0, clamp = false, uri?: string) => {
       { primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, material: 0 }] },
     ],
     materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
-    images: [{ uri: uri ?? `model-texture:${image.sha256}`, mimeType: "image/png" }],
-    textures: [{ source: 0, sampler: 0 }],
+    ...(compressed
+      ? {
+          extensionsUsed: ["EXT_texture_webp"],
+          extensionsRequired: ["EXT_texture_webp"],
+        }
+      : {}),
+    images: [
+      {
+        uri: uri ?? `model-texture:${image.sha256}`,
+        mimeType: compressed ? "image/webp" : "image/png",
+      },
+    ],
+    textures: [
+      {
+        ...(compressed
+          ? { extensions: { EXT_texture_webp: { source: 0 } } }
+          : { source: 0 }),
+        sampler: 0,
+      },
+    ],
     samplers: [{ wrapS: clamp ? 33071 : 10497 }],
   };
   const json = JSON.stringify(definition),
@@ -129,6 +160,78 @@ const map = (root: { children: unknown[] }) => {
 };
 
 describe("3D shared model textures", () => {
+  it("resolves required WebP extensions through verified shared images and independent samplers", async () => {
+    const a = fixture("webp-shared", 0, false, undefined, true),
+      b = fixture("webp-shared", 0.02, true, undefined, true);
+    let downloads = 0,
+      decodes = 0;
+    TextureLoader.prototype.loadAsync = async () => {
+      decodes++;
+      return decodedTexture();
+    };
+    globalThis.fetch = Object.assign(async (input: unknown) => {
+      if (input === a.image.url) {
+        downloads++;
+        return new Response(webp);
+      }
+      if (input === a.reference.url) return new Response(a.packed);
+      if (input === b.reference.url) return new Response(b.packed);
+      throw new Error("Unexpected media request");
+    }, originalFetch);
+    const one = acquireModelMedia(a.reference),
+      two = acquireModelMedia(b.reference);
+    try {
+      const [x, y] = await Promise.all([one.resource, two.resource]);
+      expect(downloads).toBe(1);
+      expect(decodes).toBe(1);
+      expect(map(x.scene).source).toBe(map(y.scene).source);
+      expect(map(x.scene).wrapS).not.toBe(map(y.scene).wrapS);
+      expect(isSharedModelTexture(map(x.scene))).toBe(true);
+    } finally {
+      one.release();
+      two.release();
+    }
+  });
+
+  it("rejects WebP dimension mismatches, animation and invalid envelopes before decoding", async () => {
+    let decodes = 0;
+    TextureLoader.prototype.loadAsync = async () => {
+      decodes++;
+      return decodedTexture();
+    };
+    for (const [index, edit] of [
+      (bytes: Uint8Array) => {
+        bytes[24] = 1;
+      },
+      (bytes: Uint8Array) => {
+        bytes[20] = (bytes[20] ?? 0) | 2;
+      },
+      (bytes: Uint8Array) => {
+        bytes[21] = 1;
+      },
+      (bytes: Uint8Array) => {
+        bytes[4] = 0;
+      },
+    ].entries()) {
+      const bytes = new Uint8Array(webp);
+      edit(bytes);
+      globalThis.fetch = Object.assign(async () => new Response(bytes), originalFetch);
+      const lease = acquireModelTexture({
+        url: `https://uploadthing.b-cdn.net/f/world-invalid-webp-${index}`,
+        sha256: hash(bytes),
+        bytes: bytes.length,
+        width: 1,
+        height: 1,
+      });
+      try {
+        await expect(lease.resource).rejects.toThrow("published dimensions");
+      } finally {
+        lease.release();
+      }
+    }
+    expect(decodes).toBe(0);
+  });
+
   it("downloads and decodes once across independently fitted models without sharing sampler state", async () => {
     const a = fixture("shared-sampler"),
       b = fixture("shared-sampler", 0.02, true);

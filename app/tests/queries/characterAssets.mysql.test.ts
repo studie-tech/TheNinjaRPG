@@ -732,10 +732,13 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
       .values(bundledAssets.filter((asset) => ["body", "katana"].includes(asset.id)));
     await insertUsers([{ userId: "character-editor", role: "CODER" }]);
     const caller = callerForDatabase(gameAssetRouter, "character-editor", database);
+    const designs = unpackCharacterDesigns(
+      await caller.getCharacterCatalog({ profiles: ["katana"] }),
+    );
+    expect(fetchedManifests).toEqual([]);
+    // Staff clients expand published definitions; the endpoint retains their CDN references.
     const before = buildCharacterCatalog(
-      unpackCharacterDesigns(
-        await caller.getCharacterCatalog({ profiles: ["katana"] }),
-      ),
+      await Promise.all(designs.map((design) => resolveCharacterAsset(design))),
     );
     expect(
       await loadCharacterSceneSources(
