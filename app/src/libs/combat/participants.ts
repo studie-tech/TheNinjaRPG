@@ -10,6 +10,7 @@ import {
   COMBAT_BORDER_TOP,
 } from "@/libs/combat/constants";
 import { planCombatPlacements } from "@/libs/combat/footprint";
+import { shuffle } from "@/utils/array";
 import { secureRandomInt } from "@/utils/math";
 
 /**
@@ -137,17 +138,10 @@ export const allocateBattleSpawnLocations = (
   width: number,
   height: number,
 ) => {
-  const candidates = users.map((_, index) => {
-    const locations = getBattleSpawnLocations(width, height, side(index));
-    // Shuffle once so backtracking revisits the same candidates without new rolls.
-    for (let i = locations.length - 1; i > 0; i--) {
-      const j = secureRandomInt(i + 1);
-      const current = locations[i];
-      const chosen = locations[j];
-      if (current && chosen) [locations[i], locations[j]] = [chosen, current];
-    }
-    return locations;
-  });
+  // Shuffle once so backtracking revisits the same candidates without new rolls.
+  const candidates = users.map((_, index) =>
+    shuffle(getBattleSpawnLocations(width, height, side(index)), secureRandomInt),
+  );
   const locations = planCombatPlacements(users, candidates, [], { width, height });
   if (!locations)
     throw new Error(
