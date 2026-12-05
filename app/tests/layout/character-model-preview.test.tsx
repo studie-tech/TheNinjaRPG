@@ -70,7 +70,7 @@ it("retains usable form controls and retries an unavailable model on the same re
   expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
 });
 
-it("keeps staff catalog drafts native and reports the loaded motion without reloading on a callback change", async () => {
+it("keeps native coverage independent of sheet drafts without reloading on catalog or callback changes", async () => {
   const duration = vi.fn();
   const view = render(
     <CharacterPreview
@@ -80,11 +80,11 @@ it("keeps staff catalog drafts native and reports the loaded motion without relo
     />,
   );
   await waitFor(() => expect(duration).toHaveBeenCalledWith(1.6));
-  expect(scene.show.mock.lastCall?.[2]).toBe(characterCatalog);
+  expect(scene.show.mock.lastCall?.[2]).toBeUndefined();
   view.rerender(
     <CharacterPreview
       user={{}}
-      catalog={characterCatalog}
+      catalog={{ ...characterCatalog }}
       onAnimationDuration={() => {}}
     />,
   );
