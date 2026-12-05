@@ -53,6 +53,10 @@ import {
 } from "@/libs/rendering/scenes/combatEffects";
 import { createCombatFeedback } from "@/libs/rendering/scenes/combatFeedback";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
+import {
+  combatPresentationEvents,
+  createCombatPresentation,
+} from "@/libs/rendering/scenes/combatPresentation";
 import { prepareCombatTerrain } from "@/libs/rendering/scenes/combatTerrain";
 import {
   createCombatTransformation,
@@ -205,6 +209,8 @@ export const createCombatScene = async (options: {
     const firstTile = data.grid.toArray()[0];
     const feedback = createCombatFeedback(firstTile?.height ?? width / 20);
     game.own(feedback.dispose);
+    const presentation = createCombatPresentation();
+    game.own(presentation.dispose);
     const transformation = createCombatTransformation(
       firstTile ?? { width: width / 20, height: width / 20 },
       actors,
@@ -282,7 +288,7 @@ export const createCombatScene = async (options: {
       transformation.container,
     );
     fighterBackdrop.addChild(transformation.behind);
-    game.stage.addChild(world);
+    game.stage.addChild(world, presentation.container);
     let frameBounds = combatFrameBounds(
       initial.battle,
       data.grid,
@@ -692,6 +698,7 @@ export const createCombatScene = async (options: {
         capture ||
         !!options.staticActors ||
         !!options.advance;
+      if (instant) presentation.clear();
       // A transformation holds the field: replays queue behind it, input stays live.
       const presented =
         transformation.isPlaying() && !instant
@@ -703,7 +710,15 @@ export const createCombatScene = async (options: {
               cue: actors.cue,
               projectilesArrived: effects.projectilesArrived,
             });
-      const logVersion = playback.logVersion();
+      if (!instant && presented !== lastPresented.battle)
+        presentation.show(
+          combatPresentationEvents(lastPresented.battle, presented),
+          clock,
+        );
+      // The final health and log line are visible, but rewards wait for the knockout cue.
+      const logVersion =
+        playback.logVersion() ??
+        (presentation.isFinishing() ? presented.version : undefined);
       let hits: CombatHit[] = NO_HITS;
       const arrival = instant
         ? undefined
@@ -791,6 +806,12 @@ export const createCombatScene = async (options: {
         effect?.id ?? null,
       );
       feedback.animate(clock, frame.reducedMotion, scale());
+      presentation.animate(
+        clock,
+        frame.reducedMotion,
+        game.renderer.width,
+        game.renderer.height,
+      );
       transformation.animate(clock, scale(), {
         x: camera.x,
         y: camera.y,
@@ -910,6 +931,7 @@ export const createCombatScene = async (options: {
         moving ||
         playback.isPlaying() ||
         transformation.isPlaying() ||
+        presentation.isPlaying() ||
         feedback.active() > 0 ||
         actors.isAnimating() ||
         effects.isPlaying() ||
@@ -964,7 +986,9 @@ export const createCombatScene = async (options: {
       },
       /** Actions are still replaying; a stalled render loop must not hold up the battle. */
       isPresenting: () =>
-        (playback.isPlaying() || transformation.isPlaying()) &&
+        (playback.isPlaying() ||
+          transformation.isPlaying() ||
+          presentation.isFinishing()) &&
         performance.now() - lastFrameAt < PRESENTATION_STALL_MS,
     };
   } catch (error) {

@@ -3,6 +3,7 @@ import {
   Assets,
   BitmapText,
   Container,
+  DOMAdapter,
   type Graphics,
   Texture,
   UniformGroup,
@@ -31,7 +32,27 @@ const cleanups: (() => void)[] = [];
 let sequence = 0;
 beforeEach(() => {
   vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.spyOn(DOMAdapter.get(), "getCanvasRenderingContext2D").mockReturnValue(
+    function canvasContext() {} as never,
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () =>
+      ({
+        scale() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        createRadialGradient: () => ({ addColorStop() {} }),
+        fillRect() {},
+        fillText() {},
+        strokeText() {},
+        measureText: (text: string) => ({
+          width: text.length * 12,
+          actualBoundingBoxAscent: 24,
+          actualBoundingBoxDescent: 6,
+          fontBoundingBoxAscent: 24,
+          fontBoundingBoxDescent: 6,
+        }),
+      }) as never,
+  );
 });
 afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();

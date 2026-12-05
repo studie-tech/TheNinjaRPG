@@ -1,4 +1,4 @@
-import { Container, FillGradient, Text, TextStyle } from "pixi.js";
+import { Container, FillGradient, Graphics, Text, TextStyle } from "pixi.js";
 import type { HitSeverity } from "@/libs/combat/playback";
 
 /** Fights rarely land more at once; a rush past this reuses the oldest number. */
@@ -75,11 +75,15 @@ export const createCombatFeedback = (tileHeight: number) => {
     return style;
   };
   const numbers = Array.from({ length: NUMBER_POOL_SIZE }, () => {
+    const burst = new Graphics({ label: "combat-impact" });
     const text = new Text({ text: "" });
     text.anchor.set(0.5);
     text.visible = false;
-    container.addChild(text);
+    container.addChild(burst, text);
     return {
+      burst,
+      severity: "light" as HitSeverity,
+      healing: false,
       text,
       userId: "",
       x: 0,
@@ -134,6 +138,8 @@ export const createCombatFeedback = (tileHeight: number) => {
         life: grade.life,
         startedAt: now,
         active: true,
+        severity: hit.severity,
+        healing,
       });
       if (healing) return;
       const kick = SEVERITY[hit.severity].shake;
@@ -150,7 +156,39 @@ export const createCombatFeedback = (tileHeight: number) => {
         if (progress >= 1) {
           entry.active = false;
           entry.text.visible = false;
+          entry.burst.clear();
           continue;
+        }
+        const impact = (clock - entry.startedAt) / 320;
+        entry.burst.clear();
+        if (!reducedMotion && !entry.healing && impact < 1) {
+          const strength =
+            entry.severity === "crushing" ? 1.4 : entry.severity === "heavy" ? 1 : 0.6;
+          const radius = tileHeight * strength * (0.25 + 0.75 * impact);
+          const x = entry.x;
+          const y = entry.y - tileHeight * 0.35;
+          entry.burst.ellipse(x, y, radius, radius * 0.6).stroke({
+            color: 0xffd36b,
+            alpha: (1 - impact) ** 2 * 0.85,
+            width: Math.max(1 / pixelsPerWorld, tileHeight * 0.045 * (1 - impact)),
+          });
+          for (let ray = 0; ray < 6; ray++) {
+            const angle = (ray / 6) * Math.PI * 2 + entry.dirX * 0.3;
+            entry.burst
+              .moveTo(
+                x + Math.cos(angle) * radius * 0.65,
+                y + Math.sin(angle) * radius * 0.65,
+              )
+              .lineTo(
+                x + Math.cos(angle) * radius * 1.3,
+                y + Math.sin(angle) * radius * 1.3,
+              );
+          }
+          entry.burst.stroke({
+            color: 0xfff4dc,
+            alpha: (1 - impact) ** 2,
+            width: tileHeight * 0.035,
+          });
         }
         const size = Math.max(tileHeight * entry.size, entry.minPx / pixelsPerWorld);
         const landed = Math.min(1, progress / 0.14);
@@ -178,6 +216,7 @@ export const createCombatFeedback = (tileHeight: number) => {
       for (const entry of numbers) {
         entry.active = false;
         entry.text.visible = false;
+        entry.burst.clear();
       }
       shakeSize = 0;
       shake.x = 0;
