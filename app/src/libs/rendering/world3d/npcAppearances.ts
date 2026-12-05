@@ -700,4 +700,222 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJv4LkhhEmSnXwslYEpV1yOeNL8gMtqhjPdf36"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "black",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "sandals",
+            color: "brown",
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-97a397650b",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              secondary: "gray",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "LEGS",
+            profile: "trousers-71d114960b",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              secondary: "gray",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "FEET",
+            profile: "shoes-253094259c",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves-afa57ce331",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-85d99e4047",
+            color: "gray",
+            materialColors: {
+              metal: "gray",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "flail",
+            color: "gray",
+            materialColors: {
+              metal: "gray",
+              secondary: "brown",
+            },
+          },
+          {
+            slot: "HAND_2",
+            profile: "weapon-f6936f8769",
+            color: "gray",
+            mirror: true,
+            materialColors: {
+              cloth: "gray",
+              metal: "gold",
+              trim: "gold",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "shoulders-7b45e90b73",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              leather: "gray",
+            },
+          },
+          {
+            slot: "MASK",
+            profile: "mask",
+            color: "gray",
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJQNsgUGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "black",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+          },
+          {
+            slot: "feet",
+            profile: "sandals",
+            color: "brown",
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-26461ceca3",
+            color: "gray",
+            materialColors: {
+              cloth: "black",
+              leather: "brown",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "LEGS",
+            profile: "trousers-dc67cb83f6",
+            color: "gray",
+            materialColors: {
+              cloth: "black",
+              leather: "gold",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "FEET",
+            profile: "shoes-eee79e3fc1",
+            color: "gray",
+            materialColors: {
+              cloth: "black",
+              leather: "gold",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-85d99e4047",
+            color: "gray",
+            materialColors: {
+              metal: "black",
+              trim: "gold",
+            },
+          },
+          {
+            slot: "NECKLACE",
+            profile: "scarf",
+            color: "purple",
+            materialColors: {
+              cloth: "purple",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {},
+          },
+          {
+            slot: "HAND_1",
+            profile: "paired-katana",
+            color: "purple",
+            materialColors: {
+              metal: "purple",
+              trim: "gold",
+              leather: "black",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "belt",
+            color: "purple",
+            materialColors: {
+              cloth: "purple",
+            },
+          },
+          {
+            slot: "MASK",
+            profile: "mask",
+            color: "black",
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp"],
+    },
   ];
