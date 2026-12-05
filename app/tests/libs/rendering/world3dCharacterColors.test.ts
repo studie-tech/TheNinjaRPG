@@ -12,6 +12,7 @@ import {
   colorCharacterPixels,
   createCharacterColorMaterial,
 } from "@/libs/rendering/world3d/characterColors";
+import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 
 const mask = {
   version: 1 as const,
@@ -24,6 +25,34 @@ const mask = {
 };
 
 describe("3D character colours", () => {
+  it("dyes garment zones independently of the natural body hidden beneath equipment", () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(9), 3));
+    geometry.setAttribute("color", new BufferAttribute(new Float32Array(9), 3));
+    for (const [name, value] of [
+      ["_surface", 4],
+      ["_body_region", 0],
+      ["_dye_region", 2],
+      ["_dye_channel", 1],
+      ["_dye_shade", 1],
+    ] as const)
+      geometry.setAttribute(
+        name,
+        new BufferAttribute(new Float32Array(3).fill(value), 1),
+      );
+    maskCharacterRegions(geometry, new Set([1, 2]));
+    expect(geometry.index?.count).toBe(3);
+    colorCharacterGeometry(geometry, {
+      regions: { 2: [1, 0, 0] },
+      materials: { cloth: [0, 0, 1] },
+    });
+    expect(Array.from(geometry.getAttribute("color").array)).toEqual([
+      1, 0, 0, 1, 0, 0, 1, 0, 0,
+    ]);
+    expect(Array.from(geometry.getAttribute("_body_region").array)).toEqual([0, 0, 0]);
+    geometry.dispose();
+  });
+
   it("keeps identity, cloth regions, leather and fixed details independent on owned geometry", () => {
     const source = new BufferGeometry();
     source.setAttribute(
