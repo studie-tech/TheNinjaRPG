@@ -14,6 +14,7 @@ import {
 } from "three";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { createCharacterModelPreviewScene } from "@/libs/rendering/world3d/characterPreview";
 import * as scenes from "@/libs/rendering/world3d/scene";
@@ -166,6 +167,42 @@ it("keeps equipment effects on the paused inspection clock, including backwards 
   f.scene.setInspection({ direction: 2, playing: false, time: 0.2 });
   f.tick(1100);
   expect(clock.value).toBe(0.2);
+});
+
+it("shows landed equipment in a paused death inspection and restores its fitted socket when seeking backwards", async () => {
+  const f = await fixture(),
+    hand = new Bone(),
+    socket = new Group(),
+    geometry = new BoxGeometry(0.04, 1.4, 0.08),
+    material = new MeshStandardMaterial(),
+    weapon = new Mesh(geometry, material);
+  f.actor.clip = f.actor.clip.clone();
+  f.actor.clip.name = "die";
+  hand.position.y = 1;
+  f.actor.root.add(hand);
+  hand.add(socket);
+  socket.add(weapon);
+  const release = configureCharacterEquipment(f.actor.root, [socket]);
+  cleanups.push(release, () => {
+    geometry.dispose();
+    material.dispose();
+  });
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "die");
+  f.scene.setInspection({ direction: 2, playing: false, time: 1.2 });
+  f.tick(1000);
+  f.actor.root.updateMatrixWorld(true);
+  const p = geometry.getAttribute("position"),
+    v = new Vector3();
+  let min = Infinity;
+  for (let i = 0; i < p.count; i++)
+    min = Math.min(min, v.fromBufferAttribute(p, i).applyMatrix4(weapon.matrixWorld).y);
+  expect(min).toBeCloseTo(0.01, 5);
+  expect(socket.parent).toBe(f.actor.root);
+  expect(f.frames.size).toBe(0);
+  f.scene.setInspection({ direction: 2, playing: false, time: 0.1 });
+  f.tick(1100);
+  expect(socket.parent).toBe(hand);
+  expect(f.frames.size).toBe(0);
 });
 
 it("seeks backwards after a completed fall and stops frame callbacks for paused and reduced-motion inspection", async () => {

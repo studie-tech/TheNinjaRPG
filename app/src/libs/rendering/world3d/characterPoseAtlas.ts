@@ -9,6 +9,11 @@ import {
   RGBAFormat,
   Vector3,
 } from "three";
+import {
+  characterEquipmentSockets,
+  restoreCharacterEquipment,
+  sampleCharacterEquipment,
+} from "@/libs/rendering/world3d/characterEquipment";
 import type { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 
@@ -17,7 +22,11 @@ export const createCharacterPoseAtlas = (
   model: Pick<ReturnType<typeof createCharacterModel>, "root" | "skeleton">,
   clips: readonly AnimationClip[],
 ) => {
-  const width = model.skeleton.bones.length * 4,
+  const sockets = characterEquipmentSockets(model.root),
+    attachments = new Map(
+      sockets.map((socket, index) => [socket, model.skeleton.bones.length + index]),
+    ),
+    width = (model.skeleton.bones.length + sockets.length) * 4,
     definitions = new Map<
       string,
       { first: number; times: number[]; duration: number }
@@ -64,6 +73,9 @@ export const createCharacterPoseAtlas = (
   model.root.updateMatrixWorld(true);
   const inverseRoot = model.root.matrixWorld.clone().invert(),
     matrix = new Matrix4();
+  const socketInverses = sockets.map((socket) =>
+    socket.matrixWorld.clone().premultiply(inverseRoot).invert(),
+  );
   try {
     for (const clip of clips) {
       const definition = definitions.get(clip.name);
@@ -74,6 +86,7 @@ export const createCharacterPoseAtlas = (
       action.play();
       for (const [frame, time] of definition.times.entries()) {
         mixer.setTime(time);
+        sampleCharacterEquipment(model.root, mixer, clip, time);
         model.root.updateMatrixWorld(true);
         model.skeleton.update();
         const matrices = model.skeleton.boneMatrices;
@@ -83,13 +96,25 @@ export const createCharacterPoseAtlas = (
             .fromArray(matrices, bone * 16)
             .premultiply(inverseRoot)
             .toArray(data, (definition.first + frame) * width * 4 + bone * 16);
+        for (const [index, socket] of sockets.entries())
+          matrix
+            .copy(socket.matrixWorld)
+            .premultiply(inverseRoot)
+            .multiply(socketInverses[index]!)
+            .toArray(
+              data,
+              (definition.first + frame) * width * 4 +
+                (model.skeleton.bones.length + index) * 16,
+            );
         bounds.union(measure(model.root).applyMatrix4(inverseRoot));
       }
       mixer.stopAllAction();
+      restoreCharacterEquipment(model.root);
     }
   } finally {
     mixer.stopAllAction();
     mixer.uncacheRoot(model.root);
+    restoreCharacterEquipment(model.root);
     model.root.updateMatrixWorld(true);
     model.skeleton.update();
   }
@@ -99,6 +124,7 @@ export const createCharacterPoseAtlas = (
   texture.needsUpdate = true;
   return {
     texture,
+    attachments,
     bounds,
     dispose: () => texture.dispose(),
     /** Return adjacent rows and their blend, preserving exact loop boundaries and clamped one-shots. */

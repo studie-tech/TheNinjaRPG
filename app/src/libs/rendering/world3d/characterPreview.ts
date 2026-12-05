@@ -13,6 +13,7 @@ import {
 } from "@/libs/rendering/frameLoop";
 import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
@@ -91,6 +92,7 @@ export const createCharacterModelPreviewScene = async (options: {
       // Inspection can sample backwards after a clamped fall reached its final pose.
       shown.action.paused = false;
       shown.mixer.setTime(time);
+      sampleCharacterEquipment(shown.actor.root, shown.mixer, shown.actor.clip, time);
       sampleCharacterFlames(shown.actor.root, time);
       if (shown.head) {
         shown.actor.root.updateMatrixWorld(true);

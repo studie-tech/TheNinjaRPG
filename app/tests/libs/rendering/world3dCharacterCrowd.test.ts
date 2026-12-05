@@ -1,24 +1,32 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
   AnimationClip,
+  AnimationMixer,
   Bone,
   BoxGeometry,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
   InstancedMesh,
+  LoopOnce,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   NumberKeyframeTrack,
   OrthographicCamera,
+  Quaternion,
+  QuaternionKeyframeTrack,
   Skeleton,
   SkinnedMesh,
   Uint16BufferAttribute,
   Vector3,
 } from "three";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
+import {
+  configureCharacterEquipment,
+  sampleCharacterEquipment,
+} from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
@@ -98,6 +106,66 @@ const fixture = () => {
   });
   return { root, skeleton, body, hand, geometry, material, clip, weapon };
 };
+
+it("bakes dropped equipment into independent rigid matrices without changing the body skeleton", () => {
+  const f = fixture(),
+    socket = new Group();
+  f.hand.position.y = 1;
+  f.hand.add(socket);
+  socket.add(f.weapon);
+  const release = configureCharacterEquipment(f.root, [socket]),
+    rest = f.weapon.matrixWorld.clone(),
+    rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI),
+    clip = new AnimationClip("die", 1, [
+      new NumberKeyframeTrack("Hand.position[y]", [0, 1], [1, 0.02]),
+      new QuaternionKeyframeTrack(
+        "Hand.quaternion",
+        [0, 1],
+        [0, 0, 0, 1, ...rotation.toArray()],
+      ),
+    ]),
+    atlas = createCharacterPoseAtlas(f, [clip]);
+  cleanups.push(release, atlas.dispose);
+  expect(f.skeleton.bones).toHaveLength(2);
+  expect(atlas.attachments.get(socket)).toBe(2);
+  expect(socket.parent).toBe(f.hand);
+  const data = atlas.texture.image.data;
+  if (!(data instanceof Float32Array)) throw new Error("Missing rigid pose rows");
+  const end = atlas.sample("die", 1, false),
+    matrix = new Matrix4().fromArray(
+      data,
+      end.x * atlas.texture.image.width * 4 + 2 * 16,
+    ),
+    mixer = new AnimationMixer(f.root),
+    action = mixer.clipAction(clip);
+  action.setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+  mixer.setTime(1);
+  sampleCharacterEquipment(f.root, mixer, clip, 1);
+  f.root.updateMatrixWorld(true);
+  const positions = f.weapon.geometry.getAttribute("position"),
+    before = new Vector3(),
+    actual = new Vector3();
+  for (let i = 0; i < positions.count; i++) {
+    before.fromBufferAttribute(positions, i).applyMatrix4(rest).applyMatrix4(matrix);
+    actual.fromBufferAttribute(positions, i).applyMatrix4(f.weapon.matrixWorld);
+    expect(before.distanceTo(actual)).toBeLessThan(1e-5);
+    expect(before.y).toBeGreaterThanOrEqual(0.00999);
+  }
+  mixer.stopAllAction();
+  sampleCharacterEquipment(f.root, mixer, f.clip, 0);
+  mixer.uncacheRoot(f.root);
+  const crowd = createCharacterCrowd(f, [clip], 2);
+  cleanups.push(crowd.dispose);
+  const weapon = crowd.container.children.find(
+    (mesh) =>
+      mesh instanceof InstancedMesh &&
+      mesh.geometry.getAttribute("skinIndex").getX(0) === 2,
+  );
+  expect(weapon).toBeInstanceOf(InstancedMesh);
+  expect(f.skeleton.bones).toHaveLength(2);
+});
 
 it("retains emitter origins in bind space and independent flame clocks when instancing equipment", () => {
   const f = fixture(),

@@ -1,8 +1,19 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { AnimationClip, Group, NumberKeyframeTrack, Skeleton } from "three";
+import {
+  AnimationClip,
+  Bone,
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  NumberKeyframeTrack,
+  Skeleton,
+  Vector3,
+} from "three";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
@@ -86,6 +97,47 @@ it("keeps one rig across ordinary motions and samples backwards after a clamped 
   actor.dispose();
   expect(original.dispose).toHaveBeenCalledTimes(1);
   for (const release of f.released) expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("settles held equipment on the actor ground during death and restores it when replay returns to walking", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    source = f.loaded[0]!;
+  const hand = new Bone(),
+    socket = new Group(),
+    geometry = new BoxGeometry(0.04, 1.4, 0.08),
+    material = new MeshStandardMaterial(),
+    weapon = new Mesh(geometry, material);
+  hand.position.y = 1;
+  source.root.add(hand);
+  hand.add(socket);
+  socket.add(weapon);
+  const release = configureCharacterEquipment(source.root, [socket]);
+  cleanups.push(actor.dispose, release, () => {
+    geometry.dispose();
+    material.dispose();
+  });
+  await Promise.all([actor.prepare("die"), actor.prepare("walk")]);
+  actor.render("die", 1.2, false);
+  actor.root.updateMatrixWorld(true);
+  const positions = geometry.getAttribute("position"),
+    point = new Vector3();
+  let min = Infinity;
+  for (let i = 0; i < positions.count; i++)
+    min = Math.min(
+      min,
+      point.fromBufferAttribute(positions, i).applyMatrix4(weapon.matrixWorld).y,
+    );
+  expect(min).toBeCloseTo(0.01, 5);
+  expect(socket.parent).toBe(source.root);
+  actor.render("die", 1.1, true);
+  expect(socket.parent).toBe(hand);
+  actor.render("die", 1.8, true);
+  expect(socket.parent).toBe(source.root);
+  actor.render("walk", 0.1);
+  actor.root.updateMatrixWorld(true);
+  expect(socket.parent).toBe(hand);
+  expect(socket.position.toArray()).toEqual([0, 0, 0]);
 });
 
 it("retains the visible outfit until a different physical grip is ready, then reuses both layouts", async () => {
