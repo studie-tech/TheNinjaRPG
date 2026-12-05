@@ -563,7 +563,8 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         ? (0.1 + sun.day * 2.9) * weather.light.sun
         : 0;
       game.lighting.ambient.intensity =
-        (preferences.dayNight && lightDate ? 0.2 + sun.day * 1.8 : 2) *
+        // Sky fill keeps dark clothing readable when the directional light is below the horizon.
+        (preferences.dayNight && lightDate ? 0.65 + sun.day * 1.35 : 2) *
         weather.light.ambient;
       game.lighting.sun.target.position.copy(game.controls.target);
       game.lighting.sun.position
