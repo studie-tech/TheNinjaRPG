@@ -20,7 +20,9 @@ export const colorCharacterGeometry = (
   const color = geometry.getAttribute("color");
   if (!color) return;
   const surface = geometry.getAttribute("_surface"),
-    region = geometry.getAttribute("_body_region"),
+    // Garment dye zones must not make their fabric part of natural-body occlusion.
+    region =
+      geometry.getAttribute("_dye_region") ?? geometry.getAttribute("_body_region"),
     channel = geometry.getAttribute("_dye_channel"),
     shade = geometry.getAttribute("_dye_shade");
   if (
