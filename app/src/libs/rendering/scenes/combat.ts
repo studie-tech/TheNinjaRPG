@@ -547,6 +547,11 @@ export const createCombatScene = async (options: {
           .filter((user) => user.curHealth > 0 && !user.fledBattle)
           .map((user) => ({ col: user.longitude, row: user.latitude })),
       );
+      // Loaded rows are ready even in previews; confirmed IDs also include missing assets.
+      const knownIds = new Set([
+        ...snapshot.requestedIds,
+        ...snapshot.assets.map((asset) => asset.id),
+      ]);
       const known = [
         ...combatEffectAssetIds([
           ...snapshot.battle.groundEffects,
@@ -554,7 +559,7 @@ export const createCombatScene = async (options: {
         ]),
         ...(snapshot.battle.extraState.textureAssets ?? []),
         ...(snapshot.battle.extraState.sfxAssets ?? []),
-      ].every((id) => snapshot.requestedIds.has(id));
+      ].every((id) => knownIds.has(id));
       // Effects present before their first painted frame appear without replaying their arrival,
       // including those whose asset list reaches the scene after it has started drawing.
       if (known) {
