@@ -6,6 +6,7 @@ import {
   MAX_MASTERY_CAP,
 } from "@/drizzle/constants";
 import { userData, userQueue } from "@/drizzle/schema";
+import { EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE } from "@/libs/profile";
 import { profileRouter } from "@/server/api/routers/profile";
 import { insertUsers } from "../../../../setup/factories";
 import { queueEnergy } from "../../../../setup/queues";
@@ -276,7 +277,7 @@ describeWithDatabase("profile useUnusedExperiencePoints against a real MySQL", (
         Wind: 10,
       });
       expect(result.success).toBe(false);
-      expect(result.message).toContain("Please try again");
+      expect(result.message).toBe(EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE);
       expect(result.userPatch).toBeUndefined();
       expect(await readUser()).toMatchObject({
         offence: 1000,
@@ -406,7 +407,7 @@ describeWithDatabase("profile useUnusedExperiencePoints against a real MySQL", (
     const result = await stale.useUnusedExperiencePoints(assign(20, 0));
 
     expect(result.success).toBe(false);
-    expect(result.message).toContain("Please try again");
+    expect(result.message).toBe(EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE);
     const user = await readUser();
     expect(user.offence).toBe(1_000);
     expect(user.defence).toBe(1_050);

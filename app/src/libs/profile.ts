@@ -489,6 +489,14 @@ export const experienceAssignmentBlockMessage = (user: Pick<UserData, "rank">) =
     ? "Elite Jonin cannot assign experience. Complete academy milestones to increase your combat stats and level."
     : null;
 
+/**
+ * Returned when another write (usually a finished training settled by the profile
+ * refresh) changed the row while points were being assigned. The client refetches the
+ * profile when it sees this, so the player can resubmit against fresh values.
+ */
+export const EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE =
+  "Your stats just updated (a training may have finished). We refreshed them, please assign your points again.";
+
 /** Assign stats of user, meant for the training dummy and ranked equalization */
 export function manuallyAssignUserStats(user: UserData, stats: AssignableUserStats) {
   for (const stat of CombatStatNames) user[stat] = stats[stat];
