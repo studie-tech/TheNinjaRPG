@@ -108,10 +108,10 @@ const NotificationList: React.FC<NotificationListProps> = ({
             {notification.compactDetail ? (
               // The row width in em keeps the full label proportional to the player's font size.
               <>
-                <span className="hidden @min-[14em]/notification:inline">
+                <span className="hidden @min-[15em]/notification:inline">
                   {notification.detail}
                 </span>
-                <span className="@min-[14em]/notification:hidden">
+                <span className="@min-[15em]/notification:hidden">
                   {notification.compactDetail}
                 </span>
               </>
