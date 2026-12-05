@@ -1100,8 +1100,9 @@ const StatsTraining: React.FC<
             ) : (
               <>
                 Earned mastery total: {masteryTotal(userData).toLocaleString()} /{" "}
-                {TOTAL_MASTERY_CAP.toLocaleString()}. Rank-up exams use earned mastery;
-                equipment and bloodline bonuses do not count.
+                {TOTAL_MASTERY_CAP.toLocaleString()}. Bloodline and Sage Mastery do not
+                count toward this total. Rank-up exams use earned mastery; equipment and
+                bloodline bonuses do not count.
               </>
             )}
           </p>

@@ -216,7 +216,8 @@ export const StatsTab: React.FC<StatsTabProps> = ({ userData }) => {
           <b>Masteries</b>
           <p className="text-muted-foreground text-xs">
             Earned total: {masteryTotal(userData).toLocaleString()} /{" "}
-            {TOTAL_MASTERY_CAP.toLocaleString()}
+            {TOTAL_MASTERY_CAP.toLocaleString()}. Bloodline and Sage Mastery do not
+            count toward this total.
           </p>
           {MasteryNames.map((name) => {
             const label = capitalizeFirstLetter(name.replace("Mastery", ""));
@@ -434,7 +435,8 @@ export const GraphsTab: React.FC<GraphsTabProps> = ({ userData }) => {
         </div>
         <p className="mt-3 border-t pt-2 text-muted-foreground text-xs">
           Maximum: {MAX_MASTERY_CAP.toLocaleString()} per mastery ·{" "}
-          {TOTAL_MASTERY_CAP.toLocaleString()} earned total
+          {TOTAL_MASTERY_CAP.toLocaleString()} earned total, excluding Bloodline and
+          Sage
         </p>
       </section>
       <p className="text-muted-foreground text-xs sm:col-span-2">

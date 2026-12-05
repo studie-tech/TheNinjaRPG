@@ -1091,6 +1091,11 @@ export const MasteryNames = [
 ] as const;
 export type MasteryName = (typeof MasteryNames)[number];
 
+/** Disciplines sharing the earned mastery total cap; Bloodline and Sage progress independently. */
+export const CappedMasteryNames = MasteryNames.filter(
+  (stat) => stat !== "bloodlineMastery" && stat !== "sageMastery",
+);
+
 export const UserStatNames = [...CombatStatNames, ...MasteryNames] as const;
 export type UserStatName = (typeof UserStatNames)[number];
 
@@ -1618,7 +1623,7 @@ export const JONIN_STATS_CAP = 1300000;
 /** Non-Elite endgame ceiling for each general. */
 export const JONIN_GENS_CAP = 400000;
 export const MAX_MASTERY_CAP = 1500000;
-/** Shared ceiling for earned mastery; equipment and bloodline modifiers are excluded. */
+/** Shared ceiling for earned Ninjutsu, Genjutsu, Taijutsu and Bukijutsu mastery. */
 export const TOTAL_MASTERY_CAP = 4200000;
 /** Persisted progression order, independent of the character's ninja rank. */
 export const MASTERY_RANKS = [
