@@ -15,6 +15,7 @@ import {
   editedReason,
   outdateProposalsFor,
 } from "@/libs/contentReview/outdate";
+import { readCharacterModelDefinition } from "@/libs/rendering/world3d/modelLibrary";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { callDiscordContent } from "@/libs/socials";
 import {
@@ -51,7 +52,6 @@ import {
 } from "@/server/utils/caches/characterSceneCatalog";
 import {
   publishCharacterModel,
-  readEditableCharacterModel,
   validateCharacterModelResources,
 } from "@/server/utils/characterModels";
 import { canonicalJson } from "@/utils/canonicalJson";
@@ -142,7 +142,7 @@ export const gameAssetRouter = createTRPCRouter({
       if (input.model.profile !== input.id)
         return errorResponse("The model must belong to this character design.");
       try {
-        const previous = await readEditableCharacterModel(
+        const previous = await readCharacterModelDefinition(
           input.id,
           asset.characterManifest,
         );
@@ -333,9 +333,9 @@ export const gameAssetRouter = createTRPCRouter({
         if (input.data.characterConfig)
           return errorResponse("Native designs cannot include sprite sheet settings.");
         try {
-          const model = await readEditableCharacterModel(entry.id, native);
+          const model = await readCharacterModelDefinition(entry.id, native);
           if (!model) return errorResponse("The native model is unavailable.");
-          const previous = await readEditableCharacterModel(
+          const previous = await readCharacterModelDefinition(
             entry.id,
             entry.characterManifest,
           );

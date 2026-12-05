@@ -28,14 +28,13 @@ const Preview = ({
   onAnimationDuration,
   inspection,
   appearance,
-  renderer,
 }: Parameters<typeof preview.CharacterPreview>[0]) => {
   useEffect(() => {
     onAnimationDuration?.(1.237);
   }, [onAnimationDuration]);
   return (
     <output data-testid="native-inspection">
-      {JSON.stringify({ inspection, appearance, renderer: renderer ?? "model" })}
+      {JSON.stringify({ inspection, appearance })}
     </output>
   );
 };
@@ -64,7 +63,7 @@ it("inspects native motion and retains each staff character’s look across remo
     slider = view.getByLabelText("Animation position") as HTMLInputElement,
     read = () => JSON.parse(view.getByTestId("native-inspection").textContent!);
   await waitFor(() => expect(Number(slider.max)).toBe(1.237));
-  expect(read().renderer).toBe("model");
+  expect(read().appearance.body).toBe("male");
   expect(view.queryByText("256px preview")).toBeNull();
   expect(view.queryByText("128px gameplay")).toBeNull();
   fireEvent.change(slider, { target: { value: "0.73" } });
