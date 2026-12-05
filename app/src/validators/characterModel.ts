@@ -41,8 +41,15 @@ export const characterModelMediaValidator = resource.extend({
     ),
 });
 
+/** Detail resources use identical nodes, skin bindings and dye semantics at a reduced triangle count. */
 const variant = z.object({
   media: characterModelMediaValidator,
+  detail: z
+    .object({
+      medium: characterModelMediaValidator.optional(),
+      distant: characterModelMediaValidator.optional(),
+    })
+    .optional(),
   parts: z
     .array(
       z.object({
@@ -132,6 +139,7 @@ export const characterModelProfileValidator = z.object({
 });
 
 export type CharacterModelProfile = z.infer<typeof characterModelProfileValidator>;
+export type CharacterModelDetail = "full" | "medium" | "distant";
 
 /** The baseline catalog carries display identities and compressed profile references only. */
 export const characterModelIndexValidator = characterCatalogIndexValidator.extend({

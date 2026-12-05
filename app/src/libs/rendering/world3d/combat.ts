@@ -104,6 +104,9 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     };
     const actors = createWorldCombatActors({
       sources: options.sources,
+      pixelsPerMetre: () =>
+        (game.canvas.getBoundingClientRect().height * game.camera.zoom) /
+        (game.camera.top - game.camera.bottom),
       grid: data.grid,
       signal: owner.signal,
       invalidate: wake,
