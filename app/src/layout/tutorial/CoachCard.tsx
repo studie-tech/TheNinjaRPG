@@ -20,6 +20,7 @@ export const CoachCard = ({
   eyebrow,
   progress,
   action,
+  onAction,
   lead,
   children,
   footer,
@@ -36,6 +37,8 @@ export const CoachCard = ({
   progress?: { position: number; total: number };
   /** The call to action, in the amber callout. */
   action?: string;
+  /** Makes the callout a button, for a call to action that names a control to show. */
+  onAction?: () => void;
   /** What the coach says, shown above the call to action. */
   lead?: ReactNode;
   children?: ReactNode;
@@ -213,15 +216,23 @@ export const CoachCard = ({
               disabled={isBusy}
               className="border-border bg-card space-y-3 rounded-b-xl border-t px-4 py-3 md:px-5 @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2 @min-[44rem]/dock:max-w-72 @min-[44rem]/dock:shrink-0 @min-[44rem]/dock:self-end @min-[44rem]/dock:border-t-0"
             >
-              {action && (
-                <p className="flex items-start gap-2 rounded-lg border border-amber-500/70 bg-amber-500/15 px-3 py-2 text-base font-semibold @max-[34rem]/dock:py-1.5 @max-[34rem]/dock:text-lg @max-[34rem]/dock:leading-snug">
-                  <MousePointerClick
-                    className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
-                    aria-hidden="true"
-                  />
-                  <span>{action}</span>
-                </p>
-              )}
+              {action &&
+                (onAction ? (
+                  <button
+                    type="button"
+                    onClick={onAction}
+                    className={cn(
+                      ACTION_CALLOUT,
+                      "w-full text-left hover:bg-amber-500/25",
+                    )}
+                  >
+                    <ActionCalloutContent action={action} />
+                  </button>
+                ) : (
+                  <p className={ACTION_CALLOUT}>
+                    <ActionCalloutContent action={action} />
+                  </p>
+                ))}
               {footer}
             </fieldset>
           )}
@@ -230,6 +241,17 @@ export const CoachCard = ({
     </div>
   );
 };
+
+/** The amber call to action: what to tap, after the pointer icon. */
+const ActionCalloutContent = ({ action }: { action: string }) => (
+  <>
+    <MousePointerClick
+      className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+      aria-hidden="true"
+    />
+    <span>{action}</span>
+  </>
+);
 
 /**
  * Whether the open lesson stands in the page's way, so a tap on the page folds its lead:
@@ -254,6 +276,8 @@ export const isLeadInTheWay = (dock: Element, lead: HTMLElement) => {
 };
 
 /** Height of a folded lead, in rem: the `max-h` of its folded class. */
+const ACTION_CALLOUT =
+  "flex items-start gap-2 rounded-lg border border-amber-500/70 bg-amber-500/15 px-3 py-2 text-base font-semibold @max-[34rem]/dock:py-1.5 @max-[34rem]/dock:text-lg @max-[34rem]/dock:leading-snug";
 const FOLDED_LEAD_REM = 3.375;
 /** Share of the screen's height an open lesson may take before a tap on the page folds it. */
 const MAX_OPEN_DOCK_SHARE = 0.5;
