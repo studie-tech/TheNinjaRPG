@@ -3,6 +3,7 @@ import {
   Assets,
   BitmapText,
   Container,
+  DOMAdapter,
   type Graphics,
   Texture,
   UniformGroup,
@@ -15,12 +16,14 @@ import { hexGridHeightRatio } from "@/libs/hexgrid";
 import * as terrainPrimitive from "@/libs/rendering/primitives/terrain";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
+import type { CombatPresented } from "@/libs/rendering/scenes/combat";
 import {
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
 import * as combatActors from "@/libs/rendering/scenes/combatActors";
 import * as combatEffects from "@/libs/rendering/scenes/combatEffects";
+import * as combatPlayback from "@/libs/rendering/scenes/combatPlayback";
 import * as combatTerrain from "@/libs/rendering/scenes/combatTerrain";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
@@ -31,7 +34,27 @@ const cleanups: (() => void)[] = [];
 let sequence = 0;
 beforeEach(() => {
   vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.spyOn(DOMAdapter.get(), "getCanvasRenderingContext2D").mockReturnValue(
+    function canvasContext() {} as never,
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () =>
+      ({
+        scale() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        createRadialGradient: () => ({ addColorStop() {} }),
+        fillRect() {},
+        fillText() {},
+        strokeText() {},
+        measureText: (text: string) => ({
+          width: text.length * 12,
+          actualBoundingBoxAscent: 24,
+          actualBoundingBoxDescent: 6,
+          fontBoundingBoxAscent: 24,
+          fontBoundingBoxDescent: 6,
+        }),
+      }) as never,
+  );
 });
 afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
@@ -45,6 +68,8 @@ const start = (
     assets?: GameAsset[];
     surface?: "combat" | "battlefield-preview";
     interactive?: boolean;
+    onPresent?: (presented: CombatPresented) => void;
+    onInvalidateReady?: (invalidate: () => void) => void;
   } = {},
 ) => {
   const fighterArt = deferred<Texture>();
@@ -129,6 +154,8 @@ const start = (
     onTap: vi.fn(),
     onHover: vi.fn(),
     onZoom: vi.fn(),
+    onPresent: extra.onPresent,
+    onInvalidateReady: extra.onInvalidateReady,
     play() {},
     initialZoom: 1,
     lightLayout: true,
@@ -324,50 +351,54 @@ describe("combat scene startup", () => {
     );
   });
 
-  it("keeps effects present at load from replaying their arrival when their assets arrive after the first frames", async () => {
-    const original = combatEffects.createCombatEffects;
-    const phases: boolean[] = [];
-    vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
-      const effects = original(...args);
-      const sync = effects.sync;
-      effects.sync = (next, initial = false) => {
-        phases.push(initial);
-        return sync(next, initial);
-      };
-      return effects;
-    });
-    const asset = {
-      id: "late-art",
-      image: "https://example.com/late-art.png",
-    } as GameAsset;
-    const present = {
-      id: "present-at-load",
-      type: "visual",
-      longitude: 6,
-      latitude: 5,
-      power: 100,
-      appearAnimation: asset.id,
-    } as unknown as GroundEffect;
-    const fixture = start({ groundEffects: [present], assets: [asset] });
-    await settle();
-    fixture.tick();
-    fixture.tick();
-    // Without the battle's asset names the field draws, but effects wait for them.
-    expect(phases).toEqual([]);
-    // Visible fighters alone do not release autonomous turns before the active effects sync.
-    fixture.fighterArt.resolve(Texture.WHITE);
-    await settle();
-    expect(fixture.isDrawing()).toBe(true);
-    expect(fixture.isResolved()).toBe(false);
-    fixture.patchSnapshot({ assets: [asset], requestedIds: new Set([asset.id]) });
-    fixture.tick();
-    expect(phases).toEqual([true]);
-    await fixture.scene;
-    expect(fixture.isResolved()).toBe(true);
-    fixture.patchSnapshot({ revision: 1 });
-    fixture.tick();
-    expect(phases).toEqual([true, false]);
-  });
+  it.each(["live", "recorded"])(
+    "keeps %s effects present at load from replaying their arrival when their assets arrive after the first frames",
+    async (kind) => {
+      const original = combatEffects.createCombatEffects;
+      const phases: boolean[] = [];
+      vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
+        const effects = original(...args);
+        const sync = effects.sync;
+        effects.sync = (next, initial = false) => {
+          phases.push(initial);
+          return sync(next, initial);
+        };
+        return effects;
+      });
+      const asset = {
+        id: "late-art",
+        image: "https://example.com/late-art.png",
+      } as GameAsset;
+      const present = {
+        id: "present-at-load",
+        type: "visual",
+        longitude: 6,
+        latitude: 5,
+        power: 100,
+        appearAnimation: asset.id,
+      } as unknown as GroundEffect;
+      const fixture = start({ groundEffects: [present], assets: [asset] });
+      if (kind === "recorded") fixture.snapshot().battle.extraState.textureAssets = [];
+      await settle();
+      fixture.tick();
+      fixture.tick();
+      // Without the battle's asset names the field draws, but effects wait for them.
+      expect(phases).toEqual([]);
+      // Visible fighters alone do not release autonomous turns before the active effects sync.
+      fixture.fighterArt.resolve(Texture.WHITE);
+      await settle();
+      expect(fixture.isDrawing()).toBe(true);
+      expect(fixture.isResolved()).toBe(false);
+      fixture.patchSnapshot({ assets: [asset], requestedIds: new Set([asset.id]) });
+      fixture.tick();
+      expect(phases).toEqual([true]);
+      await fixture.scene;
+      expect(fixture.isResolved()).toBe(true);
+      fixture.patchSnapshot({ revision: 1 });
+      fixture.tick();
+      expect(phases).toEqual([true, false]);
+    },
+  );
 
   it("builds grid numbers only once a player shows them", async () => {
     const fixture = start();
@@ -388,6 +419,84 @@ describe("combat scene startup", () => {
     fixture.patchSnapshot({ showGridNumbers: true });
     fixture.tick();
     expect(labels.children).toHaveLength(built);
+  });
+
+  it("loads static and looping replay artwork after a tail fetch without replacing existing effects", async () => {
+    const original = combatEffects.createCombatEffects;
+    let layer: ReturnType<typeof original> | undefined;
+    vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
+      layer = original(...args);
+      return layer;
+    });
+    const fixture = start();
+    fixture.fighterArt.resolve(Texture.WHITE);
+    const scene = await fixture.scene;
+    const asset = {
+      id: "loop",
+      image: "https://example.com/tail-loop.png",
+      frames: 1,
+      speed: 100,
+    } as GameAsset;
+    const staticArt = {
+      ...asset,
+      id: "static",
+      image: "https://example.com/tail-static.png",
+    };
+    const effect = {
+      id: "late-effect",
+      type: "visual",
+      longitude: 6,
+      latitude: 5,
+      power: 100,
+      staticAnimation: asset.id,
+      staticAssetPath: staticArt.id,
+    } as GroundEffect;
+    const before = fixture.snapshot().battle;
+    fixture.patchSnapshot({
+      active: false,
+      battle: { ...before, version: before.version + 1, groundEffects: [effect] },
+    });
+    scene.refresh();
+    fixture.tick();
+    expect(layer?.container.children).toHaveLength(0);
+    fixture.patchSnapshot({
+      assets: [asset, staticArt],
+      requestedIds: new Set([asset.id, staticArt.id]),
+    });
+    scene.refresh();
+    fixture.tick();
+    await settle();
+    fixture.tick();
+    const root = layer?.container.getChildByLabel(effect.id);
+    expect(root?.children).toHaveLength(1);
+    expect(layer?.ground.children).toHaveLength(1);
+    const later = {
+      ...effect,
+      id: "another-effect",
+      staticAnimation: "second-loop",
+      staticAssetPath: "",
+    };
+    fixture.patchSnapshot({
+      battle: {
+        ...fixture.snapshot().battle,
+        version: before.version + 2,
+        groundEffects: [effect, later],
+      },
+    });
+    scene.refresh();
+    fixture.tick();
+    expect(layer?.container.getChildByLabel(effect.id)).toBe(root);
+    expect(root?.children).toHaveLength(1);
+    fixture.patchSnapshot({
+      assets: [asset, staticArt, { ...asset, id: "second-loop" }],
+      requestedIds: new Set([asset.id, staticArt.id, "second-loop"]),
+    });
+    scene.refresh();
+    fixture.tick();
+    await settle();
+    fixture.tick();
+    expect(layer?.container.getChildByLabel(effect.id)).toBe(root);
+    expect(layer?.container.getChildByLabel(later.id)?.children).toHaveLength(1);
   });
 
   it("centers each grid number on its hex's visible face", async () => {
@@ -461,4 +570,108 @@ describe("combat scene startup", () => {
     fixture.tick();
     expect(activeUser).toHaveBeenCalledTimes(3);
   });
+});
+
+it("settles initial artwork failure without poisoning effects for a successful retry", async () => {
+  const asset = {
+    id: "retry-art",
+    image: "https://example.com/retry.png",
+  } as GameAsset;
+  const present = {
+    id: "retry-effect",
+    type: "visual",
+    longitude: 6,
+    latitude: 5,
+    power: 100,
+    staticAssetPath: asset.id,
+  } as unknown as GroundEffect;
+  const syncs: boolean[] = [];
+  const createEffects = combatEffects.createCombatEffects;
+  vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
+    const effects = createEffects(...args);
+    const sync = effects.sync;
+    effects.sync = (snapshot, initial = false) => {
+      syncs.push(initial);
+      return sync(snapshot, initial);
+    };
+    return effects;
+  });
+  let invalidate: (() => void) | undefined;
+  const fixture = start({
+    groundEffects: [present],
+    onInvalidateReady: (refresh) => {
+      invalidate = refresh;
+    },
+  });
+  fixture.patchSnapshot({ active: false });
+  fixture.fighterArt.resolve(Texture.WHITE);
+  await settle();
+  expect(fixture.isResolved()).toBe(false);
+  expect(invalidate).toBeFunction();
+  const invalidated = vi.spyOn(fixture.game, "invalidate");
+  fixture.patchSnapshot({ assetsFailed: true });
+  invalidate!();
+  expect(invalidated).toHaveBeenCalled();
+  fixture.tick();
+  const scene = await fixture.scene;
+  expect(syncs).toEqual([]);
+  fixture.patchSnapshot({
+    assetsFailed: false,
+    assets: [asset],
+    requestedIds: new Set([asset.id]),
+  });
+  scene.refresh();
+  fixture.tick();
+  await scene.renderAt(0);
+  expect(syncs[0]).toBe(true);
+});
+
+it("keeps the landed cutoff through a hold and advances it for another cueless knockout", async () => {
+  let frame: CombatSceneSnapshot["battle"];
+  let cutoff: number | undefined;
+  vi.spyOn(combatPlayback, "createCombatPlayback").mockImplementation((initial) => {
+    frame = initial;
+    return {
+      receive: () => {},
+      tick: () => frame,
+      presented: () => frame,
+      logVersion: () => cutoff,
+      takeHits: () => undefined,
+      isPlaying: () => false,
+      actorId: () => undefined,
+    };
+  });
+  const presented: CombatPresented[] = [];
+  const fixture = start({ onPresent: (value) => presented.push(value) });
+  fixture.fighterArt.resolve(Texture.WHITE);
+  await fixture.scene;
+  fixture
+    .snapshot()
+    .battle.usersState.push(makeBattleUser("second", { curHealth: 100 }));
+  fixture.tick();
+  frame = {
+    ...fixture.snapshot().battle,
+    version: 5,
+    usersState: fixture.snapshot().battle.usersState.map((user, index) => ({
+      ...user,
+      curHealth: index === 0 ? 0 : 100,
+    })),
+  };
+  cutoff = 5;
+  fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBe(5);
+  frame = { ...frame, version: 6 };
+  cutoff = undefined;
+  fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBe(5);
+  frame = {
+    ...frame,
+    version: 7,
+    usersState: frame.usersState.map((user) => ({ ...user, curHealth: 0 })),
+  };
+  fixture.patchSnapshot({ recordedVersion: 6 });
+  fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBe(6);
+  for (let index = 0; index < 90; index++) fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBeUndefined();
 });

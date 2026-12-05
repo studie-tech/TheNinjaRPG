@@ -20,37 +20,3 @@ export const BattleOutcomeLabel = ({ outcome }: { outcome: BattleOutcome | null 
       <span className="sr-only">Not recorded</span>
     </span>
   );
-
-/** Keep recorded fighter results in the header, with long names yielding to their outcomes. */
-export const BattleResultSummary = ({
-  entry,
-}: {
-  entry: {
-    attacker?: { username: string } | null;
-    defender?: { username: string } | null;
-    attackerOutcome: BattleOutcome | null;
-    defenderOutcome: BattleOutcome | null;
-  };
-}) => {
-  const sides = [
-    { name: entry.attacker?.username ?? "Attacker", outcome: entry.attackerOutcome },
-    { name: entry.defender?.username ?? "Defender", outcome: entry.defenderOutcome },
-  ].filter((side) => side.outcome !== null);
-  if (sides.length === 0) return null;
-  return (
-    <p className="flex flex-col items-end text-sm leading-tight">
-      <span className="sr-only">Result:</span>
-      {sides.map((side, index) => (
-        <span
-          key={index === 0 ? "attacker" : "defender"}
-          className="flex max-w-36 items-baseline gap-1 sm:max-w-64"
-        >
-          <span className="truncate" title={side.name}>
-            {side.name}:
-          </span>{" "}
-          <BattleOutcomeLabel outcome={side.outcome} />
-        </span>
-      ))}
-    </p>
-  );
-};

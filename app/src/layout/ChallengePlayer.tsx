@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { BattleTypeLabels } from "@/drizzle/constants";
 import { ChunkErrorBoundary } from "@/layout/ChunkErrorBoundary";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
@@ -140,8 +141,8 @@ export function ChallengeMatchNotice({
   action?: ReactNode;
 }) {
   const closeChat = useCloseChatPanel();
-  const isSpar = match.type === "SPAR";
-  const Icon = isSpar ? Swords : Layers;
+  const isBattle = match.type !== "KESSEN";
+  const Icon = isBattle ? Swords : Layers;
   return (
     <div
       // The full variant takes the message cards' type size and date format.
@@ -154,8 +155,15 @@ export function ChallengeMatchNotice({
     >
       <Icon className="h-[16px] w-[16px] shrink-0 text-orange-600" aria-hidden />
       <p className="min-w-0 flex-1">
-        <b>{challenger}</b> and <b>{match.opponentName}</b> started{" "}
-        {isSpar ? "a spar" : "a Kessen duel"}
+        <b>{match.type === "BATTLE" ? match.challengerName : challenger}</b> and{" "}
+        <b>{match.opponentName}</b> started{" "}
+        {match.type === "BATTLE" ? "a battle" : isBattle ? "a spar" : "a Kessen duel"}
+        {match.type === "BATTLE" && (
+          <span className="text-muted-foreground">
+            {" "}
+            · {BattleTypeLabels[match.battleType]}
+          </span>
+        )}
         <span className="text-muted-foreground">
           {" · "}
           {/* Locale and timezone differ between server and browser. */}
@@ -173,7 +181,7 @@ export function ChallengeMatchNotice({
       >
         <Link
           href={
-            isSpar ? `/battlelog/${match.matchId}` : `/kessen/watch/${match.matchId}`
+            isBattle ? `/battlelog/${match.matchId}` : `/kessen/watch/${match.matchId}`
           }
           onNavigate={closeChat}
         >

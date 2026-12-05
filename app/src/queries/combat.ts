@@ -11,6 +11,7 @@ import {
   desc,
   eq,
   exists,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -81,6 +82,7 @@ import {
   gameSetting,
   huntingProgress,
   huntingSession,
+  item,
   jutsu,
   kageDefendedChallenges,
   logBattleLengths,
@@ -2908,20 +2910,28 @@ export const fetchAiProfilesForUpdateCombatLoadout = (
     where: eq(aiProfile.userId, userId),
   });
 
-/** Read a bounded chronological replay using the existing battleId index. */
+/** Read a bounded recording and resolve public artwork for actions without saved images. */
 export const listBattleReplay = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
   battleId: string,
   afterVersion: number,
 ) =>
-  client.query.battleAction.findMany({
-    where: and(
-      eq(battleAction.battleId, battleId),
-      gt(battleAction.battleVersion, afterVersion),
-    ),
-    orderBy: [asc(battleAction.battleVersion), asc(battleAction.battleRound)],
-    limit: 101,
-  });
+  client
+    .select({
+      ...getTableColumns(battleAction),
+      actionImage: sql<string | null>`coalesce(${jutsu.image}, ${item.image})`,
+    })
+    .from(battleAction)
+    .leftJoin(jutsu, and(eq(jutsu.id, battleAction.actionId), eq(jutsu.hidden, false)))
+    .leftJoin(item, and(eq(item.id, battleAction.actionId), eq(item.hidden, false)))
+    .where(
+      and(
+        eq(battleAction.battleId, battleId),
+        gt(battleAction.battleVersion, afterVersion),
+      ),
+    )
+    .orderBy(asc(battleAction.battleVersion), asc(battleAction.battleRound))
+    .limit(101);
 
 /** Remove this battle's log and recording when admission is compensated. */
 export const deleteBattleActionsByBattleId = (

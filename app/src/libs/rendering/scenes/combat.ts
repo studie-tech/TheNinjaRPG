@@ -20,7 +20,10 @@ import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchors } from "@/libs/mapAnchors";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
-import { combatEffectRenditions } from "@/libs/rendering/combatEffectAssets";
+import {
+  combatEffectAssetIds,
+  combatEffectRenditions,
+} from "@/libs/rendering/combatEffectAssets";
 import {
   combatGridEdges,
   combatHighlightEdges,
@@ -53,6 +56,11 @@ import {
 } from "@/libs/rendering/scenes/combatEffects";
 import { createCombatFeedback } from "@/libs/rendering/scenes/combatFeedback";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
+import {
+  type CombatPresentationAction,
+  combatPresentationEvents,
+  createCombatPresentation,
+} from "@/libs/rendering/scenes/combatPresentation";
 import { prepareCombatTerrain } from "@/libs/rendering/scenes/combatTerrain";
 import {
   createCombatTransformation,
@@ -72,6 +80,7 @@ import { sampleShadowWind, sampleWorldWind } from "@/libs/rendering/worldWind";
 import { clamp } from "@/utils/math";
 
 const NO_HITS: CombatHit[] = [];
+const MAX_CAMERA_ZOOM = 3;
 const SEVERITY_ORDER: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 };
 
 /** Without a frame for this long the page is not rendering, so nothing is replaying. */
@@ -95,6 +104,10 @@ export const createCombatScene = async (options: {
   onTap: (tile: TerrainHex, character?: CombatHover) => void;
   onHover: (hover: CombatHover | null) => void;
   onZoom: (zoom: number) => void;
+  /** Immediate view state for camera controls; saved zoom keeps its existing debounce and bounds. */
+  onCameraChange?: (view: CombatCameraView) => void;
+  /** Artwork can invalidate a paused field before its initial readiness promise resolves. */
+  onInvalidateReady?: (invalidate: () => void) => void;
   /** The field reached another step of a replay, or caught up with the live battle. */
   onPresent?: (presented: CombatPresented) => void;
   play: (url: string, volume: number) => void;
@@ -205,6 +218,8 @@ export const createCombatScene = async (options: {
     const firstTile = data.grid.toArray()[0];
     const feedback = createCombatFeedback(firstTile?.height ?? width / 20);
     game.own(feedback.dispose);
+    const presentation = createCombatPresentation();
+    game.own(presentation.dispose);
     const transformation = createCombatTransformation(
       firstTile ?? { width: width / 20, height: width / 20 },
       actors,
@@ -282,7 +297,7 @@ export const createCombatScene = async (options: {
       transformation.container,
     );
     fighterBackdrop.addChild(transformation.behind);
-    game.stage.addChild(world);
+    game.stage.addChild(world, presentation.container);
     let frameBounds = combatFrameBounds(
       initial.battle,
       data.grid,
@@ -292,7 +307,7 @@ export const createCombatScene = async (options: {
     let zoom =
       frameBounds.minimumZoom < 1 && !options.focus
         ? frameBounds.minimumZoom
-        : Math.max(1, Math.min(3, options.initialZoom));
+        : Math.max(1, Math.min(MAX_CAMERA_ZOOM, options.initialZoom));
     let camera = options.focus ?? {
       x: (frameBounds.minX + frameBounds.maxX) / 2,
       y: (frameBounds.minY + frameBounds.maxY) / 2,
@@ -406,6 +421,51 @@ export const createCombatScene = async (options: {
         camera.x + (x - game.renderer.width / 2) / scale(),
         camera.y + (game.renderer.height / 2 - y) / scale(),
       );
+    const publishCamera = () =>
+      options.onCameraChange?.({
+        zoom,
+        minimumZoom: frameBounds.minimumZoom,
+        maximumZoom: MAX_CAMERA_ZOOM,
+      });
+    const saveZoom = () => {
+      if (zoomTimer !== null) clearTimeout(zoomTimer);
+      zoomTimer = setTimeout(() => {
+        // Enlarged bounds reopen fitted; their manual zoom stays within this scene.
+        if (frameBounds.minimumZoom === 1) options.onZoom(zoom);
+      }, 300);
+    };
+    const zoomBy = (factor: number) => {
+      if (!Number.isFinite(factor) || factor <= 0 || game.isDisposed()) return;
+      const next = Math.max(
+        frameBounds.minimumZoom,
+        Math.min(MAX_CAMERA_ZOOM, zoom * factor),
+      );
+      if (next === zoom) return;
+      hasManualZoom = true;
+      zoom = next;
+      if (zoom === frameBounds.minimumZoom) hasManualCamera = false;
+      transform();
+      invalidateHighlights();
+      publishCamera();
+      saveZoom();
+      game.invalidate();
+    };
+    const resetCamera = () => {
+      if (game.isDisposed()) return;
+      zoom = frameBounds.minimumZoom;
+      camera = {
+        x: (frameBounds.minX + frameBounds.maxX) / 2,
+        y: (frameBounds.minY + frameBounds.maxY) / 2,
+      };
+      hasManualZoom = false;
+      hasManualCamera = false;
+      transform();
+      invalidateHighlights();
+      publishCamera();
+      saveZoom();
+      game.invalidate();
+    };
+    publishCamera();
     const controls = createMapControls(game, {
       enabled: () => options.interactive !== false,
       tap: (x, y) => {
@@ -433,18 +493,7 @@ export const createCombatScene = async (options: {
         camera = { x: camera.x - dx / scale(), y: camera.y + dy / scale() };
         transform();
       },
-      zoom: (factor) => {
-        hasManualZoom = true;
-        zoom = Math.max(frameBounds.minimumZoom, Math.min(3, zoom * factor));
-        if (zoom === frameBounds.minimumZoom) hasManualCamera = false;
-        transform();
-        invalidateHighlights();
-        if (zoomTimer !== null) clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(() => {
-          // Enlarged bounds reopen fitted; their manual zoom stays within this scene.
-          if (frameBounds.minimumZoom === 1) options.onZoom(zoom);
-        }, 300);
-      },
+      zoom: zoomBy,
     });
     game.setResize(() => {
       transform();
@@ -509,7 +558,10 @@ export const createCombatScene = async (options: {
         hasManualCamera || hasManualZoom
           ? Math.max(
               nextBounds.minimumZoom,
-              Math.min(3, (zoom * nextBounds.minimumZoom) / frameBounds.minimumZoom),
+              Math.min(
+                MAX_CAMERA_ZOOM,
+                (zoom * nextBounds.minimumZoom) / frameBounds.minimumZoom,
+              ),
             )
           : nextBounds.minimumZoom;
       if (!hasManualCamera)
@@ -518,6 +570,7 @@ export const createCombatScene = async (options: {
           y: (nextBounds.minY + nextBounds.maxY) / 2,
         };
       frameBounds = nextBounds;
+      publishCamera();
       transform();
       invalidateHighlights();
     };
@@ -538,10 +591,19 @@ export const createCombatScene = async (options: {
           .filter((user) => user.curHealth > 0 && !user.fledBattle)
           .map((user) => ({ col: user.longitude, row: user.latitude })),
       );
+      // Loaded rows are ready even in previews; confirmed IDs also include missing assets.
+      const knownIds = new Set([
+        ...snapshot.requestedIds,
+        ...snapshot.assets.map((asset) => asset.id),
+      ]);
       const known = [
+        ...combatEffectAssetIds([
+          ...snapshot.battle.groundEffects,
+          ...snapshot.battle.usersEffects,
+        ]),
         ...(snapshot.battle.extraState.textureAssets ?? []),
         ...(snapshot.battle.extraState.sfxAssets ?? []),
-      ].every((id) => snapshot.requestedIds.has(id));
+      ].every((id) => knownIds.has(id));
       // Effects present before their first painted frame appear without replaying their arrival,
       // including those whose asset list reaches the scene after it has started drawing.
       if (known) {
@@ -551,6 +613,9 @@ export const createCombatScene = async (options: {
         );
         if (!effectsKnown) settleFirstEffects(effectsReady);
         effectsKnown = true;
+      } else if (snapshot.assetsFailed) {
+        // Missing metadata must not hold the field; a retry synchronizes effects once known.
+        settleFirstEffects(Promise.resolve());
       }
       dirty = false;
       previous = snapshot;
@@ -692,6 +757,7 @@ export const createCombatScene = async (options: {
         capture ||
         !!options.staticActors ||
         !!options.advance;
+      if (instant) presentation.clear();
       // A transformation holds the field: replays queue behind it, input stays live.
       const presented =
         transformation.isPlaying() && !instant
@@ -703,7 +769,24 @@ export const createCombatScene = async (options: {
               cue: actors.cue,
               projectilesArrived: effects.projectilesArrived,
             });
-      const logVersion = playback.logVersion();
+      let landedKnockout = false;
+      if (!instant && presented !== lastPresented.battle) {
+        const announcements = combatPresentationEvents(
+          lastPresented.battle,
+          presented,
+          snapshot.presentationAction,
+        );
+        landedKnockout = announcements.some((event) => event.kind === "knockout");
+        presentation.show(announcements, clock);
+      }
+      // The final health and log line are visible, but rewards wait for the knockout cue.
+      const logVersion =
+        playback.logVersion() ??
+        (presentation.isFinishing()
+          ? landedKnockout
+            ? (snapshot.recordedVersion ?? lastPresented.battle.version)
+            : (lastPresented.logVersion ?? lastPresented.battle.version)
+          : undefined);
       let hits: CombatHit[] = NO_HITS;
       const arrival = instant
         ? undefined
@@ -791,6 +874,13 @@ export const createCombatScene = async (options: {
         effect?.id ?? null,
       );
       feedback.animate(clock, frame.reducedMotion, scale());
+      presentation.animate(
+        clock,
+        frame.reducedMotion,
+        game.renderer.width,
+        game.renderer.height,
+        snapshot.presentationTopInset ?? 0,
+      );
       transformation.animate(clock, scale(), {
         x: camera.x,
         y: camera.y,
@@ -910,6 +1000,7 @@ export const createCombatScene = async (options: {
         moving ||
         playback.isPlaying() ||
         transformation.isPlaying() ||
+        presentation.isPlaying() ||
         feedback.active() > 0 ||
         actors.isAnimating() ||
         effects.isPlaying() ||
@@ -932,6 +1023,10 @@ export const createCombatScene = async (options: {
               ),
       );
     };
+    options.onInvalidateReady?.(() => {
+      dirty = true;
+      game.invalidate();
+    });
     game.setUpdate(updateFrame);
     game.setAnimating(initial.active);
     game.invalidate();
@@ -942,6 +1037,10 @@ export const createCombatScene = async (options: {
       dispose: game.dispose,
       grid: data.grid,
       canvas: game.canvas,
+      /** Camera buttons and map gestures use the same bounded zoom behavior. */
+      zoomBy,
+      /** Restore the entire field, including oversized fighters, and clear manual panning. */
+      resetCamera,
       /** Samples scene milliseconds after pending actor/effect art settles; does not advance gameplay. */
       renderAt: async (timeMs: number) => {
         if (game.isDisposed()) return;
@@ -964,7 +1063,9 @@ export const createCombatScene = async (options: {
       },
       /** Actions are still replaying; a stalled render loop must not hold up the battle. */
       isPresenting: () =>
-        (playback.isPlaying() || transformation.isPlaying()) &&
+        (playback.isPlaying() ||
+          transformation.isPlaying() ||
+          presentation.isFinishing()) &&
         performance.now() - lastFrameAt < PRESENTATION_STALL_MS,
     };
   } catch (error) {
@@ -972,6 +1073,13 @@ export const createCombatScene = async (options: {
     throw error;
   }
 };
+/** Absolute camera scale and the fit bounds used to show a relative zoom percentage. */
+export type CombatCameraView = {
+  zoom: number;
+  minimumZoom: number;
+  maximumZoom: number;
+};
+
 /** The battle on the field and the newest log version it has reached while replaying. */
 export type CombatPresented = { battle: ReturnedBattle; logVersion?: number };
 export type CombatHover = {
@@ -985,6 +1093,12 @@ export type CombatSceneSnapshot = {
   userId: string;
   viewer?: Pick<UserData, "userId" | "avatar" | "avatarLight" | "username">;
   action?: CombatAction;
+  /** Public performed-action details, bound to the exact cue the scene presents. */
+  presentationAction?: CombatPresentationAction;
+  /** Saved action version for recordings without live playback steps. */
+  recordedVersion?: number;
+  /** Keep action announcements below screen-space battlefield controls. */
+  presentationTopInset?: number;
   actions: CombatAction[];
   timeDiff: number;
   /** Public/static previews stay at noon unless the world cycle is explicitly enabled. */
@@ -998,6 +1112,8 @@ export type CombatSceneSnapshot = {
   weatherTime?: number;
   assets: GameAsset[];
   requestedIds: ReadonlySet<string>;
+  /** Failed metadata releases readiness without creating artwork-less effect records. */
+  assetsFailed?: boolean;
   aggro?: AggroDisplay;
   active: boolean;
   sound: boolean;

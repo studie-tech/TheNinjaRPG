@@ -1,19 +1,29 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { Maximize, Music2, Volume2, VolumeX, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import type { BattleAction } from "@/drizzle/schema";
 import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
+import { useLightLayout } from "@/hooks/light-layout";
+import { CombatResourceBars } from "@/layout/CombatResourceBars";
+import { type GameSettingsUser, useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
+import { replayActionDetails, replayFieldBattle } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import {
+  type CombatCameraView,
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
+import { cn } from "@/libs/shadui";
+import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 
-/** The combat scene without combat drivers, subscriptions, inputs or tutorial effects. */
+/** Read-only combat playback with camera gestures, without combat drivers or tutorial effects. */
 export default function BattleReplayField({
   battle,
   animate,
@@ -21,6 +31,9 @@ export default function BattleReplayField({
   actorId,
   assetIds,
   onPresent,
+  resourceBattle = battle,
+  actionEntry,
+  userData,
 }: {
   battle: ReturnedBattle;
   animate: boolean;
@@ -28,34 +41,87 @@ export default function BattleReplayField({
   actorId?: string;
   assetIds: string[];
   onPresent: (logVersion?: number) => void;
+  resourceBattle?: ReturnedBattle;
+  userData?: GameSettingsUser | null;
+  actionEntry?: Pick<
+    BattleAction,
+    "userId" | "actionId" | "description" | "replay" | "battleRound" | "battleVersion"
+  >;
 }) {
+  const config = useCombatPreferences();
+  const { audioEnabled, setMusicEnabled, sfxOn, setSfxEnabled } =
+    useGameSettings(userData);
+  const sound = useRef(sfxOn);
+  const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
+  const [camera, setCamera] = useState<CombatCameraView>();
+  const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
+  const audioControls = useRef<HTMLFieldSetElement>(null);
+  const audioInset = useRef(0);
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
+  const invalidatePending = useRef<(() => void) | null>(null);
   const loadCatalog = useCharacterCatalogLoader({ preload: true });
   const ids = assetIds;
-  const assets = api.misc.getAllGameAssetNames.useQuery({ ids });
+  const assets = api.misc.getAllGameAssetNames.useQuery(
+    { ids },
+    { placeholderData: (previous) => previous },
+  );
+  const loadedAssets = assets.isPlaceholderData ? undefined : assets.data;
+  const artwork = useRef({
+    battleId: battle.id,
+    assets: loadedAssets ?? [],
+    requestedIds: new Set(loadedAssets ? ids : []),
+  });
   // The target stored in the actor's public cue uses the combat board's own coordinates.
   const actor = battle.usersState.find((user) => user.userId === actorId);
   const cue = actor?.spriteAction;
   const target =
     cue && getBattleGrid(1, battle).getHex({ col: cue.longitude, row: cue.latitude });
+  useEffect(() => {
+    const urls = loadedAssets
+      ?.filter((asset) => asset.type === "SFX")
+      .map((asset) => asset.url);
+    if (urls?.length) void preloadAudioBuffers(urls);
+  }, [loadedAssets]);
   useLayoutEffect(() => {
     presented.current = onPresent;
+    sound.current = sfxOn;
+    if (artwork.current.battleId !== battle.id)
+      artwork.current = { battleId: battle.id, assets: [], requestedIds: new Set() };
+    // Keep loaded art during a tail fetch or retry; pending IDs are not resolved names yet.
+    if (loadedAssets)
+      artwork.current = {
+        battleId: battle.id,
+        assets: loadedAssets,
+        requestedIds: new Set(ids),
+      };
     snapshot.current = {
-      battle,
+      battle: fieldBattle,
+      recordedVersion: actionEntry?.battleVersion,
       userId: "",
       actions: [],
       timeDiff: 0,
-      assets: assets.data ?? [],
-      requestedIds: new Set(ids),
+      assets: artwork.current.assets,
+      requestedIds: artwork.current.requestedIds,
+      assetsFailed: assets.isError,
       active: animate,
-      sound: false,
-      volume: 0,
-      showGridNumbers: true,
-      showHexOutlines: true,
+      sound: sound.current,
+      volume: savedSfxVolume(),
+      showGridNumbers: config.showGridNumbers,
+      showHexOutlines: config.showHexOutlines,
       inspect: false,
       targetTiles: target ? [target] : [],
+      presentationAction:
+        cue && actor && !actor.hidden && actionEntry && actionEntry.userId === actorId
+          ? {
+              actorId: actor.userId,
+              cueId: cue.id,
+              ...replayActionDetails(actionEntry, actor.username),
+              round: actionEntry.battleRound,
+              target: target?.name,
+            }
+          : undefined,
     };
   });
   const scene = useGameScene(
@@ -69,36 +135,183 @@ export default function BattleReplayField({
         characterCatalog: await loadCatalog(),
         getSnapshot: () => {
           if (!snapshot.current) throw new Error("Replay snapshot unavailable");
-          return snapshot.current;
+          return {
+            ...snapshot.current,
+            sound: sound.current,
+            volume: savedSfxVolume(),
+            presentationTopInset: audioInset.current,
+          };
+        },
+        onInvalidateReady: (invalidate) => {
+          invalidatePending.current = () => {
+            if (!signal.aborted) invalidate();
+          };
         },
         onPresent: ({ logVersion }) => presented.current(logVersion),
         onTap: () => {},
         onHover: () => {},
         onZoom: () => {},
-        play: () => {},
+        onCameraChange: setCamera,
+        play: (url, volume) => {
+          void playPreloadedAudio(url, volume);
+        },
         initialZoom: 1,
-        lightLayout: false,
-        interactive: false,
+        lightLayout,
+        interactive: true,
         showInitialAppearance: false,
       }),
-    battle.id,
-    !!assets.data,
+    `${battle.id}:${lightLayout}`,
   );
+  useLayoutEffect(() => {
+    const element = audioControls.current;
+    if (!scene.isReady || !element) return;
+    const update = () => {
+      audioInset.current = element.offsetTop * 2 + element.offsetHeight;
+      scene.scene.current?.refresh();
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [scene.isReady]);
   useLayoutEffect(() => {
     if (scene.isReady) presented.current();
   }, [scene.isReady]);
   useLayoutEffect(() => {
-    if (scene.error || assets.isError) presented.current();
-  }, [scene.error, assets.isError, battle.version]);
+    if (scene.error || (assets.isError && !scene.isReady)) presented.current();
+  }, [scene.error, scene.isReady, assets.isError, battle.version]);
   useLayoutEffect(() => {
     scene.scene.current?.seek();
   }, [seek, scene.isReady]);
   useLayoutEffect(() => {
+    invalidatePending.current?.();
     scene.scene.current?.refresh();
-  }, [battle, animate, assets.data, scene.isReady]);
+  }, [
+    battle,
+    animate,
+    loadedAssets,
+    assets.isError,
+    scene.isReady,
+    config.showGridNumbers,
+    config.showHexOutlines,
+  ]);
   return (
-    <div className="overflow-hidden rounded-md border">
+    <div className="relative w-full overflow-hidden rounded-md border">
       <div ref={mount} />
+      {scene.isReady && (
+        <fieldset
+          ref={audioControls}
+          aria-label="Battlefield audio"
+          data-map-hud
+          className="absolute top-2 right-2 z-10 flex gap-1"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-10 border border-white/20 bg-black/50 text-white shadow-sm hover:bg-black/70 hover:text-white focus-visible:ring-white"
+            aria-label={audioEnabled ? "Mute music" : "Unmute music"}
+            title={audioEnabled ? "Mute music" : "Unmute music"}
+            onClick={() => void setMusicEnabled(!audioEnabled)}
+          >
+            {audioEnabled ? (
+              <Music2 aria-hidden className="size-4" />
+            ) : (
+              <Music2 aria-hidden className="size-4 opacity-60" />
+            )}
+            {!audioEnabled && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute h-px w-5 -rotate-45 bg-current"
+              />
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-10 border border-white/20 bg-black/50 text-white shadow-sm hover:bg-black/70 hover:text-white focus-visible:ring-white"
+            aria-label={sfxOn ? "Mute combat sounds" : "Unmute combat sounds"}
+            title={sfxOn ? "Mute combat sounds" : "Unmute combat sounds"}
+            onClick={() => setSfxEnabled(!sfxOn)}
+          >
+            {sfxOn ? (
+              <Volume2 aria-hidden className="size-4" />
+            ) : (
+              <VolumeX aria-hidden className="size-4" />
+            )}
+          </Button>
+        </fieldset>
+      )}
+      {scene.isReady && (
+        <CombatResourceBars
+          battle={resourceBattle}
+          userId={
+            resourceBattle.usersState.find(
+              (user) => user.userId === resourceBattle.activeUserId,
+            )?.hidden
+              ? ""
+              : (resourceBattle.activeUserId ?? "")
+          }
+          visibility={config.resourceBarsVisibility}
+        />
+      )}
+      {scene.isReady && (
+        <fieldset
+          aria-label="Battlefield camera"
+          title="Scroll or pinch to zoom. Drag to pan."
+          className={cn(
+            "bg-background/95 absolute right-2 z-10 flex items-center overflow-hidden rounded-md border shadow-sm",
+            config.resourceBarsVisibility === "on"
+              ? "bottom-10"
+              : config.resourceBarsVisibility === "mobile-only"
+                ? "bottom-10 md:bottom-2"
+                : "bottom-2",
+          )}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 rounded-none focus-visible:ring-inset"
+            aria-label="Zoom out"
+            title="Zoom out"
+            disabled={!camera || camera.zoom <= camera.minimumZoom}
+            onClick={() => scene.scene.current?.zoomBy(1 / 1.25)}
+          >
+            <ZoomOut aria-hidden className="size-5" />
+          </Button>
+          <output
+            aria-label="Battlefield zoom"
+            className="min-w-12 text-center text-xs tabular-nums"
+          >
+            {Math.round(camera ? (camera.zoom / camera.minimumZoom) * 100 : 100)}%
+          </output>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 rounded-none focus-visible:ring-inset"
+            aria-label="Zoom in"
+            title="Zoom in"
+            disabled={!camera || camera.zoom >= camera.maximumZoom}
+            onClick={() => scene.scene.current?.zoomBy(1.25)}
+          >
+            <ZoomIn aria-hidden className="size-5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 rounded-none border-l focus-visible:ring-inset"
+            aria-label="Fit battlefield"
+            title="Fit battlefield"
+            onClick={() => scene.scene.current?.resetCamera()}
+          >
+            <Maximize aria-hidden className="size-5" />
+          </Button>
+        </fieldset>
+      )}
       {assets.isError ? (
         <div role="alert" className="p-3">
           Could not load replay artwork.{" "}

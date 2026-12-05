@@ -9,6 +9,7 @@ import {
   ContentBoxPriorityActions,
   type HeaderActionItem,
 } from "@/layout/ContentBoxHeaderActions";
+import { cn } from "@/libs/shadui";
 import { hasInAppPreviousEntry } from "@/utils/routing";
 
 export interface ContentBoxProps {
@@ -35,6 +36,9 @@ export interface ContentBoxProps {
   id?: string;
   onBack?: () => void;
   backDisabled?: boolean;
+  /** Viewport-fitted hosts can size the box and its content independently. */
+  className?: string;
+  contentClassName?: string;
 }
 
 const ContentBox: React.FC<ContentBoxProps> = (props) => {
@@ -106,7 +110,7 @@ const ContentBox: React.FC<ContentBoxProps> = (props) => {
     <>
       {props.initialBreak && <div className="h-4"></div>}
       <div
-        className="sm:container"
+        className={cn("sm:container", props.className)}
         data-content-box
         data-spotlight-panel=""
         id={props.id}
@@ -160,7 +164,10 @@ const ContentBox: React.FC<ContentBoxProps> = (props) => {
 
         <div
           data-content-box-inner
-          className={`relative ${!props.noBorder ? "border-2 border-double" : ""} bg-card shadow-lg ${props.padding === undefined || props.padding ? "p-3" : ""} text-card-foreground`}
+          className={cn(
+            `relative ${!props.noBorder ? "border-2 border-double" : ""} bg-card shadow-lg ${props.padding === undefined || props.padding ? "p-3" : ""} text-card-foreground`,
+            props.contentClassName,
+          )}
         >
           {props.children}
         </div>

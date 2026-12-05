@@ -192,3 +192,54 @@ describe("combat camera kick", () => {
     );
   });
 });
+
+describe("combat impact bursts", () => {
+  const width = (feedback: Feedback) =>
+    Math.max(
+      0,
+      ...feedback.container.children
+        .filter((child) => child.label === "combat-impact")
+        .map((child) => child.width),
+    );
+
+  it("scales the burst to the hit and retires it before its number", () => {
+    const light = createCombatFeedback(40);
+    const crushing = createCombatFeedback(40);
+    light.show(hit(-10));
+    crushing.show(hit(-100, "crushing"));
+    light.animate(100, false, 1);
+    crushing.animate(100, false, 1);
+    expect(width(light)).toBeGreaterThan(0);
+    expect(width(crushing)).toBeGreaterThan(width(light));
+    crushing.animate(350, false, 1);
+    expect(width(crushing)).toBe(0);
+    expect(crushing.active()).toBe(1);
+    light.dispose();
+    crushing.dispose();
+  });
+
+  it("leaves healing and reduced motion free of impact bursts", () => {
+    for (const [amount, reducedMotion] of [
+      [10, false],
+      [-10, true],
+    ] as const) {
+      const feedback = createCombatFeedback(40);
+      feedback.show(hit(amount));
+      feedback.animate(100, reducedMotion, 1);
+      expect(width(feedback)).toBe(0);
+      feedback.dispose();
+    }
+  });
+
+  it("clears a landed burst when playback seeks to another action", () => {
+    const feedback = createCombatFeedback(40);
+    feedback.show(hit(-100, "crushing"));
+    feedback.animate(100, false, 1);
+    expect(width(feedback)).toBeGreaterThan(0);
+    feedback.reset();
+    expect(width(feedback)).toBe(0);
+    expect(feedback.active()).toBe(0);
+    expect(feedback.shake).toEqual({ x: 0, y: 0 });
+    feedback.dispose();
+  });
+});

@@ -25,6 +25,7 @@ const stored = {
   content: `${quote}\n\n<p>add them to the blocklist</p>`,
 };
 
+let isBattleNotice = false;
 let saved: { content?: string } | undefined;
 let created: { content?: string } | undefined;
 const db = () =>
@@ -32,8 +33,20 @@ const db = () =>
     query: {
       userData: { findFirst: async () => user },
       conversationComment: {
-        findFirst: async () => stored,
-        findMany: async () => [{ ...stored, id: "quoted-message", user: null }],
+        findFirst: async () => ({
+          ...stored,
+          challengeMatch: isBattleNotice ? { type: "BATTLE" } : null,
+        }),
+        findMany: async () => [
+          {
+            ...stored,
+            id: "quoted-message",
+            challengeMatch: isBattleNotice ? { type: "BATTLE" } : null,
+            user: isBattleNotice
+              ? { userId: "secret-player", username: "SecretIdentity" }
+              : null,
+          },
+        ],
       },
       conversation: {
         findFirst: async () => ({
@@ -72,6 +85,7 @@ const edit = (comment: string) =>
   });
 
 beforeEach(() => {
+  isBattleNotice = false;
   saved = undefined;
   created = undefined;
   vi.spyOn(pusher, "getServerPusher").mockReturnValue({
@@ -121,4 +135,30 @@ it("stores generated quote IDs while discarding IDs from authored content", asyn
   expect(result.success).toBe(true);
   expect(created?.content).toContain('data-comment-id="quoted-message"');
   expect(created?.content).not.toContain('data-comment-id="forged"');
+});
+
+it("rejects authored edits to an automatic battle notice without writing", async () => {
+  isBattleNotice = true;
+  const result = await edit("<p>Text that would bypass blacklists</p>");
+  expect(result.success).toBe(false);
+  expect(result.message).toContain("cannot be edited");
+  expect(saved).toBeUndefined();
+});
+
+it("quotes an automatic battle notice without exposing its backing account", async () => {
+  isBattleNotice = true;
+  const result = await callerForDatabase(
+    commentsRouter,
+    user.userId,
+    db(),
+  ).createConversationComment({
+    object_id: "conversation",
+    comment: "<p>Watch this battle</p>",
+    quoteIds: ["quoted-message"],
+    senderId: null,
+  });
+  expect(result.success).toBe(true);
+  expect(created?.content).toContain('author="Battle announcer"');
+  expect(created?.content).not.toContain("SecretIdentity");
+  expect(created?.content).not.toContain("secret-player");
 });

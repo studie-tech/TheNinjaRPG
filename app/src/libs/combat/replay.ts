@@ -1,6 +1,7 @@
 import type { BattleAction } from "@/drizzle/schema";
 import { maskBattleEffects, maskUsersState } from "@/libs/combat/masking";
 import type {
+  CombatAction,
   CompleteBattle,
   GroundEffect,
   PreBattleGearModifiers,
@@ -20,6 +21,7 @@ export type BattleReplayRecord =
       kind: "step";
       previousVersion: number;
       complete?: boolean;
+      action?: BattleReplayAction;
       fields?: Partial<Pick<ReturnedBattle, "round" | "activeUserId">>;
       gear?: Rows<PreBattleGearModifiers>;
       villages?: Rows<ReturnedBattle["extraState"]["villages"][string]>;
@@ -28,6 +30,20 @@ export type BattleReplayRecord =
       effects?: Rows<UserEffect>;
       ground?: Rows<GroundEffect>;
     };
+
+export type BattleReplayAction = Pick<CombatAction, "name" | "image" | "type"> & {
+  apCost: number;
+};
+
+/** Record only the action actually performed, excluding hidden actions and actors. */
+export const captureBattleReplayAction = (
+  action: CombatAction,
+  apCost: number,
+  actorHidden = false,
+): BattleReplayAction | undefined =>
+  action.hidden || action.data?.hidden || actorHidden
+    ? undefined
+    : { name: action.name, image: action.image, type: action.type, apCost };
 
 /** Capture only public rendering state, never loadouts, stats, quests or future waves. */
 export const captureBattleReplay = (
@@ -177,6 +193,7 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
     record: (
       state: CompleteBattle,
       version = previousVersion + 1,
+      action?: BattleReplayAction,
     ): BattleReplayRecord => {
       const capturedAt = Date.now();
       const next = captureBattleReplay(state, capturedAt);
@@ -184,6 +201,7 @@ export const createBattleReplayRecorder = (battle: CompleteBattle) => {
         format: 2,
         kind: "step",
         previousVersion,
+        ...(action ? { action } : {}),
         ...delta(previous, next),
       };
       last = { record, before: previous, capturedAt };

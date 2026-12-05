@@ -351,6 +351,76 @@ describe("shared SFX preference action", () => {
     expect(updateUser).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])(
+    "shares combat sound toggles across mounted and newly opened settings (localhost=%s)",
+    (local) => {
+      vi.spyOn(audioPreferences, "isLocalAudioSession").mockReturnValue(local);
+      if (local) audioPreferences.setLocalAudioPreference("sfxOn", false);
+      const account = { ...user(1), sfxOn: true };
+      const settings: Partial<
+        Record<"combat" | "game", ReturnType<typeof useGameSettings>>
+      > = {};
+      const Probe = ({ name }: { name: "combat" | "game" }) => {
+        settings[name] = useGameSettings(account);
+        return null;
+      };
+      const screen = (showGame: boolean, saved = account) => (
+        <GlobalAudioProvider userData={saved}>
+          <Probe name="combat" />
+          {showGame && <Probe name="game" />}
+        </GlobalAudioProvider>
+      );
+      const view = render(screen(false));
+      const initial = !local;
+      expect(settings.combat?.sfxOn).toBe(initial);
+      act(() => settings.combat?.setSfxEnabled(!initial));
+      view.rerender(screen(true));
+      expect(settings.game?.sfxOn).toBe(!initial);
+      expect(settings.combat?.sfxOn).toBe(!initial);
+      act(() => settings.game?.setSfxEnabled(initial));
+      expect(settings.combat?.sfxOn).toBe(initial);
+      expect(settings.game?.sfxOn).toBe(initial);
+      // Unrelated profile changes preserve the shared optimistic toggle.
+      view.rerender(screen(true, { ...account, level: 2 }));
+      expect(settings.combat?.sfxOn).toBe(initial);
+      expect(updatePreferences).toHaveBeenCalledTimes(local ? 0 : 2);
+      view.rerender(screen(false));
+      view.rerender(screen(true));
+      expect(settings.game?.sfxOn).toBe(initial);
+      if (local) audioPreferences.setLocalAudioPreference("sfxOn", false);
+    },
+  );
+
+  it("synchronizes confirmed account sound changes through the shared provider", () => {
+    let settings: ReturnType<typeof useGameSettings> | undefined;
+    const Probe = () => {
+      settings = useGameSettings();
+      return null;
+    };
+    const screen = (sfxOn: boolean) => (
+      <GlobalAudioProvider userData={{ ...user(1), sfxOn }}>
+        <Probe />
+      </GlobalAudioProvider>
+    );
+    const view = render(screen(true));
+    expect(settings?.sfxOn).toBe(true);
+    view.rerender(screen(false));
+    expect(settings?.sfxOn).toBe(false);
+    expect(localStorage.getItem("sfxOn")).toBe("false");
+  });
+
+  it("saves the shared music preference without waiting for playback to start", async () => {
+    audio.setEnabled.mockImplementation(() => new Promise<undefined>(() => undefined));
+    const account = { ...user(1), sfxOn: true };
+    const updateUser = vi.fn(async () => undefined);
+    const view = renderHook(() => useGameSettings(account, updateUser), { wrapper });
+    await act(async () => view.result.current.setMusicEnabled(false));
+    expect(audio.setEnabled).toHaveBeenCalledWith(false, true);
+    expect(updatePreferences).toHaveBeenLastCalledWith({ musicOn: false });
+    expect(updateUser).toHaveBeenLastCalledWith({ musicOn: false });
+    audio.setEnabled.mockImplementation(async () => undefined);
+  });
+
   it("starts localhost muted despite saved preferences and keeps opt-ins local", () => {
     vi.spyOn(audioPreferences, "isLocalAudioSession").mockReturnValue(true);
     const keys = ["musicOn", "sfxOn", "buttonSfxOn"] as const;
@@ -378,7 +448,7 @@ describe("shared SFX preference action", () => {
       expect(view.result.current.sfxOn).toBe(true);
       expect(audioPreferences.getAudioPreference("sfxOn", false)).toBe(true);
       act(() => {
-        void view.result.current.setAudioEnabled(true);
+        void view.result.current.setMusicEnabled(true);
       });
       expect(audioPreferences.getAudioPreference("musicOn", false)).toBe(true);
       expect(updatePreferences).not.toHaveBeenCalled();

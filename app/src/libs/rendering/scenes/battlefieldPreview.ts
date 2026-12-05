@@ -306,7 +306,11 @@ export const createBattlefieldPreview = async (
     revision,
     targetTiles: selectedTiles,
   });
-  const requestedIds = new Set(assets.map((asset) => asset.id));
+  const requestedIds = new Set([
+    ...sceneAssetIds(content),
+    ...sceneSoundIds(content),
+    ...assets.map((asset) => asset.id),
+  ]);
   const volume = savedSfxVolume();
   begin();
   try {

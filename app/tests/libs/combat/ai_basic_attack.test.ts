@@ -155,6 +155,12 @@ describe("AI Basic Attack Replacement", () => {
     const grid = new Grid(TerrainHex, rectangle({ width: 6, height: 6 }));
     const result = performAIaction(battle, grid, actor.userId);
     expect(result.nextActionId).toBe(jutsu.id);
+    expect(result.replayAction).toEqual({
+      name: jutsu.name,
+      image: jutsu.image,
+      type: "jutsu",
+      apCost: jutsu.actionCostPerc,
+    });
     const next = result.nextBattle.usersState.find((u) => u.userId === actor.userId)!;
     expect(next.actionPoints).toBe(actor.actionPoints - jutsu.actionCostPerc);
     expect(next.curChakra).toBeLessThan(actor.curChakra);

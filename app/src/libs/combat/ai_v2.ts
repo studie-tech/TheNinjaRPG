@@ -4,6 +4,7 @@ import {
   ActionNotPossibleError,
   actionPointsAfterAction,
   availableUserActions,
+  getActionPointCost,
   performBattleAction,
 } from "@/libs/combat/actions";
 import {
@@ -15,6 +16,10 @@ import {
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { applyEffects } from "@/libs/combat/process";
+import {
+  type BattleReplayAction,
+  captureBattleReplayAction,
+} from "@/libs/combat/replay";
 import { hasLiveSummon, isSummonActionCastable } from "@/libs/combat/summon";
 import type {
   ActionEffect,
@@ -63,6 +68,7 @@ export const performAIaction = (
   // New stats to return
   const nextActionEffects: ActionEffect[] = [];
   const aiDescriptions: string[] = [];
+  let replayAction: BattleReplayAction | undefined;
   let nextBattle = battle;
   // Catalogs and settlement snapshots are read-only during turns. Bloodlines, summon
   // templates and private wave/run state still need independent mutable copies.
@@ -623,6 +629,11 @@ export const performAIaction = (
       /** CHECK IF ACTION IS VALID */
       /** ************************ */
       if (nextAction) {
+        const publicAction = captureBattleReplayAction(
+          nextAction.action,
+          getActionPointCost(user.userId, returnBattle, nextAction.action),
+          user.hidden,
+        );
         // Action insertion uses the weighted grid to determine barrier interception,
         // even when the selected rule itself needed no paths.
         if (hasBarriers) getActionAstar();
@@ -635,6 +646,7 @@ export const performAIaction = (
           latitude: nextAction.lat,
         });
         if (result) {
+          replayAction = publicAction;
           nextBattle = result.newBattle;
           nextActionEffects.push(...result.actionEffects);
           aiDescriptions.push(nextAction.action.battleDescription);
@@ -674,7 +686,7 @@ export const performAIaction = (
 
   // Return the new state
   const nextActionId = nextAction?.action?.id ?? undefined;
-  return { nextBattle, nextActionEffects, aiDescriptions, nextActionId };
+  return { nextBattle, nextActionEffects, aiDescriptions, nextActionId, replayAction };
 };
 
 /**

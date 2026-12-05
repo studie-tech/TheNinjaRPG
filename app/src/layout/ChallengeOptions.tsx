@@ -109,6 +109,7 @@ function SparOption({
           checked={spectatable}
           onChange={setSpectatable}
           label="Allow spectators"
+          hint="Announces the battle in Global tavern"
           textClassName={OPTION_TEXT}
         />
       </div>

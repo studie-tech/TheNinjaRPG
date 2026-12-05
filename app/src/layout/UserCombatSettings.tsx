@@ -34,6 +34,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
   userData,
   autoCombatControl,
   supportsBattleFocus = true,
+  spectator = false,
 }) => {
   const { sfxOn, setSfxEnabled, lightLayout, setLightLayout } =
     useGameSettings(userData);
@@ -138,22 +139,26 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
                 checked={config.showHexOutlines}
                 onCheckedChange={config.toggleHexOutlines}
               />
-              <SettingsToggle
-                label="Small action icons"
-                description={
-                  battleFocus
-                    ? "Fit more icons per row"
-                    : "Hide labels and fit more per row"
-                }
-                checked={config.useSmallActions}
-                onCheckedChange={config.toggleSmallActions}
-              />
-              <SettingsToggle
-                label="Aggro meters"
-                description="Team aggro against NPCs; tap for details"
-                checked={config.showAggro}
-                onCheckedChange={config.toggleAggro}
-              />
+              {!spectator && (
+                <SettingsToggle
+                  label="Small action icons"
+                  description={
+                    battleFocus
+                      ? "Fit more icons per row"
+                      : "Hide labels and fit more per row"
+                  }
+                  checked={config.useSmallActions}
+                  onCheckedChange={config.toggleSmallActions}
+                />
+              )}
+              {!spectator && (
+                <SettingsToggle
+                  label="Aggro meters"
+                  description="Team aggro against NPCs; tap for details"
+                  checked={config.showAggro}
+                  onCheckedChange={config.toggleAggro}
+                />
+              )}
               <SettingsToggle
                 label="Combat sounds"
                 description="Shared with game audio settings"
@@ -164,7 +169,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
           </TabsContent>
           <TabsContent value="layout" className="space-y-3 pt-2">
             <p className="text-base font-semibold">Combat layout</p>
-            {supportsBattleFocus && (
+            {!spectator && supportsBattleFocus && (
               <SettingsToggle
                 label="Battle focus"
                 description="Battle dialog with compact actions, log and timeline"
@@ -173,7 +178,7 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
               />
             )}
             {/* Focus always exposes history; desktop can swap it with the actions. */}
-            {battleFocus && (
+            {!spectator && battleFocus && (
               <div className="hidden lg:block">
                 <SettingsToggle
                   label="Swap actions and log"
@@ -183,40 +188,42 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
                 />
               </div>
             )}
-            <div className="divide-border/50 divide-y">
-              {!battleFocus && (
-                <>
-                  <SettingsToggle
-                    label="Show battle log"
-                    description="Combat history below the field"
-                    checked={config.showBattleLog}
-                    onCheckedChange={config.toggleBattleLog}
-                  />
-                  <SettingsToggle
-                    label="Show timeline"
-                    description="Recent actions in the battle"
-                    checked={config.showTimeline}
-                    onCheckedChange={config.toggleTimeline}
-                  />
-                </>
-              )}
-              <SettingsToggle
-                label="Show basic actions"
-                description="Include basic actions in the timeline"
-                checked={config.showBasicActions}
-                disabled={!battleFocus && !config.showTimeline}
-                onCheckedChange={config.toggleBasicActions}
-              />
-              {!battleFocus && (
+            {!spectator && (
+              <div className="divide-border/50 divide-y">
+                {!battleFocus && (
+                  <>
+                    <SettingsToggle
+                      label="Show battle log"
+                      description="Combat history below the field"
+                      checked={config.showBattleLog}
+                      onCheckedChange={config.toggleBattleLog}
+                    />
+                    <SettingsToggle
+                      label="Show timeline"
+                      description="Recent actions in the battle"
+                      checked={config.showTimeline}
+                      onCheckedChange={config.toggleTimeline}
+                    />
+                  </>
+                )}
                 <SettingsToggle
-                  label="Use tabs"
-                  description="Group actions, timeline and log in tabs"
-                  checked={config.useTabs}
-                  onCheckedChange={config.toggleUseTabs}
+                  label="Show basic actions"
+                  description="Include basic actions in the timeline"
+                  checked={config.showBasicActions}
+                  disabled={!battleFocus && !config.showTimeline}
+                  onCheckedChange={config.toggleBasicActions}
                 />
-              )}
-            </div>
-            {!battleFocus && (
+                {!battleFocus && (
+                  <SettingsToggle
+                    label="Use tabs"
+                    description="Group actions, timeline and log in tabs"
+                    checked={config.useTabs}
+                    onCheckedChange={config.toggleUseTabs}
+                  />
+                )}
+              </div>
+            )}
+            {!spectator && !battleFocus && (
               <div className="space-y-2 border-t pt-3">
                 <div className="flex min-h-8 items-center justify-between gap-2">
                   <p className="text-sm font-medium">Panel order</p>
@@ -285,6 +292,8 @@ export const UserCombatSettings: React.FC<UserCombatSettingsProps> = ({
 
 interface UserCombatSettingsProps {
   config: CombatPreferences;
+  /** Recorded viewers expose graphics and audio without live action or panel controls. */
+  spectator?: boolean;
   /** Embedded viewers keep their layout controls without changing the saved live preference. */
   supportsBattleFocus?: boolean;
   /** The page owns the mutation and checks whether the battle permits switching control. */

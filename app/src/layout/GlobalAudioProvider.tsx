@@ -14,13 +14,17 @@ import {
 import { BUTTON_CLICK_SFX_URLS, CONFETTI_SFX_URL } from "@/drizzle/constants";
 import { useAudio } from "@/hooks/useAudio";
 import type { GameSettingsUser } from "@/layout/GameSettings";
-import { getAudioPreference, setLocalAudioPreference } from "@/libs/audioPreferences";
+import {
+  getAudioPreference,
+  isLocalAudioSession,
+  setLocalAudioPreference,
+} from "@/libs/audioPreferences";
 import { getBackgroundMusicSrc } from "@/libs/music";
 import { audioSession, platform } from "@/libs/native";
 import { getRandomElement } from "@/utils/array";
 import { createSerialQueue } from "@/utils/async";
 import { playPreloadedAudio, preloadAudioBuffers } from "@/utils/audio";
-import { safeLocalStorageGetItem } from "@/utils/storage";
+import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
 import { combatThemeHeldAtom } from "@/utils/UserContext";
 
 /**
@@ -29,6 +33,8 @@ import { combatThemeHeldAtom } from "@/utils/UserContext";
 interface AudioContextValue {
   audioEnabled: boolean;
   setAudioEnabled: (enabled: boolean) => Promise<void>;
+  sfxOn: boolean;
+  setSfxEnabled: (enabled: boolean) => void;
   buttonSfxOn: boolean;
   setButtonSfxOn: Dispatch<SetStateAction<boolean>>;
   sfxVolume: number;
@@ -115,6 +121,7 @@ export const GlobalAudioProvider: React.FC<{
   };
 
   // Post-mount effects load the saved values
+  const [sfxOn, setSfxOn] = useState(true);
   const [buttonSfxOn, setButtonSfxOn] = useState<boolean>(true);
   const [sfxVolume, setSfxVolume] = useState<number>(0.8);
 
@@ -158,6 +165,7 @@ export const GlobalAudioProvider: React.FC<{
   };
 
   const savedMusicOn = userData?.musicOn;
+  const savedSfxOn = userData?.sfxOn;
   const savedButtonSfxOn = userData?.buttonSfxOn;
 
   // Sync saved preferences when those preferences actually change. Lock-screen controls
@@ -167,6 +175,15 @@ export const GlobalAudioProvider: React.FC<{
     if (!isClient) return;
     void applyMusicPreference(getInitialMusicState());
   }, [isClient, savedMusicOn]);
+
+  // One owner synchronizes combat sound preferences, so opening another panel cannot reset a pending toggle.
+  useEffect(() => {
+    if (!isClient) return;
+    const enabled = getAudioPreference("sfxOn", savedSfxOn);
+    setSfxOn(enabled);
+    if (!isLocalAudioSession() && typeof savedSfxOn === "boolean")
+      safeLocalStorageSetItem("sfxOn", JSON.stringify(enabled));
+  }, [isClient, savedSfxOn]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -283,9 +300,17 @@ export const GlobalAudioProvider: React.FC<{
     return applyMusicPreference(enabled);
   };
 
+  const setCombatSfxEnabled = (enabled: boolean) => {
+    if (!setLocalAudioPreference("sfxOn", enabled))
+      safeLocalStorageSetItem("sfxOn", JSON.stringify(enabled));
+    setSfxOn(enabled);
+  };
+
   const contextValue: AudioContextValue = {
     audioEnabled,
     setAudioEnabled: setMusicEnabled,
+    sfxOn,
+    setSfxEnabled: setCombatSfxEnabled,
     buttonSfxOn,
     setButtonSfxOn,
     sfxVolume,

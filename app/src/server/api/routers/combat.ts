@@ -86,6 +86,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import {
   availableUserActions,
+  getActionPointCost,
   getDefaultBasicActions,
   performBattleAction,
 } from "@/libs/combat/actions";
@@ -128,7 +129,12 @@ import { createCombatPlaybackRecorder } from "@/libs/combat/playback";
 import { applyEffects, checkFriendlyFire } from "@/libs/combat/process";
 import { addQuestStartingEffects } from "@/libs/combat/questEffects";
 import { filterCombatQuests } from "@/libs/combat/quests";
-import { captureBattleReplay, createBattleReplayRecorder } from "@/libs/combat/replay";
+import {
+  type BattleReplayAction,
+  captureBattleReplay,
+  captureBattleReplayAction,
+  createBattleReplayRecorder,
+} from "@/libs/combat/replay";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import {
@@ -315,6 +321,7 @@ import {
 import { commitBattleAdmission, runBattleWrites } from "@/server/utils/battleAdmission";
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
+import { announcePvpBattle } from "@/server/utils/challengeMatch";
 import { combatCompletionStore } from "@/server/utils/combatCompletion";
 import { settleCookingExperience } from "@/server/utils/cooking";
 import {
@@ -562,7 +569,10 @@ export const combatRouter = createTRPCRouter({
       const hasMore = entries.length > 100;
       const page = entries.slice(0, 100);
       return {
-        entries: page,
+        entries: page.map(({ actionImage, ...entry }) => ({
+          ...entry,
+          ...(actionImage ? { actionImage } : {}),
+        })),
         nextCursor: hasMore ? page.at(-1)?.battleVersion : undefined,
       };
     }),
@@ -791,6 +801,7 @@ export const combatRouter = createTRPCRouter({
         const actionEffects: ActionEffect[] = [...expiredBeforeAction];
         let performedActionId: string | undefined;
         let performedByUserId: string | undefined;
+        let replayAction: BattleReplayAction | undefined;
         if (
           !isAITurn &&
           isUserTurn &&
@@ -810,6 +821,11 @@ export const combatRouter = createTRPCRouter({
             return { notification: `Action not valid anymore. Try something else` };
           performedActionId = action.id;
           performedByUserId = actor.userId;
+          replayAction = captureBattleReplayAction(
+            action,
+            getActionPointCost(actor.userId, newBattle, action),
+            actor.hidden,
+          );
           if (AutoBattleTypes.includes(battle.battleType)) {
             throw serverError("FORBIDDEN", `Cheater`);
           }
@@ -851,6 +867,7 @@ export const combatRouter = createTRPCRouter({
             battleDescriptions.push(...aiState.aiDescriptions);
             performedActionId = aiState.nextActionId ?? performedActionId;
             performedByUserId = actor.userId;
+            replayAction = aiState.replayAction;
           } catch (error) {
             let notification = "Unknown Error";
             if (error instanceof Error) notification = error.message;
@@ -896,7 +913,11 @@ export const combatRouter = createTRPCRouter({
         // Round expiry can change the battlefield without an action description.
         if (description || actionEffects.length) {
           history.push({
-            replay: replay.record(newBattle, newBattle.version + nActions),
+            replay: replay.record(
+              newBattle,
+              newBattle.version + nActions,
+              replayAction,
+            ),
             battleRound: actionRound,
             appliedEffects: actionEffects,
             description: description || "Battlefield effects expire.",
@@ -2092,6 +2113,12 @@ export const initiateBattle = async (
     actionUserId?: string;
     /** The initiating tab reconciles its mutation response; other tabs still receive admission. */
     originSocketId?: string;
+    /** A spar's spectator consent and the public conversation it was challenged from. */
+    sparAnnouncement?: {
+      spectatable: boolean;
+      conversationId: string | null;
+      challengerId: string;
+    };
     /** A caller plan opts this actor into recovery; admission revalidates the fresh snapshot. */
     actionReadiness?: ActionReadiness;
     /** Prior hydration can settle effects outside the bounded battle admission projection. */
@@ -3913,6 +3940,14 @@ export const initiateBattle = async (
       { status: "BATTLE", battleId },
     );
   }
+  announcePvpBattle(client, {
+    battleId,
+    battleType,
+    users: usersState,
+    playerIds: fetchedUsers.filter((user) => !user.isAi).map((user) => user.userId),
+    spar: info.sparAnnouncement,
+    tournament: !!info.tournamentGame,
+  });
   try {
     // Push websockets message to target
     notifyBattleDefenders(client, {

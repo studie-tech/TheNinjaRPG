@@ -220,6 +220,7 @@ export function SparringMode() {
           checked={spectatable}
           onChange={setSpectatable}
           label="Allow spectators"
+          hint="Announces the battle in Global tavern"
         />
       </BattleSetupPanel>
     </div>

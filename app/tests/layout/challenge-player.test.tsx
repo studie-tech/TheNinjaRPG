@@ -251,6 +251,29 @@ describe("challenge button", () => {
 });
 
 describe("challenge match notice", () => {
+  it("shows battlefield identities and the PvP type without revealing a masked poster", () => {
+    render(
+      <ChallengeMatchNotice
+        challenger="Private identity"
+        match={{
+          type: "BATTLE",
+          matchId: "live-battle",
+          battleType: "COMBAT",
+          challengerName: "Mercenary",
+          opponentName: "ANBU Member",
+        }}
+        createdAt={new Date()}
+      />,
+    );
+    expect(document.body.textContent).toContain(
+      "Mercenary and ANBU Member started a battle",
+    );
+    expect(document.body.textContent).toContain("Open World PvP");
+    expect(document.body.textContent).not.toContain("Private identity");
+    expect(screen.getByRole("link", { name: "Watch" }).getAttribute("href")).toBe(
+      "/battlelog/live-battle",
+    );
+  });
   it.each([
     ["SPAR", "started a spar", "/battlelog/m-1"],
     ["KESSEN", "started a Kessen duel", "/kessen/watch/m-1"],

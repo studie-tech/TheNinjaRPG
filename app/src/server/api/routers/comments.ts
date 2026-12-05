@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, not, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import { after } from "next/server";
@@ -46,6 +46,7 @@ import {
   insertSupportTicketActivityForUpdateSupportTicketStatusAfterComment,
   insertUser2conversationForCreateConvo,
   insertUserReportCommentForCreateReportComment,
+  isBattleAnnouncement,
   listNotificationUserCandidates,
   listPublicConversationsByTitle,
   listUserReportCommentForGetReportComments,
@@ -437,11 +438,16 @@ export const commentsRouter = createTRPCRouter({
       const posterBlacklist = alias(userBlackList, "posterBlacklist");
       const readerBlacklist = alias(userBlackList, "readerBlacklist");
 
-      // Build where conditions
+      // Automatic battle notices have no public account attribution; filtering by the
+      // backing poster would let names and blacklist membership reveal that account.
       let whereConditions = and(
         eq(conversationComment.conversationId, convo.id),
-        or(isNull(readerBlacklist.id), inArray(userData.role, canModerateRoles)),
-        isNull(posterBlacklist.id),
+        or(
+          isBattleAnnouncement,
+          isNull(readerBlacklist.id),
+          inArray(userData.role, canModerateRoles),
+        ),
+        or(isBattleAnnouncement, isNull(posterBlacklist.id)),
       );
 
       // Escape LIKE metacharacters so loaded results match the literal live/optimistic filter.
@@ -451,7 +457,7 @@ export const commentsRouter = createTRPCRouter({
           whereConditions,
           or(
             like(conversationComment.content, pattern),
-            like(userData.username, pattern),
+            and(not(isBattleAnnouncement), like(userData.username, pattern)),
           ),
         );
       }
@@ -548,7 +554,15 @@ export const commentsRouter = createTRPCRouter({
       // Sanitize authored content before attaching trusted quote metadata.
       const { processedContent, mentionedUserNames } = processMentions(input.comment);
       const quoteContent = quotes
-        .map((q) => buildQuoteBlock({ ...q, username: q.user?.username }))
+        .map((q) =>
+          buildQuoteBlock({
+            ...q,
+            username:
+              q.challengeMatch?.type === "BATTLE"
+                ? "Battle announcer"
+                : q.user?.username,
+          }),
+        )
         .join("");
       const sanitized = `${quoteContent}${quoteContent ? "\n\n" : ""}${sanitize(processedContent)}`;
 
@@ -566,7 +580,7 @@ export const commentsRouter = createTRPCRouter({
 
       // Extract quoted user IDs - filter out null/undefined values
       const quotedUserIds = quotes.flatMap((q) =>
-        q.user?.userId ? [q.user.userId] : [],
+        q.challengeMatch?.type !== "BATTLE" && q.user?.userId ? [q.user.userId] : [],
       );
 
       // A profile read after counting begins may already include this message.
@@ -788,6 +802,8 @@ export const commentsRouter = createTRPCRouter({
       if (!convo || !canViewConversation(convo, ctx.userId, user.role))
         return errorResponse("Conversation not found");
       if (convo.sendRestriction) return errorResponse(convo.sendRestriction);
+      if (comment.challengeMatch?.type === "BATTLE")
+        return errorResponse("Automatic battle announcements cannot be edited");
       if (!moderated.success) return moderated;
       // Mutate
       const commentId = input.object_id;

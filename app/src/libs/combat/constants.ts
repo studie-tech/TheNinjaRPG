@@ -149,6 +149,7 @@ export const publicState = [
   "diffuseDamage",
   "enmity",
   "fledBattle",
+  "hidden",
   "gender",
   "iAmHere",
   "initiative",

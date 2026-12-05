@@ -17,7 +17,7 @@ it.each([
   async (searchQuery, pattern) => {
     const query = await searchStatement(searchQuery);
     expect(query.sql).toContain(
-      "(`ConversationComment`.`content` like ? or `UserData`.`username` like ?)",
+      "`ConversationComment`.`content` like ? or (not COALESCE(JSON_UNQUOTE(JSON_EXTRACT(`ConversationComment`.`challengeMatch`, '$.type')) = 'BATTLE', FALSE) and `UserData`.`username` like ?)",
     );
     expect(query.params.slice(-4)).toEqual([pattern, pattern, 10, 20]);
     expect(query.sql).toContain("order by `ConversationComment`.`createdAt` desc");

@@ -80,6 +80,10 @@ describe("manual combat snapshot versions", () => {
     expect(fixture.read).toHaveBeenCalledTimes(1);
     expect(fixture.write).toHaveBeenCalledTimes(1);
     expect(fixture.logs).toHaveLength(1);
+    expect(fixture.logs[0]?.replay).toMatchObject({
+      kind: "step",
+      action: { name: "End Turn", type: "basic", apCost: 100 },
+    });
   });
 
   it("executes the selected owned copy's Fortify and imbuement effects", async () => {

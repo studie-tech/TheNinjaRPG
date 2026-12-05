@@ -1,22 +1,61 @@
 "use client";
 
-import { Flag } from "lucide-react";
+import { Flag, Maximize2, Minimize2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { BattleResultSummary } from "@/layout/BattleOutcomeLabel";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { PortalContainerContext } from "@/components/ui/portal-container";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { useCombatPreferences } from "@/hooks/combat";
+import { useBattleReplay } from "@/hooks/useBattleReplay";
+import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
+import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
+import Loader from "@/layout/Loader";
+import NavTabs from "@/layout/NavTabs";
 import ReportUser from "@/layout/Report";
-import { BattleReplay } from "@/screens/battlelog/BattleReplay";
+import { UserCombatSettings } from "@/layout/UserCombatSettings";
+import { cn } from "@/libs/shadui";
+import {
+  BattleReplayPlayer,
+  BattleReplayUpdates,
+} from "@/screens/battlelog/BattleReplay";
+import type { ReplayFighterOutcomes } from "@/screens/battlelog/ReplayFighters";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Spectate saved public actions without mounting combat drivers or touching a fighter's state. */
 export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   const battleId = params.battleid;
+  const [tab, setTab] = useState("Replay");
+  const config = useCombatPreferences();
+  const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage();
+  const replay = useBattleReplay(battleId);
+  const logEntries = useMemo(
+    () =>
+      replay.entries.length > 0
+        ? replay.entries.filter(
+            (row) => row.actionId !== "start" && row.replay?.kind !== "start",
+          )
+        : undefined,
+    [replay.entries],
+  );
   const { data: userData } = useRequiredUserData();
   const history = api.combat.getBattleHistoryEntry.useQuery(
     { battleId },
     { enabled: !!battleId, staleTime: 0 },
   );
   const entry = history.data;
+  const outcomes = useMemo<ReplayFighterOutcomes>(
+    () =>
+      entry
+        ? {
+            [entry.attackedId]: entry.attackerOutcome,
+            [entry.defenderId]: entry.defenderOutcome,
+          }
+        : {},
+    [entry],
+  );
   const attackerId = entry?.attacker?.userId;
   const viewerId = userData?.userId;
   const otherUser = attackerId === viewerId ? entry?.defender : entry?.attacker;
@@ -29,46 +68,189 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   });
 
   return (
-    <ContentBox
-      title="Spectate"
-      subtitle={
-        date
-          ? `Battle from ${date}`
-          : history.isError
-            ? "Could not load this battle"
-            : history.isPending
-              ? "Loading..."
-              : "Battle not found"
-      }
-      defaultBackHref="/profile"
-      topRightItems={[
-        {
-          key: "result",
-          priority: 1,
-          node: entry && <BattleResultSummary entry={entry} />,
-        },
-        {
-          key: "report",
-          priority: 0,
-          node: otherUser && (
-            <ReportUser
-              button={<Flag className="h-4 w-4" />}
-              label="Report battle"
-              className="hover:bg-accent ml-2 flex size-11 items-center justify-center rounded-md border"
-              system="battle_log"
-              user={otherUser}
-              content={{
-                id: battleId,
-                title: "Report Battle Log",
-                content:
-                  "Reporting this battle log keeps it available for 72 hours so a moderator can review it.",
-              }}
-            />
-          ),
-        },
-      ]}
-    >
-      <BattleReplay key={battleId} battleId={battleId} />
-    </ContentBox>
+    <PortalContainerContext value={isFullscreen ? element : null}>
+      <div
+        ref={setStageElement}
+        className={cn(
+          isFullscreen &&
+            "bg-background fixed inset-0 z-[100] h-dvh overflow-hidden p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]",
+        )}
+      >
+        <div className={cn(isFullscreen && "h-full min-h-0")}>
+          <Tabs
+            value={tab}
+            onValueChange={setTab}
+            className={cn(isFullscreen && "h-full min-h-0")}
+          >
+            <ContentBox
+              title="Spectate"
+              className={cn(
+                isFullscreen && "flex h-full min-h-0 max-w-none flex-col sm:max-w-none",
+              )}
+              contentClassName={cn(
+                isFullscreen && "min-h-0 flex-1 overflow-hidden shadow-none",
+              )}
+              padding={!isFullscreen}
+              noBorder={isFullscreen}
+              subtitle={
+                isFullscreen
+                  ? undefined
+                  : date
+                    ? `Battle from ${date}`
+                    : history.isError
+                      ? "Could not load this battle"
+                      : history.isPending
+                        ? "Loading..."
+                        : "Battle not found"
+              }
+              defaultBackHref="/profile"
+              topRightItems={[
+                {
+                  key: "views",
+                  priority: isFullscreen ? 0 : 1,
+                  node: (
+                    <NavTabs
+                      current={tab}
+                      options={["Replay", "Log"]}
+                      setValue={setTab}
+                      remember={false}
+                      accessibleTabs
+                      label="Battle view"
+                    />
+                  ),
+                },
+                {
+                  key: "settings",
+                  priority: 1,
+                  node: (
+                    <div className="flex items-center px-1">
+                      <UserCombatSettings
+                        config={config}
+                        userData={userData}
+                        spectator
+                        supportsBattleFocus={false}
+                      />
+                    </div>
+                  ),
+                },
+                {
+                  key: "fullscreen",
+                  priority: isFullscreen ? -1 : 1,
+                  node: (
+                    <div className="flex items-center px-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-10 w-10"
+                        aria-label={isFullscreen ? "Exit full screen" : "Full screen"}
+                        title={isFullscreen ? "Exit full screen" : "Full screen"}
+                        aria-pressed={isFullscreen}
+                        onClick={toggle}
+                      >
+                        {isFullscreen ? (
+                          <Minimize2 className="h-5 w-5" />
+                        ) : (
+                          <Maximize2 className="h-5 w-5" />
+                        )}
+                      </Button>
+                    </div>
+                  ),
+                },
+                {
+                  key: "report",
+                  priority: 0,
+                  node: otherUser && (
+                    <div className="flex items-center px-1">
+                      <ReportUser
+                        button={<Flag className="h-5 w-5" />}
+                        label="Report battle"
+                        className={cn(
+                          buttonVariants({ variant: "outline", size: "icon" }),
+                          "h-10 w-10",
+                        )}
+                        system="battle_log"
+                        user={otherUser}
+                        content={{
+                          id: battleId,
+                          title: "Report Battle Log",
+                          content:
+                            "Reporting this battle log keeps it available for 72 hours so a moderator can review it.",
+                        }}
+                      />
+                    </div>
+                  ),
+                },
+              ]}
+            >
+              <TabsContent
+                value="Replay"
+                forceMount
+                hidden={tab !== "Replay"}
+                className={cn(isFullscreen && "mt-0 h-full min-h-0")}
+              >
+                <BattleReplayPlayer
+                  userData={userData}
+                  key={battleId}
+                  battleId={battleId}
+                  isActive={tab === "Replay"}
+                  replay={replay}
+                  outcomes={outcomes}
+                  isFullscreen={isFullscreen}
+                  onOpenLog={() => setTab("Log")}
+                />
+              </TabsContent>
+              <TabsContent
+                value="Log"
+                className={cn(
+                  isFullscreen && "mt-0 h-full overflow-y-auto overscroll-contain",
+                )}
+              >
+                {entry && (entry.attackerOutcome || entry.defenderOutcome) && (
+                  <section aria-label="Battle results" className="mb-3">
+                    <dl className="flex flex-wrap gap-3 text-sm">
+                      {[
+                        {
+                          id: entry.attackedId,
+                          name: entry.attacker?.username ?? "Attacker",
+                          outcome: entry.attackerOutcome,
+                        },
+                        {
+                          id: entry.defenderId,
+                          name: entry.defender?.username ?? "Defender",
+                          outcome: entry.defenderOutcome,
+                        },
+                      ]
+                        .filter(({ outcome }) => outcome)
+                        .map(({ id, name, outcome }) => (
+                          <div
+                            key={id}
+                            className="flex items-center gap-2 rounded-md border px-3 py-2"
+                          >
+                            <dt>{name}</dt>
+                            <dd>
+                              <BattleOutcomeLabel outcome={outcome} />
+                            </dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </section>
+                )}
+                <BattleReplayUpdates replay={replay} />
+                {replay.query.hasNextPage && !replay.query.isFetchNextPageError && (
+                  <Loader explanation="Loading battle log" />
+                )}
+                <CombatHistory
+                  key={battleId}
+                  battleId={battleId}
+                  entries={replay.query.isFetchNextPageError ? undefined : logEntries}
+                  fallbackEntries={logEntries}
+                />
+              </TabsContent>
+            </ContentBox>
+          </Tabs>
+        </div>
+      </div>
+    </PortalContainerContext>
   );
 }

@@ -2,7 +2,7 @@
  * Database access for comments; authorization and transaction scopes stay in callers.
  */
 
-import type { SQL } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import {
   and,
   asc,
@@ -18,7 +18,11 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
-import type { SupportTicketStatus, UserRole } from "@/drizzle/constants";
+import {
+  IMG_AVATAR_DEFAULT,
+  type SupportTicketStatus,
+  type UserRole,
+} from "@/drizzle/constants";
 import {
   conversation,
   conversationComment,
@@ -265,10 +269,20 @@ export const selectConversationCommentForFetchConversationComment = (
         input.conversationId
           ? eq(conversationComment.conversationId, input.conversationId)
           : undefined,
-        or(isNull(readerBlacklist.id), inArray(posterUser.role, canModerateRoles)),
-        isNull(posterBlacklist.id),
+        or(
+          isBattleAnnouncement,
+          isNull(readerBlacklist.id),
+          inArray(posterUser.role, canModerateRoles),
+        ),
+        or(isBattleAnnouncement, isNull(posterBlacklist.id)),
       ),
     );
+
+/** Automatic battle notices expose battlefield names, never the backing poster account. */
+export const isBattleAnnouncement = sql<boolean>`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${conversationComment.challengeMatch}, '$.type')) = 'BATTLE', FALSE)`;
+
+const battleNoticeAuthorField = <T>(column: SQLWrapper, neutral: T) =>
+  sql<T>`CASE WHEN ${isBattleAnnouncement} THEN ${neutral} ELSE ${column} END`;
 
 /** Comment, poster and poster-village columns rendered for a conversation message. */
 const conversationCommentColumns = (poster: typeof posterUser | typeof userData) => ({
@@ -276,27 +290,40 @@ const conversationCommentColumns = (poster: typeof posterUser | typeof userData)
   createdAt: conversationComment.createdAt,
   content: conversationComment.content,
   conversationId: conversationComment.conversationId,
-  authorId: conversationComment.authorId,
+  authorId: battleNoticeAuthorField(conversationComment.authorId, ""),
   reactions: conversationComment.reactions,
   isPinned: conversationComment.isPinned,
   isReported: conversationComment.isReported,
-  villageName: village.name,
-  villageHexColor: village.hexColor,
-  villageKageId: village.kageId,
-  userId: poster.userId,
-  username: poster.username,
-  avatar: poster.avatar,
-  rank: poster.rank,
-  isElder: poster.isElder,
-  isOutlaw: poster.isOutlaw,
-  level: poster.level,
-  role: poster.role,
-  displayTitle: displayTitleSql(poster),
-  federalStatus: poster.federalStatus,
-  tavernUsernameColor: poster.tavernUsernameColor,
-  tavernTitleColor: poster.tavernTitleColor,
-  nRecruited: poster.nRecruited,
-  tavernMessages: poster.tavernMessages,
+  villageName: battleNoticeAuthorField<string | null>(village.name, null),
+  villageHexColor: battleNoticeAuthorField<string | null>(village.hexColor, null),
+  villageKageId: battleNoticeAuthorField<string | null>(village.kageId, null),
+  userId: battleNoticeAuthorField<string>(poster.userId, ""),
+  username: battleNoticeAuthorField<string>(poster.username, "Battle announcer"),
+  avatar: battleNoticeAuthorField<string | null>(poster.avatar, IMG_AVATAR_DEFAULT),
+  rank: battleNoticeAuthorField<(typeof userData.$inferSelect)["rank"]>(
+    poster.rank,
+    "STUDENT",
+  ),
+  isElder: battleNoticeAuthorField<boolean>(poster.isElder, false).mapWith(
+    poster.isElder,
+  ),
+  isOutlaw: battleNoticeAuthorField<boolean>(poster.isOutlaw, false).mapWith(
+    poster.isOutlaw,
+  ),
+  level: battleNoticeAuthorField<number>(poster.level, 0),
+  role: battleNoticeAuthorField<UserRole>(poster.role, "USER"),
+  displayTitle: battleNoticeAuthorField<string | null>(displayTitleSql(poster), null),
+  federalStatus: battleNoticeAuthorField<
+    (typeof userData.$inferSelect)["federalStatus"]
+  >(poster.federalStatus, "NONE"),
+  tavernUsernameColor: battleNoticeAuthorField<
+    (typeof userData.$inferSelect)["tavernUsernameColor"]
+  >(poster.tavernUsernameColor, "DEFAULT"),
+  tavernTitleColor: battleNoticeAuthorField<
+    (typeof userData.$inferSelect)["tavernTitleColor"]
+  >(poster.tavernTitleColor, "DEFAULT"),
+  nRecruited: battleNoticeAuthorField<number>(poster.nRecruited, 0),
+  tavernMessages: battleNoticeAuthorField<number>(poster.tavernMessages, 0),
   isStaffOnly: conversationComment.isStaffOnly,
   challengeMatch: conversationComment.challengeMatch,
 });
@@ -538,6 +565,26 @@ export const listPublicConversationsByTitle = (
     .select({ id: conversation.id, title: conversation.title })
     .from(conversation)
     .where(and(inArray(conversation.title, titles), eq(conversation.isPublic, true)));
+
+/** Enabled public destinations for a battle: Global and its challenge's conversation. */
+export const listBattleAnnouncementConversations = (
+  client: Pick<DrizzleClient, "select">,
+  sourceId?: string | null,
+) =>
+  client
+    .select({ id: conversation.id, title: conversation.title })
+    .from(conversation)
+    .where(
+      and(
+        eq(conversation.isPublic, true),
+        eq(conversation.isEnabled, true),
+        or(
+          eq(conversation.title, "Global"),
+          sourceId ? eq(conversation.id, sourceId) : undefined,
+        ),
+      ),
+    )
+    .orderBy(asc(conversation.id));
 
 /**
  * Build the `supportTicket` update for `updateSupportTicketStatusAfterComment`,
