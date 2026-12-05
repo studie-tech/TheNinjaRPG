@@ -99,10 +99,17 @@ export const validatePetAppearanceQuality = (
     !verdict.identityPreserved ||
     (requireStrongerEvolution && !verdict.evolutionStronger)
   )
-    throw new Error(
-      `The generated pet did not pass visual quality review: ${verdict.reason}`,
+    throw Object.assign(
+      new Error(
+        `The generated pet did not pass visual quality review: ${verdict.reason}`,
+      ),
+      { name: "PetAppearanceQualityError" },
     );
 };
+
+/** Expected visual rejection; provider, moderation and storage failures remain errors. */
+export const isPetAppearanceQualityError = (error: unknown): error is Error =>
+  error instanceof Error && error.name === "PetAppearanceQualityError";
 
 /** Give vision an opaque transparency preview without changing the stored sprite. */
 const createPetReviewImage = async (image: Buffer) => {

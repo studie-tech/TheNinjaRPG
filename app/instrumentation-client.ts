@@ -2304,22 +2304,9 @@ const ensureBrowserErrorHandler = () => {
       return;
     }
 
-    if (event.reason instanceof Error) {
-      Sentry.captureException(event.reason);
-    } else {
-      // Safely serialize the rejection reason without circular references or read-only properties
-      let reasonStr: string;
-      try {
-        reasonStr = JSON.stringify(event.reason);
-      } catch {
-        // If JSON.stringify fails (e.g., circular references), use a fallback
-        reasonStr = String(event.reason);
-      }
-      // Create a completely new Error object without any reference to the original reason
-      if (reasonStr !== "{}") {
-        Sentry.captureException(new Error(`UnhandledRejection: ${reasonStr}`));
-      }
-    }
+    // Sentry's globalHandlers integration captures unexpected rejections, including
+    // DOM resource events, with their original target and mechanism. Capturing again
+    // here duplicates the report and replaces useful resource context with serialized text.
   });
 };
 

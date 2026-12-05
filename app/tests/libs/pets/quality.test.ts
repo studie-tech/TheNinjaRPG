@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { OPENAI_REVIEW_MODEL } from "@/drizzle/constants";
 import {
   classifyPetAppearanceImage,
+  isPetAppearanceQualityError,
   validatePetAppearanceQuality,
 } from "@/libs/pets/quality";
 import { petAppearanceQualitySchema } from "@/validators/pets";
@@ -23,6 +24,19 @@ const accepted = {
 afterEach(() => vi.restoreAllMocks());
 
 describe("pet visual quality", () => {
+  it("distinguishes a visual rejection from provider and storage failures", () => {
+    let rejection: unknown;
+    try {
+      validatePetAppearanceQuality({ ...accepted, anatomyCorrect: false });
+    } catch (error) {
+      rejection = error;
+    }
+    expect(isPetAppearanceQualityError(rejection)).toBe(true);
+    expect(isPetAppearanceQualityError(new Error("Provider unavailable"))).toBe(false);
+    expect(isPetAppearanceQualityError({ name: "PetAppearanceQualityError" })).toBe(
+      false,
+    );
+  });
   it("rejects visual defects, lost identity and evolutions without a clear strength gain", () => {
     for (const field of [
       "singleAnimal",

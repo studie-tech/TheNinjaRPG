@@ -55,4 +55,27 @@ describeWithDatabase("item.create", () => {
     expect(result).toEqual({ success: false, message: "Not allowed to create item" });
     expect(await (await getTestDatabase()).query.item.findMany()).toHaveLength(0);
   });
+
+  it("clones the same long-named item concurrently without a name collision", async () => {
+    const caller = await callerFor(itemRouter, staffId);
+    const database = await getTestDatabase();
+    const source = await caller.create({ type: "WEAPON" });
+    const name = "a".repeat(191);
+    await database.update(item).set({ name }).where(eq(item.id, source.message));
+    const copies = await Promise.all([
+      caller.clone({ id: source.message }),
+      caller.clone({ id: source.message }),
+    ]);
+    for (const copy of copies) {
+      expect(copy.success).toBe(true);
+      const saved = await database.query.item.findFirst({
+        where: eq(item.id, copy.message),
+      });
+      expect(saved?.name).toHaveLength(191);
+      expect(saved?.name).toEndWith(` - copy ${copy.message}`);
+      expect(saved?.hidden).toBe(true);
+    }
+    expect(copies[0]!.message).not.toBe(copies[1]!.message);
+    expect(await database.query.item.findMany()).toHaveLength(3);
+  });
 });

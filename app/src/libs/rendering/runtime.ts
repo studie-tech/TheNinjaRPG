@@ -144,7 +144,17 @@ export const createGameRenderer = async (options: {
   }
   // Initialization can await GPU setup while another tab changes the preference.
   quality = readRenderQuality();
-  const telemetry = observeRenderer(options.surface, renderer);
+  const telemetry = observeRenderer(options.surface, renderer, (error) => {
+    // A context that never returns must settle the host's loading/error state and
+    // expose its retry control. A retry creates a fresh renderer and texture leases.
+    isReusable = false;
+    try {
+      dispose();
+    } catch {
+      // Lost contexts can also fail teardown; keep the recovery error as the cause.
+    }
+    options.onError(error);
+  });
   const stage = new Container();
   // This group is shared by every animated terrain batch; publish it once per frame.
   const animation = new UniformGroup(

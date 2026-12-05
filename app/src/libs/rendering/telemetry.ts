@@ -50,7 +50,12 @@ export const createRendererDiagnostics = ({
     );
   };
 
-  const observe = (surface: RendererSurface, renderer: ObservedRenderer) => {
+  const observe = (
+    surface: RendererSurface,
+    renderer: ObservedRenderer,
+    onContextFailure = (error: Error) =>
+      reportFailure(error, { surface, phase: "context" }),
+  ) => {
     guard(() => {
       const device = readDeviceProfile(renderer.gl);
       gpu = device.identity;
@@ -112,11 +117,7 @@ export const createRendererDiagnostics = ({
       restoreTimer = setTimeout(() => {
         // Browsers may defer restoration until the tab returns, which the player cannot see.
         if (document.hidden) awaitRestore();
-        else
-          reportFailure(new Error("WebGL context was not restored"), {
-            surface,
-            phase: "context",
-          });
+        else onContextFailure(new Error("WebGL context was not restored"));
       }, CONTEXT_RESTORE_TIMEOUT_MS);
     };
     const clearRestoreTimer = () => {

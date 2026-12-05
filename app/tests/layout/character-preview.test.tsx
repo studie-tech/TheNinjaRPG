@@ -89,6 +89,27 @@ const rotateButton = (view: ReturnType<typeof render>) =>
   view.getByRole("button", { name: "Rotate character preview" }) as HTMLButtonElement;
 
 describe("character preview", () => {
+  it("settles a lost renderer and retries it without blocking character editing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const view = render(<CharacterPreview user={{}} />);
+    await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
+    const create = runtime.createGameRenderer as Mock<
+      typeof runtime.createGameRenderer
+    >;
+    create.mock.calls[0]![0].onError(new Error("WebGL context was not restored"));
+    const retry = await view.findByRole("button", { name: "Retry preview" });
+    expect(view.getByRole("status").textContent).toBe(
+      "Character preview unavailable. You can continue editing.",
+    );
+    expect(view.getByRole("img").getAttribute("aria-busy")).toBe("false");
+    expect(disposals[0]).toHaveBeenCalled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(view.queryByRole("button", { name: "Retry preview" })).toBeNull();
+    expect(view.getByRole("status").textContent).toBe("Your ninja");
+  });
+
   it("uses the detailed compositor and recovers the gameplay figure if a detailed texture fails", async () => {
     vi.spyOn(previewAssets, "loadCharacterPreviewCatalog").mockResolvedValue({
       ...characterCatalog,

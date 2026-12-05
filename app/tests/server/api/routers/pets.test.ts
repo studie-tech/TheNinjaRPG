@@ -2830,6 +2830,41 @@ describeWithDatabase("Companion ownership, economy and generation", () => {
     });
   });
 
+  it("settles a visual rejection with retry feedback, retained art and a refunded attempt", async () => {
+    const database = await getTestDatabase();
+    await readyPet(database);
+    const caller = callerForDatabase(petsRouter, userId, database);
+    const report = vi.spyOn(sentry, "logError").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(appearance, "generatePetAppearance").mockRejectedValue(
+      Object.assign(
+        new Error(
+          "The generated pet did not pass visual quality review: wrong anatomy",
+        ),
+        {
+          name: "PetAppearanceQualityError",
+        },
+      ),
+    );
+    expect(await caller.generateAppearance({ petId })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("No image attempt was used"),
+    });
+    expect(await readPet(database)).toMatchObject({
+      avatar,
+      artRank: 1,
+      generationStatus: "READY",
+      generationToken: null,
+      generationAttempts: 0,
+    });
+    expect(await caller.getPet()).toMatchObject({
+      canFeed: true,
+      remainingGenerations: PET_MAX_GENERATION_ATTEMPTS,
+    });
+    expect(report).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it("refunds a failed evolution image so its free retry does not use an attempt", async () => {
     const database = await getTestDatabase();
     await readyPet(database, { rank: 2, artRank: 1, generationStatus: "PENDING" });

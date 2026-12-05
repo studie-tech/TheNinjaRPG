@@ -353,6 +353,16 @@ describe("context loss", () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
+  it("delegates an unrecovered context to its host without a duplicate report", () => {
+    const { capture, diagnostics } = setup(0.99);
+    const fail = vi.fn();
+    diagnostics.observe("character-preview", renderer(), fail).contextLost();
+    vi.advanceTimersByTime(10_000);
+    expect(fail).toHaveBeenCalledTimes(1);
+    expect(fail.mock.calls[0]![0].message).toBe("WebGL context was not restored");
+    expect(capture).not.toHaveBeenCalled();
+  });
+
   it("stops watching a disposed renderer", () => {
     const { capture, diagnostics } = setup(0.99);
     const observer = diagnostics.observe("combat", renderer());

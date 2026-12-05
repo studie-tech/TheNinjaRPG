@@ -748,6 +748,7 @@ export const itemRouter = createTRPCRouter({
       const newItemId = isKessenPackId(itemData.id)
         ? `${KESSEN_PACK_ID_PREFIX}${nanoid()}`
         : nanoid();
+      const suffix = ` - copy ${newItemId}`;
       // Server-side enforcement: zero out reward_reputation when cloning if user lacks permission
       let clonedEffects = itemData.effects;
       if (!canAwardReputation(user.role)) {
@@ -761,7 +762,7 @@ export const itemRouter = createTRPCRouter({
       const clonedItem = {
         ...itemData,
         id: newItemId,
-        name: `${itemData.name} - copy`,
+        name: `${itemData.name.slice(0, 191 - suffix.length)}${suffix}`,
         hidden: true,
         effects: clonedEffects,
         createdAt: new Date(),

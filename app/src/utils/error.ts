@@ -236,6 +236,12 @@ export const isFirefoxJsonError = createErrorPatternMatcher(
   "JSON.parse: unexpected character at line 1 column 1",
 );
 
+/** A response body ended before its JSON value was complete. */
+const isIncompleteJsonError = createErrorPatternMatcher([
+  "Unexpected end of JSON input",
+  "JSON.parse: unexpected end of data",
+]);
+
 /**
  * Checks if an error message matches any retryable error pattern.
  * These errors are typically:
@@ -253,7 +259,8 @@ export const isRetryableError = (message?: string, stackFrames?: Array<StackFram
   isSafariJsonError(message, stackFrames) ||
   isProxyError(message, stackFrames) ||
   isHtmlResponseError(message, stackFrames) ||
-  isFirefoxJsonError(message, stackFrames);
+  isFirefoxJsonError(message, stackFrames) ||
+  isIncompleteJsonError(message, stackFrames);
 
 /**
  * Convenience wrapper for checking if a tRPC error object is retryable.
@@ -265,7 +272,18 @@ export const isRetryableError = (message?: string, stackFrames?: Array<StackFram
 export const isRetryableTrpcError = (error: {
   message?: string;
   cause?: unknown;
+  data?: { code?: string } | null;
+  meta?: Record<string, unknown>;
 }): boolean => {
+  // A gateway can answer without a tRPC error envelope, leaving only "Unknown error".
+  // Preserve structured server errors; their code and message still need diagnosis.
+  const response = error.meta?.response;
+  if (
+    !error.data &&
+    response instanceof Response &&
+    ([502, 503, 504].includes(response.status) || isIncompleteJsonError(error.message))
+  )
+    return true;
   const stackFrames = extractStackFramesFromError(error);
   return isRetryableError(error.message, stackFrames);
 };

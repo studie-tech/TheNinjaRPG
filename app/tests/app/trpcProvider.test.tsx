@@ -780,6 +780,8 @@ it.each([
   "Failed to fetch",
   '"Offline" is not valid JSON',
   '"<!DOCTYPE "... is not valid JSON',
+  "Unexpected end of JSON input",
+  "Failed to execute 'json' on 'Response': Unexpected end of JSON input",
 ])(
   "settles a mutation with uncertain-outcome feedback and no retry for %s",
   async (message) => {
@@ -844,6 +846,33 @@ it("leaves transport feedback to a caller's onError without a duplicate notice",
   expect(onError).toHaveBeenCalledTimes(1);
   expect(toastMessages()).toEqual(["Failed to fetch"]);
 });
+
+it.each([502, 503, 504, 200])(
+  "settles a non-tRPC %s response with transport feedback and no mutation retry",
+  async (status) => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        // Gateways can return JSON null; a truncated successful response is an empty body.
+        new Response(status === 200 ? "" : "null", { status }),
+    );
+    const capture = vi.spyOn(Sentry, "captureException");
+    const onSuccess = vi.fn();
+    const { trpc } = mountProvider(session("a"));
+    const mutation = queryClient.getMutationCache().build(queryClient, {
+      mutationKey: [["home", "toggleSleep"]],
+      mutationFn: () => trpc.home.toggleSleep.mutate(),
+      onSuccess,
+    });
+    await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(TRPCClientError);
+    expect(mutation.state.status).toBe("error");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(capture).not.toHaveBeenCalled();
+    expect(toastMessages()).toEqual([
+      "Could not confirm whether this action completed. Refresh the page to check the result before trying again.",
+    ]);
+  },
+);
 
 it.each([true, false])(
   "preserves catch-based recovery without hiding server errors: transport=%s",
