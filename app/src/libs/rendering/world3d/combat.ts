@@ -4,6 +4,7 @@ import { ID_SFX_MOVE } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { combatHits, type HitSeverity } from "@/libs/combat/playback";
+import { findUser } from "@/libs/combat/util";
 import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
 import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
@@ -284,7 +285,14 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         body && (!obstacle || body.distance <= obstacle.distance + 0.01)
           ? actors.hit(body.object)
           : null;
-      return { tile, actor, effect: effects.hit(ray.ray) };
+      // The occupied outer hexes remain targets even where the model leaves clear ground.
+      const occupant =
+        tile && !body && findUser(presented.battle.usersState, tile.col, tile.row);
+      return {
+        tile,
+        actor: actor ?? (tile && occupant ? { userId: occupant.userId, tile } : null),
+        effect: effects.hit(ray.ray),
+      };
     };
     const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
       actors.sync(
@@ -471,15 +479,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       shake.set(0, 0, 0);
       const picked = pointer && !dragging ? pick(pointer) : undefined;
       const tile = picked?.actor?.tile ?? picked?.tile ?? null;
-      const hoveredId =
-        picked?.actor?.userId ??
-        shown.usersState.find(
-          (user) =>
-            user.longitude === tile?.col &&
-            user.latitude === tile.row &&
-            user.curHealth > 0 &&
-            !user.fledBattle,
-        )?.userId;
+      const hoveredId = picked?.actor?.userId;
       const scale = Math.max(
         0.001,
         (viewport.height * game.camera.zoom) / (game.camera.top - game.camera.bottom),

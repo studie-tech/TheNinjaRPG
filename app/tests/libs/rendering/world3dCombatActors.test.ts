@@ -141,6 +141,65 @@ const fixture = () => {
   };
 };
 
+it("updates AI footprint size, targeting and head clearance without reloading its model", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const fighter = f.actors.records.get("a")!;
+  f.update(0);
+  const ordinaryHeight = fighter.head.y - fighter.root.position.y;
+  for (const [radius, scale] of [
+    [1, 4.5],
+    [2, 7.5],
+    [0, 1.5],
+  ] as const) {
+    f.snapshot.battle = {
+      ...f.snapshot.battle,
+      usersState: [
+        f.user("a", { isAi: true, battleFootprintRadius: radius }),
+        f.user("b", { battleFootprintRadius: radius }),
+      ],
+    };
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.update(100);
+    expect(fighter.art.scale.toArray()).toEqual([scale, scale, scale]);
+    expect(fighter.ring.scale.toArray()).toEqual([scale, scale, scale]);
+    expect(fighter.proxy.scale.toArray()).toEqual([scale, scale, scale]);
+    expect(fighter.proxy.position.y).toBe(scale);
+    expect(fighter.head.y - fighter.root.position.y).toBeCloseTo(
+      ((ordinaryHeight - 0.25) * scale) / 1.5 + 0.25,
+    );
+    expect(f.actors.records.get("b")!.art.scale.x).toBe(1.5);
+    expect(f.loaded[0]!.setDetail).toHaveBeenLastCalledWith(radius ? "full" : "medium");
+  }
+  expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("scales a deferred portrait and its hit proxy with the same AI footprint", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.snapshot.battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      f.user("a", {
+        isAi: true,
+        battleFootprintRadius: 1,
+        spriteAppearance: undefined,
+        avatar: "https://example.com/creature.png",
+      }),
+    ],
+  };
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.update(0);
+  const fighter = f.actors.records.get("a")!;
+  expect(f.image).toHaveBeenCalledTimes(1);
+  expect(fighter.visual?.fallback?.sprite.parent).toBe(fighter.art);
+  expect(fighter.art.scale.x).toBe(4.5);
+  expect(fighter.proxy.scale.y).toBe(4.5);
+  expect(fighter.head.y - fighter.root.position.y).toBeGreaterThan(7.5);
+});
+
 it("keeps authored NPC models through combat cues and preserves player clone appearances", async () => {
   const f = fixture();
   await f.actors.ready();
