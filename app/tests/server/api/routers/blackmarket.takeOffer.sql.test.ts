@@ -1,6 +1,10 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { REP_TRADE_MIN_LEVEL, RYO_CAP } from "@/drizzle/constants";
+import {
+  REP_TRADE_MIN_LEVEL,
+  RYO_CAP,
+  RYO_FOR_REP_DAYS_LISTED,
+} from "@/drizzle/constants";
 import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
 import { blackMarketRouter } from "@/server/api/routers/blackmarket";
 import { insertUsers } from "../../../setup/factories";
@@ -109,6 +113,41 @@ describeWithDatabase("blackmarket.takeOffer", () => {
       success: false,
       message: "Seller's bank is at capacity - trade cannot proceed",
     });
+    expect(await balances()).toEqual(before);
+    expect(await purchaser()).toBeNull();
+  });
+
+  it("rejects an offer past its listing window", async () => {
+    await (await getTestDatabase())
+      .update(ryoTrade)
+      .set({
+        createdAt: new Date(Date.now() - (RYO_FOR_REP_DAYS_LISTED + 1) * 86_400_000),
+      })
+      .where(eq(ryoTrade.id, OFFER));
+    const before = await balances();
+    expect(await takeOfferAfter()).toEqual({
+      success: false,
+      message: "Offer has expired",
+    });
+    expect(await balances()).toEqual(before);
+    expect(await purchaser()).toBeNull();
+  });
+
+  it("moves nothing when the offer expires before the trade", async () => {
+    const before = await balances();
+    const result = await takeOfferAfter(() =>
+      getTestDatabase().then((database) =>
+        database
+          .update(ryoTrade)
+          .set({
+            createdAt: new Date(
+              Date.now() - (RYO_FOR_REP_DAYS_LISTED + 1) * 86_400_000,
+            ),
+          })
+          .where(eq(ryoTrade.id, OFFER)),
+      ),
+    );
+    expect(result).toMatchObject({ success: false });
     expect(await balances()).toEqual(before);
     expect(await purchaser()).toBeNull();
   });

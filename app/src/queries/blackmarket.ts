@@ -9,6 +9,7 @@ import {
   gte,
   isNotNull,
   isNull,
+  lt,
   lte,
   ne,
   sql,
@@ -172,11 +173,35 @@ export const insertRyoTradeForCreateOffer = (
     allowedPurchaserId: input.allowedUser,
   });
 
-/** Build the `ryoTrade` deletion for `delistOffer`, using predicates on `id`. */
-export const deleteRyoTradeForDelistOffer = (
+/**
+ * Build the `ryoTrade` deletion that withdraws an unsold offer, using predicates on `id` and
+ * `purchaserUserId`; zero affected rows means the offer was already bought or withdrawn.
+ */
+export const deleteOpenRyoTrade = (
   client: Pick<DrizzleClient, "delete">,
-  input: { offerId: string },
-) => client.delete(ryoTrade).where(eq(ryoTrade.id, input.offerId));
+  offerId: string,
+) =>
+  client
+    .delete(ryoTrade)
+    .where(and(eq(ryoTrade.id, offerId), isNull(ryoTrade.purchaserUserId)));
+
+/** Select expired unsold offers whose sellers still exist, so orphaned offers cannot block refunds. */
+export const listExpiredRyoTrades = (
+  client: Pick<DrizzleClient, "select">,
+  cutoff: Date,
+  limit: number,
+) =>
+  client
+    .select({
+      id: ryoTrade.id,
+      creatorUserId: ryoTrade.creatorUserId,
+      repsForSale: ryoTrade.repsForSale,
+    })
+    .from(ryoTrade)
+    .innerJoin(creator, eq(ryoTrade.creatorUserId, creator.userId))
+    .where(and(isNull(ryoTrade.purchaserUserId), lt(ryoTrade.createdAt, cutoff)))
+    .orderBy(asc(ryoTrade.createdAt))
+    .limit(limit);
 
 /** Build the `ryoTrade` lookup for `takeOffer`, with the seller's bank for the capacity check. */
 export const findRyoTradeForTakeOffer = (
@@ -191,12 +216,14 @@ export const findRyoTradeForTakeOffer = (
 /**
  * Execute the `takeOffer` trade as one statement: claim the open offer, debit the buyer's
  * pocket and credit the seller's bank. Every balance guard sits in the WHERE, so a lost race
- * on any of the three rows moves nothing.
+ * on any of the three rows moves nothing. Offers listed before `expiryCutoff` belong to the
+ * cleaner, which returns them to their sellers.
  */
 export const executeResultForTakeOffer = (
   client: Pick<DrizzleClient, "execute">,
   offer: { id: string; requestedRyo: number; repsForSale: number },
   buyerId: string,
+  expiryCutoff: Date,
 ) =>
   client.execute(sql`
     UPDATE ${ryoTrade}
@@ -209,6 +236,7 @@ export const executeResultForTakeOffer = (
     WHERE ${and(
       eq(ryoTrade.id, offer.id),
       isNull(ryoTrade.purchaserUserId),
+      gte(ryoTrade.createdAt, expiryCutoff),
       ne(creator.userId, buyer.userId),
       gte(buyer.money, offer.requestedRyo),
       lte(creator.bank, RYO_CAP - offer.requestedRyo),

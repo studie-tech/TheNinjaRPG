@@ -27,11 +27,14 @@ import { NumberInput } from "@/components/ui/number-input";
 import {
   PITY_BLOODLINE_ROLLS,
   REP_TRADE_MIN_LEVEL,
+  RYO_CAP,
   RYO_FOR_REP_DAYS_FROZEN,
+  RYO_FOR_REP_DAYS_LISTED,
   RYO_FOR_REP_RESERVE,
   repTradeLevelMessage,
 } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useNow } from "@/hooks/useNow";
 import { AvatarNameCell } from "@/layout/AvatarNameCell";
 import { CurrentBloodline, PurchaseBloodline } from "@/layout/Bloodline";
 import Confirm from "@/layout/Confirm";
@@ -44,7 +47,12 @@ import Shop from "@/layout/Shop";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";
-import { getRyoOfferUnfreezeDate } from "@/libs/blackmarket";
+import {
+  getRyoOfferDaysLeft,
+  getRyoOfferExpiryDate,
+  getRyoOfferUnfreezeDate,
+  isRyoOfferAboveCap,
+} from "@/libs/blackmarket";
 import { filterRollableBloodlines, getPityRolls } from "@/libs/bloodline";
 import { useInfinitePagination } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
@@ -294,7 +302,7 @@ const Bloodline: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
 const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   userData,
 }) => {
-  const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
+  const { prepareUserUpdate, updateUser, timeDiff } = useRequiredUserInfo();
 
   // State
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
@@ -365,13 +373,18 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       staleTime: 1000 * 60 * 30, // every 30min
     },
   );
+  // Keep expiry and delisting controls current in server time while the active list stays open.
+  const now = new Date(useNow(5_000, { enabled: showActive }) - timeDiff);
   const allOffers = data?.pages
     .flatMap((page) => page.data)
     .map((offer) => {
       const hasRyo = userData.money >= offer.requestedRyo;
       const owner = offer.creatorUserId === userData.userId;
       const isOwner = isSiteOwnerAccount(userData);
-      const canDelist = new Date() >= getRyoOfferUnfreezeDate(offer.createdAt);
+      const canDelist = now >= getRyoOfferUnfreezeDate(offer.createdAt);
+      const isAboveCap = isRyoOfferAboveCap(offer.requestedRyo);
+      const daysLeft = getRyoOfferDaysLeft(offer.createdAt, now);
+      const isExpired = now > getRyoOfferExpiryDate(offer.createdAt);
       return {
         ...offer,
         item: (
@@ -379,6 +392,25 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
             <b>Reps for sale: {offer.repsForSale.toLocaleString()}</b>
             <b>Ryo price: {offer.requestedRyo.toLocaleString()}</b>
             <b>Ryo/Rep price: {offer.ryoPerRep.toLocaleString()}</b>
+            {showActive && (
+              <span className="text-muted-foreground text-sm">
+                {isExpired
+                  ? "Expired · awaiting return"
+                  : daysLeft > 1
+                    ? `Expires in ${daysLeft} days`
+                    : daysLeft === 1
+                      ? "Expires in 1 day"
+                      : "Expiring now"}
+              </span>
+            )}
+            {showActive && isAboveCap && (
+              <span
+                className="text-destructive text-sm"
+                title={`Priced above the ${RYO_CAP.toLocaleString()} ryo a bank can hold`}
+              >
+                Above ryo cap: cannot be bought
+              </span>
+            )}
           </div>
         ),
         creator: (
@@ -395,35 +427,40 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
         ),
         actions: (
           <div className="flex flex-row gap-1">
-            {showActive && hasRyo && !owner && !belowRepTradeMinLevel && (
-              <Confirm
-                title="Buy reputation points"
-                proceed_label={`Pay ${offer.requestedRyo.toLocaleString()} ryo`}
-                proceed_loading_label="Buying..."
-                isLoading={isAccepting}
-                keepOpenOnAccept={true}
-                button={
-                  <Button>
-                    <ShoppingCart className="mr-2 h-5 w-5" />
-                    Buy
-                  </Button>
-                }
-                onAccept={(_e, { close }) =>
-                  accept(
-                    { offerId: offer.id },
-                    { onSuccess: (result) => result.success && close() },
-                  )
-                }
-              >
-                <p>
-                  Buy <b>{offer.repsForSale.toLocaleString()} reputation points</b> from{" "}
-                  {offer.creatorUsername} for{" "}
-                  <b>{offer.requestedRyo.toLocaleString()} ryo</b> (
-                  {offer.ryoPerRep.toLocaleString()} ryo per point)? The ryo leaves your
-                  pocket at once and the trade cannot be undone.
-                </p>
-              </Confirm>
-            )}
+            {showActive &&
+              hasRyo &&
+              !owner &&
+              !belowRepTradeMinLevel &&
+              !isExpired &&
+              !isAboveCap && (
+                <Confirm
+                  title="Buy reputation points"
+                  proceed_label={`Pay ${offer.requestedRyo.toLocaleString()} ryo`}
+                  proceed_loading_label="Buying..."
+                  isLoading={isAccepting}
+                  keepOpenOnAccept={true}
+                  button={
+                    <Button>
+                      <ShoppingCart className="mr-2 h-5 w-5" />
+                      Buy
+                    </Button>
+                  }
+                  onAccept={(_e, { close }) =>
+                    accept(
+                      { offerId: offer.id },
+                      { onSuccess: (result) => result.success && close() },
+                    )
+                  }
+                >
+                  <p>
+                    Buy <b>{offer.repsForSale.toLocaleString()} reputation points</b>{" "}
+                    from {offer.creatorUsername} for{" "}
+                    <b>{offer.requestedRyo.toLocaleString()} ryo</b> (
+                    {offer.ryoPerRep.toLocaleString()} ryo per point)? The ryo leaves
+                    your pocket at once and the trade cannot be undone.
+                  </p>
+                </Confirm>
+              )}
             {showActive && (isOwner || (owner && canDelist)) && (
               <Confirm
                 title="Delist offer"
@@ -538,8 +575,10 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
             You have <b>{tradeableReps.toLocaleString()} reputation points</b> and{" "}
             <b>{userData.money.toLocaleString()} ryo</b> in your pocket. You may list
             reputation points here for sale, so that other users may buy them for a
-            pre-determined amount of ryo. Once listed, your sale cannot be delisted for{" "}
-            {RYO_FOR_REP_DAYS_FROZEN} days. You must keep at least {RYO_FOR_REP_RESERVE}{" "}
+            pre-determined amount of ryo, up to {RYO_CAP.toLocaleString()} ryo. Once
+            listed, your sale cannot be delisted for {RYO_FOR_REP_DAYS_FROZEN} days.
+            Unsold offers expire after {RYO_FOR_REP_DAYS_LISTED} days and the reputation
+            points return to you. You must keep at least {RYO_FOR_REP_RESERVE}{" "}
             reputation points on your account.
           </p>
           {!showActive && (
@@ -657,7 +696,8 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
                           </b>
                           . This offer will be listed for at least{" "}
                           {RYO_FOR_REP_DAYS_FROZEN} days, after which you can delist
-                          them.
+                          them. If unsold after {RYO_FOR_REP_DAYS_LISTED} days, the
+                          offer expires and the points return to you.
                         </p>
                       )}
                       {!hasOfferValues && (

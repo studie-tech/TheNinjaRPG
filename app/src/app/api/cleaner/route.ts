@@ -59,6 +59,7 @@ import { revertLapsedDiamondBloodlines } from "@/server/utils/diamondBloodline";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { reconcileFederalStatuses } from "@/server/utils/purchases/federalStatus";
 import { notifyRankedQueueChanged } from "@/server/utils/rankedQueue";
+import { expireRyoOffers } from "@/server/utils/ryoOffers";
 import { removeExpiredSanctionTombstones } from "@/server/utils/sanctionTombstone";
 import { getBankInterestDateRange, periodStart } from "@/utils/time";
 
@@ -268,6 +269,9 @@ export async function GET(request: Request) {
 
     // Clear war kills older than 30 days
     await deleteWarKillForGET(drizzleDB, rangeCleanupBatchSize);
+
+    // Return unsold black market offers past RYO_FOR_REP_DAYS_LISTED to their sellers
+    await expireRyoOffers(drizzleDB);
 
     // Handle expired exclusive raids - return sectors to neutral if raid timed out without boss defeat
     await cleanupExpiredExclusiveRaids(drizzleDB);
