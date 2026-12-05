@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { BattleAction } from "@/drizzle/schema";
@@ -15,12 +16,14 @@ import { replayActionDetails } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import {
+  type CombatCameraView,
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
+import { cn } from "@/libs/shadui";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 
-/** The combat scene without combat drivers, subscriptions, inputs or tutorial effects. */
+/** Read-only combat playback with camera gestures, without combat drivers or tutorial effects. */
 export default function BattleReplayField({
   battle,
   animate,
@@ -44,6 +47,7 @@ export default function BattleReplayField({
   >;
 }) {
   const config = useCombatPreferences();
+  const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
   const presented = useRef(onPresent);
@@ -129,12 +133,13 @@ export default function BattleReplayField({
         onTap: () => {},
         onHover: () => {},
         onZoom: () => {},
+        onCameraChange: setCamera,
         play: (url, volume) => {
           void playPreloadedAudio(url, volume);
         },
         initialZoom: 1,
         lightLayout,
-        interactive: false,
+        interactive: true,
         showInitialAppearance: false,
       }),
     `${battle.id}:${lightLayout}`,
@@ -167,6 +172,62 @@ export default function BattleReplayField({
           userId={resourceBattle.activeUserId ?? ""}
           visibility={config.resourceBarsVisibility}
         />
+      )}
+      {scene.isReady && (
+        <fieldset
+          aria-label="Battlefield camera"
+          title="Scroll or pinch to zoom. Drag to pan."
+          className={cn(
+            "bg-background/95 absolute right-2 z-10 flex items-center overflow-hidden rounded-md border shadow-sm",
+            config.resourceBarsVisibility === "on"
+              ? "bottom-10"
+              : config.resourceBarsVisibility === "mobile-only"
+                ? "bottom-10 md:bottom-2"
+                : "bottom-2",
+          )}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 rounded-none focus-visible:ring-inset"
+            aria-label="Zoom out"
+            title="Zoom out"
+            disabled={!camera || camera.zoom <= camera.minimumZoom}
+            onClick={() => scene.scene.current?.zoomBy(1 / 1.25)}
+          >
+            <ZoomOut aria-hidden className="size-5" />
+          </Button>
+          <output
+            aria-label="Battlefield zoom"
+            className="min-w-12 text-center text-xs tabular-nums"
+          >
+            {Math.round(camera ? (camera.zoom / camera.minimumZoom) * 100 : 100)}%
+          </output>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 rounded-none focus-visible:ring-inset"
+            aria-label="Zoom in"
+            title="Zoom in"
+            disabled={!camera || camera.zoom >= camera.maximumZoom}
+            onClick={() => scene.scene.current?.zoomBy(1.25)}
+          >
+            <ZoomIn aria-hidden className="size-5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 rounded-none border-l focus-visible:ring-inset"
+            aria-label="Fit battlefield"
+            title="Fit battlefield"
+            onClick={() => scene.scene.current?.resetCamera()}
+          >
+            <Maximize aria-hidden className="size-5" />
+          </Button>
+        </fieldset>
       )}
       {assets.isError ? (
         <div role="alert" className="p-3">

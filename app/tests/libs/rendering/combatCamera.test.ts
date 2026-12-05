@@ -109,6 +109,7 @@ const setup = async (
   vi.spyOn(runtime, "createGameRenderer").mockResolvedValue(game);
   const onTap = vi.fn(),
     onZoom = vi.fn(),
+    onCameraChange = vi.fn(),
     scene = await createCombatScene({
       mount: document.createElement("div"),
       signal: game.signal,
@@ -117,6 +118,7 @@ const setup = async (
       onTap,
       onHover: vi.fn(),
       onZoom,
+      onCameraChange,
       play() {},
       initialZoom: zoom,
       lightLayout,
@@ -172,6 +174,7 @@ const setup = async (
     refresh,
     onTap,
     onZoom,
+    onCameraChange,
     resize: () => resize(390, height),
   };
 };
@@ -187,6 +190,39 @@ describe("combat camera gestures", () => {
     expect(world.y + bounds.minY * world.scale.y).toBeLessThanOrEqual(
       game.renderer.height + 0.001,
     );
+  });
+
+  it("shares gesture zoom bounds with camera buttons and fits the whole field after a read-only pan", async () => {
+    const fixture = await setup(1, true, { footprintRadius: 2 });
+    fixture.patchSnapshot({ userId: "", active: false, inspect: false });
+    fixture.tick();
+    fixture.scene.resetCamera();
+    const fitted = fixture.world.scale.x;
+    const position = { x: fixture.world.x, y: fixture.world.y };
+    const recorded = fixture.getSnapshot().battle;
+    expect(fitted).toBeLessThan(1);
+    expect(fixture.onCameraChange).toHaveBeenLastCalledWith({
+      zoom: fitted,
+      minimumZoom: fitted,
+      maximumZoom: 3,
+    });
+    fixture.scene.zoomBy(1.25);
+    expect(fixture.world.scale.x).toBeCloseTo(fitted * 1.25);
+    fixture.scene.zoomBy(1000);
+    expect(fixture.world.scale.x).toBe(3);
+    fixture.drag(50, 20);
+    expect(fixture.world.x).not.toBeCloseTo(position.x);
+    fixture.scene.seek();
+    fixture.tick();
+    expect(fixture.world.scale.x).toBe(3);
+    fixture.scene.resetCamera();
+    expect(fixture.world.scale.x).toBeCloseTo(fitted);
+    expect(fixture.world.x).toBeCloseTo(position.x);
+    expect(fixture.world.y).toBeCloseTo(position.y);
+    fixture.scene.zoomBy(0.001);
+    expect(fixture.world.scale.x).toBeCloseTo(fitted);
+    expect(fixture.getSnapshot().battle).toBe(recorded);
+    expect(fixture.onTap).not.toHaveBeenCalled();
   });
 
   it("persists ordinary absolute zoom and restores it on scene recreation", async () => {

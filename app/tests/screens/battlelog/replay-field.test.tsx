@@ -20,6 +20,8 @@ const instances: {
   dispose: ReturnType<typeof vi.fn>;
   refresh: ReturnType<typeof vi.fn>;
   seek: ReturnType<typeof vi.fn>;
+  zoomBy: ReturnType<typeof vi.fn>;
+  resetCamera: ReturnType<typeof vi.fn>;
 }[] = [];
 let queryClient: QueryClient;
 
@@ -41,7 +43,10 @@ beforeEach(() => {
       dispose: vi.fn(() => canvas.remove()),
       refresh: vi.fn(),
       seek: vi.fn(),
+      zoomBy: vi.fn(),
+      resetCamera: vi.fn(),
     };
+    options.onCameraChange?.({ zoom: 1, minimumZoom: 1, maximumZoom: 3 });
     instances.push(instance);
     return instance as never;
   });
@@ -110,6 +115,39 @@ it("draws the battlefield while the first artwork request is pending", async () 
   await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
   expect(instances).toHaveLength(1);
   expect(instance.dispose).not.toHaveBeenCalled();
+});
+
+it("offers read-only camera gestures and bounded zoom controls without restarting playback", async () => {
+  const { view, screen, battle } = setup(() => [first]);
+  await view.findByRole("group", { name: "Battlefield camera" });
+  const instance = instances[0]!;
+  expect(instance.options.interactive).toBe(true);
+  expect(instance.options.getSnapshot().inspect).toBe(false);
+  expect(instance.options.getSnapshot().actions).toEqual([]);
+  expect(
+    (view.getByRole("button", { name: "Zoom out" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Zoom in" }));
+  expect(instance.zoomBy).toHaveBeenLastCalledWith(1.25);
+  act(() =>
+    instance.options.onCameraChange?.({ zoom: 1.25, minimumZoom: 1, maximumZoom: 3 }),
+  );
+  expect(view.getByLabelText("Battlefield zoom").textContent).toBe("125%");
+  fireEvent.click(view.getByRole("button", { name: "Zoom out" }));
+  expect(instance.zoomBy).toHaveBeenLastCalledWith(0.8);
+  view.rerender(screen({ ...battle, version: battle.version + 1 }, [first.id], 1));
+  expect(instances).toHaveLength(1);
+  expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+  expect(view.getByLabelText("Battlefield zoom").textContent).toBe("125%");
+  act(() =>
+    instance.options.onCameraChange?.({ zoom: 3, minimumZoom: 0.5, maximumZoom: 3 }),
+  );
+  expect(
+    (view.getByRole("button", { name: "Zoom in" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  expect(view.getByLabelText("Battlefield zoom").textContent).toBe("600%");
+  fireEvent.click(view.getByRole("button", { name: "Fit battlefield" }));
+  expect(instance.resetCamera).toHaveBeenCalledTimes(1);
 });
 
 it("supplies only the performed public action to its cue without replacing the scene", async () => {

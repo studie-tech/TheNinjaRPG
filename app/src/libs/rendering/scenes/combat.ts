@@ -80,6 +80,7 @@ import { sampleShadowWind, sampleWorldWind } from "@/libs/rendering/worldWind";
 import { clamp } from "@/utils/math";
 
 const NO_HITS: CombatHit[] = [];
+const MAX_CAMERA_ZOOM = 3;
 const SEVERITY_ORDER: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 };
 
 /** Without a frame for this long the page is not rendering, so nothing is replaying. */
@@ -103,6 +104,8 @@ export const createCombatScene = async (options: {
   onTap: (tile: TerrainHex, character?: CombatHover) => void;
   onHover: (hover: CombatHover | null) => void;
   onZoom: (zoom: number) => void;
+  /** Immediate view state for camera controls; saved zoom keeps its existing debounce and bounds. */
+  onCameraChange?: (view: CombatCameraView) => void;
   /** The field reached another step of a replay, or caught up with the live battle. */
   onPresent?: (presented: CombatPresented) => void;
   play: (url: string, volume: number) => void;
@@ -302,7 +305,7 @@ export const createCombatScene = async (options: {
     let zoom =
       frameBounds.minimumZoom < 1 && !options.focus
         ? frameBounds.minimumZoom
-        : Math.max(1, Math.min(3, options.initialZoom));
+        : Math.max(1, Math.min(MAX_CAMERA_ZOOM, options.initialZoom));
     let camera = options.focus ?? {
       x: (frameBounds.minX + frameBounds.maxX) / 2,
       y: (frameBounds.minY + frameBounds.maxY) / 2,
@@ -416,6 +419,51 @@ export const createCombatScene = async (options: {
         camera.x + (x - game.renderer.width / 2) / scale(),
         camera.y + (game.renderer.height / 2 - y) / scale(),
       );
+    const publishCamera = () =>
+      options.onCameraChange?.({
+        zoom,
+        minimumZoom: frameBounds.minimumZoom,
+        maximumZoom: MAX_CAMERA_ZOOM,
+      });
+    const saveZoom = () => {
+      if (zoomTimer !== null) clearTimeout(zoomTimer);
+      zoomTimer = setTimeout(() => {
+        // Enlarged bounds reopen fitted; their manual zoom stays within this scene.
+        if (frameBounds.minimumZoom === 1) options.onZoom(zoom);
+      }, 300);
+    };
+    const zoomBy = (factor: number) => {
+      if (!Number.isFinite(factor) || factor <= 0 || game.isDisposed()) return;
+      const next = Math.max(
+        frameBounds.minimumZoom,
+        Math.min(MAX_CAMERA_ZOOM, zoom * factor),
+      );
+      if (next === zoom) return;
+      hasManualZoom = true;
+      zoom = next;
+      if (zoom === frameBounds.minimumZoom) hasManualCamera = false;
+      transform();
+      invalidateHighlights();
+      publishCamera();
+      saveZoom();
+      game.invalidate();
+    };
+    const resetCamera = () => {
+      if (game.isDisposed()) return;
+      zoom = frameBounds.minimumZoom;
+      camera = {
+        x: (frameBounds.minX + frameBounds.maxX) / 2,
+        y: (frameBounds.minY + frameBounds.maxY) / 2,
+      };
+      hasManualZoom = false;
+      hasManualCamera = false;
+      transform();
+      invalidateHighlights();
+      publishCamera();
+      saveZoom();
+      game.invalidate();
+    };
+    publishCamera();
     const controls = createMapControls(game, {
       enabled: () => options.interactive !== false,
       tap: (x, y) => {
@@ -443,18 +491,7 @@ export const createCombatScene = async (options: {
         camera = { x: camera.x - dx / scale(), y: camera.y + dy / scale() };
         transform();
       },
-      zoom: (factor) => {
-        hasManualZoom = true;
-        zoom = Math.max(frameBounds.minimumZoom, Math.min(3, zoom * factor));
-        if (zoom === frameBounds.minimumZoom) hasManualCamera = false;
-        transform();
-        invalidateHighlights();
-        if (zoomTimer !== null) clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(() => {
-          // Enlarged bounds reopen fitted; their manual zoom stays within this scene.
-          if (frameBounds.minimumZoom === 1) options.onZoom(zoom);
-        }, 300);
-      },
+      zoom: zoomBy,
     });
     game.setResize(() => {
       transform();
@@ -519,7 +556,10 @@ export const createCombatScene = async (options: {
         hasManualCamera || hasManualZoom
           ? Math.max(
               nextBounds.minimumZoom,
-              Math.min(3, (zoom * nextBounds.minimumZoom) / frameBounds.minimumZoom),
+              Math.min(
+                MAX_CAMERA_ZOOM,
+                (zoom * nextBounds.minimumZoom) / frameBounds.minimumZoom,
+              ),
             )
           : nextBounds.minimumZoom;
       if (!hasManualCamera)
@@ -528,6 +568,7 @@ export const createCombatScene = async (options: {
           y: (nextBounds.minY + nextBounds.maxY) / 2,
         };
       frameBounds = nextBounds;
+      publishCamera();
       transform();
       invalidateHighlights();
     };
@@ -981,6 +1022,10 @@ export const createCombatScene = async (options: {
       dispose: game.dispose,
       grid: data.grid,
       canvas: game.canvas,
+      /** Camera buttons and map gestures use the same bounded zoom behavior. */
+      zoomBy,
+      /** Restore the entire field, including oversized fighters, and clear manual panning. */
+      resetCamera,
       /** Samples scene milliseconds after pending actor/effect art settles; does not advance gameplay. */
       renderAt: async (timeMs: number) => {
         if (game.isDisposed()) return;
@@ -1013,6 +1058,13 @@ export const createCombatScene = async (options: {
     throw error;
   }
 };
+/** Absolute camera scale and the fit bounds used to show a relative zoom percentage. */
+export type CombatCameraView = {
+  zoom: number;
+  minimumZoom: number;
+  maximumZoom: number;
+};
+
 /** The battle on the field and the newest log version it has reached while replaying. */
 export type CombatPresented = { battle: ReturnedBattle; logVersion?: number };
 export type CombatHover = {
