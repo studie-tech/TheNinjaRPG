@@ -1,6 +1,7 @@
 /** Atomic SQL counterparts to the earned-mastery calculations in libs/masteryProgression. */
 import { eq, isNull, type SQL, sql } from "drizzle-orm";
 import {
+  CappedMasteryNames,
   MASTERY_RANK_CAPS,
   MASTERY_RANKS,
   type MasteryName,
@@ -31,12 +32,16 @@ export const masteryGainUpdates = (
         sql` `,
       )} ELSE ${MASTERY_RANK_CAPS.NONE} END`;
       const total = sql.join(
-        MasteryNames.map((name) => sql`${userData[name]}`),
+        CappedMasteryNames.map((name) => sql`${userData[name]}`),
         sql` + `,
       );
+      const limits = [sql`${gains[stat] ?? 0}`, sql`${cap} - ${userData[stat]}`];
+      if (CappedMasteryNames.some((name) => name === stat)) {
+        limits.push(sql`${TOTAL_MASTERY_CAP} - (${total})`);
+      }
       return [
         stat,
-        sql`${userData[stat]} + GREATEST(0, LEAST(${gains[stat] ?? 0}, ${cap} - ${userData[stat]}, ${TOTAL_MASTERY_CAP} - (${total})))`,
+        sql`${userData[stat]} + GREATEST(0, LEAST(${sql.join(limits, sql`, `)}))`,
       ];
     }),
   );

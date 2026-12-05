@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  CappedMasteryNames,
   MASTERY_RANK_CAPS,
   MASTERY_RANKS,
   MasteryNames,
@@ -49,20 +50,66 @@ describe("earned mastery progression", () => {
   });
   it("allocates only the remaining combined room without lowering legacy totals", () => {
     const player = user({
-      ...masteries(699999),
+      ...masteries(TOTAL_MASTERY_CAP / CappedMasteryNames.length - 1),
       masteryRanks: Object.fromEntries(MasteryNames.map((stat) => [stat, "MASTER"])),
     });
     const gains = allocateMasteryGains(player, {
       ninjutsuMastery: 10,
       genjutsuMastery: 10,
     });
-    expect(gains.ninjutsuMastery).toBe(6);
+    expect(gains.ninjutsuMastery).toBe(CappedMasteryNames.length);
     expect(gains.genjutsuMastery).toBe(0);
-    expect(masteryTotal(player)).toBe(TOTAL_MASTERY_CAP - 6);
+    expect(masteryTotal(player)).toBe(TOTAL_MASTERY_CAP - CappedMasteryNames.length);
     expect(
       allocateMasteryGains(user(masteries(1500000)), { ninjutsuMastery: 100 })
         .ninjutsuMastery,
     ).toBe(0);
+  });
+  it("excludes Bloodline and Sage from the total and permits their gains at the shared cap", () => {
+    const player = user({
+      ...Object.fromEntries(
+        CappedMasteryNames.map((stat) => [
+          stat,
+          TOTAL_MASTERY_CAP / CappedMasteryNames.length,
+        ]),
+      ),
+      bloodlineMastery: MASTERY_RANK_CAPS.NONE - 3,
+      sageMastery: MASTERY_RANK_CAPS.NONE - 2,
+      sageMasteryExperience: 500000,
+      masteryRanks: Object.fromEntries(
+        CappedMasteryNames.map((stat) => [stat, "MASTER"]),
+      ),
+    });
+    expect(masteryTotal(player)).toBe(TOTAL_MASTERY_CAP);
+    expect(masteryTotal({ bloodlineMastery: 100, sageMastery: 200 })).toBe(0);
+    expect(
+      allocateMasteryGains(player, {
+        ninjutsuMastery: 10,
+        bloodlineMastery: 10,
+        sageMastery: 10,
+      }),
+    ).toMatchObject({ ninjutsuMastery: 0, bloodlineMastery: 3, sageMastery: 2 });
+    expect(player.bloodlineMastery).toBe(MASTERY_RANK_CAPS.NONE - 3);
+    expect(
+      masteryGainRoom({ ...player, ninjutsuMastery: TOTAL_MASTERY_CAP }, "sageMastery"),
+    ).toBe(2);
+  });
+  it("preserves rank caps and over-cap Bloodline and Sage values", () => {
+    for (const stat of ["bloodlineMastery", "sageMastery"] as const) {
+      for (const rank of MASTERY_RANKS) {
+        expect(
+          masteryGainRoom(
+            user({ [stat]: MASTERY_RANK_CAPS[rank], masteryRanks: { [stat]: rank } }),
+            stat,
+          ),
+        ).toBe(0);
+      }
+      expect(
+        allocateMasteryGains(user({ [stat]: MASTERY_RANK_CAPS.LEGENDARY + 1 }), {
+          [stat]: 10,
+        })[stat],
+      ).toBe(0);
+    }
   });
   it("gates exams with stored mastery and the next rank, including grandfathered users", () => {
     const templates = masteryQuestTemplates();

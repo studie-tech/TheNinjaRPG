@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  CappedMasteryNames,
   ELEMENTAL_MASTERY_CAP,
   MASTERY_RANK_CAPS,
   MAX_DAILY_TRAININGS,
@@ -404,15 +405,36 @@ describe("mastery training queue settlement", () => {
     expect(banned.consumed).toBe(0);
   });
 
+  it("continues Bloodline and Sage training after the shared cap is filled", () => {
+    const result = settleMasteryTrainingQueue(
+      trainee({
+        ...Object.fromEntries(
+          CappedMasteryNames.map((stat) => [
+            stat,
+            TOTAL_MASTERY_CAP / CappedMasteryNames.length,
+          ]),
+        ),
+        currentlyTrainingMastery: "bloodlineMastery",
+        bloodlineMastery: 0,
+        sageMastery: 0,
+      }),
+      [{ stat: "sageMastery", speed: "15min" }],
+      [],
+      after(20),
+    );
+    expect(result.gains.bloodlineMastery).toBeGreaterThan(0);
+    expect(result.currentlyTrainingMastery).toBe("sageMastery");
+  });
+
   it("drops other queued disciplines when the active gain fills the shared cap", () => {
     const result = settleMasteryTrainingQueue(
       trainee({
-        ninjutsuMastery: TOTAL_MASTERY_CAP / 6 - 1,
-        genjutsuMastery: TOTAL_MASTERY_CAP / 6,
-        taijutsuMastery: TOTAL_MASTERY_CAP / 6,
-        bukijutsuMastery: TOTAL_MASTERY_CAP / 6,
-        bloodlineMastery: TOTAL_MASTERY_CAP / 6,
-        sageMastery: TOTAL_MASTERY_CAP / 6,
+        ninjutsuMastery: TOTAL_MASTERY_CAP / CappedMasteryNames.length - 1,
+        genjutsuMastery: TOTAL_MASTERY_CAP / CappedMasteryNames.length,
+        taijutsuMastery: TOTAL_MASTERY_CAP / CappedMasteryNames.length,
+        bukijutsuMastery: TOTAL_MASTERY_CAP / CappedMasteryNames.length,
+        bloodlineMastery: TOTAL_MASTERY_CAP / CappedMasteryNames.length,
+        sageMastery: TOTAL_MASTERY_CAP / CappedMasteryNames.length,
         masteryRanks: {
           ninjutsuMastery: "MASTER",
           genjutsuMastery: "MASTER",

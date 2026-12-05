@@ -4,6 +4,7 @@
  * Existing values above a cap are preserved; caps restrict further gains only.
  */
 import {
+  CappedMasteryNames,
   MASTERY_RANK_CAPS,
   MASTERY_RANKS,
   type MasteryName,
@@ -19,13 +20,13 @@ export const getMasteryRank = (
   stat: MasteryName,
 ): MasteryRank => user.masteryRanks?.[stat] ?? "NONE";
 
-/** Sum earned values across all disciplines, treating omitted values as zero. */
+/** Sum earned values subject to the shared cap, treating omitted values as zero. */
 export const masteryTotal = (user: Partial<MasteryStatSource>): number =>
-  MasteryNames.reduce((sum, stat) => sum + (user[stat] ?? 0), 0);
+  CappedMasteryNames.reduce((sum, stat) => sum + (user[stat] ?? 0), 0);
 
 /**
  * Remaining gain capacity under both the discipline's rank cap and the shared total cap.
- * Returns zero for over-cap values without lowering their stored entitlement.
+ * Bloodline and Sage use only their own rank caps. Over-cap stored values are preserved.
  * @param user - Earned values across all disciplines and their persisted ranks.
  * @param stat - Discipline receiving a prospective gain.
  */
@@ -37,7 +38,9 @@ export const masteryGainRoom = (
     0,
     Math.min(
       MASTERY_RANK_CAPS[getMasteryRank(user, stat)] - (user[stat] ?? 0),
-      TOTAL_MASTERY_CAP - masteryTotal(user),
+      CappedMasteryNames.some((name) => name === stat)
+        ? TOTAL_MASTERY_CAP - masteryTotal(user)
+        : Number.POSITIVE_INFINITY,
     ),
   );
 

@@ -1,7 +1,12 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { MasteryNames, TOTAL_MASTERY_CAP } from "@/drizzle/constants";
+import {
+  CappedMasteryNames,
+  MasteryNames,
+  TOTAL_MASTERY_CAP,
+} from "@/drizzle/constants";
 import { quest, questHistory, userData } from "@/drizzle/schema";
+import { masteryTotal } from "@/libs/masteryProgression";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
 import { fetchQuestDiscoverySummaryCandidates } from "@/queries/quests";
 import {
@@ -43,7 +48,12 @@ describeWithDatabase("atomic mastery caps and promotion discovery", () => {
     await insertUsers([
       {
         userId: USER_ID,
-        ...Object.fromEntries(MasteryNames.map((stat) => [stat, 699999])),
+        ...Object.fromEntries(
+          MasteryNames.map((stat) => [
+            stat,
+            TOTAL_MASTERY_CAP / CappedMasteryNames.length - 1,
+          ]),
+        ),
         masteryRanks: Object.fromEntries(MasteryNames.map((stat) => [stat, "MASTER"])),
       },
     ]);
@@ -52,10 +62,58 @@ describeWithDatabase("atomic mastery caps and promotion discovery", () => {
       grantMastery({ taijutsuMastery: 10, sageMastery: 10 }),
     ]);
     const player = await readPlayer();
-    expect(MasteryNames.reduce((sum, stat) => sum + player[stat], 0)).toBe(
-      TOTAL_MASTERY_CAP,
-    );
-    expect(MasteryNames.every((stat) => player[stat] >= 699999)).toBe(true);
+    expect(masteryTotal(player)).toBe(TOTAL_MASTERY_CAP);
+    expect(
+      MasteryNames.every(
+        (stat) => player[stat] >= TOTAL_MASTERY_CAP / CappedMasteryNames.length - 1,
+      ),
+    ).toBe(true);
+    expect(player.sageMastery).toBe(TOTAL_MASTERY_CAP / CappedMasteryNames.length + 9);
+  });
+  it("grants Bloodline and Sage independently at or above the shared cap while preserving rank caps", async () => {
+    for (const excess of [0, 100]) {
+      await insertUsers([
+        {
+          userId: `${USER_ID}-${excess}`,
+          username: `mastery-${excess}`,
+          ...Object.fromEntries(
+            CappedMasteryNames.map((stat) => [
+              stat,
+              TOTAL_MASTERY_CAP / CappedMasteryNames.length + excess,
+            ]),
+          ),
+          bloodlineMastery: 374997,
+          sageMastery: 374998,
+          masteryRanks: Object.fromEntries(
+            CappedMasteryNames.map((stat) => [stat, "MASTER"]),
+          ),
+        },
+      ]);
+      const db = await getTestDatabase();
+      await Promise.all(
+        [1, 2].map(() =>
+          db
+            .update(userData)
+            .set(
+              masteryGainUpdates({
+                ninjutsuMastery: 10,
+                bloodlineMastery: 10,
+                sageMastery: 10,
+              }),
+            )
+            .where(eq(userData.userId, `${USER_ID}-${excess}`)),
+        ),
+      );
+      const [player] = await db
+        .select()
+        .from(userData)
+        .where(eq(userData.userId, `${USER_ID}-${excess}`));
+      expect(player).toMatchObject({
+        ninjutsuMastery: TOTAL_MASTERY_CAP / CappedMasteryNames.length + excess,
+        bloodlineMastery: 375000,
+        sageMastery: 375000,
+      });
+    }
   });
   it("caps the current rank and advances only the immediately next rank", async () => {
     await insertUsers([{ userId: USER_ID, ninjutsuMastery: 374999 }]);
