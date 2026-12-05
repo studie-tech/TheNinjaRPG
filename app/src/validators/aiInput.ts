@@ -1,6 +1,10 @@
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
-import { ElementNames, MAX_STORED_POOL } from "@/drizzle/constants";
+import {
+  AI_BATTLE_FOOTPRINT_MAX_RADIUS,
+  ElementNames,
+  MAX_STORED_POOL,
+} from "@/drizzle/constants";
 import { userData } from "@/drizzle/schema";
 import { maxPoolsMultiplier } from "@/libs/profile";
 import {
@@ -44,6 +48,12 @@ export const insertAiSchema = createInsertSchema(userData)
         .optional(),
       primaryElement: z.enum([...ElementNames, ""]).nullish(),
       secondaryElement: z.enum([...ElementNames, ""]).nullish(),
+      battleFootprintRadius: z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(AI_BATTLE_FOOTPRINT_MAX_RADIUS)
+        .prefault(0),
       level: z.coerce.number().min(1).max(200),
       regeneration: z.coerce.number().min(1).max(100),
       offence: z.coerce.number().min(10),

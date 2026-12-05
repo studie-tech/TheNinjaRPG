@@ -15,6 +15,7 @@ import type { AggroDisplay } from "@/libs/combat/aggroDisplay";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { type CombatHit, combatHits, type HitSeverity } from "@/libs/combat/playback";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
+import { findUser } from "@/libs/combat/util";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, type TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchors } from "@/libs/mapAnchors";
@@ -42,7 +43,10 @@ import {
 } from "@/libs/rendering/primitives/sprites";
 import { createHexTerrain } from "@/libs/rendering/primitives/terrain";
 import { createGameRenderer, type GameFrame } from "@/libs/rendering/runtime";
-import { createCombatActors } from "@/libs/rendering/scenes/combatActors";
+import {
+  combatFrameBounds,
+  createCombatActors,
+} from "@/libs/rendering/scenes/combatActors";
 import {
   COMBAT_GROUND_EFFECT_Z_INDEX,
   createCombatEffects,
@@ -279,8 +283,21 @@ export const createCombatScene = async (options: {
     );
     fighterBackdrop.addChild(transformation.behind);
     game.stage.addChild(world);
-    let zoom = Math.max(1, Math.min(3, options.initialZoom));
-    let camera = options.focus ?? { x: width / 2, y: (width * ratio) / 2 };
+    let frameBounds = combatFrameBounds(
+      initial.battle,
+      data.grid,
+      width,
+      width * ratio,
+    );
+    let zoom =
+      frameBounds.minimumZoom < 1 && !options.focus
+        ? frameBounds.minimumZoom
+        : Math.max(1, Math.min(3, options.initialZoom));
+    let camera = options.focus ?? {
+      x: (frameBounds.minX + frameBounds.maxX) / 2,
+      y: (frameBounds.minY + frameBounds.maxY) / 2,
+    };
+    let hasManualZoom = false;
     let hasManualCamera = false,
       followedPosition = "";
     let clock = 0,
@@ -317,8 +334,22 @@ export const createCombatScene = async (options: {
         halfWidth = game.renderer.width / (2 * s),
         halfHeight = game.renderer.height / (2 * s);
       return {
-        x: clamp(point.x, halfWidth, width - halfWidth),
-        y: clamp(point.y, halfHeight, width * ratio - halfHeight),
+        x:
+          frameBounds.maxX - frameBounds.minX <= halfWidth * 2
+            ? (frameBounds.minX + frameBounds.maxX) / 2
+            : clamp(
+                point.x,
+                frameBounds.minX + halfWidth,
+                frameBounds.maxX - halfWidth,
+              ),
+        y:
+          frameBounds.maxY - frameBounds.minY <= halfHeight * 2
+            ? (frameBounds.minY + frameBounds.maxY) / 2
+            : clamp(
+                point.y,
+                frameBounds.minY + halfHeight,
+                frameBounds.maxY - halfHeight,
+              ),
       };
     };
     const transform = () => {
@@ -397,18 +428,22 @@ export const createCombatScene = async (options: {
         );
       },
       pan: (dx, dy) => {
-        if (zoom <= 1 || options.focus) return;
+        if (zoom <= frameBounds.minimumZoom || options.focus) return;
         hasManualCamera = true;
         camera = { x: camera.x - dx / scale(), y: camera.y + dy / scale() };
         transform();
       },
       zoom: (factor) => {
-        zoom = Math.max(1, Math.min(3, zoom * factor));
-        if (zoom === 1) hasManualCamera = false;
+        hasManualZoom = true;
+        zoom = Math.max(frameBounds.minimumZoom, Math.min(3, zoom * factor));
+        if (zoom === frameBounds.minimumZoom) hasManualCamera = false;
         transform();
         invalidateHighlights();
         if (zoomTimer !== null) clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(() => options.onZoom(zoom), 300);
+        zoomTimer = setTimeout(
+          () => options.onZoom(zoom / frameBounds.minimumZoom),
+          300,
+        );
       },
     });
     game.setResize(() => {
@@ -446,7 +481,48 @@ export const createCombatScene = async (options: {
           ),
       ).then(() => preloads.dispose());
     };
+    let framingBattle: ReturnedBattle | undefined;
+    let framingAspects = "";
+    const updateFraming = (battle: ReturnedBattle) => {
+      if (options.focus) return;
+      const aspects = actors.frameAspectRatios();
+      const signature = JSON.stringify([...aspects]);
+      if (framingBattle === battle && framingAspects === signature) return;
+      framingBattle = battle;
+      framingAspects = signature;
+      const next = combatFrameBounds(battle, data.grid, width, width * ratio, aspects);
+      // Keep space reserved while a defeated form and its successor are being presented.
+      const nextBounds = {
+        minX: Math.min(frameBounds.minX, next.minX),
+        minY: Math.min(frameBounds.minY, next.minY),
+        maxX: Math.max(frameBounds.maxX, next.maxX),
+        maxY: Math.max(frameBounds.maxY, next.maxY),
+        minimumZoom: 1,
+      };
+      nextBounds.minimumZoom = Math.min(
+        1,
+        width / (nextBounds.maxX - nextBounds.minX),
+        (width * ratio) / (nextBounds.maxY - nextBounds.minY),
+      );
+      if (JSON.stringify(nextBounds) === JSON.stringify(frameBounds)) return;
+      zoom =
+        hasManualCamera || hasManualZoom
+          ? Math.max(
+              nextBounds.minimumZoom,
+              Math.min(3, (zoom * nextBounds.minimumZoom) / frameBounds.minimumZoom),
+            )
+          : nextBounds.minimumZoom;
+      if (!hasManualCamera)
+        camera = {
+          x: (nextBounds.minX + nextBounds.maxX) / 2,
+          y: (nextBounds.minY + nextBounds.maxY) / 2,
+        };
+      frameBounds = nextBounds;
+      transform();
+      invalidateHighlights();
+    };
     const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
+      updateFraming(snapshot.battle);
       actors.sync(
         {
           battle: snapshot.battle,
@@ -701,15 +777,12 @@ export const createCombatScene = async (options: {
       const effect = pointer ? effects.hit(pointer.x, pointer.y) : null;
       const hoverUser =
         actor?.userId ??
-        view.battle.usersState.find(
-          (user) =>
-            user.longitude === tile?.col &&
-            user.latitude === tile.row &&
-            user.curHealth > 0 &&
-            !user.fledBattle,
-        )?.userId;
+        (tile
+          ? findUser(view.battle.usersState, tile.col, tile.row)?.userId
+          : undefined);
       if (seeking || options.staticActors) actors.snap(seeking);
       const moving = actors.animate(frame, snapshot.userId, hoverUser, scale());
+      updateFraming(view.battle);
       wasMoving = moving;
       effects.animate(
         clock,
@@ -800,7 +873,7 @@ export const createCombatScene = async (options: {
       if (
         options.interactive !== false &&
         !options.focus &&
-        zoom > 1 &&
+        zoom > frameBounds.minimumZoom &&
         document.body.style.cursor !== "wait"
       ) {
         if (controls.dragging()) cursor = "grabbing";

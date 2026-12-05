@@ -36,6 +36,7 @@ import { withSpriteEquipment } from "@/libs/characterSprites/appearance";
 import type { BattleJutsu } from "@/libs/combat/catalog";
 import { BARRIER_DAMAGE_TAG_TYPES, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { resolveElementalDamage } from "@/libs/combat/elementalDamage";
+import { combatFootprintRadius, occupiesCombatTile } from "@/libs/combat/footprint";
 import { recordMasteryUsage } from "@/libs/combat/mastery";
 import { areBattleAllies, fitsBattleUsage } from "@/libs/combat/participants";
 import { hasInstantPotency, resolvePotencyTags } from "@/libs/combat/potency";
@@ -1004,7 +1005,7 @@ export const insertAction = (info: {
   usersState.forEach((u) => {
     u.hex = grid.getHex({ col: u.longitude, row: u.latitude });
   });
-  const alive = usersState.filter((u) => u.curHealth > 0);
+  const alive = usersState.filter(stillInBattle);
   const user = alive.find((u) => u.userId === actorId);
   const targetTile = grid.getHex({ col: longitude, row: latitude });
 
@@ -1030,7 +1031,12 @@ export const insertAction = (info: {
   const { apAvailableAfter, apAfter } = actionPointsAfterAction(user, battle, action);
   if (apAvailableAfter < 0) return false;
   // Get the possible action squares
-  const highlights = getPossibleActionTiles(action, userHex, grid);
+  const highlights = getPossibleActionTiles(
+    action,
+    userHex,
+    grid,
+    combatFootprintRadius(user),
+  );
   // Given this action, get the affected tiles
   const { green: affectedTiles, effectTiles } = getActionAffectedTiles({
     a: userHex,
@@ -1047,6 +1053,7 @@ export const insertAction = (info: {
   let targetUsernames: string[] = [];
   let targetGenders: string[] = [];
   const appliedEffects = new Set<string>();
+  const groundCastId = nanoid();
   const barrierAttacks = new Set<string>();
   const applyToCasterOnce = (effect: UserEffect) => {
     effect.targetId = user.userId;
@@ -1067,12 +1074,18 @@ export const insertAction = (info: {
     .filter(
       (effect) =>
         (effect.type === "increasepotency" || effect.type === "decreasepotency") &&
-        effect.longitude === user.longitude &&
-        effect.latitude === user.latitude &&
+        occupiesCombatTile(user, effect.longitude, effect.latitude) &&
         !effect.isNew &&
         isEffectActive(effect) &&
         checkFriendlyFire(effect, user, usersState) &&
         !usersEffects.some((userEffect) => userEffect.id === effect.id),
+    )
+    .filter(
+      (effect, index, effects) =>
+        !effect.footprintEffectId ||
+        effects.findIndex(
+          (other) => other.footprintEffectId === effect.footprintEffectId,
+        ) === index,
     )
     .map((effect) => ({ ...effect, targetId: actorId, fromGround: true }));
   // Raw actions can bypass selection; resolve elements before element-specific potency.
@@ -1130,6 +1143,7 @@ export const insertAction = (info: {
             barrierAbsorb: totalAbsorb,
           });
           effect.fromType = action.type;
+          effect.footprintEffectId = `${groundCastId}:${tagIndex}`;
           effect.longitude = effectTile.col;
           effect.latitude = effectTile.row;
           groundEffects.push({ ...effect });
@@ -1169,7 +1183,11 @@ export const insertAction = (info: {
                 ". The target is stealthed and cannot be targeted";
             } else {
               effect.targetId = target.userId;
-              usersEffects.push(effect);
+              const key = `${tagIndex}:${target.userId}`;
+              if (!appliedEffects.has(key)) {
+                usersEffects.push(effect);
+                appliedEffects.add(key);
+              }
             }
           }
         } else if (tag.target === "SELF") {
@@ -1337,15 +1355,23 @@ export const getTargetUser = (
   const user = users.find((u) => u.userId === userId);
   if (user) {
     if (target === "SELF") {
-      result = users.find((u) => u.userId === user.userId && u.hex === tile);
+      result = users.find(
+        (u) => u.userId === user.userId && occupiesCombatTile(u, tile.col, tile.row),
+      );
     } else if (target === "OPPONENT") {
-      result = users.find((u) => !areBattleAllies(u, user) && u.hex === tile);
+      result = users.find(
+        (u) => !areBattleAllies(u, user) && occupiesCombatTile(u, tile.col, tile.row),
+      );
     } else if (target === "ALLY") {
-      result = users.find((u) => areBattleAllies(u, user) && u.hex === tile);
+      result = users.find(
+        (u) => areBattleAllies(u, user) && occupiesCombatTile(u, tile.col, tile.row),
+      );
     } else if (target === "OTHER_USER") {
-      result = users.find((u) => u.userId !== user.userId && u.hex === tile);
+      result = users.find(
+        (u) => u.userId !== user.userId && occupiesCombatTile(u, tile.col, tile.row),
+      );
     } else if (target === "CHARACTER") {
-      result = users.find((u) => u.hex === tile);
+      result = users.find((u) => occupiesCombatTile(u, tile.col, tile.row));
     }
   }
   return result;

@@ -31,6 +31,11 @@ import {
   getPreferredDamageElement,
   resolveElementalDamage,
 } from "@/libs/combat/elementalDamage";
+import {
+  canPlaceCombatant,
+  combatFootprintDistance,
+  occupiesCombatTile,
+} from "@/libs/combat/footprint";
 import { storeMasteryBases } from "@/libs/combat/mastery";
 import { getPotencyDescription } from "@/libs/combat/potency";
 import { getEffectPower } from "@/libs/combat/power";
@@ -1123,7 +1128,7 @@ const removeEffects = (
     // Remove ground effects at the same location as the target
     usersEffects
       .filter(isGroundEffect)
-      .filter((e) => e.longitude === target.longitude && e.latitude === target.latitude)
+      .filter((e) => occupiesCombatTile(target, e.longitude, e.latitude))
       .filter(type === "positive" ? isPositiveUserEffect : isNegativeUserEffect)
       .forEach((e) => {
         e.rounds = 0;
@@ -2272,12 +2277,26 @@ export const move = (
   usersEffects: UserEffect[],
   usersState: BattleUserState[],
   groundEffects: GroundEffect[],
+  bounds?: { width: number; height: number },
 ): void => {
   const user = usersState.find((u) => u.userId === effect.creatorId);
   if (user) {
     // Prevent?
     const { pass } = preventCheck(usersEffects, "moveprevent", user);
     if (!pass) {
+      effect.rounds = 0;
+      return;
+    }
+    if (
+      !canPlaceCombatant(
+        user,
+        effect.longitude,
+        effect.latitude,
+        usersState,
+        groundEffects,
+        bounds,
+      )
+    ) {
       effect.rounds = 0;
       return;
     }
@@ -2303,10 +2322,23 @@ const relocateUser = (
     if (g.timeTracker && user.userId in g.timeTracker) {
       delete g.timeTracker[user.userId];
     }
+    const tracker = g.footprintTimeTrackers?.[user.userId];
+    if (tracker) delete tracker[user.userId];
   });
   groundEffects.forEach((g) => {
-    if (g.timeTracker && g.longitude === longitude && g.latitude === latitude) {
+    if (
+      g.timeTracker &&
+      occupiesCombatTile({ ...user, longitude, latitude }, g.longitude, g.latitude)
+    ) {
       g.timeTracker[user.userId] = round;
+    }
+    if (
+      g.footprintTimeTrackers &&
+      occupiesCombatTile({ ...user, longitude, latitude }, g.longitude, g.latitude)
+    ) {
+      const tracker = g.footprintTimeTrackers[user.userId] ?? {};
+      g.footprintTimeTrackers[user.userId] = tracker;
+      tracker[user.userId] = round;
     }
   });
   user.longitude = longitude;
@@ -2593,14 +2625,10 @@ export const redirection = (
   // A pull stops next to the caster; a push travels its full power.
   const origin = { col: target.longitude, row: target.latitude };
   const casterTile = { col: caster.longitude, row: caster.latitude };
-  const casterDistance = oddQHexDistance(
-    origin.col,
-    origin.row,
-    casterTile.col,
-    casterTile.row,
-  );
   const moveDistance =
-    direction === "pull" ? Math.min(power, Math.max(0, casterDistance - 1)) : power;
+    direction === "pull"
+      ? Math.min(power, Math.max(0, combatFootprintDistance(caster, target) - 1))
+      : power;
 
   if (moveDistance === 0) {
     return {
@@ -2624,13 +2652,7 @@ export const redirection = (
     col < battle.width &&
     row >= 0 &&
     row < battle.height &&
-    !(col === caster.longitude && row === caster.latitude) &&
-    !usersState.some(
-      (u) => u.userId !== target.userId && u.longitude === col && u.latitude === row,
-    ) &&
-    !groundEffects.some(
-      (g) => g.longitude === col && g.latitude === row && "curHealth" in g,
-    );
+    canPlaceCombatant(target, col, row, usersState, groundEffects, battle);
 
   // Step back from an occupied landing tile; with no open tile the target stays put.
   const landingDistance = oddQHexDistance(

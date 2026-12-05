@@ -4,6 +4,7 @@ import {
   calcActiveUser,
   getRemainingCooldown,
 } from "@/libs/combat/actions";
+import { combatFootprintRadius, combatFootprintTiles } from "@/libs/combat/footprint";
 import type {
   CombatAction,
   ReturnedBattle,
@@ -62,9 +63,13 @@ export const actionAimsAtFighter = (info: TargetCheck, fighterId: string) => {
   });
   if (actor.userId !== user.userId) return false;
   const fighter = battle.usersState.find((state) => state.userId === fighterId);
-  const target =
-    fighter && grid.getHex({ col: fighter.longitude, row: fighter.latitude });
-  return !!target && aimAction({ ...info, target }).isValid;
+  return (
+    !!fighter &&
+    combatFootprintTiles(fighter).some((coordinate) => {
+      const target = grid.getHex(coordinate);
+      return !!target && aimAction({ ...info, target }).isValid;
+    })
+  );
 };
 
 /** Share target geometry without turn, action-point or cooldown availability gates. */
@@ -77,7 +82,12 @@ const aimAction = (info: TargetCheck) => {
   if (!origin) return { isValid: false };
 
   // Get possible tiles for the action
-  const possibleTiles = getPossibleActionTiles(action, origin, grid);
+  const possibleTiles = getPossibleActionTiles(
+    action,
+    origin,
+    grid,
+    combatFootprintRadius(user),
+  );
   if (!possibleTiles) return { isValid: false };
 
   // Check if target is in possible tiles

@@ -9,6 +9,8 @@ import {
   COMBAT_BORDER_RIGHT,
   COMBAT_BORDER_TOP,
 } from "@/libs/combat/constants";
+import { planCombatPlacements } from "@/libs/combat/footprint";
+import { secureRandomInt } from "@/utils/math";
 
 /**
  * Whether quest content may add NPC templates to the initiating player's team.
@@ -117,4 +119,40 @@ export const getBattleSpawnLocations = (
     }
   }
   return locations;
+};
+
+/** Content cannot start a battle when its complete footprints do not fit. */
+export const battlePlacementCause = Symbol("battlePlacement");
+
+/** Reserve larger footprints first, keeping the caller's participant/team order intact. */
+export const allocateBattleSpawnLocations = (
+  users: {
+    userId: string;
+    longitude: number;
+    latitude: number;
+    isAi?: boolean;
+    battleFootprintRadius?: number;
+  }[],
+  side: (index: number) => "left" | "right",
+  width: number,
+  height: number,
+) => {
+  const candidates = users.map((_, index) => {
+    const locations = getBattleSpawnLocations(width, height, side(index));
+    // Shuffle once so backtracking revisits the same candidates without new rolls.
+    for (let i = locations.length - 1; i > 0; i--) {
+      const j = secureRandomInt(i + 1);
+      const current = locations[i];
+      const chosen = locations[j];
+      if (current && chosen) [locations[i], locations[j]] = [chosen, current];
+    }
+    return locations;
+  });
+  const locations = planCombatPlacements(users, candidates, [], { width, height });
+  if (!locations)
+    throw new Error(
+      "This team's battlefield footprints do not fit. Please report this encounter to staff.",
+      { cause: battlePlacementCause },
+    );
+  return new Map(locations.map((location, index) => [index, location]));
 };

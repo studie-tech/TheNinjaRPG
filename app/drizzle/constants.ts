@@ -668,6 +668,8 @@ export type FederalStatus = (typeof FederalStatuses)[number];
  * Which way an AI's avatar artwork points. Combat mirrors the sprite when the
  * opponent it should look at sits on the opposite side of the battlefield.
  */
+export const AI_BATTLE_FOOTPRINT_MAX_RADIUS = 2;
+
 export const AvatarFacings = ["left", "right"] as const;
 export type AvatarFacing = (typeof AvatarFacings)[number];
 

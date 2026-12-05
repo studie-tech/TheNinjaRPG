@@ -118,6 +118,11 @@ export const useAiEditForm = (
       type: "str_array",
       values: AvatarFacings,
     },
+    {
+      id: "battleFootprintRadius",
+      label: "Battlefield footprint radius [0: 1 hex, 1: 7 hexes, 2: 19 hexes]",
+      type: "number",
+    },
     { id: "gender", type: "text" },
     { id: "level", type: "number" },
     { id: "regeneration", type: "number" },

@@ -140,6 +140,12 @@ const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
               onAccept={handleUserSubmit}
             >
               <p className="text-muted-foreground col-span-full text-sm">
+                Battlefield footprint reserves a hex-shaped area around the AI. Its full
+                footprint must fit when spawning or moving. Attacks can target any
+                occupied hex; each effect hits the AI once per cast. Range is measured
+                from the footprint edge, while movement range moves its center.
+              </p>
+              <p className="text-muted-foreground col-span-full text-sm">
                 Basic Attack Replacement removes the standard Basic Attack. The selected
                 equipped Jutsu uses its normal costs, cooldown, targeting, effects and
                 Jutsu animation. When it cannot be used, the AI chooses another legal

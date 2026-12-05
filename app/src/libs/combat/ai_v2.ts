@@ -6,6 +6,12 @@ import {
   availableUserActions,
   performBattleAction,
 } from "@/libs/combat/actions";
+import {
+  canPlaceCombatant,
+  combatFootprintDistance,
+  combatFootprintRadius,
+  combatFootprintTiles,
+} from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { applyEffects } from "@/libs/combat/process";
@@ -116,11 +122,26 @@ export const performAIaction = (
   let astar: PathCalculator | undefined;
   const getAstar = () =>
     (astar ??= new PathCalculator(updateGridWithObstacles(grid, nextBattle)));
+  const movingUser = nextBattle.usersState.find((user) => user.userId === aiUserId);
   let hasActionGrid = false;
   const getActionAstar = () => {
     if (!hasActionGrid) {
       resetGridFromObstacles(grid);
-      astar = undefined;
+      if (movingUser)
+        grid.forEach((tile) => {
+          if (
+            !canPlaceCombatant(
+              movingUser,
+              tile.col,
+              tile.row,
+              nextBattle.usersState,
+              nextBattle.groundEffects,
+              nextBattle,
+            )
+          )
+            tile.cost = 100;
+        });
+      astar = new PathCalculator(grid);
       hasActionGrid = true;
     }
     return getAstar();
@@ -171,7 +192,24 @@ export const performAIaction = (
     const randomEnemy = getRandomElement(enemies);
     const randomAlly = getRandomElement(allies);
     const distances = new Map<TerrainHex, number>();
-    const getDistance = (target: { hex?: TerrainHex; distance?: number }) => {
+    const getDistance = (target: {
+      hex?: TerrainHex;
+      distance?: number;
+      longitude?: number;
+      latitude?: number;
+      isAi?: boolean;
+      battleFootprintRadius?: number;
+    }) => {
+      if (
+        target.longitude !== undefined &&
+        target.latitude !== undefined &&
+        (combatFootprintRadius(user) > 0 || combatFootprintRadius(target) > 0)
+      )
+        return combatFootprintDistance(user, {
+          ...target,
+          longitude: target.longitude,
+          latitude: target.latitude,
+        });
       if (target.distance !== undefined) return target.distance;
       if (!origin || !target.hex) return 0;
       const cached = distances.get(target.hex);
@@ -231,8 +269,8 @@ export const performAIaction = (
       ).map((barrier) => mapDistancesToTarget(grid, clearAstar, barrier, origin));
       // Calculators snapshot both paths and a cost-based heuristic. Rebuild after
       // changing costs; barrier distances above deliberately use the cleared grid.
-      astar = new PathCalculator(updateGridWithObstacles(grid, nextBattle));
-      hasActionGrid = true;
+      hasActionGrid = false;
+      getActionAstar();
       return barriers;
     };
 
@@ -301,15 +339,28 @@ export const performAIaction = (
       if (!targetHex) return undefined;
       const f = spiral<TerrainHex>({
         start: [origin.q, origin.r],
-        radius: action.range,
+        radius:
+          action.range +
+          (action.effects.some((effect) => effect.type === "move")
+            ? 0
+            : combatFootprintRadius(user)),
       });
       const tiles = grid
         .traverse(f)
         .toArray()
-        .filter(
-          (hex) =>
-            !findUser(nextBattle.usersState, hex.col, hex.row) &&
-            !findBarrier(nextBattle.groundEffects, hex.col, hex.row),
+        .filter((hex) =>
+          action.effects.some((effect) => effect.type === "move")
+            ? hex !== origin &&
+              canPlaceCombatant(
+                user,
+                hex.col,
+                hex.row,
+                nextBattle.usersState,
+                nextBattle.groundEffects,
+                nextBattle,
+              )
+            : !findUser(nextBattle.usersState, hex.col, hex.row) &&
+              !findBarrier(nextBattle.groundEffects, hex.col, hex.row),
         )
         .map((hex) => {
           const distance = grid.distance(hex, targetHex);
@@ -416,7 +467,7 @@ export const performAIaction = (
                     ? enemy.isSummon
                     : !enemy.isAi && !enemy.isSummon;
                 if (!matches || !enemy.hex) return false;
-                const distance = grid.distance(origin, enemy.hex);
+                const distance = combatFootprintDistance(user, enemy);
                 return distance >= condition.minRange && distance <= condition.maxRange;
               })
             );
@@ -475,9 +526,22 @@ export const performAIaction = (
         // Aim a selected action at the rule's target, when both exist
         const aimAction = (action?: CombatAction) => {
           const target = getTarget(rule.action, action);
-          return action && target
-            ? { action, long: target.longitude, lat: target.latitude }
-            : undefined;
+          if (!action || !target) return undefined;
+          const fighter =
+            "userId" in target
+              ? nextBattle.usersState.find((entry) => entry.userId === target.userId)
+              : undefined;
+          const tile =
+            fighter && origin && fighter.userId !== user.userId
+              ? combatFootprintTiles(fighter).sort(
+                  (a, b) => grid.distance(origin, a) - grid.distance(origin, b),
+                )[0]
+              : undefined;
+          return {
+            action,
+            long: tile?.col ?? target.longitude,
+            lat: tile?.row ?? target.latitude,
+          };
         };
         // Go through different actions
         if (rule.action.type === "move_towards_opponent") {

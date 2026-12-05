@@ -10,6 +10,7 @@ import {
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
+import { combatFrameBounds } from "@/libs/rendering/scenes/combatActors";
 import * as combatEffects from "@/libs/rendering/scenes/combatEffects";
 import * as combatTerrain from "@/libs/rendering/scenes/combatTerrain";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
@@ -32,12 +33,17 @@ afterEach(() => {
 const setup = async (
   zoom = 2,
   lightLayout = true,
-  extra: { groundEffects?: GroundEffect[]; assets?: GameAsset[] } = {},
+  extra: {
+    groundEffects?: GroundEffect[];
+    assets?: GameAsset[];
+    footprintRadius?: number;
+  } = {},
   initialFrames = true,
 ) => {
   const user = makeBattleUser("camera-user", {
     isAi: true,
     isOriginal: true,
+    battleFootprintRadius: extra.footprintRadius ?? 0,
     longitude: 6,
     latitude: 5,
   });
@@ -155,6 +161,7 @@ const setup = async (
       snapshot = { ...snapshot, ...patch };
     },
     game,
+    battle,
     world,
     scene,
     user,
@@ -168,6 +175,18 @@ const setup = async (
 };
 
 describe("combat camera gestures", () => {
+  it("fits a huge fighter at the default zoom without clipping its artwork", async () => {
+    const { battle, world, game } = await setup(1.5, true, { footprintRadius: 2 });
+    const terrain = originalTerrain(390, battle, () => 0.5, true);
+    const bounds = combatFrameBounds(battle, terrain.grid, 390, game.renderer.height);
+    expect(world.x + bounds.minX * world.scale.x).toBeGreaterThanOrEqual(-0.001);
+    expect(world.x + bounds.maxX * world.scale.x).toBeLessThanOrEqual(390.001);
+    expect(world.y + bounds.maxY * world.scale.y).toBeGreaterThanOrEqual(-0.001);
+    expect(world.y + bounds.minY * world.scale.y).toBeLessThanOrEqual(
+      game.renderer.height + 0.001,
+    );
+  });
+
   it("defers scenery reconciliation to the first frame's appearance suppression", async () => {
     const original = combatEffects.createCombatEffects,
       phases: boolean[] = [];

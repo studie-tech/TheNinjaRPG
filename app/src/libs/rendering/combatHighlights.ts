@@ -1,4 +1,5 @@
 import type { Grid } from "honeycomb-grid";
+import { combatFootprintRadius, combatFootprintTiles } from "@/libs/combat/footprint";
 import { validateActionTarget } from "@/libs/combat/targetValidation";
 import type {
   CombatAction,
@@ -28,9 +29,32 @@ export const combatHighlightPlan = (info: {
       tints.set(`${tile.col},${tile.row}`, { color: "#ff3232", strength: 0.8 });
     return { tints, edges, valid: false };
   }
+  const hoveredUser =
+    hovered &&
+    battle.usersState.find(
+      (entry) =>
+        entry.curHealth > 0 &&
+        !entry.fledBattle &&
+        combatFootprintTiles(entry).some(
+          (tile) => tile.col === hovered.col && tile.row === hovered.row,
+        ),
+    );
+  if (hoveredUser && combatFootprintRadius(hoveredUser) > 0)
+    for (const coordinate of combatFootprintTiles(hoveredUser)) {
+      const tile = grid.getHex(coordinate);
+      if (tile) {
+        tints.set(`${tile.col},${tile.row}`, { color: "#fbbf24", strength: 0.4 });
+        edges.push({ tile, color: 0xfbbf24 });
+      }
+    }
   const origin = user && grid.getHex({ col: user.longitude, row: user.latitude });
   if (canUse && origin)
-    for (const tile of getPossibleActionTiles(action, origin, grid) ?? []) {
+    for (const tile of getPossibleActionTiles(
+      action,
+      origin,
+      grid,
+      combatFootprintRadius(user),
+    ) ?? []) {
       tints.set(`${tile.col},${tile.row}`, { color: "#505050", strength: 0.7 });
       edges.push({ tile, color: 0x64b4ff });
     }

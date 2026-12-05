@@ -6,6 +6,7 @@ import type { Jutsu, PetSpecies, UserPet } from "@/drizzle/schema";
 import { getDefaultBasicActions } from "@/libs/combat/actions";
 import { GROUND_EFFECT_TAG_TYPES } from "@/libs/combat/constants";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
+import { occupiesCombatTile } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { checkFriendlyFire } from "@/libs/combat/process";
 import {
@@ -194,7 +195,8 @@ export const addPetsToBattle = (info: {
 export const getPetSpawnLocation = (
   owner: Pick<BattleUserState, "longitude" | "latitude" | "direction">,
   position: PetSpawnPosition,
-  usersState: Pick<BattleUserState, "longitude" | "latitude" | "curHealth">[],
+  usersState: (Pick<BattleUserState, "longitude" | "latitude" | "curHealth"> &
+    Partial<Pick<BattleUserState, "isAi" | "battleFootprintRadius">>)[],
   width: number,
   height: number,
 ) => {
@@ -219,8 +221,7 @@ export const getPetSpawnLocation = (
     .filter(
       (location) =>
         !usersState.some(
-          (u) =>
-            u.curHealth > 0 && u.longitude === location.x && u.latitude === location.y,
+          (u) => u.curHealth > 0 && occupiesCombatTile(u, location.x, location.y),
         ),
     )
     .sort(
@@ -244,6 +245,7 @@ const createPetBattleUser = (
   // economy and turn history so the pet acts only with its own stats and abilities.
   const actor: BattleUserState = {
     ...structuredClone(owner),
+    battleFootprintRadius: 0,
     // A battle-only actor ID keeps effects separate; petId identifies the saved companion.
     userId: nanoid(),
     controllerId: owner.userId,

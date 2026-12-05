@@ -1,4 +1,3 @@
-import { randomInt as secureRandomInt } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
 import { eq, ne, notInArray, or, SQL, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -119,8 +118,9 @@ import { BATTLE_LOG_PAGE_SIZE } from "@/libs/combat/log";
 import { maskBattle } from "@/libs/combat/masking";
 import { refreshMasteries, resetMasteriesToBase } from "@/libs/combat/mastery";
 import {
+  allocateBattleSpawnLocations,
+  battlePlacementCause,
   fitsBattleUsage,
-  getBattleSpawnLocations,
   supportsNpcAllies,
 } from "@/libs/combat/participants";
 import { addPetsToBattle, petsAllowedInBattle } from "@/libs/combat/pets";
@@ -3996,7 +3996,11 @@ const summonCycleCause = Symbol("summonCycle");
 
 /** Expected content failures use the mutation response contract; other failures still propagate. */
 const handleSummonPreloadError = (error: unknown) => {
-  if (error instanceof Error && error.cause === summonCycleCause) return error;
+  if (
+    error instanceof Error &&
+    (error.cause === summonCycleCause || error.cause === battlePlacementCause)
+  )
+    return error;
   throw error;
 };
 
@@ -4116,7 +4120,22 @@ export const processUsersForBattle = async (
     effects: UserEffect[];
     level: number;
   }[] = [];
-  const takenLocations: { x: number; y: number }[] = [];
+  const spawnLocations =
+    !hide && (leftSideUserCount !== undefined || leftSideUserIds?.length)
+      ? allocateBattleSpawnLocations(
+          users,
+          (index) =>
+            leftSideUserCount !== undefined
+              ? index < leftSideUserCount
+                ? "left"
+                : "right"
+              : leftSideUserIds?.includes(users[index]?.userId ?? "")
+                ? "left"
+                : "right",
+          width,
+          height,
+        )
+      : new Map<number, { x: number; y: number }>();
   const batchUserIds = new Set(users.map((user) => user.userId));
 
   // Loop through users and transform to ProcessingBattleUser
@@ -4289,17 +4308,9 @@ export const processUsersForBattle = async (
       user.latitude = 0;
       user.curHealth = 0;
     } else if (leftSideUserCount !== undefined || leftSideUserIds?.length) {
-      const available = getBattleSpawnLocations(width, height, user.direction).filter(
-        (location) =>
-          !takenLocations.some(
-            (taken) => taken.x === location.x && taken.y === location.y,
-          ),
-      );
-      const location = available.length
-        ? available[secureRandomInt(available.length)]
-        : undefined;
+      const location = spawnLocations.get(index);
       if (!location) throw new Error("No free battle spawn locations");
-      takenLocations.push(location);
+
       user.longitude = location.x;
       user.latitude = location.y;
     }
