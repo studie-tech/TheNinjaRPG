@@ -8,11 +8,7 @@ import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import DistributeStatsForm from "@/layout/StatsDistributionForm";
-import {
-  EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE,
-  experienceAssignmentBlockMessage,
-  levelUpBlockMessage,
-} from "@/libs/profile";
+import { experienceAssignmentBlockMessage, levelUpBlockMessage } from "@/libs/profile";
 import { getStoryDockItem } from "@/libs/storyGuidance";
 import { showMutationToast } from "@/libs/toast";
 import { isTutorialActive } from "@/libs/tutorial";
@@ -31,13 +27,6 @@ export function AssignExperienceScreen() {
     onSuccess: async (result, _variables, context) => {
       showMutationToast(result);
       await updateUser(result, { revision: context?.userRevision });
-      // Another write landed mid-request: load fresh stats so the retry uses them.
-      if (
-        !result.success &&
-        result.message === EXPERIENCE_ASSIGNMENT_CONFLICT_MESSAGE
-      ) {
-        await utils.profile.getUser.invalidate();
-      }
     },
     onError: async () => {
       await utils.profile.getUser.invalidate();
