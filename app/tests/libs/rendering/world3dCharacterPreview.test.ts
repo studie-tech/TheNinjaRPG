@@ -6,6 +6,7 @@ import {
   BoxGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   NumberKeyframeTrack,
   OrthographicCamera,
@@ -13,6 +14,7 @@ import {
 } from "three";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { createCharacterModelPreviewScene } from "@/libs/rendering/world3d/characterPreview";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
@@ -134,6 +136,36 @@ it("reports native duration and seeks arbitrary times and facings without downlo
   expect(f.load).toHaveBeenCalledTimes(1);
   expect(f.game.fit).toHaveBeenCalledTimes(1);
   expect(f.errors).not.toHaveBeenCalled();
+});
+
+it("keeps equipment effects on the paused inspection clock, including backwards seeks", async () => {
+  const f = await fixture(),
+    geometry = new BoxGeometry(0.1, 0.4, 0.1),
+    source = new MeshBasicMaterial(),
+    flame = new Mesh(geometry, source);
+  source.userData.characterFlame = { origin: [0, -0.2, 0], height: 0.4 };
+  f.actor.root.add(flame);
+  const release = configureCharacterFlames(f.actor.root),
+    shader = {
+      uniforms: {},
+      vertexShader: "#include <project_vertex>",
+      fragmentShader: "#include <color_fragment>",
+    };
+  cleanups.push(release, () => {
+    geometry.dispose();
+    source.dispose();
+  });
+  flame.material.onBeforeCompile(shader as never, {} as never);
+  const clock = (shader.uniforms as Record<string, { value: number }>)
+    .characterFlameSeconds!;
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "walk");
+  f.scene.setInspection({ direction: 2, playing: false, time: 0.7 });
+  f.tick(1000);
+  expect(clock.value).toBe(0.7);
+  expect(f.frames.size).toBe(0);
+  f.scene.setInspection({ direction: 2, playing: false, time: 0.2 });
+  f.tick(1100);
+  expect(clock.value).toBe(0.2);
 });
 
 it("seeks backwards after a completed fall and stops frame callbacks for paused and reduced-motion inspection", async () => {

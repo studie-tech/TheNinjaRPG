@@ -51,6 +51,7 @@ export const createCharacterCrowd = (
     sampled = new Vector3();
   const frustum = new Frustum(),
     projection = new Matrix4();
+  let flameTime: InstancedBufferAttribute | undefined;
   let cull = false;
   model.root.updateMatrixWorld(true);
   const inverseRoot = model.root.matrixWorld.clone().invert();
@@ -137,6 +138,7 @@ export const createCharacterCrowd = (
         if (joint < 0) throw new Error("Crowd equipment needs a canonical attachment");
         const bind = new Matrix4().multiplyMatrices(inverseRoot, source.matrixWorld);
         geometry.applyMatrix4(bind);
+        geometry.getAttribute("characterFlameOrigin")?.applyMatrix4(bind);
         // A reflected socket becomes geometry here, so preserve the source renderer's front-face orientation.
         if (bind.determinant() < 0) {
           if (!geometry.index)
@@ -168,6 +170,13 @@ export const createCharacterCrowd = (
         geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 4));
       }
       const extra = geometry.hasAttribute("skinWeight1");
+      if (geometry.hasAttribute("characterFlameOrigin")) {
+        flameTime ??= new InstancedBufferAttribute(
+          new Float32Array(capacity),
+          1,
+        ).setUsage(DynamicDrawUsage);
+        geometry.setAttribute("characterFlameTime", flameTime);
+      }
       geometry.setAttribute("crowdPose", pose);
       if (options.effects) {
         geometry.setAttribute("crowdOpacity", opacity);
@@ -222,6 +231,10 @@ export const createCharacterCrowd = (
         if (count >= capacity) throw new Error("Character crowd exceeds its capacity");
         atlas.sample(clip, seconds, loop, sampled);
         pose.setXYZ(count, sampled.x, sampled.y, sampled.z);
+        flameTime?.setX(
+          count,
+          Number.isFinite(seconds) ? Math.max(0, seconds) % 128 : 0,
+        );
         if (options.effects)
           opacity.setX(count, Math.max(0, Math.min(1, effect?.opacity ?? 1)));
         for (const mesh of meshes) {
@@ -236,6 +249,7 @@ export const createCharacterCrowd = (
       commit: () => {
         if (disposed) return;
         pose.needsUpdate = true;
+        if (flameTime) flameTime.needsUpdate = true;
         if (options.effects) opacity.needsUpdate = true;
         for (const mesh of meshes) {
           mesh.count = count;
