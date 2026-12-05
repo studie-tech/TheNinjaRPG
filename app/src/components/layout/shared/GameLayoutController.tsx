@@ -220,7 +220,8 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     if (activeTerritoryWar) {
       base.push({
         href: "/territory-war",
-        name: `Territory War · Sector ${activeTerritoryWar.sector}`,
+        name: "Territory War",
+        detail: `S#${activeTerritoryWar.sector}`,
         color: "blue",
         alwaysShow: true,
       });
