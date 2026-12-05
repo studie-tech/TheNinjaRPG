@@ -5,10 +5,15 @@ import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { type GameAsset, gameAsset } from "@/drizzle/schema";
 import * as characterSprites from "@/hooks/characterSprites";
+import * as gameSettings from "@/layout/GameSettings";
 import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import * as combatScene from "@/libs/rendering/scenes/combat";
 import BattleReplayField from "@/screens/battlelog/BattleReplayField";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../../setup/browserGlobals";
 import { makeBattleUser, makeCompleteBattle, tableDefaults } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
@@ -24,9 +29,21 @@ const instances: {
   resetCamera: ReturnType<typeof vi.fn>;
 }[] = [];
 let queryClient: QueryClient;
+const audio = {
+  audioEnabled: false,
+  sfxOn: false,
+  setMusicEnabled: vi.fn(async (_enabled: boolean) => {}),
+  setSfxEnabled: vi.fn((_enabled: boolean) => {}),
+};
 
 beforeEach(() => {
+  installBrowserGlobals({ resizeObserver: true });
   instances.length = 0;
+  audio.setMusicEnabled.mockClear();
+  audio.setSfxEnabled.mockClear();
+  audio.audioEnabled = false;
+  audio.sfxOn = false;
+  vi.spyOn(gameSettings, "useGameSettings").mockImplementation(() => audio as never);
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
@@ -56,6 +73,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   vi.restoreAllMocks();
+  restoreBrowserGlobals();
 });
 
 const artwork = (id: string) =>
@@ -115,6 +133,23 @@ it("draws the battlefield while the first artwork request is pending", async () 
   await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
   expect(instances).toHaveLength(1);
   expect(instance.dispose).not.toHaveBeenCalled();
+});
+
+it("offers quick audio toggles using the shared settings actions and state", async () => {
+  const { view, screen, battle } = setup(() => [first]);
+  await view.findByRole("group", { name: "Battlefield audio" });
+  fireEvent.click(view.getByRole("button", { name: "Unmute music" }));
+  expect(audio.setMusicEnabled).toHaveBeenLastCalledWith(true);
+  fireEvent.click(view.getByRole("button", { name: "Unmute combat sounds" }));
+  expect(audio.setSfxEnabled).toHaveBeenLastCalledWith(true);
+  audio.audioEnabled = true;
+  audio.sfxOn = true;
+  view.rerender(screen(battle, [first.id]));
+  fireEvent.click(view.getByRole("button", { name: "Mute music" }));
+  expect(audio.setMusicEnabled).toHaveBeenLastCalledWith(false);
+  fireEvent.click(view.getByRole("button", { name: "Mute combat sounds" }));
+  expect(audio.setSfxEnabled).toHaveBeenLastCalledWith(false);
+  expect(instances).toHaveLength(1);
 });
 
 it("renders settled originals at their recorded health without altering the raw replay or replacing the canvas", async () => {

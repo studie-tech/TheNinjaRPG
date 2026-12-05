@@ -132,7 +132,13 @@ export const createCombatPresentation = () => {
       detail.style.lineHeight = event.kind === "knockout" ? 16 : 23;
       fittedWidth = 0;
     },
-    animate: (now: number, reducedMotion: boolean, width: number, height: number) => {
+    animate: (
+      now: number,
+      reducedMotion: boolean,
+      width: number,
+      height: number,
+      topInset = 0,
+    ) => {
       const age = active ? now - active.at : Infinity;
       if (!active || age >= active.life) {
         active = undefined;
@@ -171,7 +177,7 @@ export const createCombatPresentation = () => {
       const contextTop = 26 + Math.min(46, detailHeight) + 6;
       const ribbonHeight = (isKnockout ? 56 : contextTop + 20) * unit;
       const left = isKnockout ? (width - ribbonWidth) / 2 : 12 * unit;
-      const top = isKnockout ? height * 0.59 : 12 * unit;
+      const top = isKnockout ? height * 0.59 : Math.max(12 * unit, topInset);
       const entrance = reducedMotion ? 1 : Math.min(1, age / 150);
       const fade = reducedMotion ? 1 : Math.min(1, (active.life - age) / 180);
       const slide =

@@ -409,6 +409,18 @@ describe("shared SFX preference action", () => {
     expect(localStorage.getItem("sfxOn")).toBe("false");
   });
 
+  it("saves the shared music preference without waiting for playback to start", async () => {
+    audio.setEnabled.mockImplementation(() => new Promise<undefined>(() => undefined));
+    const account = { ...user(1), sfxOn: true };
+    const updateUser = vi.fn(async () => undefined);
+    const view = renderHook(() => useGameSettings(account, updateUser), { wrapper });
+    await act(async () => view.result.current.setMusicEnabled(false));
+    expect(audio.setEnabled).toHaveBeenCalledWith(false, true);
+    expect(updatePreferences).toHaveBeenLastCalledWith({ musicOn: false });
+    expect(updateUser).toHaveBeenLastCalledWith({ musicOn: false });
+    audio.setEnabled.mockImplementation(async () => undefined);
+  });
+
   it("starts localhost muted despite saved preferences and keeps opt-ins local", () => {
     vi.spyOn(audioPreferences, "isLocalAudioSession").mockReturnValue(true);
     const keys = ["musicOn", "sfxOn", "buttonSfxOn"] as const;
@@ -436,7 +448,7 @@ describe("shared SFX preference action", () => {
       expect(view.result.current.sfxOn).toBe(true);
       expect(audioPreferences.getAudioPreference("sfxOn", false)).toBe(true);
       act(() => {
-        void view.result.current.setAudioEnabled(true);
+        void view.result.current.setMusicEnabled(true);
       });
       expect(audioPreferences.getAudioPreference("musicOn", false)).toBe(true);
       expect(updatePreferences).not.toHaveBeenCalled();

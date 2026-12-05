@@ -869,6 +869,7 @@ export const createCombatScene = async (options: {
         frame.reducedMotion,
         game.renderer.width,
         game.renderer.height,
+        snapshot.presentationTopInset ?? 0,
       );
       transformation.animate(clock, scale(), {
         x: camera.x,
@@ -1080,6 +1081,8 @@ export type CombatSceneSnapshot = {
   action?: CombatAction;
   /** Public performed-action details, bound to the exact cue the scene presents. */
   presentationAction?: CombatPresentationAction;
+  /** Keep action announcements below screen-space battlefield controls. */
+  presentationTopInset?: number;
   actions: CombatAction[];
   timeDiff: number;
   /** Public/static previews stay at noon unless the world cycle is explicitly enabled. */

@@ -194,6 +194,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 className={cn(fullscreen.isFullscreen && "mt-0 h-full min-h-0")}
               >
                 <BattleReplayPlayer
+                  userData={userData}
                   key={battleId}
                   battleId={battleId}
                   isActive={tab === "Replay"}

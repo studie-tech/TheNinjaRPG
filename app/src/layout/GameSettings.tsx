@@ -121,9 +121,23 @@ export const useGameSettings = (
     }
   };
 
+  const setMusicEnabled = async (checked: boolean) => {
+    // iOS can leave audio.play() pending; preference saving must not wait for it.
+    void setAudioEnabled(checked);
+    if (isLocalAudioSession()) return;
+    if (userData) {
+      updatePreferences({ musicOn: checked });
+      if (updateUser) {
+        await updateUser({ musicOn: checked });
+      }
+    } else {
+      safeLocalStorageSetItem("musicOn", JSON.stringify(checked));
+    }
+  };
+
   return {
     audioEnabled,
-    setAudioEnabled,
+    setMusicEnabled,
     sfxOn,
     setSfxEnabled,
     buttonSfxOn,
@@ -153,7 +167,7 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
   const sfxVolumeId = useId();
   const {
     audioEnabled,
-    setAudioEnabled,
+    setMusicEnabled,
     sfxOn,
     setSfxEnabled,
     buttonSfxOn,
@@ -188,20 +202,6 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
 
   const handleRefreshPage = () => {
     window.location.reload();
-  };
-
-  const handleMusicToggle = async (checked: boolean) => {
-    // iOS can leave audio.play() pending; preference saving must not wait for it.
-    void setAudioEnabled(checked);
-    if (isLocalAudioSession()) return;
-    if (userData) {
-      updatePreferences({ musicOn: checked });
-      if (updateUser) {
-        await updateUser({ musicOn: checked });
-      }
-    } else {
-      safeLocalStorageSetItem("musicOn", JSON.stringify(checked));
-    }
   };
 
   const handleButtonSfxToggle = (checked: boolean) => {
@@ -241,7 +241,7 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
             label="Music"
             description="Background soundtrack"
             checked={!!audioEnabled}
-            onCheckedChange={handleMusicToggle}
+            onCheckedChange={setMusicEnabled}
           />
           <SettingsToggle
             label="Nindo audio"

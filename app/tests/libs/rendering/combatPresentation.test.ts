@@ -99,7 +99,7 @@ describe("combat presentation cues", () => {
       ],
       0,
     );
-    presentation.animate(500, false, 280, 190);
+    presentation.animate(500, false, 280, 190, 42);
     const labels = presentation.container.children.filter(
       (child): child is Text => child instanceof Text,
     );
@@ -107,6 +107,7 @@ describe("combat presentation cues", () => {
     expect(action?.text.endsWith("…")).toBe(true);
     expect(action!.height).toBeLessThanOrEqual(46 * 0.85);
     expect(actor!.width + actor!.x).toBeLessThan(280);
+    expect(actor!.y).toBeGreaterThanOrEqual(42);
     expect(context!.width + context!.x).toBeLessThan(280);
     expect(context!.scale.x).toBeGreaterThanOrEqual(1);
     expect(presentation.container.eventMode).toBe("none");

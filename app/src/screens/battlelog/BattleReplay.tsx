@@ -21,6 +21,7 @@ import {
 } from "@/drizzle/constants";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import type { GameSettingsUser } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { replayTimelineEntries } from "@/libs/combat/replayView";
@@ -54,6 +55,7 @@ export const BattleReplayPlayer = ({
   isFullscreen = false,
   onOpenLog,
   outcomes,
+  userData,
 }: {
   battleId: string;
   isActive?: boolean;
@@ -61,6 +63,7 @@ export const BattleReplayPlayer = ({
   isFullscreen?: boolean;
   onOpenLog?: () => void;
   outcomes?: ReplayFighterOutcomes;
+  userData?: GameSettingsUser | null;
 }) => {
   const {
     query,
@@ -359,6 +362,7 @@ export const BattleReplayPlayer = ({
                   seek={seek}
                   battle={desiredBattle}
                   resourceBattle={battle}
+                  userData={userData}
                   assetIds={assetIds}
                   onPresent={present}
                   actorId={entries[position]?.userId}

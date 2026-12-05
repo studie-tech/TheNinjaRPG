@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize, Music2, Volume2, VolumeX, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLightLayout } from "@/hooks/light-layout";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
+import { type GameSettingsUser, useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
 import { getAudioPreference } from "@/libs/audioPreferences";
 import { replayActionDetails, replayFieldBattle } from "@/libs/combat/replayView";
@@ -33,6 +34,7 @@ export default function BattleReplayField({
   onPresent,
   resourceBattle = battle,
   actionEntry,
+  userData,
 }: {
   battle: ReturnedBattle;
   animate: boolean;
@@ -41,16 +43,21 @@ export default function BattleReplayField({
   assetIds: string[];
   onPresent: (logVersion?: number) => void;
   resourceBattle?: ReturnedBattle;
+  userData?: GameSettingsUser | null;
   actionEntry?: Pick<
     BattleAction,
     "userId" | "actionId" | "description" | "replay" | "battleRound"
   >;
 }) {
   const config = useCombatPreferences();
+  const { audioEnabled, setMusicEnabled, sfxOn, setSfxEnabled } =
+    useGameSettings(userData);
   const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
+  const audioControls = useRef<HTMLFieldSetElement>(null);
+  const audioInset = useRef(0);
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const loadCatalog = useCharacterCatalogLoader({ preload: true });
@@ -128,6 +135,7 @@ export default function BattleReplayField({
             ...snapshot.current,
             sound: getAudioPreference("sfxOn"),
             volume: savedSfxVolume(),
+            presentationTopInset: audioInset.current,
           };
         },
         onPresent: ({ logVersion }) => presented.current(logVersion),
@@ -145,6 +153,18 @@ export default function BattleReplayField({
       }),
     `${battle.id}:${lightLayout}`,
   );
+  useLayoutEffect(() => {
+    const element = audioControls.current;
+    if (!scene.isReady || !element) return;
+    const update = () => {
+      audioInset.current = element.offsetTop * 2 + element.offsetHeight;
+      scene.scene.current?.refresh();
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [scene.isReady]);
   useLayoutEffect(() => {
     if (scene.isReady) presented.current();
   }, [scene.isReady]);
@@ -167,6 +187,51 @@ export default function BattleReplayField({
   return (
     <div className="relative overflow-hidden rounded-md border">
       <div ref={mount} />
+      {scene.isReady && (
+        <fieldset
+          ref={audioControls}
+          aria-label="Battlefield audio"
+          data-map-hud
+          className="absolute top-2 right-2 z-10 flex gap-1"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-10 border border-white/20 bg-black/50 text-white shadow-sm hover:bg-black/70 hover:text-white focus-visible:ring-white"
+            aria-label={audioEnabled ? "Mute music" : "Unmute music"}
+            title={audioEnabled ? "Mute music" : "Unmute music"}
+            onClick={() => void setMusicEnabled(!audioEnabled)}
+          >
+            {audioEnabled ? (
+              <Music2 aria-hidden className="size-4" />
+            ) : (
+              <Music2 aria-hidden className="size-4 opacity-60" />
+            )}
+            {!audioEnabled && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute h-px w-5 -rotate-45 bg-current"
+              />
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-10 border border-white/20 bg-black/50 text-white shadow-sm hover:bg-black/70 hover:text-white focus-visible:ring-white"
+            aria-label={sfxOn ? "Mute combat sounds" : "Unmute combat sounds"}
+            title={sfxOn ? "Mute combat sounds" : "Unmute combat sounds"}
+            onClick={() => setSfxEnabled(!sfxOn)}
+          >
+            {sfxOn ? (
+              <Volume2 aria-hidden className="size-4" />
+            ) : (
+              <VolumeX aria-hidden className="size-4" />
+            )}
+          </Button>
+        </fieldset>
+      )}
       {scene.isReady && (
         <CombatResourceBars
           battle={resourceBattle}
