@@ -16,7 +16,6 @@ import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import { createCharacterModelPreviewScene } from "@/libs/rendering/world3d/characterPreview";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
-import { characterCatalog } from "../../setup/characterSprites";
 import { deferred } from "../../setup/deferred";
 
 const originalMatchMedia = globalThis.matchMedia;
@@ -119,11 +118,7 @@ const fixture = async () => {
 it("reports native duration and seeks arbitrary times and facings without downloading or rebuilding a figure", async () => {
   const f = await fixture();
   expect(
-    await f.scene.show(
-      { version: 1, body: "female", layers: [] },
-      "walk",
-      characterCatalog,
-    ),
+    await f.scene.show({ version: 1, body: "female", layers: [] }, "walk"),
   ).toEqual({ duration: 1.2 });
   // Atlas metadata cannot override native geometry coverage or its published dyes.
   expect(f.load.mock.lastCall?.[3]?.profiles).toBeUndefined();
@@ -143,7 +138,7 @@ it("reports native duration and seeks arbitrary times and facings without downlo
 
 it("seeks backwards after a completed fall and stops frame callbacks for paused and reduced-motion inspection", async () => {
   const f = await fixture();
-  await f.scene.show({ version: 1, body: "male", layers: [] }, "die", undefined);
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "die");
   f.scene.setInspection({ direction: 2, playing: false, time: 1.2 });
   f.tick(1000);
   expect(f.actor.root.position.x).toBeCloseTo(1.2);
@@ -175,12 +170,8 @@ it("releases a superseded native model when it finishes loading", async () => {
         typeof appearances.loadCharacterModelAppearance
       >,
   );
-  const old = f.scene.show(
-    { version: 1, body: "male", layers: [] },
-    "walk",
-    characterCatalog,
-  );
-  await f.scene.show({ version: 1, body: "female", layers: [] }, "walk", undefined);
+  const old = f.scene.show({ version: 1, body: "male", layers: [] }, "walk");
+  await f.scene.show({ version: 1, body: "female", layers: [] }, "walk");
   pending.resolve(oldActor);
   await old;
   expect(f.load).toHaveBeenCalledTimes(2);
@@ -197,12 +188,7 @@ it("keeps face framing on the head through turning and pose edits, independent o
     weapon.geometry.dispose();
     weapon.material.dispose();
   });
-  await f.scene.show(
-    { version: 1, body: "female", layers: [] },
-    "walk",
-    undefined,
-    "head",
-  );
+  await f.scene.show({ version: 1, body: "female", layers: [] }, "walk", "head");
   const bounds = f.game.fit.mock.lastCall?.[0];
   expect(bounds?.getSize(new Vector3()).y).toBeCloseTo(1.7 * 0.42);
   f.scene.setInspection({ direction: 3, playing: false, time: 0.7 });

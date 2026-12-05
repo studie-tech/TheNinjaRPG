@@ -6,7 +6,6 @@ import {
   LoopOnce,
   Vector3,
 } from "three";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
   AMBIENT_FRAME_RATE,
   MAX_FRAME_RATE,
@@ -159,7 +158,6 @@ export const createCharacterModelPreviewScene = async (options: {
     show: async (
       appearance: SpriteAppearance,
       animation: CharacterAnimationName,
-      _catalog: CharacterCatalog | undefined,
       focus: "body" | "head" = "body",
     ) => {
       const id = ++request;
