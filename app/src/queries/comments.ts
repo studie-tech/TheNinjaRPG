@@ -539,6 +539,26 @@ export const listPublicConversationsByTitle = (
     .from(conversation)
     .where(and(inArray(conversation.title, titles), eq(conversation.isPublic, true)));
 
+/** Enabled public destinations for a battle: Global and its challenge's conversation. */
+export const listBattleAnnouncementConversations = (
+  client: Pick<DrizzleClient, "select">,
+  sourceId?: string | null,
+) =>
+  client
+    .select({ id: conversation.id, title: conversation.title })
+    .from(conversation)
+    .where(
+      and(
+        eq(conversation.isPublic, true),
+        eq(conversation.isEnabled, true),
+        or(
+          eq(conversation.title, "Global"),
+          sourceId ? eq(conversation.id, sourceId) : undefined,
+        ),
+      ),
+    )
+    .orderBy(asc(conversation.id));
+
 /**
  * Build the `supportTicket` update for `updateSupportTicketStatusAfterComment`,
  * setting `status` and `updatedAt`, using predicates on `id` and `status`.

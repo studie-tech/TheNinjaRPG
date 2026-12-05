@@ -27,7 +27,6 @@ import {
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
-import { announceChallengeMatch } from "@/server/utils/challengeMatch";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { cleanRankedProhibitedSelections } from "@/server/utils/ranked";
 import { getMessagingRestriction } from "@/utils/permissions";
@@ -176,6 +175,11 @@ export const sparringRouter = createTRPCRouter({
           client: ctx.drizzle,
           actionUserId: ctx.userId,
           originSocketId: input.originSocketId,
+          sparAnnouncement: {
+            spectatable: !!challenge.spectatable,
+            conversationId: challenge.conversationId,
+            challengerId: challenge.senderId,
+          },
           biome: "arena",
           targetStatDistribution: useRankedRules ? RANKED_PVP_STATS : undefined,
           userStatDistribution: useRankedRules ? RANKED_PVP_STATS : undefined,
@@ -200,18 +204,6 @@ export const sparringRouter = createTRPCRouter({
             routeText: "To Combat",
           }),
         ]);
-        // Only a spar open to spectators is announced where it was challenged.
-        if (result.battleId && challenge.spectatable) {
-          announceChallengeMatch(ctx.drizzle, {
-            conversationId: challenge.conversationId,
-            challengerId: challenge.senderId,
-            match: {
-              type: "SPAR",
-              matchId: result.battleId,
-              opponentName: user.username,
-            },
-          });
-        }
       }
       return result;
     }),

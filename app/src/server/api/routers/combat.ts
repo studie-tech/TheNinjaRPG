@@ -321,6 +321,7 @@ import {
 import { commitBattleAdmission, runBattleWrites } from "@/server/utils/battleAdmission";
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
+import { announcePvpBattle } from "@/server/utils/challengeMatch";
 import { combatCompletionStore } from "@/server/utils/combatCompletion";
 import { settleCookingExperience } from "@/server/utils/cooking";
 import {
@@ -2109,6 +2110,12 @@ export const initiateBattle = async (
     actionUserId?: string;
     /** The initiating tab reconciles its mutation response; other tabs still receive admission. */
     originSocketId?: string;
+    /** A spar's spectator consent and the public conversation it was challenged from. */
+    sparAnnouncement?: {
+      spectatable: boolean;
+      conversationId: string | null;
+      challengerId: string;
+    };
     /** A caller plan opts this actor into recovery; admission revalidates the fresh snapshot. */
     actionReadiness?: ActionReadiness;
     /** Prior hydration can settle effects outside the bounded battle admission projection. */
@@ -3930,6 +3937,14 @@ export const initiateBattle = async (
       { status: "BATTLE", battleId },
     );
   }
+  announcePvpBattle(client, {
+    battleId,
+    battleType,
+    users: usersState,
+    playerIds: fetchedUsers.filter((user) => !user.isAi).map((user) => user.userId),
+    spar: info.sparAnnouncement,
+    tournament: !!info.tournamentGame,
+  });
   try {
     // Push websockets message to target
     notifyBattleDefenders(client, {
