@@ -38,7 +38,7 @@ const invalidate = vi.fn(async () => undefined);
 
 beforeEach(() => {
   vi.spyOn(characterHooks, "useCharacterCatalogInvalidation").mockReturnValue(
-    async () => [undefined, undefined, undefined, undefined],
+    async () => [undefined, undefined, undefined],
   );
   save.mockReset();
   save.mockResolvedValue({ success: true, message: "Saved" });
@@ -138,7 +138,17 @@ describe("asset editor save recovery", () => {
   });
 
   it("omits character licence controls and clears stale credit fields when saving", async () => {
-    const character = { ...asset, type: "CHARACTER" as const };
+    const character = {
+      ...asset,
+      type: "CHARACTER" as const,
+      characterManifest: {
+        format: "model" as const,
+        url: "https://uploadthing.b-cdn.net/f/model",
+        sha256: "a".repeat(64),
+        bytes: 100,
+        category: "equipment" as const,
+      },
+    };
     const { result } = renderHook(() => useAssetEditForm(character, refetch));
     expect(result.current.formData.some((field) => field.id === "licenseDetails")).toBe(
       false,

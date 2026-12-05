@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import * as modelHooks from "@/hooks/characterModels";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import * as telemetry from "@/libs/rendering/telemetry";
 import * as modelScene from "@/libs/rendering/world3d/characterPreview";
@@ -21,6 +22,7 @@ const controller = () => ({
 let scene: ReturnType<typeof controller>;
 beforeEach(() => {
   scene = controller();
+  vi.spyOn(modelHooks, "useCharacterModelSources").mockReturnValue(async () => ({}));
   vi.spyOn(modelScene, "createCharacterModelPreviewScene").mockImplementation(
     async ({ mount }) => {
       mount.appendChild(document.createElement("canvas"));

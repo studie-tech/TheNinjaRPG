@@ -9,7 +9,6 @@ import {
   desc,
   eq,
   exists,
-  getTableColumns,
   inArray,
   isNotNull,
   like,
@@ -73,7 +72,12 @@ export const selectCharacterLibrary = (
   profiles?: readonly string[],
 ) =>
   client
-    .select({ id: gameAsset.id, name: gameAsset.name, hidden: gameAsset.hidden })
+    .select({
+      id: gameAsset.id,
+      name: gameAsset.name,
+      hidden: gameAsset.hidden,
+      characterManifest: gameAsset.characterManifest,
+    })
     .from(gameAsset)
     .where(
       and(
@@ -317,7 +321,12 @@ export const updateGameAssetForUpdate = (
 ) =>
   client
     .update(gameAsset)
-    .set({ ...input.data, characterManifest: null, updatedAt: new Date() })
+    .set({
+      ...input.data,
+      characterManifest: input.data.characterManifest ?? null,
+      ...(input.data.characterManifest ? { characterConfig: null } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(gameAsset.id, entry.id));
 
 /** Check bundled identities without reading expanded design configurations during startup. */

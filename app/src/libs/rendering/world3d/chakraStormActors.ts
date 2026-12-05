@@ -9,6 +9,7 @@ import {
 import { type CsEnemy, type CsState, csInPond } from "@/libs/chakraStorm/sim";
 import { CHAKRA_STORM_UNIT } from "@/libs/rendering/world3d/chakraStormTerrain";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 
@@ -43,7 +44,11 @@ export const chakraStormEnemyLooks = (stage: CsStage) => {
 };
 
 /** Share complete appearances and pose tables while each raider retains its own presentation record. */
-export const createChakraStormActors = async (stage: CsStage, signal: AbortSignal) => {
+export const createChakraStormActors = async (
+  stage: CsStage,
+  signal: AbortSignal,
+  sources?: CharacterModelSources,
+) => {
   const looks = chakraStormEnemyLooks(stage),
     native = await createCharacterMotionCrowds(
       looks.map((look) => ({
@@ -52,6 +57,7 @@ export const createChakraStormActors = async (stage: CsStage, signal: AbortSigna
       })),
       CS_MAX_ENEMIES * 2,
       signal,
+      sources,
     ),
     records = new Map<number, Actor>(),
     matrix = new Matrix4(),

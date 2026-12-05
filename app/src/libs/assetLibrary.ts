@@ -8,7 +8,7 @@ export const assetTypeLabels: Record<GameAssetType, string> = {
   SCENE_CHARACTER: "Characters",
   SFX: "Sound effects",
   MUSIC: "Music",
-  CHARACTER: "Character sprites",
+  CHARACTER: "Character models",
 };
 
 /** Library sort choices using the getAll endpoint's accepted values. */

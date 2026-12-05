@@ -31,6 +31,7 @@ import {
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
 import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combatTransformation";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
@@ -102,6 +103,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         options.play(sound.url, snapshot.volume * gain);
     };
     const actors = createWorldCombatActors({
+      sources: options.sources,
       grid: data.grid,
       signal: owner.signal,
       invalidate: wake,
@@ -905,4 +907,4 @@ const SEVERITY: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 
 type WorldCombatOptions = Omit<
   Parameters<typeof createCombatScene>[0],
   "characterCatalog"
->;
+> & { sources?: CharacterModelSources };

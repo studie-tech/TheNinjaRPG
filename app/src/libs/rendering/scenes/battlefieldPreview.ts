@@ -31,6 +31,7 @@ import { combatEffectRenditions } from "@/libs/rendering/combatEffectAssets";
 import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { isBunnyCdnUrl, textureImageUrl, transformImageUrl } from "@/utils/image";
 import { VisualTag } from "@/validators/combat";
@@ -326,6 +327,7 @@ export const createBattlefieldPreview = async (
   begin();
   try {
     field = await createWorldCombatScene({
+      sources: options.sources,
       mount: document.createElement("div"),
       signal: controller.signal,
       onError: (error) => {
@@ -557,6 +559,7 @@ export const previewHexWidth = (viewport: BattlefieldViewport) =>
 export const captureBattlefieldSheets = async (
   input: BattlefieldSheetsInput,
   loadAssets: (ids: string[]) => Promise<GameAsset[]>,
+  sources?: CharacterModelSources,
 ) => {
   const scenes = input.requests.map((request) =>
     request.variants.map((variant) =>
@@ -579,6 +582,7 @@ export const captureBattlefieldSheets = async (
       const frames: SheetFrame[] = [];
       for (const viewport of ["desktop", "phone"] as const) {
         const preview = await createBattlefieldPreview({
+          sources,
           scene,
           assets,
           viewport,
@@ -867,6 +871,7 @@ const SHEET = {
 let previewCount = 0;
 
 type BattlefieldPreviewOptions = {
+  sources?: CharacterModelSources;
   signal?: AbortSignal;
   /** Multiple previews can sample one shared clock and restart together. */
   playbackClock?: () => number;

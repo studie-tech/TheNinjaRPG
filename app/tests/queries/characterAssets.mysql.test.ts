@@ -747,11 +747,17 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     ).toEqual(before);
     const saved = await caller.get({ id: "katana" });
     expect(saved.characterManifest).not.toBeNull();
-    const config = structuredClone(saved!.characterConfig!);
+    expect(saved.characterConfig).toBeNull();
+    const resolved = await resolveCharacterAsset(saved);
+    const config = structuredClone(resolved.characterConfig!);
     config.replacementSlots = ["shirt"];
     const result = await caller.update({
       id: "katana",
-      data: gameAssetValidator.parse({ ...saved, characterConfig: config }),
+      data: gameAssetValidator.parse({
+        ...saved,
+        characterConfig: config,
+        characterManifest: null,
+      }),
     });
     expect(result.success, result.message).toBe(true);
     expect(
