@@ -7,6 +7,16 @@ import {
 import { characterCatalogIndexValidator } from "@/validators/characterManifest";
 import { characterMaterials } from "@/validators/characterSprites";
 
+/** Bounded local emitter coordinates keep authored energy effects attached to rigid equipment. */
+export const characterFlameValidator = z.object({
+  origin: z.tuple([
+    z.number().min(-32).max(32),
+    z.number().min(-32).max(32),
+    z.number().min(-32).max(32),
+  ]),
+  height: z.number().positive().max(8),
+});
+
 const resource = z.object({
   url: characterMediaUrlValidator,
   sha256: z.string().regex(/^[a-f0-9]{64}$/),

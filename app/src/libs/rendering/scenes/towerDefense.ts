@@ -3,6 +3,7 @@ import {
   Group,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Plane,
   Quaternion,
@@ -509,7 +510,10 @@ const createClones = async (
     for (const material of Array.isArray(node.material)
       ? node.material
       : [node.material])
-      if (material instanceof MeshStandardMaterial) {
+      if (
+        material instanceof MeshStandardMaterial ||
+        material instanceof MeshBasicMaterial
+      ) {
         material.transparent = true;
         material.opacity = 0.5;
         material.depthWrite = false;

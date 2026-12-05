@@ -122,6 +122,35 @@ it("accepts bounded native geometry and the selected named skinned part", () => 
   rig.skins[0]!.joints = [99];
   expect(() => validateCharacterModelDocument(glb(rig), variant)).toThrow("rig");
 });
+it("accepts bounded rigid unlit flames and rejects skin-bound or lit emitters", () => {
+  const data = {
+    ...document(),
+    materials: [
+      {
+        extensions: { KHR_materials_unlit: {} },
+        extras: { characterFlame: { origin: [0, 1, 0], height: 0.6 } },
+      },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "rigid unlit",
+  );
+  const rigid = { ...data, nodes: [{ name: "Outfit", mesh: 0 }] },
+    selection = {
+      ...variant,
+      parts: [{ node: "Outfit", skinned: false }],
+      attachments: [],
+    };
+  expect(() => validateCharacterModelDocument(glb(rigid), selection)).not.toThrow();
+  const lit = structuredClone(rigid);
+  lit.materials[0]!.extensions = {} as never;
+  expect(() => validateCharacterModelDocument(glb(lit), selection)).toThrow(
+    "rigid unlit",
+  );
+  rigid.materials[0]!.extras.characterFlame.height = -1;
+  expect(() => validateCharacterModelDocument(glb(rigid), selection)).toThrow();
+});
 it("rejects unsafe dependencies and decompression allocations before parsing geometry", () => {
   expect(() =>
     validateCharacterModelDocument(
