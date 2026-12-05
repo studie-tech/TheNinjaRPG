@@ -117,6 +117,9 @@ export const createWorldTravelScene = async (
   };
   const actors = createWorldTravelActors({
     sources: options.sources,
+    pixelsPerMetre: () =>
+      (game.canvas.getBoundingClientRect().height * game.camera.zoom) /
+      (game.camera.top - game.camera.bottom),
     signal: options.signal,
     invalidate: () => {
       game.invalidate();

@@ -25,6 +25,7 @@ import type { CombatActorSnapshot } from "@/libs/rendering/scenes/combatActors";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import markers from "@/libs/rendering/world3d/battlefieldMarkers.json";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import {
   type CombatMeterFighter,
@@ -38,6 +39,7 @@ import {
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { SpriteAction } from "@/validators/characterSprites";
 
 const REACTIONS = {
@@ -52,6 +54,7 @@ const CHARACTER_SCALE = 1.5;
 export const createWorldCombatActors = (options: {
   sources?: CharacterModelSources;
   grid: Grid<TerrainHex>;
+  pixelsPerMetre?: () => number;
   signal: AbortSignal;
   invalidate: () => void;
   onStep: () => void;
@@ -156,6 +159,9 @@ export const createWorldCombatActors = (options: {
               sources: options.sources,
               appearance,
               animation: "combat",
+              detail: characterModelDetail(
+                1.8 * CHARACTER_SCALE * (options.pixelsPerMetre?.() ?? Infinity),
+              ),
               signal: controller.signal,
               invalidate: options.invalidate,
               onError: options.onError,
@@ -606,6 +612,11 @@ export const createWorldCombatActors = (options: {
         record.proxy.position.x = art.position.x;
         record.proxy.position.z = art.position.z;
         if (motion && art.visible) {
+          record.detail = characterModelDetail(
+            1.8 * CHARACTER_SCALE * pixelsPerMetre,
+            record.detail,
+          );
+          motion.setDetail(record.detail);
           const arriving = record.arrival?.startedAt !== undefined,
             animation = arriving
               ? "spellcast"
@@ -736,6 +747,7 @@ type Fighter = {
   head: Vector3;
   hud: CombatMeterFighter;
   height: number;
+  detail?: CharacterModelDetail;
   phase: number;
   yaw: number;
   signature: string;

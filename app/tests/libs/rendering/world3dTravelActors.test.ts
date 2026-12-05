@@ -9,6 +9,7 @@ import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import type { SectorUser } from "@/libs/sector-map/world-types";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
@@ -16,13 +17,14 @@ afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
   vi.restoreAllMocks();
 });
-const model = () => {
+const model = (detail?: CharacterModelDetail) => {
   const root = new Group();
   const skeleton = new Skeleton();
   return {
     root,
     skeleton,
     clip: new AnimationClip("idle", 1, []),
+    matchesDetail: (next: CharacterModelDetail) => !detail || next === detail,
     matchesAnimationLayout: () => true,
     dispose: vi.fn(() => {
       root.removeFromParent();
@@ -33,20 +35,29 @@ const model = () => {
 const fixture = (own = false) => {
   const controller = new AbortController();
   cleanups.push(() => controller.abort());
-  let visibility = "outside";
+  let visibility = "outside",
+    pixelsPerMetre = Infinity;
+  const loaded: ReturnType<typeof model>[] = [],
+    releases: ReturnType<typeof vi.fn>[] = [];
   const load = vi
     .spyOn(appearances, "loadCharacterModelAppearance")
-    .mockImplementation(async () => model());
+    .mockImplementation(async (_appearance, _animation, _signal, options) => {
+      const result = model(options?.detail ?? "full");
+      loaded.push(result);
+      return result;
+    });
   const clip = vi
     .spyOn(animations, "acquireCharacterModelAnimation")
-    .mockImplementation(() => ({
-      resource: Promise.resolve(new AnimationClip("walk", 1, [])),
-      release: vi.fn(),
-    }));
+    .mockImplementation(() => {
+      const release = vi.fn();
+      releases.push(release);
+      return { resource: Promise.resolve(new AnimationClip("walk", 1, [])), release };
+    });
   vi.spyOn(telemetry, "reportRendererFailure").mockImplementation(() => {});
   const actors = createWorldTravelActors({
     signal: controller.signal,
     invalidate: vi.fn(),
+    pixelsPerMetre: () => pixelsPerMetre,
     point: (_sector, x, y) => ({ x: x * 3, y: 0, z: -y * 3 }),
     map: () => undefined,
     near: (_point, radius) =>
@@ -84,9 +95,14 @@ const fixture = (own = false) => {
   return {
     actors,
     load,
+    loaded,
+    releases,
     clip,
     controller,
     snapshot,
+    pixels: (value: number) => {
+      pixelsPerMetre = value;
+    },
     visible: (value: string) => {
       visibility = value;
     },
@@ -121,23 +137,24 @@ it("defers off-screen downloads, pauses retained poses and releases distant rigs
   await settle();
   expect(f.load).toHaveBeenCalledTimes(1);
   const record = f.actors.records.get("user:other")!;
-  const old = record.model!;
-  const walk = record.walk!;
-  const pose = vi.spyOn(record.mixer!, "update");
+  const old = record.model!,
+    original = f.loaded[0]!;
+
+  const pose = vi.spyOn(record.model!, "render");
   f.update(1200);
   expect(pose).toHaveBeenCalledTimes(1);
   f.visible("retained");
   f.update(8000);
   expect(record.root.visible).toBe(false);
   expect(pose).toHaveBeenCalledTimes(1);
-  expect(old.dispose).not.toHaveBeenCalled();
+  expect(original.dispose).not.toHaveBeenCalled();
   f.visible("outside");
   f.update(12000);
-  expect(old.dispose).not.toHaveBeenCalled();
+  expect(original.dispose).not.toHaveBeenCalled();
   f.update(14000);
-  expect(old.dispose).toHaveBeenCalledTimes(1);
+  expect(original.dispose).toHaveBeenCalledTimes(1);
   expect(record.model).toBeUndefined();
-  expect(walk.release).toHaveBeenCalledTimes(1);
+  for (const release of f.releases) expect(release).toHaveBeenCalledTimes(1);
   f.visible("near");
   f.update(15000);
   await settle();
@@ -151,7 +168,8 @@ it("keeps the viewer loaded while the camera is panned away", async () => {
   await settle();
   expect(f.load).toHaveBeenCalledTimes(1);
   f.update(10000);
-  expect(f.actors.records.get("user:viewer")?.model?.dispose).not.toHaveBeenCalled();
+  const original = f.loaded[0]!;
+  expect(original.dispose).not.toHaveBeenCalled();
 });
 
 it("does not attach a late rig after leaving the retention region", async () => {
@@ -224,4 +242,26 @@ it("uses scripted story waypoints, terrain height and fixed dialogue facing inde
   f.actors.update(300000, 0.1, true, undefined, 1400);
   expect(record.root.position.toArray()).toEqual([6, 0, -6]);
   expect(record.moving).toBe(false);
+});
+
+it("requests the visible map tier first and upgrades without removing a ready actor", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(30);
+  f.update(1000);
+  await settle();
+  expect(f.load.mock.calls[0]?.[3]?.detail).toBe("distant");
+  const record = f.actors.records.get("user:other")!,
+    original = f.loaded[0]!;
+  f.pixels(100);
+  f.update(1100);
+  expect(record.model?.root.children).toEqual([original.root]);
+  await settle();
+  f.update(1200);
+  expect(f.load.mock.calls[1]?.[3]?.detail).toBe("full");
+  expect(record.model?.root.children).toEqual([f.loaded[1]!.root]);
+  f.pixels(30);
+  f.update(1300);
+  expect(record.model?.root.children).toEqual([original.root]);
+  expect(f.load).toHaveBeenCalledTimes(2);
 });
