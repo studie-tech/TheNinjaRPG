@@ -259,6 +259,30 @@ describe("renderer context loss", () => {
     expect(frame).toBeNull();
   });
 
+  it("disposes an unrestored context and lets the host offer a fresh renderer", async () => {
+    vi.useFakeTimers();
+    try {
+      const onError = vi.fn();
+      const { game, canvas, destroy, create, init } = await start(onError);
+      lost = true;
+      canvas.dispatchEvent(new window.Event("webglcontextlost", { cancelable: true }));
+      vi.advanceTimersByTime(10_000);
+      expect(game.isDisposed()).toBe(true);
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]![0].message).toBe("WebGL context was not restored");
+      vi.advanceTimersByTime(60_000);
+      expect(onError).toHaveBeenCalledTimes(1);
+      lost = false;
+      const next = await create();
+      expect(init).toHaveBeenCalledTimes(2);
+      expect(next.game.canvas).not.toBe(canvas);
+      expect(next.game.isDisposed()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("still reports frame failures while the context is live", async () => {
     const onError = vi.fn();
     const { render, destroy } = await start(onError);

@@ -66,6 +66,7 @@ import {
   isPetAppearanceReady,
   petRankUpBlockMessage,
 } from "@/libs/pets/progression";
+import { isPetAppearanceQualityError } from "@/libs/pets/quality";
 import { updateUserForActionReadiness } from "@/queries/actionReadiness";
 import { deleteEmptyUserItem } from "@/queries/item";
 import {
@@ -1343,11 +1344,15 @@ export const petsRouter = createTRPCRouter({
           ctx.drizzle,
         );
       } catch (error) {
-        // Returned failures bypass tRPC's onError; retain diagnostics while the UI offers a retry.
-        logError(error, "Companion appearance generation failed", {
-          petId: pet.id,
-          rank: pet.rank,
-        });
+        // Visual rejections settle the lease, refund the attempt and return retry
+        // feedback below. Provider/storage failures still need exception diagnostics.
+        const context = { petId: pet.id, rank: pet.rank };
+        if (isPetAppearanceQualityError(error))
+          console.warn("[pets] Companion appearance rejected", {
+            ...context,
+            reason: error.message,
+          });
+        else logError(error, "Companion appearance generation failed", context);
         // Attempts limit accepted images, so a failed one is refunded and its retry is free.
         // A failed redraw keeps usable art. An evolution whose free retry also fails keeps
         // its previous look at the new rank so it can still fight and evolve; founders
