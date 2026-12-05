@@ -16,6 +16,8 @@ export interface NavBarDropdownLink {
   name: string;
   /** Trailing context kept visible when the notification name needs truncation. */
   detail?: string;
+  /** Short form of the detail for narrow notification rows. */
+  compactDetail?: string;
   requireAwake?: boolean;
   color?: "default" | "red" | "green" | "blue" | "toast" | "hidden";
   icon?: ReactNode;

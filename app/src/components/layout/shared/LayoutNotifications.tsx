@@ -87,7 +87,7 @@ const NotificationList: React.FC<NotificationListProps> = ({
             ? "w-full shrink-0 whitespace-normal px-3 py-2 text-xs"
             : "py-[1px] pl-3 text-xs lg:text-base",
           notificationBg(notification.color),
-          notification.detail && "min-w-0 pr-2",
+          notification.detail && "@container/notification min-w-0 pr-2",
           isInPopover && "border border-slate-600 px-3 py-2",
         )}
       >
@@ -103,9 +103,21 @@ const NotificationList: React.FC<NotificationListProps> = ({
           {notification.name}
         </span>
         {notification.detail && (
-          <span className="ml-auto shrink-0 pl-1 text-[0.85em] whitespace-nowrap text-white tabular-nums">
+          <span className="shrink-0 pl-1 whitespace-nowrap text-white tabular-nums">
             <span aria-hidden="true">{"· "}</span>
-            {notification.detail}
+            {notification.compactDetail ? (
+              // The row width in em keeps the full label proportional to the player's font size.
+              <>
+                <span className="hidden @min-[14em]/notification:inline">
+                  {notification.detail}
+                </span>
+                <span className="@min-[14em]/notification:hidden">
+                  {notification.compactDetail}
+                </span>
+              </>
+            ) : (
+              notification.detail
+            )}
           </span>
         )}
       </div>

@@ -221,7 +221,8 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
       base.push({
         href: "/territory-war",
         name: "Territory War",
-        detail: `S${activeTerritoryWar.sector}`,
+        detail: `Sector ${activeTerritoryWar.sector}`,
+        compactDetail: `S${activeTerritoryWar.sector}`,
         color: "blue",
         alwaysShow: true,
       });
