@@ -1,0 +1,206 @@
+import type { JSONMeta, Object3D } from "three";
+import {
+  Group,
+  Material,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Texture,
+} from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { batchCharacterMeshes } from "@/libs/rendering/world3d/characterBatch";
+import {
+  type CharacterModelColors,
+  colorCharacterGeometry,
+  createCharacterColorMaterial,
+} from "@/libs/rendering/world3d/characterColors";
+import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
+import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
+import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
+import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
+
+/**
+ * Assemble selected outfit pieces on an independent rig. Templates, materials and
+ * rigid geometry remain owned by their media leases; decoded skin geometry and
+ * the actor's skeleton belong to this instance. Inputs must be in their rest pose.
+ */
+export const createCharacterModel = (
+  template: Object3D,
+  pieces: readonly CharacterModelPiece[],
+  resolveMaterial: (material: Material) => Material = characterMaterialResolver(),
+) => {
+  const root = clone(template);
+  root.updateMatrixWorld(true);
+  let base: SkinnedMesh | undefined;
+  const templateSkins = new Set<Skeleton>();
+  root.traverse((object) => {
+    if (object instanceof Mesh) object.visible = false;
+    if (object instanceof SkinnedMesh) {
+      base ??= object;
+      templateSkins.add(object.skeleton);
+    }
+  });
+  if (!base) throw new Error("Character model needs a canonical skeleton");
+  const bones = base.skeleton.bones;
+  const byName = new Map(bones.map((bone) => [bone.name, bone]));
+  if (byName.size !== bones.length)
+    throw new Error("Character joint names must be unique");
+  const inverse = root.matrixWorld.clone().invert();
+  const skeleton = new Skeleton(
+    bones,
+    bones.map((bone) => bone.matrixWorld.clone().premultiply(inverse).invert()),
+  );
+  // Hidden template meshes never render; only the canonical skeleton needs GPU storage.
+  for (const skin of templateSkins) skin.dispose();
+  const outfit = new Group();
+  root.add(outfit);
+  const owned: ReturnType<typeof characterPartGeometry>[] = [];
+  const colored = new Map<CharacterModelColors, Map<Material, Material>>();
+  const releaseColors: (() => void)[] = [];
+  let batch: ReturnType<typeof batchCharacterMeshes> | undefined;
+  let releaseSkinning: (() => void) | undefined;
+  let releaseLighting: (() => void) | undefined;
+  let releaseFlames: (() => void) | undefined;
+  let releaseEquipment: (() => void) | undefined;
+  const heldSockets: Object3D[] = [];
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    root.removeFromParent();
+    releaseEquipment?.();
+    releaseLighting?.();
+    releaseFlames?.();
+    batch?.dispose();
+    releaseSkinning?.();
+    for (const geometry of owned) geometry.dispose();
+    for (const release of releaseColors) release();
+    skeleton.dispose();
+  };
+  const material = (source: Material, colors?: CharacterModelColors) => {
+    if (!colors || !(source instanceof MeshStandardMaterial))
+      return resolveMaterial(source);
+    let cache = colored.get(colors);
+    if (!cache) {
+      cache = new Map();
+      colored.set(colors, cache);
+    }
+    let result = cache.get(source);
+    if (!result) {
+      const derived = createCharacterColorMaterial(source, colors);
+      releaseColors.push(derived.dispose);
+      // Only lease-owned materials may be canonicalized; derived palettes belong to this actor.
+      result = derived.material === source ? resolveMaterial(source) : derived.material;
+      cache.set(source, result);
+    }
+    return result;
+  };
+  const materials = (source: Material | Material[], colors?: CharacterModelColors) =>
+    Array.isArray(source)
+      ? source.map((entry) => material(entry, colors))
+      : material(source, colors);
+  try {
+    for (const piece of pieces) {
+      for (const source of piece.meshes) {
+        const geometry = characterPartGeometry(source, piece.root, skeleton);
+        owned.push(geometry);
+        if (piece.hiddenRegions?.size)
+          maskCharacterRegions(geometry, piece.hiddenRegions);
+        if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
+        const mesh = new SkinnedMesh(
+          geometry,
+          materials(source.material, piece.colors),
+        );
+        outfit.add(mesh);
+        mesh.bind(skeleton, new Matrix4());
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
+      for (const attachment of piece.attachments) {
+        const bone = byName.get(attachment.bone);
+        if (!bone) throw new Error("Equipment attachment joint is unavailable");
+        const socket = attachment.node.clone(true);
+        socket.traverse((object) => {
+          if (object instanceof SkinnedMesh)
+            throw new Error("Rigid equipment cannot contain a separate skin");
+          if (!(object instanceof Mesh)) return;
+          if (piece.colors && object.geometry.getAttribute("color")) {
+            object.geometry = object.geometry.clone();
+            owned.push(object.geometry);
+            colorCharacterGeometry(object.geometry, piece.colors);
+          }
+          object.material = materials(object.material, piece.colors);
+          object.castShadow = true;
+          object.receiveShadow = true;
+        });
+        bone.add(socket);
+        if (attachment.bone === "hand_r" || attachment.bone === "hand_l")
+          heldSockets.push(socket);
+      }
+    }
+    batch = batchCharacterMeshes(outfit);
+    releaseSkinning = configureCharacterSkinning(outfit);
+    releaseFlames = configureCharacterFlames(root);
+    releaseEquipment = configureCharacterEquipment(root, heldSockets);
+    releaseLighting = configureWorldCloudMaterials(root);
+    return { root, skeleton, dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+};
+
+/** Compare leased material state without reading, encoding or copying texture pixels. */
+const characterMaterialResolver = () => {
+  const cache = new Map<string, Material>();
+  return (material: Material) => {
+    if (
+      material.onBeforeCompile !== Material.prototype.onBeforeCompile ||
+      material.customProgramCacheKey !== Material.prototype.customProgramCacheKey
+    )
+      return material;
+    const meta: JSONMeta = {
+      textures: {},
+      images: {},
+      geometries: {},
+      materials: {},
+      shapes: {},
+      skeletons: {},
+      animations: {},
+      nodes: {},
+    };
+    for (const value of Object.values(material))
+      if (value instanceof Texture)
+        meta.images[value.source.uuid] = { uuid: value.source.uuid, url: "" };
+    const { uuid: _materialId, name: _materialName, ...json } = material.toJSON(meta);
+    const state: Record<string, unknown> = json;
+    for (const [key, value] of Object.entries(state)) {
+      if (typeof value !== "string") continue;
+      const texture = meta.textures[value];
+      if (!texture) continue;
+      const { uuid: _uuid, name: _name, ...sampling } = texture;
+      state[key] = sampling;
+    }
+    const key = JSON.stringify(state);
+    const existing = cache.get(key);
+    if (existing) return existing;
+    cache.set(key, material);
+    return material;
+  };
+};
+
+export type CharacterModelPiece = {
+  root: Object3D;
+  /** Body coverage and equipment selection are resolved before assembly. */
+  meshes: readonly SkinnedMesh[];
+  /** Each node's transform is expressed relative to its named attachment bone. */
+  attachments: readonly { node: Object3D; bone: string }[];
+  /** Resolved linear palette values; omitted selections retain the model's original albedo. */
+  colors?: CharacterModelColors;
+  /** Covered natural body sections are removed from actor-owned triangle indices. */
+  hiddenRegions?: ReadonlySet<number>;
+};

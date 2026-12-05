@@ -3,7 +3,7 @@ import type { ReturnedBattle } from "@/libs/combat/types";
 import {
   findTransformation,
   transformationEnvelope,
-} from "@/libs/rendering/scenes/combatTransformation";
+} from "@/libs/rendering/combatTransformation";
 
 const STAGE = { hold: 1000, dim: 0.5, shake: 0.1 };
 const fighter = (userId: string, tier?: number) => ({

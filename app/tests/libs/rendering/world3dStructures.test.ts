@@ -1,0 +1,89 @@
+import { describe, expect, it } from "bun:test";
+import { Vector3 } from "three";
+import { createHexGrid } from "@/libs/hexgrid";
+import {
+  worldStructureLayout,
+  worldStructureMatrix,
+} from "@/libs/rendering/world3d/structureLayout";
+import published from "@/libs/rendering/world3d/structures.json";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { transformImageUrl } from "@/utils/image";
+
+const grid = () =>
+  createHexGrid(40, 4, 4, { x: 137, y: -93 }).map((tile) => {
+    tile.terrace = 3;
+    return tile;
+  });
+const structure = (id = "academy") => ({
+  ...published.structures["akikaze/academy"],
+  id,
+  longitude: 2,
+  latitude: 2,
+  image: published.structures["akikaze/academy"].sourceImage,
+  hasPage: 1,
+  worldArt: null,
+});
+
+describe("3D structure placement", () => {
+  it("puts each approach anchor on the service tile with the entrance facing south", () => {
+    const tile = grid().toArray()[0]!;
+    const point = { ...worldGroundPoint(tile, tile.width), y: worldGroundHeight(tile) };
+    for (const definition of Object.values(published.structures)) {
+      const { entrance } = definition;
+      const matrix = worldStructureMatrix(point, entrance);
+      const arrival = new Vector3(entrance.x, entrance.y, entrance.z).applyMatrix4(
+        matrix,
+      );
+      expect(arrival.distanceTo(new Vector3(point.x, point.y, point.z))).toBeLessThan(
+        1e-8,
+      );
+      const south = new Vector3(0, 0, 1).transformDirection(matrix);
+      expect(south.distanceTo(new Vector3(0, 0, 1))).toBeLessThan(1e-8);
+      expect(new Vector3(0, 0, 0).applyMatrix4(matrix).z).toBeLessThan(point.z);
+    }
+  });
+
+  it("renders one campus while preserving every co-located destination", () => {
+    const sites = worldStructureLayout(
+      [structure("academy"), structure("other-service")],
+      grid(),
+    );
+    expect(sites).toHaveLength(1);
+    expect(sites[0]!.structureIds).toEqual(["academy", "other-service"]);
+    expect(sites[0]!.definition?.route).toBe("/academy");
+    const tile = grid().getHex({ col: 2, row: 2 })!;
+    expect(sites[0]!.point).toEqual({
+      ...worldGroundPoint(tile, tile.width),
+      y: worldGroundHeight(tile),
+    });
+  });
+
+  it("excludes non-visual services and off-map storage without reporting missing models", () => {
+    const sites = worldStructureLayout(
+      [
+        { ...structure("walls"), hasPage: 0 },
+        { ...structure("storage"), latitude: -1, longitude: -1 },
+      ],
+      grid(),
+    );
+    expect(sites).toHaveLength(0);
+  });
+
+  it("does not assign another building's model after its image or service changes", () => {
+    const [image, route, cdn] = worldStructureLayout(
+      [
+        { ...structure("image"), image: "https://example.com/custom.webp" },
+        { ...structure("route"), longitude: 0, route: "/hospital" },
+        {
+          ...structure("cdn"),
+          longitude: 1,
+          image: `${transformImageUrl(structure().image)}?width=256`,
+        },
+      ],
+      grid(),
+    );
+    expect(image?.definition).toBeUndefined();
+    expect(route?.definition).toBeUndefined();
+    expect(cdn?.definition?.route).toBe("/academy");
+  });
+});

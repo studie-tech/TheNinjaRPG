@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { DOMAdapter, Text } from "pixi.js";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
-import {
-  combatPresentationEvents,
-  createCombatPresentation,
-} from "@/libs/rendering/scenes/combatPresentation";
+import { combatPresentationEvents } from "@/libs/rendering/combatPresentation";
+import { createCombatPresentation } from "@/libs/rendering/scenes/combatPresentation";
 
 beforeEach(() => {
   vi.spyOn(DOMAdapter.get(), "getCanvasRenderingContext2D").mockReturnValue(

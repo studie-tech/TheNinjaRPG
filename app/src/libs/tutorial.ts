@@ -11,6 +11,9 @@ import { getActiveObjective } from "@/libs/objectives";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 import type { QuestTrackerType } from "@/validators/objectives";
 
+/** Vertical room reserved for the tutorial's hand beside a highlighted control, in CSS pixels. */
+export const TUTORIAL_MAP_POINTER_CLEARANCE_PX = 64;
+
 /**
  * True while the tutorial still has a step left to show. A switched-off
  * tutorial has no current step, and a step index past the last step means the

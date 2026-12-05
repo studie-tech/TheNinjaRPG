@@ -1,0 +1,471 @@
+import type { Grid } from "honeycomb-grid";
+import type { Camera, Ray } from "three";
+import { Group, Vector3 } from "three";
+import { projectileTravelMs } from "@/libs/combat/projectiles";
+import type { GroundEffect, UserEffect } from "@/libs/combat/types";
+import type { TerrainHex } from "@/libs/hexgrid";
+import {
+  STILL_EFFECT_MARKER,
+  stillEffectMarkerScale,
+} from "@/libs/rendering/animation";
+import {
+  type CombatEffectSnapshot,
+  planCombatEffects,
+} from "@/libs/rendering/combatEffectPlan";
+import { createWorldCombatMeters } from "@/libs/rendering/world3d/combatMeters";
+import { createWorldEffectClip } from "@/libs/rendering/world3d/effectClip";
+import { createWorldEffectDecal } from "@/libs/rendering/world3d/effectDecal";
+import { createWorldEffectSprites } from "@/libs/rendering/world3d/effectSprites";
+import {
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
+import type { BarrierTagType } from "@/validators/combat";
+
+const HEX_DEPTH = Math.sqrt(3) * WORLD_HEX_RADIUS;
+
+/** Present authoritative effect identities on physical terrain, retaining cast audio and projectile arrival clocks. */
+export const createWorldCombatEffects = (options: {
+  grid: Grid<TerrainHex>;
+  signal: AbortSignal;
+  invalidate: () => void;
+  onError: (error: unknown) => void;
+  play: (url: string, volume: number) => void;
+  /** Attached overlays follow the fighter's presented motion rather than jumping to the next logical tile. */
+  position: (userId: string) => Vector3 | undefined;
+}) => {
+  options.signal.throwIfAborted();
+  const container = new Group(),
+    sprites = createWorldEffectSprites(),
+    meters = createWorldCombatMeters(),
+    records = new Map<string, EffectRecord>(),
+    cameraRight = new Vector3(),
+    screenFrom = new Vector3(),
+    screenTo = new Vector3(),
+    presented = new Vector3();
+  const barriers: NonNullable<EffectRecord["meter"]>[] = [];
+  container.add(sprites.container, meters.container);
+  let snapshot: CombatEffectSnapshot | undefined,
+    assets = new Map<string, CombatEffectSnapshot["assets"][number]>(),
+    queued: { url: string; volume: number }[] = [],
+    flushAt: number | null = null,
+    wasMoving = false,
+    playing = false,
+    loopFrameRate = 0,
+    disposed = false;
+  const point = (tile: TerrainHex) => {
+    const at = worldGroundPoint(tile, tile.width);
+    return new Vector3(at.x, worldGroundHeight(tile), at.z);
+  };
+  const release = (record: EffectRecord) => {
+    record.controller.abort();
+    record.root.removeFromParent();
+    record.ground.removeFromParent();
+    meters.remove(record.effect.id);
+  };
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const record of records.values()) release(record);
+    records.clear();
+    sprites.dispose();
+    meters.dispose();
+    queued = [];
+    flushAt = null;
+    container.removeFromParent();
+    options.signal.removeEventListener("abort", dispose);
+  };
+  options.signal.addEventListener("abort", dispose, { once: true });
+  const sound = (id: string, moving: boolean) => {
+    const asset = assets.get(id);
+    if (!asset?.url || !snapshot?.sound) return;
+    if (moving) queued.push({ url: asset.url, volume: snapshot.volume });
+    else options.play(asset.url, snapshot.volume);
+  };
+  const sync = (next: CombatEffectSnapshot, initial = false) => {
+    if (disposed) return Promise.resolve();
+    snapshot = next;
+    const plan = planCombatEffects(next, options.grid, worldGroundHeight);
+    assets = plan.assets;
+    for (const [id, record] of records)
+      if (!plan.live.has(id)) {
+        release(record);
+        records.delete(id);
+      } else {
+        record.displayed = false;
+        record.root.visible = record.ground.visible = false;
+      }
+    const pending: Promise<void>[] = [];
+    for (const { effect, tile } of plan.displayed) {
+      if (
+        !effect.staticAssetPath &&
+        !effect.staticAnimation &&
+        !effect.appearAnimation &&
+        !effect.projectileAnimation &&
+        !effect.disappearAnimation &&
+        !effect.appearSfx &&
+        !effect.disappearSfx
+      )
+        continue;
+      let record = records.get(effect.id);
+      if (record && record.projectileOnly !== !!effect.projectileOnly) {
+        release(record);
+        records.delete(effect.id);
+        record = undefined;
+      }
+      if (!record) {
+        const root = new Group(),
+          ground = new Group(),
+          controller = new AbortController();
+        root.visible = ground.visible = false;
+        sprites.container.add(root, ground);
+        record = {
+          root,
+          ground,
+          controller,
+          effect,
+          tile,
+          clips: [],
+          ready: false,
+          failed: false,
+          displayed: true,
+          depleted: false,
+          startedAt: null,
+          suppressArrival: initial,
+          projectileOnly: !!effect.projectileOnly,
+          events:
+            !initial && !effect.projectileOnly && next.sound && effect.appearSfx
+              ? [
+                  plan.soundEvent(
+                    effect,
+                    effect.appearSfx,
+                    effect.soundOrigin?.phase ?? "appear",
+                  ),
+                ]
+              : [],
+        };
+        records.set(effect.id, record);
+        const current = record,
+          origin = point(tile),
+          signal = controller.signal;
+        const surface = effect.groundStyle === "SURFACE";
+        const addClip = async (id: string | undefined, loop: boolean) => {
+          const asset = plan.assets.get(id ?? "");
+          if (!asset) return;
+          const size = HEX_DEPTH * (effect.animationScale ?? 1);
+          const clip = await createWorldEffectClip(sprites, asset, {
+            size,
+            loop,
+            signal,
+          });
+          if (!loop && current.suppressArrival) {
+            clip.dispose();
+            return;
+          }
+          clip.sprite.userData.effectId = effect.id;
+          clip.sprite.priority = loop ? 2 : 1;
+          if (surface) {
+            clip.sprite.renderOrder = 6;
+            clip.sprite.billboard = false;
+            clip.sprite.rotation.x = -Math.PI / 2;
+            clip.sprite.position.y = 0.035;
+            clip.sprite.opacity = effect.groundOpacity ?? 1;
+            current.ground.add(clip.sprite);
+          } else {
+            // The quad's lower edge stays above the ground instead of slicing through its artwork.
+            clip.sprite.position.y =
+              size / 2 - HEX_DEPTH * (effect.animationOffsetY ?? 0);
+            root.add(clip.sprite);
+          }
+          current.clips.push({
+            ...clip,
+            badge: !surface,
+            scale: clip.sprite.scale.clone(),
+            position: clip.sprite.position.clone(),
+            opacity: clip.sprite.opacity,
+          });
+        };
+        const loads: Promise<unknown>[] = [];
+        const staticAsset = plan.assets.get(effect.staticAssetPath ?? "");
+        if (effect.projectileOnly) {
+          const caster = next.battle.usersState.find(
+            (user) => user.userId === effect.creatorId,
+          );
+          const from =
+            caster &&
+            options.grid.getHex({ col: caster.longitude, row: caster.latitude });
+          const asset = plan.assets.get(effect.projectileAnimation ?? "");
+          if (caster && from && asset)
+            loads.push(
+              (async () => {
+                const clip = await createWorldEffectClip(sprites, asset, {
+                  size: HEX_DEPTH * 0.65 * (effect.projectileScale ?? 1),
+                  loop: true,
+                  fitContent: true,
+                  signal,
+                });
+                clip.sprite.userData.effectId = effect.id;
+                root.add(clip.sprite);
+                current.projectile = {
+                  clip,
+                  from: (options.position(caster.userId)?.clone() ?? point(from)).add(
+                    new Vector3(0, 1.6, 0),
+                  ),
+                  to: origin.clone().add(new Vector3(0, 1.6, 0)),
+                  duration: projectileTravelMs(caster, {
+                    longitude: tile.col,
+                    latitude: tile.row,
+                  }),
+                };
+              })(),
+            );
+        } else {
+          if (staticAsset)
+            loads.push(
+              (async () => {
+                if (
+                  effect.groundStyle === "SURFACE" ||
+                  effect.groundStyle === "DECAL"
+                ) {
+                  const decal = await createWorldEffectDecal(
+                    sprites,
+                    staticAsset.image,
+                    tile,
+                    {
+                      opacity: effect.groundOpacity ?? 1,
+                      feather: effect.groundFeather ?? 0,
+                      outerEdges: plan.boundaries.get(effect.id),
+                      signal,
+                    },
+                  );
+                  decal.sprite.position.sub(origin);
+                  decal.sprite.userData.effectId = effect.id;
+                  current.ground.add(decal.sprite);
+                  current.decal = decal;
+                  if (current.outerEdges) decal.setOuterEdges(current.outerEdges);
+                } else {
+                  const clip = await createWorldEffectClip(
+                    sprites,
+                    { ...staticAsset, frames: 1 },
+                    { size: HEX_DEPTH, loop: true, fitContent: true, signal },
+                  );
+                  clip.sprite.position.y = clip.sprite.scale.y / 2;
+                  clip.sprite.userData.effectId = effect.id;
+                  root.add(clip.sprite);
+                  current.clips.push({
+                    ...clip,
+                    badge: false,
+                    scale: clip.sprite.scale.clone(),
+                    position: clip.sprite.position.clone(),
+                    opacity: clip.sprite.opacity,
+                  });
+                }
+              })(),
+            );
+          if (!initial) loads.push(addClip(effect.appearAnimation, false));
+          loads.push(addClip(effect.staticAnimation, true));
+        }
+        pending.push(
+          Promise.allSettled(loads).then((results) => {
+            if (signal.aborted) return;
+            for (const result of results)
+              if (result.status === "rejected") {
+                current.failed = true;
+                options.onError(result.reason);
+              }
+            current.ready = true;
+            options.invalidate();
+          }),
+        );
+      }
+      if (initial) {
+        record.suppressArrival = true;
+        record.events.length = 0;
+        record.clips = record.clips.filter((clip) => {
+          if (clip.loop) return true;
+          clip.dispose();
+          return false;
+        });
+      }
+      const depleted = effect.power !== undefined && effect.power <= 0;
+      if (depleted && !record.depleted && !initial && next.sound && effect.disappearSfx)
+        record.events.push(plan.soundEvent(effect, effect.disappearSfx, "disappear"));
+      record.depleted = depleted;
+      record.displayed = true;
+      record.effect = effect;
+      record.tile = tile;
+      record.outerEdges = plan.boundaries.get(effect.id);
+      if (record.outerEdges) record.decal?.setOuterEdges(record.outerEdges);
+      record.ground.position.copy(point(tile));
+      record.root.position.copy(record.ground.position);
+    }
+    return Promise.all(pending).then(() => {});
+  };
+  return {
+    container,
+    sync,
+    dispose,
+    /** Advance only the renderer clock; authoritative battle transitions remain in shared combat playback. */
+    animate: (input: {
+      now: number;
+      reducedMotion: boolean;
+      moving: boolean;
+      hoveredId: string | null;
+      camera: Camera;
+      pixelsPerMetre: number;
+    }) => {
+      if (disposed) return;
+      const { now, reducedMotion, moving, hoveredId, camera } = input;
+      if (wasMoving && !moving && queued.length) flushAt = now + 50;
+      wasMoving = moving;
+      playing = false;
+      loopFrameRate = 0;
+      if (flushAt !== null && now >= flushAt && !moving) {
+        flushAt = null;
+        const sounds = queued;
+        queued = [];
+        if (snapshot?.sound)
+          for (const sound of sounds) options.play(sound.url, sound.volume);
+      }
+      camera.updateWorldMatrix(true, false);
+      cameraRight.setFromMatrixColumn(camera.matrixWorld, 0);
+      barriers.length = 0;
+      for (const [id, record] of records) {
+        if (!record.ready) continue;
+        record.startedAt ??= now;
+        const { root, ground } = record;
+        const attached =
+          "targetId" in record.effect && options.position(record.effect.targetId);
+        root.position.copy(attached || ground.position);
+        for (const event of record.events) {
+          if (event.emitted.has(event.key)) continue;
+          event.emitted.add(event.key);
+          sound(event.id, moving);
+        }
+        record.events.length = 0;
+        root.visible = ground.visible = record.displayed && !record.depleted;
+        if (record.projectile) {
+          const { clip, from, to, duration } = record.projectile;
+          const elapsed = now - record.startedAt,
+            progress = reducedMotion ? 1 : Math.max(0, Math.min(1, elapsed / duration));
+          clip.renderAt(elapsed, reducedMotion);
+          clip.sprite.position.copy(
+            presented.copy(from).lerp(to, progress).sub(root.position),
+          );
+          screenFrom.copy(from).project(camera);
+          screenTo.copy(to).project(camera);
+          const projection = camera.projectionMatrix.elements;
+          const aspect = Math.abs((projection[5] ?? 1) / (projection[0] || 1));
+          clip.sprite.angle = Math.atan2(
+            screenTo.y - screenFrom.y,
+            (screenTo.x - screenFrom.x) * aspect,
+          );
+          clip.sprite.visible = progress < 1 && !reducedMotion;
+          if (root.visible && clip.sprite.visible) playing = true;
+        }
+        let retained = 0;
+        for (const clip of record.clips) {
+          if (
+            (reducedMotion && !clip.loop) ||
+            clip.renderAt(now - (record.startedAt ?? now), reducedMotion).finished
+          ) {
+            clip.dispose();
+            continue;
+          }
+          if (root.visible) {
+            if (!clip.loop) playing = true;
+            else if (!reducedMotion)
+              loopFrameRate = Math.max(loopFrameRate, clip.frameRate);
+          }
+          if (clip.badge && clip.loop) {
+            const shrink = reducedMotion
+              ? stillEffectMarkerScale(record.effect.animationScale)
+              : 1;
+            clip.sprite.scale.copy(clip.scale).multiplyScalar(shrink);
+            clip.sprite.opacity = reducedMotion
+              ? clip.opacity * STILL_EFFECT_MARKER.alpha
+              : clip.opacity;
+            if (reducedMotion) {
+              clip.sprite.position
+                .copy(cameraRight)
+                .multiplyScalar(WORLD_HEX_RADIUS * 2 * (STILL_EFFECT_MARKER.x - 0.5));
+              clip.sprite.position.y += HEX_DEPTH * (1 - STILL_EFFECT_MARKER.y);
+            } else clip.sprite.position.copy(clip.position);
+          }
+          record.clips[retained++] = clip;
+        }
+        record.clips.length = retained;
+        if (record.effect.type === "barrier") {
+          const barrier = record.effect as BarrierTagType;
+          meters.set(id, {
+            health: barrier.curHealth / Math.max(1, barrier.maxHealth),
+          });
+          record.meter ??= { id, head: new Vector3(), visible: false, show: false };
+          const meter = record.meter;
+          meter.head.copy(root.position);
+          meter.head.y += HEX_DEPTH + 0.5;
+          meter.visible = root.visible;
+          meter.show = id === hoveredId;
+          barriers.push(meter);
+        }
+      }
+      meters.render(barriers, camera, input.pixelsPerMetre, 0, true);
+      sprites.draw(camera);
+    },
+    hit: (ray: Ray) => {
+      const node = sprites.hit(ray),
+        id = node?.userData.effectId;
+      const record = typeof id === "string" ? records.get(id) : undefined;
+      return record?.displayed && !record.depleted ? { id, tile: record.tile } : null;
+    },
+    /** Missing artwork settles flights, so an unavailable optional image cannot stall the battle. */
+    projectilesArrived: (now: number) => {
+      let flights = 0;
+      for (const record of records.values()) {
+        if (!record.projectileOnly || !record.displayed) continue;
+        flights++;
+        if (
+          !record.ready ||
+          (record.projectile &&
+            (record.startedAt === null ||
+              now - record.startedAt < record.projectile.duration))
+        )
+          return false;
+      }
+      return flights > 0;
+    },
+    isPlaying: () => playing || flushAt !== null,
+    clipFrameRate: () => loopFrameRate,
+    get missingAssets() {
+      return [...records.values()].filter((r) => r.failed).length;
+    },
+  };
+};
+
+type Clip = Awaited<ReturnType<typeof createWorldEffectClip>>;
+type EffectRecord = {
+  controller: AbortController;
+  root: Group;
+  ground: Group;
+  effect: GroundEffect | UserEffect;
+  tile: TerrainHex;
+  clips: (Clip & {
+    badge: boolean;
+    scale: Vector3;
+    position: Vector3;
+    opacity: number;
+  })[];
+  ready: boolean;
+  failed: boolean;
+  displayed: boolean;
+  depleted: boolean;
+  suppressArrival: boolean;
+  startedAt: number | null;
+  projectileOnly: boolean;
+  events: ReturnType<ReturnType<typeof planCombatEffects>["soundEvent"]>[];
+  meter?: { id: string; head: Vector3; visible: boolean; show: boolean };
+  outerEdges?: boolean[];
+  decal?: Awaited<ReturnType<typeof createWorldEffectDecal>>;
+  projectile?: { clip: Clip; from: Vector3; to: Vector3; duration: number };
+};

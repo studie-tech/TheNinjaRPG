@@ -3388,12 +3388,6 @@ export const FARM_SHOP_ENTRIES: {
   },
 ];
 
-// Farm scene textures. Source copies: assets/farming/*
-export const IMG_FARM_BACKGROUND =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMIve8pJtsO4cexqW2RDgkE3zZbNXSFGitmna";
-export const IMG_FARM_PLOT_SOIL =
-  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0jZR4BgrYldRWJcD6vE10SjNsXHeA9pVMfQi";
-
 // Merchandise artwork
 export const IMG_MERCH_ARTWORK = {
   akasumi: "https://uploadthing.b-cdn.net/f/po9DNoBb_x-y2Ana-4R05.webp",
@@ -4781,24 +4775,6 @@ export const CS_STAGE_IMAGE_URLS = {
     "https://uploadthing.b-cdn.net/f/chakra-storm-stage-undercover-7f9753af73cc8d4c.webp",
 } as const;
 
-/** Chakra Storm pickups: chakra crystals by value, onigiri, scrolls and gust talismans. */
-export const CS_PICKUP_URLS = {
-  chakraBlue:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-blue-ad309c241bd97344.webp",
-  chakraGreen:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-green-6ce8168d3c69f62d.webp",
-  chakraPurple:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-purple-1c8e8e0184eb9703.webp",
-  chakraGold:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-chakra-gold-05be32171036162b.webp",
-  onigiri:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-onigiri-bc0b59e152370b3a.webp",
-  scroll:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-scroll-f176658f49e1994d.webp",
-  talisman:
-    "https://uploadthing.b-cdn.net/f/chakra-storm-pickup-talisman-78b1f8c08f3b5b47.webp",
-} as const;
-
 /** Chakra Storm icons for each jutsu and passive art. */
 export const CS_ICON_URLS = {
   shuriken:
@@ -4832,106 +4808,6 @@ export const CS_ICON_URLS = {
     "https://uploadthing.b-cdn.net/f/chakra-storm-icon-echoSeal-534698170fbf8bf9.webp",
   fortune:
     "https://uploadthing.b-cdn.net/f/chakra-storm-icon-fortune-f04182f09654530d.webp",
-} as const;
-
-/** Shuriken sprite thrown by the hero, shadow clones and kunai turrets. */
-export const TD_SHURIKEN_IMAGE_URL =
-  "https://uploadthing.b-cdn.net/f/4a3100e5-97c6-4e5a-96e2-1c3520838179-gwm3dh.svg";
-
-/** Sentry artwork packed in one strip: a frame per sentry type as [x, y, width, height]. */
-export const TD_SENTRY_ATLAS = {
-  url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoOgZxqbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75",
-  /** What stands on each post; kunai turrets and tag mortars keep only their fixed base. */
-  bodies: {
-    kunai: [2, 2, 116, 80],
-    mortar: [120, 2, 144, 70],
-    rod: [266, 2, 75, 158],
-    frost: [343, 2, 103, 156],
-    sensor: [448, 2, 107, 154],
-  },
-  /**
-   * The aiming tops of kunai turrets and tag mortars. `frames` are the painted headings;
-   * `headings` picks a frame, and whether to mirror it, for each of eight directions
-   * counterclockwise from east; `mount` is where a top's bottom centre sits on its base,
-   * in base-frame pixels.
-   */
-  tops: {
-    kunai: {
-      mount: [57.4, 6],
-      frames: [
-        [2, 162, 99, 81],
-        [103, 162, 99, 89],
-        [204, 162, 80, 89],
-        [286, 162, 103, 91],
-        [391, 162, 104, 83],
-      ],
-      headings: [
-        [2, false],
-        [3, false],
-        [4, false],
-        [3, true],
-        [2, true],
-        [1, false],
-        [0, false],
-        [1, true],
-      ],
-    },
-    mortar: {
-      mount: [72.7, 29.2],
-      frames: [
-        [2, 255, 132, 148],
-        [136, 255, 124, 148],
-        [262, 255, 124, 148],
-        [388, 255, 129, 152],
-        [2, 409, 126, 153],
-      ],
-      headings: [
-        [2, false],
-        [3, false],
-        [4, false],
-        [3, true],
-        [2, true],
-        [1, true],
-        [0, false],
-        [1, false],
-      ],
-    },
-  },
-  /** Kunai turret darts (pointing right) and tag mortar shells. */
-  projectiles: {
-    kunai: [130, 409, 40, 13],
-    bomb: [172, 409, 34, 28],
-  },
-} as const;
-
-/** Sentry effects, one column of square frames each: rod hits, the rod's tip, frost chills. */
-export const TD_SENTRY_EFFECTS = {
-  spark: {
-    image:
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMhaeXtrWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
-    frames: 15,
-    speed: 40,
-  },
-  rodTip: {
-    image:
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmeW7bJHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
-    frames: 10,
-    speed: 45,
-  },
-  frost: {
-    image:
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjBzFKI4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
-    frames: 16,
-    speed: 40,
-  },
-} as const;
-
-/** Ground blast where an explosive tag or a bomber goes off: one column of square frames. */
-export const TD_BLAST_ANIMATION = {
-  image:
-    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1YnVZt6bo95WClq4K0wxZUmJcvThgdVenO3P",
-  frames: 13,
-  speed: 50,
 } as const;
 
 // ============================================

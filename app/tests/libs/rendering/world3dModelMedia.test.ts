@@ -1,0 +1,135 @@
+import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from "three";
+import {
+  acquireModelMedia,
+  modelMediaRetainedBytes,
+  readModelMedia,
+} from "@/libs/rendering/world3d/modelMedia";
+
+const fixture = () => {
+  const json = JSON.stringify({
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [] }],
+    nodes: [],
+  });
+  const text = new TextEncoder().encode(json.padEnd(Math.ceil(json.length / 4) * 4));
+  const bytes = new Uint8Array(text.length + 20);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46546c67, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, bytes.length, true);
+  view.setUint32(12, text.length, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  bytes.set(text, 20);
+  const packed = gzipSync(bytes);
+  return {
+    bytes,
+    packed,
+    reference: {
+      url: "https://uploadthing.b-cdn.net/f/world-model-transport-test",
+      sha256: createHash("sha256").update(packed).digest("hex"),
+      bytes: packed.length,
+      decodedBytes: bytes.length,
+    },
+  };
+};
+
+describe("3D model delivery", () => {
+  it("reserves decoded atlas pixels once across shared maps, including mipmaps", () => {
+    const image = { width: 4096, height: 4096 };
+    const map = new Texture();
+    map.image = image;
+    const duplicate = map.clone();
+    const root = new Group();
+    const material = new MeshStandardMaterial({ map, roughnessMap: duplicate });
+    root.add(
+      new Mesh(new BoxGeometry(), material),
+      new Mesh(new BoxGeometry(), material),
+    );
+    const bytes = modelMediaRetainedBytes({ scenes: [root] }, 1024);
+    expect(bytes).toBeCloseTo(4096 + 4096 * 4096 * 4 * (4 / 3), 5);
+  });
+
+  it("shares decoded immutable media between independent consumer leases", async () => {
+    const source = fixture(),
+      fetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = Object.assign(async (input: unknown) => {
+      expect(input).toBe(source.reference.url);
+      calls++;
+      return new Response(source.packed);
+    }, fetch);
+    const a = acquireModelMedia(source.reference),
+      b = acquireModelMedia(source.reference);
+    try {
+      a.release();
+      const [one, two] = await Promise.all([a.resource, b.resource]);
+      expect(one).toBe(two);
+      expect(one.scene).toBeDefined();
+      expect(calls).toBe(1);
+    } finally {
+      a.release();
+      b.release();
+      globalThis.fetch = fetch;
+    }
+  });
+
+  it("rejects corrupted delivery and excess packed or decoded data before model parsing", async () => {
+    const source = fixture(),
+      fetch = globalThis.fetch;
+    const signal = new AbortController().signal;
+    globalThis.fetch = Object.assign(async () => new Response(source.packed), fetch);
+    try {
+      await expect(
+        readModelMedia({ ...source.reference, sha256: "0".repeat(64) }, signal),
+      ).rejects.toThrow("published revision");
+      await expect(
+        readModelMedia(
+          { ...source.reference, bytes: source.packed.length - 1 },
+          signal,
+        ),
+      ).rejects.toThrow("size limit");
+      await expect(
+        readModelMedia(
+          { ...source.reference, decodedBytes: source.bytes.length - 1 },
+          signal,
+        ),
+      ).rejects.toThrow("size limit");
+      const decoded = await readModelMedia(source.reference, signal);
+      expect(decoded).toEqual(source.bytes);
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+
+  it("preserves decoding and size limits without native gzip streams", async () => {
+    const source = fixture(),
+      fetch = globalThis.fetch;
+    const descriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "DecompressionStream",
+    );
+    Object.defineProperty(globalThis, "DecompressionStream", {
+      configurable: true,
+      value: undefined,
+    });
+    globalThis.fetch = Object.assign(async () => new Response(source.packed), fetch);
+    try {
+      const signal = new AbortController().signal;
+      expect(await readModelMedia(source.reference, signal)).toEqual(source.bytes);
+      await expect(
+        readModelMedia(
+          { ...source.reference, decodedBytes: source.bytes.length - 1 },
+          signal,
+        ),
+      ).rejects.toThrow("decoded size");
+    } finally {
+      globalThis.fetch = fetch;
+      if (descriptor)
+        Object.defineProperty(globalThis, "DecompressionStream", descriptor);
+    }
+  });
+});

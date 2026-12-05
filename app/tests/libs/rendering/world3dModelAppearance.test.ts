@@ -1,0 +1,244 @@
+import { describe, expect, it } from "bun:test";
+import { BufferAttribute, BufferGeometry } from "three";
+import {
+  characterModelAppearancePlan,
+  characterModelLayoutsMatch,
+} from "@/libs/rendering/world3d/characterAppearance";
+import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
+import type { CharacterModelProfile } from "@/validators/characterModel";
+import type { SpriteAppearance } from "@/validators/characterSprites";
+
+const profile = (
+  id: string,
+  metadata: Partial<CharacterModelProfile["metadata"]> = {},
+): CharacterModelProfile => {
+  const variant = (body: string, hand: string) => ({
+    media: {
+      url: `https://uploadthing.b-cdn.net/f/${id}-${body}-${hand}`,
+      sha256: "a".repeat(64),
+      bytes: 100,
+      decodedBytes: 100,
+    },
+    parts: [{ node: `${body}-${hand}`, skinned: id !== "sword" && id !== "bow" }],
+    attachments: ["sword", "bow"].includes(id)
+      ? [{ node: hand, bone: hand === "right" ? "hand_r" : "hand_l" }]
+      : [],
+  });
+  return {
+    version: 1,
+    format: "model",
+    profile: id,
+    metadata: {
+      category: "equipment",
+      replacementSlots: [],
+      defaultColor: "gray",
+      defaultEyes: "blue",
+      ...metadata,
+    },
+    identity: {
+      skin: { olive: [0.2, 0.3, 0.4] },
+      hair: { yellow: [0.5, 0.6, 0.7] },
+      eyes: { green: [0.1, 0.2, 0.3] },
+    },
+    variants: {
+      male: { main: [variant("male", "right")], offhand: [variant("male", "left")] },
+      female: {
+        main: [variant("female", "right")],
+        offhand: [variant("female", "left")],
+      },
+    },
+  };
+};
+
+describe("3D appearance selection", () => {
+  it("lets fitted clothing own covered legs while preserving its exposed natural skin", () => {
+    const body = profile("body", { category: "body" }),
+      shorts = profile("shorts", { replacesBodyParts: ["hips", "legs"] });
+    const definitions = new Map([body, shorts].map((p) => [p.profile, p]));
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "female",
+      layers: [
+        { profile: "body", slot: "body", color: "olive" },
+        { profile: "shorts", slot: "legs", color: "gray" },
+      ],
+    };
+    const plan = characterModelAppearancePlan(appearance, definitions, "slash");
+    expect(plan).toHaveLength(2);
+    expect(plan[0]?.hiddenRegions?.has(5)).toBe(true);
+    expect(plan[0]?.hiddenRegions?.has(6)).toBe(true);
+    expect(plan[0]?.hiddenRegions?.has(7)).toBe(false);
+    expect(plan[1]?.hiddenRegions?.size ?? 0).toBe(0);
+    expect(plan[1]?.colors.skin).toEqual([0.2, 0.3, 0.4]);
+    expect(shorts.metadata.replacesBodyParts).toEqual(["hips", "legs"]);
+  });
+
+  it("preserves body coverage, gender, identity and independent material/cloth-zone dyes", () => {
+    const body = profile("body", {
+      category: "body",
+      replacesBodyParts: ["torso", "hands", "legs"],
+    });
+    const shirt = profile("shirt", {
+      replacesBodyParts: ["torso"],
+      materialPalette: { gray: [0.2, 0.2, 0.2], blue: [0, 0, 1], gold: [1, 1, 0] },
+    });
+    const armor = profile("armor", {
+      replacementSlots: ["shirt"],
+      replacesBodyParts: ["torso"],
+    });
+    shirt.identity = {};
+    const profiles = new Map(
+      [
+        body,
+        shirt,
+        armor,
+        profile("hair", { category: "hair" }),
+        profile("head", { category: "head" }),
+      ].map((p) => [p.profile, p]),
+    );
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "female",
+      layers: [
+        { profile: "body", slot: "body", color: "olive" },
+        { profile: "head", slot: "head", color: "olive", eyes: "green" },
+        { profile: "hair", slot: "hair", color: "blonde" },
+        {
+          profile: "shirt",
+          slot: "shirt",
+          color: "gray",
+          materialColors: { metal: "gold", top: "blue" },
+        },
+      ],
+    };
+    const plan = characterModelAppearancePlan(appearance, profiles, "walk");
+    expect(plan[0]?.hiddenRegions?.has(1)).toBe(true);
+    expect(plan[0]?.hiddenRegions?.has(4)).toBe(false);
+    expect(plan.every((part) => part.variant.parts[0]?.node === "female-right")).toBe(
+      true,
+    );
+    expect(plan[3]?.colors).toMatchObject({
+      skin: [0.2, 0.3, 0.4],
+      hair: [0.5, 0.6, 0.7],
+      eyes: [0.1, 0.2, 0.3],
+      materials: { metal: [1, 1, 0] },
+      regions: { 1: [0, 0, 1], 2: [0, 0, 1] },
+    });
+    appearance.layers.push({ profile: "armor", slot: "armor", color: "gray" });
+    const armored = characterModelAppearancePlan(appearance, profiles, "walk");
+    expect(armored).toHaveLength(4);
+    expect(armored.some((part) => part.colors.materials?.metal)).toBe(false);
+  });
+
+  it("selects physical off-hand meshes and reserves both hands for a ranged pose", () => {
+    const profiles = new Map(
+      [profile("sword"), profile("bow", { twoHandedAnimations: ["shoot"] })].map(
+        (p) => [p.profile, p],
+      ),
+    );
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "male",
+      layers: [
+        { profile: "sword", slot: "HAND_1", color: "gray" },
+        { profile: "bow", slot: "HAND_2", color: "gray", mirror: true },
+      ],
+    };
+    const walking = characterModelAppearancePlan(appearance, profiles, "walk");
+    expect(walking.map((part) => part.variant.parts[0]?.node)).toEqual([
+      "male-right",
+      "male-left",
+    ]);
+    const shooting = characterModelAppearancePlan(appearance, profiles, "shoot");
+    expect(shooting).toHaveLength(1);
+    expect(shooting[0]?.variant.parts[0]?.node).toBe("male-right");
+    expect(characterModelLayoutsMatch(walking, shooting)).toBe(false);
+    expect(
+      characterModelLayoutsMatch(
+        walking,
+        characterModelAppearancePlan(appearance, profiles, "slash"),
+      ),
+    ).toBe(true);
+    const covered = walking.map((part) => ({ ...part, hiddenRegions: new Set([1]) }));
+    expect(characterModelLayoutsMatch(walking, covered)).toBe(false);
+    expect(
+      characterModelLayoutsMatch(
+        covered,
+        covered.map((part) => ({ ...part, hiddenRegions: new Set([1]) })),
+      ),
+    ).toBe(true);
+  });
+
+  it("uses attachment bones rather than nominal variant labels for left-carried weapons", () => {
+    const bow = profile("bow");
+    for (const body of ["male", "female"] as const) {
+      bow.variants[body].main[0]!.attachments[0]!.bone = "hand_l";
+      bow.variants[body].offhand![0]!.attachments[0]!.bone = "hand_r";
+    }
+    const profiles = new Map([["bow", bow]]);
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "female",
+      layers: [{ profile: "bow", slot: "HAND_2", color: "gray", mirror: true }],
+    };
+    const left = characterModelAppearancePlan(appearance, profiles, "walk");
+    expect(left[0]?.variant.attachments[0]?.bone).toBe("hand_l");
+    appearance.layers[0]!.mirror = false;
+    const right = characterModelAppearancePlan(appearance, profiles, "walk");
+    expect(right[0]?.variant.attachments[0]?.bone).toBe("hand_r");
+  });
+
+  it("keeps torso equipment while a ranged pose occupies both hands", () => {
+    const back = profile("back"),
+      bow = profile("bow", { twoHandedAnimations: ["shoot"] });
+    for (const body of ["male", "female"] as const)
+      back.variants[body].main[0]!.attachments = [
+        { node: "torso-socket", bone: "spine_03" },
+      ];
+    const definitions = new Map([back, bow].map((p) => [p.profile, p]));
+    for (const body of ["male", "female"] as const) {
+      const appearance: SpriteAppearance = {
+        version: 1,
+        body,
+        layers: [
+          { profile: "back", slot: "BACK", color: "gray" },
+          { profile: "bow", slot: "HAND_1", color: "gray" },
+        ],
+      };
+      const plan = characterModelAppearancePlan(appearance, definitions, "shoot");
+      expect(plan.map((p) => p.variant.attachments[0]?.bone)).toEqual([
+        "spine_03",
+        "hand_r",
+      ]);
+    }
+  });
+
+  it("removes covered triangles without dropping visible sections, skin attributes or material groups", () => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(27), 3));
+    geometry.setAttribute(
+      "_body_region",
+      new BufferAttribute(new Uint8Array([1, 1, 1, 4, 4, 4, 6, 6, 6]), 1),
+    );
+    geometry.setAttribute(
+      "skinWeight",
+      new BufferAttribute(new Float32Array(36).fill(0.25), 4),
+    );
+    geometry.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    geometry.addGroup(0, 6, 0);
+    geometry.addGroup(6, 3, 1);
+    const source = geometry.clone();
+    maskCharacterRegions(geometry, new Set([1]));
+    expect([...geometry.index!.array]).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(geometry.groups).toEqual([
+      { start: 0, count: 3, materialIndex: 0 },
+      { start: 3, count: 3, materialIndex: 1 },
+    ]);
+    expect(geometry.getAttribute("skinWeight").array).toEqual(
+      source.getAttribute("skinWeight").array,
+    );
+    expect(source.index?.count).toBe(9);
+    geometry.dispose();
+    source.dispose();
+  });
+});

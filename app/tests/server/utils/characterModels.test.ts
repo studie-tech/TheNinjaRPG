@@ -1,0 +1,351 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import {
+  validateCharacterModelDocument,
+  validateCharacterModelResources,
+} from "@/server/utils/characterModels";
+import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
+
+const variant = nativeCharacterModel().variants.male.main[0]!;
+const document = () => ({
+  asset: { version: "2.0" },
+  nodes: [{ name: "Outfit", mesh: 0, skin: 0 }, { name: "root" }],
+  skins: [{ joints: [1] }],
+  accessors: [{ count: 3 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  buffers: [{ byteLength: 0 }],
+});
+const glb = (data: unknown, binary?: Uint8Array) => {
+  const json = new TextEncoder().encode(JSON.stringify(data));
+  const size = Math.ceil(json.length / 4) * 4;
+  const binarySize = binary ? Math.ceil(binary.length / 4) * 4 : 0;
+  const bytes = new Uint8Array(20 + size + (binary ? 8 + binarySize : 0));
+  bytes.fill(32, 20);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46546c67, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, bytes.length, true);
+  view.setUint32(12, size, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  bytes.set(json, 20);
+  if (binary) {
+    view.setUint32(20 + size, binarySize, true);
+    view.setUint32(24 + size, 0x004e4942, true);
+    bytes.set(binary, 28 + size);
+  }
+  return bytes;
+};
+
+/** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
+const zonedModel = (
+  zones: number[],
+  jointName = "root",
+  coverage = 0,
+  emitters?: { origins: number[]; heights: number[] },
+) => {
+  const arrays = [
+    ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
+    ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
+    ["JOINTS_0", "VEC4", new Uint16Array(12)],
+    ["WEIGHTS_0", "VEC4", new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])],
+    ["_SURFACE", "SCALAR", new Float32Array(3).fill(4)],
+    ["_BODY_REGION", "SCALAR", new Float32Array(3).fill(coverage)],
+    ["_DYE_CHANNEL", "SCALAR", new Float32Array(3).fill(1)],
+    ["_DYE_SHADE", "SCALAR", new Float32Array(3).fill(1)],
+    ["_DYE_REGION", "SCALAR", new Float32Array(zones)],
+    ...(emitters
+      ? ([
+          ["_FLAME_ORIGIN", "VEC3", new Float32Array(emitters.origins)],
+          ["_FLAME_HEIGHT", "SCALAR", new Float32Array(emitters.heights)],
+        ] as const)
+      : []),
+  ] as const;
+  const binary = new Uint8Array(arrays.reduce((sum, [, , a]) => sum + a.byteLength, 0));
+  let offset = 0;
+  const bufferViews = arrays.map(([, , array]) => {
+    const view = { buffer: 0, byteOffset: offset, byteLength: array.byteLength };
+    binary.set(new Uint8Array(array.buffer), offset);
+    offset += array.byteLength;
+    return view;
+  });
+  return glb(
+    {
+      ...document(),
+      nodes: [{ name: "Outfit", mesh: 0, skin: 0 }, { name: jointName }],
+      scene: 0,
+      scenes: [{ nodes: [0, 1] }],
+      buffers: [{ byteLength: binary.byteLength }],
+      bufferViews,
+      accessors: arrays.map(([, type, a], i) => ({
+        bufferView: i,
+        componentType: a instanceof Uint16Array ? 5123 : 5126,
+        type,
+        count: a.length / (type === "VEC4" ? 4 : type === "VEC3" ? 3 : 1),
+      })),
+      meshes: [
+        {
+          primitives: [
+            { attributes: Object.fromEntries(arrays.map(([name], i) => [name, i])) },
+          ],
+        },
+      ],
+    },
+    binary,
+  );
+};
+
+const validateZonedModel = (
+  zones: number[],
+  emitters?: Parameters<typeof zonedModel>[3],
+) => {
+  const raw = zonedModel(zones, "root", 0, emitters),
+    bytes = gzipSync(raw),
+    model = nativeCharacterModel(),
+    reference = {
+      url: "https://uploadthing.b-cdn.net/f/native-dye-region-test",
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+      decodedBytes: raw.byteLength,
+    };
+  for (const body of ["male", "female"] as const)
+    model.variants[body].main[0]!.media = reference;
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
+  return validateCharacterModelResources(model, null);
+};
+
+it("imports garment dye regions without treating their fabric as natural body coverage", async () => {
+  const result = await validateZonedModel([2, 2, 2]);
+  expect(result.presentation.surfaces).toEqual({
+    male: { materials: ["cloth"], regions: [2] },
+    female: { materials: ["cloth"], regions: [2] },
+  });
+});
+
+it("rejects incomplete or invalid garment dye labels before publication", async () => {
+  await expect(validateZonedModel([2, 2])).rejects.toThrow("label each model vertex");
+  await expect(validateZonedModel([2, 8, 2])).rejects.toThrow("invalid cloth region");
+});
+it("validates every authored emitter before publishing a model", async () => {
+  const emitters = {
+    origins: [0, 0, 0, 0, 0.2, 0, 0, 0.4, 0],
+    heights: [0.2, 0.3, 0.4],
+  };
+  await expect(validateZonedModel([2, 2, 2], emitters)).resolves.toBeDefined();
+  await expect(
+    validateZonedModel([2, 2, 2], { ...emitters, origins: [0, 0, 0] }),
+  ).rejects.toThrow("label each model vertex");
+  await expect(
+    validateZonedModel([2, 2, 2], { ...emitters, heights: [0.2, 0, 0.4] }),
+  ).rejects.toThrow();
+  await expect(
+    validateZonedModel([2, 2, 2], {
+      ...emitters,
+      origins: [0, 0, 0, 0, Number.NaN, 0, 0, 0, 0],
+    }),
+  ).rejects.toThrow();
+});
+it("accepts bounded native geometry and the selected named skinned part", () => {
+  expect(() => validateCharacterModelDocument(glb(document()), variant)).not.toThrow();
+  const missing = document();
+  missing.nodes[0]!.name = "Another part";
+  expect(() => validateCharacterModelDocument(glb(missing), variant)).toThrow(
+    "uniquely named",
+  );
+  const rig = document();
+  rig.skins[0]!.joints = [99];
+  expect(() => validateCharacterModelDocument(glb(rig), variant)).toThrow("rig");
+});
+it("accepts bounded rigid unlit flames and rejects skin-bound or lit emitters", () => {
+  const data = {
+    ...document(),
+    materials: [
+      {
+        extensions: { KHR_materials_unlit: {} },
+        extras: { characterFlame: { origin: [0, 1, 0], height: 0.6 } },
+      },
+    ],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "rigid unlit",
+  );
+  const rigid = { ...data, nodes: [{ name: "Outfit", mesh: 0 }] },
+    selection = {
+      ...variant,
+      parts: [{ node: "Outfit", skinned: false }],
+      attachments: [],
+    };
+  expect(() => validateCharacterModelDocument(glb(rigid), selection)).not.toThrow();
+  const lit = structuredClone(rigid);
+  lit.materials[0]!.extensions = {} as never;
+  expect(() => validateCharacterModelDocument(glb(lit), selection)).toThrow(
+    "rigid unlit",
+  );
+  rigid.materials[0]!.extras.characterFlame.height = -1;
+  expect(() => validateCharacterModelDocument(glb(rigid), selection)).toThrow();
+});
+it("rejects unsafe dependencies and decompression allocations before parsing geometry", () => {
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        buffers: [{ byteLength: 3, uri: "https://example.com/data" }],
+      }),
+      variant,
+    ),
+  ).toThrow();
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        images: [{ uri: "model-texture:" + "b".repeat(64), mimeType: "image/png" }],
+      }),
+      variant,
+    ),
+  ).toThrow("declared image");
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({ ...document(), buffers: [{ byteLength: -1 }] }),
+      variant,
+    ),
+  ).toThrow();
+  const view = {
+    byteLength: 1,
+    extensions: { EXT_meshopt_compression: { count: 100000, byteStride: 256 } },
+  };
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({ ...document(), bufferViews: [view, view] }),
+      variant,
+    ),
+  ).toThrow("size limit");
+});
+it("rejects cycles and repeated children even outside the selected mesh", () => {
+  const cyclic = {
+    ...document(),
+    nodes: [...document().nodes, { name: "Hidden", children: [2] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(cyclic), variant)).toThrow(
+    "hierarchy",
+  );
+  const repeated = {
+    ...document(),
+    nodes: [...document().nodes, { children: [1, 1] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(repeated), variant)).toThrow(
+    "repeated children",
+  );
+});
+it("bounds triangle counts, validates attributes and requires dye labels on coloured meshes", () => {
+  const base = document();
+  base.accessors[0]!.count = 300001;
+  expect(() => validateCharacterModelDocument(glb(base), variant)).toThrow();
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 99 }] }],
+      }),
+      variant,
+    ),
+  ).toThrow("indices");
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({
+        ...document(),
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 0 } }] }],
+      }),
+      variant,
+    ),
+  ).toThrow("dye labels");
+  expect(() =>
+    validateCharacterModelDocument(
+      glb({ ...document(), accessors: [{ count: 4 }] }),
+      variant,
+    ),
+  ).toThrow("complete triangles");
+  const invalid = glb(document());
+  new DataView(invalid.buffer).setUint32(8, 1, true);
+  expect(() => validateCharacterModelDocument(invalid, variant)).toThrow("binary");
+});
+
+afterEach(() => vi.restoreAllMocks());
+it("derives unchanged surfaces from the saved model without downloading geometry again", async () => {
+  const previous = nativeCharacterModel(),
+    draft = structuredClone(previous);
+  draft.presentation!.surfaces.male = { materials: ["gem"], regions: [7] };
+  draft.metadata.defaultColor = "blue";
+  const result = await validateCharacterModelResources(draft, previous);
+  expect(result.presentation.surfaces).toEqual(previous.presentation!.surfaces);
+  expect(result.metadata.defaultColor).toBe("blue");
+});
+
+it("preserves the role of core designs used by player appearance recipes", async () => {
+  const previous = nativeCharacterModel("body");
+  previous.metadata.category = "body";
+  const input = structuredClone(previous);
+  input.metadata.category = "equipment";
+  await expect(validateCharacterModelResources(input, previous)).rejects.toThrow(
+    "keep their role",
+  );
+});
+
+it("inspects every detail resource and rejects lost dyes, rigs or body coverage", async () => {
+  const model = nativeCharacterModel(),
+    payloads = new Map<string, Uint8Array<ArrayBuffer>>();
+  const reference = (
+    name: string,
+    zones: number[],
+    jointName = "root",
+    coverage = 2,
+  ) => {
+    const raw = zonedModel(zones, jointName, coverage),
+      packed = gzipSync(raw);
+    const ref = {
+      url: `https://uploadthing.b-cdn.net/f/detail-${name}`,
+      sha256: createHash("sha256").update(packed).digest("hex"),
+      bytes: packed.length,
+      decodedBytes: raw.length,
+    };
+    payloads.set(ref.url, packed);
+    return ref;
+  };
+  const full = reference("full", [2, 2, 2]),
+    lower = reference("lower", [2, 2, 2]),
+    invalid = reference("invalid", [1, 1, 1]);
+  for (const body of ["male", "female"] as const) {
+    const row = model.variants[body].main[0]!;
+    row.media = full;
+    row.detail = { distant: lower };
+  }
+  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const bytes = payloads.get(String(input));
+    if (!bytes) throw new Error("Unexpected resource");
+    return new Response(bytes);
+  });
+  const checked = await validateCharacterModelResources(model, null);
+  expect(checked.presentation.surfaces.male.regions).toEqual([2]);
+  expect(read.mock.calls.some(([url]) => url === lower.url)).toBe(true);
+  model.variants.female.main[0]!.detail!.distant = invalid;
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve every dye surface",
+  );
+  model.variants.female.main[0]!.detail!.distant = reference(
+    "wrong-rig",
+    [2, 2, 2],
+    "missing-root",
+  );
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve the source rig",
+  );
+  model.variants.female.main[0]!.detail!.distant = reference(
+    "wrong-coverage",
+    [2, 2, 2],
+    "root",
+    0,
+  );
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve body coverage",
+  );
+});

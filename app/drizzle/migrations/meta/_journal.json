@@ -1513,6 +1513,13 @@
       "when": 1796463985071,
       "tag": "0216_outgoing_daredevil",
       "breakpoints": false
+    },
+    {
+      "idx": 217,
+      "version": "5",
+      "when": 1796478392561,
+      "tag": "0217_next_spiral",
+      "breakpoints": false
     }
   ]
 }

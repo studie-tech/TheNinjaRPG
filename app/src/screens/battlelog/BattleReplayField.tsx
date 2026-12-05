@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { BattleAction } from "@/drizzle/schema";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLightLayout } from "@/hooks/light-layout";
@@ -15,11 +15,11 @@ import Loader from "@/layout/Loader";
 import { replayActionDetails, replayFieldBattle } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
-import {
-  type CombatCameraView,
-  type CombatSceneSnapshot,
-  createCombatScene,
+import type {
+  CombatCameraView,
+  CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
 import { cn } from "@/libs/shadui";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 
@@ -61,7 +61,6 @@ export default function BattleReplayField({
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const invalidatePending = useRef<(() => void) | null>(null);
-  const loadCatalog = useCharacterCatalogLoader({ preload: true });
   const ids = assetIds;
   const assets = api.misc.getAllGameAssetNames.useQuery(
     { ids },
@@ -124,15 +123,16 @@ export default function BattleReplayField({
           : undefined,
     };
   });
+  const sources = useCharacterModelSources();
   const scene = useGameScene(
     "combat",
     mount,
     async (element, signal, onError) =>
-      createCombatScene({
+      createWorldCombatScene({
+        sources,
         mount: element,
         signal,
         onError,
-        characterCatalog: await loadCatalog(),
         getSnapshot: () => {
           if (!snapshot.current) throw new Error("Replay snapshot unavailable");
           return {

@@ -1,0 +1,326 @@
+import { SkinnedMesh } from "three";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import {
+  spriteBodyPartMasks,
+  visibleSpriteLayers,
+} from "@/libs/characterSprites/catalog";
+import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
+import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
+import {
+  type CharacterModelPiece,
+  createCharacterModel,
+} from "@/libs/rendering/world3d/characterModel";
+import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
+import {
+  acquireCharacterModelProfile,
+  type CharacterModelSources,
+  readCharacterModelIndex,
+} from "@/libs/rendering/world3d/modelProfile";
+import type {
+  CharacterModelDetail,
+  CharacterModelProfile,
+} from "@/validators/characterModel";
+import type {
+  CharacterAnimationName,
+  SpriteAppearance,
+  SpriteLayer,
+} from "@/validators/characterSprites";
+import {
+  characterDyeRegions,
+  characterDyeZones,
+  characterMaterials,
+} from "@/validators/characterSprites";
+
+/** Load the selected appearance and clip only; cancellation releases every outstanding source lease. */
+export const loadCharacterModelAppearance = async (
+  appearance: SpriteAppearance,
+  requestedAnimation: CharacterAnimationName,
+  signal: AbortSignal,
+  options: {
+    sources?: CharacterModelSources;
+    profiles?: ReadonlyMap<string, CharacterModelProfile>;
+    detail?: CharacterModelDetail;
+  } = {},
+) => {
+  signal.throwIfAborted();
+  const releases: (() => void)[] = [];
+  let actor: ReturnType<typeof createCharacterModel> | undefined;
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    actor?.dispose();
+    for (const release of releases) release();
+    signal.removeEventListener("abort", dispose);
+  };
+  signal.addEventListener("abort", dispose, { once: true });
+  try {
+    const sources = await options.sources?.();
+    signal.throwIfAborted();
+    const ids = [
+      ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
+    ];
+    const published = ids.filter((id) => !options.profiles?.has(id));
+    if (sources) {
+      const missing = published.find((id) => !(id in sources));
+      if (missing) throw new Error(`Character model is unavailable: ${missing}`);
+    }
+    const baseline = published.some((id) => !sources?.[id])
+      ? await readCharacterModelIndex()
+      : undefined;
+    signal.throwIfAborted();
+    const definitions = new Map<string, CharacterModelProfile>();
+    await Promise.all(
+      ids.map(async (id) => {
+        const draft = options.profiles?.get(id);
+        if (draft) {
+          definitions.set(id, draft);
+          return;
+        }
+        const reference = sources?.[id] ?? baseline?.profiles[id]?.manifest;
+        if (!reference) throw new Error(`Character model is unavailable: ${id}`);
+        const lease = acquireCharacterModelProfile(id, reference);
+        releases.push(lease.release);
+        const definition = await lease.resource;
+        signal.throwIfAborted();
+        definitions.set(id, definition);
+      }),
+    );
+    signal.throwIfAborted();
+    const plan = characterModelAppearancePlan(
+      appearance,
+      definitions,
+      requestedAnimation,
+    );
+    const animation = acquireCharacterModelAnimation(
+      appearance.body,
+      requestedAnimation,
+    );
+    releases.push(animation.release);
+    const load = (reference: Parameters<typeof acquireModelMedia>[0]) => {
+      signal.throwIfAborted();
+      const lease = acquireModelMedia(reference);
+      releases.push(lease.release);
+      return lease.resource;
+    };
+    const canonical = definitions.get("body");
+    const rig = canonical?.variants[appearance.body].main[0];
+    if (!rig) throw new Error("Canonical character rig is unavailable");
+    const detail = options.detail ?? "full";
+    const variants = [rig, ...plan.map((piece) => piece.variant)];
+    const media = (variant: typeof rig, level: CharacterModelDetail) =>
+      (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
+    const [base, clip, pieces] = await Promise.all([
+      load(media(rig, detail)),
+      animation.resource,
+      Promise.all(
+        plan.map(async (piece) => {
+          const model = await load(media(piece.variant, detail));
+          signal.throwIfAborted();
+          return characterModelPiece(model, piece);
+        }),
+      ),
+    ]);
+    signal.throwIfAborted();
+    actor = createCharacterModel(base.scene, pieces);
+    const layouts = new Map<CharacterAnimationName, boolean>([
+      [requestedAnimation, true],
+    ]);
+    return {
+      ...actor,
+      clip,
+      dispose,
+      /** Missing tiers share full geometry without rebuilding it on every zoom update. */
+      matchesDetail: (next: CharacterModelDetail) =>
+        !disposed &&
+        variants.every(
+          (variant) => media(variant, next).sha256 === media(variant, detail).sha256,
+        ),
+      /** Reuse the rig when a motion keeps the same physical hand selections and covered body regions. */
+      matchesAnimationLayout: (animation: CharacterAnimationName) => {
+        if (disposed) return false;
+        let matches = layouts.get(animation);
+        if (matches === undefined) {
+          matches = characterModelLayoutsMatch(
+            plan,
+            characterModelAppearancePlan(appearance, definitions, animation),
+          );
+          layouts.set(animation, matches);
+        }
+        return matches;
+      },
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+};
+
+/** Resolve coverage, physical hands and identity/material selections before downloading geometry. */
+export const characterModelAppearancePlan = (
+  appearance: SpriteAppearance,
+  definitions: ReadonlyMap<string, CharacterModelProfile>,
+  animation: CharacterAnimationName,
+) => {
+  // Geometry, coverage and palettes share the same verified definition in previews and gameplay.
+  const catalog = {
+    designs: Object.fromEntries(
+      [...definitions].map(([id, profile]) => [id, profile.metadata]),
+    ),
+  };
+  const visible = visibleSpriteLayers(catalog, appearance);
+  const masks = spriteBodyPartMasks(catalog, visible);
+  const selected = new Set(visible);
+  const held = visible.filter((layer) =>
+    definitions
+      .get(layer.profile)
+      ?.variants[appearance.body].main.some((variant) =>
+        variant.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
+      ),
+  );
+  const occupied = new Set<string>();
+  const twoHanded = (layer: SpriteLayer) =>
+    definitions.get(layer.profile)?.metadata.twoHandedAnimations?.includes(animation) ??
+    false;
+  const priority = (layer: SpriteLayer) =>
+    layer.slot === "THROWN" && animation === "throw"
+      ? -1
+      : (["HAND_1", "HAND_2"].includes(layer.slot ?? "") ? 0 : 2) +
+        (twoHanded(layer) ? 0 : 1);
+  for (const layer of held.sort((a, b) => priority(a) - priority(b))) {
+    const hands = twoHanded(layer)
+      ? ["left", "right"]
+      : [layer.mirror ? "left" : "right"];
+    if (hands.some((hand) => occupied.has(hand))) selected.delete(layer);
+    else for (const hand of hands) occupied.add(hand);
+  }
+  const identity = (category: "body" | "hair" | "head") =>
+    visible.find(
+      (layer) => definitions.get(layer.profile)?.metadata.category === category,
+    );
+  const skin = identity("body")?.color ?? "light",
+    hair = identity("hair")?.color ?? "black",
+    eyes = identity("head")?.eyes ?? "blue";
+  const identityProfile = (category: "body" | "hair" | "head") => {
+    const layer = identity(category);
+    return layer && definitions.get(layer.profile);
+  };
+  const identityPalettes = {
+    skin: identityProfile("body")?.identity.skin,
+    hair: identityProfile("hair")?.identity.hair,
+    eyes: identityProfile("head")?.identity.eyes,
+  };
+  return visible
+    .filter((layer) => selected.has(layer))
+    .flatMap((layer) => {
+      const profile = definitions.get(layer.profile);
+      if (!profile)
+        throw new Error(`Character model definition is unavailable: ${layer.profile}`);
+      const variants = profile.variants[appearance.body];
+      const colors = characterModelLayerColors(
+        profile,
+        layer,
+        { skin, hair, eyes },
+        identityPalettes,
+      );
+      // Physical off-hand meshes preserve asymmetric grips; the rig itself is never reflected.
+      const desiredBone = layer.mirror ? "hand_l" : "hand_r";
+      const carriesIn = (rows: typeof variants.main) =>
+        rows.some((variant) =>
+          variant.attachments.some((attachment) => attachment.bone === desiredBone),
+        );
+      const chosen = twoHanded(layer)
+        ? variants.main
+        : carriesIn(variants.main)
+          ? variants.main
+          : variants.offhand && carriesIn(variants.offhand)
+            ? variants.offhand
+            : layer.mirror
+              ? (variants.offhand ?? variants.main)
+              : variants.main;
+      return chosen.map((variant) => ({
+        variant,
+        colors,
+        hiddenRegions: masks.get(layer),
+      }));
+    });
+};
+
+/** Motion changes retain geometry only when physical pieces and body-region masks remain identical. */
+export const characterModelLayoutsMatch = (
+  current: ReturnType<typeof characterModelAppearancePlan>,
+  next: ReturnType<typeof characterModelAppearancePlan>,
+) =>
+  current.length === next.length &&
+  current.every((part, index) => {
+    const other = next[index];
+    return (
+      part.variant === other?.variant &&
+      (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
+      [...(part.hiddenRegions ?? [])].every((region) =>
+        other?.hiddenRegions?.has(region),
+      )
+    );
+  });
+
+/** Carry the same named identity colours and independent material/cloth-zone dyes into linear 3D albedo. */
+const characterModelLayerColors = (
+  profile: CharacterModelProfile,
+  layer: SpriteLayer,
+  identity: { skin: string; hair: string; eyes: string },
+  fallback: CharacterModelProfile["identity"],
+): CharacterModelColors => {
+  const palette = profile.metadata.materialPalette;
+  const normalize = (color: string) => (color === "blonde" ? "yellow" : color);
+  const tint = (color: string | null | undefined) =>
+    color ? palette?.[normalize(color)] : undefined;
+  const materials: CharacterModelColors["materials"] = {};
+  for (const material of characterMaterials) {
+    const value = tint(layer.materialColors?.[material]);
+    if (value) materials[material] = value;
+  }
+  const regions: CharacterModelColors["regions"] = {};
+  for (const zone of characterDyeZones) {
+    const value = tint(layer.materialColors?.[zone]);
+    if (value) for (const region of characterDyeRegions[zone]) regions[region] = value;
+  }
+  return {
+    skin: (profile.identity.skin ?? fallback.skin)?.[normalize(identity.skin)],
+    hair: (profile.identity.hair ?? fallback.hair)?.[normalize(identity.hair)],
+    eyes: (profile.identity.eyes ?? fallback.eyes)?.[normalize(identity.eyes)],
+    base: tint(layer.color) ?? tint(profile.metadata.defaultColor),
+    materials,
+    regions,
+  };
+};
+
+const characterModelPiece = (
+  model: GLTF,
+  plan: ReturnType<typeof characterModelAppearancePlan>[number],
+): CharacterModelPiece => {
+  const nodes = characterModelNodes(model);
+  const node = (name: string) => {
+    const found = nodes.get(name);
+    if (!found) throw new Error("Character model part is unavailable");
+    return found;
+  };
+  const meshes: SkinnedMesh[] = [];
+  for (const part of plan.variant.parts) {
+    const root = node(part.node);
+    if (!part.skinned) continue;
+    root.traverse((object) => {
+      if (object instanceof SkinnedMesh) meshes.push(object);
+    });
+  }
+  return {
+    root: model.scene,
+    meshes,
+    attachments: plan.variant.attachments.map((entry) => ({
+      node: node(entry.node),
+      bone: entry.bone,
+    })),
+    colors: plan.colors,
+    hiddenRegions: plan.hiddenRegions,
+  };
+};

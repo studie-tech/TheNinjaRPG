@@ -11,8 +11,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toaster";
 import {
-  ID_ANIMATION_HIT,
-  ID_ANIMATION_SMOKE,
   IMG_LOGO_SHORT,
   SHURIKEN_SIEGE_LOGO_URL,
   TD_SFX,
@@ -194,9 +192,6 @@ export const ShurikenSiegeApp = () => {
             run={run}
             Arena={TowerDefenseArena}
             appearance={appearance}
-            roster={data.roster}
-            hitAsset={data.assets.find((asset) => asset.id === ID_ANIMATION_HIT)}
-            smokeAsset={data.assets.find((asset) => asset.id === ID_ANIMATION_SMOKE)}
             sfxOn={soundOn}
             onSound={portal.hostControls ? undefined : setSound}
             hostControlsFrame={portal.hostControls}

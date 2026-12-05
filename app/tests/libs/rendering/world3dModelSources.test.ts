@@ -1,0 +1,221 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import { AnimationClip, Group, Skeleton } from "three";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import * as animations from "@/libs/rendering/world3d/characterAnimation";
+import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import * as models from "@/libs/rendering/world3d/characterModel";
+import * as media from "@/libs/rendering/world3d/modelMedia";
+import * as profiles from "@/libs/rendering/world3d/modelProfile";
+import type { CharacterManifestReference } from "@/validators/characterManifest";
+import type { SpriteAppearance } from "@/validators/characterSprites";
+import { deferred } from "../../setup/deferred";
+import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
+
+afterEach(() => vi.restoreAllMocks());
+const reference = (id: string): CharacterManifestReference => ({
+  url: `https://uploadthing.b-cdn.net/f/${id}`,
+  sha256: (id === "shirt" ? "b" : "a").repeat(64),
+  bytes: 100,
+  category: id === "body" ? "body" : "equipment",
+  format: "model",
+});
+const appearance: SpriteAppearance = {
+  version: 1,
+  body: "female",
+  layers: [
+    { profile: "body", slot: "body", color: "light" },
+    { profile: "shirt", slot: "shirt", color: "red" },
+  ],
+};
+const setup = () => {
+  const body = nativeCharacterModel("body");
+  body.metadata.category = "body";
+  body.metadata.replacementSlots = [];
+  body.metadata.replacesBodyParts = [];
+  const shirt = nativeCharacterModel();
+  const directory = { body: reference("body"), shirt: reference("shirt") };
+  const index = vi.spyOn(profiles, "readCharacterModelIndex").mockResolvedValue({
+    version: 1,
+    format: "model",
+    revision: "c".repeat(64),
+    profiles: Object.fromEntries(
+      Object.entries(directory).map(([id, manifest]) => [
+        id,
+        {
+          name: id,
+          image: "https://uploadthing.b-cdn.net/f/poster",
+          hidden: false,
+          manifest,
+        },
+      ]),
+    ),
+  });
+  const releases: ReturnType<typeof vi.fn>[] = [];
+  const acquire = vi
+    .spyOn(profiles, "acquireCharacterModelProfile")
+    .mockImplementation((id) => {
+      const release = vi.fn();
+      releases.push(release);
+      return { resource: Promise.resolve(id === "body" ? body : shirt), release };
+    });
+  const root = new Group(),
+    part = new Group();
+  part.name = "Outfit";
+  root.add(part);
+  const mediaRead = vi.spyOn(media, "acquireModelMedia").mockImplementation(() => {
+    const release = vi.fn();
+    releases.push(release);
+    return {
+      resource: Promise.resolve({
+        scene: root,
+        parser: {
+          associations: new Map([[part, { nodes: 0 }]]),
+          json: { nodes: [{ name: "Outfit" }] },
+        },
+      } as unknown as GLTF),
+      release,
+    };
+  });
+  vi.spyOn(animations, "acquireCharacterModelAnimation").mockReturnValue({
+    resource: Promise.resolve(new AnimationClip("walk", 1, [])),
+    release: vi.fn(),
+  });
+  const dispose = vi.fn();
+  const assemble = vi
+    .spyOn(models, "createCharacterModel")
+    .mockReturnValue({ root: new Group(), skeleton: new Skeleton(), dispose });
+  return {
+    body,
+    shirt,
+    directory,
+    index,
+    acquire,
+    releases,
+    assemble,
+    dispose,
+    mediaRead,
+  };
+};
+it("loads saved native sources without consulting deployment geometry and releases every lease", async () => {
+  const f = setup();
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+    { sources: async () => f.directory },
+  );
+  expect(f.index).not.toHaveBeenCalled();
+  expect(f.acquire).toHaveBeenCalledWith("shirt", f.directory.shirt);
+  expect(f.assemble.mock.calls[0]?.[1][1]?.colors?.base).toEqual(
+    f.shirt.metadata.materialPalette?.red,
+  );
+  actor.dispose();
+  actor.dispose();
+  expect(f.dispose).toHaveBeenCalledTimes(1);
+  expect(f.releases.every((release) => release.mock.calls.length === 1)).toBe(true);
+});
+it("does not resurrect a deleted source from a deployment baseline", async () => {
+  const f = setup();
+  await expect(
+    loadCharacterModelAppearance(appearance, "walk", new AbortController().signal, {
+      sources: async () => ({ body: f.directory.body }),
+    }),
+  ).rejects.toThrow("unavailable: shirt");
+  expect(f.index).not.toHaveBeenCalled();
+  expect(f.acquire).not.toHaveBeenCalled();
+});
+it("shares a baseline lookup only for existing designs awaiting native conversion", async () => {
+  const f = setup();
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+    { sources: async () => ({ body: null, shirt: null }) },
+  );
+  expect(f.index).toHaveBeenCalledTimes(1);
+  expect(f.acquire).toHaveBeenCalledWith("shirt", f.directory.shirt);
+  actor.dispose();
+});
+it("uses an unsaved draft before a saved source while keeping the canonical body authoritative", async () => {
+  const f = setup(),
+    draft = structuredClone(f.shirt);
+  draft.metadata.defaultColor = "blue";
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+    {
+      sources: async () => ({ body: f.directory.body }),
+      profiles: new Map([["shirt", draft]]),
+    },
+  );
+  expect(f.acquire).toHaveBeenCalledTimes(1);
+  expect(f.acquire.mock.calls[0]?.[0]).toBe("body");
+  expect(f.index).not.toHaveBeenCalled();
+  actor.dispose();
+});
+it("acquires no profiles when a scene is cancelled during directory loading", async () => {
+  const f = setup(),
+    pending = deferred<typeof f.directory>(),
+    controller = new AbortController();
+  const request = loadCharacterModelAppearance(appearance, "walk", controller.signal, {
+    sources: () => pending.promise,
+  });
+  controller.abort();
+  pending.resolve(f.directory);
+  await expect(request).rejects.toThrow();
+  expect(f.acquire).not.toHaveBeenCalled();
+});
+
+it("loads only the selected geometry tier and shares it with the canonical rig", async () => {
+  const f = setup();
+  const base = f.body.variants.female.main[0]!,
+    shirt = f.shirt.variants.female.main[0]!;
+  base.detail = {
+    distant: {
+      ...base.media,
+      sha256: "c".repeat(64),
+      url: base.media.url + "-body-distant",
+    },
+  };
+  shirt.detail = {
+    distant: {
+      ...shirt.media,
+      sha256: "d".repeat(64),
+      url: shirt.media.url + "-shirt-distant",
+    },
+  };
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+    {
+      sources: async () => f.directory,
+      detail: "distant",
+    },
+  );
+  const reads = f.mediaRead.mock.calls.map(([ref]) => ref.sha256);
+  expect(reads).toEqual(["c".repeat(64), "c".repeat(64), "d".repeat(64)]);
+  expect(actor.matchesDetail("distant")).toBe(true);
+  expect(actor.matchesDetail("full")).toBe(false);
+  actor.dispose();
+});
+
+it("reuses full geometry for absent detail levels without changing dyes or coverage", async () => {
+  const f = setup();
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+    {
+      sources: async () => f.directory,
+      detail: "distant",
+    },
+  );
+  expect(actor.matchesDetail("full")).toBe(true);
+  expect(actor.matchesDetail("medium")).toBe(true);
+  expect(f.assemble.mock.calls[0]?.[1][1]?.colors?.base).toEqual(
+    f.shirt.metadata.materialPalette?.red,
+  );
+  actor.dispose();
+});

@@ -48,21 +48,20 @@ The build takes these options:
 
 The build:
 
-1. Snapshots the enemy roster, sounds and character catalog from the live game's public
-   API (`https://www.theninja-rpg.com`). Pass `--api` to the script to use another server.
-2. Collects every media file the arena can load and downloads it into the zip:
-   - enemy sheets
-   - the hero's character layers
-   - every terrain look and decoration for 400 arena seeds, with their baked shadows
-   - effects, sounds, stage art and logos
+1. Snapshots sound effects from the live game's public API
+   (`https://www.theninja-rpg.com`). Pass `--api` to use another server.
+2. Resolves native character definitions and downloads their selected body, outfit,
+   physical-hand, animation and texture dependencies. It also includes all native
+   scenery variants, sentries, projectiles, damage glyphs, sounds, stage art and logos.
+   Seeded terrain is generated locally rather than archived as painted tile images.
 
-   Portals then serve the whole game from their own CDN; Poki, for one, blocks outside
-   requests entirely. Downloads are cached in `~/.cache/shuriken-siege`.
+   Portals serve the complete dependency graph from their own CDN, including hosts
+   that block outside requests. Downloads are cached in `~/.cache/shuriken-siege`.
 3. Bundles the game with Bun, builds its CSS with Tailwind, and writes `index.html`,
    `data.json`, `main.js`, `app.css` and `assets/`.
 
-A zip is about 27 MB and 270 files, inside every portal's limits, and Shuriken Siege loads
-its lobby before any enemy art.
+The build prints its media count and archive size. Shuriken Siege loads its lobby
+before preparing native battlefield graphics.
 
 ## Targets
 

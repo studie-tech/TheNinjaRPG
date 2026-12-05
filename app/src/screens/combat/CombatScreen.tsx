@@ -13,7 +13,6 @@ import {
   BATTLE_ARENA_HEAL_COST,
   ManualStartBattleTypes,
 } from "@/drizzle/constants";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import {
   type CombatLayoutComponentId,
   useAutoCombatSetting,
@@ -125,12 +124,6 @@ export function CombatScreen() {
     if (userData?.battleId) setLastBattleId(userData.battleId);
   }, [userData?.battleId]);
   const requestedBattleId = userData?.battleId ?? lastBattleId;
-  // The battlefield reuses the catalog travel already holds, refreshing it for later scenes;
-  // a cold cache loads it alongside the battle rather than after it.
-  const loadCharacterCatalog = useCharacterCatalogLoader({
-    revalidateInBackground: true,
-    preload: !!requestedBattleId,
-  });
   const { data, isLoading, isSuccess, isError, isFetching, refetch } =
     api.combat.getBattle.useQuery(
       { battleId: requestedBattleId },
@@ -501,7 +494,6 @@ export function CombatScreen() {
       config={config}
       endTurnKey={hotkeys.byAction.wait}
       arenaActions={arenaActions}
-      loadCharacterCatalog={loadCharacterCatalog}
     />
   );
 

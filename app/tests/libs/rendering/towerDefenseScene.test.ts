@@ -1,381 +1,306 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import {
-  Assets,
-  type Container,
-  Container as PixiContainer,
-  Texture,
-  UniformGroup,
-} from "pixi.js";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
-import * as animationTextures from "@/libs/rendering/animationTextures";
-import * as character from "@/libs/rendering/primitives/character";
-import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
-import * as runtime from "@/libs/rendering/runtime";
+  AnimationClip,
+  BoxGeometry,
+  Color,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  Raycaster,
+  Scene,
+  Vector2,
+  Vector3,
+} from "three";
+import { renderingFrames } from "@/libs/rendering/frameLoop";
 import {
   createTowerDefenseScene,
-  type TowerDefenseRosterEntry,
   type TowerDefenseSceneView,
 } from "@/libs/rendering/scenes/towerDefense";
-import type { CharacterAnimation } from "@/libs/spriteAnimations";
-import { createRun, stepRun, type TdState } from "@/libs/towerDefense/sim";
+import * as appearance from "@/libs/rendering/world3d/characterAppearance";
+import * as crowds from "@/libs/rendering/world3d/characterCrowd";
+import * as motion from "@/libs/rendering/world3d/characterMotion";
+import * as feedback from "@/libs/rendering/world3d/combatFeedback";
+import * as world from "@/libs/rendering/world3d/scene";
+import * as actors from "@/libs/rendering/world3d/towerDefenseActors";
+import * as models from "@/libs/rendering/world3d/towerDefenseModels";
+import * as overlays from "@/libs/rendering/world3d/towerDefenseOverlay";
+import * as terrain from "@/libs/rendering/world3d/towerDefenseTerrain";
+import { createRun } from "@/libs/towerDefense/sim";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
-import type { SpriteAppearance } from "@/validators/characterSprites";
 
-const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
-const cleanups: (() => void)[] = [];
-beforeEach(() => {
+const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia"),
+  cleanups: (() => void)[] = [];
+beforeEach(() =>
   Object.defineProperty(globalThis, "matchMedia", {
     configurable: true,
-    value: () => ({ matches: false }),
-  });
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
-  vi.spyOn(Assets, "unload").mockResolvedValue(undefined);
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
-    () =>
-      ({
-        scale() {},
-        createRadialGradient: () => ({ addColorStop() {} }),
-        fillRect() {},
-        fillText() {},
-        strokeText() {},
-        createLinearGradient: () => ({ addColorStop() {} }),
-        measureText: () => ({ width: 24 }),
-      }) as never,
-  );
-});
+    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  }),
+);
 afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
   vi.restoreAllMocks();
-  if (originalMatchMedia)
-    Object.defineProperty(globalThis, "matchMedia", originalMatchMedia);
+  if (original) Object.defineProperty(globalThis, "matchMedia", original);
   else Reflect.deleteProperty(globalThis, "matchMedia");
 });
 
-describe("tower defense scene", () => {
-  it("recycles enemy display objects and drains the event queue", async () => {
-    const { game, frame } = fakeRenderer();
-    const state = runWithEnemies(3);
-    const view = viewOf(state);
-    const scene = await createTowerDefenseScene(sceneOptions(view));
-    const actors = actorLayer(game.stage);
-    const crowd = state.enemies.length;
-
-    state.events.push({ type: "wave", boss: false, titan: false, eras: [] });
-    frame();
-    expect(state.events).toHaveLength(0);
-    // The hero plus one root per living enemy.
-    expect(actors.children).toHaveLength(1 + crowd);
-    const roots = actors.children.slice(1);
-
-    const template = state.enemies[0];
-    if (!template) throw new Error("Run has no enemies");
-    state.enemies = [];
-    frame();
-    expect(actors.children).toHaveLength(1);
-    for (const root of roots) expect(root.destroyed).toBe(false);
-
-    // New enemies take the released records instead of building new ones.
-    state.enemies = Array.from({ length: crowd }, (_, index) => ({
-      ...template,
-      id: 10_000 + index,
-      boss: index === 0,
-      elite: index === 1,
-      shield: 5,
-      maxShield: 10,
-      hp: template.maxHp / 2,
-    }));
-    frame();
-    expect(actors.children).toHaveLength(1 + crowd);
-    for (const root of actors.children.slice(1))
-      expect(roots.includes(root)).toBe(true);
-
-    // Released records still in the pool are destroyed with the scene.
-    state.enemies = state.enemies.slice(1);
-    frame();
-    const pooled = roots.filter((root) => !root.parent);
-    expect(pooled).toHaveLength(1);
-    scene.dispose();
-    for (const root of roots) expect(root.destroyed).toBe(true);
+const fixture = () => {
+  const mount = document.createElement("div"),
+    canvas = document.createElement("canvas"),
+    owner = new AbortController(),
+    camera = new OrthographicCamera(),
+    scene = new Scene(),
+    dispose = vi.fn(),
+    renderNow = vi.fn(),
+    listeners = new Set<(now: number) => void>(),
+    state = createRun(
+      { seed: "native", startWave: 1, bestWave: 1, level: 1, dojo: {} },
+      true,
+    ),
+    view: TowerDefenseSceneView = { state, pending: 0, reticle: null, mode: "aim" };
+  document.body.append(mount);
+  mount.append(canvas);
+  cleanups.push(() => {
+    owner.abort();
+    mount.remove();
   });
-});
-
-describe("tower defense clones", () => {
-  it("builds the six clones once, however many frames wait on the first", async () => {
-    const { game, frame } = fakeRenderer({ characterCatalog: {} as CharacterCatalog });
-    const pending: ((value: character.LayeredCharacter) => void)[] = [];
-    const build = vi
-      .spyOn(character, "createLayeredCharacter")
-      .mockImplementation((_game, _appearance, mode) =>
-        mode === "travel"
-          ? new Promise((resolve) => pending.push(resolve))
-          : Promise.resolve(fakeCharacter()),
-      );
-    const state = createRun({
-      seed: "clones",
-      startWave: 1,
-      bestWave: 0,
-      level: 1,
-      dojo: {},
-    });
-    const view = viewOf(state);
-    await createTowerDefenseScene({
-      ...sceneOptions(view),
-      appearance: { layers: [] } as unknown as SpriteAppearance,
-    });
-    const travel = () => build.mock.calls.filter(([, , mode]) => mode === "travel");
-    state.clonesUntil = state.tick + 100;
-    state.events.push({ type: "ultimate", ultimate: "clones", x: 0, y: 0 } as never);
-    for (let i = 0; i < 10; i++) frame();
-    expect(travel()).toHaveLength(1);
-    while (pending.length > 0) {
-      pending.shift()?.(fakeCharacter());
-      await Promise.resolve();
-      await Promise.resolve();
-      frame();
-    }
-    expect(travel()).toHaveLength(6);
-    // Six clones circle the hero, and nothing builds more.
-    expect(
-      actorLayer(game.stage).children.filter((child) => child.visible),
-    ).toHaveLength(1 + 6);
-    for (let i = 0; i < 10; i++) frame();
-    expect(travel()).toHaveLength(6);
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: 800,
+    bottom: 600,
+    width: 800,
+    height: 600,
+    toJSON() {},
   });
-
-  it("stops building clones once the scene is gone", async () => {
-    const { game, frame } = fakeRenderer({ characterCatalog: {} as CharacterCatalog });
-    const pending: ((value: character.LayeredCharacter) => void)[] = [];
-    const build = vi
-      .spyOn(character, "createLayeredCharacter")
-      .mockImplementation((_game, _appearance, mode) =>
-        mode === "travel"
-          ? new Promise((resolve) => pending.push(resolve))
-          : Promise.resolve(fakeCharacter()),
-      );
-    const state = createRun({
-      seed: "clones",
-      startWave: 1,
-      bestWave: 0,
-      level: 1,
-      dojo: {},
-    });
-    const scene = await createTowerDefenseScene({
-      ...sceneOptions(viewOf(state)),
-      appearance: { layers: [] } as unknown as SpriteAppearance,
-    });
-    const layer = actorLayer(game.stage);
-    state.clonesUntil = state.tick + 100;
-    frame();
-    const actors = layer.children.length;
-    scene.dispose();
-    pending.shift()?.(fakeCharacter());
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(build.mock.calls.filter(([, , mode]) => mode === "travel")).toHaveLength(1);
-    expect(layer.children.length).toBeLessThanOrEqual(actors);
-  });
-});
-
-describe("tower defense enemy art", () => {
-  it("releases a character's sheets once its enemies have been gone a while", async () => {
-    const { frame } = fakeRenderer();
-    const releases = new Map<string, ReturnType<typeof vi.fn>>();
-    vi.spyOn(animationTextures, "acquireAnimationTexture").mockImplementation(
-      (animation) => {
-        const release = vi.fn();
-        releases.set(animation.url, release);
-        return { resource: Promise.resolve(Texture.WHITE), release };
-      },
-    );
-    const state = runWithEnemies(2);
-    const view = viewOf(state);
-    await createTowerDefenseScene({ ...sceneOptions(view), roster: [ninja()] });
-    frame();
-    expect([...releases.keys()].sort()).toEqual(["idle", "move"]);
-    const living = state.enemies;
-    state.enemies = [];
-    // A short gap keeps the sheets for the next wave.
-    frame(5_000);
-    for (const release of releases.values()) expect(release).not.toHaveBeenCalled();
-    frame(21_000);
-    for (const release of releases.values()) expect(release).toHaveBeenCalledTimes(1);
-    // The character's next enemy leases its sheets again.
-    releases.clear();
-    state.enemies = living;
-    frame();
-    expect([...releases.keys()].sort()).toEqual(["idle", "move"]);
-  });
-});
-
-describe("tower defense enemy art budget", () => {
-  it("asks again for sheets the atlas budget refused while the character is on the field", async () => {
-    const { frame } = fakeRenderer();
-    let room = false;
-    const leased: string[] = [];
-    const acquire = vi
-      .spyOn(animationTextures, "acquireAnimationTexture")
-      .mockImplementation((animation) => {
-        if (!room) return undefined;
-        leased.push(animation.url);
-        return { resource: Promise.resolve(Texture.WHITE), release: vi.fn() };
-      });
-    const state = runWithEnemies(2);
-    await createTowerDefenseScene({
-      ...sceneOptions(viewOf(state)),
-      roster: [ninja()],
-    });
-    frame();
-    expect(acquire).toHaveBeenCalled();
-    expect(leased).toHaveLength(0);
-    room = true;
-    // Retries are spaced out, so a full budget is not polled every frame.
-    frame(100);
-    expect(leased).toHaveLength(0);
-    frame(1_000);
-    expect(leased.sort()).toEqual(["idle", "move"]);
-    // Leased sheets are not requested again.
-    const calls = acquire.mock.calls.length;
-    frame(1_000);
-    expect(acquire.mock.calls.length).toBe(calls);
-  });
-});
-
-describe("tower defense frame loop", () => {
-  it("stops animating once a finished run has played its closing effects", async () => {
-    const { game, frame } = fakeRenderer();
-    const state = runWithEnemies(1);
-    await createTowerDefenseScene(sceneOptions(viewOf(state)));
-    const animating = game.setAnimating as ReturnType<typeof vi.fn>;
-    frame();
-    expect(animating).toHaveBeenLastCalledWith(true);
-    state.over = true;
-    frame();
-    expect(animating).toHaveBeenLastCalledWith(true);
-    frame(1_000);
-    expect(animating).toHaveBeenLastCalledWith(true);
-    frame(1_500);
-    expect(animating).toHaveBeenLastCalledWith(false);
-  });
-});
-
-const ninja = (): TowerDefenseRosterEntry => ({
-  userId: "ninja",
-  username: "Ninja",
-  level: 1,
-  avatar: null,
-  animations: { move: sheet("move"), idle: sheet("idle") },
-});
-
-const sceneOptions = (view: TowerDefenseSceneView) => ({
-  mount: document.createElement("div"),
-  signal: new AbortController().signal,
-  onError: vi.fn(),
-  seed: "scene",
-  roster: [] as TowerDefenseRosterEntry[],
-  onFrame() {},
-  getView: () => view,
-  onTap: vi.fn(),
-});
-
-const viewOf = (state: TdState): TowerDefenseSceneView => ({
-  state,
-  pending: 0,
-  reticle: null,
-  mode: "aim",
-});
-
-const fakeCharacter = (): character.LayeredCharacter =>
-  ({
-    sprite: new PixiContainer(),
-    render: () => {},
-    durations: {},
-    hasHeadgear: false,
-    layers: [],
-  }) as unknown as character.LayeredCharacter;
-
-const sheet = (url: string): CharacterAnimation => ({
-  id: url,
-  name: url,
-  url,
-  smallUrl: null,
-  columns: 1,
-  rows: 1,
-  frameCount: 1,
-  fps: 8,
-  facing: "right",
-});
-
-/** Steps a fresh run until at least `count` enemies are on the field. */
-const runWithEnemies = (count: number): TdState => {
-  const state = createRun({
-    seed: "pool",
-    startWave: 1,
-    bestWave: 0,
-    level: 1,
-    dojo: {},
-  });
-  for (let tick = 0; tick < 2_000; tick++) {
-    if (state.enemies.length >= count) return state;
-    stepRun(state);
-  }
-  throw new Error("Run never fielded enough enemies");
-};
-
-const actorLayer = (stage: Container) => {
-  const camera = stage.children[0];
-  const world = camera?.children[0];
-  const layer = world?.children.find((child) => child.label === "tower-defense-actors");
-  if (!layer) throw new Error("Actor layer missing");
-  return layer;
-};
-
-const fakeRenderer = (options: { characterCatalog?: CharacterCatalog } = {}) => {
-  let update: (frame: GameFrame) => void = () => {};
-  let now = 1_000;
-  const owned = new Set<() => void>();
-  let disposed = false;
-  const canvas = document.createElement("canvas");
+  let active = true;
   const game = {
-    visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
-    characterCatalog: options.characterCatalog,
-    stage: new PixiContainer(),
+    scene,
+    camera,
     canvas,
-    animation: new UniformGroup({ uTime: { value: 0, type: "f32" } }),
-    renderer: {
-      width: 800,
-      height: 440,
-      gl: { MAX_TEXTURE_SIZE: 0x0d33, getParameter: () => 4096 },
+    controls: { enabled: true, target: new Vector3() },
+    lighting: {
+      sun: { color: new Color(), position: new Vector3(), intensity: 1 },
+      ambient: { intensity: 1 },
     },
-    assets: { texture: async () => Texture.WHITE },
-    signal: new AbortController().signal,
-    isDisposed: () => disposed,
-    own: (dispose: () => void) => {
-      owned.add(dispose);
+    visualEffects: DEFAULT_VISUAL_EFFECTS,
+    isActive: () => active,
+    renderNow,
+    setShadows: vi.fn(),
+    setOnChange: (value: () => void) => {
+      wake = value;
     },
-    disown: (dispose: () => void) => {
-      owned.delete(dispose);
+    dispose,
+    rayAt: (event: PointerEvent) => {
+      const ray = new Raycaster();
+      ray.setFromCamera(
+        new Vector2(event.clientX / 400 - 1, 1 - event.clientY / 300),
+        camera,
+      );
+      return ray;
     },
-    setAnimating: vi.fn(),
-    invalidate: vi.fn(),
-    setUpdate: (callback: typeof update) => {
-      update = callback;
-    },
-    setResize: (resize: (width: number, height: number) => void) => resize(800, 440),
-    listen: vi.fn(),
-    dispose: () => {
-      if (disposed) return;
-      disposed = true;
-      game.stage.destroy({ children: true, texture: false, textureSource: false });
-      for (const dispose of owned) dispose();
-      owned.clear();
-    },
-  } as unknown as GameRenderer;
-  vi.spyOn(runtime, "createGameRenderer").mockImplementation(async () => game);
-  cleanups.push(game.dispose);
-  const frame = (elapsed = 16) => {
-    now += elapsed;
-    update({ now, delta: 0.016, reducedMotion: false });
   };
-  return { game, frame };
+  let wake = () => {};
+  vi.spyOn(world, "createWorldScene").mockReturnValue(game as never);
+  vi.spyOn(renderingFrames, "subscribe").mockImplementation((callback) => {
+    listeners.add(callback);
+    return () => {
+      listeners.delete(callback);
+    };
+  });
+  const root = () => ({ container: new Group(), dispose: vi.fn() }),
+    ground = {
+      ...root(),
+      point: (x: number, y: number, above = 0, target = new Vector3()) =>
+        target.set(x * 1.5, above, -y * 1.5),
+    },
+    enemies = {
+      ...root(),
+      records: new Map(),
+      sync: vi.fn(),
+      render: vi.fn(),
+      attack: vi.fn(),
+    },
+    props = {
+      ...root(),
+      discharge: vi.fn(),
+      sync: vi.fn(),
+      render: vi.fn(),
+      launch: vi.fn(),
+    },
+    hero = {
+      root: new Group(),
+      prepare: vi.fn(async () => {}),
+      setDetail: vi.fn(),
+      render: vi.fn(),
+      duration: () => 0.6,
+      dispose: vi.fn(),
+    },
+    numbers = { ...root(), ready: async () => {}, animate: vi.fn(), show: vi.fn() },
+    overlay = { event: vi.fn(), render: vi.fn(), dispose: vi.fn() },
+    clone = { ...root(), begin: vi.fn(), add: vi.fn(), commit: vi.fn() },
+    cloneModel = {
+      root: new Group(),
+      clip: new AnimationClip("walk", 1, []),
+      dispose: vi.fn(),
+    };
+  vi.spyOn(terrain, "createWorldTowerDefenseTerrain").mockResolvedValue(ground);
+  vi.spyOn(actors, "createTowerDefenseActors").mockResolvedValue(enemies as never);
+  vi.spyOn(models, "createTowerDefenseModels").mockResolvedValue(props);
+  vi.spyOn(motion, "createCharacterModelMotion").mockResolvedValue(hero as never);
+  vi.spyOn(appearance, "loadCharacterModelAppearance").mockResolvedValue(
+    cloneModel as never,
+  );
+  vi.spyOn(crowds, "createCharacterCrowd").mockReturnValue(clone);
+  vi.spyOn(feedback, "createWorldCombatFeedback").mockReturnValue(numbers as never);
+  vi.spyOn(overlays, "createTowerDefenseOverlay").mockReturnValue(overlay);
+  const onFrame = vi.fn(),
+    onTap = vi.fn(),
+    onError = vi.fn(),
+    playSound = vi.fn();
+  return {
+    mount,
+    canvas,
+    state,
+    view,
+    game,
+    ground,
+    enemies,
+    props,
+    hero,
+    numbers,
+    overlay,
+    clone,
+    cloneModel,
+    listeners,
+    frame: (now: number) => {
+      for (const callback of [...listeners]) callback(now);
+    },
+    activate: (value: boolean) => {
+      active = value;
+      wake();
+    },
+    options: {
+      mount,
+      signal: owner.signal,
+      seed: "native",
+      getView: () => view,
+      onFrame,
+      onTap,
+      onError,
+      playSound,
+    },
+  };
 };
+
+describe("native tower defence controller", () => {
+  it("keeps unlit equipment translucent and shadowless on hero decoys", async () => {
+    const f = fixture(),
+      geometry = new BoxGeometry(),
+      material = new MeshBasicMaterial(),
+      flame = new Mesh(geometry, material);
+    flame.castShadow = true;
+    f.clone.container.add(flame);
+    const instance = await createTowerDefenseScene(f.options);
+    cleanups.push(instance.dispose, () => {
+      geometry.dispose();
+      material.dispose();
+    });
+    expect(flame.castShadow).toBe(false);
+    expect(material.opacity).toBe(0.5);
+    expect(material.transparent).toBe(true);
+    expect(material.depthWrite).toBe(false);
+  });
+  it("drains events once, preserves due ticks and sound throttles, and releases every owned scene resource", async () => {
+    const f = fixture(),
+      instance = await createTowerDefenseScene(f.options);
+    cleanups.push(instance.dispose);
+    f.state.events.length = 0;
+    f.state.events.push({
+      type: "throw",
+      from: "hero",
+      x: 0,
+      y: 0,
+      targetId: 7,
+      due: 9,
+      crit: false,
+      element: "physical",
+    });
+    f.frame(100);
+    expect(f.state.events).toHaveLength(0);
+    expect(f.props.launch).toHaveBeenCalledTimes(1);
+    expect(f.props.launch.mock.calls[0]?.[0]).toMatchObject({ targetId: 7, due: 9 });
+    expect(f.options.playSound).toHaveBeenCalledWith("throw", 0.12);
+    f.frame(120);
+    expect(f.props.launch).toHaveBeenCalledTimes(1);
+    expect(f.hero.render).toHaveBeenLastCalledWith("slash", 0.02, false);
+    instance.dispose();
+    instance.dispose();
+    for (const value of [
+      f.ground,
+      f.enemies,
+      f.props,
+      f.hero,
+      f.numbers,
+      f.overlay,
+      f.clone,
+      f.cloneModel,
+      f.game,
+    ])
+      expect(value.dispose).toHaveBeenCalledTimes(1);
+    expect(f.listeners.size).toBe(0);
+    const count = f.options.onFrame.mock.calls.length;
+    f.frame(200);
+    expect(f.options.onFrame).toHaveBeenCalledTimes(count);
+  });
+
+  it("maps ground taps through the physical camera and suspends the frame clock offscreen", async () => {
+    const f = fixture(),
+      instance = await createTowerDefenseScene(f.options);
+    cleanups.push(instance.dispose);
+    f.frame(100);
+    const p = new Vector3(3, 0, -4.5).project(f.game.camera);
+    f.canvas.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        button: 0,
+        clientX: (p.x + 1) * 400,
+        clientY: (1 - p.y) * 300,
+      }),
+    );
+    expect(f.options.onTap.mock.calls[0]?.[0].x).toBeCloseTo(2, 6);
+    expect(f.options.onTap.mock.calls[0]?.[0].y).toBeCloseTo(3, 6);
+    f.canvas.dispatchEvent(new PointerEvent("pointerdown", { button: 2 }));
+    expect(f.options.onTap).toHaveBeenCalledTimes(1);
+    f.activate(false);
+    expect(f.listeners.size).toBe(0);
+    f.activate(true);
+    expect(f.listeners.size).toBe(1);
+    f.frame(1000);
+    expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
+  });
+
+  it("keeps the final death pose and settles a finished arena, and cleans up a failed initialization", async () => {
+    const f = fixture(),
+      instance = await createTowerDefenseScene(f.options);
+    cleanups.push(instance.dispose);
+    f.state.over = true;
+    f.state.won = false;
+    f.frame(100);
+    f.frame(2200);
+    expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("die");
+    expect(f.listeners.size).toBe(0);
+    instance.dispose();
+    const second = fixture();
+    vi.spyOn(terrain, "createWorldTowerDefenseTerrain").mockRejectedValueOnce(
+      new Error("Missing scenery"),
+    );
+    await expect(createTowerDefenseScene(second.options)).rejects.toThrow(
+      "Missing scenery",
+    );
+    expect(second.game.dispose).toHaveBeenCalledTimes(1);
+    expect(second.props.dispose).toHaveBeenCalledTimes(1);
+    expect(second.enemies.dispose).toHaveBeenCalledTimes(1);
+  });
+});

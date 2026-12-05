@@ -4,6 +4,8 @@ export const MAX_FRAME_RATE = 60;
 export const AMBIENT_FRAME_RATE = 30;
 /** While motion is frozen and only clock-driven lighting or late artwork can change the picture. */
 export const STILL_FRAME_RATE = 1;
+/** Below this rate continuous scenes sleep between frames rather than measuring every refresh. */
+export const TIMED_FRAME_RATE = 10;
 /** Assumed until measured so initial frames use a paced interval on high-refresh displays. */
 const DEFAULT_REFRESH_MS = 1000 / 120;
 /** Consecutive callback gaps sampled for the refresh estimate; longer gaps are stalls, not vsyncs. */
@@ -69,3 +71,9 @@ export const createFrameLoop = (
     },
   };
 };
+
+/** All visible scene renderers share the browser's refresh estimate and one animation-frame request. */
+export const renderingFrames = createFrameLoop(
+  (callback) => requestAnimationFrame(callback),
+  (id) => cancelAnimationFrame(id),
+);

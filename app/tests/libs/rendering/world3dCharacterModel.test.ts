@@ -1,0 +1,209 @@
+import { describe, expect, it } from "bun:test";
+import type { Object3D } from "three";
+import {
+  Bone,
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  RepeatWrapping,
+  Skeleton,
+  SkinnedMesh,
+  Texture,
+  Vector3,
+} from "three";
+import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
+
+const template = () => {
+  const root = new Group(),
+    hip = new Bone(),
+    hand = new Bone();
+  hip.name = "hip";
+  hand.name = "hand";
+  hand.position.y = 1;
+  hip.add(hand);
+  root.add(hip);
+  root.updateMatrixWorld(true);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([0, 1, 0, 0.1, 1, 0, 0, 1.1, 0]), 3),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new BufferAttribute(new Uint8Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+  );
+  const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial());
+  root.add(mesh);
+  mesh.bind(new Skeleton([hip, hand]), new Matrix4());
+  return { root, mesh, hip, hand };
+};
+
+describe("3D character assembly", () => {
+  it("batches equivalent leased materials without reading image pixels and keeps different samplers separate", () => {
+    const rig = template(),
+      garment = template();
+    const texture = new Texture({ width: 1, height: 1 } as never);
+    const sampler = texture.clone();
+    rig.mesh.material = new MeshStandardMaterial({ map: texture });
+    garment.mesh.material = new MeshStandardMaterial({ map: sampler });
+    rig.mesh.material.name = "body";
+    garment.mesh.material.name = "garment";
+    const pieces = [rig, garment].map((entry) => ({
+      root: entry.root,
+      meshes: [entry.mesh],
+      attachments: [],
+    }));
+    const batched = createCharacterModel(rig.root, pieces);
+    const visible: SkinnedMesh[] = [];
+    batched.root.traverseVisible((node) => {
+      if (node instanceof SkinnedMesh) visible.push(node);
+    });
+    expect(visible).toHaveLength(1);
+    expect(visible[0]?.geometry.getAttribute("position").count).toBe(6);
+    batched.dispose();
+    sampler.wrapS = RepeatWrapping;
+    const separate = createCharacterModel(rig.root, pieces);
+    let count = 0;
+    separate.root.traverseVisible((node) => {
+      if (node instanceof SkinnedMesh) count++;
+    });
+    expect(count).toBe(2);
+    expect(texture.source).toBe(sampler.source);
+    expect(rig.mesh.geometry.getAttribute("position").count).toBe(3);
+    separate.dispose();
+    texture.dispose();
+    sampler.dispose();
+  });
+  it("keeps independent skin and rigid equipment palettes without changing source colours", () => {
+    const rig = template();
+    const geometry = rig.mesh.geometry;
+    geometry.setAttribute(
+      "color",
+      new BufferAttribute(new Float32Array(9).fill(0.5), 3),
+    );
+    for (const [name, value] of [
+      ["_surface", 4],
+      ["_body_region", 1],
+      ["_dye_channel", 1],
+      ["_dye_shade", 1],
+    ] as const)
+      geometry.setAttribute(
+        name,
+        new BufferAttribute(new Uint8Array(3).fill(value), 1),
+      );
+    const socket = new Group();
+    socket.add(new Mesh(geometry, rig.mesh.material));
+    const piece = {
+      root: rig.root,
+      meshes: [rig.mesh],
+      attachments: [{ node: socket, bone: "hand" }],
+    };
+    const a = createCharacterModel(rig.root, [
+      { ...piece, colors: { base: [1, 0, 0] } },
+    ]);
+    const b = createCharacterModel(rig.root, [
+      { ...piece, colors: { base: [0, 0, 1] } },
+    ]);
+    const colors = (root: Object3D) => {
+      const values: number[][] = [];
+      root.traverseVisible((object) => {
+        if (object instanceof Mesh) {
+          const color = object.geometry.getAttribute("color");
+          if (color) values.push([color.getX(0), color.getY(0), color.getZ(0)]);
+        }
+      });
+      return values;
+    };
+    expect(colors(a.root)).toEqual([
+      [1, 0, 0],
+      [1, 0, 0],
+    ]);
+    expect(colors(b.root)).toEqual([
+      [0, 0, 1],
+      [0, 0, 1],
+    ]);
+    expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
+    a.dispose();
+    b.dispose();
+    expect(geometry.getAttribute("color").getX(0)).toBe(0.5);
+  });
+
+  it("keeps independent poses, clothes and hand attachments aligned without owning source resources", () => {
+    const rig = template(),
+      garment = template();
+    const socket = new Group();
+    socket.position.set(0.05, 0.02, 0);
+    const weapon = new Mesh(new BoxGeometry(0.1, 0.6, 0.1), garment.mesh.material);
+    socket.add(weapon);
+    const pieces = [
+      {
+        root: garment.root,
+        meshes: [garment.mesh],
+        attachments: [{ node: socket, bone: "hand" }],
+      },
+    ];
+    const a = createCharacterModel(rig.root, pieces);
+    const b = createCharacterModel(rig.root, pieces);
+    const hand = a.skeleton.bones[1];
+    if (!hand) throw new Error("Missing actor hand");
+    a.root.position.set(4, 2, -3);
+    hand.rotation.z = Math.PI / 2;
+    a.root.updateMatrixWorld(true);
+    b.root.updateMatrixWorld(true);
+    const dressed = a.root.children
+      .flatMap((child) => child.children)
+      .find((child) => child instanceof SkinnedMesh);
+    if (!(dressed instanceof SkinnedMesh)) throw new Error("Missing garment");
+    const vertex = new Vector3().fromBufferAttribute(
+      dressed.geometry.getAttribute("position"),
+      0,
+    );
+    dressed.localToWorld(dressed.applyBoneTransform(0, vertex));
+    expect(vertex.distanceTo(new Vector3(4, 3, -3))).toBeLessThan(1e-5);
+    const attached = hand.children.find((child) => child instanceof Group);
+    if (!attached) throw new Error("Missing weapon socket");
+    const position = attached.getWorldPosition(new Vector3());
+    expect(position.distanceTo(new Vector3(3.98, 3.05, -3))).toBeLessThan(1e-5);
+    expect(b.skeleton.bones[1]?.rotation.z).toBeCloseTo(0, 6);
+    expect(rig.hand.rotation.z).toBe(0);
+    expect(garment.mesh.visible).toBe(true);
+    expect(socket.parent).toBeNull();
+    let sourceDisposals = 0,
+      instanceDisposals = 0;
+    garment.mesh.geometry.addEventListener("dispose", () => sourceDisposals++);
+    garment.mesh.material.addEventListener("dispose", () => sourceDisposals++);
+    weapon.geometry.addEventListener("dispose", () => sourceDisposals++);
+    dressed.geometry.addEventListener("dispose", () => instanceDisposals++);
+    a.dispose();
+    a.dispose();
+    expect(instanceDisposals).toBe(1);
+    expect(sourceDisposals).toBe(0);
+    expect(b.root.parent).toBeNull();
+    b.dispose();
+  });
+
+  it("rejects equipment on a missing joint without modifying the shared template", () => {
+    const rig = template();
+    const socket = new Group();
+    expect(() =>
+      createCharacterModel(rig.root, [
+        {
+          root: rig.root,
+          meshes: [],
+          attachments: [{ node: socket, bone: "unavailable" }],
+        },
+      ]),
+    ).toThrow("attachment joint");
+    expect(rig.mesh.visible).toBe(true);
+    expect(rig.root.children).toHaveLength(2);
+    expect(socket.parent).toBeNull();
+  });
+});

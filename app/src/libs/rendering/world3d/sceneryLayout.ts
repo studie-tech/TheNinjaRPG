@@ -1,0 +1,92 @@
+import alea from "alea";
+import type { Grid } from "honeycomb-grid";
+import { Matrix4, Quaternion, Vector3 } from "three";
+import type { TerrainHex } from "@/libs/hexgrid";
+import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
+import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
+import {
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
+import { worldAssetSource } from "@/libs/rendering/worldAssetSources";
+import { transformImageUrl } from "@/utils/image";
+
+/** Resolve exact authored artwork identities and preserve their clearances, offsets and apparent size in physical space. */
+export const worldSceneryLayout = (
+  descriptions: readonly WorldSpriteDescription[],
+  grid: Grid<TerrainHex>,
+  catalog: WorldSceneryCatalog,
+) => {
+  const sources = new Map(
+    catalog.sources.map((entry) => [
+      sourceKey(entry.image, entry.frame),
+      entry.profile,
+    ]),
+  );
+  const groups = new Map<
+    string,
+    { definition: WorldSceneryCatalog["models"][string]; matrices: Matrix4[] }
+  >();
+  let missingAssets = 0;
+  for (const description of descriptions) {
+    if (!["decoration", "garden", "street-light"].includes(description.kind)) continue;
+    const contact = description.groundPoint ?? {
+      x: description.x,
+      y: description.groundY,
+    };
+    const tile = grid.pointToHex(contact, { allowOutside: false });
+    if (!tile) continue;
+    const profile = sources.get(sourceKey(description.image, description.frame));
+    const definition = profile && catalog.models[profile];
+    const scale =
+      definition &&
+      (description.size * 2 * WORLD_HEX_RADIUS) / tile.width / definition.displayHeight;
+    if (!profile || !definition || !scale || !Number.isFinite(scale) || scale < 0) {
+      missingAssets++;
+      continue;
+    }
+    const point = worldGroundPoint(contact, tile.width);
+    const yaw =
+      description.rotation ||
+      (definition.randomRotation ? alea(description.id)() * Math.PI * 2 : 0);
+    const matrix = new Matrix4().compose(
+      new Vector3(point.x, worldGroundHeight(tile), point.z),
+      new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw),
+      new Vector3(scale, scale, scale),
+    );
+    let group = groups.get(profile);
+    if (!group) {
+      group = { definition, matrices: [] };
+      groups.set(profile, group);
+    }
+    group.matrices.push(matrix);
+  }
+  return { groups, missingAssets };
+};
+
+const sourceKey = (image: string, frame?: WorldSpriteDescription["frame"]) =>
+  JSON.stringify([
+    transformImageUrl(worldAssetSource(image)?.image ?? image).split(/[?#]/)[0],
+    frame ? [frame.x, frame.y, frame.width, frame.height] : null,
+  ]);
+
+export type WorldSceneryCatalog = {
+  version: number;
+  sources: {
+    image: string;
+    frame?: WorldSpriteDescription["frame"];
+    profile: string;
+  }[];
+  models: Record<
+    string,
+    {
+      media: ModelMediaReference;
+      /** Projected extent at the reference world camera, so low cover keeps its footprint instead of becoming tall. */
+      displayHeight: number;
+      randomRotation: boolean;
+      /** Peak horizontal bend per metre of height about the ground pivot; rigid props omit this field. */
+      wind?: number;
+    }
+  >;
+};

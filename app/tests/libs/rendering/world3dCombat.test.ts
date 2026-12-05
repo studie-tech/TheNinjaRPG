@@ -1,0 +1,579 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  type Box3,
+  BoxGeometry,
+  DirectionalLight,
+  Group,
+  HemisphereLight,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  Raycaster,
+  Scene,
+  Vector3,
+} from "three";
+import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
+import * as playback from "@/libs/rendering/scenes/combatPlayback";
+import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
+import * as fighters from "@/libs/rendering/world3d/combatActors";
+import * as effects from "@/libs/rendering/world3d/combatEffects";
+import * as feedback from "@/libs/rendering/world3d/combatFeedback";
+import * as scenes from "@/libs/rendering/world3d/scene";
+import * as scenery from "@/libs/rendering/world3d/scenery";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { readVisualEffects } from "@/libs/visualEffects";
+import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+import { deferred } from "../../setup/deferred";
+
+const cleanups: (() => void)[] = [];
+const priorMatch = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  vi.restoreAllMocks();
+  if (priorMatch) Object.defineProperty(globalThis, "matchMedia", priorMatch);
+  else Reflect.deleteProperty(globalThis, "matchMedia");
+});
+
+const fixture = () => {
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  });
+  const state: CombatSceneSnapshot = {
+    battle: makeCompleteBattle({
+      id: "battle",
+      version: 1,
+      width: 8,
+      height: 6,
+      background: "ground",
+      roundStartAt: new Date(),
+      usersState: [
+        makeBattleUser("attacker", { longitude: 2, latitude: 2, curHealth: 100 }),
+        makeBattleUser("target", { longitude: 4, latitude: 2, curHealth: 100 }),
+      ],
+    }) as unknown as CombatSceneSnapshot["battle"],
+    userId: "attacker",
+    actions: [],
+    timeDiff: 0,
+    assets: [],
+    requestedIds: new Set(),
+    active: true,
+    sound: true,
+    volume: 0.4,
+    showGridNumbers: false,
+    showHexOutlines: false,
+    inspect: true,
+  };
+  const camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 200);
+  const target = new Vector3();
+  const controls = {
+    target,
+    enabled: true,
+    mouseButtons: {},
+    touches: {},
+    screenSpacePanning: true,
+    minZoom: 0,
+    maxZoom: 0,
+    update: vi.fn(() => {
+      camera.lookAt(target);
+      camera.updateMatrixWorld(true);
+    }),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  const canvas = document.createElement("canvas");
+  canvas.getBoundingClientRect = () =>
+    ({ x: 0, y: 0, left: 0, top: 0, width: 640, height: 480 }) as DOMRect;
+  const game = {
+    canvas,
+    camera,
+    controls,
+    scene: new Scene(),
+    lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
+    setShadows: vi.fn(),
+    setOnChange: vi.fn(),
+    isActive: () => true,
+    setPaused: vi.fn(),
+    visualEffects: readVisualEffects(),
+    renderNow: vi.fn(),
+    invalidate: vi.fn(),
+    dispose: vi.fn(),
+    resize: vi.fn(),
+    rayAt: vi.fn(() => new Raycaster()),
+    fit: vi.fn((bounds: Box3, offset: Vector3) => {
+      target.copy(bounds.getCenter(new Vector3()));
+      camera.position.copy(target).add(offset);
+      controls.update();
+    }),
+  };
+  vi.spyOn(scenes, "createWorldScene").mockReturnValue(
+    game as unknown as ReturnType<typeof scenes.createWorldScene>,
+  );
+  let cue = 1,
+    arrived = true;
+  const actor = {
+    container: new Group(),
+    sync: vi.fn(),
+    dispose: vi.fn(),
+    ready: vi.fn(async () => []),
+    missingAssets: 0,
+    proxies: () => [],
+    hit: () => null,
+    position: vi.fn((_: string): Vector3 | undefined => undefined),
+    transform: vi.fn(),
+    headPosition: () => new Vector3(3, 2, 4),
+    hitDirection: () => ({ x: 1, z: 0 }),
+    react: vi.fn(),
+    cue: () => cue,
+    snap: vi.fn(),
+    isAnimating: () => false,
+    update: vi.fn(() => false),
+  };
+  vi.spyOn(fighters, "createWorldCombatActors").mockReturnValue(
+    actor as unknown as ReturnType<typeof fighters.createWorldCombatActors>,
+  );
+  const effect = {
+    container: new Group(),
+    sync: vi.fn(async () => {}),
+    dispose: vi.fn(),
+    animate: vi.fn(),
+    hit: () => null,
+    projectilesArrived: () => arrived,
+    isPlaying: () => false,
+    clipFrameRate: () => 0,
+    missingAssets: 0,
+  };
+  vi.spyOn(effects, "createWorldCombatEffects").mockReturnValue(effect);
+  const numbers = {
+    container: new Group(),
+    shake: { x: 0, y: 0 },
+    ready: async () => {},
+    reset: vi.fn(),
+    dispose: vi.fn(),
+    active: () => 0,
+    missingAssets: 0,
+    show: vi.fn(),
+    animate: vi.fn(),
+  };
+  vi.spyOn(feedback, "createWorldCombatFeedback").mockReturnValue(numbers);
+  vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () => ({
+    container: new Group(),
+    dispose() {},
+    missingAssets: 0,
+  }));
+  let id = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((callback) => {
+    frames.set(++id, callback);
+    return id;
+  });
+  vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => {
+    frames.delete(id);
+  });
+  const controller = new AbortController();
+  cleanups.push(() => controller.abort());
+  const options = {
+    mount: document.createElement("div"),
+    signal: controller.signal,
+    getSnapshot: () => state,
+    onError: vi.fn(),
+    onTap: vi.fn(),
+    onHover: vi.fn(),
+    onZoom: vi.fn(),
+    onPresent: vi.fn(),
+    play: vi.fn(),
+    initialZoom: 1,
+    lightLayout: true,
+  };
+  const start = performance.now();
+  const advance = (ms: number) => {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    for (const callback of callbacks) callback(start + ms);
+  };
+  return {
+    options,
+    state,
+    game,
+    controller,
+    actor,
+    effect,
+    numbers,
+    advance,
+    cue: (value: number) => {
+      cue = value;
+    },
+    arrived: (value: boolean) => {
+      arrived = value;
+    },
+  };
+};
+
+it("keeps initial arrivals quiet, presents physical terrain and releases its owners on disposal", async () => {
+  const f = fixture();
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  expect(f.effect.sync).toHaveBeenCalledWith(
+    expect.objectContaining({ battle: f.state.battle }),
+    true,
+  );
+  expect(f.game.renderNow).toHaveBeenCalledTimes(1);
+  expect(field.grid.size).toBeGreaterThan(0);
+  field.dispose();
+  expect(f.game.dispose).toHaveBeenCalledTimes(1);
+  expect(f.options.mount.childElementCount).toBe(0);
+  expect(f.options.onError).not.toHaveBeenCalled();
+});
+
+it("reports native camera limits, clamps toolbar zoom and restores the fitted battlefield", async () => {
+  const f = fixture(),
+    onCameraChange = vi.fn(),
+    field = await createWorldCombatScene({ ...f.options, onCameraChange });
+  expect(onCameraChange).toHaveBeenLastCalledWith({
+    zoom: 1,
+    minimumZoom: 1,
+    maximumZoom: 3,
+  });
+  field.zoomBy(1.25);
+  expect(onCameraChange).toHaveBeenLastCalledWith({
+    zoom: 1.25,
+    minimumZoom: 1,
+    maximumZoom: 3,
+  });
+  field.zoomBy(100);
+  expect(f.game.camera.zoom).toBe(3);
+  for (const invalid of [0, -1, NaN, Infinity]) field.zoomBy(invalid);
+  expect(f.game.camera.zoom).toBe(3);
+  f.game.controls.target.set(99, 2, 99);
+  field.resetCamera();
+  expect(f.game.camera.zoom).toBe(1);
+  expect(f.game.controls.target.x).not.toBe(99);
+  expect(onCameraChange).toHaveBeenLastCalledWith({
+    zoom: 1,
+    minimumZoom: 1,
+    maximumZoom: 3,
+  });
+  field.dispose();
+  const calls = onCameraChange.mock.calls.length;
+  field.zoomBy(2);
+  field.resetCamera();
+  expect(onCameraChange).toHaveBeenCalledTimes(calls);
+});
+
+it("exposes invalidation before initial actor loading finishes and retires it on disposal", async () => {
+  const f = fixture(),
+    ready = deferred<never[]>(),
+    onInvalidateReady = vi.fn();
+  f.actor.ready.mockImplementationOnce(() => ready.promise);
+  const pending = createWorldCombatScene({ ...f.options, onInvalidateReady });
+  expect(onInvalidateReady).toHaveBeenCalledTimes(1);
+  const invalidate = onInvalidateReady.mock.calls[0]![0] as () => void;
+  f.advance(100);
+  const before = f.actor.sync.mock.calls.length;
+  invalidate();
+  f.advance(200);
+  expect(f.actor.sync.mock.calls.length).toBeGreaterThan(before);
+  ready.resolve([]);
+  const field = await pending;
+  field.dispose();
+  const frames = f.game.renderNow.mock.calls.length;
+  invalidate();
+  f.advance(300);
+  expect(f.game.renderNow).toHaveBeenCalledTimes(frames);
+});
+
+it("keeps weather and foliage on the ambient cadence while combat is idle", async () => {
+  const f = fixture();
+  f.state.weather = { kind: "rain", intensity: 1 };
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: AMBIENT_FRAME_RATE }),
+  );
+  field.dispose();
+});
+
+it("does not wait forever for optional artwork after cancellation", async () => {
+  const f = fixture();
+  const held = deferred<never[]>();
+  f.actor.ready.mockImplementation(() => held.promise);
+  const pending = createWorldCombatScene(f.options);
+  f.controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  held.resolve([]);
+  expect(f.options.mount.childElementCount).toBe(0);
+});
+
+it("waits for the initial asset-name lookup, including missing assets confirmed without a changed asset array", async () => {
+  const f = fixture();
+  f.state.battle.extraState.textureAssets = ["missing"];
+  let resolved = false;
+  const pending = createWorldCombatScene(f.options).then((field) => {
+    resolved = true;
+    return field;
+  });
+  await Promise.resolve();
+  expect(resolved).toBe(false);
+  f.state.requestedIds = new Set(["missing"]);
+  f.advance(100);
+  await pending;
+  expect(f.effect.sync).toHaveBeenCalledTimes(1);
+});
+
+it("settles a late initial artwork lookup offscreen without requiring a playback frame", async () => {
+  const f = fixture();
+  f.game.isActive = () => false;
+  f.state.battle.extraState.textureAssets = ["missing"];
+  const pending = createWorldCombatScene(f.options);
+  await Promise.resolve();
+  expect(f.effect.sync).not.toHaveBeenCalled();
+  f.state.requestedIds = new Set(["missing"]);
+  const field = await pending;
+  expect(f.effect.sync).toHaveBeenCalledTimes(1);
+  expect(f.game.renderNow).not.toHaveBeenCalled();
+  await field.renderAt(0);
+  expect(f.game.renderNow).toHaveBeenCalled();
+  field.dispose();
+});
+
+it("keeps a failed initial artwork lookup recoverable and synchronizes its retry", async () => {
+  const f = fixture();
+  f.state.battle.extraState.textureAssets = ["missing"];
+  f.state.assetsFailed = true;
+  const field = await createWorldCombatScene(f.options);
+  expect(f.effect.sync).not.toHaveBeenCalled();
+  f.state.assetsFailed = false;
+  f.state.requestedIds = new Set(["missing"]);
+  field.refresh();
+  f.advance(100);
+  expect(f.effect.sync).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  field.dispose();
+});
+
+it("holds health and feedback until the shared replay's strike cue lands, and skips them on seek", async () => {
+  const f = fixture();
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  f.cue(0);
+  const next = structuredClone(f.state.battle);
+  next.version = 2;
+  next.usersState[0]!.spriteAction = {
+    id: "strike",
+    animation: "slash",
+    longitude: 4,
+    latitude: 2,
+  };
+  next.usersState[1]!.curHealth = 60;
+  next.playback = [
+    {
+      version: 2,
+      actorId: "attacker",
+      userIds: ["attacker", "target"],
+      users: [
+        { userId: "attacker", spriteAction: next.usersState[0]!.spriteAction },
+        { userId: "target", curHealth: 60 },
+      ],
+      addedEffectIds: [],
+      removedEffectIds: [],
+      hits: [{ userId: "target", amount: -40 }],
+    },
+  ] as NonNullable<typeof next.playback>;
+  f.state.battle = next;
+  field.refresh();
+  f.advance(200);
+  expect(
+    f.options.onPresent.mock.calls.at(-1)?.[0].battle.usersState[1]?.curHealth,
+  ).toBe(100);
+  expect(f.numbers.show).not.toHaveBeenCalled();
+  f.cue(1);
+  f.advance(300);
+  expect(
+    f.options.onPresent.mock.calls.at(-1)?.[0].battle.usersState[1]?.curHealth,
+  ).toBe(60);
+  expect(f.numbers.show).toHaveBeenCalledWith(
+    expect.objectContaining({ userId: "target", amount: -40 }),
+  );
+  field.seek();
+  f.advance(400);
+  expect(f.actor.snap).toHaveBeenCalledWith(true);
+  expect(f.numbers.reset).toHaveBeenCalled();
+  expect(f.numbers.show).toHaveBeenCalledTimes(1);
+});
+
+it("keeps recorded log cutoffs during a knockout and releases them when the cue finishes", async () => {
+  const f = fixture();
+  let frame = f.state.battle,
+    cutoff: number | undefined;
+  vi.spyOn(playback, "createCombatPlayback").mockImplementation(() => ({
+    receive: () => {},
+    tick: () => frame,
+    presented: () => frame,
+    logVersion: () => cutoff,
+    takeHits: () => undefined,
+    isPlaying: () => false,
+    actorId: () => undefined,
+  }));
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  frame = {
+    ...frame,
+    version: 5,
+    usersState: frame.usersState.map((user, i) => ({
+      ...user,
+      curHealth: i === 0 ? 0 : 100,
+    })),
+  };
+  cutoff = 5;
+  field.refresh();
+  f.advance(200);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBe(5);
+  expect(field.isPresenting()).toBe(true);
+  frame = { ...frame, version: 6 };
+  cutoff = undefined;
+  f.advance(300);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBe(5);
+  frame = {
+    ...frame,
+    version: 7,
+    usersState: frame.usersState.map((user) => ({ ...user, curHealth: 0 })),
+  };
+  f.state.recordedVersion = 6;
+  f.advance(400);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBe(6);
+  for (let i = 0; i < 50; i++) f.advance(500 + i * 40);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].logVersion).toBeUndefined();
+  expect(field.isPresenting()).toBe(false);
+  field.dispose();
+});
+
+it("holds later turns behind a form arrival and clears the hold on a recorded seek", async () => {
+  const f = fixture();
+  f.actor.position.mockReturnValue(new Vector3(3, 0, 4));
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  const arrival = structuredClone(f.state.battle);
+  arrival.version = 2;
+  arrival.usersState.push({
+    ...makeBattleUser("new", { longitude: 4, latitude: 2 }),
+    transformation: {
+      id: "form",
+      fromUserId: "target",
+      tier: 2,
+      color: 0x3366bb,
+      glow: 0x99ccff,
+      announce: "Next form",
+    },
+  } as (typeof arrival.usersState)[number]);
+  f.state.battle = arrival;
+  field.refresh();
+  f.advance(200);
+  expect(f.actor.transform).toHaveBeenCalledWith("new", "target");
+  expect(field.isPresenting()).toBe(true);
+  const next = structuredClone(arrival);
+  next.version = 3;
+  next.usersState[0]!.curHealth = 50;
+  f.state.battle = next;
+  field.refresh();
+  f.advance(300);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].battle.version).toBe(2);
+  expect(f.numbers.show).not.toHaveBeenCalled();
+  field.seek();
+  f.advance(400);
+  expect(f.options.onPresent.mock.calls.at(-1)?.[0].battle.version).toBe(3);
+  expect(field.isPresenting()).toBe(false);
+  expect(f.options.onError).not.toHaveBeenCalled();
+});
+
+it("targets and inspects a large AI from an occupied outer hex", async () => {
+  const f = fixture();
+  const target = f.state.battle.usersState[1]!;
+  target.isAi = true;
+  target.battleFootprintRadius = 1;
+  const field = await createWorldCombatScene(f.options);
+  const tile = field.grid.getHex({ col: 5, row: 2 })!;
+  const ground = worldGroundPoint(tile, tile.width);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(
+      new Vector3(ground.x, worldGroundHeight(tile) + 10, ground.z),
+      new Vector3(0, -1, 0),
+    ),
+  );
+  f.game.canvas.dispatchEvent(
+    new MouseEvent("pointermove", { clientX: 5, clientY: 5 }),
+  );
+  f.advance(100);
+  expect(f.options.onHover).toHaveBeenLastCalledWith(
+    expect.objectContaining({ tileKey: "5,2", userId: "target" }),
+  );
+  const tap = () => {
+    for (const type of ["pointerdown", "pointerup"])
+      f.game.canvas.dispatchEvent(
+        new MouseEvent(type, { button: 0, clientX: 5, clientY: 5 }),
+      );
+  };
+  tap();
+  expect(f.options.onTap).toHaveBeenLastCalledWith(
+    tile,
+    expect.objectContaining({ tileKey: "5,2", userId: "target" }),
+  );
+  f.state.battle = {
+    ...f.state.battle,
+    version: 2,
+    usersState: f.state.battle.usersState.map((user) => ({
+      ...user,
+      battleFootprintRadius: 0,
+    })),
+  };
+  field.seek();
+  f.advance(200);
+  tap();
+  expect(f.options.onTap).toHaveBeenLastCalledWith(tile, undefined);
+  expect(f.options.onHover).toHaveBeenLastCalledWith(null);
+});
+
+it("does not pick fighters through a nearer physical obstacle", async () => {
+  const f = fixture();
+  const field = await createWorldCombatScene(f.options);
+  const geometry = new BoxGeometry(1, 1, 1),
+    material = new MeshBasicMaterial();
+  const proxy = new Mesh(geometry, material),
+    blocker = new Mesh(geometry, material);
+  blocker.position.set(-20, 0, 5);
+  proxy.position.x = -20;
+  f.actor.container.add(proxy);
+  f.game.scene.children[0]!.add(blocker);
+  vi.spyOn(f.actor, "proxies").mockReturnValue([proxy] as never);
+  const tile = field.grid.getHex({ col: 2, row: 2 })!;
+  vi.spyOn(f.actor, "hit").mockReturnValue({ userId: "attacker", tile } as never);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(new Vector3(-20, 0, 10), new Vector3(0, 0, -1)),
+  );
+  const tap = () => {
+    f.game.canvas.dispatchEvent(
+      new MouseEvent("pointerdown", { button: 0, clientX: 5, clientY: 5 }),
+    );
+    f.game.canvas.dispatchEvent(
+      new MouseEvent("pointerup", { button: 0, clientX: 5, clientY: 5 }),
+    );
+  };
+  tap();
+  expect(f.options.onTap).not.toHaveBeenCalled();
+  blocker.removeFromParent();
+  tap();
+  expect(f.options.onTap).toHaveBeenCalledWith(
+    tile,
+    expect.objectContaining({ userId: "attacker" }),
+  );
+  f.options.onTap.mockClear();
+  f.game.canvas.dispatchEvent(
+    new MouseEvent("pointerdown", { button: 0, clientX: 5, clientY: 5 }),
+  );
+  f.game.canvas.dispatchEvent(
+    new MouseEvent("pointerup", { button: 0, clientX: 30, clientY: 5 }),
+  );
+  expect(f.options.onTap).not.toHaveBeenCalled();
+  geometry.dispose();
+  material.dispose();
+});

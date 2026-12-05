@@ -1,27 +1,27 @@
-import { Container, Graphics, Sprite, Texture } from "pixi.js";
-import {
-  FARM_GROWTH_STAGES,
-  IMG_FARM_BACKGROUND,
-  IMG_FARM_PLOT_SOIL,
-} from "@/drizzle/constants";
+import { Box3, Color, Plane, Vector3 } from "three";
+import { FARM_PLOT_COLUMNS } from "@/drizzle/constants";
 import { getLivePlotTiming } from "@/libs/farming";
-import { MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
-import { createGameRenderer } from "@/libs/rendering/runtime";
+import { MAX_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
 import { farmLightingClock, nextFarmVisualAt } from "@/libs/rendering/scenes/farmClock";
 import {
   FARM_CANVAS_MIN_HEIGHT,
   FARM_PLOT_SIZE,
+  FARM_PLOT_SPACING,
+  FARM_SOIL_HEIGHT,
   farmPlotAt,
   farmPlotPosition,
-  farmViewScale,
 } from "@/libs/rendering/scenes/farmLayout";
-import type { FarmEffect, FarmPlotState, FarmVisualState } from "@/validators/farming";
+import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import { createWorldEffectParticles } from "@/libs/rendering/world3d/effectParticles";
+import { createFarmCrops } from "@/libs/rendering/world3d/farmCrops";
+import models from "@/libs/rendering/world3d/farmModels.json";
+import { createFarmOverlay } from "@/libs/rendering/world3d/farmOverlay";
+import { createFarmYard } from "@/libs/rendering/world3d/farmYard";
+import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { worldSunlight } from "@/libs/rendering/worldSunlight";
+import type { FarmEffect, FarmVisualState } from "@/validators/farming";
 
-/**
- * Owns a demand-rendered farm, waking for visual deadlines/effects. Initialization
- * awaits background/soil; crop art loads independently. updateState replaces visual
- * state, while refresh re-reads clock/lighting preferences; neither mutates gameplay.
- */
+/** Present authored growth stages on physical beds, waking only for input, visual deadlines or bounded effects. */
 export const createFarmScene = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
@@ -34,358 +34,302 @@ export const createFarmScene = async (options: {
   onFieldClick?: () => void;
   onError: (error: unknown) => void;
 }) => {
-  const game = await createGameRenderer({
+  options.signal.throwIfAborted();
+  const owner = new AbortController(),
+    signal = owner.signal;
+  const game = createWorldScene({
     ...options,
+    signal,
     surface: "farm",
-    touchAction: "auto",
-    background: 0x87ae73,
     height: (width) => Math.max(FARM_CANVAS_MIN_HEIGHT, width * 0.55),
   });
-  game.setAnimating(false);
+  game.controls.enabled = false;
+  game.canvas.style.touchAction = "auto";
+  game.canvas.setAttribute(
+    "aria-label",
+    "Farm plots. Select a bed to plant, water or harvest.",
+  );
+  game.scene.fog = null;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)"),
+    particles = createWorldEffectParticles(128);
+  let overlay: ReturnType<typeof createFarmOverlay>;
   try {
-    const [backgroundTexture, soilTexture] = await Promise.all([
-      game.assets.texture(IMG_FARM_BACKGROUND),
-      game.assets.texture(IMG_FARM_PLOT_SOIL),
-    ]);
-    if (options.signal.aborted) throw new DOMException("Scene cancelled", "AbortError");
-    const background = new Sprite(backgroundTexture);
-    const world = new Container();
-    const soilLayer = new Container();
-    const ringLayer = new Container();
-    const night = new Sprite({ texture: Texture.WHITE, tint: 0x0a1030 });
-    const glowLayer = new Container();
-    const cropLayer = new Container();
-    const statusLayer = new Container();
-    const effectLayer = new Container();
-    world.addChild(
-      soilLayer,
-      ringLayer,
-      night,
-      glowLayer,
-      cropLayer,
-      statusLayer,
-      effectLayer,
-    );
-    game.stage.addChild(background, world);
-    let state = options.initialState;
-    let selected = state.selectedPlotIndex ?? null;
-    let hovered: number | null = null;
-    let reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const entries = new Map<number, PlotEntry>();
-    const effects: { sprite: Graphics; age: number }[] = [];
-    let wake: ReturnType<typeof setTimeout> | null = null;
-    const effectPool: Graphics[] = [];
-    const clock = () => new Date(Date.now() - options.getTimeDiff());
-
-    const syncEntry = (entry: PlotEntry, plot: FarmPlotState | undefined) => {
-      const visualKey = JSON.stringify([
-        state.totalPlots,
-        !!plot?.seedItemId,
-        plot?.cropImage,
-        plot?.growthStage,
-        plot?.isReady,
-        plot?.canWater,
-        plot?.fertilizerApplied,
-        entry.slot === hovered,
-        entry.slot === selected,
-      ]);
-      if (visualKey === entry.visualKey) return false;
-      entry.visualKey = visualKey;
-      const position = farmPlotPosition(entry.slot, state.totalPlots);
-      entry.soil.position.set(position.x, position.y);
-      entry.crop.position.copyFrom(entry.soil.position);
-      entry.glow.position.copyFrom(entry.soil.position);
-      entry.water.position.set(position.x - 0.72, position.y - 0.72);
-      entry.fertilizer.position.set(position.x + 0.72, position.y - 0.72);
-      entry.ring.position.copyFrom(entry.soil.position);
-      const active = !!plot?.seedItemId && !!plot.cropImage;
-      entry.crop.visible = active;
-      entry.water.visible = active && !!plot?.canWater;
-      entry.fertilizer.visible = active && !!plot?.fertilizerApplied;
-      entry.ready = active && !!plot?.isReady;
-      entry.glow.visible = entry.ready;
-      const stage = Math.max(1, Math.min(FARM_GROWTH_STAGES, plot?.growthStage ?? 1));
-      const previousSize = entry.cropSize;
-      entry.cropSize = entry.ready ? 1.1 : 0.45 + (stage / FARM_GROWTH_STAGES) * 0.55;
-      if (previousSize !== entry.cropSize)
-        entry.crop.width = entry.crop.height = entry.cropSize;
-      if (active && plot?.cropImage !== entry.image) {
-        const path = plot?.cropImage;
-        entry.image = path ?? null;
-        entry.crop.texture = entry.glow.texture = Texture.EMPTY;
-        if (path)
-          void game.assets.texture(path).then(
-            (texture) => {
-              if (game.isDisposed() || entry.crop.destroyed || entry.image !== path)
-                return;
-              entry.crop.texture = texture;
-              entry.glow.texture = texture;
-              entry.crop.width = entry.crop.height = entry.cropSize;
-              game.invalidate();
-            },
-            (error: unknown) => {
-              if (
-                game.signal.aborted ||
-                game.isDisposed() ||
-                entry.crop.destroyed ||
-                entry.image !== path ||
-                (error instanceof Error && error.name === "AbortError")
-              )
-                return;
-              // Soil and plot controls remain usable without the crop/glow artwork.
-              console.warn("Farm crop artwork unavailable", error);
-            },
-          );
-      }
-      const isHovered = entry.slot === hovered;
-      entry.soil.tint = isHovered ? 0xe2f7d3 : 0xffffff;
-      const ringColor =
-        entry.slot === selected ? 0x4ade80 : isHovered ? 0xf8fafc : null;
-      if (ringColor === entry.ringColor) return true;
-      entry.ringColor = ringColor;
-      entry.ring.clear();
-      if (ringColor !== null) {
-        const half = FARM_PLOT_SIZE * (entry.slot === selected ? 0.55 : 0.51);
-        entry.ring.rect(-half, -half, half * 2, half * 2).stroke({
-          color: entry.slot === selected ? 0x4ade80 : 0xf8fafc,
-          width: 0.025,
-        });
-      }
-      return true;
-    };
-    // The view zooms to the plot grid, so it is laid out again when the plot count changes.
-    let viewTotal = state.totalPlots;
-    const applyView = (width: number, height: number) => {
-      viewTotal = state.totalPlots;
-      const scale = farmViewScale(width, height, viewTotal);
-      background.width = width;
-      background.height = height;
-      world.position.set(width / 2, height / 2);
-      world.scale.set(scale);
-      night.position.set(-width / scale / 2, -height / scale / 2);
-      night.width = width / scale;
-      night.height = height / scale;
-    };
-    /** Growth, effects and lighting fades animate fully; a ready crop's glow only pulses. */
-    const pace = (isTransitioning: boolean) => {
-      let isGrowing = !reducedMotion && effects.length > 0,
-        isGlowing = false;
-      for (const entry of reducedMotion ? [] : entries.values()) {
-        isGrowing ||= entry.expand < 1;
-        isGlowing ||= entry.ready;
-      }
-      game.setAnimating(
-        isTransitioning || isGrowing || isGlowing,
-        isTransitioning || isGrowing ? MAX_FRAME_RATE : GLOW_FRAME_RATE,
-      );
-    };
-    const refresh = () => {
-      if (game.isDisposed()) return;
-      const now = clock();
-      let changed = false;
-      if (state.totalPlots !== viewTotal) {
-        applyView(game.renderer.width, game.renderer.height);
-        changed = true;
-      }
-      const plots = new Map(
-        state.plots.map((plot) => [
-          plot.slotIndex,
-          { ...plot, ...getLivePlotTiming(plot, now) },
-        ]),
-      );
-      for (let slot = 0; slot < state.totalPlots; slot++) {
-        let entry = entries.get(slot);
-        if (!entry) {
-          const soil = squareSprite(soilTexture, FARM_PLOT_SIZE);
-          const crop = squareSprite(Texture.EMPTY, 1);
-          const glow = squareSprite(Texture.EMPTY, 1);
-          glow.tint = 0xffd700;
-          glow.alpha = 0.35;
-          const water = squareSprite(Texture.WHITE, 0.28);
-          water.tint = 0x38bdf8;
-          water.alpha = 0.95;
-          const fertilizer = squareSprite(Texture.WHITE, 0.28);
-          fertilizer.tint = 0xf59e0b;
-          fertilizer.alpha = 0.95;
-          const ring = new Graphics();
-          entry = {
-            slot,
-            soil,
-            crop,
-            glow,
-            water,
-            fertilizer,
-            ring,
-            ringColor: null,
-            ready: false,
-            image: null,
-            cropSize: 1,
-            expand: 1,
-            visualKey: null,
-          };
-          entries.set(slot, entry);
-          soilLayer.addChild(soil);
-          cropLayer.addChild(crop);
-          glowLayer.addChild(glow);
-          statusLayer.addChild(water, fertilizer);
-          ringLayer.addChild(ring);
-        }
-        changed = syncEntry(entry, plots.get(slot)) || changed;
-      }
-      for (const [slot, entry] of entries) {
-        if (slot < state.totalPlots) continue;
-        for (const object of [
-          entry.soil,
-          entry.crop,
-          entry.glow,
-          entry.water,
-          entry.fertilizer,
-          entry.ring,
-        ])
-          object.destroy();
-        entries.delete(slot);
-        changed = true;
-      }
-      const lighting = farmLightingClock(now, options.showDayNight());
-      changed ||= night.alpha !== lighting.alpha;
-      night.alpha = lighting.alpha;
-      pace(lighting.isTransitioning);
-      if (changed) game.invalidate();
-      if (wake !== null) clearTimeout(wake);
-      const nextAt = nextFarmVisualAt(state.plots, now, options.showDayNight());
-      wake =
-        nextAt === null
-          ? null
-          : setTimeout(refresh, Math.max(1, nextAt - now.getTime()));
-    };
+    overlay = createFarmOverlay(options.mount);
+  } catch (error) {
+    particles.dispose();
+    game.dispose();
+    throw error;
+  }
+  const expandedAt = new Map<number, number>(),
+    expansion = new Map<number, number>(),
+    effects: { slot: number; kind: FarmEffect; at: number }[] = [];
+  const point = new Vector3(),
+    target = new Vector3(),
+    plane = new Plane(new Vector3(0, 1, 0), -FARM_SOIL_HEIGHT),
+    bounds = new Box3(),
+    cameraOffset = new Vector3(0, 20, 20),
+    background = new Color(),
+    night = new Color("#172640"),
+    day = new Color("#b9c9a1");
+  let state = options.initialState,
+    hovered: number | null = null,
+    disposed = false,
+    fitting = false,
+    viewTotal = -1,
+    presented = -Infinity,
+    frameRate = 20;
+  let wake: ReturnType<typeof setTimeout> | undefined,
+    unsubscribe: (() => void) | undefined,
+    yard: Awaited<ReturnType<typeof createFarmYard>> | undefined;
+  let refresh = () => {};
+  const crops = createFarmCrops(models, {
+    signal,
+    invalidate: () => refresh(),
+    onError: (error) => {
+      if (!signal.aborted)
+        reportRendererFailure(error, { surface: "farm", phase: "init" });
+    },
+  });
+  game.scene.add(crops.container, particles.container);
+  const clock = () => new Date(Date.now() - options.getTimeDiff());
+  const stop = () => {
+    unsubscribe?.();
+    unsubscribe = undefined;
+    if (wake !== undefined) {
+      clearTimeout(wake);
+      wake = undefined;
+    }
+  };
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    stop();
+    owner.abort();
+    crops.dispose();
+    yard?.dispose();
+    particles.dispose();
+    overlay.dispose();
+    motion.removeEventListener("change", refresh);
+    game.canvas.removeEventListener("pointermove", pointerMove);
+    game.canvas.removeEventListener("pointerleave", pointerLeave);
+    game.canvas.removeEventListener("pointerdown", pointerDown);
+    options.signal.removeEventListener("abort", dispose);
+    game.dispose();
+  };
+  options.signal.addEventListener("abort", dispose, { once: true });
+  const pointerSlot = (event: PointerEvent) => {
+    const ray = game.rayAt(event),
+      plant = crops.hit(ray);
+    if (plant !== undefined) return plant;
+    return ray.ray.intersectPlane(plane, point)
+      ? farmPlotAt(point.x, point.z, state.totalPlots)
+      : null;
+  };
+  const setHovered = (slot: number | null) => {
+    if (hovered === slot) return;
+    hovered = slot;
+    game.canvas.style.cursor = slot === null ? "default" : "pointer";
     refresh();
-    game.setResize(applyView);
-    const setHovered = (slot: number | null) => {
-      if (hovered === slot) return;
-      hovered = slot;
-      game.canvas.style.cursor = slot === null ? "default" : "pointer";
-      refresh();
-    };
-    const pointerSlot = (event: PointerEvent) => {
-      const rect = game.canvas.getBoundingClientRect();
-      const x = ((event.clientX - rect.left) * game.renderer.width) / rect.width;
-      const y = ((event.clientY - rect.top) * game.renderer.height) / rect.height;
-      return farmPlotAt(
-        (x - world.x) / world.scale.x,
-        (y - world.y) / world.scale.y,
-        state.totalPlots,
-      );
-    };
-    // A changed hover refreshes the plots, which invalidates the scene itself.
-    game.listen("pointermove", (event) => setHovered(pointerSlot(event)), {
-      invalidate: false,
-    });
-    game.listen("pointerleave", () => setHovered(null), { invalidate: false });
-    game.listen("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      const slot = pointerSlot(event);
-      setHovered(slot);
-      if (slot === null) {
-        options.onFieldClick?.();
+  };
+  const pointerMove = (event: PointerEvent) => setHovered(pointerSlot(event));
+  const pointerLeave = () => setHovered(null);
+  const pointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    const slot = pointerSlot(event);
+    setHovered(slot);
+    if (slot === null) options.onFieldClick?.();
+    else options.onPlotClick(slot);
+  };
+  try {
+    yard = await createFarmYard(models.yard, signal);
+    signal.throwIfAborted();
+    game.scene.add(yard.container);
+    const draw = (now: number, frame = false) => {
+      if (disposed || !yard || fitting) return;
+      if (!game.isActive()) {
+        stop();
         return;
       }
-      options.onPlotClick(slot);
-    });
-    game.setUpdate((sourceFrame) => {
-      const frame = game.visualEffects.spriteAnimations
-        ? sourceFrame
-        : { ...sourceFrame, reducedMotion: true };
-      if (reducedMotion !== frame.reducedMotion) {
-        reducedMotion = frame.reducedMotion;
-        refresh();
+      const startedAt = performance.now(),
+        date = clock(),
+        reduced = motion.matches || !game.visualEffects.spriteAnimations;
+      const live = state.plots.map((plot) => ({
+        ...plot,
+        ...getLivePlotTiming(plot, date),
+      }));
+      if (viewTotal !== state.totalPlots) {
+        viewTotal = state.totalPlots;
+        fitting = true;
+        const half =
+          (Math.max(1, Math.ceil(viewTotal / FARM_PLOT_COLUMNS)) * FARM_PLOT_SPACING) /
+          2;
+        // Frame the interactive beds and tallest crop; peripheral scenery must not shrink phone targets.
+        bounds.min.set(-5.3, -FARM_SOIL_HEIGHT, -half - 2.6);
+        bounds.max.set(5.3, 2.8, half + 1.1);
+        game.camera.zoom = 1;
+        game.fit(bounds, cameraOffset);
+        fitting = false;
       }
-      for (const entry of entries.values()) {
-        entry.expand = reducedMotion
-          ? 1
-          : Math.min(1, entry.expand + frame.delta * 2.5);
-        entry.soil.width = entry.soil.height = FARM_PLOT_SIZE * entry.expand;
-        entry.soil.alpha = entry.expand;
-        const pulse = reducedMotion ? 1 : 1 + Math.sin(Date.now() / 250) * 0.08;
-        entry.glow.width = entry.glow.height = entry.cropSize * 1.35 * pulse;
+      expansion.clear();
+      for (const [slot, at] of expandedAt) {
+        const size = reduced ? 1 : Math.min(1, (now - at) / 400);
+        if (size >= 1 || slot >= state.totalPlots) expandedAt.delete(slot);
+        else expansion.set(slot, Math.max(0.01, size));
       }
-      for (let index = effects.length - 1; index >= 0; index--) {
-        const effect = effects[index];
-        if (!effect) continue;
-        effect.age += frame.delta;
-        effect.sprite.scale.set(0.2 + effect.age * 1.8);
-        effect.sprite.alpha = Math.max(0, 0.8 - effect.age);
-        if (effect.age >= 0.8 || reducedMotion) {
-          effect.sprite.removeFromParent();
-          effectPool.push(effect.sprite);
-          effects.splice(index, 1);
+      yard.render(state.totalPlots, expansion, hovered);
+      crops.render(live, state.totalPlots);
+      particles.begin(game.camera);
+      for (let slot = 0; slot < state.totalPlots; slot++) {
+        const at = farmPlotPosition(slot, state.totalPlots);
+        point.set(at.x, 0.115, at.y);
+        if (slot === (state.selectedPlotIndex ?? null) || slot === hovered)
+          particles.groundSquare(
+            point,
+            FARM_PLOT_SIZE * 1.08,
+            slot === state.selectedPlotIndex ? 0x4ade80 : 0xf8fafc,
+            0.95,
+          );
+      }
+      for (const plot of live)
+        if (plot.isReady) {
+          const at = farmPlotPosition(plot.slotIndex, state.totalPlots);
+          point.set(at.x, 0.112, at.y);
+          particles.groundSquare(
+            point,
+            FARM_PLOT_SIZE * 1.015,
+            0xffd66b,
+            reduced ? 0.7 : 0.65 + Math.sin(now / 400) * 0.2,
+          );
         }
+      for (let i = effects.length - 1; i >= 0; i--) {
+        const effect = effects[i];
+        if (!effect) continue;
+        const age = (now - effect.at) / 1000;
+        if (age >= 0.8 || reduced) {
+          effects.splice(i, 1);
+          continue;
+        }
+        const at = farmPlotPosition(effect.slot, state.totalPlots);
+        point.set(at.x, 0.13, at.y);
+        particles.disc(
+          point,
+          0.3 + age * 2.7,
+          FARM_EFFECT_COLORS[effect.kind],
+          0.8 - age,
+        );
       }
-      const lighting = farmLightingClock(clock(), options.showDayNight());
-      night.alpha = lighting.alpha;
-      pace(lighting.isTransitioning);
-    });
-    game.own(() => {
-      if (wake !== null) clearTimeout(wake);
-      for (const effect of effectPool) effect.destroy();
-    });
-    const onVisibility = () => {
-      if (!document.hidden) refresh();
+      particles.commit();
+      const lighting = farmLightingClock(date, options.showDayNight()),
+        sun = worldSunlight(options.showDayNight() ? date : null);
+      game.setShadows(
+        game.visualEffects.shadows && game.visualEffects.sunlight && sun.day > 0.02,
+      );
+      game.lighting.sun.intensity = game.visualEffects.sunlight
+        ? 0.1 + sun.day * 2.9
+        : 0;
+      // Beds remain distinguishable for planting at night without a per-plot light or extra pass.
+      game.lighting.ambient.intensity = 1.1 + sun.day * 0.9;
+      target.copy(game.controls.target);
+      game.lighting.sun.target.position.copy(target);
+      game.lighting.sun.position
+        .copy(target)
+        .add(point.set(sun.x * 35, sun.z * 35, -sun.y * 35));
+      background.copy(night).lerp(day, sun.day);
+      game.scene.background = background;
+      const size = game.canvas.getBoundingClientRect();
+      overlay.render(
+        live,
+        state.totalPlots,
+        game.camera,
+        size.width,
+        size.height,
+        crops.status,
+      );
+      const animating =
+        lighting.isTransitioning ||
+        (!reduced &&
+          (effects.length > 0 ||
+            expandedAt.size > 0 ||
+            live.some((plot) => plot.isReady)));
+      const rate =
+        lighting.isTransitioning || effects.length || expandedAt.size
+          ? MAX_FRAME_RATE
+          : GLOW_FRAME_RATE;
+      frameRate = rate;
+      game.renderNow(frame ? { now, startedAt, rate } : undefined);
+      if (animating && !unsubscribe)
+        unsubscribe = renderingFrames.subscribe((time) => {
+          if (!game.isActive()) {
+            stop();
+            return;
+          }
+          if (time - presented < renderingFrames.minimumInterval(frameRate)) return;
+          presented = time;
+          draw(time, true);
+        });
+      else if (!animating) {
+        unsubscribe?.();
+        unsubscribe = undefined;
+      }
     };
-    document.addEventListener("visibilitychange", onVisibility);
-    game.own(() => document.removeEventListener("visibilitychange", onVisibility));
+    refresh = () => {
+      if (disposed || fitting) return;
+      stop();
+      if (!game.isActive()) return;
+      crops.sync(state.plots);
+      draw(performance.now());
+      const date = clock(),
+        next = nextFarmVisualAt(state.plots, date, options.showDayNight());
+      // Moving physical sunlight needs only a minute deadline between crop/lighting transitions.
+      const at = Math.min(
+        next ?? Infinity,
+        options.showDayNight()
+          ? (Math.floor(date.getTime() / 60_000) + 1) * 60_000
+          : Infinity,
+      );
+      if (Number.isFinite(at))
+        wake = setTimeout(refresh, Math.max(1, at - date.getTime()));
+    };
+    game.setOnChange(refresh);
+    motion.addEventListener("change", refresh);
+    game.canvas.addEventListener("pointermove", pointerMove);
+    game.canvas.addEventListener("pointerleave", pointerLeave);
+    game.canvas.addEventListener("pointerdown", pointerDown);
+    refresh();
     return {
-      dispose: game.dispose,
+      dispose,
       refresh,
       updateState: (next: FarmVisualState) => {
         state = next;
-        selected = next.selectedPlotIndex ?? null;
         refresh();
       },
       expandGrid: (total: number, slot: number) => {
-        if (entries.has(slot)) return;
-        state = { ...state, totalPlots: total };
-        refresh();
-        const entry = entries.get(slot);
-        if (entry && !reducedMotion) entry.expand = 0.01;
+        if (slot < 0 || slot >= total) return;
+        state = { ...state, totalPlots: Math.max(state.totalPlots, total) };
+        expandedAt.set(slot, performance.now());
         refresh();
       },
-      playEffect: (slot: number, effect: FarmEffect) => {
-        const entry = entries.get(slot);
-        if (!entry || reducedMotion) return;
-        if (effects.length >= 32) {
-          const oldest = effects.shift();
-          if (oldest) {
-            oldest.sprite.removeFromParent();
-            effectPool.push(oldest.sprite);
-          }
-        }
-        const sprite =
-          effectPool.pop() ?? new Graphics().circle(0, 0, 0.65).fill(0xffffff);
-        sprite.tint = FARM_EFFECT_COLORS[effect];
-        sprite.position.copyFrom(entry.soil.position);
-        sprite.scale.set(0.2);
-        sprite.alpha = 0.8;
-        effectLayer.addChild(sprite);
-        effects.push({ sprite, age: 0 });
+      playEffect: (slot: number, kind: FarmEffect) => {
+        if (
+          slot < 0 ||
+          slot >= state.totalPlots ||
+          motion.matches ||
+          !game.visualEffects.spriteAnimations
+        )
+          return;
+        if (effects.length >= 32) effects.shift();
+        effects.push({ slot, kind, at: performance.now() });
         refresh();
       },
     };
   } catch (error) {
-    game.dispose();
+    dispose();
     throw error;
   }
 };
 
-/** A ready crop's slow glow pulse stays smooth at this rate. */
+/** Ready-bed glow needs only slow cosmetic frames; unchanged growing fields have no frame subscription. */
 const GLOW_FRAME_RATE = 20;
-
-const squareSprite = (texture: Texture, size: number) => {
-  const sprite = new Sprite(texture);
-  sprite.anchor.set(0.5);
-  sprite.width = sprite.height = size;
-  return sprite;
-};
-
 const FARM_EFFECT_COLORS: Record<FarmEffect, number> = {
   plant: 0x4ade80,
   water: 0x38bdf8,
@@ -393,20 +337,4 @@ const FARM_EFFECT_COLORS: Record<FarmEffect, number> = {
   harvest: 0xfde047,
   expand: 0xa78bfa,
   level: 0xfbbf24,
-};
-
-type PlotEntry = {
-  slot: number;
-  soil: Sprite;
-  crop: Sprite;
-  glow: Sprite;
-  water: Sprite;
-  fertilizer: Sprite;
-  ring: Graphics;
-  ringColor: number | null;
-  ready: boolean;
-  image: string | null;
-  cropSize: number;
-  expand: number;
-  visualKey: string | null;
 };

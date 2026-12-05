@@ -1,0 +1,445 @@
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
+import {
+  IMG_AVATAR_DEFAULT,
+  IMG_SECTOR_VS_ICON,
+  SECTOR_WALK_STEP_MS,
+} from "@/drizzle/constants";
+import {
+  type WanderConfig,
+  type WanderLeg,
+  wanderClock,
+  wanderLeg,
+  wanderProgress,
+  wanderSpots,
+} from "@/libs/overworldWander";
+import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import {
+  type TravelActorHit,
+  type TravelActorPlacement,
+  type TravelActorsSnapshot,
+  travelActorPlacements,
+  travelAvatar,
+} from "@/libs/rendering/travelPlacements";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
+import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
+import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { npcWalkPose } from "@/libs/storyScene";
+import { villageDutyPursuitPosition } from "@/libs/villageDuty";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+
+/** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
+export const createWorldTravelActors = (options: {
+  sources?: CharacterModelSources;
+  signal: AbortSignal;
+  pixelsPerMetre?: () => number;
+  invalidate: () => void;
+  point: (
+    sector: number,
+    x: number,
+    y: number,
+  ) => { x: number; y: number; z: number } | null;
+  /** Camera-space sphere membership includes preload/retention padding in physical metres. */
+  near: (point: { x: number; y: number; z: number }, radius: number) => boolean;
+  map: (duty: boolean) => NormalizedSectorMap | undefined;
+}) => {
+  options.signal.throwIfAborted();
+  const container = new Group();
+  const records = new Map<string, Actor>();
+  const geometry = new BoxGeometry(0.65, 1.9, 0.65);
+  const material = new MeshBasicMaterial({ visible: false });
+  let snapshot: TravelActorsSnapshot | undefined;
+  let disposed = false;
+  const unload = (record: Actor) => {
+    record.controller.abort();
+    record.model?.dispose();
+    record.fallback?.dispose();
+    record.model = undefined;
+    record.fallback = undefined;
+    record.loading = false;
+  };
+  const release = (record: Actor) => {
+    unload(record);
+    record.root.removeFromParent();
+  };
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const record of records.values()) release(record);
+    records.clear();
+    geometry.dispose();
+    material.dispose();
+    container.removeFromParent();
+    options.signal.removeEventListener("abort", dispose);
+  };
+  options.signal.addEventListener("abort", dispose, { once: true });
+  const load = async (record: Actor) => {
+    const signal = record.controller.signal;
+    try {
+      const user = record.placement.user;
+      const appearance = user && resolveWorldActorAppearance(user);
+      if (appearance) {
+        const model = await createCharacterModelMotion({
+          appearance,
+          animation: "idle",
+          detail: record.detail,
+          signal,
+          sources: options.sources,
+          invalidate: options.invalidate,
+          onError: (error) =>
+            reportRendererFailure(error, { surface: "travel", phase: "init" }),
+        });
+        if (signal.aborted) {
+          model.dispose();
+          return;
+        }
+        record.model = model;
+        record.root.add(model.root);
+        void model.prepare("walk");
+      } else {
+        const image =
+          record.placement.objective?.image ??
+          (record.placement.battleId
+            ? IMG_SECTOR_VS_ICON
+            : (user && travelAvatar(user)) || IMG_AVATAR_DEFAULT);
+        const fallback = await loadWorldBillboard(image, 1.8, signal);
+        if (signal.aborted) {
+          fallback.dispose();
+          return;
+        }
+        record.fallback = fallback;
+        record.root.add(fallback.sprite);
+      }
+      options.invalidate();
+    } catch (error) {
+      if (signal.aborted) return;
+      reportRendererFailure(error, { surface: "travel", phase: "init" });
+      try {
+        const fallback = await loadWorldBillboard(
+          record.placement.user
+            ? travelAvatar(record.placement.user)
+            : IMG_AVATAR_DEFAULT,
+          1.8,
+          signal,
+        );
+        if (signal.aborted) {
+          fallback.dispose();
+          return;
+        }
+        record.fallback = fallback;
+        record.root.add(fallback.sprite);
+        options.invalidate();
+      } catch (error) {
+        if (!signal.aborted)
+          reportRendererFailure(error, { surface: "travel", phase: "init" });
+      }
+    } finally {
+      if (record.controller.signal === signal) {
+        record.loading = false;
+        // A failed model and avatar must not become a request loop on the next animation frame.
+        if (!signal.aborted && !record.model && !record.fallback)
+          record.retryAt = performance.now() + 30000;
+      }
+    }
+  };
+  return {
+    container,
+    dispose,
+    records,
+    /** Reconcile filtered identities and retain stable scatter offsets while geometry is loading. */
+    sync: (next: TravelActorsSnapshot) => {
+      if (disposed) return;
+      snapshot = next;
+      const placements = travelActorPlacements(
+        next,
+        new Map([...records].map(([key, record]) => [key, record.placement])),
+      );
+      const wanted = new Set(placements.map((placement) => placement.key));
+      for (const [key, record] of records)
+        if (!wanted.has(key)) {
+          release(record);
+          records.delete(key);
+        }
+      for (const placement of placements) {
+        const signature = JSON.stringify([
+          placement.user && resolveWorldActorAppearance(placement.user),
+          placement.user?.avatar,
+          placement.user?.avatarLight,
+          placement.user?.npcScale,
+          placement.objective?.image,
+          placement.battleId,
+        ]);
+        let record = records.get(placement.key);
+        if (record?.signature === signature) {
+          record.placement = placement;
+          continue;
+        }
+        if (record) release(record);
+        const root = new Group();
+        const proxy = new Mesh(geometry, material);
+        proxy.position.y = 0.95;
+        proxy.userData.actorKey = placement.key;
+        root.add(proxy);
+        record = {
+          root,
+          proxy,
+          placement,
+          signature,
+          controller: new AbortController(),
+          moving: false,
+          loading: false,
+          lastNear: 0,
+          retryAt: 0,
+          yaw: 0,
+          turnAt: performance.now() + 3000 + Math.random() * 4000,
+        };
+        root.scale.setScalar(
+          Math.max(0.25, Math.min(4, placement.user?.npcScale ?? 1)),
+        );
+        records.set(placement.key, record);
+        container.add(root);
+      }
+    },
+    /** Move along published edges without another query or path search, at the same clock as travel. */
+    update: (
+      now: number,
+      delta: number,
+      reducedMotion: boolean,
+      motionSteps?: TravelActorsSnapshot["motionSteps"],
+      clock = Date.now(),
+    ) => {
+      if (!snapshot) return false;
+      let moving = false;
+      const pixelsPerMetre = options.pixelsPerMetre?.() ?? Infinity;
+      for (const record of records.values()) {
+        const placement = record.placement;
+        const user = placement.user;
+        const step =
+          (motionSteps ?? snapshot.motionSteps)?.get(user?.userId ?? "") ??
+          (motionSteps ?? snapshot.motionSteps)?.get(placement.key);
+        const base = options.point(
+          snapshot.sector,
+          placement.tile.col,
+          placement.tile.row,
+        );
+        if (!base) continue;
+        const offset = worldGroundPoint(placement.offset, placement.tile.width);
+        let x = base.x + offset.x,
+          y = base.y,
+          z = base.z + offset.z;
+        let walking = false;
+        if (step) {
+          const from = options.point(step.from.sector, step.from.x, step.from.y);
+          const to = options.point(step.to.sector, step.to.x, step.to.y);
+          if (from && to) {
+            const progress = reducedMotion
+              ? 1
+              : Math.max(0, Math.min(1, (now - step.startedAt) / SECTOR_WALK_STEP_MS));
+            x = from.x + (to.x - from.x) * progress + offset.x;
+            y = from.y + (to.y - from.y) * progress;
+            z = from.z + (to.z - from.z) * progress + offset.z;
+            walking = progress < 1;
+            if (walking) record.yaw = Math.atan2(to.x - from.x, to.z - from.z);
+          }
+        }
+        const wander = user?.npcWander;
+        if (wander) {
+          const map = options.map(!!user.isVillageDuty);
+          if (map) {
+            if (record.roam?.map !== map || record.roam.wander !== wander) {
+              record.roam = {
+                map,
+                wander,
+                config: {
+                  ...wander,
+                  spots: wanderSpots(
+                    map,
+                    wander.anchor,
+                    wander.radius,
+                    wander.wildOnly,
+                    wander.villageOnly,
+                  ),
+                },
+                cycle: NaN,
+              };
+            }
+            const roam = record.roam;
+            const { cycle, into } = wanderClock(roam.config, clock);
+            if (roam.cycle !== cycle) {
+              roam.cycle = cycle;
+              roam.leg = wanderLeg(roam.config, user.npcMember ?? 0, cycle);
+            }
+            const leg = roam.leg;
+            const pursuit =
+              wander.pursuit && villageDutyPursuitPosition(wander.pursuit, clock);
+            const from = pursuit
+              ? options.point(snapshot.sector, pursuit.from.x, pursuit.from.y)
+              : leg && options.point(snapshot.sector, leg.from.x, leg.from.y);
+            const to = pursuit
+              ? options.point(snapshot.sector, pursuit.to.x, pursuit.to.y)
+              : leg && options.point(snapshot.sector, leg.to.x, leg.to.y);
+            const via =
+              !pursuit && leg?.via
+                ? options.point(snapshot.sector, leg.via.x, leg.via.y)
+                : null;
+            const walked = pursuit
+              ? pursuit.progress
+              : leg
+                ? wanderProgress(leg, into)
+                : 0;
+            const progress = reducedMotion ? Math.round(walked) : walked;
+            if (from && to) {
+              const a = via ? Math.hypot(via.x - from.x, via.z - from.z) : 1;
+              const b = via ? Math.hypot(to.x - via.x, to.z - via.z) : 0;
+              const distance = progress * (a + b);
+              const start = via && distance > a ? via : from;
+              const end = via && distance <= a ? via : to;
+              const t = via
+                ? distance <= a
+                  ? distance / (a || 1)
+                  : (distance - a) / (b || 1)
+                : progress;
+              x = start.x + (end.x - start.x) * t;
+              y = start.y + (end.y - start.y) * t;
+              z = start.z + (end.z - start.z) * t;
+              walking = walked > 0 && walked < 1;
+              if (walking) record.yaw = Math.atan2(end.x - start.x, end.z - start.z);
+              if (!pursuit && leg) {
+                const member = {
+                  x: leg.fromOffset.x + (leg.toOffset.x - leg.fromOffset.x) * progress,
+                  y: leg.fromOffset.y + (leg.toOffset.y - leg.fromOffset.y) * progress,
+                };
+                const hex = snapshot.grid.getHex({ col: leg.to.x, row: leg.to.y });
+                if (hex) {
+                  const ground = snapshot.grid.pointToHex(
+                    {
+                      x: hex.x + member.x * hex.width,
+                      y: hex.y + member.y * hex.height,
+                    },
+                    { allowOutside: false },
+                  );
+                  if (
+                    ground &&
+                    !ground.spec?.isWater &&
+                    !ground.blocked &&
+                    !ground.hasStructure
+                  ) {
+                    const delta = worldGroundPoint(
+                      { x: member.x * hex.width, y: member.y * hex.height },
+                      hex.width,
+                    );
+                    x += delta.x;
+                    z += delta.z;
+                    if (progress === 1) y = worldGroundHeight(ground);
+                  }
+                }
+              }
+            }
+          }
+        }
+        // Scripted story walks use the same server-corrected clock as speech and progression.
+        const script = user?.npcWalk;
+        if (script) {
+          const pose = npcWalkPose(script, clock);
+          const from = pose && options.point(snapshot.sector, pose.from.x, pose.from.y);
+          const to = pose && options.point(snapshot.sector, pose.to.x, pose.to.y);
+          if (pose && from && to) {
+            const progress = reducedMotion ? Math.round(pose.progress) : pose.progress;
+            x = from.x + (to.x - from.x) * progress;
+            y = from.y + (to.y - from.y) * progress;
+            z = from.z + (to.z - from.z) * progress;
+            walking = pose.isMoving && !reducedMotion;
+            record.yaw = pose.isMoving
+              ? Math.atan2(to.x - from.x, to.z - from.z)
+              : characterModelYaw(script.facing ?? 2);
+          }
+        }
+        if (!script && !walking && !reducedMotion && now >= record.turnAt) {
+          record.yaw += ((Math.random() < 0.5 ? -1 : 1) * Math.PI) / 3;
+          record.turnAt = now + 3000 + Math.random() * 4000;
+        }
+        if (walking) record.turnAt = now + 3000;
+        record.root.position.set(x, y, z);
+        const centre = { x, y: y + 1, z };
+        const own = user?.userId === snapshot.viewer?.userId;
+        const near = options.near(centre, 4);
+        const retained = own || options.near(centre, 10);
+        record.root.visible = near;
+        if (retained) record.lastNear = now;
+        if (!retained && now - record.lastNear > 5000) unload(record);
+        record.detail = characterModelDetail(
+          1.8 * record.root.scale.y * pixelsPerMetre,
+          record.detail,
+        );
+        if (
+          (own || near) &&
+          now >= record.retryAt &&
+          !record.loading &&
+          !record.model &&
+          !record.fallback
+        ) {
+          record.controller = new AbortController();
+          record.loading = true;
+          void load(record);
+        }
+        if (record.model) record.model.root.rotation.y = record.yaw;
+        if (near && record.model) {
+          record.model.setDetail(record.detail);
+          record.model.render(
+            walking ? "walk" : "idle",
+            reducedMotion ? 0 : now / 1000,
+          );
+          record.moving = walking;
+        }
+        moving ||= walking && near;
+      }
+      return moving;
+    },
+    /** Cheap fixed-volume picks avoid testing every skinned triangle on pointer movement. */
+    hit: (object: Object3D): TravelActorHit | null => {
+      const record = records.get(object.userData.actorKey);
+      if (!record) return null;
+      const p = record.placement,
+        user = p.user;
+      return {
+        key: p.key,
+        type: p.questId ? "questMarker" : p.battleId ? "battleMarker" : "avatar",
+        userId: user?.userId,
+        npcPlacementId: user?.npcPlacementId,
+        npcCopy: user?.npcCopy,
+        battleId: p.battleId,
+        questId: p.questId,
+        longitude: p.tile.col,
+        latitude: p.tile.row,
+      };
+    },
+  };
+};
+
+type Actor = {
+  root: Group;
+  proxy: Mesh;
+  placement: TravelActorPlacement;
+  signature: string;
+  controller: AbortController;
+  model?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
+  detail?: CharacterModelDetail;
+  fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
+  moving: boolean;
+  loading: boolean;
+  lastNear: number;
+  retryAt: number;
+  yaw: number;
+  turnAt: number;
+  roam?: {
+    map: NormalizedSectorMap;
+    wander: NonNullable<TravelActorPlacement["user"]>["npcWander"];
+    config: WanderConfig;
+    cycle: number;
+    leg?: WanderLeg;
+  };
+};

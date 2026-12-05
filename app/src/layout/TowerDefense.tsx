@@ -1,12 +1,11 @@
 import { memo, useEffect, useRef } from "react";
 import type { TdSfx } from "@/drizzle/constants";
-import type { GameAsset } from "@/drizzle/schema";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
+import Loader from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
 import {
   createTowerDefenseScene,
-  type TowerDefenseRosterEntry,
   type TowerDefenseSceneView,
 } from "@/libs/rendering/scenes/towerDefense";
 import { cn } from "@/libs/shadui";
@@ -19,21 +18,18 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
-  const loadCharacterCatalog = useCharacterCatalogLoader();
-  const { error } = useGameScene(
+  const sources = useCharacterModelSources();
+  const { error, isReady } = useGameScene(
     "tower-defense",
     mount,
     async (element, signal, onError) =>
       createTowerDefenseScene({
+        sources,
         mount: element,
         signal,
         onError,
         seed: props.runId,
-        characterCatalog: await loadCharacterCatalog().catch(() => undefined),
         appearance: props.appearance,
-        roster: props.roster,
-        hitAsset: props.hitAsset,
-        smokeAsset: props.smokeAsset,
         onFrame: (delta) => latest.current.onFrame(delta),
         playSound: (cue, volume) => latest.current.playSound(cue, volume),
         getView: () => latest.current.getView(),
@@ -50,7 +46,13 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
         "relative w-full touch-none select-none overflow-hidden [&>canvas]:absolute [&>canvas]:inset-0",
         props.fill ? "h-full" : "aspect-[5/4] max-h-[70vh] min-h-[320px]",
       )}
-    />
+    >
+      {!isReady && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white">
+          <Loader explanation="Preparing battlefield..." />
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -59,9 +61,6 @@ export const TowerDefenseArena = memo(TowerDefenseArenaInner);
 interface TowerDefenseArenaProps {
   runId: string;
   appearance: SpriteAppearance;
-  roster: TowerDefenseRosterEntry[];
-  hitAsset?: GameAsset;
-  smokeAsset?: GameAsset;
   /** Fill the container's height, as in full screen, instead of sizing from the width. */
   fill?: boolean;
   onFrame: (delta: number) => void;

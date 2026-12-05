@@ -28,6 +28,7 @@ import {
 } from "@/drizzle/constants";
 import type { UserData, VillageStructure } from "@/drizzle/schema";
 import { AUTO_ATTACK_SETTINGS, readAutoAttackSetting } from "@/hooks/autoAttack";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
@@ -57,12 +58,12 @@ import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
 import { SurroundingUsers } from "@/layout/SurroundingUsers";
 import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
+import { TravelCharacterActions } from "@/layout/TravelCharacterActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { expandedWorldAtom } from "@/libs/expandedWorld";
 import type { TerrainHex } from "@/libs/hexgrid";
@@ -88,7 +89,6 @@ import {
 } from "@/libs/quest";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
-  createTravelScene,
   TRAVEL_MAX_ZOOM,
   type TravelPick,
   type TravelSnapshot,
@@ -96,10 +96,11 @@ import {
 } from "@/libs/rendering/scenes/travel";
 import {
   type TravelMotionStep,
+  travelActorKey,
   travelAvatar,
-} from "@/libs/rendering/scenes/travelActors";
+} from "@/libs/rendering/travelPlacements";
 import { worldMotionHeading } from "@/libs/rendering/worldArt";
-import type { WorldWeather } from "@/libs/rendering/worldWeather";
+import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   beyondSectorMapEdge,
   findNearestWalkableEdgeTile,
@@ -136,6 +137,7 @@ import {
   isTutorialActive,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
   TUTORIAL_OBJECTIVE_MARKER_ID,
 } from "@/libs/tutorial";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
@@ -266,6 +268,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const [hoveredStructure, setHoveredStructure] = useState<VillageStructure | null>(
     null,
   );
+  const [hoveredActorKey, setHoveredActorKey] = useState<string | null>(null);
   const [dismissedStructureId, setDismissedStructureId] = useState<string | null>(null);
   const [openingServiceId, setOpeningServiceId] = useState<string | null>(null);
   const [isWalkingToBuilding, setWalkingToBuilding] = useState(false);
@@ -423,7 +426,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   // tRPC utility
   const utils = api.useUtils();
-  const loadCharacterCatalog = props.loadCharacterCatalog;
   const openRewardChoice = useOpenRewardChoice();
 
   // Data from db
@@ -2380,6 +2382,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       performance.now() < ignoreMapClicksUntilRef.current
     )
       return;
+    if (hit.actor?.type === "avatar" && !hit.actor.npcPlacementId) {
+      setHoveredActorKey(hit.actor.key);
+      return;
+    }
     const { locationId, structureId } = hit;
     const hitLocation = questLocationsRef.current.find(
       (location) => location.id === locationId,
@@ -2623,13 +2629,19 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     locations: questLocations,
     mapAssets: sectorWindow.mapAssets,
   };
+  const sources = useCharacterModelSources();
   const travel = useGameScene(
     "travel",
     mountRef,
-    async (mount, signal, onError) =>
-      createTravelScene({
-        // Keep one artwork snapshot for this scene; later scene loads pick up saved edits.
-        characterCatalog: await loadCharacterCatalog(),
+    async (mount, signal, onError) => {
+      const { createWorldTravelScene } = await import(
+        "@/libs/rendering/world3d/travel"
+      );
+      return createWorldTravelScene({
+        sources,
+        onActorHover: (key, pointerType) => {
+          if (key || pointerType !== null) setHoveredActorKey(key);
+        },
         mount,
         signal,
         onError,
@@ -2692,8 +2704,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             setHoveredLocationId(locationId);
           }
         },
-      }),
-    `${lightLayout}:${travelLightingMode(sector)}`,
+      });
+    },
+    lightLayout,
   );
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
@@ -2712,11 +2725,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       actorRevisionRef.current++;
     },
   });
-  // The camera keeps whoever speaks in a scene in view with the player, or else what the
-  // scene or lesson asks them to tap, so a narrow map at full zoom still shows it.
+  // Keep the next map action in view with the player; a speaker leads the camera
+  // while a scene has no action to take. This keeps touch targets clear of narrow edges.
   const cameraFocus =
-    storyScene.lines.at(-1)?.anchor ??
     storyScene.target ??
+    storyScene.lines.at(-1)?.anchor ??
     (marksObjective(props.isActive ? currentStep : undefined)
       ? OBJECTIVE_ANCHOR
       : null);
@@ -2731,7 +2744,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     ...(userData
       ? [{ anchor: { kind: "actor" as const, key: `user:${userData.userId}` } }]
       : []),
-    ...(storyScene.target ? [{ anchor: storyScene.target, box: storyTargetBox }] : []),
+    ...(storyScene.target
+      ? [
+          {
+            anchor: storyScene.target,
+            box: storyTargetBox,
+            clearanceBelow: TUTORIAL_MAP_POINTER_CLEARANCE_PX,
+          },
+        ]
+      : []),
   ];
   const attachSceneHost = useCallback((slot: HTMLDivElement | null) => {
     if (!slot) return;
@@ -2826,6 +2847,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         </Button>
       )}
     </div>
+  );
+  const actionActor = usersRef.current.find(
+    (user) => travelActorKey(user) === hoveredActorKey,
   );
   const actionStructure = hoveredStructure ?? currentStructure;
   // A building's card would cover what a story scene or a lesson's target shows on the map.
@@ -2958,6 +2982,38 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             </div>
           ))}
         </Modal>
+      )}
+      {props.isActive && actionActor && userData && hoveredActorKey && (
+        <TravelCharacterActions
+          user={actionActor}
+          snapshot={{
+            viewer: userData,
+            users: usersRef.current,
+            friendlyAttack: allyAttack,
+            wars: warData,
+          }}
+          boundary={mountRef.current}
+          getBounds={() => travel.scene.current?.actorBounds(hoveredActorKey) ?? null}
+          onClose={() => setHoveredActorKey(null)}
+          onAction={(type) => {
+            const bounds = travel.scene.current?.actorBounds(hoveredActorKey);
+            onTravelTap(
+              {
+                tile: null,
+                structureId: null,
+                locationId: null,
+                actor: {
+                  key: hoveredActorKey,
+                  type,
+                  userId: actionActor.userId,
+                  longitude: actionActor.longitude,
+                  latitude: actionActor.latitude,
+                },
+              },
+              { x: bounds ? bounds.x + bounds.width / 2 : 0, y: bounds?.top ?? 0 },
+            );
+          }}
+        />
       )}
       {props.isActive &&
         !isMapHeldByScene &&
@@ -3275,7 +3331,6 @@ export interface SectorWindowData {
 interface SectorProps {
   /** Hosts can omit the map HUD when their navigation already identifies the sector. */
   showCompass?: boolean;
-  loadCharacterCatalog: () => Promise<CharacterCatalog>;
   sector: number;
   tile: GlobalTile;
   sectorWindow: SectorWindowData;

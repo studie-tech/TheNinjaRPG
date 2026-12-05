@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { z } from "zod";
 import * as client from "@/app/_trpc/client";
 import {
   useCharacterCatalogInvalidation,
   useCharacterCatalogLoader,
-  useCharacterDesigns,
   useCharacterFeatureOptions,
+  useCharacterSheetDesigns,
 } from "@/hooks/characterSprites";
 import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import { characterFeatureProfiles } from "@/libs/characterSprites/features";
@@ -89,7 +89,7 @@ it("loads every staff definition in separate requests within the endpoint select
       isPending: false,
     }),
   });
-  const { result } = renderHook(() => useCharacterDesigns());
+  const { result } = renderHook(() => useCharacterSheetDesigns());
   expect(
     getCharacterCatalog.mock.calls.map(([input]) => input.profiles.length),
   ).toEqual([32, 32, 1]);
@@ -130,7 +130,7 @@ it("limits item discovery to its selection and keeps closed browsers from expand
     ) => ({ pages: build(queries), isPending: false }),
   });
   const { result, rerender } = renderHook(
-    ({ enabled }) => useCharacterDesigns({ profiles: ["katana"], enabled }),
+    ({ enabled }) => useCharacterSheetDesigns({ profiles: ["katana"], enabled }),
     { initialProps: { enabled: false } },
   );
   expect(useQuery).toHaveBeenLastCalledWith(
@@ -142,6 +142,71 @@ it("limits item discovery to its selection and keeps closed browsers from expand
   expect(getCharacterCatalog).toHaveBeenCalledTimes(1);
   expect(getCharacterCatalog.mock.calls[0]?.[0]).toEqual({ profiles: ["katana"] });
   expect(result.current.data?.map((row) => row.id)).toEqual(["katana"]);
+});
+
+it("loads staff publication files from the CDN, clears failed loading state and retries without expanded server artwork", async () => {
+  const asset = characterAssets.find((entry) => entry.id === "shirt")!,
+    published = buildCharacterCatalog([asset]);
+  const { preview: _preview, map: _map, ...design } = published.designs[asset.id]!;
+  published.designs[asset.id] = design;
+  const { variants: _variants, ...metadata } = asset.characterConfig;
+  const manifest = {
+      url: "https://uploadthing.b-cdn.net/f/hook-staff-direct-cdn",
+      sha256: "b".repeat(64),
+      bytes: 128,
+      category: asset.characterConfig.category,
+    },
+    rows = [
+      {
+        id: asset.id,
+        name: "Shirt",
+        hidden: false,
+        characterConfig: null,
+        characterManifest: manifest,
+      },
+    ],
+    pages = [packCharacterDesigns(rows)],
+    first = deferred<unknown>(),
+    download = vi
+      .spyOn(characterMedia, "readCharacterMediaJson")
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValue({
+        version: 1,
+        profile: asset.id,
+        metadata,
+        catalog: packCharacterCatalog(published),
+      }),
+    refetch = vi.fn(async () => {}),
+    invalidate = vi.fn(async () => {});
+  Object.assign(vi.spyOn(client, "api" as never), {
+    gameAsset: { getCharacterLibrary: { useQuery: () => ({ data: rows, refetch }) } },
+    useUtils: () => ({ gameAsset: { getCharacterCatalog: { invalidate } } }),
+    useQueries: () => ({ pages, isPending: false }),
+  });
+  const { result } = renderHook(() => useCharacterSheetDesigns());
+  expect(result.current.data).toBeUndefined();
+  expect(result.current.isPending).toBe(true);
+  first.reject(new Error("CDN temporarily unavailable"));
+  await waitFor(() =>
+    expect(result.current.error?.message).toContain("CDN temporarily unavailable"),
+  );
+  expect(result.current.isPending).toBe(false);
+  await act(async () => {
+    await result.current.refetch();
+  });
+  await waitFor(() =>
+    expect(result.current.data?.[0]?.characterConfig?.variants).toEqual(
+      asset.characterConfig.variants,
+    ),
+  );
+  expect(result.current.error).toBeUndefined();
+  expect(result.current.isPending).toBe(false);
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(download.mock.lastCall?.[0]).toBe(manifest.url);
+  expect(pages[0]?.catalog.sheets).toHaveLength(0);
+  expect(pages[0]?.assets[0]?.characterConfig).toBeNull();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(invalidate).toHaveBeenCalledTimes(1);
 });
 
 /** Control refresh completion while exercising the scene loader's cached and fresh snapshots. */
@@ -225,28 +290,14 @@ const queryCacheFixture = () => {
 };
 
 describe("scene character catalog loading", () => {
-  it("refreshes discovery and stores a freshly read scene snapshot after saved artwork changes", async () => {
+  it("invalidates discovery without compiling an unused sprite snapshot", async () => {
     const request = fixture(characterAssets);
     const { result } = renderHook(() => useCharacterCatalogInvalidation());
     await result.current();
     expect(request.discoveryInvalidation).toHaveBeenCalledTimes(1);
-    expect(request.freshQuery).toHaveBeenCalledWith(undefined, {
-      context: { skipBatch: true },
-    });
-    expect(request.setData).toHaveBeenCalledWith(
-      undefined,
-      wireCatalog(characterAssets),
-    );
     expect(request.sceneInvalidation).toHaveBeenCalledTimes(1);
-  });
-
-  it("marks the scene snapshot stale when the fresh read fails", async () => {
-    const request = fixture(characterAssets);
-    request.freshQuery.mockRejectedValueOnce(new Error("Catalog unavailable"));
-    const { result } = renderHook(() => useCharacterCatalogInvalidation());
-    await result.current();
+    expect(request.freshQuery).not.toHaveBeenCalled();
     expect(request.setData).not.toHaveBeenCalled();
-    expect(request.sceneInvalidation).toHaveBeenCalledTimes(2);
   });
 
   it("refreshes saved designs without invalidating unrelated library pages", async () => {
@@ -361,58 +412,6 @@ describe("scene character catalog loading", () => {
     expect(await preview.result.current()).toEqual(buildCharacterCatalog(edited));
     expect(scenes.network).toHaveBeenCalledTimes(2);
   });
-
-  it.each(["before", "during"] as const)(
-    "keeps saved artwork when a scene request starts %s the fresh read and finishes later",
-    async (timing) => {
-      const scenes = queryCacheFixture();
-      const older = deferred<ReturnType<typeof wireCatalog>>();
-      const fresh = deferred<ReturnType<typeof wireCatalog>>();
-      scenes.network.mockImplementationOnce(() => older.promise);
-      scenes.freshQuery.mockImplementationOnce(() => fresh.promise);
-      const loader = renderHook(() => useCharacterCatalogLoader());
-      const invalidation = renderHook(() => useCharacterCatalogInvalidation());
-      const startScene = () => loader.result.current();
-      const beforeSave = timing === "before" ? startScene() : undefined;
-      const saving = invalidation.result.current();
-      const loading = beforeSave ?? startScene();
-      const edited = buildCharacterCatalog([
-        { ...characterAssets[0]!, id: "saved-artwork" },
-      ]);
-      fresh.resolve({ catalog: packCharacterCatalog(edited), manifests: [] });
-      await saving;
-      older.resolve(wireCatalog(characterAssets));
-      expect(await loading).toEqual(edited);
-      expect(await loader.result.current()).toEqual(edited);
-      expect(scenes.network).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it.each([false, true])(
-    "retries after a failed save refresh despite a late obsolete response (cached: %s)",
-    async (hasCachedArtwork) => {
-      const scenes = queryCacheFixture();
-      const loader = renderHook(() => useCharacterCatalogLoader());
-      const invalidation = renderHook(() => useCharacterCatalogInvalidation());
-      const oldCatalog = buildCharacterCatalog(characterAssets);
-      if (hasCachedArtwork) {
-        await loader.result.current();
-        await scenes.invalidate();
-      }
-      const older = deferred<ReturnType<typeof wireCatalog>>();
-      scenes.network.mockImplementationOnce(() => older.promise);
-      scenes.freshQuery.mockRejectedValueOnce(new Error("Catalog unavailable"));
-      // Cold readers handle cancellation through the renderer's existing failure path.
-      const loading = loader.result.current().catch(() => undefined);
-      await invalidation.result.current();
-      older.resolve({ catalog: packCharacterCatalog(oldCatalog), manifests: [] });
-      expect(await loading).toEqual(hasCachedArtwork ? oldCatalog : undefined);
-      const edited = [{ ...characterAssets[0]!, id: "saved-artwork" }];
-      scenes.save(edited);
-      expect(await loader.result.current()).toEqual(buildCharacterCatalog(edited));
-      expect(scenes.network).toHaveBeenCalledTimes(hasCachedArtwork ? 3 : 2);
-    },
-  );
 
   it("shares a prepared request with the first scene and refreshes later scenes", async () => {
     const request = fixture();

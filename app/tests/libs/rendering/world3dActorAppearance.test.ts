@@ -1,0 +1,199 @@
+import { expect, it } from "bun:test";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+
+const avatar =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
+
+it.each([
+  ["Hzww9EQvYURJ2rVyuJnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8", "robe"],
+  ["Hzww9EQvYURJYiZTrMOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d", "robe"],
+  ["Hzww9EQvYURJzutuUjlemvaQu94EYJs8HpxVzofny6iPtbgC", "robe"],
+  ["Hzww9EQvYURJeCmP948yV3OvUJQExAi0bGoIZDF74LqSnHRd", "tunic-ddb2c12959"],
+  ["Hzww9EQvYURJrJzcGqhuJPmdY8zI2ptZXAoEj1c6BMKvrQOx", "tunic-ddb2c12959"],
+])("equips a caster only for its exact NPC art: %s", (file, costume) => {
+  const image = `https://uploadthing.b-cdn.net/f/${file}`,
+    look = resolveWorldActorAppearance({ isAi: true, avatar: `${image}?width=128` });
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(costume);
+  expect(
+    look?.layers.find((layer) => layer.profile === "elemental-staff")?.materialColors,
+  ).toEqual({
+    wood: "brown",
+    metal: "gold",
+    cloth: "orange",
+    secondary: "yellow",
+  });
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+});
+
+it("matches authored NPC media across the CDN host and thumbnail rendition", () => {
+  const expected = resolveWorldActorAppearance({ isNpc: true, avatar });
+  expect(expected?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(
+    "tunic-aad010a02b",
+  );
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: `${avatar.replace("ui0arpl8sm.ufs.sh", "uploadthing.b-cdn.net")}?width=128`,
+    }),
+  ).toBe(expected);
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight: avatar.replace(
+        "main-fcbea1b32546.webp",
+        "thumbnail-b6b3f4d1f36b.png",
+      ),
+    }),
+  ).toBe(expected);
+  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
+  ).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: "https://example.com/ninja" }),
+  ).toBeUndefined();
+});
+
+it("retains viewer-safe outfits and player clones while original summons use their own art", () => {
+  const spriteAppearance = resolveSpriteAppearance({ gender: "Female" });
+  expect(resolveWorldActorAppearance({ spriteAppearance })).toBe(spriteAppearance);
+  expect(
+    resolveWorldActorAppearance({
+      spriteAppearance,
+      isAi: true,
+      isSummon: true,
+      isOriginal: false,
+      avatar,
+    }),
+  ).toBe(spriteAppearance);
+  const summon = resolveWorldActorAppearance({
+    spriteAppearance,
+    isAi: true,
+    isSummon: true,
+    isOriginal: true,
+    avatar,
+  });
+  expect(summon?.body).toBe("male");
+  expect(
+    resolveWorldActorAppearance({
+      spriteAppearance,
+      isAi: true,
+      isSummon: true,
+      isOriginal: true,
+      avatar: "https://example.com/animal",
+    }),
+  ).toBeUndefined();
+});
+
+it("selects the articulated practice figure only for its authored NPC media", () => {
+  const image =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-main-5ef5c0a7c909.webp",
+    expected = resolveWorldActorAppearance({ isNpc: true, avatar: image });
+  expect(expected?.layers).toEqual([
+    { slot: "body", profile: "training-dummy", color: "brown" },
+  ]);
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight: image.replace(
+        "main-5ef5c0a7c909.webp",
+        "thumbnail-be6944d77933.png",
+      ),
+    }),
+  ).toBe(expected);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+});
+
+it.each([
+  ["Hzww9EQvYURJ0ScE6E1grYldRWJcD6vE10SjNsXHeA9pVMfQ", "male", "katana"],
+  [
+    "Hzww9EQvYURJ2HlPwhynMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+    "female",
+    "hairstyle-17b4801af2",
+  ],
+  ["Hzww9EQvYURJHzcxhkQvYURJhgs76VZtf9wxpMa13Cq0iOnr", "female", "paired-katana"],
+  ["Hzww9EQvYURJUTnubyILCIhwPniJ69VxpvAbTDWkOyGzS8rM", "male", "mask"],
+  ["Hzww9EQvYURJCmmHx0H26OYrIJuNP1pvSyz29edFtKbngjRc", "male", "mask"],
+  ["Hzww9EQvYURJFz3mToG2iOewJtjGzvNcmEX3TBnoSfMDZPH4", "male", "tunic-43ca6c36b9"],
+  ["Hzww9EQvYURJjrfOTQe4XzPI8f1v96qBot0Q3wsUp2nxu7SM", "female", "scarf"],
+  ["Hzww9EQvYURJOyy9xQVHevxIThUauQkGJEBY3D2cPqy8f5sp", "male", "gloves"],
+  ["Hzww9EQvYURJUWiiuGPILCIhwPniJ69VxpvAbTDWkOyGzS8r", "male", "bow-recurve-01"],
+  ["Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r", "male", "backwear-a82035900a"],
+  ["Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "male", "hair-ponytail"],
+  ["Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM", "male", "hair-messy"],
+  ["061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png", "male", "hood"],
+  ["Hzww9EQvYURJ6sTnvrDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH", "male", "weapon-428138924b"],
+  ["Hzww9EQvYURJG3ShUARfoVrha0LP4mAS5KM7wtiZbUNXJxdC", "male", "dagger"],
+  ["Hzww9EQvYURJpHUDxtbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D", "male", "hairstyle-484f0b39fa"],
+  ["Hzww9EQvYURJQNreYGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "female", "paired-katana"],
+  ["Hzww9EQvYURJv4LkhhEmSnXwslYEpV1yOeNL8gMtqhjPdf36", "male", "trousers-21e129b314"],
+  ["Hzww9EQvYURJQNsgUGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "male", "flail"],
+  ["Hzww9EQvYURJ8BzIa3Ykkp45TvAnoIBa0rtCf1lbyXYjVKQ2", "male", "hairstyle-5e22ec20ef"],
+  ["Hzww9EQvYURJhItWPDMfUBdnwAX5LTajlNc4mrgzi0RJtqpM", "male", "headwear-5eefabeac6"],
+  ["Hzww9EQvYURJdwDwY0P62PI3ciLaYzgVX8FopBADxSrGmvQl", "male", "great-katana"],
+  ["Hzww9EQvYURJtxNzH9GUYJDfpFXWm3nrcPluEtIZqyLkaSV1", "male", "tunic-7115ecdb31"],
+  ["Hzww9EQvYURJVRemPkOF2veAXohUuE59nTQHRJIYjtiG18aF", "male", "neck-wrap"],
+  ["Hzww9EQvYURJvWQ2jpEmSnXwslYEpV1yOeNL8gMtqhjPdf36", "male", "back-polearm"],
+  ["Hzww9EQvYURJuJlo2UCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b", "male", "glowing-eyes"],
+  ["Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA", "male", "shadow-body"],
+  [
+    "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
+    "male",
+    "paired-katana",
+  ],
+] as const)(
+  "retains the authored native body and equipment for %s",
+  (file, body, profile) => {
+    const avatar = `https://ui0arpl8sm.ufs.sh/f/${file}`;
+    const appearance = resolveWorldActorAppearance({ isNpc: true, avatar });
+    expect(appearance?.body).toBe(body);
+    expect(appearance?.layers.some((layer) => layer.profile === profile)).toBe(true);
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatarLight: `https://uploadthing.b-cdn.net/f/${file}?width=128`,
+      }),
+    ).toBe(appearance);
+    expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+  },
+);
+
+it("does not assign a named outfit to shared fallback artwork", () => {
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar:
+        "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    }),
+  ).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxxDnnmUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+    })?.layers.some((layer) => layer.profile === "paired-katana"),
+  ).toBe(true);
+});
+
+it.each([
+  "Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+  "Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+])("preserves the authored green hair independently of clothing for %s", (file) => {
+  const appearance = resolveWorldActorAppearance({
+    isNpc: true,
+    avatar: `https://uploadthing.b-cdn.net/f/${file}`,
+  });
+  expect(appearance?.layers.find((layer) => layer.slot === "hair")?.color).toBe(
+    "green",
+  );
+  expect(appearance?.layers.find((layer) => layer.slot === "body")?.color).toBe(
+    "light",
+  );
+});

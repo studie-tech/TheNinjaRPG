@@ -120,6 +120,7 @@ function SectorMapEditorContent() {
     "ALL" | "DRAFT" | "PUBLISHED" | "ARCHIVED"
   >("ALL");
   const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [threeDimensional, setThreeDimensional] = useState(false);
   // What the editor was last seeded from (loaded version, upload, or the empty
   // template) plus the exact seeded content: the unsaved-changes flag — and
   // therefore which action buttons are shown — derives from comparing the
@@ -504,7 +505,16 @@ function SectorMapEditorContent() {
             <div className="space-y-1">
               <div className="flex items-baseline justify-between">
                 <Label>Sector preview</Label>
-                {sectorVillage && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={threeDimensional}
+                  onClick={() => setThreeDimensional((current) => !current)}
+                >
+                  {threeDimensional ? "Show placement view" : "Inspect 3D terrain"}
+                </Button>
+                {sectorVillage && !threeDimensional && (
                   <span className="text-muted-foreground text-xs">
                     Drag a building to relocate it
                   </span>
@@ -513,6 +523,7 @@ function SectorMapEditorContent() {
               {normalized.map ? (
                 <div className="overflow-hidden rounded-md border">
                   <SectorPreview
+                    threeDimensional={threeDimensional}
                     map={normalized.map}
                     sector={sector}
                     decorationAssets={decorationAssets}
