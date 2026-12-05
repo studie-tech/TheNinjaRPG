@@ -1436,7 +1436,11 @@ export const getAffectedTiles = (info: {
     action.method === "AOE_CIRCLE_SHOOT" || action.method === "AOE_SPIRAL_SHOOT"
       ? { ...action, range: action.range + combatFootprintRadius(user) }
       : action;
-  const tiles = getTargetTiles({ a, b, action: patternAction, grid });
+  const tiles = getTargetTiles({ a, b, action: patternAction, grid }).filter(
+    (target) =>
+      action.method !== "AOE_SPIRAL_SHOOT" ||
+      !occupiesCombatTile(user, target.col, target.row),
+  );
   if (action.method === "COORDINATES") {
     const pattern = action.coordinateTargeting;
     if (!pattern) return { green, red };

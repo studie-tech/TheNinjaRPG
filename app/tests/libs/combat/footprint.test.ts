@@ -15,7 +15,7 @@ import { applyEffects } from "@/libs/combat/process";
 import { move, redirection } from "@/libs/combat/tags";
 import { placeTutorialOpponentsNearby } from "@/libs/combat/tutorialPlacement";
 import { getTutorialCombatTile } from "@/libs/combat/tutorialTile";
-import { findUser, getBattleGrid } from "@/libs/combat/util";
+import { findUser, getAffectedTiles, getBattleGrid } from "@/libs/combat/util";
 import {
   combatActorParts,
   combatFrameBounds,
@@ -165,6 +165,87 @@ describe("AI battlefield footprints", () => {
       ).toBe(5000 - 2 * once);
     },
   );
+
+  it.each([0, 1, 2])(
+    "excludes the caster's full radius-%s footprint from spiral previews and damage",
+    (radius) => {
+      for (const methodSize of [undefined, { x: 1, y: 1 }]) {
+        const battle = fight(radius);
+        const [hero, boss] = battle.usersState;
+        hero!.longitude = boss!.longitude - radius - 1;
+        const grid = getBattleGrid(1, battle);
+        const action = { ...strike("GROUND", "AOE_SPIRAL_SHOOT", 1), methodSize };
+        const preview = getAffectedTiles({
+          a: grid.getHex({ col: boss!.longitude, row: boss!.latitude })!,
+          b: grid.getHex({ col: hero!.longitude, row: hero!.latitude })!,
+          action,
+          grid,
+          users: battle.usersState,
+          ground: [],
+          userId: "giant",
+          preview: true,
+        });
+        expect(preview.green.size).toBeGreaterThan(0);
+        for (const tile of preview.green)
+          expect(occupiesCombatTile(boss!, tile.col, tile.row)).toBe(false);
+        expect(
+          insertAction({
+            battle,
+            grid,
+            action,
+            actorId: "giant",
+            longitude: hero!.longitude,
+            latitude: hero!.latitude,
+          }),
+        ).toBe(true);
+        for (const effect of battle.groundEffects)
+          expect(occupiesCombatTile(boss!, effect.longitude, effect.latitude)).toBe(
+            false,
+          );
+        const { newBattle } = applyEffects(battle, "giant");
+        expect(
+          newBattle.usersState.find((user) => user.userId === "giant")?.curHealth,
+        ).toBe(5000);
+        expect(
+          newBattle.usersState.find((user) => user.userId === "hero")?.curHealth,
+        ).toBeLessThan(5000);
+      }
+    },
+  );
+
+  it.each([1, 2])("preserves explicit SELF spiral tags for radius %s", (radius) => {
+    const battle = fight(radius);
+    const action = strike("GROUND", "AOE_SPIRAL_SHOOT");
+    action.effects.push(
+      DamageTag.parse({
+        target: "SELF",
+        power: 100,
+        calculation: "static",
+        rounds: 0,
+        friendlyFire: "ALL",
+      }),
+    );
+    expect(
+      insertAction({
+        battle,
+        grid: getBattleGrid(1, battle),
+        action,
+        actorId: "giant",
+        longitude: 3,
+        latitude: 4,
+      }),
+    ).toBe(true);
+    expect(
+      battle.usersEffects.filter(
+        (effect) => effect.type === "damage" && effect.targetId === "giant",
+      ),
+    ).toHaveLength(1);
+    expect(
+      applyEffects(battle, "giant").newBattle.usersState.find(
+        (user) => user.userId === "giant",
+      )?.curHealth,
+    ).toBe(4920);
+  });
 
   it("accepts and damages a target at the edge while its center is out of range", () => {
     const battle = fight(2);
