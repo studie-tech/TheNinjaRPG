@@ -140,6 +140,32 @@ it("uses public historical text without inventing an AP cost or requiring privat
   ).toBeTruthy();
 });
 
+it("resolves missing historical art from the public catalog without replacing recorded metadata or inventing AP", () => {
+  const legacy = {
+    actionId: "missing",
+    description: "Legacy cast",
+    replay: null,
+    actionImage: "https://example.com/public.png",
+  };
+  expect(replayActionDetails(legacy)).toEqual({
+    name: "Legacy cast",
+    image: legacy.actionImage,
+    apCost: undefined,
+  });
+  const action = {
+    name: "Recorded cast",
+    image: "https://example.com/recorded.png",
+    type: "jutsu" as const,
+    apCost: 17,
+  };
+  expect(
+    replayActionDetails({
+      ...legacy,
+      replay: { format: 2, kind: "step", previousVersion: 0, action },
+    }),
+  ).toEqual(action);
+});
+
 it("separates a historical action name from its public cast description while preserving colons in names", () => {
   expect(
     replayActionDetails(

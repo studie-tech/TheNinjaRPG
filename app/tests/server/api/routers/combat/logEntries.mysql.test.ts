@@ -1,7 +1,8 @@
 import { beforeEach, expect, it } from "bun:test";
 import { AdjustableBasicActions } from "@/drizzle/constants";
-import { battleAction } from "@/drizzle/schema";
+import { battleAction, item, jutsu } from "@/drizzle/schema";
 import { combatRouter } from "@/server/api/routers/combat";
+import { insertItems, insertJutsus } from "../../../../setup/factories";
 import {
   callerFor,
   describeWithDatabase,
@@ -83,7 +84,7 @@ describeWithDatabase("combat.getBattleEntries", () => {
 
 describeWithDatabase("combat.getBattleReplay", () => {
   beforeEach(async () => {
-    await resetTables(battleAction);
+    await resetTables(battleAction, item, jutsu);
   });
 
   it("loads all actions chronologically in bounded pages without log filters", async () => {
@@ -108,5 +109,42 @@ describeWithDatabase("combat.getBattleReplay", () => {
         (row) => row.battleVersion,
       ),
     ).toEqual(Array.from({ length: 240 }, (_, index) => index + 1));
+  });
+  it("resolves public jutsu and item artwork while excluding hidden and missing content", async () => {
+    await Promise.all([
+      insertJutsus([
+        { id: "public-jutsu", image: "https://example.com/jutsu.png" },
+        { id: "hidden-jutsu", image: "https://example.com/private.png", hidden: true },
+      ]),
+      insertItems([
+        { id: "public-item", image: "https://example.com/item.png" },
+        {
+          id: "hidden-item",
+          image: "https://example.com/private-item.png",
+          hidden: true,
+        },
+      ]),
+    ]);
+    const database = await getTestDatabase();
+    const ids = [
+      "public-jutsu",
+      "public-item",
+      "hidden-jutsu",
+      "hidden-item",
+      "removed-action",
+    ];
+    await database
+      .insert(battleAction)
+      .values(ids.map((actionId, index) => ({ ...actions[index]!, actionId })));
+    const caller = await callerFor(combatRouter, "hero");
+    const result = await caller.getBattleReplay({ battleId: "fight" });
+    expect(result.entries.map((row) => row.actionImage)).toEqual([
+      "https://example.com/jutsu.png",
+      "https://example.com/item.png",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(result.entries.map((row) => row.actionId)).toEqual(ids);
   });
 });

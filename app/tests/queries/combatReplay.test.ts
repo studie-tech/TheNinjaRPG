@@ -15,12 +15,16 @@ it("bounds replay tail reads by battle and exclusive version in chronological in
     schema: { battleAction },
   }) as unknown as DrizzleClient;
   const query = listBattleReplay(client, "recording", 203).toSQL();
-  expect(query.sql).toContain("`battleAction`.`battleId` = ?");
-  expect(query.sql).toContain("`battleAction`.`battleVersion` > ?");
+  expect(query.sql).toContain("`BattleAction`.`battleId` = ?");
+  expect(query.sql).toContain("`BattleAction`.`battleVersion` > ?");
   expect(query.sql).toContain(
-    "order by `battleAction`.`battleVersion` asc, `battleAction`.`battleRound` asc limit ?",
+    "order by `BattleAction`.`battleVersion` asc, `BattleAction`.`battleRound` asc limit ?",
   );
-  expect(query.params).toEqual(["recording", 203, 101]);
+  expect(query.params).toEqual([false, false, "recording", 203, 101]);
+  expect(query.sql).toContain("left join `Jutsu`");
+  expect(query.sql).toContain("left join `Item`");
+  expect(query.sql).toContain("`Jutsu`.`hidden` = ?");
+  expect(query.sql).toContain("`Item`.`hidden` = ?");
 });
 
 it("persists the replay capture clock with the version-guarded turn update", () => {

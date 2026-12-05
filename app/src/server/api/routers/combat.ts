@@ -569,7 +569,10 @@ export const combatRouter = createTRPCRouter({
       const hasMore = entries.length > 100;
       const page = entries.slice(0, 100);
       return {
-        entries: page,
+        entries: page.map(({ actionImage, ...entry }) => ({
+          ...entry,
+          ...(actionImage ? { actionImage } : {}),
+        })),
         nextCursor: hasMore ? page.at(-1)?.battleVersion : undefined,
       };
     }),

@@ -1,8 +1,9 @@
-import { Flag, Swords, X } from "lucide-react";
+import { Flag, Info, Swords, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
+  PopoverAnchor,
   PopoverClose,
   PopoverContent,
   PopoverTrigger,
@@ -21,7 +22,7 @@ import { stripHtmlPreview } from "@/utils/string";
 type TimelineEntry = Pick<
   BattleAction,
   "id" | "userId" | "actionId" | "description" | "replay" | "battleRound"
->;
+> & { actionImage?: string | null };
 
 /** Public action icons retain their fighter color; selection seeks to an exact recorded frame. */
 export const ReplayTimeline = ({
@@ -38,7 +39,7 @@ export const ReplayTimeline = ({
   isActive?: boolean;
 }) => {
   const [detailsId, setDetailsId] = useState<string>();
-  const current = useRef<HTMLButtonElement>(null);
+  const current = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     if (!isActive) setDetailsId(undefined);
@@ -71,57 +72,88 @@ export const ReplayTimeline = ({
                 open={isActive && index === position && detailsId === entry.id}
                 onOpenChange={(open) => setDetailsId(open ? entry.id : undefined)}
               >
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
+                <PopoverAnchor asChild>
+                  <div
                     ref={index === position ? current : undefined}
-                    aria-label={label}
-                    title={label}
-                    aria-current={index === position ? "step" : undefined}
-                    onClick={() => onSelect(index)}
-                    onKeyDown={(event) => {
-                      const next =
-                        event.key === "ArrowLeft"
-                          ? Math.max(0, index - 1)
-                          : event.key === "ArrowRight"
-                            ? Math.min(entries.length - 1, index + 1)
-                            : event.key === "Home"
-                              ? 0
-                              : event.key === "End"
-                                ? entries.length - 1
-                                : undefined;
-                      if (next === undefined) return;
-                      event.preventDefault();
-                      setDetailsId(undefined);
-                      onSelect(next);
-                      list.current?.children[next]?.querySelector("button")?.focus();
-                    }}
                     className={cn(
-                      "focus-visible:ring-ring flex min-h-14 w-36 items-center gap-2 rounded-md border-2 px-2 py-1 text-left text-xs focus-visible:ring-2",
+                      "flex items-stretch rounded-md border-2",
                       actor ? replaySideClass(actor.direction) : "border-muted",
                       index === position
                         ? "bg-muted/50 ring-foreground ring-2 ring-offset-1"
                         : "opacity-75 hover:opacity-100",
-                      index === 0 && "w-16 flex-col justify-center gap-0.5 text-center",
                     )}
                   >
-                    {index === 0 ? (
-                      <Flag aria-hidden className="size-5" />
-                    ) : (
-                      <ActionIcon image={action.image} />
-                    )}
-                    <span aria-hidden className="min-w-0">
-                      <span className="block truncate font-semibold">
-                        {index === 0 ? "Start" : action.name}
-                      </span>
-                      {index > 0 && (
-                        <span className="text-muted-foreground block truncate tabular-nums">
-                          {index} · Round {entry.battleRound}
-                        </span>
+                    <button
+                      type="button"
+                      aria-label={label}
+                      title={label}
+                      aria-current={index === position ? "step" : undefined}
+                      onClick={() => {
+                        setDetailsId(undefined);
+                        onSelect(index);
+                      }}
+                      onKeyDown={(event) => {
+                        const next =
+                          event.key === "ArrowLeft"
+                            ? Math.max(0, index - 1)
+                            : event.key === "ArrowRight"
+                              ? Math.min(entries.length - 1, index + 1)
+                              : event.key === "Home"
+                                ? 0
+                                : event.key === "End"
+                                  ? entries.length - 1
+                                  : undefined;
+                        if (next === undefined) return;
+                        event.preventDefault();
+                        setDetailsId(undefined);
+                        onSelect(next);
+                        list.current?.children[next]?.querySelector("button")?.focus();
+                      }}
+                      className={cn(
+                        "focus-visible:ring-ring flex min-h-14 w-11 flex-col items-center justify-center gap-0.5 rounded-sm px-1 py-1 text-xs focus-visible:ring-2",
+                        index === position &&
+                          index > 0 &&
+                          "w-36 flex-row justify-start gap-2 px-2 text-left",
                       )}
-                    </span>
-                  </button>
-                </PopoverTrigger>
+                    >
+                      {index === 0 ? (
+                        <Flag aria-hidden className="size-5" />
+                      ) : (
+                        <ActionIcon image={action.image} />
+                      )}
+                      <span aria-hidden className="min-w-0">
+                        {index === position && index > 0 ? (
+                          <>
+                            <span className="block truncate font-semibold">
+                              {action.name}
+                            </span>
+                            <span className="text-muted-foreground block truncate tabular-nums">
+                              {index} · Round {entry.battleRound}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="tabular-nums">
+                            {index === 0 ? "Start" : index}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    {index === position && index > 0 && (
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Details for action ${index}`}
+                          title="Action details"
+                          className="h-auto w-8 shrink-0 rounded-none rounded-r-sm px-1"
+                          onClick={() => onSelect(index)}
+                        >
+                          <Info className="size-4" />
+                        </Button>
+                      </PopoverTrigger>
+                    )}
+                  </div>
+                </PopoverAnchor>
                 <PopoverContent
                   side="top"
                   align="start"

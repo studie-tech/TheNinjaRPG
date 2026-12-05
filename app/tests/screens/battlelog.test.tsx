@@ -300,6 +300,12 @@ it("keeps fighter colors, AP, modifiers, effect timing and icon selections align
   });
   await act(async () => fireEvent.click(flame));
   expect(flame.getAttribute("aria-current")).toBe("step");
+  expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
+  expect(timeline.getByText("Flame")).toBeTruthy();
+  expect(timeline.queryByText("Cleanse")).toBeNull();
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "Details for action 1" })),
+  );
   const details = within(view.getByRole("dialog", { name: "Action 1 details" }));
   expect(details.getByText("Flame")).toBeTruthy();
   expect(details.getByText("Hero · Round 1")).toBeTruthy();
@@ -320,6 +326,9 @@ it("keeps fighter colors, AP, modifiers, effect timing and icon selections align
     rival.getByRole("img", { name: "Takes: 0% reduction, 25% increase" }),
   ).toBeTruthy();
   expect(next.getByText("The battle has ended.")).toBeTruthy();
+  expect(timeline.queryByText("Flame")).toBeNull();
+  expect(timeline.getByText("Cleanse")).toBeTruthy();
+  expect(view.queryByRole("dialog", { name: "Action 2 details" })).toBeNull();
   await act(async () => fireEvent.click(flame));
   expect(
     hero.getByRole("img", { name: "Deals: 5% reduction, 20% increase" }),
@@ -1279,11 +1288,16 @@ it("dismisses action details before leaving viewport full screen and closes them
   await view.findByRole("region", { name: "Action timeline" });
   fireEvent.click(view.getByRole("button", { name: "Full screen" }));
   await act(async () => fireEvent.click(actionButton(view, 1)));
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "Details for action 1" })),
+  );
   expect(view.getByRole("dialog", { name: "Action 1 details" })).toBeTruthy();
   await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
   expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
   expect(view.getByRole("button", { name: "Exit full screen" })).toBeTruthy();
-  await act(async () => fireEvent.click(actionButton(view, 1)));
+  await act(async () =>
+    fireEvent.click(view.getByRole("button", { name: "Details for action 1" })),
+  );
   await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
   expect(view.queryByRole("dialog", { name: "Action 1 details" })).toBeNull();
   await act(async () => fireEvent.click(view.getByRole("tab", { name: "Replay" })));

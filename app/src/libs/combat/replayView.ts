@@ -82,7 +82,9 @@ export const replayDamageModifiers = (battle: ReturnedBattle, userId: string) =>
 
 /** Use immutable cast metadata when present; historical descriptions remain public fallbacks. */
 export const replayActionDetails = (
-  entry: Pick<BattleAction, "replay" | "actionId" | "description">,
+  entry: Pick<BattleAction, "replay" | "actionId" | "description"> & {
+    actionImage?: string | null;
+  },
   actorName?: string,
 ) => {
   if (entry.replay?.kind === "step" && entry.replay.action) return entry.replay.action;
@@ -93,7 +95,7 @@ export const replayActionDetails = (
   const name = actorName ? description?.split(`: ${actorName}`)[0] : description;
   return {
     name: basic?.name ?? (name || "Action"),
-    image: basic?.image,
+    image: basic?.image ?? entry.actionImage ?? undefined,
     apCost: undefined,
   };
 };
