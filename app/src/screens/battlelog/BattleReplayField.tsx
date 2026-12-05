@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { BattleAction } from "@/drizzle/schema";
@@ -12,7 +12,7 @@ import { useLightLayout } from "@/hooks/light-layout";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import Loader from "@/layout/Loader";
 import { getAudioPreference } from "@/libs/audioPreferences";
-import { replayActionDetails } from "@/libs/combat/replayView";
+import { replayActionDetails, replayFieldBattle } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import {
@@ -47,6 +47,7 @@ export default function BattleReplayField({
   >;
 }) {
   const config = useCombatPreferences();
+  const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
@@ -87,7 +88,7 @@ export default function BattleReplayField({
         requestedIds: new Set(ids),
       };
     snapshot.current = {
-      battle,
+      battle: fieldBattle,
       userId: "",
       actions: [],
       timeDiff: 0,

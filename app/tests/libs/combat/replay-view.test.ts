@@ -1,5 +1,6 @@
 import { expect, it } from "bun:test";
 import {
+  captureBattleReplay,
   captureBattleReplayAction,
   createBattleReplayRecorder,
 } from "@/libs/combat/replay";
@@ -8,7 +9,9 @@ import {
   replayActionDetails,
   replayDamageModifiers,
   replayEffectScope,
+  replayFieldBattle,
   replayFighterEffects,
+  replayTimelineEntries,
 } from "@/libs/combat/replayView";
 import {
   makeBattleUser,
@@ -16,6 +19,104 @@ import {
   makeCompleteBattle,
   makeEffect,
 } from "../../setup/combat";
+
+it("keeps the settled winner standing and the defeated original as a tombstone without changing recorded state", () => {
+  const winner = makeBattleUser("winner", {
+    isOriginal: true,
+    leftBattle: true,
+    curHealth: 80,
+  });
+  const loser = makeBattleUser("loser", {
+    isOriginal: true,
+    leftBattle: true,
+    curHealth: 0,
+  });
+  const excluded = [
+    makeBattleUser("fled", { isOriginal: true, leftBattle: true, fledBattle: true }),
+    makeBattleUser("old-form", {
+      isOriginal: true,
+      leftBattle: true,
+      risesAgain: true,
+    }),
+    makeBattleUser("hidden", { isOriginal: true, leftBattle: true, hidden: true }),
+    makeBattleUser("summon", { isOriginal: true, isSummon: true, leftBattle: true }),
+  ];
+  const battle = makeCompleteBattle({ usersState: [winner, loser, ...excluded] });
+  const field = replayFieldBattle(battle);
+  expect(
+    field.usersState.slice(0, 2).map((user) => ({
+      id: user.userId,
+      left: user.leftBattle,
+      health: user.curHealth,
+    })),
+  ).toEqual([
+    { id: "winner", left: false, health: 80 },
+    { id: "loser", left: false, health: 0 },
+  ]);
+  expect(field.usersState.slice(2)).toEqual(excluded);
+  expect(battle.usersState.map((user) => user.leftBattle)).toEqual([
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+  ]);
+  expect(replayFieldBattle(field)).toBe(field);
+});
+
+it("folds only a completed reward-only tail out of the action timeline while preserving the original log", () => {
+  const start = {
+    actionId: "start",
+    appliedEffects: [],
+    replay: {
+      format: 2 as const,
+      kind: "start" as const,
+      state: captureBattleReplay(makeCompleteBattle()),
+    },
+  };
+  const action = {
+    actionId: "fireball",
+    appliedEffects: [],
+    replay: {
+      format: 2 as const,
+      kind: "step" as const,
+      previousVersion: -1,
+      users: { loser: { set: { curHealth: 0 } } },
+    },
+  };
+  const cleanup = {
+    actionId: "unknown",
+    appliedEffects: [],
+    replay: {
+      format: 2 as const,
+      kind: "step" as const,
+      previousVersion: 1,
+      complete: true,
+      users: { loser: { set: { leftBattle: true } } },
+    },
+  };
+  const entries = [start, action, cleanup];
+  expect(replayTimelineEntries(entries)).toEqual([start, action]);
+  expect(entries).toHaveLength(3);
+  expect(entries[2]?.replay).toHaveProperty("complete", true);
+  expect(
+    replayTimelineEntries([
+      start,
+      action,
+      { ...cleanup, replay: { ...cleanup.replay, complete: false } },
+    ]),
+  ).toHaveLength(3);
+  for (const replay of [
+    { ...cleanup.replay, fields: { round: 2 } },
+    { ...cleanup.replay, users: { loser: { set: { curHealth: 0 } } } },
+    { ...cleanup.replay, users: { loser: null } },
+    { ...cleanup.replay, ground: { visual: null } },
+  ])
+    expect(replayTimelineEntries([start, action, { ...cleanup, replay }])).toHaveLength(
+      3,
+    );
+});
 
 it("keeps delayed, expired, sealed and instant effects distinct without reading future frames", () => {
   const active = makeEffect(

@@ -117,6 +117,32 @@ it("draws the battlefield while the first artwork request is pending", async () 
   expect(instance.dispose).not.toHaveBeenCalled();
 });
 
+it("renders settled originals at their recorded health without altering the raw replay or replacing the canvas", async () => {
+  const { view, screen, battle } = setup(() => [first]);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const instance = instances[0]!;
+  const settled = {
+    ...battle,
+    version: battle.version + 1,
+    usersState: [
+      { ...battle.usersState[0]!, isOriginal: true, leftBattle: true, curHealth: 80 },
+      makeBattleUser("opponent", { isOriginal: true, leftBattle: true, curHealth: 0 }),
+    ],
+  };
+  view.rerender(screen(settled, [first.id], 1, false));
+  expect(
+    instance.options
+      .getSnapshot()
+      .battle.usersState.map((user) => [user.curHealth, user.leftBattle]),
+  ).toEqual([
+    [80, false],
+    [0, false],
+  ]);
+  expect(settled.usersState.map((user) => user.leftBattle)).toEqual([true, true]);
+  expect(instances).toHaveLength(1);
+  expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+});
+
 it("offers read-only camera gestures and bounded zoom controls without restarting playback", async () => {
   const { view, screen, battle } = setup(() => [first]);
   await view.findByRole("group", { name: "Battlefield camera" });

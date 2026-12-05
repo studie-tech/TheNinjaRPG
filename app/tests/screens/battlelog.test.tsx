@@ -343,6 +343,59 @@ it("keeps fighter colors, AP, modifiers, effect timing and icon selections align
   expect(selectedAction(view)).toBe("2");
 });
 
+it("ends on the final combat action and keeps reward settlement in the Log tab", async () => {
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
+  const battle = makeCompleteBattle({
+    round: 6,
+    usersState: [
+      makeBattleUser("hero", { isOriginal: true, curHealth: 100 }),
+      makeBattleUser("opponent", { isOriginal: true, curHealth: 100 }),
+    ],
+  });
+  const start = {
+    format: 2 as const,
+    kind: "start" as const,
+    state: captureBattleReplay(battle),
+  };
+  const recorder = createBattleReplayRecorder(battle);
+  battle.usersState[0]!.leftBattle = true;
+  battle.usersState[1]!.curHealth = 0;
+  const lethal = recorder.record(battle, 1, {
+    name: "Fireball",
+    type: "jutsu",
+    image: IMG_BASIC_ATTACK,
+    apCost: 40,
+  });
+  battle.usersState[1]!.leftBattle = true;
+  const cleanup = recorder.record(battle, 2);
+  recorder.finish(battle, true);
+  const entries = [start, lethal, cleanup].map((replay, index) => ({
+    id: `ending-${index}`,
+    battleVersion: index === 0 ? -1 : index,
+    battleRound: 6,
+    userId: "hero",
+    actionId: index === 0 ? "start" : index === 1 ? "fireball" : "unknown",
+    description:
+      index === 0
+        ? "Battle begins."
+        : index === 1
+          ? "Fireball strikes the opponent."
+          : "Battlefield advances.",
+    appliedEffects: [],
+    replay,
+  }));
+  window.location.hash = "#replay=2";
+  const { view } = setup({ readReplay: () => ({ entries, nextCursor: undefined }) });
+  await view.findByText("Battle finished");
+  expect(selectedAction(view)).toBe("1");
+  expect(view.getByText("Action 1 / 1 · Round 6")).toBeTruthy();
+  expect(view.queryByRole("button", { name: /^Action 2 by / })).toBeNull();
+  expect(view.getByText("Replay complete")).toBeTruthy();
+  await act(async () => fireEvent.click(view.getByRole("tab", { name: "Log" })));
+  expect(view.getByText(/Battlefield advances\./)).toBeTruthy();
+  expect(view.getByText(/Fireball strikes the opponent\./)).toBeTruthy();
+});
+
 it("announces the presented action and turn briefly and clears both on seek", async () => {
   let expire: (() => void) | undefined;
   const schedule = globalThis.setTimeout;

@@ -23,6 +23,7 @@ import { useBattleReplay } from "@/hooks/useBattleReplay";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
+import { replayTimelineEntries } from "@/libs/combat/replayView";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
 import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { cn } from "@/libs/shadui";
@@ -61,7 +62,14 @@ export const BattleReplayPlayer = ({
   onOpenLog?: () => void;
   outcomes?: ReplayFighterOutcomes;
 }) => {
-  const { query, entries, complete, sync, isSyncing, isLiveConnected } = replay;
+  const {
+    query,
+    entries: recordedEntries,
+    complete,
+    sync,
+    isSyncing,
+    isLiveConnected,
+  } = replay;
   // At least 1600px and a landscape aspect leave readable rails around the height-fitted map.
   const wideScreen = useMediaQuery("(min-width: 1600px) and (min-aspect-ratio: 3/2)");
   const hasSidePanels = isFullscreen && wideScreen;
@@ -76,7 +84,14 @@ export const BattleReplayPlayer = ({
   const [speed, setSpeed] = useState(1);
   const [shareMessage, setShareMessage] = useState("");
   const [seek, setSeek] = useState(0);
-  const frames = useMemo(() => rebuildBattleReplay(entries), [entries]);
+  const entries = useMemo(
+    () => replayTimelineEntries(recordedEntries),
+    [recordedEntries],
+  );
+  const frames = useMemo(
+    () => rebuildBattleReplay(recordedEntries)?.slice(0, entries.length) ?? null,
+    [recordedEntries, entries.length],
+  );
   const last = Math.max(0, (frames?.length ?? 0) - 1);
   const position = Math.min(index, last);
   const desiredBattle = frames?.[position];
