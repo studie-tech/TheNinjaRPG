@@ -10,13 +10,31 @@ import {
   parseCharacterPlaygroundRecipe,
   wearCharacterDesign,
 } from "@/libs/characterSprites/playground";
-import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
+import {
+  characterModelDesign,
+  readCharacterModelLibrary,
+} from "@/libs/rendering/world3d/modelLibrary";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { characterModelLibraryValidator } from "@/validators/characterModel";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
 import { nativeCharacterDesign } from "../../setup/nativeCharacterDesign";
+import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
 
 afterEach(() => vi.restoreAllMocks());
+
+it("offers torso-mounted equipment without hand controls", () => {
+  const model = nativeCharacterModel("back-polearm");
+  model.metadata.replacementSlots = [];
+  model.metadata.replacesBodyParts = [];
+  for (const body of ["male", "female"] as const)
+    model.variants[body].main[0]!.attachments = [{ node: "socket", bone: "spine_03" }];
+  const back = characterModelDesign(model);
+  expect(back.held).toBe(false);
+  expect(characterWardrobeCategory(back)).toBe("accessories");
+  for (const body of ["male", "female"] as const)
+    model.variants[body].main[0]!.attachments[0]!.bone = "hand_r";
+  expect(characterModelDesign(model).held).toBe(true);
+});
 
 it("offers native identity colours, actual shared surfaces and cloth zones without pose tables", () => {
   const config = nativeCharacterDesign();

@@ -2695,3 +2695,9 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('great-katana', 'Great katana', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw9FuizT2j854CWbaITZyegfXimvd7s16cO0h', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpMUPIXbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D","sha256":"1dbb2a5ccedde12a4f8026a9eb6373b86a7defdc82c188ad0a16a8efee17ac26","bytes":1969,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Authored accessories retain any existing staff design with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('neck-wrap', 'Neck wrap', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxp1G7cWZsq9k0Von5rUfP6OgQ2TyptCKHS4u', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDLmCQwzEwoh0WXMnscL279N8ayVQUCbRzS3p","sha256":"a9d140fc7fe1aeb04ca924762de369c6f63a9d428ce1f60832e89c5ff7ffc775","bytes":1513,"category":"equipment","format":"model"}'),
+('back-polearm', 'Back-mounted polearm', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzTBXVHemvaQu94EYJs8HpxVzofny6iPtbgCZ', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmgUkxkHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"ef576f36cde35a6e8f1bda2c89adbb05549df78d3ab262c25d340c0296985644","bytes":1478,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
