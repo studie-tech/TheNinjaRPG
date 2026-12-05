@@ -17,13 +17,12 @@ export const buildStaffReviewOverview = (
       votes: Map<string, RatingRevision>;
       positive: number;
       negative: number;
-      latest: Date | null;
     }
   >();
   const stateFor = (id: string) => {
     let state = states.get(id);
     if (!state) {
-      state = { votes: new Map(), positive: 0, negative: 0, latest: null };
+      state = { votes: new Map(), positive: 0, negative: 0 };
       states.set(id, state);
     }
     return state;
@@ -36,7 +35,6 @@ export const buildStaffReviewOverview = (
     }
     state.votes.set(rating.authorUserId, rating);
     state[rating.positive ? "positive" : "negative"]++;
-    state.latest = rating.createdAt;
   };
   // Database ordering defines the same timestamp/id tie break as the current-feedback query.
   let cursor = 0;
@@ -72,8 +70,6 @@ export const buildStaffReviewOverview = (
     }
   }
   return {
-    asOf: now,
-    firstRecordedAt: ratings[0]?.createdAt ?? null,
     staff: staff.map((member) => {
       const state = stateFor(member.userId);
       const current = approval(state.positive, state.negative);
@@ -84,7 +80,6 @@ export const buildStaffReviewOverview = (
         negative: state.negative,
         total: state.votes.size,
         approval: current,
-        latest: state.latest,
         change: current !== null && previous != null ? current - previous : null,
         trend: timelines.get(member.userId) ?? [],
       };
@@ -102,7 +97,6 @@ type StaffMember = {
   avatar: string | null;
 };
 type RatingRevision = {
-  id: string;
   authorUserId: string;
   targetUserId: string;
   positive: boolean;

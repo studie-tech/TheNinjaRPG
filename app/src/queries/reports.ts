@@ -922,7 +922,6 @@ export const insertUserReviewForUpsertStaffReview = (
 export const listStaffReviewRatings = (client: Pick<DrizzleClient, "select">) =>
   client
     .select({
-      id: userReview.id,
       authorUserId: userReview.authorUserId,
       targetUserId: userReview.targetUserId,
       positive: userReview.positive,

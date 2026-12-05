@@ -34,7 +34,6 @@ const summary = {
   negative: 1,
   approval: 200 / 3,
   change: 5,
-  latest: new Date(),
   trend: [
     { date: "2026-12-05", positive: 2, negative: 1, total: 3, approval: 200 / 3 },
   ],
@@ -173,7 +172,6 @@ it("counts staff with ratings independently of the staff search", () => {
         negative: 0,
         approval: null,
         change: null,
-        latest: null,
         trend: [],
       },
     ],
