@@ -2,6 +2,7 @@ import { Eye } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import Modal from "@/layout/Modal";
 import { getTargetTiles } from "@/libs/combat/targeting";
 import type { CombatAction } from "@/libs/combat/types";
@@ -50,6 +51,7 @@ const TargetingBattlefield = ({
 }: {
   action: Parameters<typeof CombatTargetPreview>[0]["action"];
 }) => {
+  const sources = useCharacterModelSources();
   const mountRef = useRef<HTMLDivElement>(null);
   const [loadedPreview, setLoadedPreview] = useState<{
     field: BattlefieldPreview;
@@ -103,6 +105,7 @@ const TargetingBattlefield = ({
       .then(async ({ createBattlefieldPreview }) => {
         if (isDisposed || !mountRef.current) return;
         field = await createBattlefieldPreview({
+          sources,
           signal: controller.signal,
           scene: { effects: [], targetAvatar: null, assets: [] },
           assets: [],
@@ -138,7 +141,7 @@ const TargetingBattlefield = ({
       controller.abort();
       field?.dispose();
     };
-  }, [width, height]);
+  }, [width, height, sources]);
 
   useEffect(() => {
     if (preview && a && b) preview.setTargeting(a, b, [...affected]);

@@ -1,6 +1,7 @@
 import { AnimationMixer, Group, LoopOnce, LoopRepeat } from "three";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
@@ -11,6 +12,7 @@ import type {
  * geometry; a different physical grip loads beside the visible actor and swaps only when ready.
  */
 export const createCharacterModelMotion = async (options: {
+  sources?: CharacterModelSources;
   appearance: SpriteAppearance;
   animation: CharacterAnimationName;
   signal: AbortSignal;
@@ -22,6 +24,7 @@ export const createCharacterModelMotion = async (options: {
     options.appearance,
     options.animation,
     options.signal,
+    { sources: options.sources },
   );
   const root = new Group();
   type Model = Awaited<ReturnType<typeof loadCharacterModelAppearance>>;
@@ -107,6 +110,7 @@ export const createCharacterModelMotion = async (options: {
       options.appearance,
       animation,
       controller.signal,
+      { sources: options.sources },
     )
       .then((model) => {
         if (disposed || controller.signal.aborted) {

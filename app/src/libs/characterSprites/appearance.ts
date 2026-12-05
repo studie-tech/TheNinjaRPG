@@ -22,7 +22,7 @@ import {
 export const previewSpriteDesign = (
   base: SpriteAppearance,
   id: string,
-  config: CharacterConfig,
+  config: Pick<CharacterConfig, "category" | "replacementSlots">,
   color: string,
   eyes: string,
   solo: boolean,

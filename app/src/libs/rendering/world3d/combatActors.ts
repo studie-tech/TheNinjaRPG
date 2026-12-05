@@ -32,6 +32,7 @@ import {
 } from "@/libs/rendering/world3d/combatMeters";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   WORLD_HEX_RADIUS,
   worldGroundHeight,
@@ -49,6 +50,7 @@ const CHARACTER_SCALE = 1.5;
 
 /** Own independently posed fighters, movement/cue clocks and one shared resource/defeated-marker batch. */
 export const createWorldCombatActors = (options: {
+  sources?: CharacterModelSources;
   grid: Grid<TerrainHex>;
   signal: AbortSignal;
   invalidate: () => void;
@@ -151,6 +153,7 @@ export const createWorldCombatActors = (options: {
         try {
           if (appearance) {
             const motion = await createCharacterModelMotion({
+              sources: options.sources,
               appearance,
               animation: "combat",
               signal: controller.signal,

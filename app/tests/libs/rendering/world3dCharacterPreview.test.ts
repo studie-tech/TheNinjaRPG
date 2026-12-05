@@ -126,7 +126,7 @@ it("reports native duration and seeks arbitrary times and facings without downlo
     ),
   ).toEqual({ duration: 1.2 });
   // Atlas metadata cannot override native geometry coverage or its published dyes.
-  expect(f.load.mock.lastCall).toHaveLength(3);
+  expect(f.load.mock.lastCall?.[3]?.profiles).toBeUndefined();
   f.scene.setInspection({ direction: 3, playing: false, time: 0.73 });
   f.tick(1000);
   expect(f.actor.root.position.x).toBeCloseTo(0.73);

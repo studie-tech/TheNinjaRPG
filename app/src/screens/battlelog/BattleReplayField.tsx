@@ -6,6 +6,7 @@ import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { BattleAction } from "@/drizzle/schema";
 import { useCombatPreferences } from "@/hooks/combat";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLightLayout } from "@/hooks/light-layout";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
@@ -122,11 +123,13 @@ export default function BattleReplayField({
           : undefined,
     };
   });
+  const sources = useCharacterModelSources();
   const scene = useGameScene(
     "combat",
     mount,
     async (element, signal, onError) =>
       createWorldCombatScene({
+        sources,
         mount: element,
         signal,
         onError,

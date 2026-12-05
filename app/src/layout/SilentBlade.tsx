@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import type { SbSfx } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import WebGlError from "@/layout/WebGLError";
 import {
@@ -16,11 +17,13 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
+  const sources = useCharacterModelSources();
   const { error } = useGameScene(
     "silent-blade",
     mount,
     async (element, signal, onError) =>
       createSilentBladeScene({
+        sources,
         mount: element,
         signal,
         onError,

@@ -3,6 +3,7 @@
 import { RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import {
@@ -12,6 +13,7 @@ import {
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { cn } from "@/libs/shadui";
+import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
 import type {
   CharacterAnimationName,
@@ -36,9 +38,11 @@ export const CharacterPreview = ({
   inspection,
   renderer = "model",
   onAnimationDuration,
+  modelDrafts,
 }: {
   user: SpriteUser;
   catalog?: CharacterCatalog;
+  modelDrafts?: ReadonlyMap<string, CharacterModelProfile>;
   appearance?: SpriteAppearance;
   animation?: CharacterAnimationName;
   className?: string;
@@ -49,6 +53,9 @@ export const CharacterPreview = ({
   renderer?: "model" | "atlas";
   onAnimationDuration?: (duration: number) => void;
 }) => {
+  const sources = useCharacterModelSources();
+  const drafts = useRef(modelDrafts);
+  drafts.current = modelDrafts;
   const animation = characterPreviewAnimation(requestedAnimation);
   const usesModel = renderer === "model";
   const previewCatalog = usesModel ? undefined : catalog;
@@ -70,7 +77,13 @@ export const CharacterPreview = ({
         const { createCharacterModelPreviewScene } = await import(
           "@/libs/rendering/world3d/characterPreview"
         );
-        return createCharacterModelPreviewScene({ mount: element, signal, onError });
+        return createCharacterModelPreviewScene({
+          mount: element,
+          signal,
+          onError,
+          sources,
+          getDrafts: () => drafts.current,
+        });
       }
       const { createCharacterPreviewScene } = await import(
         "@/libs/rendering/scenes/characterPreview"
@@ -124,6 +137,7 @@ export const CharacterPreview = ({
     signature,
     animation,
     previewCatalog,
+    modelDrafts,
     focus,
     allowHeadZoom,
     retry,
@@ -146,14 +160,14 @@ export const CharacterPreview = ({
       {/* The rotate control sits below the figure so it never covers the character. */}
       <div
         className={cn(
-          "mt-1 flex items-center justify-center gap-2",
+          "mt-1 flex flex-wrap items-center justify-center gap-2",
           error && "flex-col",
         )}
       >
         <figcaption
           className={cn(
             "text-muted-foreground flex min-h-6 min-w-0 items-center text-sm",
-            error && "w-full justify-center",
+            (error || !ready) && "w-full justify-center",
           )}
           role="status"
         >

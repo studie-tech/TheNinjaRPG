@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { api } from "@/app/_trpc/client";
-import { fetchCharacterSceneCatalog } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
 
 /** The battlefield scene, shared by the pages that render it and the battle starts that warm it. */
@@ -10,7 +9,7 @@ export const loadCombat = () => import("@/layout/Combat");
  * Overlaps battle entry with the request that starts the battle.
  *
  * `prepareCombatEntry` belongs in a battle-start mutation's `onMutate`: it downloads the
- * /combat route, the battlefield scene and the character catalog while the server admits the
+ * /combat route, the battlefield scene and the native character directory while the server admits the
  * player, so the page renders as soon as the battle exists. Nothing it loads has side effects;
  * a refused start only costs the download.
  *
@@ -27,7 +26,9 @@ export const useCombatEntry = () => {
       setTimeout(() => {
         router.prefetch("/combat");
         void loadCombat().catch(() => undefined);
-        void fetchCharacterSceneCatalog(utils).catch(() => undefined);
+        void utils.gameAsset.getCharacterLibrary
+          .fetch(undefined, { staleTime: 5 * 60 * 1000 })
+          .catch(() => undefined);
       }),
     );
   }, [router, utils]);
