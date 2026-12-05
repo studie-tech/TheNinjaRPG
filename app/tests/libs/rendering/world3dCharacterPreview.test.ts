@@ -125,7 +125,8 @@ it("reports native duration and seeks arbitrary times and facings without downlo
       characterCatalog,
     ),
   ).toEqual({ duration: 1.2 });
-  expect(f.load.mock.lastCall?.[3]).toBe(characterCatalog.designs);
+  // Atlas metadata cannot override native geometry coverage or its published dyes.
+  expect(f.load.mock.lastCall).toHaveLength(3);
   f.scene.setInspection({ direction: 3, playing: false, time: 0.73 });
   f.tick(1000);
   expect(f.actor.root.position.x).toBeCloseTo(0.73);
@@ -164,19 +165,27 @@ it("seeks backwards after a completed fall and stops frame callbacks for paused 
   expect(f.game.dispose).toHaveBeenCalledTimes(1);
 });
 
-it("does not start a superseded metadata draft after it finally resolves", async () => {
+it("releases a superseded native model when it finishes loading", async () => {
   const f = await fixture(),
-    catalog = deferred<typeof characterCatalog>(),
-    old = f.scene.show(
-      { version: 1, body: "male", layers: [] },
-      "walk",
-      catalog.promise,
-    );
+    oldActor = { ...f.actor, dispose: vi.fn() },
+    pending = deferred<typeof oldActor>();
+  f.load.mockImplementationOnce(
+    () =>
+      pending.promise as unknown as ReturnType<
+        typeof appearances.loadCharacterModelAppearance
+      >,
+  );
+  const old = f.scene.show(
+    { version: 1, body: "male", layers: [] },
+    "walk",
+    characterCatalog,
+  );
   await f.scene.show({ version: 1, body: "female", layers: [] }, "walk", undefined);
-  catalog.resolve(characterCatalog);
+  pending.resolve(oldActor);
   await old;
-  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.load).toHaveBeenCalledTimes(2);
   expect(f.load.mock.lastCall?.[0].body).toBe("female");
+  expect(oldActor.dispose).toHaveBeenCalledTimes(1);
   expect(f.actor.dispose).not.toHaveBeenCalled();
 });
 
