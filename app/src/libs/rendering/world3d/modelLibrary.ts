@@ -24,6 +24,34 @@ export const readCharacterModelLibrary = async (signal: AbortSignal) => {
   return { ...parsed, references: index.profiles };
 };
 
+/** Resolve a saved native definition, or the deployment source for a design awaiting conversion. */
+export const readCharacterModelDefinition = async (
+  id: string,
+  saved?: CharacterManifestReference | null,
+  signal: AbortSignal = AbortSignal.timeout(30_000),
+) => {
+  const reference =
+    saved?.format === "model"
+      ? saved
+      : (await readCharacterModelIndex()).profiles[id]?.manifest;
+  if (!reference) return null;
+  const lease = acquireCharacterModelProfile(id, reference);
+  try {
+    const profile = await lease.resource;
+    if (profile.presentation) return profile;
+    const library = await readCharacterModelLibrary(signal);
+    const design = library.designs[id];
+    if (!design || library.references[id]?.manifest.sha256 !== reference.sha256)
+      throw new Error("This model needs published native presentation metadata.");
+    return {
+      ...profile,
+      presentation: { surfaces: design.surfaces, thumbnails: design.thumbnails },
+    };
+  } finally {
+    lease.release();
+  }
+};
+
 /** Derive staff controls from the same profile used by actors; artwork is independent of selected dyes. */
 export const characterModelDesign = (profile: CharacterModelProfile) => {
   const presentation = profile.presentation;

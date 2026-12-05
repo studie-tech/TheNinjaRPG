@@ -3,14 +3,11 @@ import { useCallback, useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import libraryReference from "@/drizzle/data/characterModels/library.json";
 import {
+  readCharacterModelDefinition,
   readCharacterModelDesign,
   readCharacterModelLibrary,
 } from "@/libs/rendering/world3d/modelLibrary";
-import {
-  acquireCharacterModelProfile,
-  type CharacterModelSources,
-  readCharacterModelIndex,
-} from "@/libs/rendering/world3d/modelProfile";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 
 /** Native scenes share the public directory query; immutable model bytes remain on the media CDN. */
@@ -51,28 +48,7 @@ export const useCharacterModelProfile = (
       reference?.format === "model" ? reference.sha256 : "baseline",
     ],
     staleTime: Infinity,
-    queryFn: async ({ signal }) => {
-      const source =
-        reference?.format === "model"
-          ? reference
-          : (await readCharacterModelIndex()).profiles[id]?.manifest;
-      if (!source) return null;
-      const lease = acquireCharacterModelProfile(id, source);
-      try {
-        const model = await lease.resource;
-        if (model.presentation) return model;
-        const baseline = await readCharacterModelLibrary(signal),
-          design = baseline.designs[id];
-        if (!design || baseline.references[id]?.manifest.sha256 !== source.sha256)
-          throw new Error("This model needs published native presentation metadata.");
-        return {
-          ...model,
-          presentation: { surfaces: design.surfaces, thumbnails: design.thumbnails },
-        };
-      } finally {
-        lease.release();
-      }
-    },
+    queryFn: ({ signal }) => readCharacterModelDefinition(id, reference, signal),
   });
 
 /** Cards use their existing asset row; thumbnail discovery never makes a server query per card. */
