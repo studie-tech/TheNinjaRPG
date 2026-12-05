@@ -266,7 +266,9 @@ const StaffReviewDetail = ({
     refetch,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = api.reports.getStaffReviewFeedback.useInfiniteQuery(
     {
       staffUserId: member.userId,
@@ -316,12 +318,16 @@ const StaffReviewDetail = ({
           <div className="mt-2 max-h-60 overflow-y-auto">
             <Table
               compact
-              data={[...member.trend].reverse()}
+              data={[...member.trend].reverse().map((day) => ({
+                ...day,
+                approval: day.approval === null ? "—" : `${day.approval}%`,
+              }))}
               columns={[
                 { key: "date", header: "Date (UTC)", type: "string" },
                 { key: "positive", header: "Positive", type: "number" },
                 { key: "negative", header: "Negative", type: "number" },
                 { key: "total", header: "Ratings", type: "number" },
+                { key: "approval", header: "Positive (%)", type: "string" },
               ]}
             />
           </div>
@@ -356,16 +362,25 @@ const StaffReviewDetail = ({
             The latest submission from each reviewer, newest first. Rating-only
             submissions are included.
           </p>
-          {isError ? (
+          {isError && (
             <div role="alert">
-              <p>Feedback could not be loaded.</p>
-              <Button className="mt-2" onClick={() => void refetch()}>
+              <p>
+                Could not load {isFetchNextPageError ? "more feedback" : "feedback"}.
+              </p>
+              <Button
+                className="mt-2"
+                disabled={isFetching}
+                onClick={() =>
+                  void (isFetchNextPageError ? fetchNextPage() : refetch())
+                }
+              >
                 Retry
               </Button>
             </div>
-          ) : isPending ? (
+          )}
+          {isPending ? (
             <Loader explanation="Loading feedback" />
-          ) : !reviews.length ? (
+          ) : !reviews.length && !isError ? (
             <p className="text-muted-foreground py-4 text-sm">
               No reviews for this rating.
             </p>
@@ -413,7 +428,7 @@ const StaffReviewDetail = ({
             <Button
               variant="outline"
               className="mt-3 w-full"
-              disabled={isFetchingNextPage}
+              disabled={isFetching}
               onClick={() => void fetchNextPage()}
             >
               {isFetchingNextPage ? "Loading…" : "Load more reviews"}
@@ -467,7 +482,23 @@ const StaffRatingChart = ({ trend }: { trend: StaffSummary["trend"] }) => {
               animation: false,
               interaction: { intersect: false, mode: "index" },
               scales: {
-                x: { ticks: { maxTicksLimit: 5, maxRotation: 0 } },
+                x: {
+                  ticks: {
+                    maxTicksLimit: 5,
+                    maxRotation: 0,
+                    autoSkipPadding: 20,
+                    callback: (value) => {
+                      const day = trend[Number(value)];
+                      return day
+                        ? new Date(day.date).toLocaleDateString(undefined, {
+                            day: "numeric",
+                            month: "short",
+                            timeZone: "UTC",
+                          })
+                        : "";
+                    },
+                  },
+                },
                 approval: {
                   min: 0,
                   max: 100,

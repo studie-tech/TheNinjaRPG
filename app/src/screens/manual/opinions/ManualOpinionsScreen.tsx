@@ -79,7 +79,7 @@ export function ManualOpinionsScreen() {
           rating at any time.
         </p>
         {!userData && <p className="mb-3">Sign in to leave a review.</p>}
-        {usersError || (!!userData && reviewsError) ? (
+        {(usersError || (!!userData && reviewsError)) && (
           <div role="alert">
             <p>Staff reviews could not be loaded. Please try again.</p>
             <Button
@@ -92,7 +92,8 @@ export function ManualOpinionsScreen() {
               Retry
             </Button>
           </div>
-        ) : isLoadingUsers || (!!userData && reviewsPending) ? (
+        )}
+        {isLoadingUsers || (!!userData && reviewsPending) ? (
           <Loader explanation="Loading staff reviews" />
         ) : (
           <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5">
@@ -131,6 +132,8 @@ const StaffReviewCard = ({
   });
   const selected = useWatch({ control: form.control, name: "positive" });
   const mutation = api.reports.upsertStaffReview.useMutation({
+    // Let offline submissions reach the recoverable error state instead of queuing.
+    networkMode: "always",
     meta: { handlesTransportError: true },
     onMutate: () => {
       setSaveError(undefined);

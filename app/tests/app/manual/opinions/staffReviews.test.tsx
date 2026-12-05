@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import type { UseMutationOptions } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  useMutation,
+} from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import * as chart from "@/hooks/useLazyChart";
@@ -45,6 +52,9 @@ const ownerQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
   refetch,
 }));
 const mutate = vi.fn();
+const fetchNextPage = vi.fn();
+let feedbackError: boolean;
+let feedbackFetching: boolean;
 let ownReviews: { data?: unknown; isPending: boolean; isError: boolean };
 
 beforeEach(() => {
@@ -53,6 +63,8 @@ beforeEach(() => {
   globalThis.CustomEvent = window.CustomEvent;
   overview = { isPending: false, isError: false, isFetching: false };
   ownReviews = { data: [], isPending: false, isError: false };
+  feedbackError = false;
+  feedbackFetching = false;
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   vi.spyOn(Avatar, "default").mockImplementation(() => null);
   vi.spyOn(chart, "useLazyChart").mockReturnValue(false);
@@ -94,6 +106,13 @@ beforeEach(() => {
             ],
           },
           isPending: false,
+          isError: feedbackError,
+          isFetchNextPageError: feedbackError,
+          isFetching: feedbackFetching,
+          isFetchingNextPage: false,
+          hasNextPage: true,
+          fetchNextPage,
+          refetch,
         }),
       },
       getUserStaffReviews: { useQuery: () => ownReviews },
@@ -103,6 +122,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   globalThis.Event = originalEvent;
   globalThis.CustomEvent = originalCustomEvent;
   vi.restoreAllMocks();
@@ -148,6 +168,60 @@ it("offers recovery after an owner query fails", () => {
   expect(refetch).toHaveBeenCalled();
 });
 
+it("keeps a review draft open when a background read fails", () => {
+  signIn("USER");
+  const view = render(<ManualOpinionsScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Review DemoModerator" }));
+  fireEvent.click(view.getByRole("button", { name: "Needs improvement" }));
+  fireEvent.change(view.getByRole("textbox"), {
+    target: { value: "Unsaved feedback" },
+  });
+  ownReviews.isError = true;
+  view.rerender(<ManualOpinionsScreen />);
+  expect((view.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+    "Unsaved feedback",
+  );
+  fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+  expect(view.getByRole("alert").textContent).toContain(
+    "Staff reviews could not be loaded",
+  );
+  expect(view.getByRole("button", { name: "Review DemoModerator" })).toBeDefined();
+});
+
+it("retains loaded feedback after a next-page error and retries that page", () => {
+  signIn("OWNER");
+  overview.data = { staff: [summary] };
+  const view = render(<StaffReviewsScreen />);
+  feedbackError = true;
+  view.rerender(<StaffReviewsScreen />);
+  expect(view.getByText("<script>untrusted</script>")).toBeDefined();
+  expect(view.getByRole("alert").textContent).toContain("more feedback");
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  expect(refetch).not.toHaveBeenCalled();
+});
+
+it("prevents loading another feedback page while refreshing loaded data", () => {
+  signIn("OWNER");
+  overview.data = { staff: [summary] };
+  feedbackFetching = true;
+  const view = render(<StaffReviewsScreen />);
+  const loadMore = view.getByRole("button", { name: "Load more reviews" });
+  expect((loadMore as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(loadMore);
+  expect(fetchNextPage).not.toHaveBeenCalled();
+  expect(view.getByText("<script>untrusted</script>")).toBeDefined();
+});
+
+it("provides the chart's exact approval percentage in the daily data", () => {
+  signIn("OWNER");
+  overview.data = { staff: [summary] };
+  const view = render(<StaffReviewsScreen />);
+  expect(view.container.querySelector("details table")?.textContent).toContain(
+    `${summary.approval}%`,
+  );
+});
+
 it("asks for a rating before feedback and saves a rating without a comment", async () => {
   signIn("USER");
   const view = render(<ManualOpinionsScreen />);
@@ -184,4 +258,55 @@ it("preserves existing feedback when changing a rating and lets the player go ba
       .getByRole("button", { name: "Needs improvement" })
       .getAttribute("aria-pressed"),
   ).toBe("true");
+});
+
+it("keeps an offline save recoverable and retries only when the player asks", async () => {
+  signIn("USER");
+  type Input = client.RouterInputs["reports"]["upsertStaffReview"];
+  type Result = client.RouterOutputs["reports"]["upsertStaffReview"];
+  const save = vi
+    .fn<() => Promise<Result>>()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce({ success: true, message: "Saved" });
+  Object.assign(client.api.reports.upsertStaffReview, {
+    useMutation: (options: UseMutationOptions<Result, Error, Input>) =>
+      useMutation({ ...options, mutationFn: save }),
+  });
+  const queryClient = new QueryClient();
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <ManualOpinionsScreen />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Review DemoModerator" }));
+  fireEvent.click(view.getByRole("button", { name: "Needs improvement" }));
+  const feedback = view.getByRole("textbox", {
+    name: "Feedback (optional)",
+  }) as HTMLTextAreaElement;
+  fireEvent.change(feedback, { target: { value: "Please explain decisions." } });
+  onlineManager.setOnline(false);
+  fireEvent.click(view.getByRole("button", { name: "Save review" }));
+  try {
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain(
+        "Your feedback is still here",
+      ),
+    );
+    expect(feedback.value).toBe("Please explain decisions.");
+    expect(feedback.disabled).toBe(false);
+    expect(
+      (view.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(
+      (view.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(view.queryByRole("button", { name: "Saving…" })).toBeNull();
+    await act(async () => onlineManager.setOnline(true));
+    expect(save).toHaveBeenCalledTimes(1);
+    fireEvent.click(view.getByRole("button", { name: "Save review" }));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    expect(save).toHaveBeenCalledTimes(2);
+  } finally {
+    queryClient.clear();
+  }
 });
