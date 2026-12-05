@@ -9,6 +9,7 @@ import {
   gte,
   isNotNull,
   isNull,
+  lt,
   lte,
   ne,
   sql,
@@ -172,11 +173,34 @@ export const insertRyoTradeForCreateOffer = (
     allowedPurchaserId: input.allowedUser,
   });
 
-/** Build the `ryoTrade` deletion for `delistOffer`, using predicates on `id`. */
-export const deleteRyoTradeForDelistOffer = (
+/**
+ * Build the `ryoTrade` deletion that withdraws an unsold offer, using predicates on `id` and
+ * `purchaserUserId`; zero affected rows means the offer was already bought or withdrawn.
+ */
+export const deleteOpenRyoTrade = (
   client: Pick<DrizzleClient, "delete">,
-  input: { offerId: string },
-) => client.delete(ryoTrade).where(eq(ryoTrade.id, input.offerId));
+  offerId: string,
+) =>
+  client
+    .delete(ryoTrade)
+    .where(and(eq(ryoTrade.id, offerId), isNull(ryoTrade.purchaserUserId)));
+
+/** Build the `ryoTrade` selection of unsold offers listed before `cutoff`, oldest first. */
+export const listExpiredRyoTrades = (
+  client: Pick<DrizzleClient, "select">,
+  cutoff: Date,
+  limit: number,
+) =>
+  client
+    .select({
+      id: ryoTrade.id,
+      creatorUserId: ryoTrade.creatorUserId,
+      repsForSale: ryoTrade.repsForSale,
+    })
+    .from(ryoTrade)
+    .where(and(isNull(ryoTrade.purchaserUserId), lt(ryoTrade.createdAt, cutoff)))
+    .orderBy(asc(ryoTrade.createdAt))
+    .limit(limit);
 
 /** Build the `ryoTrade` lookup for `takeOffer`, with the seller's bank for the capacity check. */
 export const findRyoTradeForTakeOffer = (

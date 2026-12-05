@@ -40,7 +40,6 @@ import {
 import { getBloodlineElements } from "@/libs/userElements";
 import {
   addElementRoll,
-  deleteRyoTradeForDelistOffer,
   type ExtraSlotPurchase,
   executeResultForTakeOffer,
   fetchActiveUserOffers,
@@ -59,16 +58,13 @@ import {
   updateUserDataForCreateOffer,
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
-import {
-  fetchUser,
-  findUserWithBloodline,
-  refundUserReputationPoints,
-} from "@/queries/profile";
+import { fetchUser, findUserWithBloodline } from "@/queries/profile";
 
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { offsetPage } from "@/server/utils/pagination";
+import { returnRyoOffer } from "@/server/utils/ryoOffers";
 import { getRandomElement } from "@/utils/array";
 import { round } from "@/utils/math";
 import {
@@ -181,11 +177,10 @@ export const blackMarketRouter = createTRPCRouter({
       const canDelist =
         new Date() >= getRyoOfferUnfreezeDate(offer.createdAt) || isOwner;
       if (!canDelist) return errorResponse("Offer is frozen");
+      if (offer.purchaserUserId) return errorResponse("Offer already taken");
       // Mutate
-      await Promise.all([
-        deleteRyoTradeForDelistOffer(ctx.drizzle, input),
-        refundUserReputationPoints(ctx.drizzle, offer.repsForSale, creatorId),
-      ]);
+      const returned = await returnRyoOffer(ctx.drizzle, offer);
+      if (!returned) return errorResponse("Offer was already taken or removed");
       // Response
       return {
         success: true,

@@ -2664,6 +2664,8 @@ export const POST_DAMAGE_MODIFIER_TYPES: string[] = [
 
 // Black market config
 export const RYO_FOR_REP_DAYS_FROZEN = 3;
+/** Days a ryo-for-rep offer stays listed before the cleaner returns its reputation points. */
+export const RYO_FOR_REP_DAYS_LISTED = 30;
 export const RYO_FOR_REP_MAX_LISTINGS = 5;
 export const RYO_FOR_REP_MIN_REPS = 10;
 /** Reputation points a seller must keep after every ryo-for-rep listing. */
