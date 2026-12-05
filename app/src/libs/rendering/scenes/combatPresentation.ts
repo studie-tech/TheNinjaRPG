@@ -2,7 +2,8 @@ import { Container, Graphics, Text } from "pixi.js";
 import type { CombatPlaybackFrame } from "@/libs/combat/playback";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getEffectiveCurPool } from "@/libs/combat/util";
-import { NUMBER_FONT_FAMILY } from "@/libs/rendering/scenes/combatFeedback";
+import { NUMBER_FONT_FAMILY } from "@/libs/rendering/combatFeedbackStyle";
+import type { CombatAnnouncement, CombatPresentationAction } from "@/libs/rendering/combatPresentation";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 
 const STRIKE_LABELS: Partial<Record<CharacterAnimationName, string>> = {
@@ -281,23 +282,4 @@ const fitText = (text: Text, value: string, width: number, height = Infinity) =>
     else end = middle - 1;
   }
   return `${value.slice(0, start).trimEnd()}…`;
-};
-
-/** Public action metadata is paired with its actor and cue, never a selected loadout action. */
-export type CombatPresentationAction = {
-  actorId: string;
-  cueId: string;
-  name: string;
-  round: number;
-  type?: string;
-  apCost?: number;
-  target?: string;
-};
-
-type CombatAnnouncement = {
-  kind: "strike" | "knockout";
-  name: string;
-  detail: string;
-  context?: string;
-  side: "left" | "right";
 };
