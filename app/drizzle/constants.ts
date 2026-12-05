@@ -664,6 +664,9 @@ export type UserStatus = (typeof UserStatuses)[number];
 export const FederalStatuses = ["NONE", "NORMAL", "SILVER", "GOLD", "DIAMOND"] as const;
 export type FederalStatus = (typeof FederalStatuses)[number];
 
+/** Largest supported AI footprint radius, in hexes. */
+export const AI_BATTLE_FOOTPRINT_MAX_RADIUS = 2;
+
 /**
  * Which way an AI's avatar artwork points. Combat mirrors the sprite when the
  * opponent it should look at sits on the opposite side of the battlefield.

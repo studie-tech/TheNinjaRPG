@@ -141,6 +141,7 @@ const AI_EDITABLE_KEYS = [
   "npcTitle",
   "avatar",
   "avatarFacing",
+  "battleFootprintRadius",
   "gender",
   "level",
   "regeneration",

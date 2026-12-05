@@ -264,10 +264,13 @@ export const getPossibleActionTiles = (
   action: CombatAction | undefined,
   origin: TerrainHex | undefined,
   grid: Grid<TerrainHex>,
+  footprintRadius = 0,
 ) => {
   let highlights: Grid<TerrainHex> | undefined;
   if (action && origin) {
-    const radius = action.range;
+    const radius =
+      action.range +
+      (action.effects.some((effect) => effect.type === "move") ? 0 : footprintRadius);
     if (isActionRangeLimited(action)) {
       const f = spiral<TerrainHex>({ start: [origin.q, origin.r], radius: radius });
       highlights = grid.traverse(f);

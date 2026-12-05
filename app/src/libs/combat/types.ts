@@ -493,6 +493,8 @@ export type PreBattleGearModifiers = {
  * Static data is stored once at battle initiation and looked up by ID.
  */
 export type ExtraState = {
+  /** Server-only timers and payloads keyed by cast tag, then fighter; retained until the last cell disappears. */
+  groundEffectTimeTrackers?: Record<string, Record<string, Record<string, number>>>;
   /** Last recorded action key; committed with the battle CAS to detect missing replay rows. */
   replayVersion?: number;
   /** Last recorded frame's clock, committed with replayVersion for timed-effect deltas. */
@@ -627,7 +629,13 @@ export type ReturnedUserState = Pick<BattleUserState, (typeof publicState)[numbe
  */
 export type ReturnedExtraState = Omit<
   ExtraState,
-  "villages" | "clans" | "dungeon" | "encounter" | "creatorTrial" | "villageDuty"
+  | "villages"
+  | "clans"
+  | "dungeon"
+  | "encounter"
+  | "creatorTrial"
+  | "villageDuty"
+  | "groundEffectTimeTrackers"
 > & {
   encounter?: Pick<EncounterWaveState, "wave">;
   /** Public progress only; authored future enemies and their loadouts stay server-side. */
@@ -839,6 +847,8 @@ export type ShieldConversionsByUser = Map<
  * reference information added to the tag (i.e. how powerful was the effect)
  */
 export type BattleEffect = ZodAllTags & {
+  /** Shared cast tag key into extraState.groundEffectTimeTrackers; projects once per fighter. */
+  footprintEffectId?: string;
   /** Client replay phase: only the travelling sprite is visible before impact. */
   projectileOnly?: boolean;
   /** Transient visuals retain their originating cast and audio phase. */

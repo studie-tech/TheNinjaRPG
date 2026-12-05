@@ -1,4 +1,5 @@
 import { actionPointsAfterAction } from "@/libs/combat/actions";
+import { occupiesCombatTile } from "@/libs/combat/footprint";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { spliceOrphanedSummons } from "@/libs/combat/summon";
 import { availableUserActions, calcActiveUser } from "./actions";
@@ -191,8 +192,8 @@ export const calcApReduction = (
       // Basic checks for stun effect at user's location
       const locationMatch =
         e.type === "stun" &&
-        e.longitude === user?.longitude &&
-        e.latitude === user?.latitude &&
+        !!user &&
+        occupiesCombatTile(user, e.longitude, e.latitude) &&
         !e.castThisRound &&
         isEffectActive(e);
 

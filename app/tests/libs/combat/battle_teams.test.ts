@@ -8,10 +8,14 @@ import {
 import { getTargetUser } from "@/libs/combat/actions";
 import { checkFriendlyFire } from "@/libs/combat/process";
 import { calcBattleResult, getOpposingBattleWars } from "@/libs/combat/settlement";
-import type { CombatAction } from "@/libs/combat/types";
 import { getDistanceToClosestEnemy, isValidMove } from "@/libs/combat/util";
 import { TerrainHex } from "@/libs/hexgrid";
-import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
+import {
+  makeBattleUser,
+  makeCombatAction,
+  makeCompleteBattle,
+  makeEffect,
+} from "../../setup/combat";
 
 /** Build teams whose faction identities disagree with allegiance, including summons. */
 const scenario = () => {
@@ -154,7 +158,7 @@ describe("fixed combat teams", () => {
       expect(!!getTargetUser(users, target, tile, hero.userId)).toBe(expected);
       expect(
         isValidMove({
-          action: { target } as CombatAction,
+          action: makeCombatAction({ target, effects: [] }),
           user: hero,
           users,
           target: tile,

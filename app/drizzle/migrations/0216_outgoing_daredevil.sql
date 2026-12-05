@@ -1,0 +1,1 @@
+ALTER TABLE `UserData` ADD `battleFootprintRadius` tinyint unsigned DEFAULT 0 NOT NULL;

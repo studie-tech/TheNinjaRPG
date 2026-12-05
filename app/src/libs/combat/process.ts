@@ -10,6 +10,7 @@ import {
   SHIELD_MAX_HEALTH,
 } from "@/drizzle/constants";
 import type { SageMode } from "@/drizzle/schema";
+import { canPlaceCombatant } from "@/libs/combat/footprint";
 import { hasInstantPotency, resolvePotencyTags } from "@/libs/combat/potency";
 import {
   getActiveSageLevel,
@@ -340,6 +341,7 @@ export const expireGroundEffects = (battle: CompleteBattle, actionRounds: number
     return false;
   });
   battle.groundEffects.push(...visuals);
+  pruneGroundEffectTimeTrackers(battle.extraState, battle.groundEffects);
   return actionEffects;
 };
 
@@ -797,6 +799,7 @@ export const applyEffects = (
     ...newUsersEffects,
     ...usersEffects.filter((effect) => effect.fromGround && isEffectActive(effect)),
   ]);
+  pruneGroundEffectTimeTrackers(battle.extraState, newGroundEffects);
 
   return {
     newBattle: {
@@ -807,6 +810,20 @@ export const applyEffects = (
     },
     actionEffects,
   };
+};
+
+/** Keep cast history while any cell survives expiry or removal. */
+const pruneGroundEffectTimeTrackers = (
+  extraState: CompleteBattle["extraState"],
+  groundEffects: GroundEffect[],
+) => {
+  if (!extraState.groundEffectTimeTrackers) return;
+  const survivingCasts = new Set(
+    groundEffects.map((effect) => effect.footprintEffectId),
+  );
+  for (const id of Object.keys(extraState.groundEffectTimeTrackers)) {
+    if (!survivingCasts.has(id)) delete extraState.groundEffectTimeTrackers[id];
+  }
 };
 
 /** Convert ground effects into user effects on the users standing on their tiles. */
@@ -823,6 +840,11 @@ const applyGroundEffects = ({
 > & { actor: BattleUserState | undefined }) => {
   const { usersEffects, groundEffects, round } = battle;
   let spawnGrid: ReturnType<typeof getBattleGrid> | undefined;
+  for (const effect of groundEffects) {
+    if (!effect.footprintEffectId) continue;
+    battle.extraState.groundEffectTimeTrackers ??= {};
+    battle.extraState.groundEffectTimeTrackers[effect.footprintEffectId] ??= {};
+  }
   groundEffects.sort(sortEffects).forEach((e) => {
     // Get the round information for the effect
     const { startRound, curRound } = calcEffectRoundInfo(e, battle);
@@ -832,11 +854,27 @@ const applyGroundEffects = ({
     // Innate casts originate on occupied cells. A jutsu with several summon/clone tags
     // puts them all on its one target tile, so every spawn after the first finds that
     // tile taken by the earlier one. Both move to the nearest empty tile.
+    const spawnSource =
+      e.type === "summon" && "aiId" in e
+        ? (newUsersState.find(
+            (user) => user.controllerId === e.aiId && user.isSummonTemplate,
+          ) ?? newUsersState.find((user) => user.controllerId === e.aiId))
+        : e.type === "clone"
+          ? newUsersState.find((user) => user.userId === e.creatorId)
+          : undefined;
     if (
       e.isNew &&
       (e.type === "clone" || e.type === "summon") &&
-      (e.fromType === "skill" ||
-        (e.castThisRound && !!findUser(newUsersState, e.longitude, e.latitude)))
+      spawnSource &&
+      (e.fromType === "skill" || e.castThisRound) &&
+      !canPlaceCombatant(
+        { ...spawnSource, userId: undefined },
+        e.longitude,
+        e.latitude,
+        newUsersState,
+        groundEffects,
+        battle,
+      )
     ) {
       const creator = newUsersState.find((user) => user.userId === e.creatorId);
       spawnGrid ??= getBattleGrid(1, battle);
@@ -847,13 +885,22 @@ const applyGroundEffects = ({
       // deterministic. Include earlier spawns in this pass when checking occupancy.
       const destination = grid
         .toArray()
-        .filter(
-          (target) =>
-            !findUser(newUsersState, target.col, target.row) &&
-            !findBarrier(groundEffects, target.col, target.row),
+        .filter((target) =>
+          canPlaceCombatant(
+            { ...spawnSource, userId: undefined },
+            target.col,
+            target.row,
+            newUsersState,
+            groundEffects,
+            battle,
+          ),
         )
         .sort((a, b) => grid.distance(a, origin) - grid.distance(b, origin))[0];
-      if (!destination) return;
+      if (!destination) {
+        e.rounds = 0;
+        e.isNew = false;
+        return;
+      }
       e.longitude = destination.col;
       e.latitude = destination.row;
     }
@@ -868,7 +915,14 @@ const applyGroundEffects = ({
           creatorId)
         : creatorId;
     if (e.type === "move") {
-      move(e, usersEffects, newUsersState, newGroundEffects);
+      move(
+        e,
+        usersEffects,
+        newUsersState,
+        newGroundEffects,
+        battle,
+        battle.extraState.groundEffectTimeTrackers,
+      );
     } else {
       // Special handling of clone & summon ground-effects
       if (e.type === "clone") {
@@ -890,14 +944,25 @@ const applyGroundEffects = ({
         const user = findUser(newUsersState, e.longitude, e.latitude);
         if (user && e.type !== "visual") {
           if (checkFriendlyFire(e, user, newUsersState)) {
-            const hasEffect = usersEffects.some((ue) => ue.id === e.id);
+            const hasEffect = usersEffects.some(
+              (ue) =>
+                ue.id === e.id ||
+                (e.footprintEffectId &&
+                  ue.footprintEffectId === e.footprintEffectId &&
+                  ue.targetId === user.userId),
+            );
             const isInstant = ["damage", "heal", "pierce"].includes(e.type);
             if (!hasEffect) {
               // NOTE:
               // 1. If the effect is instant, it is applied immediately
               // 2. User effects from Ground effects are not forwarded to the next round
+              const timers = e.footprintEffectId
+                ? battle.extraState.groundEffectTimeTrackers?.[e.footprintEffectId]
+                : undefined;
+              if (timers) timers[user.userId] ??= {};
               usersEffects.push({
                 ...e,
+                timeTracker: timers?.[user.userId] ?? e.timeTracker,
                 rounds: isInstant ? 0 : 1,
                 targetId: user.userId,
                 createdRound: isInstant ? curRound : curRound - 1,
@@ -1805,6 +1870,7 @@ export const applySingleEffect = (resolution: EffectResolution, effect: UserEffe
             newTarget,
             newUsersState,
             newGroundEffects,
+            battle.extraState.groundEffectTimeTrackers,
           );
         } else if (effect.type === "finalstand") {
           info = finalStand(effect, curTarget);

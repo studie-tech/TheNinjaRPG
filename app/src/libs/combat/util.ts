@@ -18,13 +18,20 @@ import {
   PoolTypes,
   PRE_BATTLE_SOURCE_TYPES,
 } from "@/drizzle/constants";
+import {
+  canPlaceCombatant,
+  combatFootprintDistance,
+  combatFootprintRadius,
+  combatFootprintTiles,
+  occupiesCombatTile,
+} from "@/libs/combat/footprint";
 import { areBattleAllies, getBattleSpawnLocations } from "@/libs/combat/participants";
 import { getEffectPower } from "@/libs/combat/power";
 import { getTargetTiles } from "@/libs/combat/targeting";
 import type { BattleEffect, GroundEffect, UserEffect } from "@/libs/combat/types";
 import { getServiceRepairDurability } from "@/libs/craftingServices";
 import type { PathCalculator, TerrainHex } from "@/libs/hexgrid";
-import { createHexGrid, nameArenaTile, oddQHexDistance } from "@/libs/hexgrid";
+import { createHexGrid, nameArenaTile } from "@/libs/hexgrid";
 import { randomInt, secureRandomInt } from "@/utils/math";
 import type { EffectType, ZodAllTags } from "@/validators/combat";
 import type { GenName } from "./constants";
@@ -624,7 +631,7 @@ export const findUser = (
   latitude: number,
 ) => {
   return users.find(
-    (u) => u.longitude === longitude && u.latitude === latitude && stillInBattle(u),
+    (u) => occupiesCombatTile(u, longitude, latitude) && stillInBattle(u),
   );
 };
 
@@ -1326,8 +1333,22 @@ export const isValidMove = (info: {
   users: ReturnedUserState[];
   barriers: GroundEffect[];
   clicked: TerrainHex;
+  grid?: Grid<TerrainHex>;
 }) => {
-  const { action, user, users, target, clicked, barriers } = info;
+  const { action, user, users, target, clicked, barriers, grid } = info;
+  if (action.effects.some((effect) => effect.type === "move")) {
+    if (!canPlaceCombatant(user, clicked.col, clicked.row, users, barriers))
+      return false;
+    if (
+      grid &&
+      combatFootprintTiles({
+        ...user,
+        longitude: clicked.col,
+        latitude: clicked.row,
+      }).some((tile) => !grid.getHex(tile))
+    )
+      return false;
+  }
   const { userId } = user;
   const barrier = barriers.find(
     (b) => b.longitude === target.col && b.latitude === target.row,
@@ -1348,7 +1369,13 @@ export const isValidMove = (info: {
       // Allow self-targeting abilities like basic heal even when stealthed
       if (opponent && opponent?.userId === userId) return true;
     } else if (action.target === "EMPTY_GROUND") {
-      if (!opponent || target !== clicked) return true;
+      if (
+        !opponent ||
+        target !== clicked ||
+        (opponent.userId === userId &&
+          action.effects.some((effect) => effect.type === "move"))
+      )
+        return true;
     } else if (action.target === "GROUND") {
       return true;
     }
@@ -1405,7 +1432,15 @@ export const getAffectedTiles = (info: {
     }
   }
 
-  const tiles = getTargetTiles({ a, b, action, grid });
+  const patternAction =
+    action.method === "AOE_CIRCLE_SHOOT" || action.method === "AOE_SPIRAL_SHOOT"
+      ? { ...action, range: action.range + combatFootprintRadius(user) }
+      : action;
+  const tiles = getTargetTiles({ a, b, action: patternAction, grid }).filter(
+    (target) =>
+      action.method !== "AOE_SPIRAL_SHOOT" ||
+      !occupiesCombatTile(user, target.col, target.row),
+  );
   if (action.method === "COORDINATES") {
     const pattern = action.coordinateTargeting;
     if (!pattern) return { green, red };
@@ -1413,7 +1448,7 @@ export const getAffectedTiles = (info: {
       // Coordinate patterns select tiles independently of the clicked anchor.
       if (action.target === "EMPTY_GROUND" && findUser(users, target.col, target.row))
         return false;
-      if (isValidMove({ action, target, user, users, barriers, clicked: b }))
+      if (isValidMove({ action, target, user, users, barriers, clicked: b, grid }))
         return true;
       red.add(target);
       return false;
@@ -1441,7 +1476,7 @@ export const getAffectedTiles = (info: {
   // Return green for valid moves and red for unvalid moves
   if (action.method !== "COORDINATES")
     tiles.forEach((target) => {
-      if (isValidMove({ action, target, user, users, barriers, clicked: b })) {
+      if (isValidMove({ action, target, user, users, barriers, clicked: b, grid })) {
         green.add(target);
       } else if (action.method !== "ALL") {
         red.add(target);
@@ -1519,9 +1554,7 @@ export const getDistanceToClosestEnemy = (
   if (enemies.length === 0) return null;
 
   // Calculate distance to each enemy and return the minimum
-  const distances = enemies.map((enemy) =>
-    oddQHexDistance(user.longitude, user.latitude, enemy.longitude, enemy.latitude),
-  );
+  const distances = enemies.map((enemy) => combatFootprintDistance(user, enemy));
 
   return Math.min(...distances);
 };

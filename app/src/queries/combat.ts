@@ -1962,6 +1962,7 @@ const turnExtraStateUpdate = (extraState: import("@/libs/combat/types").ExtraSta
   const changes = (
     [
       "revealedActions",
+      "groundEffectTimeTrackers",
       "dungeon",
       "encounter",
       "replayVersion",

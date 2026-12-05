@@ -127,6 +127,7 @@ export const publicState = [
   "actionPoints",
   "avatar",
   "avatarFacing",
+  "battleFootprintRadius",
   "spriteAnimations",
   "spriteAnimationEvent",
   "transformation",

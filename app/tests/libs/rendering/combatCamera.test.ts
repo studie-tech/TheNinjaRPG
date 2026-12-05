@@ -10,6 +10,7 @@ import {
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
+import { combatFrameBounds } from "@/libs/rendering/scenes/combatActors";
 import * as combatEffects from "@/libs/rendering/scenes/combatEffects";
 import * as combatTerrain from "@/libs/rendering/scenes/combatTerrain";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
@@ -32,12 +33,17 @@ afterEach(() => {
 const setup = async (
   zoom = 2,
   lightLayout = true,
-  extra: { groundEffects?: GroundEffect[]; assets?: GameAsset[] } = {},
+  extra: {
+    groundEffects?: GroundEffect[];
+    assets?: GameAsset[];
+    footprintRadius?: number;
+  } = {},
   initialFrames = true,
 ) => {
   const user = makeBattleUser("camera-user", {
     isAi: true,
     isOriginal: true,
+    battleFootprintRadius: extra.footprintRadius ?? 0,
     longitude: 6,
     latitude: 5,
   });
@@ -102,6 +108,7 @@ const setup = async (
   } as unknown as GameRenderer;
   vi.spyOn(runtime, "createGameRenderer").mockResolvedValue(game);
   const onTap = vi.fn(),
+    onZoom = vi.fn(),
     scene = await createCombatScene({
       mount: document.createElement("div"),
       signal: game.signal,
@@ -109,7 +116,7 @@ const setup = async (
       getSnapshot: () => snapshot,
       onTap,
       onHover: vi.fn(),
-      onZoom: vi.fn(),
+      onZoom,
       play() {},
       initialZoom: zoom,
       lightLayout,
@@ -155,6 +162,7 @@ const setup = async (
       snapshot = { ...snapshot, ...patch };
     },
     game,
+    battle,
     world,
     scene,
     user,
@@ -163,11 +171,69 @@ const setup = async (
     drag,
     refresh,
     onTap,
+    onZoom,
     resize: () => resize(390, height),
   };
 };
 
 describe("combat camera gestures", () => {
+  it("fits a huge fighter at the default zoom without clipping its artwork", async () => {
+    const { battle, world, game } = await setup(1.5, true, { footprintRadius: 2 });
+    const terrain = originalTerrain(390, battle, () => 0.5, true);
+    const bounds = combatFrameBounds(battle, terrain.grid, 390, game.renderer.height);
+    expect(world.x + bounds.minX * world.scale.x).toBeGreaterThanOrEqual(-0.001);
+    expect(world.x + bounds.maxX * world.scale.x).toBeLessThanOrEqual(390.001);
+    expect(world.y + bounds.maxY * world.scale.y).toBeGreaterThanOrEqual(-0.001);
+    expect(world.y + bounds.minY * world.scale.y).toBeLessThanOrEqual(
+      game.renderer.height + 0.001,
+    );
+  });
+
+  it("persists ordinary absolute zoom and restores it on scene recreation", async () => {
+    const fixture = await setup(1.5);
+    vi.useFakeTimers();
+    try {
+      fixture.game.canvas.dispatchEvent(
+        new window.WheelEvent("wheel", { deltaY: -100, cancelable: true }),
+      );
+      fixture.tick();
+      vi.advanceTimersByTime(300);
+      expect(fixture.onZoom).toHaveBeenLastCalledWith(fixture.world.scale.x);
+    } finally {
+      vi.useRealTimers();
+    }
+    const saved = fixture.onZoom.mock.calls[0]![0] as number;
+    fixture.scene.dispose();
+    const recreated = await setup(saved);
+    expect(recreated.world.scale.x).toBeCloseTo(saved);
+  });
+
+  it("keeps enlarged manual zoom in its scene and reopens fitted without changing saved zoom", async () => {
+    const fixture = await setup(1.5, true, { footprintRadius: 2 });
+    const fitted = fixture.world.scale.x;
+    expect(fitted).toBeLessThan(1);
+    vi.useFakeTimers();
+    try {
+      fixture.game.canvas.dispatchEvent(
+        new window.WheelEvent("wheel", { deltaY: -100, cancelable: true }),
+      );
+      fixture.tick();
+      expect(fixture.world.scale.x).toBeGreaterThan(fitted);
+      const manual = fixture.world.scale.x;
+      fixture.refresh();
+      fixture.resize();
+      fixture.tick();
+      expect(fixture.world.scale.x).toBeCloseTo(manual);
+      vi.advanceTimersByTime(300);
+      expect(fixture.onZoom).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+    fixture.scene.dispose();
+    const recreated = await setup(1.5, true, { footprintRadius: 2 });
+    expect(recreated.world.scale.x).toBeCloseTo(fitted);
+  });
+
   it("defers scenery reconciliation to the first frame's appearance suppression", async () => {
     const original = combatEffects.createCombatEffects,
       phases: boolean[] = [];

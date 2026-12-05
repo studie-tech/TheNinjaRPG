@@ -37,6 +37,9 @@ describeWithDatabase("persisted battle privacy", () => {
     });
     await db.insert(battle).values(snapshot);
     snapshot.extraState.revealedActions = { jutsuIds: ["cast"], itemIds: [] };
+    snapshot.extraState.groundEffectTimeTrackers = {
+      cast: { fighter: { fighter: 1, originalDamage: 80 } },
+    };
     expect(await updateBattle(db, null, "viewer", snapshot, 1)).not.toBeNull();
     const saved = await db.query.battle.findFirst({
       where: eq(battle.id, snapshot.id),
@@ -48,6 +51,12 @@ describeWithDatabase("persisted battle privacy", () => {
       snapshot.extraState.profileCacheSnapshots,
     );
     expect(saved?.version).toBe(2);
+    expect(saved?.extraState.groundEffectTimeTrackers).toEqual(
+      snapshot.extraState.groundEffectTimeTrackers,
+    );
+    expect(maskBattle(saved!, "viewer").extraState).not.toHaveProperty(
+      "groundEffectTimeTrackers",
+    );
     expect(maskBattle(saved!, "viewer").extraState.jutsus).toHaveProperty("cast");
     expect(maskBattle(saved!, "viewer").extraState.jutsus).not.toHaveProperty("hidden");
 
@@ -56,6 +65,7 @@ describeWithDatabase("persisted battle privacy", () => {
       extraState: {
         ...snapshot.extraState,
         revealedActions: { jutsuIds: ["hidden"], itemIds: [] },
+        groundEffectTimeTrackers: { cast: { fighter: { originalDamage: 999 } } },
       },
     };
     expect(await updateBattle(db, null, "viewer", stale, 1)).toBeNull();
@@ -63,5 +73,15 @@ describeWithDatabase("persisted battle privacy", () => {
       (await db.query.battle.findFirst({ where: eq(battle.id, snapshot.id) }))
         ?.extraState.revealedActions,
     ).toEqual({ jutsuIds: ["cast"], itemIds: [] });
+    expect(
+      (await db.query.battle.findFirst({ where: eq(battle.id, snapshot.id) }))
+        ?.extraState.groundEffectTimeTrackers,
+    ).toEqual(snapshot.extraState.groundEffectTimeTrackers);
+    snapshot.extraState.groundEffectTimeTrackers = {};
+    expect(await updateBattle(db, null, "viewer", snapshot, 2)).not.toBeNull();
+    expect(
+      (await db.query.battle.findFirst({ where: eq(battle.id, snapshot.id) }))
+        ?.extraState.groundEffectTimeTrackers,
+    ).toEqual({});
   });
 });

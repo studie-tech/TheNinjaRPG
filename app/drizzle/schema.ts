@@ -3272,6 +3272,9 @@ export const userData = mysqlTable(
     approvedTos: boolean("approvedTos").default(false).notNull(),
     avatar: varchar("avatar", { length: 191 }),
     avatarLight: varchar("avatarLight", { length: 191 }),
+    battleFootprintRadius: tinyint("battleFootprintRadius", { unsigned: true })
+      .notNull()
+      .default(0),
     avatarFacing: mysqlEnum("avatarFacing", consts.AvatarFacings)
       .default("left")
       .notNull(),

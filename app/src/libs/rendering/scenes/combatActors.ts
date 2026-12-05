@@ -11,6 +11,7 @@ import {
 import type { UserData } from "@/drizzle/schema";
 import { characterFacing } from "@/libs/characterSprites/catalog";
 import type { AggroDisplay } from "@/libs/combat/aggroDisplay";
+import { combatFootprintScale } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import type { HitSeverity } from "@/libs/combat/playback";
 import { isClone } from "@/libs/combat/summon";
@@ -141,7 +142,9 @@ export const createCombatActors = (
           artRoot = new Container();
         const character = parts.find((part) => part.character);
         const figure = parts.find((part) => part.shadowCaster === "character");
-        const figureScale = character ? CHARACTER_COMBAT_SCALE : 1;
+        const hudFigure = figure ?? parts.find((part) => part.kind === "avatar");
+        const figureScale =
+          (character ? CHARACTER_COMBAT_SCALE : 1) * combatFootprintScale(user);
         // character feet sit near row 60 of the 64px frame; ground cues share that contact point.
         const groundY = character
           ? character.y - character.size * (0.5 - 4 / 64)
@@ -170,8 +173,8 @@ export const createCombatActors = (
           lastMeterIndex * meterHeight + meterHeight / 2 + tile.height * 0.03;
         const hudTop =
           tile.height * (showsAiPortrait(user) ? 1.71 : 1.07) +
+          (hudFigure ? hudFigure.size * (1 - 1 / combatFootprintScale(user)) : 0) +
           hudClearance +
-          // Keep the same head clearance when the character frame is raised within its hex.
           (character ? character.y - character.size / 2 : 0);
         const meter = (color: number, index: number) =>
           createStatusMeter({
@@ -762,6 +765,24 @@ export const createCombatActors = (
       }
       needsSort = true;
     },
+    /** Loaded cutouts and animation frames may be wider than their painted height. */
+    frameAspectRatios: () =>
+      new Map(
+        [...records.values()].flatMap((record) => {
+          if (combatFootprintScale(record.user) === 1) return [];
+          const portrait = record.art?.entries.find(
+            (entry) => entry.description.kind === "aiAvatar",
+          );
+          return portrait?.sprite.height
+            ? [
+                [
+                  record.user.userId,
+                  Math.abs(portrait.sprite.width / portrait.sprite.height),
+                ] as const,
+              ]
+            : [];
+        }),
+      ),
     position: (id: string) => records.get(id)?.root.position,
     /** Where a fighter's feet stand on the field, for effects rooted to the ground. */
     groundPosition: (id: string) => {
@@ -842,12 +863,18 @@ export const combatActorParts = (
   const parts: WorldSpriteDescription[] = [];
   if (showsAiPortrait(user)) {
     parts.push(
-      part("aiAvatar", user.avatar || IMG_AVATAR_DEFAULT, h * 1.6, h * 0.9, {
-        rendition: 256,
-        preserveAspect: true,
-        nearest: true,
-        shadowCaster: "character",
-      }),
+      part(
+        "aiAvatar",
+        user.avatar || IMG_AVATAR_DEFAULT,
+        h * 1.6 * combatFootprintScale(user),
+        h * (0.1 + 0.8 * combatFootprintScale(user)),
+        {
+          rendition: 256,
+          preserveAspect: true,
+          nearest: true,
+          shadowCaster: "character",
+        },
+      ),
     );
   } else {
     const village = getVillage(battle, user.villageId);
@@ -900,8 +927,66 @@ export const combatActorParts = (
         }),
       );
   }
+  if (!showsAiPortrait(user) && combatFootprintScale(user) > 1) {
+    const scale = combatFootprintScale(user);
+    const avatar = parts.find((entry) => entry.kind === "avatar");
+    const groundY = avatar?.character
+      ? avatar.y - avatar.size * (0.5 - 4 / 64)
+      : avatar
+        ? avatar.y - avatar.size / 2
+        : h * 0.1;
+    for (const entry of parts) {
+      entry.size *= scale;
+      if (entry.width) entry.width *= scale;
+      entry.x = w / 2 + (entry.x - w / 2) * scale;
+      entry.y = groundY + (entry.y - groundY) * scale;
+    }
+  }
   parts.push(part("tombstone", IMG_BATTLEFIELD_TOMBSTONE, h * 0.5, h * 0.6));
   return parts;
+};
+
+/** Fit enlarged fighters and their meters while preserving the normal one-tile camera bounds. */
+export const combatFrameBounds = (
+  battle: ReturnedBattle,
+  grid: Grid<TerrainHex>,
+  width: number,
+  height: number,
+  aspectRatios: ReadonlyMap<string, number> = new Map(),
+) => {
+  const bounds = { minX: 0, minY: 0, maxX: width, maxY: height };
+  for (const user of battle.usersState) {
+    if (
+      (!stillInBattle(user) && !user.risesAgain) ||
+      user.fledBattle ||
+      user.leftBattle ||
+      combatFootprintScale(user) === 1
+    )
+      continue;
+    const tile = grid.getHex({ col: user.longitude, row: user.latitude });
+    if (!tile) continue;
+    for (const part of combatActorParts(user, tile, battle)) {
+      if (part.kind === "tombstone") continue;
+      const x = -tile.center.x + part.x,
+        y = -tile.center.y + part.y;
+      const halfWidth =
+        (part.width ??
+          part.size *
+            (part.kind === "aiAvatar" ? (aspectRatios.get(user.userId) ?? 1) : 1)) / 2;
+      bounds.minX = Math.min(bounds.minX, x - halfWidth - tile.width * 0.1);
+      bounds.maxX = Math.max(bounds.maxX, x + halfWidth + tile.width * 0.1);
+      bounds.minY = Math.min(bounds.minY, y - part.size / 2);
+      bounds.maxY = Math.max(bounds.maxY, y + part.size / 2 + tile.height * 0.5);
+    }
+  }
+  return {
+    ...bounds,
+    minimumZoom: Math.min(
+      1,
+      width / (bounds.maxX - bounds.minX),
+      height / (bounds.maxY - bounds.minY),
+    ),
+  };
 };
 
 /** One uninterrupted path: its whole length shares a single speed curve. */

@@ -205,16 +205,29 @@ describe("AI prepares paths only for rules that consume them", () => {
           }),
         },
       ],
-      3,
+      4,
     );
     Object.assign(battle.usersState[1]!, { longitude: 1, latitude: 0 });
     Object.assign(battle.usersState[2]!, { longitude: 0, latitude: 1 });
-    const random = spyOn(Math, "random")
-      .mockReturnValue(0.5)
-      .mockReturnValueOnce(0.9)
-      .mockReturnValueOnce(0);
-    restores.push(() => random.mockRestore());
+    Object.assign(battle.usersState[3]!, { direction: "left" });
+    const draws = [1, 0];
+    const source = crypto.getRandomValues.bind(crypto);
+    const secureRandom = spyOn(crypto, "getRandomValues").mockImplementation(
+      (array: Uint32Array) => {
+        if (!(array instanceof Uint32Array)) return source(array);
+        const value = draws.shift();
+        if (value === undefined) throw new Error("Unexpected random draw");
+        array[0] = value;
+        return array;
+      },
+    );
+    const random = spyOn(Math, "random").mockReturnValue(0.5);
+    restores.push(
+      () => secureRandom.mockRestore(),
+      () => random.mockRestore(),
+    );
     const { nextBattle, nextActionId } = run();
+    expect(draws).toEqual([]);
     expect(nextActionId).toBe("basicAttack");
     expect(nextBattle.usersState[1]!.curHealth).toBe(5000);
     expect(nextBattle.usersState[2]!.curHealth).toBeLessThan(5000);

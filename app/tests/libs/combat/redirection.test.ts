@@ -105,6 +105,7 @@ describe("redirection", () => {
 
   it("steps back from a barrier", () => {
     const barrier = {
+      type: "barrier",
       longitude: 3,
       latitude: 1,
       curHealth: 10,

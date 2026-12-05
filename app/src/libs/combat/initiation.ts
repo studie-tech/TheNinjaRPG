@@ -11,6 +11,7 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
+import { occupiesCombatTile } from "@/libs/combat/footprint";
 import type {
   BattleUserState,
   CombatQueryUser,
@@ -390,9 +391,7 @@ export const rollStartingGroundEffects = (
   for (let col = 0; col < gridSize.width; col++) {
     for (let row = 0; row < gridSize.height; row++) {
       // Ignore the spots where we placed users
-      const foundUser = usersState.find(
-        (u) => u.longitude === col && u.latitude === row,
-      );
+      const foundUser = usersState.find((u) => occupiesCombatTile(u, col, row));
       if (!foundUser) {
         const rand = Math.random();
         if (rand < 0.1) {

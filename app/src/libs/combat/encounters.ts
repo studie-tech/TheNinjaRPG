@@ -1,4 +1,5 @@
 import { nanoid } from "nanoid";
+import { occupiesCombatTile, planCombatPlacements } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { getBattleSpawnLocations } from "@/libs/combat/participants";
 import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
@@ -52,16 +53,24 @@ export const advanceEncounterWave = (battle: CompleteBattle, ended = false) => {
   )
     locations.unshift({ x: fallen.longitude, y: fallen.latitude });
   const arrivals = next.users.filter((u) => !u.isSummonTemplate);
-  arrivals.forEach((u) => {
-    const p = locations.shift();
-    if (!p) throw new Error("No encounter wave spawn cell");
+  const placements = planCombatPlacements(
+    arrivals,
+    arrivals.map(() => locations),
+    occupied,
+    battle,
+  );
+  // Teammates may fill the next form's footprint. Keep the pending wave intact and
+  // let their turns continue until enough space opens instead of trapping the battle.
+  if (!placements) return false;
+  arrivals.forEach((u, index) => {
+    const p = placements[index];
+    if (!p) return;
     u.longitude = p.x;
     u.latitude = p.y;
     u.round = battle.round;
     u.updatedAt = new Date();
-    // Barriers cannot occupy spawn cells; other effects persist through the floor.
     battle.groundEffects = battle.groundEffects.filter(
-      (e) => e.type !== "barrier" || e.longitude !== p.x || e.latitude !== p.y,
+      (e) => e.type !== "barrier" || !occupiesCombatTile(u, e.longitude, e.latitude),
     );
   });
   const existingUsers = battle.usersState;

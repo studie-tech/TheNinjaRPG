@@ -1,4 +1,5 @@
 import type { Grid } from "honeycomb-grid";
+import { combatFootprintRadius, combatFootprintTiles } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { validateActionTarget } from "@/libs/combat/targetValidation";
@@ -32,12 +33,15 @@ export const getTutorialCombatTile = (info: {
     oddQHexDistance(a.col, a.row, b.col, b.row);
   const enemy = battle.usersState
     .filter((entry) => !areBattleAllies(entry, user) && stillInBattle(entry))
-    .map((entry) => ({ col: entry.longitude, row: entry.latitude }))
+    .flatMap(combatFootprintTiles)
     .sort((a, b) => distance(self, a) - distance(self, b))[0];
   if (!enemy) return null;
   if (reason === "attack") return enemy;
   const origin = grid.getHex(self);
-  const reachable = [...(getPossibleActionTiles(action, origin, grid) ?? [])].filter(
+  const reachable = [
+    ...(getPossibleActionTiles(action, origin, grid, combatFootprintRadius(user)) ??
+      []),
+  ].filter(
     (tile) =>
       validateActionTarget({
         user,
