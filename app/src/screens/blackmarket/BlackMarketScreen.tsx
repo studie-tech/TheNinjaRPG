@@ -48,6 +48,7 @@ import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import {
   getRyoOfferDaysLeft,
+  getRyoOfferExpiryDate,
   getRyoOfferUnfreezeDate,
   isRyoOfferAboveCap,
 } from "@/libs/blackmarket";
@@ -381,6 +382,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       const canDelist = now >= getRyoOfferUnfreezeDate(offer.createdAt);
       const isAboveCap = isRyoOfferAboveCap(offer.requestedRyo);
       const daysLeft = getRyoOfferDaysLeft(offer.createdAt, now);
+      const isExpired = now > getRyoOfferExpiryDate(offer.createdAt);
       return {
         ...offer,
         item: (
@@ -390,11 +392,13 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
             <b>Ryo/Rep price: {offer.ryoPerRep.toLocaleString()}</b>
             {showActive && (
               <span className="text-muted-foreground text-sm">
-                {daysLeft > 1
-                  ? `Expires in ${daysLeft} days`
-                  : daysLeft === 1
-                    ? "Expires in 1 day"
-                    : "Expiring now"}
+                {isExpired
+                  ? "Expired · awaiting return"
+                  : daysLeft > 1
+                    ? `Expires in ${daysLeft} days`
+                    : daysLeft === 1
+                      ? "Expires in 1 day"
+                      : "Expiring now"}
               </span>
             )}
             {showActive && isAboveCap && (
@@ -425,6 +429,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
               hasRyo &&
               !owner &&
               !belowRepTradeMinLevel &&
+              !isExpired &&
               !isAboveCap && (
                 <Confirm
                   title="Buy reputation points"
