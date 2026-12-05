@@ -331,6 +331,7 @@ export const BattleReplayPlayer = ({
                   assetIds={assetIds}
                   onPresent={present}
                   actorId={entries[position]?.userId}
+                  actionEntry={entries[position]}
                   animate={isActive && playing && position > 0 && position < last + 1}
                 />
               </div>

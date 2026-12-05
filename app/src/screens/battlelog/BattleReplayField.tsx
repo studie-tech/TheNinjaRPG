@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import type { BattleAction } from "@/drizzle/schema";
 import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
@@ -10,6 +11,7 @@ import { useLightLayout } from "@/hooks/light-layout";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import Loader from "@/layout/Loader";
 import { getAudioPreference } from "@/libs/audioPreferences";
+import { replayActionDetails } from "@/libs/combat/replayView";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import {
@@ -27,6 +29,7 @@ export default function BattleReplayField({
   assetIds,
   onPresent,
   resourceBattle = battle,
+  actionEntry,
 }: {
   battle: ReturnedBattle;
   animate: boolean;
@@ -35,6 +38,10 @@ export default function BattleReplayField({
   assetIds: string[];
   onPresent: (logVersion?: number) => void;
   resourceBattle?: ReturnedBattle;
+  actionEntry?: Pick<
+    BattleAction,
+    "userId" | "actionId" | "description" | "replay" | "battleRound"
+  >;
 }) {
   const config = useCombatPreferences();
   const lightLayout = useLightLayout();
@@ -89,6 +96,16 @@ export default function BattleReplayField({
       showHexOutlines: config.showHexOutlines,
       inspect: false,
       targetTiles: target ? [target] : [],
+      presentationAction:
+        cue && actor && !actor.hidden && actionEntry && actionEntry.userId === actorId
+          ? {
+              actorId: actor.userId,
+              cueId: cue.id,
+              ...replayActionDetails(actionEntry, actor.username),
+              round: actionEntry.battleRound,
+              target: target?.name,
+            }
+          : undefined,
     };
   });
   const scene = useGameScene(

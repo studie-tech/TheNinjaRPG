@@ -1,9 +1,29 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { DOMAdapter, Text } from "pixi.js";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import {
   combatPresentationEvents,
   createCombatPresentation,
 } from "@/libs/rendering/scenes/combatPresentation";
+
+beforeEach(() => {
+  vi.spyOn(DOMAdapter.get(), "getCanvasRenderingContext2D").mockReturnValue(
+    function canvasContext() {} as never,
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () =>
+      ({
+        measureText: (text: string) => ({
+          width: text.length * 8,
+          actualBoundingBoxAscent: 16,
+          actualBoundingBoxDescent: 4,
+          fontBoundingBoxAscent: 16,
+          fontBoundingBoxDescent: 4,
+        }),
+      }) as never,
+  );
+});
+afterEach(() => vi.restoreAllMocks());
 
 const fighter = (overrides: Partial<ReturnedUserState> = {}) =>
   ({
@@ -22,6 +42,79 @@ describe("combat presentation cues", () => {
     expect(
       combatPresentationEvents(battle(), battle(fighter({ spriteAction: strike }))),
     ).toEqual([{ kind: "strike", name: "ANBU Member", detail: "Slash", side: "left" }]);
+  });
+
+  it("uses the recorded move, round, AP and tile only for its matching public actor and cue", () => {
+    const performed = {
+      actorId: "fighter",
+      cueId: strike.id,
+      name: "Dragon King's Impact",
+      round: 4,
+      type: "jutsu",
+      apCost: 40,
+      target: "E5",
+    };
+    const next = battle(fighter({ spriteAction: strike }));
+    expect(combatPresentationEvents(battle(), next, performed)).toEqual([
+      {
+        kind: "strike",
+        name: "ANBU Member",
+        detail: "Dragon King's Impact",
+        side: "left",
+        context: "Jutsu · Round 4 · 40 AP · Target E5",
+      },
+    ]);
+    for (const mismatch of [{ actorId: "other" }, { cueId: "queued-cue" }]) {
+      expect(
+        combatPresentationEvents(battle(), next, { ...performed, ...mismatch }),
+      ).toEqual([
+        { kind: "strike", name: "ANBU Member", detail: "Slash", side: "left" },
+      ]);
+    }
+    expect(
+      combatPresentationEvents(
+        battle(),
+        battle(fighter({ spriteAction: strike, hidden: true })),
+        performed,
+      ),
+    ).toEqual([]);
+    expect(
+      combatPresentationEvents(battle(), next, { ...performed, apCost: undefined })[0]
+        ?.context,
+    ).toBe("Jutsu · Round 4 · Target E5");
+  });
+
+  it("fits long move names to two readable lines on phone fields and retains the cue long enough to read", () => {
+    const presentation = createCombatPresentation();
+    presentation.show(
+      [
+        {
+          kind: "strike",
+          name: "A fighter with a very long public name",
+          detail:
+            "A recorded technique with a very long name that needs more than two lines to display",
+          context: "Jutsu · Round 4 · 40 AP · Target E5",
+          side: "left",
+        },
+      ],
+      0,
+    );
+    presentation.animate(500, false, 280, 190);
+    const labels = presentation.container.children.filter(
+      (child): child is Text => child instanceof Text,
+    );
+    const [actor, action, , context] = labels;
+    expect(action?.text.endsWith("…")).toBe(true);
+    expect(action!.height).toBeLessThanOrEqual(46 * 0.85);
+    expect(actor!.width + actor!.x).toBeLessThan(280);
+    expect(context!.width + context!.x).toBeLessThan(280);
+    expect(context!.scale.x).toBeGreaterThanOrEqual(1);
+    expect(presentation.container.eventMode).toBe("none");
+    presentation.animate(1500, false, 280, 190);
+    expect(presentation.isPlaying()).toBe(true);
+    presentation.animate(1800, false, 280, 190);
+    expect(presentation.isPlaying()).toBe(false);
+    presentation.dispose();
   });
 
   it("does not repeat a delivered cue on refresh or announce an idle or walking fighter", () => {

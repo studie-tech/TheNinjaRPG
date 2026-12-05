@@ -57,6 +57,7 @@ import {
 import { createCombatFeedback } from "@/libs/rendering/scenes/combatFeedback";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
 import {
+  type CombatPresentationAction,
   combatPresentationEvents,
   createCombatPresentation,
 } from "@/libs/rendering/scenes/combatPresentation";
@@ -724,7 +725,11 @@ export const createCombatScene = async (options: {
             });
       if (!instant && presented !== lastPresented.battle)
         presentation.show(
-          combatPresentationEvents(lastPresented.battle, presented),
+          combatPresentationEvents(
+            lastPresented.battle,
+            presented,
+            snapshot.presentationAction,
+          ),
           clock,
         );
       // The final health and log line are visible, but rewards wait for the knockout cue.
@@ -1021,6 +1026,8 @@ export type CombatSceneSnapshot = {
   userId: string;
   viewer?: Pick<UserData, "userId" | "avatar" | "avatarLight" | "username">;
   action?: CombatAction;
+  /** Public performed-action details, bound to the exact cue the scene presents. */
+  presentationAction?: CombatPresentationAction;
   actions: CombatAction[];
   timeDiff: number;
   /** Public/static previews stay at noon unless the world cycle is explicitly enabled. */

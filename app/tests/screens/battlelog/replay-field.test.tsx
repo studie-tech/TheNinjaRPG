@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { type GameAsset, gameAsset } from "@/drizzle/schema";
 import * as characterSprites from "@/hooks/characterSprites";
@@ -59,6 +60,8 @@ const next = artwork("next-effect");
 const initialBattle = () =>
   makeCompleteBattle({
     id: "recorded-battle",
+    width: 10,
+    height: 10,
     usersState: [makeBattleUser("hero")],
   });
 
@@ -75,6 +78,7 @@ const setup = (read: (ids: string[]) => unknown) => {
     seek = 0,
     animate = true,
     resourceBattle = battle,
+    actionEntry?: ComponentProps<typeof BattleReplayField>["actionEntry"],
   ) => (
     <TrpcTestProviders client={trpc} queryClient={queryClient}>
       <BattleReplayField
@@ -84,6 +88,7 @@ const setup = (read: (ids: string[]) => unknown) => {
         animate={animate}
         seek={seek}
         actorId="hero"
+        actionEntry={actionEntry}
         onPresent={onPresent}
       />
     </TrpcTestProviders>
@@ -105,6 +110,48 @@ it("draws the battlefield while the first artwork request is pending", async () 
   await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
   expect(instances).toHaveLength(1);
   expect(instance.dispose).not.toHaveBeenCalled();
+});
+
+it("supplies only the performed public action to its cue without replacing the scene", async () => {
+  const { view, screen, battle } = setup(() => [first]);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const actor = {
+    ...battle.usersState[0]!,
+    spriteAction: {
+      id: "recorded-cue",
+      animation: "slash" as const,
+      longitude: 2,
+      latitude: 3,
+    },
+  };
+  const nextBattle = { ...battle, usersState: [actor], version: battle.version + 1 };
+  const entry = {
+    userId: "hero",
+    actionId: "recorded-jutsu",
+    battleRound: 4,
+    description: "Public cast",
+    replay: {
+      format: 2 as const,
+      kind: "step" as const,
+      previousVersion: 0,
+      action: { name: "Recorded flame", type: "jutsu" as const, image: "", apCost: 40 },
+    },
+  };
+  view.rerender(screen(nextBattle, [first.id], 0, true, nextBattle, entry));
+  const action = instances[0]!.options.getSnapshot().presentationAction;
+  expect(action).toMatchObject({
+    actorId: "hero",
+    cueId: "recorded-cue",
+    name: "Recorded flame",
+    round: 4,
+    apCost: 40,
+    type: "jutsu",
+  });
+  expect(action?.target).toBeTruthy();
+  const hidden = { ...nextBattle, usersState: [{ ...actor, hidden: true }] };
+  view.rerender(screen(hidden, [first.id], 0, true, hidden, entry));
+  expect(instances[0]!.options.getSnapshot().presentationAction).toBeUndefined();
+  expect(instances).toHaveLength(1);
 });
 
 it("keeps the same canvas and loaded artwork as replay actions request more assets", async () => {

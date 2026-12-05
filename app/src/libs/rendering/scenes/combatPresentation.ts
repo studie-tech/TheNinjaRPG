@@ -18,6 +18,7 @@ const STRIKE_LABELS: Partial<Record<CharacterAnimationName, string>> = {
 export const combatPresentationEvents = (
   previous: ReturnedBattle,
   next: ReturnedBattle,
+  performed?: CombatPresentationAction,
 ): CombatAnnouncement[] => {
   if (previous.id !== next.id) return [];
   return next.usersState.flatMap((user): CombatAnnouncement[] => {
@@ -35,9 +36,30 @@ export const combatPresentationEvents = (
       ];
     const cue = user.spriteAction;
     const detail = cue && STRIKE_LABELS[cue.animation];
-    return cue && detail && cue.id !== before.spriteAction?.id
-      ? [{ kind: "strike", name: user.username, detail, side: user.direction }]
-      : [];
+    if (!cue || !detail || cue.id === before.spriteAction?.id) return [];
+    // Only the recorded action belonging to this cue can describe it during windup.
+    const action =
+      performed?.actorId === user.userId && performed.cueId === cue.id
+        ? performed
+        : undefined;
+    const context = [
+      action?.type && `${action.type.charAt(0).toUpperCase()}${action.type.slice(1)}`,
+      (action?.round ?? next.round) !== undefined &&
+        `Round ${action?.round ?? next.round}`,
+      action?.apCost !== undefined && `${action.apCost} AP`,
+      action?.target && `Target ${action.target}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return [
+      {
+        kind: "strike",
+        name: user.username,
+        detail: action?.name ?? detail,
+        side: user.direction,
+        ...(context ? { context } : {}),
+      },
+    ];
   });
 };
 
@@ -52,20 +74,27 @@ export const createCombatPresentation = () => {
   const title = new Text({
     text: "",
     style: {
-      fontFamily: NUMBER_FONT_FAMILY,
-      fontSize: 26,
-      fontStyle: "italic",
-      fill: 0xffffff,
+      fontFamily: "Arial, sans-serif",
+      fontSize: 13,
+      fontWeight: "bold",
+      fill: 0xd5e1ed,
     },
   });
   const detail = new Text({
     text: "",
     style: {
       fontFamily: "Arial, sans-serif",
-      fontSize: 13,
+      fontSize: 20,
       fontWeight: "bold",
-      fill: 0xffd36b,
+      fill: 0xffffff,
+      wordWrap: true,
+      breakWords: true,
+      lineHeight: 23,
     },
+  });
+  const context = new Text({
+    text: "",
+    style: { fontFamily: "Arial, sans-serif", fontSize: 11, fill: 0xc3cfdd },
   });
   const knockout = new Text({
     text: "K.O.",
@@ -79,7 +108,7 @@ export const createCombatPresentation = () => {
     },
   });
   knockout.anchor.set(0.5);
-  container.addChild(plate, title, detail, knockout);
+  container.addChild(plate, title, detail, knockout, context);
   let active: { event: CombatAnnouncement; at: number; life: number } | undefined;
   let fittedWidth = 0;
 
@@ -94,9 +123,13 @@ export const createCombatPresentation = () => {
           now < active.at + active.life)
       )
         return;
-      active = { event, at: now, life: event.kind === "knockout" ? 1400 : 900 };
+      active = { event, at: now, life: event.kind === "knockout" ? 1400 : 1800 };
       title.text = event.name;
       detail.text = event.kind === "knockout" ? "Defeated" : event.detail;
+      context.text = event.context ?? "";
+      title.style.fontSize = event.kind === "knockout" ? 22 : 13;
+      detail.style.fontSize = event.kind === "knockout" ? 13 : 20;
+      detail.style.lineHeight = event.kind === "knockout" ? 16 : 23;
       fittedWidth = 0;
     },
     animate: (now: number, reducedMotion: boolean, width: number, height: number) => {
@@ -110,9 +143,33 @@ export const createCombatPresentation = () => {
       const isKnockout = active.event.kind === "knockout";
       const accent = active.event.side === "left" ? 0x59bdff : 0xff6375;
       // Phone ribbons retain readable type instead of shrinking every label with the field.
-      const unit = Math.max(0.75, width / 650);
-      const ribbonWidth = width * (isKnockout ? 0.74 : 0.6);
-      const ribbonHeight = 56 * unit;
+      const unit = Math.max(0.85, Math.min(1.35, width / 650));
+      const ribbonWidth = isKnockout
+        ? width * 0.74
+        : Math.min(width - 24 * unit, 440 * unit);
+      const available = (ribbonWidth - 40 * unit) / unit;
+      if (fittedWidth !== available) {
+        fittedWidth = available;
+        title.scale.set(1);
+        detail.scale.set(1);
+        context.scale.set(1);
+        title.text = fitText(title, active.event.name, available);
+        detail.style.wordWrapWidth = available;
+        detail.text = fitText(
+          detail,
+          isKnockout ? "Defeated" : active.event.detail,
+          available,
+          isKnockout ? 20 : 46,
+        );
+        context.text = fitText(
+          context,
+          active.event.context ?? "",
+          (ribbonWidth - 40 * unit) / Math.max(unit, 1),
+        );
+      }
+      const detailHeight = detail.height / detail.scale.y;
+      const contextTop = 26 + Math.min(46, detailHeight) + 6;
+      const ribbonHeight = (isKnockout ? 56 : contextTop + 20) * unit;
       const left = isKnockout ? (width - ribbonWidth) / 2 : 12 * unit;
       const top = isKnockout ? height * 0.59 : 12 * unit;
       const entrance = reducedMotion ? 1 : Math.min(1, age / 150);
@@ -137,27 +194,16 @@ export const createCombatPresentation = () => {
         .lineTo(left + ribbonWidth + slide, top)
         .stroke({ color: accent, width: 2 * unit });
       plate.rect(left + slide, top, 4 * unit, ribbonHeight).fill(accent);
-      const available = (ribbonWidth - 40 * unit) / unit;
-      if (fittedWidth !== available) {
-        fittedWidth = available;
-        title.scale.set(1);
-        title.text = active.event.name;
-        if (title.width > available) {
-          let start = 0;
-          let end = active.event.name.length;
-          while (start < end) {
-            const middle = Math.ceil((start + end) / 2);
-            title.text = `${active.event.name.slice(0, middle)}…`;
-            if (title.width <= available) start = middle;
-            else end = middle - 1;
-          }
-          title.text = `${active.event.name.slice(0, start)}…`;
-        }
-      }
       title.scale.set(unit);
-      detail.scale.set(Math.max(unit, 11 / 13));
-      title.position.set(left + 15 * unit + slide, top + 5 * unit);
-      detail.position.set(left + 16 * unit + slide, top + 35 * unit);
+      detail.scale.set(unit);
+      context.scale.set(Math.max(unit, 1));
+      title.position.set(left + 15 * unit + slide, top + 8 * unit);
+      detail.position.set(
+        left + 15 * unit + slide,
+        top + (isKnockout ? 35 : 26) * unit,
+      );
+      context.position.set(left + 15 * unit + slide, top + contextTop * unit);
+      context.visible = !isKnockout;
       knockout.visible = isKnockout;
       if (isKnockout) {
         knockout.scale.set(unit * (reducedMotion ? 1 : 1 + 0.35 * (1 - entrance) ** 2));
@@ -179,9 +225,36 @@ export const createCombatPresentation = () => {
   };
 };
 
+/** Ellipsize within the measured line or two-line box without shrinking readable type. */
+const fitText = (text: Text, value: string, width: number, height = Infinity) => {
+  text.text = value;
+  if (text.width <= width && text.height <= height) return value;
+  let start = 0;
+  let end = value.length;
+  while (start < end) {
+    const middle = Math.ceil((start + end) / 2);
+    text.text = `${value.slice(0, middle).trimEnd()}…`;
+    if (text.width <= width && text.height <= height) start = middle;
+    else end = middle - 1;
+  }
+  return `${value.slice(0, start).trimEnd()}…`;
+};
+
+/** Public action metadata is paired with its actor and cue, never a selected loadout action. */
+export type CombatPresentationAction = {
+  actorId: string;
+  cueId: string;
+  name: string;
+  round: number;
+  type?: string;
+  apCost?: number;
+  target?: string;
+};
+
 type CombatAnnouncement = {
   kind: "strike" | "knockout";
   name: string;
   detail: string;
+  context?: string;
   side: "left" | "right";
 };
