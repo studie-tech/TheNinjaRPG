@@ -113,7 +113,7 @@ describeWithDatabase("private staff reviews", () => {
     const overview = await caller.getStaffReviewOverview({ days: 30 });
     expect(
       overview.staff.find((member) => member.userId === "role-MODERATOR"),
-    ).toMatchObject({ positive: 1, negative: 0, total: 1, written: 1 });
+    ).toMatchObject({ positive: 1, negative: 0, total: 1 });
     const feedback = await caller.getStaffReviewFeedback({
       staffUserId: "role-MODERATOR",
     });
@@ -170,12 +170,6 @@ describeWithDatabase("private staff reviews", () => {
     ).toMatchObject({ success: true });
     const db = await getTestDatabase();
     expect(await db.select().from(userReview)).toHaveLength(2);
-    const owner = await callerFor(reportsRouter, "role-OWNER");
-    expect(
-      (await owner.getStaffReviewOverview({ days: 30 })).staff.find(
-        (member) => member.userId === "role-MODERATOR",
-      )?.written,
-    ).toBe(0);
     expect(await caller.getUserStaffReviews()).toEqual([
       { targetUserId: "role-MODERATOR", positive: true, review: "" },
     ]);
@@ -217,11 +211,6 @@ describeWithDatabase("private staff reviews", () => {
       expect(
         (await owner.getStaffReviewFeedback({ staffUserId: input.staffUserId })).data,
       ).toMatchObject([{ review, positive: true }]);
-      expect(
-        (await owner.getStaffReviewOverview({ days: 30 })).staff.find(
-          (member) => member.userId === input.staffUserId,
-        )?.written,
-      ).toBe(1);
     },
   );
 

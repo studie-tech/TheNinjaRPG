@@ -32,7 +32,6 @@ const summary = {
   total: 3,
   positive: 2,
   negative: 1,
-  written: 1,
   approval: 200 / 3,
   change: 5,
   latest: new Date(),
@@ -158,6 +157,39 @@ it("links the owner to the desk and shows ratings, trends and escaped feedback",
   expect(view.getByRole("img", { name: /Staff approval percentage/ })).toBeDefined();
   expect(view.getByText("<script>untrusted</script>")).toBeDefined();
   expect(view.container.querySelector("script")).toBeNull();
+});
+
+it("counts staff with ratings independently of the staff search", () => {
+  signIn("OWNER");
+  overview.data = {
+    staff: [
+      summary,
+      {
+        ...summary,
+        userId: "unreviewed",
+        username: "NoRatings",
+        total: 0,
+        positive: 0,
+        negative: 0,
+        approval: null,
+        change: null,
+        latest: null,
+        trend: [],
+      },
+    ],
+  };
+  const view = render(<StaffReviewsScreen />);
+  const metric = view.getByText("Staff reviewed").parentElement!;
+  expect(metric.textContent).toBe("1Staff reviewed");
+  fireEvent.change(view.getByRole("textbox", { name: "Find staff" }), {
+    target: { value: "NoRatings" },
+  });
+  expect(metric.textContent).toBe("1Staff reviewed");
+  overview.data = { staff: [] };
+  view.rerender(<StaffReviewsScreen />);
+  expect(view.getByText("Staff reviewed").parentElement!.textContent).toBe(
+    "0Staff reviewed",
+  );
 });
 
 it("offers recovery after an owner query fails", () => {

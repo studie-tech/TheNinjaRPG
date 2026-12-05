@@ -17,14 +17,13 @@ export const buildStaffReviewOverview = (
       votes: Map<string, RatingRevision>;
       positive: number;
       negative: number;
-      written: number;
       latest: Date | null;
     }
   >();
   const stateFor = (id: string) => {
     let state = states.get(id);
     if (!state) {
-      state = { votes: new Map(), positive: 0, negative: 0, written: 0, latest: null };
+      state = { votes: new Map(), positive: 0, negative: 0, latest: null };
       states.set(id, state);
     }
     return state;
@@ -34,11 +33,9 @@ export const buildStaffReviewOverview = (
     const previous = state.votes.get(rating.authorUserId);
     if (previous) {
       state[previous.positive ? "positive" : "negative"]--;
-      if (previous.hasFeedback) state.written--;
     }
     state.votes.set(rating.authorUserId, rating);
     state[rating.positive ? "positive" : "negative"]++;
-    if (rating.hasFeedback) state.written++;
     state.latest = rating.createdAt;
   };
   // Database ordering defines the same timestamp/id tie break as the current-feedback query.
@@ -86,7 +83,6 @@ export const buildStaffReviewOverview = (
         positive: state.positive,
         negative: state.negative,
         total: state.votes.size,
-        written: state.written,
         approval: current,
         latest: state.latest,
         change: current !== null && previous != null ? current - previous : null,
@@ -111,7 +107,6 @@ type RatingRevision = {
   targetUserId: string;
   positive: boolean;
   createdAt: Date;
-  hasFeedback: boolean;
 };
 type TrendPoint = {
   date: string;

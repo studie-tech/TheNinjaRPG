@@ -927,9 +927,6 @@ export const listStaffReviewRatings = (client: Pick<DrizzleClient, "select">) =>
       targetUserId: userReview.targetUserId,
       positive: userReview.positive,
       createdAt: userReview.createdAt,
-      hasFeedback: sql<boolean>`length(trim(${userReview.review})) > 0`.mapWith(
-        (value) => Number(value) === 1,
-      ),
     })
     .from(userReview)
     .orderBy(asc(userReview.createdAt), asc(userReview.id));

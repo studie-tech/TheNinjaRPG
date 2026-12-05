@@ -70,7 +70,7 @@ export function StaffReviewsScreen() {
     rows.find((member) => member.total > 0);
   const total = staff.reduce((sum, member) => sum + member.total, 0);
   const positive = staff.reduce((sum, member) => sum + member.positive, 0);
-  const written = staff.reduce((sum, member) => sum + member.written, 0);
+  const reviewed = staff.filter((member) => member.total > 0).length;
   const chooseStaff = (id: string) => {
     setSelectedId(id);
     requestAnimationFrame(() =>
@@ -123,7 +123,7 @@ export function StaffReviewsScreen() {
                 label="Positive"
                 value={total ? `${Math.round((100 * positive) / total)}%` : "—"}
               />
-              <ReviewMetric label="Written reviews" value={written.toLocaleString()} />
+              <ReviewMetric label="Staff reviewed" value={reviewed.toLocaleString()} />
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <label

@@ -4,29 +4,22 @@ import { buildStaffReviewOverview } from "@/libs/staffReviews";
 const staff = [
   { userId: "staff", username: "Staff", role: "MODERATOR" as const, avatar: null },
 ];
-const rating = (
-  id: string,
-  authorUserId: string,
-  positive: boolean,
-  date: string,
-  hasFeedback = false,
-) => ({
+const rating = (id: string, authorUserId: string, positive: boolean, date: string) => ({
   id,
   authorUserId,
   targetUserId: "staff",
   positive,
   createdAt: new Date(date),
-  hasFeedback,
 });
 
 it("reconstructs daily ratings and counts a changed vote only once", () => {
   const result = buildStaffReviewOverview(
     staff,
     [
-      rating("a", "one", true, "2026-12-01T10:00:00Z", true),
+      rating("a", "one", true, "2026-12-01T10:00:00Z"),
       rating("b", "two", false, "2026-12-02T10:00:00Z"),
       rating("c", "one", false, "2026-12-03T10:00:00Z"),
-      rating("d", "two", true, "2026-12-05T10:00:00Z", true),
+      rating("d", "two", true, "2026-12-05T10:00:00Z"),
     ],
     4,
     new Date("2026-12-05T12:00:00Z"),
@@ -36,7 +29,6 @@ it("reconstructs daily ratings and counts a changed vote only once", () => {
     total: 2,
     positive: 1,
     negative: 1,
-    written: 1,
     approval: 50,
     change: -50,
   });
