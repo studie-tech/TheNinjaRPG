@@ -10,16 +10,12 @@ CREATE TABLE `Survey` (
 
 CREATE TABLE `SurveyResponse` (
 	`id` varchar(191) NOT NULL,
+	`userId` varchar(191) NOT NULL,
 	`surveyId` varchar(191) NOT NULL,
 	`score` tinyint unsigned NOT NULL,
 	`description` text NOT NULL,
-	CONSTRAINT `SurveyResponse_id` PRIMARY KEY(`id`)
-);
-
-CREATE TABLE `UserSurveyParticipation` (
-	`userId` varchar(191) NOT NULL,
-	`surveyId` varchar(191) NOT NULL,
-	CONSTRAINT `UserSurveyParticipation_userId_surveyId_pk` PRIMARY KEY(`userId`,`surveyId`)
+	CONSTRAINT `SurveyResponse_id` PRIMARY KEY(`id`),
+	CONSTRAINT `SurveyResponse_userId_surveyId_idx` UNIQUE(`userId`,`surveyId`)
 );
 
 CREATE INDEX `Survey_isActive_idx` ON `Survey` (`isActive`);

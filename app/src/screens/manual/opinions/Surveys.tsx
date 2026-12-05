@@ -44,8 +44,8 @@ export function Surveys() {
       <div className="space-y-4">
         <p className="italic">
           Your response is anonymous. Only game owners can read your score and message;
-          your username and account details are not attached. Please avoid including
-          details that identify you.
+          your username and account details are not shown to them. Please avoid
+          including details that identify you.
         </p>
         <p>
           Each survey accepts one response per player. Any reputation point reward is

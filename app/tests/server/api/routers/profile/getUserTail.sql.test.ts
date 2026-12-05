@@ -9,9 +9,9 @@ import {
   jutsuLoadout,
   notification,
   survey,
+  surveyResponse,
   userData,
   userJutsu,
-  userSurveyParticipation,
   userVote,
   village,
 } from "@/drizzle/schema";
@@ -45,7 +45,7 @@ describeWithDatabase("profile read notification waves", () => {
       dungeonMember,
       notification,
       survey,
-      userSurveyParticipation,
+      surveyResponse,
       farmPlot,
       jutsu,
       jutsuLoadout,
@@ -103,15 +103,19 @@ describeWithDatabase("profile read notification waves", () => {
       name: "Unanswered Surveys",
       color: "blue",
     });
-    await db
-      .insert(userSurveyParticipation)
-      .values({ userId: PLAYER_ID, surveyId: "profile-survey" });
+    await db.insert(surveyResponse).values({
+      id: "profile-response",
+      userId: PLAYER_ID,
+      surveyId: "profile-survey",
+      score: 3,
+      description: "Feedback",
+    });
     expect(
       (await caller.getUser()).notifications.some(
         (notice) => notice.href === "/manual/opinions#surveys",
       ),
     ).toBe(false);
-    await db.delete(userSurveyParticipation);
+    await db.delete(surveyResponse);
     await db.update(survey).set({ isActive: false });
     await invalidateOpenSurveys();
     expect(

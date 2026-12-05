@@ -3,7 +3,6 @@ import { z } from "zod";
 import { getSurveySubmissionUserUpdate } from "@/deltas/survey";
 import { fetchUser } from "@/queries/profile";
 import {
-  claimSurveyParticipation,
   findSurvey,
   grantSurveyReward,
   insertSurvey,
@@ -110,27 +109,25 @@ export const surveyRouter = createTRPCRouter({
       if (!prompt?.isActive)
         return errorResponse("This survey is closed or no longer available.");
       try {
-        // A single statement cannot insert an unlinkable response, claim participation and
-        // credit UserData. All three must commit together so retries cannot pay twice or lose answers.
+        // A response INSERT and a balance UPDATE cannot share one statement. Rewarded
+        // submissions commit both together; zero-reward responses need only the guarded INSERT.
         const saved = await retryOnDeadlock(() =>
-          ctx.drizzle.transaction(async (tx) => {
-            const claimed = await claimSurveyParticipation(
-              tx,
-              ctx.userId,
-              input.surveyId,
-            );
-            if (claimed.rowsAffected !== 1) return false;
-            await insertSurveyResponse(tx, input);
-            if (prompt.reputationReward === 0) return true;
-            const credited = await grantSurveyReward(
-              tx,
-              ctx.userId,
-              prompt.reputationReward,
-            );
-            if (credited.rowsAffected !== 1)
-              throw new Error("Survey participant changed");
-            return true;
-          }),
+          prompt.reputationReward === 0
+            ? insertSurveyResponse(ctx.drizzle, ctx.userId, input).then(
+                (result) => result.rowsAffected === 1,
+              )
+            : ctx.drizzle.transaction(async (tx) => {
+                const response = await insertSurveyResponse(tx, ctx.userId, input);
+                if (response.rowsAffected !== 1) return false;
+                const credited = await grantSurveyReward(
+                  tx,
+                  ctx.userId,
+                  prompt.reputationReward,
+                );
+                if (credited.rowsAffected !== 1)
+                  throw new Error("Survey participant changed");
+                return true;
+              }),
         );
         if (!saved)
           return errorResponse("This survey is closed or no longer available.");

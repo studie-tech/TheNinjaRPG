@@ -6414,7 +6414,7 @@ export const warKillRelations = relations(warKill, ({ one }) => ({
   }),
 }));
 
-// Poll schema
+// Survey schema
 export const survey = mysqlTable(
   "Survey",
   {
@@ -6430,26 +6430,23 @@ export const survey = mysqlTable(
   (table) => ({ isActiveIdx: index("Survey_isActive_idx").on(table.isActive) }),
 );
 
-// Participation prevents repeated rewards without linking an account to its response.
-export const userSurveyParticipation = mysqlTable(
-  "UserSurveyParticipation",
-  {
-    userId: varchar("userId", { length: 191 }).notNull(),
-    surveyId: varchar("surveyId", { length: 191 }).notNull(),
-  },
-  (table) => ({ pk: primaryKey({ columns: [table.userId, table.surveyId] }) }),
-);
-
-// No account, IP, timestamp or participation identifier belongs on an anonymous response.
+// Account IDs enforce one response per player and are omitted from owner-facing results.
 export const surveyResponse = mysqlTable(
   "SurveyResponse",
   {
     id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    userId: varchar("userId", { length: 191 }).notNull(),
     surveyId: varchar("surveyId", { length: 191 }).notNull(),
     score: tinyint("score", { unsigned: true }).notNull(),
     description: text("description").notNull(),
   },
-  (table) => ({ surveyIdIdx: index("SurveyResponse_surveyId_idx").on(table.surveyId) }),
+  (table) => ({
+    userSurveyIdx: uniqueIndex("SurveyResponse_userId_surveyId_idx").on(
+      table.userId,
+      table.surveyId,
+    ),
+    surveyIdIdx: index("SurveyResponse_surveyId_idx").on(table.surveyId),
+  }),
 );
 
 export const poll = mysqlTable(

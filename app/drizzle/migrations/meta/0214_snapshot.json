@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "f616be7c-e409-4247-984b-3dd0b8f07713",
+  "id": "b85eaa1c-6ed2-4b01-a191-4e7151736d60",
   "prevId": "bab017a3-38cc-421d-833a-69e4852581a5",
   "tables": {
     "AbEvent": {
@@ -18803,6 +18803,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "userId": {
+          "name": "userId",
+          "type": "varchar(191)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "surveyId": {
           "name": "surveyId",
           "type": "varchar(191)",
@@ -18826,6 +18833,14 @@
         }
       },
       "indexes": {
+        "SurveyResponse_userId_surveyId_idx": {
+          "name": "SurveyResponse_userId_surveyId_idx",
+          "columns": [
+            "userId",
+            "surveyId"
+          ],
+          "isUnique": true
+        },
         "SurveyResponse_surveyId_idx": {
           "name": "SurveyResponse_surveyId_idx",
           "columns": [
@@ -25123,38 +25138,6 @@
           "name": "UserStreakProgress_id",
           "columns": [
             "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
-    "UserSurveyParticipation": {
-      "name": "UserSurveyParticipation",
-      "columns": {
-        "userId": {
-          "name": "userId",
-          "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "surveyId": {
-          "name": "surveyId",
-          "type": "varchar(191)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "UserSurveyParticipation_userId_surveyId_pk": {
-          "name": "UserSurveyParticipation_userId_surveyId_pk",
-          "columns": [
-            "userId",
-            "surveyId"
           ]
         }
       },

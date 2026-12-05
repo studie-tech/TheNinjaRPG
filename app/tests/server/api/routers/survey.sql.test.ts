@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import {
-  actionLog,
-  survey,
-  surveyResponse,
-  userData,
-  userSurveyParticipation,
-} from "@/drizzle/schema";
+import { actionLog, survey, surveyResponse, userData } from "@/drizzle/schema";
 import { fetchHasUnansweredSurveys } from "@/queries/profile";
 import { surveyRouter } from "@/routers/survey";
 import { invalidateOpenSurveys } from "@/server/utils/caches/openSurveys";
@@ -27,13 +21,7 @@ const answer = {
 
 describeWithDatabase("anonymous surveys", () => {
   beforeEach(async () => {
-    await resetTables(
-      actionLog,
-      surveyResponse,
-      userSurveyParticipation,
-      survey,
-      userData,
-    );
+    await resetTables(actionLog, surveyResponse, survey, userData);
     await invalidateOpenSurveys();
     await insertUsers([
       { userId: "owner", username: "Owner", role: "OWNER" },
@@ -62,7 +50,7 @@ describeWithDatabase("anonymous surveys", () => {
   });
   afterEach(async () => {
     await runRawSql("DROP TRIGGER IF EXISTS fail_survey_reward");
-    await resetTables(surveyResponse, userSurveyParticipation, survey);
+    await resetTables(surveyResponse, survey);
     await invalidateOpenSurveys();
   });
 
@@ -93,7 +81,7 @@ describeWithDatabase("anonymous surveys", () => {
     expect((await owner.getResponses({ surveyId: "survey" })).count).toBe(0);
   });
 
-  it("stores unlinkable responses and credits one reward under concurrent retries", async () => {
+  it("records participation on responses and credits one reward under concurrent retries", async () => {
     const database = await getTestDatabase();
     const player = await callerFor(surveyRouter, "player");
     expect((await player.getSurveys({})).data[0]?.answered).toBe(false);
@@ -103,9 +91,6 @@ describeWithDatabase("anonymous surveys", () => {
       userDelta: { reputationPoints: 10, reputationPointsTotal: 10 },
       hasUnansweredSurveys: false,
     });
-    expect(await database.query.userSurveyParticipation.findMany()).toEqual([
-      { userId: "player", surveyId: "survey" },
-    ]);
     const responses = await database.query.surveyResponse.findMany();
     expect(responses).toHaveLength(1);
     expect(Object.keys(responses[0]!).sort()).toEqual([
@@ -113,8 +98,9 @@ describeWithDatabase("anonymous surveys", () => {
       "id",
       "score",
       "surveyId",
+      "userId",
     ]);
-    expect(responses[0]).toMatchObject(answer);
+    expect(responses[0]).toMatchObject({ ...answer, userId: "player" });
     expect(
       await database.query.userData.findFirst({ where: eq(userData.userId, "player") }),
     ).toMatchObject({ reputationPoints: 15, reputationPointsTotal: 18 });
@@ -165,14 +151,13 @@ describeWithDatabase("anonymous surveys", () => {
     ).toMatchObject({ reputationPoints: 15, reputationPointsTotal: 18 });
   });
 
-  it("rolls back participation and response if crediting the reward fails", async () => {
+  it("rolls back the response if crediting the reward fails", async () => {
     const database = await getTestDatabase();
     await runRawSql(
       "CREATE TRIGGER fail_survey_reward BEFORE UPDATE ON UserData FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic reward failure'",
     );
     const player = await callerFor(surveyRouter, "player");
     await expect(player.submit(answer)).rejects.toThrow("could not be saved");
-    expect(await database.query.userSurveyParticipation.findMany()).toEqual([]);
     expect(await database.query.surveyResponse.findMany()).toEqual([]);
     await runRawSql("DROP TRIGGER fail_survey_reward");
     expect((await player.submit(answer)).success).toBe(true);
@@ -193,7 +178,6 @@ describeWithDatabase("anonymous surveys", () => {
     });
     expect((await player.submit(answer)).success).toBe(false);
     expect(await database.query.surveyResponse.findMany()).toEqual([]);
-    expect(await database.query.userSurveyParticipation.findMany()).toEqual([]);
   });
 
   it("clears answered alerts and follows owner open/close changes", async () => {
@@ -230,8 +214,20 @@ describeWithDatabase("anonymous surveys", () => {
     await expect(player.submit({ ...answer, description: "   " })).rejects.toThrow();
     const database = await getTestDatabase();
     await database.insert(surveyResponse).values([
-      { id: "a", surveyId: "survey", score: 1, description: "First response" },
-      { id: "b", surveyId: "survey", score: 5, description: "Second response" },
+      {
+        id: "a",
+        userId: "player",
+        surveyId: "survey",
+        score: 1,
+        description: "First response",
+      },
+      {
+        id: "b",
+        userId: "other",
+        surveyId: "survey",
+        score: 5,
+        description: "Second response",
+      },
     ]);
     const owner = await callerFor(surveyRouter, "owner");
     expect(await owner.getResponses({ surveyId: "survey", limit: 1 })).toMatchObject({

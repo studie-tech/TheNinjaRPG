@@ -1,12 +1,6 @@
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import {
-  actionLog,
-  survey,
-  surveyResponse,
-  userData,
-  userSurveyParticipation,
-} from "@/drizzle/schema";
+import { actionLog, survey, surveyResponse, userData } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { CreateSurveySchema, SubmitSurveySchema } from "@/validators/survey";
 
@@ -29,17 +23,14 @@ export const listSurveys = (
       description: survey.description,
       reputationReward: survey.reputationReward,
       isActive: survey.isActive,
-      answered: sql<boolean>`${userSurveyParticipation.userId} IS NOT NULL`.mapWith(
+      answered: sql<boolean>`${surveyResponse.userId} IS NOT NULL`.mapWith(
         (value) => Number(value) === 1,
       ),
     })
     .from(survey)
     .leftJoin(
-      userSurveyParticipation,
-      and(
-        eq(userSurveyParticipation.surveyId, survey.id),
-        eq(userSurveyParticipation.userId, userId),
-      ),
+      surveyResponse,
+      and(eq(surveyResponse.surveyId, survey.id), eq(surveyResponse.userId, userId)),
     )
     .where(isOwner ? undefined : eq(survey.isActive, true))
     .orderBy(desc(survey.createdAt), asc(survey.id))
@@ -56,16 +47,13 @@ export const selectUnansweredSurveys = (
     .select({ id: survey.id })
     .from(survey)
     .leftJoin(
-      userSurveyParticipation,
-      and(
-        eq(userSurveyParticipation.surveyId, survey.id),
-        eq(userSurveyParticipation.userId, userId),
-      ),
+      surveyResponse,
+      and(eq(surveyResponse.surveyId, survey.id), eq(surveyResponse.userId, userId)),
     )
     .where(
       and(
         eq(survey.isActive, true),
-        isNull(userSurveyParticipation.userId),
+        isNull(surveyResponse.userId),
         exceptSurveyId ? ne(survey.id, exceptSurveyId) : undefined,
       ),
     )
@@ -105,22 +93,16 @@ export const insertSurveyActionLog = (
     relatedMsg: message,
   });
 
-/** Claim participation only while the survey is open; its primary key rejects duplicate submissions. */
-export const claimSurveyParticipation = (
+/** Save one response per player, guarded by current survey and account availability. */
+export const insertSurveyResponse = (
   client: Pick<DrizzleClient, "execute">,
   userId: string,
-  surveyId: string,
-) =>
-  client.execute(sql`INSERT INTO ${userSurveyParticipation} (userId, surveyId)
-    SELECT ${userId}, ${survey.id} FROM ${survey}
-    INNER JOIN ${userData} ON ${userData.userId} = ${userId} AND ${userData.isBanned} = false
-    WHERE ${survey.id} = ${surveyId} AND ${survey.isActive} = true`);
-
-/** Persist an unlinkable response with an independently random identifier. */
-export const insertSurveyResponse = (
-  client: Pick<DrizzleClient, "insert">,
   input: SubmitSurveySchema,
-) => client.insert(surveyResponse).values({ id: nanoid(), ...input });
+) =>
+  client.execute(sql`INSERT INTO ${surveyResponse} (id, userId, surveyId, score, description)
+    SELECT ${nanoid()}, ${userId}, ${survey.id}, ${input.score}, ${input.description} FROM ${survey}
+    INNER JOIN ${userData} ON ${userData.userId} = ${userId} AND ${userData.isBanned} = false
+    WHERE ${survey.id} = ${input.surveyId} AND ${survey.isActive} = true`);
 
 /** Credit the survey reward with SQL increments, preserving concurrent balance changes. */
 export const grantSurveyReward = (
@@ -155,7 +137,7 @@ export const listSurveyResponses = (
     .offset(skip)
     .limit(limit);
 
-/** Aggregate owner-only survey results without consulting participation records. */
+/** Aggregate owner-only survey results without returning account identifiers. */
 export const selectSurveySummary = (
   client: Pick<DrizzleClient, "select">,
   surveyId: string,
