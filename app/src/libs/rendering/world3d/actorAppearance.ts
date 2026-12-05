@@ -1,3 +1,4 @@
+import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { bundledMediaKey, transformImageUrl } from "@/utils/image";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
@@ -68,6 +69,7 @@ const byImage = new Map<string, SpriteAppearance>(
         "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-thumbnail-be6944d77933.png",
       ],
     },
+    ...worldNpcAppearances,
   ].flatMap(({ appearance, files }) =>
     files.map(
       (file) => [`https://uploadthing.b-cdn.net/f/${file}`, appearance] as const,
