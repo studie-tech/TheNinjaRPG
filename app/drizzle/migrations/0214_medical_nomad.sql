@@ -2680,3 +2680,8 @@ SET asset.`characterConfig` = NULL,
 WHERE CAST(asset.`id` AS BINARY) = CAST(model.assetId AS BINARY)
   AND asset.`type` = 'CHARACTER'
   AND CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(asset.`characterManifest`, '$.sha256')), SHA2(COALESCE(CAST(asset.`characterConfig` AS CHAR), 'null'), 256)) AS BINARY) = CAST(model.sourceRevision AS BINARY);
+
+-- Authored practice figures retain an existing staff design with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('training-dummy', 'Training dummy', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmRJcXHE4IMO5Goa7cgLxPJ0VC6lU8vbt1ApT', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmRJcXHE4IMO5Goa7cgLxPJ0VC6lU8vbt1ApT', TRUE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXPRCeg8qIOpAoLKbZ4nW9Rsil2V67yuFwQhq","sha256":"a010943a8041203cdd221c1e1f08f38e4434fa8bf97ab93e12df1fc958970036","bytes":570,"category":"body","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
