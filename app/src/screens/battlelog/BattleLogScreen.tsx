@@ -3,7 +3,7 @@
 import { Flag, Maximize2, Minimize2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useCombatPreferences } from "@/hooks/combat";
@@ -123,57 +123,66 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                   key: "settings",
                   priority: 1,
                   node: (
-                    <UserCombatSettings
-                      config={config}
-                      userData={userData}
-                      spectator
-                      supportsBattleFocus={false}
-                    />
+                    <div className="flex items-center px-1">
+                      <UserCombatSettings
+                        config={config}
+                        userData={userData}
+                        spectator
+                        supportsBattleFocus={false}
+                      />
+                    </div>
                   ),
                 },
                 {
                   key: "fullscreen",
                   priority: fullscreen.isFullscreen ? -1 : 1,
                   node: (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="h-10 w-10"
-                      aria-label={
-                        fullscreen.isFullscreen ? "Exit full screen" : "Full screen"
-                      }
-                      title={
-                        fullscreen.isFullscreen ? "Exit full screen" : "Full screen"
-                      }
-                      aria-pressed={fullscreen.isFullscreen}
-                      onClick={fullscreen.toggle}
-                    >
-                      {fullscreen.isFullscreen ? (
-                        <Minimize2 className="h-5 w-5" />
-                      ) : (
-                        <Maximize2 className="h-5 w-5" />
-                      )}
-                    </Button>
+                    <div className="flex items-center px-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-10 w-10"
+                        aria-label={
+                          fullscreen.isFullscreen ? "Exit full screen" : "Full screen"
+                        }
+                        title={
+                          fullscreen.isFullscreen ? "Exit full screen" : "Full screen"
+                        }
+                        aria-pressed={fullscreen.isFullscreen}
+                        onClick={fullscreen.toggle}
+                      >
+                        {fullscreen.isFullscreen ? (
+                          <Minimize2 className="h-5 w-5" />
+                        ) : (
+                          <Maximize2 className="h-5 w-5" />
+                        )}
+                      </Button>
+                    </div>
                   ),
                 },
                 {
                   key: "report",
                   priority: 0,
                   node: otherUser && (
-                    <ReportUser
-                      button={<Flag className="h-4 w-4" />}
-                      label="Report battle"
-                      className="hover:bg-accent ml-2 flex size-11 items-center justify-center rounded-md border"
-                      system="battle_log"
-                      user={otherUser}
-                      content={{
-                        id: battleId,
-                        title: "Report Battle Log",
-                        content:
-                          "Reporting this battle log keeps it available for 72 hours so a moderator can review it.",
-                      }}
-                    />
+                    <div className="flex items-center px-1">
+                      <ReportUser
+                        button={<Flag className="h-5 w-5" />}
+                        label="Report battle"
+                        className={cn(
+                          buttonVariants({ variant: "outline", size: "icon" }),
+                          "h-10 w-10",
+                        )}
+                        system="battle_log"
+                        user={otherUser}
+                        content={{
+                          id: battleId,
+                          title: "Report Battle Log",
+                          content:
+                            "Reporting this battle log keeps it available for 72 hours so a moderator can review it.",
+                        }}
+                      />
+                    </div>
                   ),
                 },
               ]}
