@@ -7,6 +7,7 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NumberInput } from "@/components/ui/number-input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   SURVEY_DESCRIPTION_MAX_LENGTH,
@@ -128,9 +129,8 @@ const CreateSurvey = ({ onCreated }: { onCreated: () => void }) => {
       </div>
       <div>
         <Label htmlFor="survey-reward">Reputation point reward</Label>
-        <Input
+        <NumberInput
           id="survey-reward"
-          type="number"
           min={0}
           max={SURVEY_MAX_REPUTATION_REWARD}
           step={1}
