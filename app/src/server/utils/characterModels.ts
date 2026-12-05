@@ -511,11 +511,26 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
           node.geometry.getAttribute("_dye_region") ??
           node.geometry.getAttribute("_body_region");
       const natural = node.geometry.getAttribute("_body_region");
+      const flameOrigins = node.geometry.getAttribute("_flame_origin"),
+        flameHeights = node.geometry.getAttribute("_flame_height");
+      if (
+        !!flameOrigins !== !!flameHeights ||
+        (flameOrigins &&
+          (flameOrigins.itemSize !== 3 || flameOrigins.count !== position.count)) ||
+        (flameHeights &&
+          (flameHeights.itemSize !== 1 || flameHeights.count !== position.count))
+      )
+        throw new Error("Flame emitters must label each model vertex.");
       if (natural && (natural.itemSize !== 1 || natural.count !== position.count))
         throw new Error("Body coverage must label each model vertex.");
       if (region && (region.itemSize !== 1 || region.count !== position.count))
         throw new Error("Cloth regions must label each model vertex.");
       for (let i = 0; i < position.count; i++) {
+        if (flameOrigins && flameHeights)
+          characterFlameValidator.parse({
+            origin: [flameOrigins.getX(i), flameOrigins.getY(i), flameOrigins.getZ(i)],
+            height: flameHeights.getX(i),
+          });
         if (
           ![position.getX(i), position.getY(i), position.getZ(i)].every(Number.isFinite)
         )

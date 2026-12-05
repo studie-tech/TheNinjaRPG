@@ -12,7 +12,7 @@ import { characterFlameValidator } from "@/validators/characterModel";
 
 const clocks = new WeakMap<Object3D, { value: number }>();
 
-/** Keep equipment flames upright under hand motion, with actor-owned materials and conservative rotated bounds. */
+/** Keep authored emitters upright under attachment motion, sharing actor-owned materials and playback time. */
 export const configureCharacterFlames = (root: Object3D) => {
   const clock = { value: 0 },
     owned: (() => void)[] = [],
@@ -26,23 +26,62 @@ export const configureCharacterFlames = (root: Object3D) => {
       if (!(source instanceof MeshBasicMaterial) || "isSkinnedMesh" in mesh)
         throw new Error("Character flames require rigid unlit geometry");
       const previous = mesh.geometry,
-        geometry = previous.clone(),
-        positions = geometry.getAttribute("position"),
+        positions = previous.getAttribute("position"),
+        authoredOrigins = previous.getAttribute("_flame_origin"),
+        authoredHeights = previous.getAttribute("_flame_height"),
         origin = new Vector3(...effect.origin),
         offset = new Vector3(),
+        emitterBounds = new Box3(),
         origins = new Float32BufferAttribute(new Float32Array(positions.count * 3), 3),
-        shapes = new Float32BufferAttribute(new Float32Array(positions.count * 3), 3);
+        shapes = new Float32BufferAttribute(new Float32Array(positions.count * 3), 3),
+        heights = new Float32BufferAttribute(new Float32Array(positions.count), 1),
+        phases = new Float32BufferAttribute(new Float32Array(positions.count), 1);
+      if (
+        !!authoredOrigins !== !!authoredHeights ||
+        (authoredOrigins &&
+          (authoredOrigins.itemSize !== 3 ||
+            authoredOrigins.count !== positions.count)) ||
+        (authoredHeights &&
+          (authoredHeights.itemSize !== 1 || authoredHeights.count !== positions.count))
+      )
+        throw new Error("Flame emitters must label each model vertex.");
       let radius = 0;
+      let checkedOrigin: Vector3 | undefined, checkedHeight: number | undefined;
       for (let i = 0; i < positions.count; i++) {
+        let height = effect.height;
+        if (authoredOrigins && authoredHeights) {
+          origin.fromBufferAttribute(authoredOrigins, i);
+          height = authoredHeights.getX(i);
+          // Authored ribbon vertices share an emitter; validate changes without reallocating its schema input per face.
+          if (height !== checkedHeight || !checkedOrigin?.equals(origin)) {
+            characterFlameValidator.parse({ origin: origin.toArray(), height });
+            checkedOrigin ??= new Vector3();
+            checkedOrigin.copy(origin);
+            checkedHeight = height;
+          }
+        }
         origins.setXYZ(i, origin.x, origin.y, origin.z);
         offset.fromBufferAttribute(positions, i).sub(origin);
+        if (!Number.isFinite(offset.lengthSq()))
+          throw new Error("Flame positions must be finite.");
         shapes.setXYZ(i, offset.x, offset.y, offset.z);
+        heights.setX(i, height);
+        phases.setX(
+          i,
+          authoredOrigins ? origin.x * 13 + origin.y * 7 + origin.z * 11 : 0,
+        );
+        emitterBounds.expandByPoint(origin);
         radius = Math.max(radius, offset.length());
       }
+      const geometry = previous.clone();
       geometry.setAttribute("characterFlameOrigin", origins);
       geometry.setAttribute("characterFlameShape", shapes);
-      geometry.boundingSphere = new Sphere(origin, radius * 1.25);
-      geometry.boundingBox = geometry.boundingSphere.getBoundingBox(new Box3());
+      geometry.setAttribute("characterFlameExtent", heights);
+      geometry.setAttribute("characterFlamePhase", phases);
+      geometry.boundingBox = emitterBounds.expandByScalar(radius * 1.25);
+      geometry.boundingSphere = authoredOrigins
+        ? geometry.boundingBox.getBoundingSphere(new Sphere())
+        : new Sphere(origin, radius * 1.25);
       let material = materials.get(source);
       if (!material) {
         const derived = source.clone();
@@ -54,7 +93,6 @@ export const configureCharacterFlames = (root: Object3D) => {
         material.onBeforeCompile = (shader, renderer) => {
           before.call(derived, shader, renderer);
           shader.uniforms.characterFlameSeconds = clock;
-          shader.uniforms.characterFlameExtent = { value: effect.height };
           shader.vertexShader = `${vertexDeclarations}\n${shader.vertexShader}`.replace(
             "#include <project_vertex>",
             projection,
@@ -65,7 +103,7 @@ export const configureCharacterFlames = (root: Object3D) => {
               "#include <color_fragment>\ndiffuseColor.rgb *= 2.8 + 0.2 * sin(characterFlameClock * 11.0 + characterFlameHeight * 4.0);",
             );
         };
-        material.customProgramCacheKey = () => `${key}/character-flame-v1`;
+        material.customProgramCacheKey = () => `${key}/character-flame-v2`;
         materials.set(source, material);
       }
       const cast = mesh.castShadow,
@@ -103,7 +141,8 @@ export const sampleCharacterFlames = (root: Object3D, seconds: number) => {
 
 const vertexDeclarations = `
   attribute vec3 characterFlameOrigin, characterFlameShape;
-  uniform float characterFlameSeconds, characterFlameExtent;
+  attribute float characterFlameExtent, characterFlamePhase;
+  uniform float characterFlameSeconds;
   varying float characterFlameClock, characterFlameHeight;
   #ifdef USE_INSTANCING
     attribute float characterFlameTime;
@@ -127,6 +166,7 @@ const projection = `
   #ifdef USE_INSTANCING
     characterFlameClock = characterFlameTime;
   #endif
+  characterFlameClock += characterFlamePhase;
   characterFlameHeight = clamp(characterFlameShape.y / characterFlameExtent, 0.0, 1.0);
   float characterFlameScale = length(mvPosition.xyz - characterFlameEmitter.xyz)
     / max(length(characterFlameShape), 0.00001);

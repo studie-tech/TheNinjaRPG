@@ -38,7 +38,12 @@ const glb = (data: unknown, binary?: Uint8Array) => {
 };
 
 /** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
-const zonedModel = (zones: number[], jointName = "root", coverage = 0) => {
+const zonedModel = (
+  zones: number[],
+  jointName = "root",
+  coverage = 0,
+  emitters?: { origins: number[]; heights: number[] },
+) => {
   const arrays = [
     ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
     ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
@@ -49,6 +54,12 @@ const zonedModel = (zones: number[], jointName = "root", coverage = 0) => {
     ["_DYE_CHANNEL", "SCALAR", new Float32Array(3).fill(1)],
     ["_DYE_SHADE", "SCALAR", new Float32Array(3).fill(1)],
     ["_DYE_REGION", "SCALAR", new Float32Array(zones)],
+    ...(emitters
+      ? ([
+          ["_FLAME_ORIGIN", "VEC3", new Float32Array(emitters.origins)],
+          ["_FLAME_HEIGHT", "SCALAR", new Float32Array(emitters.heights)],
+        ] as const)
+      : []),
   ] as const;
   const binary = new Uint8Array(arrays.reduce((sum, [, , a]) => sum + a.byteLength, 0));
   let offset = 0;
@@ -84,14 +95,18 @@ const zonedModel = (zones: number[], jointName = "root", coverage = 0) => {
   );
 };
 
-const validateZonedModel = (zones: number[]) => {
-  const bytes = gzipSync(zonedModel(zones)),
+const validateZonedModel = (
+  zones: number[],
+  emitters?: Parameters<typeof zonedModel>[3],
+) => {
+  const raw = zonedModel(zones, "root", 0, emitters),
+    bytes = gzipSync(raw),
     model = nativeCharacterModel(),
     reference = {
       url: "https://uploadthing.b-cdn.net/f/native-dye-region-test",
       sha256: createHash("sha256").update(bytes).digest("hex"),
       bytes: bytes.length,
-      decodedBytes: zonedModel(zones).byteLength,
+      decodedBytes: raw.byteLength,
     };
   for (const body of ["male", "female"] as const)
     model.variants[body].main[0]!.media = reference;
@@ -110,6 +125,25 @@ it("imports garment dye regions without treating their fabric as natural body co
 it("rejects incomplete or invalid garment dye labels before publication", async () => {
   await expect(validateZonedModel([2, 2])).rejects.toThrow("label each model vertex");
   await expect(validateZonedModel([2, 8, 2])).rejects.toThrow("invalid cloth region");
+});
+it("validates every authored emitter before publishing a model", async () => {
+  const emitters = {
+    origins: [0, 0, 0, 0, 0.2, 0, 0, 0.4, 0],
+    heights: [0.2, 0.3, 0.4],
+  };
+  await expect(validateZonedModel([2, 2, 2], emitters)).resolves.toBeDefined();
+  await expect(
+    validateZonedModel([2, 2, 2], { ...emitters, origins: [0, 0, 0] }),
+  ).rejects.toThrow("label each model vertex");
+  await expect(
+    validateZonedModel([2, 2, 2], { ...emitters, heights: [0.2, 0, 0.4] }),
+  ).rejects.toThrow();
+  await expect(
+    validateZonedModel([2, 2, 2], {
+      ...emitters,
+      origins: [0, 0, 0, 0, Number.NaN, 0, 0, 0, 0],
+    }),
+  ).rejects.toThrow();
 });
 it("accepts bounded native geometry and the selected named skinned part", () => {
   expect(() => validateCharacterModelDocument(glb(document()), variant)).not.toThrow();
