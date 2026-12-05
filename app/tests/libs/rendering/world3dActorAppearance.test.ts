@@ -96,6 +96,12 @@ it.each([
   ],
   ["Hzww9EQvYURJHzcxhkQvYURJhgs76VZtf9wxpMa13Cq0iOnr", "female", "paired-katana"],
   ["Hzww9EQvYURJUTnubyILCIhwPniJ69VxpvAbTDWkOyGzS8rM", "male", "mask"],
+  ["Hzww9EQvYURJCmmHx0H26OYrIJuNP1pvSyz29edFtKbngjRc", "male", "mask"],
+  ["Hzww9EQvYURJFz3mToG2iOewJtjGzvNcmEX3TBnoSfMDZPH4", "male", "tunic-43ca6c36b9"],
+  ["Hzww9EQvYURJjrfOTQe4XzPI8f1v96qBot0Q3wsUp2nxu7SM", "female", "scarf"],
+  ["Hzww9EQvYURJOyy9xQVHevxIThUauQkGJEBY3D2cPqy8f5sp", "male", "gloves"],
+  ["Hzww9EQvYURJUWiiuGPILCIhwPniJ69VxpvAbTDWkOyGzS8r", "male", "bow-recurve-01"],
+  ["Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r", "male", "backwear-a82035900a"],
 ] as const)(
   "retains the authored native body and equipment for %s",
   (file, body, profile) => {
