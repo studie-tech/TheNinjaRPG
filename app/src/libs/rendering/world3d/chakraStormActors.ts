@@ -8,9 +8,11 @@ import {
 } from "@/libs/chakraStorm/content";
 import { type CsEnemy, type CsState, csInPond } from "@/libs/chakraStorm/sim";
 import { CHAKRA_STORM_UNIT } from "@/libs/rendering/world3d/chakraStormTerrain";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 
 /** Regional cloth palettes preserve the same fitted gear and distinct light, heavy and caster silhouettes. */
@@ -48,6 +50,7 @@ export const createChakraStormActors = async (
   stage: CsStage,
   signal: AbortSignal,
   sources?: CharacterModelSources,
+  options: Parameters<typeof createCharacterMotionCrowds>[4] = {},
 ) => {
   const looks = chakraStormEnemyLooks(stage),
     native = await createCharacterMotionCrowds(
@@ -58,8 +61,14 @@ export const createChakraStormActors = async (
       CS_MAX_ENEMIES * 2,
       signal,
       sources,
+      options,
     ),
     records = new Map<number, Actor>(),
+    heights = new Float32Array(looks.length),
+    details: (CharacterModelDetail | undefined)[] = Array.from(
+      { length: looks.length },
+      () => options.detail ?? "full",
+    ),
     matrix = new Matrix4(),
     q = new Quaternion(),
     up = new Vector3(0, 1, 0),
@@ -142,7 +151,26 @@ export const createChakraStormActors = async (
       reduced: boolean,
       point: Point,
       camera: Camera,
+      pixelsPerMetre = Infinity,
     ) => {
+      // One tier per family follows its largest active silhouette, including enlarged bosses.
+      heights.fill(0);
+      for (const record of records.values()) {
+        const family = FAMILY[record.enemy.kind];
+        heights[family] = Math.max(
+          heights[family] ?? 0,
+          1.8 * ((1.5 * record.enemy.radius) / 0.4) * pixelsPerMetre,
+        );
+      }
+      for (let family = 0; family < looks.length; family++) {
+        const height = heights[family] ?? 0;
+        if (!height) continue;
+        const detail = characterModelDetail(height, details[family]);
+        if (detail !== details[family]) {
+          details[family] = detail;
+          void native.setDetail(family, detail);
+        }
+      }
       native.begin(camera);
       for (const record of records.values()) {
         const enemy = record.enemy,
