@@ -248,6 +248,17 @@ describeWithDatabase("native character catalog migration", () => {
         characterConfig: null,
         characterManifest: { format: "model", category: "equipment" },
       });
+    for (const [id, category, hidden] of [
+      ["flame-aura", "equipment", false],
+      ["glowing-eyes", "accessory", false],
+      ["shadow-body", "body", true],
+      ["shadow-head", "head", true],
+    ] as const)
+      expect(byId.get(id)).toMatchObject({
+        hidden,
+        characterConfig: null,
+        characterManifest: { format: "model", category },
+      });
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(actual);
   });
@@ -264,6 +275,10 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
       { ...asset, id: "back-polearm", name: "Custom back attachment" },
+      { ...asset, id: "flame-aura", name: "Custom aura" },
+      { ...asset, id: "glowing-eyes", name: "Custom glowing eyes" },
+      { ...asset, id: "shadow-body", name: "Custom silhouette" },
+      { ...asset, id: "shadow-head", name: "Custom featureless head" },
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);
