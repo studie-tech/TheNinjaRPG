@@ -59,16 +59,42 @@ export const ReplayFighters = ({
   </div>
 );
 
+/** Pair one public fighter's status with delayed effects targeting that fighter. */
+export const ReplayFighterDetails = ({
+  battle,
+  user,
+  outcomes = {},
+  isFinished,
+}: {
+  battle: ReturnedBattle;
+  user: ReturnedUserState;
+  outcomes?: ReplayFighterOutcomes;
+  isFinished: boolean;
+}) => (
+  <div className="space-y-2">
+    <FighterPanel
+      battle={battle}
+      user={user}
+      compact={false}
+      isFinished={isFinished}
+      outcome={recordedOutcome(user, outcomes)}
+    />
+    <ReplayNextRound battle={battle} userId={user.userId} isFinished={isFinished} />
+  </div>
+);
+
 /** Already-applied delayed effects are distinct from both active effects and future actions. */
 export const ReplayNextRound = ({
   battle,
+  userId,
   isFinished = false,
 }: {
   battle: ReturnedBattle;
+  userId?: string;
   isFinished?: boolean;
 }) => {
   const pending = battle.usersState
-    .filter((user) => !user.hidden)
+    .filter((user) => !user.hidden && (userId === undefined || user.userId === userId))
     .flatMap((user) =>
       replayFighterEffects(battle, user.userId).pending.map((effect) => ({
         effect,
@@ -76,7 +102,14 @@ export const ReplayNextRound = ({
       })),
     );
   return (
-    <section aria-label="Next round effects" className="rounded-md border p-3">
+    <section
+      aria-label={
+        userId
+          ? `${battle.usersState.find((user) => user.userId === userId)?.username ?? "Fighter"} next round effects`
+          : "Next round effects"
+      }
+      className="rounded-md border p-3"
+    >
       <h3 className="mb-2 font-semibold">
         Next round{" "}
         <span className="text-muted-foreground text-xs font-normal">

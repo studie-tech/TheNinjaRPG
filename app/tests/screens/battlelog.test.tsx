@@ -1345,22 +1345,81 @@ it("keeps combat settings inside browser full screen and follows a system exit",
   expect(document.body.style.overflow).toBe("");
 });
 
-it("shows fighters and upcoming effects together on wide full-screen views", async () => {
-  vi.spyOn(mediaQuery, "useMediaQuery").mockImplementation((query) =>
-    query.includes("1600px"),
+it("centers the field between each side's fighters and their recipient-specific next-round effects on wide screens", async () => {
+  let wide = true;
+  vi.spyOn(mediaQuery, "useMediaQuery").mockImplementation(
+    (query) => wide && query.includes("1600px"),
   );
   vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
-  const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
-  await waitFor(() =>
-    expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
-  );
+  const entries = makeDuelRecording(true);
+  const start = entries[0]!.replay;
+  if (start.kind !== "start") throw new Error("Missing recording start");
+  start.state.usersState.find((user) => user.userId === "hero")!.direction = "left";
+  start.state.usersEffects = [
+    makeEffect(
+      "increasedamagetaken",
+      { power: 25, calculation: "percentage", rounds: 2 },
+      {
+        id: "incoming-hero",
+        creatorId: "opponent",
+        targetId: "hero",
+        isNew: true,
+        castThisRound: true,
+      },
+    ),
+    makeEffect(
+      "increasedamagegiven",
+      { power: 20, calculation: "percentage", rounds: 2 },
+      {
+        id: "incoming-opponent",
+        creatorId: "hero",
+        targetId: "opponent",
+        isNew: true,
+        castThisRound: true,
+      },
+    ),
+  ];
+  const { view, screen } = setup({ readReplay: () => ({ entries }) });
+  await view.findByRole("region", { name: "Action timeline" });
+  selectAction(view, 1);
+  const field = view.container.querySelector("canvas");
   fireEvent.click(view.getByRole("button", { name: "Full screen" }));
   expect(view.queryByRole("navigation", { name: "Replay details" })).toBeNull();
-  expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
-  expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
-  expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
-  expect(view.queryByRole("switch", { name: "Dark battle log" })).toBeNull();
+  const blue = view.getByRole("region", { name: "Blue side details" });
+  const red = view.getByRole("region", { name: "Red side details" });
+  expect(within(blue).getByRole("region", { name: "hero status" })).toBeTruthy();
+  expect(within(blue).queryByRole("region", { name: "Opponent status" })).toBeNull();
+  expect(within(red).getByRole("region", { name: "Opponent status" })).toBeTruthy();
+  const blueNext = within(
+    within(blue).getByRole("region", { name: "hero next round effects" }),
+  );
+  const redNext = within(
+    within(red).getByRole("region", { name: "Opponent next round effects" }),
+  );
+  expect(blueNext.getByText("Increase damage taken")).toBeTruthy();
+  expect(blueNext.queryByText("Increase damage given")).toBeNull();
+  expect(redNext.getByText("Increase damage given")).toBeTruthy();
+  expect(redNext.queryByText("Increase damage taken")).toBeNull();
+  expect(
+    blue.compareDocumentPosition(field!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    field!.compareDocumentPosition(red) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(selectedAction(view)).toBe("1");
+  wide = false;
+  view.rerender(screen());
+  expect(view.getByRole("navigation", { name: "Replay details" })).toBeTruthy();
+  expect(view.queryByRole("region", { name: "Blue side details" })).toBeNull();
+  expect(view.container.querySelector("canvas")).toBe(field);
+  expect(selectedAction(view)).toBe("1");
+  wide = true;
+  view.rerender(screen());
+  expect(view.getByRole("region", { name: "Blue side details" })).toBeTruthy();
+  expect(view.container.querySelector("canvas")).toBe(field);
   fireEvent.click(view.getByRole("button", { name: "Exit full screen" }));
   expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
-  expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
+  expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
+  expect(view.queryByRole("region", { name: "Blue side details" })).toBeNull();
+  expect(view.container.querySelector("canvas")).toBe(field);
 });

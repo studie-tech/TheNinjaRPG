@@ -20,12 +20,13 @@ import {
   ID_SFX_TRANSFORMATION_SURGE,
 } from "@/drizzle/constants";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
 import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { cn } from "@/libs/shadui";
-import { ReplayDetails } from "@/screens/battlelog/ReplayDetails";
+import { ReplayDetails, ReplaySideDetails } from "@/screens/battlelog/ReplayDetails";
 import type { ReplayFighterOutcomes } from "@/screens/battlelog/ReplayFighters";
 import {
   ReplayNotifications,
@@ -61,6 +62,9 @@ export const BattleReplayPlayer = ({
   outcomes?: ReplayFighterOutcomes;
 }) => {
   const { query, entries, complete, sync, isSyncing, isLiveConnected } = replay;
+  // At least 1600px and a landscape aspect leave readable rails around the height-fitted map.
+  const wideScreen = useMediaQuery("(min-width: 1600px) and (min-aspect-ratio: 3/2)");
+  const hasSidePanels = isFullscreen && wideScreen;
   const { fetchNextPage } = query;
   const [index, setIndex] = useState(0);
   const [presentedIndex, setPresentedIndex] = useState(0);
@@ -292,15 +296,27 @@ export const BattleReplayPlayer = ({
           } as CSSProperties
         }
       >
-        {/* In landscape at 720px two usable panels fit; size the map from height on short, wide screens. */}
+        {/* Wide landscapes center a height-fitted field between two readable fighter rails. */}
         <div
           className={cn(
-            isFullscreen
-              ? "grid h-full min-h-0 grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
-              : "contents",
+            hasSidePanels
+              ? "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,min(60cqw,calc((100cqh_-_7rem)/var(--replay-field-ratio))))_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3"
+              : isFullscreen
+                ? "grid h-full min-h-0 grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
+                : "contents",
           )}
         >
+          {hasSidePanels && (
+            <ReplaySideDetails
+              key="left"
+              battle={battle}
+              side="left"
+              outcomes={outcomes}
+              isFinished={complete && visiblePosition === last}
+            />
+          )}
           <div
+            key="battlefield"
             className={cn(
               isFullscreen ? "flex min-h-0 min-w-0 flex-col gap-2" : "contents",
             )}
@@ -542,12 +558,23 @@ export const BattleReplayPlayer = ({
               </section>
             </div>
           </div>
-          <ReplayDetails
-            battle={battle}
-            outcomes={outcomes}
-            isFinished={complete && visiblePosition === last}
-            isFullscreen={isFullscreen}
-          />
+          {hasSidePanels ? (
+            <ReplaySideDetails
+              key="right"
+              battle={battle}
+              side="right"
+              outcomes={outcomes}
+              isFinished={complete && visiblePosition === last}
+            />
+          ) : (
+            <ReplayDetails
+              key="details"
+              battle={battle}
+              outcomes={outcomes}
+              isFinished={complete && visiblePosition === last}
+              isFullscreen={isFullscreen}
+            />
+          )}
         </div>
       </div>
     </div>
