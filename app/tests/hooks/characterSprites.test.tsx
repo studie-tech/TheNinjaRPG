@@ -6,8 +6,8 @@ import * as client from "@/app/_trpc/client";
 import {
   useCharacterCatalogInvalidation,
   useCharacterCatalogLoader,
-  useCharacterDesigns,
   useCharacterFeatureOptions,
+  useCharacterSheetDesigns,
 } from "@/hooks/characterSprites";
 import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import { characterFeatureProfiles } from "@/libs/characterSprites/features";
@@ -89,7 +89,7 @@ it("loads every staff definition in separate requests within the endpoint select
       isPending: false,
     }),
   });
-  const { result } = renderHook(() => useCharacterDesigns());
+  const { result } = renderHook(() => useCharacterSheetDesigns());
   expect(
     getCharacterCatalog.mock.calls.map(([input]) => input.profiles.length),
   ).toEqual([32, 32, 1]);
@@ -130,7 +130,7 @@ it("limits item discovery to its selection and keeps closed browsers from expand
     ) => ({ pages: build(queries), isPending: false }),
   });
   const { result, rerender } = renderHook(
-    ({ enabled }) => useCharacterDesigns({ profiles: ["katana"], enabled }),
+    ({ enabled }) => useCharacterSheetDesigns({ profiles: ["katana"], enabled }),
     { initialProps: { enabled: false } },
   );
   expect(useQuery).toHaveBeenLastCalledWith(
@@ -183,7 +183,7 @@ it("loads staff publication files from the CDN, clears failed loading state and 
     useUtils: () => ({ gameAsset: { getCharacterCatalog: { invalidate } } }),
     useQueries: () => ({ pages, isPending: false }),
   });
-  const { result } = renderHook(() => useCharacterDesigns());
+  const { result } = renderHook(() => useCharacterSheetDesigns());
   expect(result.current.data).toBeUndefined();
   expect(result.current.isPending).toBe(true);
   first.reject(new Error("CDN temporarily unavailable"));
