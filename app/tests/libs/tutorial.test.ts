@@ -22,6 +22,7 @@ import {
   getTutorialCombatCoaching,
   getTutorialCombatGuidance,
   getTutorialHighlightedQuestId,
+  getTutorialNextLessonPage,
   getTutorialObjectiveSector,
   getTutorialRewindStepIndex,
   getTutorialStepPath,
@@ -131,6 +132,38 @@ describe("getTutorialBattleReturnPage", () => {
   it("ends a fight where it began: on the map, or in the arena", () => {
     expect(getTutorialBattleReturnPage(active, "QUEST")).toBe("/travel");
     expect(getTutorialBattleReturnPage(active, "ARENA")).toBe("/battlearena");
+  });
+
+  it("opens a lesson waiting on the profile instead of the way back to it", () => {
+    expect(getTutorialBattleReturnPage(active, "QUEST", "/profile")).toBe("/profile");
+    expect(getTutorialBattleReturnPage(active, "QUEST", "/travel")).toBe("/travel");
+    expect(getTutorialBattleReturnPage(active, "ARENA", "/ramenshop")).toBe(
+      "/battlearena",
+    );
+    expect(
+      getTutorialBattleReturnPage(
+        { ...active, status: "HOSPITALIZED" },
+        "QUEST",
+        "/profile",
+      ),
+    ).toBe("/hospital");
+  });
+
+  it("sends the first fight's winner straight to the profile to claim its reward", () => {
+    const fight = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-fight");
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-claim-reward");
+    const rematch = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-rematch");
+    // The win's progress write can lag the result; the outcome's step counts then.
+    for (const step of [fight, rematch, claim]) {
+      const page = getTutorialNextLessonPage(TUTORIAL_STEPS, step, "Won");
+      expect(page).toBe("/profile");
+      expect(
+        getTutorialBattleReturnPage({ ...active, tutorialStep: step }, "QUEST", page),
+      ).toBe("/profile");
+    }
+    // A lost fight is fought again from the map.
+    const lost = getTutorialNextLessonPage(TUTORIAL_STEPS, fight, "Lost");
+    expect(getTutorialBattleReturnPage(active, "QUEST", lost)).toBe("/travel");
   });
 
   it("leads a hospitalized player to healing", () => {

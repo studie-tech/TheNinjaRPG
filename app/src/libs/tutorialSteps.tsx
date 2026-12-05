@@ -314,8 +314,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Only smoke",
     wayLead:
       "Only smoke... and the masked one is long gone, after the pup. Still, you held your ground on your very first day. That earns a reward: it waits in the logbook on your <b>profile</b>.",
+    // The win's Continue opens the profile, so the story beat is told here as well.
     description:
-      "Your <b>logbook</b> keeps your quests, and their rewards until you claim them.",
+      "Only smoke... and the masked one is long gone. Still, you held your ground, and that earns a reward. Your <b>logbook</b> keeps your quests, and their rewards until you claim them.",
     action: "Tap Claim to collect your reward.",
     // The Character tab holds the logbook, for a profile that opened on another one.
     elementIds: ["tutorial-objective-claim", "tutorial-Character"],

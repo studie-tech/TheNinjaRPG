@@ -31,7 +31,7 @@ import type {
 import * as combatScene from "@/libs/rendering/scenes/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
-import type * as tutorialSteps from "@/libs/tutorialSteps";
+import * as tutorialSteps from "@/libs/tutorialSteps";
 import { combatActionIdAtom } from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { makeCompleteBattle, makeEffect, makeUser } from "../setup/combat";
@@ -659,7 +659,11 @@ describe("combat result screen", () => {
         userData: { tutorialOn: true, tutorialStep: 9, status: "AWAKE" },
       };
       await act(async () => settle(profile));
-      expect(returnPage).toHaveBeenCalledWith(profile.userData, "QUEST");
+      expect(returnPage).toHaveBeenCalledWith(
+        profile.userData,
+        "QUEST",
+        tutorialSteps.TUTORIAL_STEPS[9]?.page,
+      );
       expect(state.push).toHaveBeenCalledWith("/travel");
       await waitFor(() => expect(view.getByRole("link", { name })).toBeTruthy());
     },
@@ -681,6 +685,31 @@ describe("combat result screen", () => {
     });
     expect(buttonTexts(view)).toEqual(["Return to Profile", "Back to Shrine"]);
   });
+
+  it.each([
+    ["Won", "/profile"],
+    ["Lost", "/travel"],
+  ] as const)(
+    "opens the profile for the first fight's reward, and the map for a rematch (%s)",
+    async (outcome, destination) => {
+      const fight = tutorialSteps.TUTORIAL_STEPS.findIndex(
+        (step) => step.id === "combat-fight",
+      );
+      state.profile = { ...state.profile, tutorialOn: true, tutorialStep: fight };
+      state.currentStep = tutorialSteps.TUTORIAL_STEPS[fight];
+      // The win's progress write may still be on its way when Continue is pressed.
+      state.fetchProfile.mockResolvedValueOnce({
+        userData: { tutorialOn: true, tutorialStep: fight, status: "AWAKE" },
+      });
+      const { view } = mount({
+        battle: makeGuidedBattle({ battleType: "QUEST" }),
+        result: result({ outcome, curHealth: 50 } as never),
+        isPending: false,
+      });
+      fireEvent.click(view.getByRole("link", { name: "Continue" }));
+      await waitFor(() => expect(state.push).toHaveBeenCalledWith(destination));
+    },
+  );
 
   it("keeps the player on the result screen when the profile cannot load", async () => {
     state.profile = { ...state.profile, tutorialOn: true };

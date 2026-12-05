@@ -183,15 +183,40 @@ export const isTutorialPageMatch = (stepPage: string | undefined, pathname: stri
 
 /**
  * Where a fight the tutorial taught leaves the player: back where it began, from where the
- * next lesson shows the way. Undefined for a player the tutorial no longer guides.
+ * next lesson shows the way. A lesson waiting on the profile, where every other fight
+ * returns the player anyway, opens at once: the first fight's reward is claimed there,
+ * and a trip back to the map only to be sent to the profile lost new players.
+ * Undefined for a player the tutorial no longer guides.
  */
 export const getTutorialBattleReturnPage = (
   user: { tutorialOn?: boolean | null; tutorialStep?: number | null; status?: string },
   battleType: string | undefined,
+  nextLessonPage?: string,
 ) => {
   if (!isTutorialActive(user)) return undefined;
   if (user.status === "HOSPITALIZED") return "/hospital";
+  if (getTutorialStepPath(nextLessonPage) === "/profile") return "/profile";
   return battleType === "QUEST" ? "/travel" : "/battlearena";
+};
+
+/**
+ * Page of the lesson that follows a fight: the outcome's step when the saved step still
+ * teaches the fight (its progress write can lag the result), else the saved step.
+ */
+export const getTutorialNextLessonPage = (
+  steps: readonly {
+    id: string;
+    page: string;
+    onCombatWin?: string;
+    onCombatLoss?: string;
+  }[],
+  tutorialStep: number | null | undefined,
+  outcome: string | undefined,
+) => {
+  const step = steps[tutorialStep ?? 0];
+  if (!step) return undefined;
+  const nextId = outcome === "Won" ? step.onCombatWin : step.onCombatLoss;
+  return (steps.find((candidate) => candidate.id === nextId) ?? step).page;
 };
 
 /**
