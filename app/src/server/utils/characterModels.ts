@@ -453,7 +453,11 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
         shaded.add(source);
       const position = node.geometry.getAttribute("position"),
         channel = node.geometry.getAttribute("_dye_channel"),
-        region = node.geometry.getAttribute("_body_region");
+        region =
+          node.geometry.getAttribute("_dye_region") ??
+          node.geometry.getAttribute("_body_region");
+      if (region && (region.itemSize !== 1 || region.count !== position.count))
+        throw new Error("Cloth regions must label each model vertex.");
       for (let i = 0; i < position.count; i++) {
         if (
           ![position.getX(i), position.getY(i), position.getZ(i)].every(Number.isFinite)
@@ -463,7 +467,10 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
         if (!Number.isInteger(code) || code < 0 || code > characterMaterials.length)
           throw new Error("The model has an invalid dye channel.");
         if (code) materials.add(code);
-        if (code === 1 && region?.getX(i)) regions.add(region.getX(i));
+        const zone = region?.getX(i) ?? 0;
+        if (!Number.isInteger(zone) || zone < 0 || zone > 7)
+          throw new Error("The model has an invalid cloth region.");
+        if (code === 1 && zone) regions.add(zone);
       }
     });
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
