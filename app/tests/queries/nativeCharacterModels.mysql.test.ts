@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { actionLog, gameAsset, userData } from "@/drizzle/schema";
@@ -14,6 +15,7 @@ import {
   describeWithDatabase,
   getTestDatabase,
   resetTables,
+  runRawSql,
 } from "../setup/testDatabase";
 
 const staff = "native-asset-staff",
@@ -141,5 +143,93 @@ describeWithDatabase("native character model persistence", () => {
         })
       ).success,
     ).toBe(false);
+  });
+});
+
+/** Exercise the complete catalog statement against real JSON columns and repeat/concurrency guards. */
+describeWithDatabase("native character catalog migration", () => {
+  beforeEach(async () => {
+    await resetTables(gameAsset);
+    await invalidateCharacterSceneCatalog();
+  });
+  it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {
+    const db = await getTestDatabase();
+    const migration = await readFile(
+      new URL("../../drizzle/migrations/0213_third_queen_noir.sql", import.meta.url),
+      "utf8",
+    );
+    const native = migration.slice(
+      migration.indexOf("-- Native character definitions"),
+    );
+    const payload = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(native)?.[1];
+    if (!payload)
+      throw new Error("Native catalog migration requires its bounded source table");
+    const rows = JSON.parse(payload) as [
+      string,
+      string,
+      string,
+      string,
+      number,
+      "equipment",
+      string,
+    ][];
+    expect(rows.length).toBe(822);
+    expect(new Set(rows.map((row) => row[0])).size).toBe(rows.length);
+    const skipped = new Set(rows.slice(0, 3).map((row) => row[0]));
+    const sourceRows = rows.map(([id, oldSha], i) => ({
+      ...asset,
+      id: i === 2 ? id.toUpperCase() : id,
+      name: `Saved ${id}`,
+      hidden: true,
+      type: i === 1 ? ("STATIC" as const) : ("CHARACTER" as const),
+      characterManifest: {
+        ...asset.characterManifest,
+        format: undefined,
+        sha256: i === 0 ? "f".repeat(64) : oldSha,
+      },
+    }));
+    for (let start = 0; start < sourceRows.length; start += 100)
+      await db.insert(gameAsset).values(sourceRows.slice(start, start + 100));
+    const animationTable = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(
+      migration,
+    )?.[1];
+    if (!animationTable) throw new Error("Media migration requires its source table");
+    const [animationId, frames, sourceImage, targetImage] = JSON.parse(
+      animationTable,
+    )[0] as [string, number, string, string];
+    await db.insert(gameAsset).values({
+      ...asset,
+      id: animationId,
+      type: "ANIMATION",
+      image: sourceImage,
+      frames,
+      characterManifest: null,
+    });
+    await runRawSql(migration);
+    const actual = await db.query.gameAsset.findMany(),
+      byId = new Map(actual.map((row) => [row.id, row]));
+    for (const [id, oldSha, url, sha256, bytes, category, poster] of rows) {
+      const row = byId.get(id) ?? byId.get(id.toUpperCase());
+      expect(row?.name).toBe(`Saved ${id}`);
+      expect(row?.hidden).toBe(true);
+      if (skipped.has(id)) {
+        expect(row?.characterManifest?.sha256).toBe(
+          id === rows[0]![0] ? "f".repeat(64) : oldSha,
+        );
+        continue;
+      }
+      expect(row?.characterManifest).toEqual({
+        format: "model",
+        url,
+        sha256,
+        bytes,
+        category,
+      });
+      expect(row?.characterConfig).toBeNull();
+      expect(row?.image).toBe(poster);
+    }
+    expect(byId.get(animationId)?.image).toBe(targetImage);
+    await runRawSql(migration);
+    expect(await db.query.gameAsset.findMany()).toEqual(actual);
   });
 });
