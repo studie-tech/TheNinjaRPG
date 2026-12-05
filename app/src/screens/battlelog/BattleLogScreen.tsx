@@ -185,6 +185,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                   isActive={tab === "Replay"}
                   replay={replay}
                   isFullscreen={fullscreen.isFullscreen}
+                  onOpenLog={() => setTab("Log")}
                 />
               </TabsContent>
               <TabsContent

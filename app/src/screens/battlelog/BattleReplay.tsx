@@ -20,7 +20,6 @@ import {
   ID_SFX_TRANSFORMATION_SURGE,
 } from "@/drizzle/constants";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
-import CombatHistory from "@/layout/CombatHistory";
 import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
@@ -44,17 +43,19 @@ export const BattleReplay = ({
   return <BattleReplayPlayer battleId={battleId} isActive={isActive} replay={replay} />;
 };
 
-/** Present a shared recording while the spectator's full log follows the same actions. */
+/** Present public recording frames with synchronized fighter and effect panels. */
 export const BattleReplayPlayer = ({
   battleId,
   isActive = true,
   replay,
   isFullscreen = false,
+  onOpenLog,
 }: {
   battleId: string;
   isActive?: boolean;
   replay: ReturnType<typeof useBattleReplay>;
   isFullscreen?: boolean;
+  onOpenLog?: () => void;
 }) => {
   const { query, entries, complete, sync, isSyncing, isLiveConnected } = replay;
   const { fetchNextPage } = query;
@@ -75,10 +76,6 @@ export const BattleReplayPlayer = ({
   const visiblePosition = playing ? Math.min(presentedIndex, last) : position;
   const battle = frames?.[visiblePosition];
   const entry = entries[visiblePosition];
-  const presentedEntries = useMemo(
-    () => entries.slice(1, visiblePosition + 1),
-    [entries, visiblePosition],
-  );
   const assetIds = useMemo(
     () => [
       ...new Set([
@@ -250,9 +247,13 @@ export const BattleReplayPlayer = ({
       >
         <p className="text-muted-foreground text-sm">
           This battle has no usable recording, or its recording has expired. Its saved
-          action history is shown below.
+          action history is available in the Log tab.
         </p>
-        <CombatHistory battleId={battleId} />
+        {onOpenLog && (
+          <Button variant="outline" className="self-start" onClick={onOpenLog}>
+            Open battle log
+          </Button>
+        )}
       </div>
     );
 
@@ -541,9 +542,6 @@ export const BattleReplayPlayer = ({
           </div>
           <ReplayDetails
             battle={battle}
-            battleId={battleId}
-            battleRound={entry?.battleRound}
-            entries={presentedEntries}
             isFinished={complete && visiblePosition === last}
             isFullscreen={isFullscreen}
           />
