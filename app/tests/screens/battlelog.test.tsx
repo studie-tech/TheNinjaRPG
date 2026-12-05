@@ -1169,6 +1169,15 @@ it("keeps the replay frame mounted through full screen, tabs and Escape", async 
   expect(
     view.getByRole("button", { name: "Exit full screen" }).getAttribute("aria-pressed"),
   ).toBe("true");
+  const detailViews = within(view.getByRole("navigation", { name: "Replay details" }));
+  fireEvent.click(detailViews.getByRole("button", { name: "Action log" }));
+  expect(view.queryByRole("region", { name: "Fighter details" })).toBeNull();
+  expect(view.getByRole("region", { name: "Action log" })).toBeTruthy();
+  expect(view.container.querySelector("canvas")).toBe(field);
+  fireEvent.click(detailViews.getByRole("button", { name: "Next round" }));
+  expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
+  fireEvent.click(detailViews.getByRole("button", { name: "Fighters" }));
+  expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Log" }));
   fireEvent.mouseDown(view.getByRole("tab", { name: "Replay" }));
   expect(view.container.querySelector("canvas")).toBe(field);
@@ -1217,4 +1226,26 @@ it("keeps combat settings inside browser full screen and follows a system exit",
   });
   expect(view.getByRole("button", { name: "Full screen" })).toBeTruthy();
   expect(document.body.style.overflow).toBe("");
+});
+
+it("keeps fighter status beside the selected history panel on wide full-screen views", async () => {
+  vi.spyOn(mediaQuery, "useMediaQuery").mockImplementation((query) =>
+    query.includes("1600px"),
+  );
+  vi.spyOn(ReplayField, "default").mockImplementation(() => <canvas />);
+  const { view } = setup({ readReplay: () => ({ entries: makeRecording(true) }) });
+  await waitFor(() => expect(view.getByRole("slider")).toBeTruthy());
+  fireEvent.click(view.getByRole("button", { name: "Full screen" }));
+  const details = within(view.getByRole("navigation", { name: "Replay details" }));
+  expect(details.queryByRole("button", { name: "Fighters" })).toBeNull();
+  expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
+  expect(view.getByRole("region", { name: "Action log" })).toBeTruthy();
+  fireEvent.click(details.getByRole("button", { name: "Next round" }));
+  expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
+  expect(view.queryByRole("region", { name: "Action log" })).toBeNull();
+  expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Exit full screen" }));
+  expect(view.queryByRole("navigation", { name: "Replay details" })).toBeNull();
+  expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
+  expect(view.getByRole("region", { name: "Action log" })).toBeTruthy();
 });

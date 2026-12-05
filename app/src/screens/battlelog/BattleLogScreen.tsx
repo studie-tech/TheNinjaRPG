@@ -62,27 +62,42 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
         ref={fullscreen.setStageElement}
         className={cn(
           fullscreen.isFullscreen &&
-            "bg-background fixed inset-0 z-[100] overflow-y-auto p-3 sm:p-6",
+            "bg-background fixed inset-0 z-[100] h-dvh overflow-hidden p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]",
         )}
       >
-        <div className={cn(fullscreen.isFullscreen && "mx-auto max-w-7xl")}>
-          <Tabs value={tab} onValueChange={setTab}>
+        <div className={cn(fullscreen.isFullscreen && "h-full min-h-0")}>
+          <Tabs
+            value={tab}
+            onValueChange={setTab}
+            className={cn(fullscreen.isFullscreen && "h-full min-h-0")}
+          >
             <ContentBox
               title="Spectate"
+              className={cn(
+                fullscreen.isFullscreen &&
+                  "flex h-full min-h-0 max-w-none flex-col sm:max-w-none",
+              )}
+              contentClassName={cn(
+                fullscreen.isFullscreen && "min-h-0 flex-1 overflow-hidden shadow-none",
+              )}
+              padding={!fullscreen.isFullscreen}
+              noBorder={fullscreen.isFullscreen}
               subtitle={
-                date
-                  ? `Battle from ${date}`
-                  : history.isError
-                    ? "Could not load this battle"
-                    : history.isPending
-                      ? "Loading..."
-                      : "Battle not found"
+                fullscreen.isFullscreen
+                  ? undefined
+                  : date
+                    ? `Battle from ${date}`
+                    : history.isError
+                      ? "Could not load this battle"
+                      : history.isPending
+                        ? "Loading..."
+                        : "Battle not found"
               }
               defaultBackHref="/profile"
               topRightItems={[
                 {
                   key: "views",
-                  priority: 1,
+                  priority: fullscreen.isFullscreen ? 0 : 1,
                   node: (
                     <NavTabs
                       current={tab}
@@ -96,7 +111,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 },
                 {
                   key: "result",
-                  priority: 1,
+                  priority: fullscreen.isFullscreen ? 2 : 1,
                   node: entry && <BattleResultSummary entry={entry} />,
                 },
                 {
@@ -113,7 +128,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 },
                 {
                   key: "fullscreen",
-                  priority: 1,
+                  priority: fullscreen.isFullscreen ? -1 : 1,
                   node: (
                     <Button
                       type="button"
@@ -158,15 +173,27 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 },
               ]}
             >
-              <TabsContent value="Replay" forceMount hidden={tab !== "Replay"}>
+              <TabsContent
+                value="Replay"
+                forceMount
+                hidden={tab !== "Replay"}
+                className={cn(fullscreen.isFullscreen && "mt-0 h-full min-h-0")}
+              >
                 <BattleReplayPlayer
                   key={battleId}
                   battleId={battleId}
                   isActive={tab === "Replay"}
                   replay={replay}
+                  isFullscreen={fullscreen.isFullscreen}
                 />
               </TabsContent>
-              <TabsContent value="Log">
+              <TabsContent
+                value="Log"
+                className={cn(
+                  fullscreen.isFullscreen &&
+                    "mt-0 h-full overflow-y-auto overscroll-contain",
+                )}
+              >
                 <BattleReplayUpdates replay={replay} />
                 {replay.query.hasNextPage && !replay.query.isFetchNextPageError && (
                   <Loader explanation="Loading battle log" />

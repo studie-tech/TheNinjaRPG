@@ -27,12 +27,19 @@ import { cn } from "@/libs/shadui";
 export const ReplayFighters = ({
   battle,
   isFinished = false,
+  compact = false,
 }: {
   battle: ReturnedBattle;
   isFinished?: boolean;
+  compact?: boolean;
 }) => (
-  // At 432px the classic centre column fits two readable fighter panels.
-  <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
+  // Compact fullscreen cards fit side by side at 288px; regular cards need 432px.
+  <div
+    className={cn(
+      "grid grid-cols-1",
+      compact ? "gap-2 @min-[24rem]:grid-cols-2" : "gap-3 @xl:grid-cols-2",
+    )}
+  >
     {battle.usersState
       .filter((user) => !user.hidden)
       .map((user) => (
@@ -41,6 +48,7 @@ export const ReplayFighters = ({
           battle={battle}
           user={user}
           isFinished={isFinished}
+          compact={compact}
         />
       ))}
   </div>
@@ -113,10 +121,12 @@ const FighterPanel = ({
   battle,
   user,
   isFinished,
+  compact,
 }: {
   battle: ReturnedBattle;
   user: ReturnedUserState;
   isFinished: boolean;
+  compact: boolean;
 }) => {
   const health = Math.max(0, getEffectiveCurPool(user, "Health"));
   const max = getEffectiveMaxPool(user, battle.usersEffects, "Health");
@@ -127,7 +137,8 @@ const FighterPanel = ({
     <section
       aria-label={`${user.username} status`}
       className={cn(
-        "min-w-0 overflow-hidden rounded-md border border-t-4 p-3",
+        "min-w-0 overflow-hidden rounded-md border border-t-4",
+        compact ? "p-2" : "p-3",
         replaySideClass(user.direction),
       )}
     >
@@ -136,7 +147,10 @@ const FighterPanel = ({
           href={user.avatar ?? null}
           alt={`${user.username} portrait`}
           size={48}
-          className="m-0 size-12 w-12 shrink-0 rounded-md border-current"
+          className={cn(
+            "m-0 shrink-0 rounded-md border-current",
+            compact ? "size-8 w-8" : "size-12 w-12",
+          )}
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-1">

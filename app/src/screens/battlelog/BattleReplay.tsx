@@ -11,7 +11,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -23,8 +23,10 @@ import { useBattleReplay } from "@/hooks/useBattleReplay";
 import CombatHistory from "@/layout/CombatHistory";
 import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
+import { hexGridHeightRatio } from "@/libs/hexgrid";
 import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
-import { ReplayFighters, ReplayNextRound } from "@/screens/battlelog/ReplayFighters";
+import { cn } from "@/libs/shadui";
+import { ReplayDetails } from "@/screens/battlelog/ReplayDetails";
 import {
   ReplayNotifications,
   ReplayTimeline,
@@ -47,10 +49,12 @@ export const BattleReplayPlayer = ({
   battleId,
   isActive = true,
   replay,
+  isFullscreen = false,
 }: {
   battleId: string;
   isActive?: boolean;
   replay: ReturnType<typeof useBattleReplay>;
+  isFullscreen?: boolean;
 }) => {
   const { query, entries, complete, sync, isSyncing, isLiveConnected } = replay;
   const { fetchNextPage } = query;
@@ -238,7 +242,12 @@ export const BattleReplayPlayer = ({
     );
   if (!battle || !desiredBattle || !frames)
     return (
-      <div className="flex flex-col gap-3">
+      <div
+        className={cn(
+          "flex flex-col gap-3",
+          isFullscreen && "h-full overflow-y-auto overscroll-contain",
+        )}
+      >
         <p className="text-muted-foreground text-sm">
           This battle has no usable recording, or its recording has expired. Its saved
           action history is shown below.
@@ -248,11 +257,25 @@ export const BattleReplayPlayer = ({
     );
 
   return (
-    <div className="@container flex flex-col gap-3">
-      <BattleReplayUpdates replay={replay} />
-      <section aria-label="Playback controls" className="flex min-w-0 flex-col gap-1">
+    <div
+      className={cn(
+        "@container/replay flex flex-col gap-3",
+        isFullscreen && "h-full min-h-0 gap-2 overflow-hidden",
+      )}
+    >
+      <div className="shrink-0 empty:hidden">
+        <BattleReplayUpdates replay={replay} />
+      </div>
+      <section
+        aria-label="Playback controls"
+        className={cn(
+          "-order-1 flex min-w-0 shrink-0 flex-col gap-1",
+          isFullscreen &&
+            "order-2 @min-[60rem]/replay:flex-row @min-[60rem]/replay:items-center",
+        )}
+      >
         {/* Keeping transport and timeline together leaves a useful scrubber even in a 280px phone column. */}
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           <Button
             variant="ghost"
             className="size-11 shrink-0 p-0"
@@ -359,7 +382,7 @@ export const BattleReplayPlayer = ({
             </PopoverContent>
           </Popover>
         </div>
-        <div className="flex min-h-8 min-w-0 items-center justify-between gap-2 text-sm">
+        <div className="flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-2 text-sm">
           <span
             className="min-w-0 truncate tabular-nums"
             title={
@@ -442,50 +465,90 @@ export const BattleReplayPlayer = ({
           </Button>
         )}
       </section>
-      <ReplayNotifications
-        battle={battle}
-        entry={entry}
-        playing={playing && isActive}
-        isFinished={complete && visiblePosition === last}
-        previousBattle={frames[visiblePosition - 1]}
-        seek={seek}
-      />
-      <ReplayField
-        key={battleId}
-        seek={seek}
-        battle={desiredBattle}
-        resourceBattle={battle}
-        assetIds={assetIds}
-        onPresent={present}
-        actorId={entries[position]?.userId}
-        animate={isActive && playing && position > 0 && position < last + 1}
-      />
-      <ReplayTimeline
-        entries={entries}
-        frames={frames}
-        position={visiblePosition}
-        onSelect={jump}
-      />
-      <ReplayFighters
-        battle={battle}
-        isFinished={complete && visiblePosition === last}
-      />
-      <ReplayNextRound
-        battle={battle}
-        isFinished={complete && visiblePosition === last}
-      />
-      <section aria-label="Action log">
-        <CombatHistory
-          battleId={battleId}
-          battleRound={entry?.battleRound}
-          entries={presentedEntries}
+      <div className="shrink-0">
+        <ReplayNotifications
+          battle={battle}
+          entry={entry}
+          playing={playing && isActive}
+          isFinished={complete && visiblePosition === last}
+          previousBattle={frames[visiblePosition - 1]}
+          seek={seek}
         />
-      </section>
-      <p className="text-muted-foreground text-xs">
-        Modifier bars total active percentage points, including gear and keystones.
-        Conditions are listed with each effect; these bars do not predict damage.
-        Replays expire with their battle logs.
-      </p>
+      </div>
+      <div
+        className={cn(
+          isFullscreen
+            ? "@container/stage [container-type:size] min-h-0 flex-1"
+            : "contents",
+        )}
+        style={
+          {
+            "--replay-field-ratio": hexGridHeightRatio(battle.width, battle.height),
+          } as CSSProperties
+        }
+      >
+        {/* In landscape at 720px two usable panels fit; size the map from height on short, wide screens. */}
+        <div
+          className={cn(
+            isFullscreen
+              ? "grid h-full min-h-0 grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_4.5rem),60cqh))_minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
+              : "contents",
+          )}
+        >
+          <div
+            className={cn(
+              isFullscreen ? "flex min-h-0 min-w-0 flex-col gap-2" : "contents",
+            )}
+          >
+            <div
+              className={cn(
+                isFullscreen
+                  ? "bg-muted/30 [container-type:size] flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md"
+                  : "contents",
+              )}
+            >
+              <div
+                className={cn(!isFullscreen && "contents")}
+                style={
+                  isFullscreen
+                    ? {
+                        width:
+                          "min(100cqw, calc((100cqh - 2px) / var(--replay-field-ratio)))",
+                      }
+                    : undefined
+                }
+              >
+                <ReplayField
+                  key={battleId}
+                  seek={seek}
+                  battle={desiredBattle}
+                  resourceBattle={battle}
+                  assetIds={assetIds}
+                  onPresent={present}
+                  actorId={entries[position]?.userId}
+                  animate={isActive && playing && position > 0 && position < last + 1}
+                />
+              </div>
+            </div>
+            <div className="min-w-0 shrink-0">
+              <ReplayTimeline
+                entries={entries}
+                frames={frames}
+                position={visiblePosition}
+                onSelect={jump}
+              />
+            </div>
+          </div>
+          <ReplayDetails
+            battle={battle}
+            battleId={battleId}
+            battleRound={entry?.battleRound}
+            entries={presentedEntries}
+            isFinished={complete && visiblePosition === last}
+            isFullscreen={isFullscreen}
+          />
+        </div>
+      </div>
     </div>
   );
 };
