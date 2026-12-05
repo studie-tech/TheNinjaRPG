@@ -117,6 +117,69 @@ describe("3D character colours", () => {
     );
   });
 
+  it("preserves painted emblems under a base dye and uses each material's own shading reference", () => {
+    const source = new Uint8Array([128, 128, 128, 255, 128, 128, 128, 200]);
+    const metadata = {
+      ...mask,
+      fixedZero: true,
+      channels: ["02"],
+      references: [0.25, 0.5],
+    };
+    const dyed = colorCharacterPixels(source, metadata, {
+      base: [0, 0, 1],
+      materials: { metal: [1, 0, 0] },
+    });
+    expect(dyed.slice(0, 4)).toEqual(source.slice(0, 4));
+    expect(dyed[4]).toBeGreaterThan(170);
+    expect(dyed[4]).toBeLessThan(190);
+    expect(dyed[5]).toBe(0);
+    expect(dyed[6]).toBe(0);
+    expect(dyed[7]).toBe(200);
+    expect(() =>
+      colorCharacterPixels(source, { ...metadata, references: [0] }, {}),
+    ).toThrow("invalid");
+    expect(() =>
+      colorCharacterPixels(source, { ...metadata, references: Array(9).fill(1) }, {}),
+    ).toThrow("invalid");
+  });
+
+  it("shares matching painted palettes until the final actor releases them and keeps original colours on the source texture", () => {
+    const texture = new DataTexture(
+      new Uint8Array([128, 128, 128, 255, 128, 128, 128, 255]),
+      2,
+      1,
+    );
+    texture.colorSpace = SRGBColorSpace;
+    const source = new MeshStandardMaterial({ map: texture });
+    source.userData.characterDyes = mask;
+    const original = createCharacterColorMaterial(source, {});
+    expect(original.material).toBe(source);
+    original.dispose();
+    const a = createCharacterColorMaterial(source, {
+      base: [1, 0, 0],
+      hair: [0, 1, 0],
+    });
+    const b = createCharacterColorMaterial(source, {
+      base: [1, 0, 0],
+      hair: [0, 0, 1],
+    });
+    expect(a.material).toBe(b.material);
+    let disposed = 0;
+    a.material.addEventListener("dispose", () => disposed++);
+    a.material.map?.addEventListener("dispose", () => disposed++);
+    a.dispose();
+    expect(disposed).toBe(0);
+    expect(b.material.map?.image).toBeDefined();
+    b.dispose();
+    b.dispose();
+    expect(disposed).toBe(2);
+    const next = createCharacterColorMaterial(source, { base: [1, 0, 0] });
+    expect(next.material).not.toBe(a.material);
+    next.dispose();
+    texture.dispose();
+    source.dispose();
+  });
+
   it("releases derived palettes exactly once without disposing or changing leased materials", () => {
     const texture = new DataTexture(
       new Uint8Array([128, 128, 128, 255, 128, 128, 128, 255]),
