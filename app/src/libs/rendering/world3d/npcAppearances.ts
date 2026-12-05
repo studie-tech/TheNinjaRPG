@@ -1671,4 +1671,130 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJvWQ2jpEmSnXwslYEpV1yOeNL8gMtqhjPdf36"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "red",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "LEGS",
+            profile: "pants",
+            color: "black",
+            materialColors: {},
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-26461ceca3",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "red",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-43568c5d3f",
+            color: "red",
+            materialColors: {
+              cloth: "black",
+              secondary: "red",
+              leather: "red",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "sash",
+            color: "red",
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {},
+          },
+          {
+            slot: "HAND_1",
+            profile: "katana",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              leather: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "hood-sack",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "AURA",
+            profile: "flame-aura",
+            color: "orange",
+            materialColors: {
+              cloth: "orange",
+              secondary: "yellow",
+            },
+          },
+          {
+            slot: "EYES",
+            profile: "glowing-eyes",
+            color: "red",
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJuJlo2UCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "shadow-body",
+            color: "shadow",
+          },
+          {
+            slot: "head",
+            profile: "shadow-head",
+            color: "shadow",
+          },
+          {
+            slot: "AURA",
+            profile: "flame-aura",
+            color: "blue",
+            materialColors: {
+              cloth: "ice",
+              secondary: "ice-core",
+            },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA"],
+    },
   ];
