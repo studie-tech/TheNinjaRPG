@@ -17,6 +17,25 @@ export const characterFlameValidator = z.object({
   height: z.number().positive().max(8),
 });
 
+/** Local negative-Y links keep secondary cloth motion bounded and independent of the body rig. */
+export const characterClothValidator = z.object({
+  length: z.number().positive().max(2),
+  stiffness: z.number().min(0).max(1).default(0.25),
+  sway: z.number().min(0).max(0.35).default(0.06),
+  radius: z.number().min(0.005).max(0.25).default(0.02),
+  support: z
+    .array(
+      z.tuple([
+        z.number().min(-4).max(4),
+        z.number().min(-4).max(4),
+        z.number().min(-4).max(4),
+      ]),
+    )
+    .min(1)
+    .max(128)
+    .optional(),
+});
+
 const resource = z.object({
   url: characterMediaUrlValidator,
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
