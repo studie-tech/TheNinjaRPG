@@ -17,7 +17,10 @@ import {
   type CharacterModelSources,
   readCharacterModelIndex,
 } from "@/libs/rendering/world3d/modelProfile";
-import type { CharacterModelProfile } from "@/validators/characterModel";
+import type {
+  CharacterModelDetail,
+  CharacterModelProfile,
+} from "@/validators/characterModel";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
@@ -37,6 +40,7 @@ export const loadCharacterModelAppearance = async (
   options: {
     sources?: CharacterModelSources;
     profiles?: ReadonlyMap<string, CharacterModelProfile>;
+    detail?: CharacterModelDetail;
   } = {},
 ) => {
   signal.throwIfAborted();
@@ -103,12 +107,16 @@ export const loadCharacterModelAppearance = async (
     const canonical = definitions.get("body");
     const rig = canonical?.variants[appearance.body].main[0];
     if (!rig) throw new Error("Canonical character rig is unavailable");
+    const detail = options.detail ?? "full";
+    const variants = [rig, ...plan.map((piece) => piece.variant)];
+    const media = (variant: typeof rig, level: CharacterModelDetail) =>
+      (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
     const [base, clip, pieces] = await Promise.all([
-      load(rig.media),
+      load(media(rig, detail)),
       animation.resource,
       Promise.all(
         plan.map(async (piece) => {
-          const model = await load(piece.variant.media);
+          const model = await load(media(piece.variant, detail));
           signal.throwIfAborted();
           return characterModelPiece(model, piece);
         }),
@@ -123,6 +131,12 @@ export const loadCharacterModelAppearance = async (
       ...actor,
       clip,
       dispose,
+      /** Missing tiers share full geometry without rebuilding it on every zoom update. */
+      matchesDetail: (next: CharacterModelDetail) =>
+        !disposed &&
+        variants.every(
+          (variant) => media(variant, next).sha256 === media(variant, detail).sha256,
+        ),
       /** Reuse the rig when a motion keeps the same physical hand selections and covered body regions. */
       matchesAnimationLayout: (animation: CharacterAnimationName) => {
         if (disposed) return false;

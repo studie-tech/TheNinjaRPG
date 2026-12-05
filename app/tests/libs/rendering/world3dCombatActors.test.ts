@@ -44,6 +44,7 @@ const makeMotion = (signal: AbortSignal) => {
     root,
     prepare: vi.fn(async () => {}),
     dispose,
+    setDetail: vi.fn(),
     readyFor: vi.fn(() => true),
     duration: vi.fn(() => 1),
     hasMissingAnimations: () => false,

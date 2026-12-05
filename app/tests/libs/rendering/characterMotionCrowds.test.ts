@@ -21,6 +21,7 @@ it("shares only motions with the same physical grip and releases each model and 
     async (_, animation) => {
       const model = {
         dispose: vi.fn(),
+        matchesDetail: () => true,
         matchesAnimationLayout: (other: string) =>
           animation === "slash" ? other === "slash" : other !== "slash",
       };

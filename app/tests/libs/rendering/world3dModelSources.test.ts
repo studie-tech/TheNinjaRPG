@@ -62,7 +62,7 @@ const setup = () => {
     part = new Group();
   part.name = "Outfit";
   root.add(part);
-  vi.spyOn(media, "acquireModelMedia").mockImplementation(() => {
+  const mediaRead = vi.spyOn(media, "acquireModelMedia").mockImplementation(() => {
     const release = vi.fn();
     releases.push(release);
     return {
@@ -84,7 +84,17 @@ const setup = () => {
   const assemble = vi
     .spyOn(models, "createCharacterModel")
     .mockReturnValue({ root: new Group(), skeleton: new Skeleton(), dispose });
-  return { body, shirt, directory, index, acquire, releases, assemble, dispose };
+  return {
+    body,
+    shirt,
+    directory,
+    index,
+    acquire,
+    releases,
+    assemble,
+    dispose,
+    mediaRead,
+  };
 };
 it("loads saved native sources without consulting deployment geometry and releases every lease", async () => {
   const f = setup();
@@ -155,4 +165,57 @@ it("acquires no profiles when a scene is cancelled during directory loading", as
   pending.resolve(f.directory);
   await expect(request).rejects.toThrow();
   expect(f.acquire).not.toHaveBeenCalled();
+});
+
+it("loads only the selected geometry tier and shares it with the canonical rig", async () => {
+  const f = setup();
+  const base = f.body.variants.female.main[0]!,
+    shirt = f.shirt.variants.female.main[0]!;
+  base.detail = {
+    distant: {
+      ...base.media,
+      sha256: "c".repeat(64),
+      url: base.media.url + "-body-distant",
+    },
+  };
+  shirt.detail = {
+    distant: {
+      ...shirt.media,
+      sha256: "d".repeat(64),
+      url: shirt.media.url + "-shirt-distant",
+    },
+  };
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+    {
+      sources: async () => f.directory,
+      detail: "distant",
+    },
+  );
+  const reads = f.mediaRead.mock.calls.map(([ref]) => ref.sha256);
+  expect(reads).toEqual(["c".repeat(64), "c".repeat(64), "d".repeat(64)]);
+  expect(actor.matchesDetail("distant")).toBe(true);
+  expect(actor.matchesDetail("full")).toBe(false);
+  actor.dispose();
+});
+
+it("reuses full geometry for absent detail levels without changing dyes or coverage", async () => {
+  const f = setup();
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+    {
+      sources: async () => f.directory,
+      detail: "distant",
+    },
+  );
+  expect(actor.matchesDetail("full")).toBe(true);
+  expect(actor.matchesDetail("medium")).toBe(true);
+  expect(f.assemble.mock.calls[0]?.[1][1]?.colors?.base).toEqual(
+    f.shirt.metadata.materialPalette?.red,
+  );
+  actor.dispose();
 });

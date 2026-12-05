@@ -38,7 +38,7 @@ const glb = (data: unknown, binary?: Uint8Array) => {
 };
 
 /** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
-const zonedModel = (zones: number[]) => {
+const zonedModel = (zones: number[], jointName = "root") => {
   const arrays = [
     ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
     ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
@@ -61,6 +61,7 @@ const zonedModel = (zones: number[]) => {
   return glb(
     {
       ...document(),
+      nodes: [{ name: "Outfit", mesh: 0, skin: 0 }, { name: jointName }],
       scene: 0,
       scenes: [{ nodes: [0, 1] }],
       buffers: [{ byteLength: binary.byteLength }],
@@ -224,5 +225,50 @@ it("preserves the role of core designs used by player appearance recipes", async
   input.metadata.category = "equipment";
   await expect(validateCharacterModelResources(input, previous)).rejects.toThrow(
     "keep their role",
+  );
+});
+
+it("inspects every detail resource and rejects reduced geometry that drops a dye region", async () => {
+  const model = nativeCharacterModel(),
+    payloads = new Map<string, Uint8Array<ArrayBuffer>>();
+  const reference = (name: string, zones: number[], jointName = "root") => {
+    const raw = zonedModel(zones, jointName),
+      packed = gzipSync(raw);
+    const ref = {
+      url: `https://uploadthing.b-cdn.net/f/detail-${name}`,
+      sha256: createHash("sha256").update(packed).digest("hex"),
+      bytes: packed.length,
+      decodedBytes: raw.length,
+    };
+    payloads.set(ref.url, packed);
+    return ref;
+  };
+  const full = reference("full", [2, 2, 2]),
+    lower = reference("lower", [2, 2, 2]),
+    invalid = reference("invalid", [1, 1, 1]);
+  for (const body of ["male", "female"] as const) {
+    const row = model.variants[body].main[0]!;
+    row.media = full;
+    row.detail = { distant: lower };
+  }
+  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const bytes = payloads.get(String(input));
+    if (!bytes) throw new Error("Unexpected resource");
+    return new Response(bytes);
+  });
+  const checked = await validateCharacterModelResources(model, null);
+  expect(checked.presentation.surfaces.male.regions).toEqual([2]);
+  expect(read.mock.calls.some(([url]) => url === lower.url)).toBe(true);
+  model.variants.female.main[0]!.detail!.distant = invalid;
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve every dye surface",
+  );
+  model.variants.female.main[0]!.detail!.distant = reference(
+    "wrong-rig",
+    [2, 2, 2],
+    "missing-root",
+  );
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "preserve the source rig",
   );
 });
