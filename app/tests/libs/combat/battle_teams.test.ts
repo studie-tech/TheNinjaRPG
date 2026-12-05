@@ -154,7 +154,7 @@ describe("fixed combat teams", () => {
       expect(!!getTargetUser(users, target, tile, hero.userId)).toBe(expected);
       expect(
         isValidMove({
-          action: { target } as CombatAction,
+          action: { target, effects: [] } as CombatAction,
           user: hero,
           users,
           target: tile,

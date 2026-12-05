@@ -33,7 +33,6 @@ import {
 } from "@/libs/combat/util";
 import type { Point2D, TerrainHex, UserLocation } from "@/libs/hexgrid";
 import { findHex, PathCalculator } from "@/libs/hexgrid";
-import { getRandomElement } from "@/utils/array";
 import { secureRandomInt } from "@/utils/math";
 import type { ZodAllAiAction, ZodAllAiCondition } from "@/validators/ai";
 import {
@@ -189,8 +188,12 @@ export const performAIaction = (
     const allies = combatants.filter((u) => areBattleAllies(u, user));
     // Derived for convenience
     const userWithDistance = { ...user, path: undefined, distance: 0 };
-    const randomEnemy = getRandomElement(enemies);
-    const randomAlly = getRandomElement(allies);
+    const randomEnemy = enemies.length
+      ? enemies[secureRandomInt(enemies.length)]
+      : undefined;
+    const randomAlly = allies.length
+      ? allies[secureRandomInt(allies.length)]
+      : undefined;
     const distances = new Map<TerrainHex, number>();
     const getDistance = (target: {
       hex?: TerrainHex;
