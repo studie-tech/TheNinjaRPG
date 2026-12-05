@@ -195,6 +195,9 @@ export const canTransferJutsu = (user?: UserData) => {
 export const isSiteOwnerAccount = (user: Pick<UserData, "username">) =>
   user.username === CREATOR_USERNAME;
 
+/** Staff review records and aggregates are restricted to the owner role. */
+export const canViewStaffReviews = (role?: UserRole) => role === "OWNER";
+
 export const canUseMonitoringTests = (role: UserRole) => {
   return ["OWNER"].includes(role);
 };

@@ -144,17 +144,21 @@ export const listUserDataForGET = (client: Pick<DrizzleClient, "query">) =>
 
 /** List written reviews for one staff member after the previous monthly claim time. */
 export const listUserReviewForGET = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
   since: Date,
   user: { userId: string },
 ) =>
-  client.query.userReview.findMany({
-    where: and(
-      gt(userReview.createdAt, since),
-      ne(userReview.review, ""),
-      eq(userReview.targetUserId, user.userId),
-    ),
-  });
+  client
+    .select({ id: userReview.id, review: userReview.review })
+    .from(userReview)
+    .where(
+      and(
+        gt(userReview.createdAt, since),
+        ne(userReview.review, ""),
+        eq(userReview.targetUserId, user.userId),
+        latestStaffReview(client),
+      ),
+    );
 
 /** Build the `userReportComment` selection for `comment`, using predicates on `reportId`, `id`, `decision`. */
 export const selectUserReportCommentForComment = (
@@ -865,47 +869,44 @@ export const insertReportLogForClearNindo = (
     targetUserId: input.userId,
   });
 
-/** Build the `userReview` listing for `getUserStaffReviews`, using predicates on `authorUserId`. */
+/** Select only the latest submission for each reviewer/staff pair, including equal-time ties. */
+const latestStaffReview = (client: Pick<DrizzleClient, "select">) => {
+  const newer = alias(userReview, "newerStaffReview");
+  return notExists(
+    client
+      .select({ id: newer.id })
+      .from(newer)
+      .where(
+        and(
+          eq(newer.authorUserId, userReview.authorUserId),
+          eq(newer.targetUserId, userReview.targetUserId),
+          or(
+            gt(newer.createdAt, userReview.createdAt),
+            and(eq(newer.createdAt, userReview.createdAt), gt(newer.id, userReview.id)),
+          ),
+        ),
+      ),
+  );
+};
+
+/** Read the signed-in player's current submissions without identifiers or IP addresses. */
 export const listUserReviewForGetUserStaffReviews = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
   ctx: { userId: string },
-) =>
-  client.query.userReview.findMany({
-    where: eq(userReview.authorUserId, ctx.userId),
-  });
-
-/** Build the `userReview` lookup for `upsertStaffReview`, using predicates on `targetUserId` and `authorUserId`. */
-export const findUserReviewForUpsertStaffReview = (
-  client: Pick<DrizzleClient, "query">,
-  input: { staffUserId: string },
-  ctx: { userId: string },
-) =>
-  client.query.userReview.findFirst({
-    where: and(
-      eq(userReview.targetUserId, input.staffUserId),
-      eq(userReview.authorUserId, ctx.userId),
-    ),
-  });
-
-/** Build the `userReview` update for `upsertStaffReview`, using predicates on `id`. */
-export const updateUserReviewForUpsertStaffReview = (
-  client: Pick<DrizzleClient, "update">,
-  input: { positive?: undefined | false | true; review: string },
-  review: { id: string },
 ) =>
   client
-    .update(userReview)
-    .set({
-      positive: input.positive,
-      review: input.review,
-      createdAt: new Date(),
+    .select({
+      targetUserId: userReview.targetUserId,
+      positive: userReview.positive,
+      review: userReview.review,
     })
-    .where(eq(userReview.id, review.id));
+    .from(userReview)
+    .where(and(eq(userReview.authorUserId, ctx.userId), latestStaffReview(client)));
 
-/** Build the `userReview` insert for `upsertStaffReview`. */
+/** Append a submission so changing a rating preserves its history. One statement owns the write. */
 export const insertUserReviewForUpsertStaffReview = (
   client: Pick<DrizzleClient, "insert">,
-  input: { staffUserId: string; positive?: undefined | false | true; review: string },
+  input: { staffUserId: string; positive: boolean; review: string },
   ctx: { userId: string; userIp: string },
 ) =>
   client.insert(userReview).values({
@@ -916,6 +917,77 @@ export const insertUserReviewForUpsertStaffReview = (
     positive: input.positive,
     review: input.review,
   });
+
+/** Read rating revisions for owner analytics; written feedback and IP addresses are unnecessary. */
+export const listStaffReviewRatings = (client: Pick<DrizzleClient, "select">) =>
+  client
+    .select({
+      authorUserId: userReview.authorUserId,
+      targetUserId: userReview.targetUserId,
+      positive: userReview.positive,
+      createdAt: userReview.createdAt,
+    })
+    .from(userReview)
+    .orderBy(asc(userReview.createdAt), asc(userReview.id));
+
+/** Include current staff and former staff who still have review records. */
+export const listReviewedStaff = (client: Pick<DrizzleClient, "select">) =>
+  client
+    .select({
+      userId: userData.userId,
+      username: userData.username,
+      role: userData.role,
+      avatar: userData.avatar,
+    })
+    .from(userData)
+    .where(
+      or(
+        ne(userData.role, "USER"),
+        inArray(
+          userData.userId,
+          client.select({ id: userReview.targetUserId }).from(userReview),
+        ),
+      ),
+    )
+    .orderBy(asc(userData.username));
+
+/** Page through current anonymous feedback after the caller has verified owner access. */
+export const listStaffReviewFeedback = (
+  client: Pick<DrizzleClient, "select">,
+  input: {
+    staffUserId: string;
+    positive?: boolean;
+    cursor?: { id: string; createdAt: Date };
+  },
+) =>
+  client
+    .select({
+      id: userReview.id,
+      positive: userReview.positive,
+      review: userReview.review,
+      createdAt: userReview.createdAt,
+    })
+    .from(userReview)
+    .where(
+      and(
+        eq(userReview.targetUserId, input.staffUserId),
+        latestStaffReview(client),
+        input.positive === undefined
+          ? undefined
+          : eq(userReview.positive, input.positive),
+        input.cursor
+          ? or(
+              lt(userReview.createdAt, input.cursor.createdAt),
+              and(
+                eq(userReview.createdAt, input.cursor.createdAt),
+                lt(userReview.id, input.cursor.id),
+              ),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(desc(userReview.createdAt), desc(userReview.id))
+    .limit(21);
 
 /** Build the `automatedModeration` selection for `getUserModerationSummary`, using predicates on `userId`. */
 export const selectAutomatedModerationForGetUserModerationSummary = (

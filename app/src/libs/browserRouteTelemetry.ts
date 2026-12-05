@@ -108,6 +108,7 @@ export const PUBLIC_PAGE_ROUTES = [
   "/manual/kessen/balance",
   "/manual/logs",
   "/manual/opinions",
+  "/manual/opinions/reviews",
   "/manual/polls",
   "/manual/pvp_rank",
   "/manual/quest",

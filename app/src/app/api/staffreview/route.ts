@@ -10,6 +10,7 @@ import { listUserDataForGET, listUserReviewForGET } from "@/queries/reports";
 import { createConvo } from "@/routers/comments";
 import { drizzleDB } from "@/server/db";
 import { authenticateCronRequest } from "@/server/utils/cron";
+import { htmlToModerationText } from "@/utils/sanitize";
 
 const TIMER_NAME = "timer-720h";
 
@@ -35,7 +36,9 @@ export async function GET(request: Request) {
           user,
         );
         if (!results.length) return;
-        const allText = results.map((r) => r.review).join("\n");
+        const allText = results
+          .map((r) => htmlToModerationText(r.review, { preserveWhitespace: true }))
+          .join("\n");
 
         // Review
         const { text } = await generateText({

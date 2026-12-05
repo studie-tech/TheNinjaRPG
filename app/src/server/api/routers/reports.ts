@@ -1,4 +1,5 @@
 import { gt } from "drizzle-orm";
+import { escapeText } from "entities";
 import { z } from "zod";
 import {
   ActiveBanStates,
@@ -14,6 +15,7 @@ import { getRelatedReports } from "@/libs/moderation/reportSearch";
 import { buildModBotStats } from "@/libs/moderation/stats";
 import { generateModerationDecision, getAdditionalContext } from "@/libs/moderator";
 import { getServerPusher } from "@/libs/pusher";
+import { buildStaffReviewOverview } from "@/libs/staffReviews";
 import { findConversationCommentById } from "@/queries/comments";
 import { fetchImage } from "@/queries/conceptart";
 import { findForumPost } from "@/queries/forum";
@@ -27,13 +29,15 @@ import {
   clearUserSilenceWithoutActiveReport,
   clearUserTradeBanWithoutActiveReport,
   findConversationForGetInfraction,
-  findUserReviewForUpsertStaffReview,
   insertHistoricalAvatarForUpdateUserAvatar,
   insertReportLogForClearNindo,
   insertReportLogForUpdateUserAvatar,
   insertUserReport,
   insertUserReportDecisionComment,
   insertUserReviewForUpsertStaffReview,
+  listReviewedStaff,
+  listStaffReviewFeedback,
+  listStaffReviewRatings,
   listUserReportForGetUserReports,
   listUserReportForLoadReports,
   listUserReviewForGetUserStaffReviews,
@@ -56,7 +60,6 @@ import {
   updateUserDataForWarn,
   updateUserReportForCreate,
   updateUserReportForEscalate,
-  updateUserReviewForUpsertStaffReview,
 } from "@/queries/reports";
 import { createUserAvatar } from "@/routers/avatar";
 import {
@@ -84,9 +87,11 @@ import {
   canSeeSecretData,
   canSilenceUsers,
   canTimeoutUsers,
+  canViewStaffReviews,
   canWarnUsers,
   isStaffRole,
 } from "@/utils/permissions";
+import { htmlToModerationText } from "@/utils/sanitize";
 import {
   getMillisecondsFromTimeUnit,
   getUtcDayWindowStart,
@@ -686,30 +691,74 @@ export const reportsRouter = createTRPCRouter({
       ]);
       return { success: true, message: "Nindo cleared" };
     }),
+  getStaffReviewOverview: protectedProcedure
+    .input(z.object({ days: z.union([z.literal(30), z.literal(90), z.literal(365)]) }))
+    .query(async ({ ctx, input }) => {
+      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      // Review records must never be fetched speculatively alongside authorization.
+      if (!canViewStaffReviews(user.role))
+        throw serverError("FORBIDDEN", "Only the owner can view staff reviews");
+      const [staff, ratings] = await Promise.all([
+        listReviewedStaff(ctx.drizzle),
+        listStaffReviewRatings(ctx.drizzle),
+      ]);
+      // Reviewer identifiers are used only to count each person's latest vote, never returned.
+      return buildStaffReviewOverview(staff, ratings, input.days, new Date());
+    }),
+  getStaffReviewFeedback: protectedProcedure
+    .input(
+      z.object({
+        staffUserId: z.string().min(1),
+        positive: z.boolean().optional(),
+        cursor: z.object({ id: z.string(), createdAt: z.date() }).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      if (!canViewStaffReviews(user.role))
+        throw serverError("FORBIDDEN", "Only the owner can view staff reviews");
+      const rows = await listStaffReviewFeedback(ctx.drizzle, input);
+      // Plain text prevents feedback from loading tracking images, embeds or executable markup.
+      const data = rows.slice(0, 20).map((row) => ({
+        ...row,
+        review: htmlToModerationText(row.review, { preserveWhitespace: true }),
+      }));
+      const last = data.at(-1);
+      return {
+        data,
+        nextCursor:
+          rows.length > 20 && last
+            ? { id: last.id, createdAt: last.createdAt }
+            : undefined,
+      };
+    }),
   getUserStaffReviews: protectedProcedure.query(async ({ ctx }) => {
-    return await listUserReviewForGetUserStaffReviews(ctx.drizzle, ctx);
+    const rows = await listUserReviewForGetUserStaffReviews(ctx.drizzle, ctx);
+    return rows.map((row) => ({
+      ...row,
+      review: htmlToModerationText(row.review, { preserveWhitespace: true }),
+    }));
   }),
   upsertStaffReview: protectedProcedure
     .input(userReviewSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
-      const [user, target, review] = await Promise.all([
+      const [user, target] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchUser(ctx.drizzle, input.staffUserId),
-        findUserReviewForUpsertStaffReview(ctx.drizzle, input, ctx),
       ]);
-      // Guard
       if (user.isBanned) return errorResponse("You are banned and cannot post reviews");
       if (!isStaffRole(target.role)) return errorResponse("You cannot review users");
-      // Mutate
-      if (review) {
-        await updateUserReviewForUpsertStaffReview(ctx.drizzle, input, review);
-        return { success: true, message: "Staff review updated" };
-      } else {
-        await insertUserReviewForUpsertStaffReview(ctx.drizzle, input, ctx);
-        return { success: true, message: "Staff review created" };
-      }
+      const result = await insertUserReviewForUpsertStaffReview(
+        ctx.drizzle,
+        // Store textarea text as HTML text so legacy rich reviews share the same read path.
+        { ...input, review: escapeText(input.review) },
+        ctx,
+      );
+      if (!result.rowsAffected)
+        return errorResponse("Your review could not be saved. Try again.");
+      return { success: true, message: "Staff review saved" };
     }),
   getUserModerationSummary: protectedProcedure
     .input(z.object({ userId: z.string().optional() }))

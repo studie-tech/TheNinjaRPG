@@ -47,10 +47,12 @@ beforeEach(() => {
       userData: {
         findMany: async () => staff,
       },
-      userReview: {
-        findMany: async () => [{ review: "Helpful and quick to respond" }],
-      },
     },
+    select: () => ({
+      from: () => ({
+        where: async () => [{ id: "review", review: "Helpful and quick to respond" }],
+      }),
+    }),
     insert: (table: object) => ({
       values: async (data: Record<string, unknown> | Record<string, unknown>[]) => {
         if (storageFailure === "all") throw new Error("Storage unavailable");

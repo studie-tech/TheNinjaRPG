@@ -30,8 +30,8 @@ export type ReportCommentSchema = z.infer<typeof reportCommentSchema>;
 
 export const userReviewSchema = z.object({
   staffUserId: z.string(),
-  review: z.string(),
-  positive: z.boolean().optional(),
+  review: z.string().trim().max(10000),
+  positive: z.boolean(),
 });
 export type UserReviewSchema = z.infer<typeof userReviewSchema>;
 
