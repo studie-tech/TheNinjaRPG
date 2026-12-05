@@ -1,5 +1,10 @@
-import type { AnimationClip, AnimationMixer, Object3D } from "three";
+import type { AnimationClip, AnimationMixer, Bone, Object3D } from "three";
 import { Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import {
+  configureCharacterCloth,
+  restoreCharacterCloth,
+  sampleCharacterCloth,
+} from "@/libs/rendering/world3d/characterCloth";
 
 const equipment = new WeakMap<Object3D, EquipmentState>();
 const up = new Vector3(0, 1, 0);
@@ -8,8 +13,10 @@ const up = new Vector3(0, 1, 0);
 export const configureCharacterEquipment = (
   root: Object3D,
   sockets: readonly Object3D[],
+  cloth: readonly Bone[] = [],
 ) => {
-  if (!sockets.length) return () => {};
+  const releaseCloth = configureCharacterCloth(root, cloth);
+  if (!sockets.length) return releaseCloth;
   root.updateMatrixWorld(true);
   const states: HeldEquipment[] = [];
   for (const socket of sockets) {
@@ -70,6 +77,7 @@ export const configureCharacterEquipment = (
   return () => {
     restoreCharacterEquipment(root);
     equipment.delete(root);
+    releaseCloth();
   };
 };
 
@@ -79,6 +87,7 @@ export const characterEquipmentSockets = (root: Object3D) =>
 
 /** Return equipment to its fitted hand before a different motion or a backwards seek. */
 export const restoreCharacterEquipment = (root: Object3D) => {
+  restoreCharacterCloth(root);
   for (const state of equipment.get(root)?.states ?? []) {
     if (state.socket.parent === state.parent) continue;
     state.parent.add(state.socket);
@@ -89,8 +98,19 @@ export const restoreCharacterEquipment = (root: Object3D) => {
   }
 };
 
-/** Sample release, gravity and a flat landing from explicit clip time, shared by portraits, actors and crowd baking. */
+/** Sample held equipment and cloth from one explicit clock, shared by portraits, actors and crowd baking. */
 export const sampleCharacterEquipment = (
+  root: Object3D,
+  mixer: AnimationMixer,
+  clip: AnimationClip,
+  seconds: number,
+) => {
+  sampleHeldEquipment(root, mixer, clip, seconds);
+  sampleCharacterCloth(root, clip, seconds);
+};
+
+/** Retain authored hand momentum and a solid landing without advancing the caller's clip clock. */
+const sampleHeldEquipment = (
   root: Object3D,
   mixer: AnimationMixer,
   clip: AnimationClip,

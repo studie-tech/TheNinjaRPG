@@ -156,6 +156,28 @@ it("accepts bounded native geometry and the selected named skinned part", () => 
   rig.skins[0]!.joints = [99];
   expect(() => validateCharacterModelDocument(glb(rig), variant)).toThrow("rig");
 });
+it("accepts declared cloth links and rejects controls outside the skin or their reserved namespace", () => {
+  const data = {
+    ...document(),
+    nodes: [
+      { name: "Outfit", mesh: 0, skin: 0, children: [1] },
+      { name: "cloth_cape_tail", extras: { characterCloth: { length: 0.4 } } },
+    ],
+  };
+  expect(() => validateCharacterModelDocument(glb(data), variant)).not.toThrow();
+  const invalid = structuredClone(data);
+  invalid.nodes[1]!.extras!.characterCloth.length = -1;
+  expect(() => validateCharacterModelDocument(glb(invalid), variant)).toThrow();
+  invalid.nodes[1]!.extras!.characterCloth.length = 0.4;
+  invalid.nodes[1]!.name = "spine_03";
+  expect(() => validateCharacterModelDocument(glb(invalid), variant)).toThrow(
+    "reserved joint names",
+  );
+  data.skins[0]!.joints = [0];
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "reserved joint names",
+  );
+});
 it("accepts bounded rigid unlit flames and rejects skin-bound or lit emitters", () => {
   const data = {
     ...document(),
