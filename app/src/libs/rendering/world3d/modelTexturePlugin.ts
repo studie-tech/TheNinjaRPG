@@ -20,7 +20,10 @@ export const createModelTexturePlugin = (
     register: (parser: GLTFParser): GLTFLoaderPlugin => {
       const definition = parser.json as {
         images?: { uri?: string; mimeType?: string }[];
-        textures?: { source?: number }[];
+        textures?: {
+          source?: number;
+          extensions?: { EXT_texture_webp?: { source: number } };
+        }[];
       };
       const loader = new TextureLoader();
       loader.load = (url, onLoad) => {
@@ -32,14 +35,18 @@ export const createModelTexturePlugin = (
         return texture;
       };
       return {
-        name: "WorldModelTextures",
+        // Replace the built-in WebP resolver: model-texture URIs must use verified shared images too.
+        name: "EXT_texture_webp",
         beforeRoot: async () => {
           const needed = new Map<string, ModelTextureReference>();
           for (const image of definition.images ?? []) {
             if (!image.uri || image.uri.startsWith("data:")) continue;
             const hash = /^model-texture:([a-f0-9]{64})$/.exec(image.uri)?.[1];
             const reference = hash && byHash.get(hash);
-            if (!reference || image.mimeType !== "image/png")
+            if (
+              !reference ||
+              (image.mimeType !== "image/png" && image.mimeType !== "image/webp")
+            )
               throw new Error("World model contains an undeclared image dependency");
             needed.set(image.uri, reference);
           }
@@ -53,11 +60,16 @@ export const createModelTexturePlugin = (
           signal.throwIfAborted();
         },
         loadTexture: (index) => {
-          const sourceIndex = definition.textures?.[index]?.source;
+          const texture = definition.textures?.[index];
+          const webp = texture?.extensions?.EXT_texture_webp;
+          const sourceIndex = webp?.source ?? texture?.source;
           const source =
             sourceIndex === undefined ? undefined : definition.images?.[sourceIndex];
-          if (sourceIndex === undefined || !source?.uri?.startsWith("model-texture:"))
-            return null;
+          if (sourceIndex === undefined) return null;
+          if (!source?.uri?.startsWith("model-texture:"))
+            return webp
+              ? parser.loadTextureImage(index, sourceIndex, parser.textureLoader)
+              : null;
           return parser.loadTextureImage(index, sourceIndex, loader);
         },
       };
