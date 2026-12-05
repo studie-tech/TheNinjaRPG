@@ -19,6 +19,7 @@ import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { towerDefenseEventSound } from "@/libs/rendering/towerDefensePresentation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createWorldCombatFeedback } from "@/libs/rendering/world3d/combatFeedback";
 import {
@@ -191,12 +192,22 @@ export const createTowerDefenseScene = async (options: {
       unit: 1.2,
     });
     game.scene.add(feedback.container);
+    const initialWidth = Math.max(1, game.canvas.clientWidth),
+      initialHeight = Math.max(1, game.canvas.clientHeight),
+      initialSpan = Math.max(28.5, (22.5 * initialWidth) / initialHeight),
+      initialDetail = characterModelDetail((2.7 * initialWidth) / initialSpan),
+      crowdOptions = {
+        detail: initialDetail,
+        invalidate: () => wake(),
+        onError: report,
+      };
+    let heroDetail = initialDetail;
     const results = await Promise.allSettled([
       createWorldTowerDefenseTerrain(options.seed, signal).then((value) => {
         terrain = value;
         game.scene.add(value.container);
       }),
-      createTowerDefenseActors(signal, options.sources).then((value) => {
+      createTowerDefenseActors(signal, options.sources, crowdOptions).then((value) => {
         actors = value;
         game.scene.add(value.container);
       }),
@@ -208,6 +219,7 @@ export const createTowerDefenseScene = async (options: {
         sources: options.sources,
         appearance,
         animation: "combat",
+        detail: initialDetail,
         signal,
         invalidate: () => wake(),
         onError: report,
@@ -330,6 +342,8 @@ export const createTowerDefenseScene = async (options: {
         game.camera.updateProjectionMatrix();
         game.camera.updateMatrixWorld(true);
         pixelsPerMetre = width / spanX;
+        heroDetail = characterModelDetail(2.7 * pixelsPerMetre, heroDetail);
+        hero?.setDetail(heroDetail);
         if (!state) {
           game.renderNow({ now, startedAt, rate });
           return;
@@ -373,7 +387,7 @@ export const createTowerDefenseScene = async (options: {
                 : now / 1000,
           !cued && animation !== "die",
         );
-        crowd.render(state, now, reduced, world.point);
+        crowd.render(state, now, reduced, world.point, pixelsPerMetre);
         ghosts.render(state, now, reduced, world.point, heroX, heroY);
         equipment.render(
           state.tick + Math.min(1, view.pending / TD_TICK_SECONDS),
