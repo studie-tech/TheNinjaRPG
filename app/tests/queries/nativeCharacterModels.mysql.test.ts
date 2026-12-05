@@ -229,7 +229,28 @@ describeWithDatabase("native character catalog migration", () => {
       expect(row?.image).toBe(poster);
     }
     expect(byId.get(animationId)?.image).toBe(targetImage);
+    const dummy = byId.get("training-dummy");
+    expect(dummy?.hidden).toBe(true);
+    expect(dummy?.characterConfig).toBeNull();
+    expect(dummy?.characterManifest).toMatchObject({
+      format: "model",
+      category: "body",
+    });
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(actual);
+  });
+
+  it("preserves staff edits to an existing practice figure", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL("../../drizzle/migrations/0214_medical_nomad.sql", import.meta.url),
+        "utf8",
+      );
+    await db
+      .insert(gameAsset)
+      .values({ ...asset, id: "training-dummy", name: "Custom dummy" });
+    const before = await db.query.gameAsset.findMany();
+    await runRawSql(migration);
+    expect(await db.query.gameAsset.findMany()).toEqual(before);
   });
 });
