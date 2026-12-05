@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { CoachCard } from "@/layout/tutorial/CoachCard";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -149,4 +149,15 @@ it("opens folded where the whole lesson would cover its target, until asked to s
     />,
   );
   expect(folded()).toBeTruthy();
+});
+
+it("lets the call to action show the control it names", () => {
+  const onAction = vi.fn();
+  const view = render(
+    <CoachCard title="Item Shop" action="Tap Item shop." onAction={onAction} />,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Tap Item shop." }));
+  expect(onAction).toHaveBeenCalledTimes(1);
+  view.rerender(<CoachCard title="Item Shop" action="Tap Item shop." />);
+  expect(view.queryByRole("button", { name: "Tap Item shop." })).toBeNull();
 });

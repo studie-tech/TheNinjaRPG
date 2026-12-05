@@ -365,6 +365,29 @@ describe("useTutorialStep on the way to a step's page", () => {
   });
 });
 
+describe("useTutorialStep actions done ahead of their lesson", () => {
+  it("counts a stat trained while Energy is still explained as both lessons done", async () => {
+    tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-energy");
+    pathname = "/traininggrounds";
+    window.history.replaceState({}, "", pathname);
+    const { result } = renderHook(() => useTutorialStep());
+    await act(() => result.current.completeTutorialAction("trainStats"));
+    expect(saveMutation).toHaveBeenCalledWith({
+      step: tutorialStep + 2,
+      fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+    });
+  });
+
+  it("ignores an action no nearby lesson asks for", async () => {
+    tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-energy");
+    pathname = "/traininggrounds";
+    window.history.replaceState({}, "", pathname);
+    const { result } = renderHook(() => useTutorialStep());
+    await act(() => result.current.completeTutorialAction("queueEnergy"));
+    expect(saveMutation).not.toHaveBeenCalled();
+  });
+});
+
 describe("useTutorialStep closing words", () => {
   it("keeps the dashboard step after the claim and saves it only on Finish", async () => {
     tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-dashboard");

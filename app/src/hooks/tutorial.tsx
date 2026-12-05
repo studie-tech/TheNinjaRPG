@@ -391,7 +391,20 @@ export const useTutorialStep = () => {
    * step, changes nothing.
    */
   const completeTutorialAction = async (trigger: TutorialTrigger) => {
-    if (!staticStep || staticStep.advanceOn !== trigger) return;
+    if (!staticStep) return;
+    // A player who does what the next lesson asks while this one only waits for Next
+    // (training a stat while Energy is still being explained) has done both; the next
+    // lesson could not be repeated, since the action has already spent what it needs.
+    const nextStep = TUTORIAL_STEPS[stepNumber + 1];
+    if (
+      !staticStep.advanceOn &&
+      staticStep.showNextButton &&
+      nextStep?.advanceOn === trigger
+    ) {
+      await saveStep(stepNumber + (nextStep.afterAction ? 1 : 2));
+      return;
+    }
+    if (staticStep.advanceOn !== trigger) return;
     // A step with closing words shows them once game data proves the action, and moves
     // on from its own button.
     if (staticStep.afterAction) return;

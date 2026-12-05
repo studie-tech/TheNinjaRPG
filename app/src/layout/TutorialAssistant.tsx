@@ -130,6 +130,7 @@ import {
   TUTORIAL_STEPS,
 } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
+import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
 import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter } from "@/utils/string";
@@ -1535,6 +1536,11 @@ const PlayerTutorialAssistant: React.FC<
               : `${currentTutorialStep.id}:${isModalDialogOpen ? "dialog" : "page"}`
           }
           action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
+          onAction={
+            highlight && highlight.stepId === currentTutorialStep.id && !sceneLead
+              ? () => revealTutorialTarget(highlight.elementId)
+              : undefined
+          }
           isBusy={isDisablingTutorial}
           errorMessage={disableTutorialError}
           onOpenDisableModal={openDisableModal}
@@ -1735,6 +1741,7 @@ const GuidedLessonAssistant: React.FC<{ step: GuidedLessonStep }> = ({ step }) =
         // A blocking step waits for an answer to its text, which stays open.
         foldKey={step.blocking ? undefined : step.id}
         action={step.action}
+        onAction={box ? () => revealTutorialTarget(box.elementId) : undefined}
         lead={step.lead}
         dodgeHighlight={panelDodgesHighlight}
         startFolded={panelCrowdsHighlight}
@@ -1797,6 +1804,8 @@ const AssistantDialog: React.FC<{
   progress?: { position: number; total: number };
   stepId?: string;
   action?: string;
+  /** Shows the control the call to action names, when it has one. */
+  onAction?: () => void;
   /** What Lemu says, shown above the call to action. */
   lead?: React.ReactNode;
   children?: React.ReactNode;
@@ -1827,6 +1836,7 @@ const AssistantDialog: React.FC<{
   progress,
   stepId,
   action,
+  onAction,
   lead,
   children,
   footer,
@@ -1887,6 +1897,7 @@ const AssistantDialog: React.FC<{
         eyebrow={eyebrow}
         progress={progress}
         action={action}
+        onAction={onAction}
         lead={lead}
         footer={
           pendingFooter ? (
@@ -2779,6 +2790,21 @@ const subscribeToDialogs = (onChange: () => void) => {
 /** Whether a modal dialog is open over the page. */
 const useIsModalDialogOpen = () =>
   React.useSyncExternalStore(subscribeToDialogs, hasOpenModalDialog, () => false);
+
+/**
+ * Bring a lesson's highlighted control into view and focus it, for a player who taps the
+ * call to action instead of the control it names.
+ */
+const revealTutorialTarget = (elementId: string) => {
+  const element = document.getElementById(elementId);
+  if (!element) return;
+  element.scrollIntoView({
+    block: "center",
+    inline: "nearest",
+    behavior: getScrollBehavior(),
+  });
+  element.focus({ preventScroll: true });
+};
 
 /** Height of the controls the lesson will offer later (see `pendingFooter`). */
 const getPendingFooterHeight = (dock: Element) =>
