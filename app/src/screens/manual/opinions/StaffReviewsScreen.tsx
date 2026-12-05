@@ -55,15 +55,16 @@ export function StaffReviewsScreen() {
         .toLowerCase()
         .includes(search.toLowerCase()),
     )
-    .sort((a, b) =>
-      sort === "name"
-        ? a.username.localeCompare(b.username)
-        : sort === "approval"
-          ? (b.approval ?? -1) - (a.approval ?? -1) || b.total - a.total
-          : sort === "negative"
-            ? b.negative - a.negative || b.total - a.total
-            : b.total - a.total || a.username.localeCompare(b.username),
-    );
+    .sort((a, b) => {
+      if (sort === "name") return a.username.localeCompare(b.username);
+      if (sort === "approval") {
+        const approvalA = a.approval ?? -1;
+        const approvalB = b.approval ?? -1;
+        return approvalB - approvalA || b.total - a.total;
+      }
+      if (sort === "negative") return b.negative - a.negative || b.total - a.total;
+      return b.total - a.total || a.username.localeCompare(b.username);
+    });
   const selected =
     staff.find((member) => member.userId === selectedId) ??
     rows.find((member) => member.total > 0);

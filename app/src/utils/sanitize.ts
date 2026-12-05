@@ -92,7 +92,7 @@ const PLAIN_TEXT_SEPARATOR_TAGS = new Set([
   "ul",
 ]);
 
-const htmlToText = (html: string, breakText: string, collapse: RegExp) => {
+const htmlToText = (html: string, breakText: string, collapse: RegExp | null) => {
   let needsBreak = false;
   const text = sanitizeHtml(html, {
     allowedTags: [],
@@ -110,15 +110,20 @@ const htmlToText = (html: string, breakText: string, collapse: RegExp) => {
     },
   });
 
-  return decodeHTML(text).replace(/\r\n?/g, "\n").replace(collapse, " ").trim();
+  const decoded = decodeHTML(text);
+  return collapse
+    ? decoded.replace(/\r\n?/g, "\n").replace(collapse, " ").trim()
+    : decoded.trim();
 };
 
 /** Converts stored HTML to normalized text without retaining script/style contents. */
 export const htmlToPlainText = (html: string) => htmlToText(html, " ", /\s+/g);
 
 /** Visible text for moderation: inline tags vanish, block/br stay as line breaks. */
-export const htmlToModerationText = (html: string) =>
-  htmlToText(html, "\n", /[^\S\n]+/g);
+export const htmlToModerationText = (
+  html: string,
+  options?: { preserveWhitespace?: boolean },
+) => htmlToText(html, "\n", options?.preserveWhitespace ? null : /[^\S\n]+/g);
 
 /**
  * Strict sanitizer for variant description/battleDescription fields.

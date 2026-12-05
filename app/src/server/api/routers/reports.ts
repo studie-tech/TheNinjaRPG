@@ -1,4 +1,5 @@
 import { gt } from "drizzle-orm";
+import { escapeText } from "entities";
 import { z } from "zod";
 import {
   ActiveBanStates,
@@ -718,9 +719,10 @@ export const reportsRouter = createTRPCRouter({
         throw serverError("FORBIDDEN", "Only the owner can view staff reviews");
       const rows = await listStaffReviewFeedback(ctx.drizzle, input);
       // Plain text prevents feedback from loading tracking images, embeds or executable markup.
-      const data = rows
-        .slice(0, 20)
-        .map((row) => ({ ...row, review: htmlToModerationText(row.review) }));
+      const data = rows.slice(0, 20).map((row) => ({
+        ...row,
+        review: htmlToModerationText(row.review, { preserveWhitespace: true }),
+      }));
       const last = data.at(-1);
       return {
         data,
@@ -732,7 +734,10 @@ export const reportsRouter = createTRPCRouter({
     }),
   getUserStaffReviews: protectedProcedure.query(async ({ ctx }) => {
     const rows = await listUserReviewForGetUserStaffReviews(ctx.drizzle, ctx);
-    return rows.map((row) => ({ ...row, review: htmlToModerationText(row.review) }));
+    return rows.map((row) => ({
+      ...row,
+      review: htmlToModerationText(row.review, { preserveWhitespace: true }),
+    }));
   }),
   upsertStaffReview: protectedProcedure
     .input(userReviewSchema)
@@ -747,7 +752,8 @@ export const reportsRouter = createTRPCRouter({
       if (!isStaffRole(target.role)) return errorResponse("You cannot review users");
       const result = await insertUserReviewForUpsertStaffReview(
         ctx.drizzle,
-        { ...input, review: htmlToModerationText(input.review) },
+        // Store textarea text as HTML text so legacy rich reviews share the same read path.
+        { ...input, review: escapeText(input.review) },
         ctx,
       );
       if (!result.rowsAffected)

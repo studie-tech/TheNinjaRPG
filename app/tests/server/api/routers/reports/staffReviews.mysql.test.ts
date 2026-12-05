@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
+import { getSavedStaffReview } from "@/deltas/staffReviews";
 import { UserRoles } from "@/drizzle/constants";
 import { userData, userReview } from "@/drizzle/schema";
 import { listUserReviewForGET } from "@/queries/reports";
@@ -124,6 +125,13 @@ describeWithDatabase("private staff reviews", () => {
         createdAt: new Date("2026-12-02T10:00:00Z"),
       },
     ]);
+    expect(
+      await (await callerFor(reportsRouter, "role-USER")).getUserStaffReviews(),
+    ).toContainEqual({
+      targetUserId: "role-MODERATOR",
+      positive: true,
+      review: "Helpful",
+    });
     for (const forbidden of [
       "authorUserId",
       "authorIp",
@@ -185,6 +193,37 @@ describeWithDatabase("private staff reviews", () => {
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
+
+  it.each([
+    ["angle brackets", "Please help <new player> with training"],
+    ["entity literals", "&lt;script&gt;literal example&lt;/script&gt; &amp; &#65;"],
+    [
+      "literal markup",
+      '<script>literal example</script><img src="https://tracker.example/pixel"> 💬',
+    ],
+    ["whitespace", "First  sentence\twith spacing.\n\nNext line.\r\nLast line."],
+    ["maximum-length Unicode", "中".repeat(10000)],
+  ])(
+    "round-trips %s through both reads and the confirmed cache",
+    async (_label, review) => {
+      const input = { staffUserId: "role-MODERATOR", positive: true, review };
+      const caller = await callerFor(reportsRouter, "role-USER");
+      expect(await caller.upsertStaffReview(input)).toMatchObject({ success: true });
+      expect(await caller.getUserStaffReviews()).toEqual(
+        getSavedStaffReview([], input),
+      );
+
+      const owner = await callerFor(reportsRouter, "role-OWNER");
+      expect(
+        (await owner.getStaffReviewFeedback({ staffUserId: input.staffUserId })).data,
+      ).toMatchObject([{ review, positive: true }]);
+      expect(
+        (await owner.getStaffReviewOverview({ days: 30 })).staff.find(
+          (member) => member.userId === input.staffUserId,
+        )?.written,
+      ).toBe(1);
+    },
+  );
 
   it("paginates equal-time reviews without leaking another staff member's feedback", async () => {
     const db = await getTestDatabase();
