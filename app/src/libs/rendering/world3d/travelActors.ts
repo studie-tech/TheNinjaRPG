@@ -34,6 +34,7 @@ import {
   characterModelYaw,
 } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { npcWalkPose } from "@/libs/storyScene";
@@ -41,6 +42,7 @@ import { villageDutyPursuitPosition } from "@/libs/villageDuty";
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
+  sources?: CharacterModelSources;
   signal: AbortSignal;
   invalidate: () => void;
   point: (
@@ -94,7 +96,9 @@ export const createWorldTravelActors = (options: {
       const user = record.placement.user;
       const appearance = user && resolveWorldActorAppearance(user);
       if (appearance) {
-        const model = await loadCharacterModelAppearance(appearance, "idle", signal);
+        const model = await loadCharacterModelAppearance(appearance, "idle", signal, {
+          sources: options.sources,
+        });
         if (signal.aborted) {
           model.dispose();
           return;

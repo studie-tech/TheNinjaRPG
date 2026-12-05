@@ -4,15 +4,10 @@ import { ImageOff, Music2, Volume2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { GameAsset } from "@/drizzle/schema";
-import { CharacterDepthThumbnail } from "@/layout/CharacterDepthThumbnail";
+import { useCharacterModelDesign } from "@/hooks/characterModels";
+import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import ContentImage from "@/layout/ContentImage";
 import Image from "@/layout/Image";
-import { characterAtlasResources } from "@/libs/characterSprites/atlases";
-import {
-  buildCharacterCatalog,
-  characterFrame,
-  spriteLayerSheets,
-} from "@/libs/characterSprites/catalog";
 import { cn } from "@/libs/shadui";
 import { bunnyImageUrl, textureImageUrl } from "@/utils/image";
 
@@ -25,7 +20,7 @@ export function GameAssetPreview({
   renditionWidth = 320,
 }: {
   asset: Pick<GameAsset, "name" | "image" | "type" | "frames" | "speed"> &
-    Partial<Pick<GameAsset, "id" | "characterConfig">>;
+    Partial<Pick<GameAsset, "id" | "characterConfig" | "characterManifest">>;
   className?: string;
   play?: boolean;
   background?: PreviewBackground;
@@ -36,19 +31,6 @@ export function GameAssetPreview({
   const isAudio = asset.type === "SFX" || asset.type === "MUSIC";
   const handleError = useCallback(() => setFailedImage(asset.image), [asset.image]);
   const Icon = asset.type === "MUSIC" ? Music2 : Volume2;
-  const hasDepth =
-    asset.type === "CHARACTER" &&
-    !!asset.characterConfig &&
-    Object.values(asset.characterConfig.variants).some((sheets) =>
-      sheets.some((sheet) => !!sheet.depth),
-    );
-  const hasPoster =
-    hasDepth &&
-    !!asset.characterConfig &&
-    !characterAtlasResources(asset.characterConfig).some(
-      (resource) =>
-        textureImageUrl(resource.image, 0) === textureImageUrl(asset.image, 0),
-    );
 
   return (
     <div
@@ -64,16 +46,8 @@ export function GameAssetPreview({
         className,
       )}
     >
-      {asset.type === "CHARACTER" && asset.characterConfig && !hasPoster ? (
-        hasDepth ? (
-          <CharacterDepthThumbnail
-            label={asset.name}
-            config={asset.characterConfig}
-            className="absolute inset-2 m-auto h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
-          />
-        ) : (
-          <CharacterThumbnail name={asset.name} config={asset.characterConfig} />
-        )
+      {asset.type === "CHARACTER" && asset.id ? (
+        <NativeCharacterThumbnail asset={asset} />
       ) : isAudio ? (
         <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
           <Icon className="size-8" strokeWidth={1.5} />
@@ -127,58 +101,31 @@ export function GameAssetPreview({
   );
 }
 
-/** Fit layered neutral poses to each card while preserving native atlas crops and logical offsets. */
-function CharacterThumbnail({
-  name,
-  config,
+/** Native cards share static cells and media queries; no pose tables or per-card renderers are loaded. */
+function NativeCharacterThumbnail({
+  asset,
 }: {
-  name: string;
-  config: NonNullable<GameAsset["characterConfig"]>;
+  asset: {
+    id?: string;
+    name: string;
+    characterManifest?: GameAsset["characterManifest"];
+  };
 }) {
-  const catalog = buildCharacterCatalog([{ id: "preview", characterConfig: config }]);
-  const appearance = { version: 1 as const, body: "male" as const, layers: [] };
-  const sheets = spriteLayerSheets(catalog, appearance, {
-    profile: "preview",
-    color: config.defaultColor,
-    eyes: config.defaultEyes,
-  });
-  const hasStand = sheets.some((sheet) => catalog.layouts[sheet.layout]?.clips.stand);
-  const layers = sheets.flatMap((sheet, index) => {
-    if (hasStand && !catalog.layouts[sheet.layout]?.clips.stand) return [];
-    const sample = characterFrame(catalog, sheet, "stand", 2, 0);
-    return sample ? [{ sheet, sample, index }] : [];
-  });
-  const size = Math.max(1, ...layers.map(({ sample }) => sample.size));
+  const design = useCharacterModelDesign(asset.id!, asset.characterManifest);
+  if (design.error)
+    return <span className="text-muted-foreground text-xs">Preview unavailable</span>;
+  if (!design.data)
+    return (
+      <span role="status" className="text-muted-foreground text-xs">
+        Loading preview…
+      </span>
+    );
   return (
-    <svg
-      role="img"
-      aria-label={name}
-      viewBox={`0 0 ${size} ${size}`}
-      className="pointer-events-none absolute inset-0 m-auto h-full w-full"
-      style={{ maxWidth: size * 1.5, maxHeight: size * 1.5 }}
-    >
-      {/* A shared viewBox fits 64–192px cells into compact cards without scaling atlas coordinates. */}
-      <foreignObject width={size} height={size}>
-        <div className="relative isolate h-full w-full">
-          {layers.map(({ sheet, sample, index }) => (
-            <div
-              key={`${sheet.image}-${index}`}
-              className="absolute"
-              style={{
-                width: sample.width,
-                height: sample.height,
-                left: (size - sample.size) / 2 + (sample.trim?.x ?? 0),
-                top: (size - sample.size) / 2 + (sample.trim?.y ?? 0),
-                zIndex: sheet.z + 1000,
-                backgroundImage: `url("${textureImageUrl(sheet.image, 0)}")`,
-                backgroundPosition: `-${sample.x}px -${sample.y}px`,
-                imageRendering: "pixelated",
-              }}
-            />
-          ))}
-        </div>
-      </foreignObject>
-    </svg>
+    <CharacterThumbnail
+      config={design.data}
+      label={asset.name}
+      className="absolute inset-2 m-auto h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
+    />
   );
 }
 

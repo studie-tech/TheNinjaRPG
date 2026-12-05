@@ -13,6 +13,7 @@ import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
 import { AutoBattleTypes } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import {
   type CombatPreferences,
   useBattleMaps,
@@ -349,11 +350,13 @@ const Combat: React.FC<CombatProps> = (props) => {
     onTap: (_tile: TerrainHex, _character?: CombatHover) => {},
     onPresent: (_presented: CombatPresented) => {},
   });
+  const sources = useCharacterModelSources();
   const combat = useGameScene(
     "combat",
     mountRef,
     async (mount, signal, onError) =>
       createWorldCombatScene({
+        sources,
         mount,
         signal,
         onError,

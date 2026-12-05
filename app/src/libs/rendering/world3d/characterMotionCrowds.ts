@@ -3,6 +3,7 @@ import { Group } from "three";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
@@ -16,6 +17,7 @@ export const createCharacterMotionCrowds = async (
   }[],
   capacity: number,
   signal: AbortSignal,
+  sources?: CharacterModelSources,
 ) => {
   signal.throwIfAborted();
   const container = new Group(),
@@ -57,6 +59,7 @@ export const createCharacterMotionCrowds = async (
             look.appearance,
             name,
             signal,
+            { sources },
           );
           if (signal.aborted || disposed) {
             model.dispose();

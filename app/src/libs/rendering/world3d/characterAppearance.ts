@@ -14,6 +14,7 @@ import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import {
   acquireCharacterModelProfile,
+  type CharacterModelSources,
   readCharacterModelIndex,
 } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterModelProfile } from "@/validators/characterModel";
@@ -33,6 +34,10 @@ export const loadCharacterModelAppearance = async (
   appearance: SpriteAppearance,
   requestedAnimation: CharacterAnimationName,
   signal: AbortSignal,
+  options: {
+    sources?: CharacterModelSources;
+    profiles?: ReadonlyMap<string, CharacterModelProfile>;
+  } = {},
 ) => {
   signal.throwIfAborted();
   const releases: (() => void)[] = [];
@@ -47,21 +52,36 @@ export const loadCharacterModelAppearance = async (
   };
   signal.addEventListener("abort", dispose, { once: true });
   try {
-    const index = await readCharacterModelIndex();
+    const sources = await options.sources?.();
+    signal.throwIfAborted();
+    const ids = [
+      ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
+    ];
+    const published = ids.filter((id) => !options.profiles?.has(id));
+    if (sources) {
+      const missing = published.find((id) => !(id in sources));
+      if (missing) throw new Error(`Character model is unavailable: ${missing}`);
+    }
+    const baseline = published.some((id) => !sources?.[id])
+      ? await readCharacterModelIndex()
+      : undefined;
     signal.throwIfAborted();
     const definitions = new Map<string, CharacterModelProfile>();
     await Promise.all(
-      [...new Set(["body", ...appearance.layers.map((layer) => layer.profile)])].map(
-        async (id) => {
-          const reference = index.profiles[id]?.manifest;
-          if (!reference) throw new Error(`Character model is unavailable: ${id}`);
-          const lease = acquireCharacterModelProfile(id, reference);
-          releases.push(lease.release);
-          const definition = await lease.resource;
-          signal.throwIfAborted();
-          definitions.set(id, definition);
-        },
-      ),
+      ids.map(async (id) => {
+        const draft = options.profiles?.get(id);
+        if (draft) {
+          definitions.set(id, draft);
+          return;
+        }
+        const reference = sources?.[id] ?? baseline?.profiles[id]?.manifest;
+        if (!reference) throw new Error(`Character model is unavailable: ${id}`);
+        const lease = acquireCharacterModelProfile(id, reference);
+        releases.push(lease.release);
+        const definition = await lease.resource;
+        signal.throwIfAborted();
+        definitions.set(id, definition);
+      }),
     );
     signal.throwIfAborted();
     const plan = characterModelAppearancePlan(

@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import type { TdSfx } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
 import Loader from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
@@ -17,11 +18,13 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
+  const sources = useCharacterModelSources();
   const { scene, error, isReady } = useGameScene(
     "tower-defense",
     mount,
     async (element, signal, onError) =>
       createTowerDefenseScene({
+        sources,
         mount: element,
         signal,
         onError,

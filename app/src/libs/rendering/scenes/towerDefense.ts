@@ -25,6 +25,7 @@ import {
   type CombatMeterFighter,
   createWorldCombatMeters,
 } from "@/libs/rendering/world3d/combatMeters";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createTowerDefenseActors } from "@/libs/rendering/world3d/towerDefenseActors";
 import { createWorldTowerDefenseEffects } from "@/libs/rendering/world3d/towerDefenseEffects";
@@ -58,6 +59,7 @@ export interface TowerDefenseSceneView {
 export const createTowerDefenseScene = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
+  sources?: CharacterModelSources;
   onError: (error: unknown) => void;
   seed: string;
   appearance?: SpriteAppearance;
@@ -194,7 +196,7 @@ export const createTowerDefenseScene = async (options: {
         terrain = value;
         game.scene.add(value.container);
       }),
-      createTowerDefenseActors(signal).then((value) => {
+      createTowerDefenseActors(signal, options.sources).then((value) => {
         actors = value;
         game.scene.add(value.container);
       }),
@@ -203,6 +205,7 @@ export const createTowerDefenseScene = async (options: {
         game.scene.add(value.container);
       }),
       createCharacterModelMotion({
+        sources: options.sources,
         appearance,
         animation: "combat",
         signal,
@@ -217,7 +220,7 @@ export const createTowerDefenseScene = async (options: {
           ),
         );
       }),
-      createClones(appearance, signal).then((value) => {
+      createClones(appearance, signal, options.sources).then((value) => {
         clones = value;
         game.scene.add(value.container);
       }),
@@ -471,8 +474,14 @@ export const createTowerDefenseScene = async (options: {
 };
 
 /** Clone decoys share the hero's complete outfit and one pose table; translucent instance materials are scene-owned. */
-const createClones = async (appearance: SpriteAppearance, signal: AbortSignal) => {
-  const model = await loadCharacterModelAppearance(appearance, "walk", signal);
+const createClones = async (
+  appearance: SpriteAppearance,
+  signal: AbortSignal,
+  sources?: CharacterModelSources,
+) => {
+  const model = await loadCharacterModelAppearance(appearance, "walk", signal, {
+    sources,
+  });
   let crowd: ReturnType<typeof createCharacterCrowd>;
   try {
     crowd = createCharacterCrowd(model, [model.clip], 6);
