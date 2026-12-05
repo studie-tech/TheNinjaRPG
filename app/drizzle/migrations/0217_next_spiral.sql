@@ -2690,3 +2690,8 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('elemental-staff', 'Elemental staff', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcVxWN7SnxBpQqGNDcTHbLmYz8uXAl3oa54ti', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ71Em51XKPBOUWGyFuM4DlL1v5HNTZhkte0z6","sha256":"71b0ae7b5dd45cf2dd1c3db366051c8aead4869fe563ce7d97bde818d5df8287","bytes":2063,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Authored equipment keeps any existing staff configuration with the same identity.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('great-katana', 'Great katana', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw9FuizT2j854CWbaITZyegfXimvd7s16cO0h', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpMUPIXbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D","sha256":"1dbb2a5ccedde12a4f8026a9eb6373b86a7defdc82c188ad0a16a8efee17ac26","bytes":1969,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;

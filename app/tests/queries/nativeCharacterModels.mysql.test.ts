@@ -242,6 +242,12 @@ describeWithDatabase("native character catalog migration", () => {
       characterConfig: null,
       characterManifest: { format: "model", category: "equipment" },
     });
+    expect(byId.get("great-katana")).toMatchObject({
+      name: "Great katana",
+      hidden: false,
+      characterConfig: null,
+      characterManifest: { format: "model", category: "equipment" },
+    });
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(actual);
   });
@@ -255,6 +261,7 @@ describeWithDatabase("native character catalog migration", () => {
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
+      { ...asset, id: "great-katana", name: "Custom blade" },
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);
