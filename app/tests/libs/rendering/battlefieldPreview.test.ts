@@ -181,3 +181,21 @@ it.each([false, true])(
     }
   },
 );
+
+it("marks omitted effect and sound assets as looked up so previews can finish", async () => {
+  await preview(
+    battlefieldSceneOf("JUTSU", "cast", {
+      effects: [
+        {
+          type: "damage",
+          staticAssetPath: "missing-art",
+          appearAnimation: "hidden-animation",
+          appearSfx: "missing-sound",
+        },
+      ],
+    }),
+  );
+  expect([...frames.at(-1)!.requestedIds]).toEqual(
+    expect.arrayContaining(["missing-art", "hidden-animation", "missing-sound"]),
+  );
+});

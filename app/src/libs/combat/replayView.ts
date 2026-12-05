@@ -36,14 +36,16 @@ export const replayFighterEffects = (battle: ReturnedBattle, userId: string) => 
       isEffectActive(effect) &&
       !PRESENTATION_ONLY.has(effect.type),
   );
-  const active = effects.filter(hasEffectActivated);
+  const isActivated = (effect: UserEffect) =>
+    hasEffectActivated(effect) || (effect.type === "seal" && !effect.isNew);
+  const active = effects.filter(isActivated);
   return {
     buffs: active.filter(isPositiveUserEffect),
     debuffs: active.filter(isNegativeUserEffect),
     other: active.filter(
       (effect) => !isPositiveUserEffect(effect) && !isNegativeUserEffect(effect),
     ),
-    pending: effects.filter((effect) => !hasEffectActivated(effect)),
+    pending: effects.filter((effect) => !isActivated(effect)),
   };
 };
 

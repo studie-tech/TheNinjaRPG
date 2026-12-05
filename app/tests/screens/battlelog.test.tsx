@@ -916,8 +916,17 @@ it("opens a deep-linked saved action paused without checking live battle state",
   expect(reads).not.toContain("combat.getBattle");
 });
 
-it("opens the Log tab for battles without a usable recording", async () => {
+it("opens the Log tab with recorded results for battles without a usable recording", async () => {
   const { view, reads } = setup({
+    readHistory: () => ({
+      createdAt: new Date(),
+      attackedId: "hero",
+      defenderId: "opponent",
+      attacker: { userId: "hero", username: "Hero" },
+      defender: { userId: "opponent", username: "Opponent" },
+      attackerOutcome: "Won",
+      defenderOutcome: "Lost",
+    }),
     readEntries: () => [
       {
         id: "legacy-action",
@@ -936,6 +945,11 @@ it("opens the Log tab for battles without a usable recording", async () => {
   expect(reads).not.toContain("combat.getBattleEntries");
   fireEvent.click(openLog);
   await view.findByText(/Legacy attack description/);
+  const results = within(view.getByRole("region", { name: "Battle results" }));
+  expect(results.getByText("Hero")).toBeTruthy();
+  expect(results.getByText("Won")).toBeTruthy();
+  expect(results.getByText("Opponent")).toBeTruthy();
+  expect(results.getByText("Lost")).toBeTruthy();
   expect(view.container.querySelector("[data-log-effect]")?.textContent).toBe(
     "The defender lost 20 health",
   );
@@ -1319,12 +1333,12 @@ it("keeps the replay frame mounted through full screen, tabs and Escape", async 
   ).toBe("true");
   const detailViews = within(view.getByRole("navigation", { name: "Replay details" }));
   expect(detailViews.queryByRole("button", { name: "Action log" })).toBeNull();
-  fireEvent.click(detailViews.getByRole("button", { name: "Next round" }));
-  expect(view.queryByRole("region", { name: "Fighter details" })).toBeNull();
+  fireEvent.click(detailViews.getByRole("tab", { name: "Next round" }));
+  expect(view.queryByRole("tabpanel", { name: "Fighters" })).toBeNull();
   expect(view.container.querySelector("canvas")).toBe(field);
   expect(view.getByRole("region", { name: "Next round effects" })).toBeTruthy();
-  fireEvent.click(detailViews.getByRole("button", { name: "Fighters" }));
-  expect(view.getByRole("region", { name: "Fighter details" })).toBeTruthy();
+  fireEvent.click(detailViews.getByRole("tab", { name: "Fighters" }));
+  expect(view.getByRole("tabpanel", { name: "Fighters" })).toBeTruthy();
   fireEvent.mouseDown(view.getByRole("tab", { name: "Log" }));
   fireEvent.mouseDown(view.getByRole("tab", { name: "Replay" }));
   expect(view.container.querySelector("canvas")).toBe(field);

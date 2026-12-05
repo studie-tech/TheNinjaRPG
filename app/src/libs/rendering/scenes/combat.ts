@@ -106,6 +106,8 @@ export const createCombatScene = async (options: {
   onZoom: (zoom: number) => void;
   /** Immediate view state for camera controls; saved zoom keeps its existing debounce and bounds. */
   onCameraChange?: (view: CombatCameraView) => void;
+  /** Artwork can invalidate a paused field before its initial readiness promise resolves. */
+  onInvalidateReady?: (invalidate: () => void) => void;
   /** The field reached another step of a replay, or caught up with the live battle. */
   onPresent?: (presented: CombatPresented) => void;
   play: (url: string, volume: number) => void;
@@ -611,6 +613,9 @@ export const createCombatScene = async (options: {
         );
         if (!effectsKnown) settleFirstEffects(effectsReady);
         effectsKnown = true;
+      } else if (snapshot.assetsFailed) {
+        // Missing metadata must not hold the field; a retry synchronizes effects once known.
+        settleFirstEffects(Promise.resolve());
       }
       dirty = false;
       previous = snapshot;
@@ -776,7 +781,9 @@ export const createCombatScene = async (options: {
       // The final health and log line are visible, but rewards wait for the knockout cue.
       const logVersion =
         playback.logVersion() ??
-        (presentation.isFinishing() ? presented.version : undefined);
+        (presentation.isFinishing()
+          ? (lastPresented.logVersion ?? lastPresented.battle.version)
+          : undefined);
       let hits: CombatHit[] = NO_HITS;
       const arrival = instant
         ? undefined
@@ -1013,6 +1020,10 @@ export const createCombatScene = async (options: {
               ),
       );
     };
+    options.onInvalidateReady?.(() => {
+      dirty = true;
+      game.invalidate();
+    });
     game.setUpdate(updateFrame);
     game.setAnimating(initial.active);
     game.invalidate();
@@ -1096,6 +1107,8 @@ export type CombatSceneSnapshot = {
   weatherTime?: number;
   assets: GameAsset[];
   requestedIds: ReadonlySet<string>;
+  /** Failed metadata releases readiness without creating artwork-less effect records. */
+  assetsFailed?: boolean;
   aggro?: AggroDisplay;
   active: boolean;
   sound: boolean;

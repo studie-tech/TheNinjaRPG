@@ -209,6 +209,14 @@ it("archives only the performed public action and retains its exact AP cost thro
   expect(Object.keys(publicAction!)).toEqual(["name", "image", "type", "apCost"]);
   expect(captureBattleReplayAction({ ...action, hidden: true }, 35)).toBeUndefined();
   expect(captureBattleReplayAction(action, 35, true)).toBeUndefined();
+  for (const type of ["jutsu", "item"] as const) {
+    expect(
+      captureBattleReplayAction(
+        { ...action, type, data: { hidden: true } as NonNullable<typeof action.data> },
+        35,
+      ),
+    ).toBeUndefined();
+  }
   const battle = makeCompleteBattle();
   const recorder = createBattleReplayRecorder(battle);
   const record = recorder.record(battle, 1, publicAction);
@@ -310,4 +318,31 @@ it("keeps a removed action owner's public identity while respecting a currently 
       actor.userId,
     ),
   ).toBeUndefined();
+});
+
+it("classifies a resolved casting-round seal as current while other delayed effects wait", () => {
+  const seal = makeEffect(
+    "seal",
+    { rounds: 2 },
+    { id: "resolved-seal", targetId: "hero", isNew: false, castThisRound: true },
+  );
+  const delayed = makeEffect(
+    "increasedamagetaken",
+    { power: 20, rounds: 2 },
+    { id: "delayed", targetId: "hero", isNew: false, castThisRound: true },
+  );
+  const freshSeal = { ...seal, id: "unresolved-seal", isNew: true };
+  const groups = replayFighterEffects(
+    makeCompleteBattle({ usersEffects: [seal, delayed, freshSeal] }),
+    "hero",
+  );
+  expect(groups.debuffs.map(({ id }) => id)).toEqual(["resolved-seal"]);
+  expect(groups.pending.map(({ id }) => id)).toEqual(["delayed", "unresolved-seal"]);
+});
+
+it("retains hidden flags at the public capture boundary", () => {
+  const battle = makeCompleteBattle({
+    usersState: [makeBattleUser("secret", { hidden: true })],
+  });
+  expect(captureBattleReplay(battle).usersState[0]?.hidden).toBe(true);
 });

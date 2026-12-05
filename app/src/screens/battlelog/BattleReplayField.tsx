@@ -60,6 +60,7 @@ export default function BattleReplayField({
   const audioInset = useRef(0);
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
+  const invalidatePending = useRef<(() => void) | null>(null);
   const loadCatalog = useCharacterCatalogLoader({ preload: true });
   const ids = assetIds;
   const assets = api.misc.getAllGameAssetNames.useQuery(
@@ -101,6 +102,7 @@ export default function BattleReplayField({
       timeDiff: 0,
       assets: artwork.current.assets,
       requestedIds: artwork.current.requestedIds,
+      assetsFailed: assets.isError,
       active: animate,
       sound: getAudioPreference("sfxOn"),
       volume: savedSfxVolume(),
@@ -136,6 +138,11 @@ export default function BattleReplayField({
             sound: getAudioPreference("sfxOn"),
             volume: savedSfxVolume(),
             presentationTopInset: audioInset.current,
+          };
+        },
+        onInvalidateReady: (invalidate) => {
+          invalidatePending.current = () => {
+            if (!signal.aborted) invalidate();
           };
         },
         onPresent: ({ logVersion }) => presented.current(logVersion),
@@ -175,11 +182,13 @@ export default function BattleReplayField({
     scene.scene.current?.seek();
   }, [seek, scene.isReady]);
   useLayoutEffect(() => {
+    invalidatePending.current?.();
     scene.scene.current?.refresh();
   }, [
     battle,
     animate,
     loadedAssets,
+    assets.isError,
     scene.isReady,
     config.showGridNumbers,
     config.showHexOutlines,
@@ -235,7 +244,13 @@ export default function BattleReplayField({
       {scene.isReady && (
         <CombatResourceBars
           battle={resourceBattle}
-          userId={resourceBattle.activeUserId ?? ""}
+          userId={
+            resourceBattle.usersState.find(
+              (user) => user.userId === resourceBattle.activeUserId,
+            )?.hidden
+              ? ""
+              : (resourceBattle.activeUserId ?? "")
+          }
           visibility={config.resourceBarsVisibility}
         />
       )}

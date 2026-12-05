@@ -20,6 +20,7 @@ import * as gameMenu from "@/hooks/useGameMenu";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as avatar from "@/layout/Avatar";
 import * as combatScene from "@/layout/Combat";
+import * as globalAudio from "@/layout/GlobalAudioProvider";
 import MenuBoxProfile from "@/layout/MenuBoxProfile";
 import * as statusBar from "@/layout/StatusBar";
 import * as combatSettings from "@/layout/UserCombatSettings";
@@ -87,6 +88,7 @@ const empty: Response = { battle: null, result: null };
 const clients: QueryClient[] = [];
 
 beforeEach(() => {
+  vi.spyOn(globalAudio, "useGlobalAudio").mockReturnValue({} as never);
   installBrowserGlobals();
   // Another suite may have loaded the shared screen's dynamic scene already.
   vi.spyOn(combatScene, "default").mockImplementation(CombatScene);
@@ -222,6 +224,7 @@ const mount = (
     isSaving: false,
   });
   Object.assign(vi.spyOn(client, "api" as never), {
+    profile: { updatePreferences: { useMutation: () => ({ mutate: vi.fn() }) } },
     useUtils: () => utils,
     combat: {
       getBattleEntries: { useQuery: () => ({ data: [], isFetching: false }) },

@@ -64,6 +64,7 @@ beforeEach(() => {
       resetCamera: vi.fn(),
     };
     options.onCameraChange?.({ zoom: 1, minimumZoom: 1, maximumZoom: 3 });
+    options.onInvalidateReady?.(instance.refresh);
     instances.push(instance);
     return instance as never;
   });
@@ -437,4 +438,47 @@ it("shows the presented fighter's resources and hides them with the shared prefe
     if (saved === null) localStorage.removeItem("combatResourceBarsVisibility");
     else localStorage.setItem("combatResourceBarsVisibility", saved);
   }
+});
+
+it("does not render a hidden active fighter's resource gauges", async () => {
+  const { view, screen, battle } = setup(() => []);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const actor = battle.usersState[0]!;
+  view.rerender(
+    screen(
+      {
+        ...battle,
+        activeUserId: actor.userId,
+        usersState: [{ ...actor, hidden: true }],
+      },
+      [],
+    ),
+  );
+  expect(view.queryByRole("progressbar")).toBeNull();
+});
+
+it("invalidates a paused field when artwork arrives before scene initialization resolves", async () => {
+  const artworkReady = deferred<GameAsset[]>();
+  const sceneReady = deferred<void>();
+  const refresh = vi.fn();
+  const dispose = vi.fn();
+  let snapshot: SceneOptions["getSnapshot"] | undefined;
+  vi.spyOn(combatScene, "createCombatScene").mockImplementationOnce(async (options) => {
+    snapshot = options.getSnapshot;
+    const canvas = document.createElement("canvas");
+    options.mount.appendChild(canvas);
+    options.onInvalidateReady?.(refresh);
+    await sceneReady.promise;
+    return { canvas, dispose, refresh, seek: vi.fn() } as never;
+  });
+  const { view } = setup(() => artworkReady.promise);
+  await waitFor(() => expect(snapshot).toBeFunction());
+  refresh.mockClear();
+  expect(view.queryByRole("group", { name: "Battlefield camera" })).toBeNull();
+  await act(async () => artworkReady.resolve([first]));
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  expect(snapshot!().assets).toEqual([first]);
+  await act(async () => sceneReady.resolve());
+  view.unmount();
+  expect(dispose).toHaveBeenCalledTimes(1);
 });

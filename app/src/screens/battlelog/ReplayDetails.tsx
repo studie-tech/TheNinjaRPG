@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import NavTabs from "@/layout/NavTabs";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { cn } from "@/libs/shadui";
@@ -22,8 +23,13 @@ export const ReplayDetails = ({
   isFullscreen: boolean;
 }) => {
   const [detailView, setDetailView] = useState("Fighters");
+  const Panel = isFullscreen ? TabsContent : "section";
   return (
-    <div
+    <Tabs
+      value={detailView === "Fighters" ? "fighters" : "next-round"}
+      onValueChange={(value) =>
+        setDetailView(value === "fighters" ? "Fighters" : "Next round")
+      }
       className={cn(
         isFullscreen
           ? "@container/details flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border p-2"
@@ -33,6 +39,8 @@ export const ReplayDetails = ({
       {isFullscreen && (
         <nav aria-label="Replay details" className="shrink-0">
           <NavTabs
+            values={{ Fighters: "fighters", "Next round": "next-round" }}
+            accessibleTabs
             current={detailView}
             options={["Fighters", "Next round"]}
             setValue={setDetailView}
@@ -41,7 +49,9 @@ export const ReplayDetails = ({
           />
         </nav>
       )}
-      <section
+      <Panel
+        value="fighters"
+        {...(isFullscreen && { forceMount: true })}
         tabIndex={isFullscreen ? 0 : undefined}
         aria-label="Fighter details"
         hidden={isFullscreen && detailView !== "Fighters"}
@@ -61,8 +71,10 @@ export const ReplayDetails = ({
           Conditions are listed with each effect; these bars do not predict damage.
           Replays expire with their battle logs.
         </p>
-      </section>
-      <section
+      </Panel>
+      <Panel
+        value="next-round"
+        {...(isFullscreen && { forceMount: true })}
         tabIndex={isFullscreen ? 0 : undefined}
         aria-label="Pending effects"
         hidden={isFullscreen && detailView !== "Next round"}
@@ -72,8 +84,8 @@ export const ReplayDetails = ({
         )}
       >
         <ReplayNextRound battle={battle} isFinished={isFinished} />
-      </section>
-    </div>
+      </Panel>
+    </Tabs>
   );
 };
 

@@ -41,7 +41,7 @@ export const captureBattleReplayAction = (
   apCost: number,
   actorHidden = false,
 ): BattleReplayAction | undefined =>
-  action.hidden || actorHidden
+  action.hidden || action.data?.hidden || actorHidden
     ? undefined
     : { name: action.name, image: action.image, type: action.type, apCost };
 

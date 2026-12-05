@@ -16,12 +16,14 @@ import { hexGridHeightRatio } from "@/libs/hexgrid";
 import * as terrainPrimitive from "@/libs/rendering/primitives/terrain";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
+import type { CombatPresented } from "@/libs/rendering/scenes/combat";
 import {
   type CombatSceneSnapshot,
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
 import * as combatActors from "@/libs/rendering/scenes/combatActors";
 import * as combatEffects from "@/libs/rendering/scenes/combatEffects";
+import * as combatPlayback from "@/libs/rendering/scenes/combatPlayback";
 import * as combatTerrain from "@/libs/rendering/scenes/combatTerrain";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
@@ -66,6 +68,8 @@ const start = (
     assets?: GameAsset[];
     surface?: "combat" | "battlefield-preview";
     interactive?: boolean;
+    onPresent?: (presented: CombatPresented) => void;
+    onInvalidateReady?: (invalidate: () => void) => void;
   } = {},
 ) => {
   const fighterArt = deferred<Texture>();
@@ -150,6 +154,8 @@ const start = (
     onTap: vi.fn(),
     onHover: vi.fn(),
     onZoom: vi.fn(),
+    onPresent: extra.onPresent,
+    onInvalidateReady: extra.onInvalidateReady,
     play() {},
     initialZoom: 1,
     lightLayout: true,
@@ -564,4 +570,96 @@ describe("combat scene startup", () => {
     fixture.tick();
     expect(activeUser).toHaveBeenCalledTimes(3);
   });
+});
+
+it("settles initial artwork failure without poisoning effects for a successful retry", async () => {
+  const asset = {
+    id: "retry-art",
+    image: "https://example.com/retry.png",
+  } as GameAsset;
+  const present = {
+    id: "retry-effect",
+    type: "visual",
+    longitude: 6,
+    latitude: 5,
+    power: 100,
+    staticAssetPath: asset.id,
+  } as unknown as GroundEffect;
+  const syncs: boolean[] = [];
+  const createEffects = combatEffects.createCombatEffects;
+  vi.spyOn(combatEffects, "createCombatEffects").mockImplementation((...args) => {
+    const effects = createEffects(...args);
+    const sync = effects.sync;
+    effects.sync = (snapshot, initial = false) => {
+      syncs.push(initial);
+      return sync(snapshot, initial);
+    };
+    return effects;
+  });
+  let invalidate: (() => void) | undefined;
+  const fixture = start({
+    groundEffects: [present],
+    onInvalidateReady: (refresh) => {
+      invalidate = refresh;
+    },
+  });
+  fixture.patchSnapshot({ active: false });
+  fixture.fighterArt.resolve(Texture.WHITE);
+  await settle();
+  expect(fixture.isResolved()).toBe(false);
+  expect(invalidate).toBeFunction();
+  const invalidated = vi.spyOn(fixture.game, "invalidate");
+  fixture.patchSnapshot({ assetsFailed: true });
+  invalidate!();
+  expect(invalidated).toHaveBeenCalled();
+  fixture.tick();
+  const scene = await fixture.scene;
+  expect(syncs).toEqual([]);
+  fixture.patchSnapshot({
+    assetsFailed: false,
+    assets: [asset],
+    requestedIds: new Set([asset.id]),
+  });
+  scene.refresh();
+  fixture.tick();
+  await scene.renderAt(0);
+  expect(syncs[0]).toBe(true);
+});
+
+it("keeps the last landed log version through the knockout hold", async () => {
+  let frame: CombatSceneSnapshot["battle"];
+  let cutoff: number | undefined;
+  vi.spyOn(combatPlayback, "createCombatPlayback").mockImplementation((initial) => {
+    frame = initial;
+    return {
+      receive: () => {},
+      tick: () => frame,
+      presented: () => frame,
+      logVersion: () => cutoff,
+      takeHits: () => undefined,
+      isPlaying: () => false,
+      actorId: () => undefined,
+    };
+  });
+  const presented: CombatPresented[] = [];
+  const fixture = start({ onPresent: (value) => presented.push(value) });
+  fixture.fighterArt.resolve(Texture.WHITE);
+  await fixture.scene;
+  fixture.tick();
+  frame = {
+    ...fixture.snapshot().battle,
+    version: 5,
+    usersState: fixture
+      .snapshot()
+      .battle.usersState.map((user) => ({ ...user, curHealth: 0 })),
+  };
+  cutoff = 5;
+  fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBe(5);
+  frame = { ...frame, version: 6 };
+  cutoff = undefined;
+  fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBe(5);
+  for (let index = 0; index < 90; index++) fixture.tick();
+  expect(presented.at(-1)?.logVersion).toBeUndefined();
 });

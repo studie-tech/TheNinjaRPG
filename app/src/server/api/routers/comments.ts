@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, not, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import { after } from "next/server";
@@ -46,6 +46,7 @@ import {
   insertSupportTicketActivityForUpdateSupportTicketStatusAfterComment,
   insertUser2conversationForCreateConvo,
   insertUserReportCommentForCreateReportComment,
+  isBattleAnnouncement,
   listNotificationUserCandidates,
   listPublicConversationsByTitle,
   listUserReportCommentForGetReportComments,
@@ -437,11 +438,16 @@ export const commentsRouter = createTRPCRouter({
       const posterBlacklist = alias(userBlackList, "posterBlacklist");
       const readerBlacklist = alias(userBlackList, "readerBlacklist");
 
-      // Build where conditions
+      // Automatic battle notices have no public account attribution; filtering by the
+      // backing poster would let names and blacklist membership reveal that account.
       let whereConditions = and(
         eq(conversationComment.conversationId, convo.id),
-        or(isNull(readerBlacklist.id), inArray(userData.role, canModerateRoles)),
-        isNull(posterBlacklist.id),
+        or(
+          isBattleAnnouncement,
+          isNull(readerBlacklist.id),
+          inArray(userData.role, canModerateRoles),
+        ),
+        or(isBattleAnnouncement, isNull(posterBlacklist.id)),
       );
 
       // Escape LIKE metacharacters so loaded results match the literal live/optimistic filter.
@@ -451,7 +457,7 @@ export const commentsRouter = createTRPCRouter({
           whereConditions,
           or(
             like(conversationComment.content, pattern),
-            like(userData.username, pattern),
+            and(not(isBattleAnnouncement), like(userData.username, pattern)),
           ),
         );
       }

@@ -1,6 +1,19 @@
 import { beforeEach, expect, it } from "bun:test";
-import { conversation } from "@/drizzle/schema";
-import { listBattleAnnouncementConversations } from "@/queries/comments";
+import { and, eq, like, not } from "drizzle-orm";
+import {
+  conversation,
+  conversationComment,
+  userBlackList,
+  userData,
+} from "@/drizzle/schema";
+import {
+  insertConversationComment,
+  isBattleAnnouncement,
+  listBattleAnnouncementConversations,
+  selectConversationCommentForFetchConversationComment,
+  selectConversationCommentForGetConversationComments,
+} from "@/queries/comments";
+import { insertUsers } from "../setup/factories";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -9,7 +22,7 @@ import {
 
 describeWithDatabase("battle announcement destinations", () => {
   beforeEach(async () => {
-    await resetTables(conversation);
+    await resetTables(conversationComment, userBlackList, conversation, userData);
     await (await getTestDatabase()).insert(conversation).values([
       { id: "global", title: "Global" },
       { id: "village", title: "Akikaze" },
@@ -36,5 +49,86 @@ describeWithDatabase("battle announcement destinations", () => {
         { id: "global", title: "Global" },
       ]);
     }
+  });
+  it("keeps backing identities out of both battle-notice reads without changing ordinary comments", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      {
+        userId: "secret-player",
+        username: "SecretIdentity",
+        role: "MODERATOR",
+        level: 99,
+      },
+      { userId: "reader", username: "Reader" },
+    ]);
+    await insertConversationComment(
+      db,
+      "battle-notice",
+      "Started a battle with Mercenary.",
+      "secret-player",
+      "secret-player",
+      "global",
+      {
+        type: "BATTLE",
+        battleType: "TERRITORY_WAR",
+        matchId: "battle",
+        challengerName: "Mercenary",
+        opponentName: "Mercenary",
+      },
+    );
+    await insertConversationComment(
+      db,
+      "ordinary",
+      "Hello",
+      "secret-player",
+      "secret-player",
+      "global",
+    );
+    const [single] = await selectConversationCommentForFetchConversationComment(
+      db,
+      { userId: "reader" },
+      { commentId: "battle-notice", conversationId: "global" },
+    );
+    const listed = await selectConversationCommentForGetConversationComments(
+      db,
+      { role: "USER" },
+      { userId: "reader" },
+      eq(conversationComment.conversationId, "global"),
+      { limit: 10 },
+      0,
+    );
+    const batch = listed.find(({ id }) => id === "battle-notice")!;
+    for (const row of [single!, batch]) {
+      expect(row).toMatchObject({
+        userId: "",
+        authorId: "",
+        username: "Battle announcer",
+        role: "USER",
+        level: 0,
+        villageName: null,
+        displayTitle: null,
+      });
+      expect(JSON.stringify(row)).not.toContain("secret-player");
+      expect(JSON.stringify(row)).not.toContain("SecretIdentity");
+      expect(row.challengeMatch).toMatchObject({
+        challengerName: "Mercenary",
+        opponentName: "Mercenary",
+      });
+    }
+    expect(listed.find(({ id }) => id === "ordinary")).toMatchObject({
+      userId: "secret-player",
+      authorId: "secret-player",
+      username: "SecretIdentity",
+      level: 99,
+    });
+    const nameSearch = await selectConversationCommentForGetConversationComments(
+      db,
+      { role: "USER" },
+      { userId: "reader" },
+      and(not(isBattleAnnouncement), like(userData.username, "%SecretIdentity%")),
+      { limit: 10 },
+      0,
+    );
+    expect(nameSearch.map(({ id }) => id)).toEqual(["ordinary"]);
   });
 });

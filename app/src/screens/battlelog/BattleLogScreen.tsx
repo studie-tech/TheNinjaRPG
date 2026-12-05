@@ -9,6 +9,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useBattleReplay } from "@/hooks/useBattleReplay";
 import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
 import CombatHistory from "@/layout/CombatHistory";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
@@ -28,7 +29,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   const battleId = params.battleid;
   const [tab, setTab] = useState("Replay");
   const config = useCombatPreferences();
-  const fullscreen = useFullscreenStage();
+  const { setStageElement, element, isFullscreen, toggle } = useFullscreenStage();
   const replay = useBattleReplay(battleId);
   const logEntries = useMemo(
     () =>
@@ -67,33 +68,32 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
   });
 
   return (
-    <PortalContainerContext value={fullscreen.isFullscreen ? fullscreen.element : null}>
+    <PortalContainerContext value={isFullscreen ? element : null}>
       <div
-        ref={fullscreen.setStageElement}
+        ref={setStageElement}
         className={cn(
-          fullscreen.isFullscreen &&
+          isFullscreen &&
             "bg-background fixed inset-0 z-[100] h-dvh overflow-hidden p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))]",
         )}
       >
-        <div className={cn(fullscreen.isFullscreen && "h-full min-h-0")}>
+        <div className={cn(isFullscreen && "h-full min-h-0")}>
           <Tabs
             value={tab}
             onValueChange={setTab}
-            className={cn(fullscreen.isFullscreen && "h-full min-h-0")}
+            className={cn(isFullscreen && "h-full min-h-0")}
           >
             <ContentBox
               title="Spectate"
               className={cn(
-                fullscreen.isFullscreen &&
-                  "flex h-full min-h-0 max-w-none flex-col sm:max-w-none",
+                isFullscreen && "flex h-full min-h-0 max-w-none flex-col sm:max-w-none",
               )}
               contentClassName={cn(
-                fullscreen.isFullscreen && "min-h-0 flex-1 overflow-hidden shadow-none",
+                isFullscreen && "min-h-0 flex-1 overflow-hidden shadow-none",
               )}
-              padding={!fullscreen.isFullscreen}
-              noBorder={fullscreen.isFullscreen}
+              padding={!isFullscreen}
+              noBorder={isFullscreen}
               subtitle={
-                fullscreen.isFullscreen
+                isFullscreen
                   ? undefined
                   : date
                     ? `Battle from ${date}`
@@ -107,7 +107,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
               topRightItems={[
                 {
                   key: "views",
-                  priority: fullscreen.isFullscreen ? 0 : 1,
+                  priority: isFullscreen ? 0 : 1,
                   node: (
                     <NavTabs
                       current={tab}
@@ -135,7 +135,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 },
                 {
                   key: "fullscreen",
-                  priority: fullscreen.isFullscreen ? -1 : 1,
+                  priority: isFullscreen ? -1 : 1,
                   node: (
                     <div className="flex items-center px-1">
                       <Button
@@ -143,16 +143,12 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                         variant="outline"
                         size="icon"
                         className="h-10 w-10"
-                        aria-label={
-                          fullscreen.isFullscreen ? "Exit full screen" : "Full screen"
-                        }
-                        title={
-                          fullscreen.isFullscreen ? "Exit full screen" : "Full screen"
-                        }
-                        aria-pressed={fullscreen.isFullscreen}
-                        onClick={fullscreen.toggle}
+                        aria-label={isFullscreen ? "Exit full screen" : "Full screen"}
+                        title={isFullscreen ? "Exit full screen" : "Full screen"}
+                        aria-pressed={isFullscreen}
+                        onClick={toggle}
                       >
-                        {fullscreen.isFullscreen ? (
+                        {isFullscreen ? (
                           <Minimize2 className="h-5 w-5" />
                         ) : (
                           <Maximize2 className="h-5 w-5" />
@@ -191,7 +187,7 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                 value="Replay"
                 forceMount
                 hidden={tab !== "Replay"}
-                className={cn(fullscreen.isFullscreen && "mt-0 h-full min-h-0")}
+                className={cn(isFullscreen && "mt-0 h-full min-h-0")}
               >
                 <BattleReplayPlayer
                   userData={userData}
@@ -200,17 +196,46 @@ export function BattleLogScreen({ params }: { params: { battleid: string } }) {
                   isActive={tab === "Replay"}
                   replay={replay}
                   outcomes={outcomes}
-                  isFullscreen={fullscreen.isFullscreen}
+                  isFullscreen={isFullscreen}
                   onOpenLog={() => setTab("Log")}
                 />
               </TabsContent>
               <TabsContent
                 value="Log"
                 className={cn(
-                  fullscreen.isFullscreen &&
-                    "mt-0 h-full overflow-y-auto overscroll-contain",
+                  isFullscreen && "mt-0 h-full overflow-y-auto overscroll-contain",
                 )}
               >
+                {entry && (entry.attackerOutcome || entry.defenderOutcome) && (
+                  <section aria-label="Battle results" className="mb-3">
+                    <dl className="flex flex-wrap gap-3 text-sm">
+                      {[
+                        {
+                          id: entry.attackedId,
+                          name: entry.attacker?.username ?? "Attacker",
+                          outcome: entry.attackerOutcome,
+                        },
+                        {
+                          id: entry.defenderId,
+                          name: entry.defender?.username ?? "Defender",
+                          outcome: entry.defenderOutcome,
+                        },
+                      ]
+                        .filter(({ outcome }) => outcome)
+                        .map(({ id, name, outcome }) => (
+                          <div
+                            key={id}
+                            className="flex items-center gap-2 rounded-md border px-3 py-2"
+                          >
+                            <dt>{name}</dt>
+                            <dd>
+                              <BattleOutcomeLabel outcome={outcome} />
+                            </dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </section>
+                )}
                 <BattleReplayUpdates replay={replay} />
                 {replay.query.hasNextPage && !replay.query.isFetchNextPageError && (
                   <Loader explanation="Loading battle log" />
