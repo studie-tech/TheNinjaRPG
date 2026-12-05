@@ -40,7 +40,7 @@ Worktrees share the database in `app/.env`; ports do **not** isolate data. Check
 `dev-doctor` before scenarios. Preparation backfills missing bundled character designs on
 loopback or Compose database proxies before Next starts. Existing designs and staff edits
 are preserved; remote database URLs and deployed/production processes skip this step.
-It uses the committed CDN references without generating, uploading or downloading artwork.
+It verifies the small native CDN index and imports model references and standalone thumbnail URLs, without generating, uploading or downloading geometry or textures.
 An incomplete local schema or invalid existing character design fails preparation with a recovery
 message. Apply schema migrations explicitly; startup never migrates, pushes schema or runs
 other content seeds. `dev-doctor` reports character readiness without inserting designs.

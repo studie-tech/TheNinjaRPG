@@ -10,11 +10,12 @@ import {
 import { decodeCharacterManifest } from "@/libs/characterSprites/manifest";
 import { chunkArray } from "@/utils/array";
 import index from "../../drizzle/data/characterSprites/index.json";
-import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
+import { publishedCharacterSpriteAssets } from "./publishedCharacterSprites";
 
 const cache = join(homedir(), ".cache", "tnr", "character-manifests");
 await mkdir(cache, { recursive: true });
-const assets: ReturnType<typeof characterSeedAssets>[number][] = characterSeedAssets();
+const assets: ReturnType<typeof publishedCharacterSpriteAssets>[number][] =
+  publishedCharacterSpriteAssets();
 const definitions = new Map<string, ReturnType<typeof decodeCharacterManifest>>();
 for (const batch of chunkArray(assets, 12)) {
   await Promise.all(

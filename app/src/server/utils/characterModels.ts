@@ -6,48 +6,15 @@ import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { readCharacterImage } from "@/libs/characterSprites/import";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
 import { readWorldMediaResource } from "@/libs/rendering/world3d/mediaResource";
-import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
-import {
-  acquireCharacterModelProfile,
-  readCharacterModelIndex,
-} from "@/libs/rendering/world3d/modelProfile";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { chunkArray } from "@/utils/array";
 import { canonicalJson } from "@/utils/canonicalJson";
 import { textureImageUrl } from "@/utils/image";
-import type { CharacterManifestReference } from "@/validators/characterManifest";
 import {
   type CharacterModelProfile,
   characterModelProfileValidator,
 } from "@/validators/characterModel";
 import { characterMaterials } from "@/validators/characterSprites";
-
-/** Resolve a saved native definition, or the deployment source for a design awaiting conversion. */
-export const readEditableCharacterModel = async (
-  id: string,
-  saved?: CharacterManifestReference | null,
-) => {
-  const reference =
-    saved?.format === "model"
-      ? saved
-      : (await readCharacterModelIndex()).profiles[id]?.manifest;
-  if (!reference) return null;
-  const lease = acquireCharacterModelProfile(id, reference);
-  try {
-    const profile = await lease.resource;
-    if (profile.presentation) return profile;
-    const library = await readCharacterModelLibrary(AbortSignal.timeout(30_000));
-    const design = library.designs[id];
-    if (!design || library.references[id]?.manifest.sha256 !== reference.sha256)
-      throw new Error("This model needs published native presentation metadata.");
-    return {
-      ...profile,
-      presentation: { surfaces: design.surfaces, thumbnails: design.thumbnails },
-    };
-  } finally {
-    lease.release();
-  }
-};
 
 /** Validate changed geometry and derive actual surface controls before a definition can be published or saved. */
 export const validateCharacterModelResources = async (

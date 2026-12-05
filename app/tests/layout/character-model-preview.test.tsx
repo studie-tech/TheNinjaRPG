@@ -4,7 +4,6 @@ import * as modelHooks from "@/hooks/characterModels";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import * as telemetry from "@/libs/rendering/telemetry";
 import * as modelScene from "@/libs/rendering/world3d/characterPreview";
-import { characterCatalog } from "../setup/characterSprites";
 import { deferred } from "../setup/deferred";
 
 const controller = () => ({
@@ -40,11 +39,11 @@ it("keeps a model renderer through gender, face-focus and facing edits without a
   const view = render(<CharacterPreview user={{ gender: "Male" }} allowHeadZoom />);
   await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
   expect(scene.show.mock.calls[0]?.[0]).toMatchObject({ body: "male" });
-  expect(scene.show.mock.calls[0]?.[2]).toBeUndefined();
+  expect(scene.show.mock.calls[0]?.[2]).toBe("body");
   fireEvent.click(view.getByRole("button", { name: "Rotate character preview" }));
   expect(scene.rotate).toHaveBeenCalledTimes(1);
   fireEvent.click(view.getByRole("button", { name: "Face" }));
-  await waitFor(() => expect(scene.show.mock.lastCall?.[3]).toBe("head"));
+  await waitFor(() => expect(scene.show.mock.lastCall?.[2]).toBe("head"));
   view.rerender(<CharacterPreview user={{ gender: "Female" }} allowHeadZoom />);
   await waitFor(() =>
     expect(scene.show.mock.lastCall?.[0]).toMatchObject({ body: "female" }),
@@ -72,24 +71,11 @@ it("retains usable form controls and retries an unavailable model on the same re
   expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
 });
 
-it("keeps native coverage independent of sheet drafts without reloading on catalog or callback changes", async () => {
+it("keeps renderer callbacks live without reloading the current model", async () => {
   const duration = vi.fn();
-  const view = render(
-    <CharacterPreview
-      user={{}}
-      catalog={characterCatalog}
-      onAnimationDuration={duration}
-    />,
-  );
+  const view = render(<CharacterPreview user={{}} onAnimationDuration={duration} />);
   await waitFor(() => expect(duration).toHaveBeenCalledWith(1.6));
-  expect(scene.show.mock.lastCall?.[2] === undefined).toBe(true);
-  view.rerender(
-    <CharacterPreview
-      user={{}}
-      catalog={{ ...characterCatalog }}
-      onAnimationDuration={() => {}}
-    />,
-  );
+  view.rerender(<CharacterPreview user={{}} onAnimationDuration={() => {}} />);
   expect(scene.show).toHaveBeenCalledTimes(1);
   expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
 });
@@ -106,4 +92,47 @@ it("does not replace the current model's readiness with a superseded appearance 
   expect(view.getByRole("status").textContent).toBe("Your ninja");
   expect(view.queryByRole("button", { name: "Retry preview" })).toBeNull();
   expect(telemetry.reportRendererFailure).not.toHaveBeenCalled();
+});
+
+it("rotates inside an editor form without submitting or rebuilding the preview", async () => {
+  const submit = vi.fn();
+  const view = render(
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <CharacterPreview user={{}} />
+    </form>,
+  );
+  const button = view.getByRole("button", { name: "Rotate character preview" });
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  for (let turn = 0; turn < 6; turn++) fireEvent.click(button);
+  expect(scene.rotate).toHaveBeenCalledTimes(6);
+  expect(submit).not.toHaveBeenCalled();
+  expect(modelScene.createCharacterModelPreviewScene).toHaveBeenCalledTimes(1);
+});
+it("keeps inspection changes on the current renderer without reloading geometry", async () => {
+  const view = render(
+    <CharacterPreview
+      user={{}}
+      animation="slash"
+      inspection={{ direction: 5, playing: false, time: 0.16 }}
+    />,
+  );
+  await waitFor(() => expect(view.getByRole("status").textContent).toBe("Your ninja"));
+  view.rerender(
+    <CharacterPreview
+      user={{}}
+      animation="slash"
+      inspection={{ direction: 3, playing: false, time: 0.24 }}
+    />,
+  );
+  expect(scene.show).toHaveBeenCalledTimes(1);
+  expect(scene.setInspection).toHaveBeenLastCalledWith({
+    direction: 3,
+    playing: false,
+    time: 0.24,
+  });
 });
