@@ -36,7 +36,7 @@ export const getObjectiveImage = (objective: AllObjectivesType) => {
 };
 
 /** Where to go, and what to do there, for an objective the quest dialog cannot finish. */
-export type ObjectiveActionGuide = { href: string; label: string; hint: string };
+export type ObjectiveActionGuide = { href: string; label: string; hint?: string };
 
 const FARM_HINT = "Farming is open to every ninja, whatever your profession.";
 
@@ -108,7 +108,6 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   roll_element: {
     href: "/profile?tab=character",
     label: "Check your profile",
-    hint: "Your primary element awakens automatically when you become a Genin. If you are still a Student, finish your Genin exam first. Your profile shows your element; no paid re-roll is needed.",
   },
   equip_item: {
     href: "/items",
