@@ -248,6 +248,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["court-coat", "Court coat"],
       ["jewel-staff", "Jewelled staff"],
       ["tactical-cuirass", "Tactical armour"],
+      ["tide-robe", "Tide robe"],
+      ["tide-trident", "Tide trident"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -263,6 +265,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["pact-horns", "headgear", false],
       ["hair-flowing", "hair", false],
       ["court-tricorn", "headgear", false],
+      ["tide-aureole", "headgear", false],
+      ["tide-beard", "beard", false],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         hidden,
@@ -299,6 +303,10 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "court-tricorn", name: "Custom court hat" },
       { ...asset, id: "jewel-staff", name: "Custom jewelled staff" },
       { ...asset, id: "tactical-cuirass", name: "Custom armour" },
+      { ...asset, id: "tide-robe", name: "Custom tide robe" },
+      { ...asset, id: "tide-aureole", name: "Custom tide headpiece" },
+      { ...asset, id: "tide-beard", name: "Custom elder beard" },
+      { ...asset, id: "tide-trident", name: "Custom trident" },
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);

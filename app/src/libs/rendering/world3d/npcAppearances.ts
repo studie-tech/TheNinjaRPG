@@ -1986,4 +1986,50 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJ2HWlrxcnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "blue" },
+          { slot: "hair", profile: "hair-short", color: "white" },
+          { slot: "feet", profile: "boots", color: "brown" },
+          { slot: "beard", profile: "tide-beard", color: "white" },
+          {
+            slot: "HEAD",
+            profile: "tide-aureole",
+            color: "tide-blue",
+            materialColors: {
+              cloth: "tide-blue",
+              secondary: "tide-light",
+              trim: "tide-gold",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "tide-trident",
+            color: "tide-blue",
+            materialColors: {
+              wood: "tide-dark",
+              metal: "silver",
+              trim: "tide-gold",
+              gem: "tide-light",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "tide-robe",
+            color: "tide-blue",
+            materialColors: {
+              cloth: "tide-blue",
+              secondary: "tide-light",
+              trim: "tide-gold",
+              leather: "tide-dark",
+            },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
+    },
   ];
