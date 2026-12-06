@@ -993,6 +993,7 @@ const StatsTraining: React.FC<
                       id={`tutorial-traininggrounds-${stat.toLowerCase()}`}
                       key={`${stat}-${i}`}
                       onClick={() => {
+                        actionFeedback.clear();
                         const entry = { stat, speed: selectedMasterySpeed };
                         const block = !canAttemptAwakeAction(userData)
                           ? actionStatusMessage(userData.status)

@@ -1229,6 +1229,7 @@ describe("MassEffectEditor numeric drafts", () => {
         },
         { hideSuccess: true, hideError: true },
       );
+      expect(view.getByRole("alert").textContent).toBeTruthy();
       view.rerender(mount(["power"], ["heal"]));
       fireEvent.click(
         view.getByRole("button", { name: `Save ${kind} effects for First` }),
@@ -1243,6 +1244,7 @@ describe("MassEffectEditor numeric drafts", () => {
       );
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(pending).toHaveBeenLastCalledWith(false));
+      expect(view.queryByRole("alert")).toBeNull();
     });
   }
 });

@@ -54,6 +54,9 @@ beforeEach(() => {
       <button type="button" onClick={() => onTogglingChange?.(true)}>
         Switch to Default
       </button>
+      <button type="button" onClick={() => onDirtyChange?.(false)}>
+        Discard changes
+      </button>
     </>
   )) as never);
   vi.spyOn(loadoutCache, "useJutsuLoadoutCacheUpdate").mockReturnValue({
@@ -125,6 +128,10 @@ it("keeps the AI Profile tab open while its rules have unsaved edits", () => {
   expect(view.getByRole("alert").textContent).toContain(
     "Save or discard your rule changes first",
   );
+  fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Preferences" }));
+  expect(view.getByRole("tab", { name: "Preferences", selected: true })).toBeTruthy();
+  expect(view.queryByRole("alert")).toBeNull();
 });
 
 it("tells a player on the Default rules how to give the loadout its own", () => {

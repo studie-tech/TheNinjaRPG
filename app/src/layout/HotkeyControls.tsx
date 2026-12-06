@@ -240,7 +240,10 @@ export function useHotkeyAssignment(names: Record<string, string> = {}) {
           [target.id]: target.name,
         })
       }
-      onClose={() => setTarget(null)}
+      onClose={() => {
+        hotkeys.clearAssignmentError();
+        setTarget(null);
+      }}
     />
   );
   return { hotkeys, assign: setTarget, dialog };

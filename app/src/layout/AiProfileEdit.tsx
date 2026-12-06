@@ -622,7 +622,13 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
           </Button>
         )}
         {canEdit && isDirty && !props.configuration && (
-          <Button variant="ghost" onClick={() => setHydration((value) => value + 1)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              actionFeedback.clear();
+              setHydration((value) => value + 1);
+            }}
+          >
             Discard changes
           </Button>
         )}

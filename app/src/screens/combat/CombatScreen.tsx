@@ -926,7 +926,10 @@ export function CombatScreen() {
           Object.fromEntries(actions.map((action) => [action.id, action.name])),
         )
       }
-      onClose={() => setHotkeyTarget(null)}
+      onClose={() => {
+        hotkeys.clearAssignmentError();
+        setHotkeyTarget(null);
+      }}
     />
   );
 

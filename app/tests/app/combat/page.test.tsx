@@ -20,6 +20,7 @@ import * as gameMenu from "@/hooks/useGameMenu";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as avatar from "@/layout/Avatar";
 import * as combatScene from "@/layout/Combat";
+import * as combatActions from "@/layout/CombatActions";
 import * as globalAudio from "@/layout/GlobalAudioProvider";
 import MenuBoxProfile from "@/layout/MenuBoxProfile";
 import * as statusBar from "@/layout/StatusBar";
@@ -219,6 +220,7 @@ const mount = (
   vi.spyOn(battleHotkeys, "useBattleHotkeys").mockReturnValue({
     ...resolveHotkeys(null, null),
     assignmentError: undefined,
+    clearAssignmentError: vi.fn(),
     hasJutsuLoadout: false,
     hasItemLoadout: false,
     setHotkey: vi.fn(),
@@ -1010,6 +1012,48 @@ it("reads battle hotkeys from the loadouts chosen for this battle", async () => 
     jutsuLoadoutId: "battle-jutsu",
     itemLoadoutId: "battle-item",
   });
+});
+
+it("clears the combat hotkey assignment error when capture is dismissed", async () => {
+  vi.spyOn(combatActions, "ActionSelector").mockImplementation(({ onAssignHotkey }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onAssignHotkey?.({ id: "basicAttack", name: "Attack", type: "basic" } as never)
+      }
+    >
+      Assign Attack
+    </button>
+  ));
+  const battle = makeCompleteBattle({
+    id: "hotkey-capture",
+    usersState: [makeUser({ userId: "player" })],
+  });
+  const { view, changeLayout } = mount(
+    battle.id,
+    async () => ({ battle, result: null }) as unknown as Response,
+    { layoutOrder: ["battlefield", "actions"] },
+  );
+  const clearAssignmentError = vi.fn();
+  vi.spyOn(battleHotkeys, "useBattleHotkeys").mockReturnValue({
+    ...resolveHotkeys(null, null),
+    assignmentError: {
+      actionId: "basicAttack",
+      message: "Loadouts are not ready. Try again shortly.",
+    },
+    clearAssignmentError,
+    hasJutsuLoadout: true,
+    hasItemLoadout: false,
+    setHotkey: vi.fn(),
+    isSaving: false,
+  });
+  await view.findByText(`Active battle ${battle.id}`);
+  changeLayout({});
+  fireEvent.click(view.getByRole("button", { name: "Assign Attack" }));
+  expect(view.getByRole("alert").textContent).toContain("Loadouts are not ready");
+  fireEvent.keyDown(document.activeElement ?? window, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  expect(clearAssignmentError).toHaveBeenCalledTimes(1);
 });
 
 it("preserves the selected action while settings controls handle battle keys", async () => {

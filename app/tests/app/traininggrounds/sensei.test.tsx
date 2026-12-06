@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as client from "@/app/_trpc/client";
 import Training from "@/app/[shell]/traininggrounds/page";
+import { MASTERY_RANK_CAPS, MasteryNames } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
 import * as ContentBox from "@/layout/ContentBox";
+import * as QuestPicker from "@/layout/QuestPicker";
 import * as UserRequestSystem from "@/layout/UserRequestSystem";
 import * as UserSearchSelect from "@/layout/UserSearchSelect";
 import * as toast from "@/libs/toast";
@@ -15,6 +18,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { mockUserContextValue } from "../../setup/userContext";
 
 type Options = {
   onSuccess: (data: { success: boolean; message: string }) => Promise<void>;
@@ -137,3 +141,86 @@ it("leaves the player on the section they opened during the training lessons", (
   expect(document.getElementById("tutorial-Stats")).toBeTruthy();
   expect(document.getElementById("tutorial-Covert & Sensei")).toBeNull();
 });
+
+it.each([
+  { section: "Masteries", queued: false },
+  { section: "Masteries", queued: true },
+  { section: "Elements", queued: false },
+  { section: "Elements", queued: true },
+])(
+  "clears an unavailable $section rejection before a valid attempt (queued=$queued)",
+  ({ section, queued }) => {
+    vi.spyOn(QuestPicker, "default").mockReturnValue(null);
+    const trainingUser = {
+      ...user,
+      status: "AWAKE",
+      isOutlaw: true,
+      dailyTrainings: 0,
+      queue: [],
+      trainingSpeed: "15min",
+      currentlyTrainingMastery: queued ? "sageMastery" : null,
+      masteryTrainingStartedAt: queued ? new Date() : null,
+      currentlyTrainingElement: queued ? "Wind" : null,
+      elementalTrainingStartedAt: queued ? new Date() : null,
+      primaryElement: "Fire",
+      masteryQueueHead: 0,
+      federalStatus: "GOLD",
+      curEnergy: 100,
+      maxEnergy: 100,
+      regenAt: new Date(),
+      energy: 100,
+      elementalMastery: {},
+      ...Object.fromEntries(MasteryNames.map((name) => [name, 0])),
+      ninjutsuMastery: MASTERY_RANK_CAPS.NONE,
+    };
+    mockUserContextValue({ data: trainingUser } as never);
+    vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
+      userData: trainingUser,
+      timeDiff: 0,
+      access: true,
+    } as never);
+    const start = vi.fn();
+    const queue = vi.fn();
+    Object.assign(client.api.train, {
+      startMasteryTraining: {
+        useMutation: () => ({ mutate: start, isPending: false }),
+      },
+      updateMasteryTrainingQueue: {
+        useMutation: () => ({ mutate: queue, isPending: false }),
+      },
+    });
+    localStorage.setItem("trainingTab:viewer", section);
+    const queryClient = new QueryClient();
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <AppRouterContext.Provider value={{} as never}>
+          <Training />
+        </AppRouterContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(
+      document.getElementById(
+        `tutorial-traininggrounds-${section === "Masteries" ? "ninjutsumastery" : "fire"}`,
+      )!,
+    );
+    expect(view.getByRole("alert").textContent).toContain(
+      section === "Masteries" ? "Mastery capped" : "Already provided",
+    );
+    expect(start).not.toHaveBeenCalled();
+    expect(queue).not.toHaveBeenCalled();
+    const stat = section === "Masteries" ? "genjutsuMastery" : "Water";
+    fireEvent.click(
+      document.getElementById(`tutorial-traininggrounds-${stat.toLowerCase()}`)!,
+    );
+    expect(queued ? queue : start).toHaveBeenCalledWith(
+      queued
+        ? expect.objectContaining({
+            entries: [{ stat, speed: "15min" }],
+          })
+        : { stat, speed: "15min" },
+    );
+    expect(view.queryByRole("alert")).toBeNull();
+    cleanup();
+    queryClient.clear();
+  },
+);

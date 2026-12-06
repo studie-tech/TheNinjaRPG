@@ -207,6 +207,21 @@ const custom = (count: number): AiRuleType[] =>
     AiRule.parse({ conditions: [], action: ActionEndTurn.parse({}) }),
   );
 
+it("clears a rejected group save when its draft is discarded", () => {
+  const view = mount();
+  fireEvent.click(view.getByRole("button", { name: "Add Group" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Group name" }), {
+    target: { value: "" },
+  });
+  fireEvent.click(view.getByRole("button", { name: "Save Profile" }));
+  expect(view.getByRole("alert").textContent).toBeTruthy();
+  expect(mocks.save).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole("button", { name: "Discard changes" }));
+  expect(view.queryByRole("textbox", { name: "Group name" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Discard changes" })).toBeNull();
+  expect(view.queryByRole("alert")).toBeNull();
+});
+
 it.each([false, true])(
   "keeps an invalid group save beside the footer and clears it on a corrected retry (controlled=%s)",
   (controlled) => {

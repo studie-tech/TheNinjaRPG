@@ -200,6 +200,7 @@ export const useBattleHotkeys = (
   return {
     ...resolved,
     assignmentError,
+    clearAssignmentError: () => setAssignmentError(undefined),
     hasJutsuLoadout: !!jutsuLoadout,
     hasItemLoadout: !!itemLoadout,
     setHotkey,

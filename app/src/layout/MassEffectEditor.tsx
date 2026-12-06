@@ -211,6 +211,7 @@ export const MassEffectEditor = <
 
   /** Save every effect of one entry; a batch owns the claim and final refresh. */
   const saveEntry = async (entryId: string, inBatch = false): Promise<boolean> => {
+    actionFeedback.clear();
     const entry = (entries || []).find((e) => e.id === entryId);
     if (!entry) return false;
     // Saving one row submits every effect for its entry, including sibling rows.

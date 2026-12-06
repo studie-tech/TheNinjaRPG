@@ -204,6 +204,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
               });
               return;
             }
+            actionFeedback.clear();
             setTab(next);
           }}
           className="flex w-full flex-col items-center justify-center"

@@ -224,6 +224,7 @@ export const SurroundingUsers: React.FC<SurroundingUsersProps> = (props) => {
                               message: "Target is immune from being robbed",
                             });
                           } else {
+                            actionFeedback.clear();
                             props.robUser(user.userId);
                           }
                         }}
