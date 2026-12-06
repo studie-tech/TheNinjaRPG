@@ -146,6 +146,7 @@ it.each([
   ["Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6", "male", "wind-mantle"],
   ["Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6", "male", "wind-robe"],
   ["Hzww9EQvYURJawRpwPYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk", "female", "hair-flowing"],
+  ["Hzww9EQvYURJ2HWlrxcnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b", "male", "court-coat"],
   [
     "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
     "male",
@@ -191,6 +192,34 @@ it("keeps the ceremonial outfit and effect dyes separate without claiming player
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
   ).toBe(player);
+});
+
+it("keeps court clothing, headwear and staff dyes independent", () => {
+  const appearance = resolveWorldActorAppearance({
+    isNpc: true,
+    avatar:
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HWlrxcnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+  });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "court-coat")?.materialColors,
+  ).toEqual({
+    cloth: "court-purple",
+    secondary: "white",
+    leather: "court-red",
+    trim: "gold",
+  });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "court-tricorn")
+      ?.materialColors,
+  ).toEqual({ cloth: "court-red", secondary: "white", trim: "gold" });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "jewel-staff")?.materialColors,
+  ).toEqual({
+    wood: "court-purple",
+    gem: "court-purple",
+    metal: "gold",
+    cloth: "court-blue",
+  });
 });
 
 it("does not assign a named outfit to shared fallback artwork", () => {
