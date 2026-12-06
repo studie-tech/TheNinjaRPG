@@ -37,6 +37,7 @@ import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
 import * as toastHelpers from "@/libs/toast";
 import * as errorUtils from "@/utils/error";
 import {
+  activityBonusTypes,
   DamageTag,
   getTagSchema,
   HealTag,
@@ -46,6 +47,7 @@ import {
   JutsuValidatorRawSchema,
   NonCombatConsumeRewardTag,
   NonCombatQuestTag,
+  tagTypes,
   UnlockItemVariantTag,
   type ZodAllTags,
 } from "@/validators/combat";
@@ -2103,6 +2105,128 @@ const EffectTypeDraftForm = () => {
     </>
   );
 };
+
+const EffectCatalogForm = ({
+  type,
+  allowActivityBonuses = false,
+  allowSlotGrants = false,
+  initialTag = DamageTag.parse({ rounds: 0 }),
+}: {
+  type: "item" | "jutsu";
+  allowActivityBonuses?: boolean;
+  allowSlotGrants?: boolean;
+  initialTag?: ZodAllTags;
+}) => {
+  const [effects, setEffects] = useState<ZodAllTags[]>([initialTag]);
+  return (
+    <>
+      <EffectFormWrapper
+        type={type}
+        idx={0}
+        tag={effects[0]!}
+        effects={effects}
+        setEffects={setEffects}
+        availableTags={tagTypes}
+        allowActivityBonuses={allowActivityBonuses}
+        allowSlotGrants={allowSlotGrants}
+      />
+      <output aria-label="Selected effect" data-effect={JSON.stringify(effects[0])}>
+        {effects[0]?.type}
+      </output>
+    </>
+  );
+};
+
+describe("effect catalog selection", () => {
+  withRadixBrowserGlobals();
+
+  it.each(["item", "jutsu"] as const)(
+    "lists every supported %s tag alphabetically",
+    async (type) => {
+      const view = render(<EffectCatalogForm type={type} />);
+      fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+      const options = within(await view.findByRole("listbox")).getAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual(
+        tagTypes
+          .filter(
+            (tag) =>
+              !(activityBonusTypes as readonly string[]).includes(tag) &&
+              tag !== "increasejutsuslots" &&
+              tag !== "increasepetslots",
+          )
+          .sort((a, b) => a.localeCompare(b)),
+      );
+    },
+  );
+
+  for (const type of ["item", "jutsu"] as const) {
+    it.each(["siphon", "diffuse", "finalstand", "injectjutsus"] as const)(
+      `finds and selects %s in the ${type} editor`,
+      async (tag) => {
+        const view = render(<EffectCatalogForm type={type} />);
+        fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+        fireEvent.change(await view.findByPlaceholderText("Search..."), {
+          target: { value: tag.toUpperCase() },
+        });
+        const option = await view.findByRole("option", { name: tag });
+        expect(within(view.getByRole("listbox")).getAllByRole("option")).toHaveLength(
+          1,
+        );
+        fireEvent.click(option);
+        await waitFor(() =>
+          expect(view.getByLabelText("Selected effect").textContent).toBe(tag),
+        );
+        if (tag === "siphon" || tag === "diffuse") {
+          const effect = JSON.parse(
+            view.getByLabelText("Selected effect").getAttribute("data-effect")!,
+          );
+          expect(effect.rounds).toBe(getTagSchema(tag).parse({}).rounds);
+          expect(getTagSchema(tag).safeParse(effect).success).toBe(true);
+        }
+      },
+    );
+  }
+
+  it.each(["siphon", "diffuse"] as const)(
+    "retains compatible duration and repairs incompatible power for %s",
+    async (tag) => {
+      const view = render(
+        <EffectCatalogForm
+          type="jutsu"
+          initialTag={DamageTag.parse({ rounds: 2, power: 0 })}
+        />,
+      );
+      fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+      fireEvent.click(await view.findByRole("option", { name: tag }));
+      await waitFor(() =>
+        expect(view.getByLabelText("Selected effect").textContent).toBe(tag),
+      );
+      const effect = JSON.parse(
+        view.getByLabelText("Selected effect").getAttribute("data-effect")!,
+      );
+      expect(effect.rounds).toBe(2);
+      expect(getTagSchema(tag).safeParse(effect).success).toBe(true);
+      if (tag === "diffuse")
+        expect(effect.power).toBe(getTagSchema(tag).parse({}).power);
+    },
+  );
+
+  it.each([
+    ["increasepetslots", { allowSlotGrants: true }],
+    ["increasejutsuslots", { allowSlotGrants: true }],
+    ["decreasefarmingtime", { allowActivityBonuses: true }],
+  ] as const)("finds %s when its item source supports it", async (tag, props) => {
+    const view = render(<EffectCatalogForm type="item" {...props} />);
+    fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+    fireEvent.change(await view.findByPlaceholderText("Search..."), {
+      target: { value: tag },
+    });
+    fireEvent.click(await view.findByRole("option", { name: tag }));
+    await waitFor(() =>
+      expect(view.getByLabelText("Selected effect").textContent).toBe(tag),
+    );
+  });
+});
 
 /** Exercise per-tag Fortify authoring through the shared effect form. */
 const FortifyEffectForm = ({

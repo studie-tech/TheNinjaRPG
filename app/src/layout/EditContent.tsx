@@ -1774,9 +1774,13 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
         ];
         // Preserve shared optional fields as well as fields with destination defaults.
         objectKeys(tagSchema.shape).forEach((key) => {
-          if (!skipKeys.includes(key) && key in curTag) {
+          if (skipKeys.includes(key) || !(key in curTag)) return;
+          const parsedField = tagSchema.shape[key].safeParse(
+            curTag[key as keyof typeof curTag],
+          );
+          if (parsedField.success) {
             // @ts-expect-error - we know this is a key of the object
-            shownTag[key] = curTag[key];
+            shownTag[key] = parsedField.data;
           }
         });
         newEffects[idx] = shownTag;
@@ -2152,12 +2156,15 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     formData.unshift({
       id: "type",
       type: "str_array",
-      values: props.availableTags.filter(
-        (type) =>
-          (props.allowActivityBonuses || !isActivityBonus({ type })) &&
-          (props.allowSlotGrants ||
-            (type !== "increasejutsuslots" && type !== "increasepetslots")),
-      ),
+      searchable: true,
+      values: props.availableTags
+        .filter(
+          (type) =>
+            (props.allowActivityBonuses || !isActivityBonus({ type })) &&
+            (props.allowSlotGrants ||
+              (type !== "increasejutsuslots" && type !== "increasepetslots")),
+        )
+        .sort((a, b) => a.localeCompare(b)),
     });
   }
 
