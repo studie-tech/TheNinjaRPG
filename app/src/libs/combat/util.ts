@@ -20,6 +20,7 @@ import {
 } from "@/drizzle/constants";
 import {
   canPlaceCombatant,
+  canSwapCombatants,
   combatFootprintDistance,
   combatFootprintRadius,
   combatFootprintTiles,
@@ -1125,6 +1126,7 @@ const EFFECT_SORT_RANK = new Map<string, number>(
       "diffuse",
       "clone",
       "redirection",
+      "swap",
       "damage",
       "flee",
       "heal",
@@ -1370,6 +1372,33 @@ export const isValidMove = (info: {
   );
   if (!barrier) {
     const opponent = findUser(users, target.col, target.row);
+    // Pure swap actions cannot target self or a pair whose footprints cannot exchange tiles.
+    const isSwapOnly =
+      action.effects.some((effect) => effect.type === "swap") &&
+      action.effects.every(
+        (effect) =>
+          effect.type === "swap" ||
+          effect.type === "visual" ||
+          effect.target === "SELF",
+      );
+    if (isSwapOnly && opponent) {
+      if (opponent.userId === userId) return false;
+      if (!canSwapCombatants(user, opponent, users, barriers)) return false;
+      if (
+        grid &&
+        (combatFootprintTiles({
+          ...user,
+          longitude: opponent.longitude,
+          latitude: opponent.latitude,
+        }).some((tile) => !grid.getHex(tile)) ||
+          combatFootprintTiles({
+            ...opponent,
+            longitude: user.longitude,
+            latitude: user.latitude,
+          }).some((tile) => !grid.getHex(tile)))
+      )
+        return false;
+    }
     if (action.target === "CHARACTER") {
       if (opponent) return true;
     } else if (action.target === "OPPONENT") {

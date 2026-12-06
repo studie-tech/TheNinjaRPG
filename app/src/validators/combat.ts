@@ -527,6 +527,16 @@ export const RedirectionTag = z.object({
   direction: z.enum(["push", "pull"]).prefault("pull"),
 });
 
+export const SwapTag = z.object({
+  ...BaseAttributes,
+  type: tagType("swap"),
+  description: msg("Exchanges battlefield positions between the caster and the target"),
+  rounds: z.coerce.number().int().min(0).max(0).prefault(0),
+  power: z.coerce.number().min(0).max(100).prefault(100),
+  powerPerLevel: z.coerce.number().min(0).max(1).prefault(0),
+  calculation: z.enum(["percentage"]).prefault("percentage"),
+});
+
 /** Static adjustment of basic actions, listed after the description in the editor. */
 const basicActionTag = <T extends string>(tag: T, description: string) =>
   z.object({
@@ -1232,6 +1242,7 @@ export const AllTags = z.union([
   StunTag.prefault({}),
   SummonPreventTag.prefault({}),
   SummonTag.prefault({}),
+  SwapTag.prefault({}),
   TimeCompressionTag.prefault({}),
   TimeDilationTag.prefault({}),
   UnlockItemVariantTag.prefault({}),
@@ -1464,6 +1475,7 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
     });
   }
   const hasMove = data.effects.find((e) => e.type === "move");
+  const hasSwap = data.effects.find((e) => e.type === "swap");
   // Movement uses the clicked destination, so expansion must not imply extra landing tiles.
   if (hasMove && ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0)) {
     ctx.addIssue({
@@ -1471,6 +1483,33 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
       path: ["methodSize"],
       message: "Move tags cannot use an expanded method size.",
     });
+  }
+  if (hasSwap) {
+    if (
+      data.target === "SELF" ||
+      data.target === "GROUND" ||
+      data.target === "EMPTY_GROUND"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["target"],
+        message: "Swap tags must target another combatant.",
+      });
+    }
+    if (data.method !== "SINGLE") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["method"],
+        message: "Swap tags require the SINGLE attack method.",
+      });
+    }
+    if ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["methodSize"],
+        message: "Swap tags cannot use an expanded method size.",
+      });
+    }
   }
   // Pick out various effect types
   const hasClone = data.effects.find((e) => e.type === "clone");
@@ -1922,6 +1961,13 @@ export const SuperRefineEffects = (effects: ZodAllTags[], ctx: z.RefinementCtx) 
         code: "custom",
         path: [index, "target"],
         message: "Move tags must inherit the clicked destination or target self.",
+      });
+    }
+    if (e.type === "swap" && (e.target === "SELF" || e.target === "COORDINATES")) {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "target"],
+        message: "Swap tags must inherit the action's combatant target.",
       });
     }
     if (e.target === "COORDINATES" && e.type === "curse") {

@@ -341,6 +341,7 @@ export const OBJECTIVE_TAG_TYPES = [
   "stun",
   "stunprevent",
   "summonprevent",
+  "swap",
   "timecompression",
   "timedilation",
   "vamp",

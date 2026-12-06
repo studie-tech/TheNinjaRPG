@@ -375,6 +375,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     "timecompression",
     "timedilation",
     "redirection",
+    "swap",
     "pools",
   ]);
 
@@ -496,6 +497,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     timecompression: "Time Compression",
     timedilation: "Time Dilation",
     redirection: "Redirection",
+    swap: "Swap",
     pools: "Pool",
   };
 

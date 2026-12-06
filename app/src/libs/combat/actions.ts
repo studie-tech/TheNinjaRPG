@@ -244,10 +244,10 @@ export const availableUserActions = (
             if (!skipsMasteryGates && !hasMasteryRequirements(user, jutsu)) {
               return false;
             }
-            // Filter out movement jutsu when immobilized
+            // Filter out movement and swap jutsu when immobilized
             if (isImmobilized) {
               const hasMoveTag = jutsu.effects.some(
-                (e: { type: string }) => e.type === "move",
+                (e: { type: string }) => e.type === "move" || e.type === "swap",
               );
               if (hasMoveTag) return false;
             }
@@ -293,6 +293,12 @@ export const availableUserActions = (
             if (NonActionItemTypes.includes(item.itemType)) return false;
             if (ui.equipped === "NONE") return false;
             if (!skipsMasteryGates && !hasMasteryRequirements(user, item)) {
+              return false;
+            }
+            if (
+              isImmobilized &&
+              item.effects.some((e: { type: string }) => e.type === "swap")
+            ) {
               return false;
             }
             if (item.itemType === "WEAPON") {

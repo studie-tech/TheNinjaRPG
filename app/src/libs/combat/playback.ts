@@ -1,4 +1,6 @@
 import type { BattleReplayAction } from "@/libs/combat/replay";
+import { occupiesCombatTile } from "@/libs/combat/footprint";
+import { stillInBattle } from "@/libs/combat/inBattle";
 import { isSummonTemplate } from "@/libs/combat/summon";
 import type {
   ActionEffect,
@@ -222,23 +224,30 @@ const viewOf = (
 });
 
 /** The previous battle with only the actor stepping forward into its cue. */
-const windupOf = (
-  battle: ReturnedBattle,
-  actor: ReturnedUserState,
-): ReturnedBattle => ({
-  ...battle,
-  usersState: battle.usersState.map((user) =>
-    user.userId === actor.userId
-      ? {
-          ...user,
-          longitude: actor.longitude,
-          latitude: actor.latitude,
-          spriteAction: actor.spriteAction,
-          spriteAnimationEvent: actor.spriteAnimationEvent,
-        }
-      : user,
-  ),
-});
+const windupOf = (battle: ReturnedBattle, actor: ReturnedUserState): ReturnedBattle => {
+  // Keep the actor on their starting tile during windup when their destination is
+  // currently occupied by another fighter (e.g. a swap), so both exchange on impact.
+  const destinationOccupied = battle.usersState.some(
+    (other) =>
+      other.userId !== actor.userId &&
+      stillInBattle(other) &&
+      occupiesCombatTile(other, actor.longitude, actor.latitude),
+  );
+  return {
+    ...battle,
+    usersState: battle.usersState.map((user) =>
+      user.userId === actor.userId
+        ? {
+            ...user,
+            longitude: destinationOccupied ? user.longitude : actor.longitude,
+            latitude: destinationOccupied ? user.latitude : actor.latitude,
+            spriteAction: actor.spriteAction,
+            spriteAnimationEvent: actor.spriteAnimationEvent,
+          }
+        : user,
+    ),
+  };
+};
 
 /**
  * Replay actions in server order, ending on the exact committed battle. Cue state only

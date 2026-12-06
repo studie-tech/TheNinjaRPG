@@ -204,7 +204,7 @@ export const SYSTEM_GUIDE_ARTICLES: GuideSeedArticle[] = [
       ul([
         "<strong>stun</strong> — skip or restrict actions.",
         "<strong>seal</strong> — block jutsu of matching types.",
-        "<strong>move / moveprevent</strong> — force or freeze hex movement.",
+        "<strong>move / moveprevent / swap</strong> — force, freeze, or exchange hex positions.",
         "<strong>disarm</strong> — stop weapon attacks.",
       ]),
       h2("Prevents, cleanse and clear"),

@@ -103,6 +103,7 @@ import {
   stealth,
   stun,
   summon,
+  swap,
   temporalShift,
   updateStatUsage,
   vamp,
@@ -1878,6 +1879,17 @@ export const applySingleEffect = (resolution: EffectResolution, effect: UserEffe
             battle,
             effect,
             usersEffects,
+            newUser,
+            newTarget,
+            newUsersState,
+            newGroundEffects,
+            battle.extraState.groundEffectTimeTrackers,
+          );
+        } else if (effect.type === "swap") {
+          info = swap(
+            battle,
+            effect,
+            getPreventionEffects(),
             newUser,
             newTarget,
             newUsersState,

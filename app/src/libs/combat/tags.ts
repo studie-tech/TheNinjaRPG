@@ -33,9 +33,11 @@ import {
 } from "@/libs/combat/elementalDamage";
 import {
   canPlaceCombatant,
+  canSwapCombatants,
   combatFootprintDistance,
   occupiesCombatTile,
 } from "@/libs/combat/footprint";
+import { stillInBattle } from "@/libs/combat/inBattle";
 import { storeMasteryBases } from "@/libs/combat/mastery";
 import { getPotencyDescription } from "@/libs/combat/potency";
 import { getEffectPower } from "@/libs/combat/power";
@@ -2688,6 +2690,106 @@ export const redirection = (
 
   return {
     txt: `${target.username} is ${actionText} ${caster.username} by ${actualDistance} spaces`,
+    color: "blue",
+  };
+};
+
+/**
+ * Exchange battlefield positions between the caster and the target, respecting
+ * moveprevent on both combatants, footprint placement checks, and ground timers.
+ */
+export const swap = (
+  battle: ReturnedBattle,
+  effect: UserEffect,
+  usersEffects: UserEffect[],
+  caster: BattleUserState,
+  target: BattleUserState,
+  usersState: BattleUserState[],
+  groundEffects: GroundEffect[],
+  groundTimers?: ExtraState["groundEffectTimeTrackers"],
+): ActionEffect | undefined => {
+  // Swap executes once on cast, including duration-bearing instant Jutsu.
+  if (
+    !(
+      (effect.rounds === 0 || isInstantJutsuEffect(effect)) &&
+      effect.isNew &&
+      effect.castThisRound
+    )
+  ) {
+    return;
+  }
+
+  if (!stillInBattle(caster) || !stillInBattle(target)) {
+    effect.rounds = 0;
+    return undefined;
+  }
+
+  if (caster.userId === target.userId) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} cannot swap positions with themselves`,
+      color: "blue",
+    };
+  }
+
+  if (caster.longitude === target.longitude && caster.latitude === target.latitude) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} and ${target.username} are already at the same position`,
+      color: "blue",
+    };
+  }
+
+  // Movement prevention on either combatant cancels the exchange.
+  const casterPrevent = preventCheck(usersEffects, "moveprevent", caster, effect);
+  if (!casterPrevent.pass) {
+    return preventResponse(effect, caster, "cannot swap positions while immobilized");
+  }
+  const targetPrevent = preventCheck(usersEffects, "moveprevent", target, effect);
+  if (!targetPrevent.pass) {
+    return preventResponse(effect, target, "cannot be swapped");
+  }
+
+  // Both footprints must fit at each other's center tile without colliding.
+  if (!canSwapCombatants(caster, target, usersState, groundEffects, battle)) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} cannot swap positions with ${target.username}`,
+      color: "blue",
+    };
+  }
+
+  const { power } = getPower(effect);
+  if (Math.random() >= power / 100) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} fails to swap positions with ${target.username}`,
+      color: "blue",
+    };
+  }
+
+  const casterOrigin = { col: caster.longitude, row: caster.latitude };
+  const targetOrigin = { col: target.longitude, row: target.latitude };
+
+  relocateUser(
+    caster,
+    targetOrigin.col,
+    targetOrigin.row,
+    groundEffects,
+    effect.createdRound,
+    groundTimers,
+  );
+  relocateUser(
+    target,
+    casterOrigin.col,
+    casterOrigin.row,
+    groundEffects,
+    effect.createdRound,
+    groundTimers,
+  );
+
+  return {
+    txt: `${caster.username} swaps positions with ${target.username}`,
     color: "blue",
   };
 };
