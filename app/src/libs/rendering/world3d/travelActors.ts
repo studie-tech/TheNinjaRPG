@@ -25,6 +25,7 @@ import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
 import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -56,6 +57,8 @@ export const createWorldTravelActors = (options: {
   let disposed = false;
   const unload = (record: Actor) => {
     record.controller.abort();
+    record.occlusion?.dispose();
+    record.occlusion = undefined;
     record.model?.dispose();
     record.fallback?.dispose();
     record.model = undefined;
@@ -387,6 +390,7 @@ export const createWorldTravelActors = (options: {
           void load(record);
         }
         if (record.model) record.model.root.rotation.y = record.yaw;
+        if (record.occlusion) record.occlusion.container.visible = own && near;
         if (near && record.model) {
           record.model.setDetail(record.detail);
           record.model.render(
@@ -394,6 +398,14 @@ export const createWorldTravelActors = (options: {
             reducedMotion ? 0 : now / 1000,
           );
           record.moving = walking;
+          // Only the viewer gets a depth-tested silhouette, reusing its posed meshes and rig.
+          if (own) {
+            if (!record.occlusion) {
+              record.occlusion = createCharacterOcclusion(record.model.root);
+              container.add(record.occlusion.container);
+            }
+            record.occlusion.render();
+          }
         }
         moving ||= walking && near;
       }
@@ -427,6 +439,7 @@ type Actor = {
   signature: string;
   controller: AbortController;
   model?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
+  occlusion?: ReturnType<typeof createCharacterOcclusion>;
   detail?: CharacterModelDetail;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;

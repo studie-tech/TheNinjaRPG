@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { AnimationClip, Group, Skeleton } from "three";
+import {
+  AnimationClip,
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Skeleton,
+} from "three";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import * as telemetry from "@/libs/rendering/telemetry";
@@ -170,6 +177,41 @@ it("keeps the viewer loaded while the camera is panned away", async () => {
   f.update(10000);
   const original = f.loaded[0]!;
   expect(original.dispose).not.toHaveBeenCalled();
+});
+
+it("keeps only the viewer's occluded silhouette and releases it with the actor", async () => {
+  const f = fixture(true);
+  f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "other" });
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const own = f.actors.records.get("user:viewer")!;
+  const geometry = new BoxGeometry(),
+    material = new MeshBasicMaterial();
+  cleanups.push(() => {
+    geometry.dispose();
+    material.dispose();
+  });
+  own.model!.root.add(new Mesh(geometry, material));
+  f.update(1100);
+  const silhouette = own.occlusion!;
+  expect(silhouette.container.parent).toBe(f.actors.container);
+  expect(silhouette.container.children).toHaveLength(1);
+  expect(material.stencilWrite).toBe(true);
+  expect(f.actors.records.get("user:other")?.occlusion).toBeUndefined();
+  f.visible("outside");
+  f.update(1200);
+  expect(silhouette.container.visible).toBe(false);
+  f.visible("near");
+  f.update(1300);
+  expect(own.occlusion).toBe(silhouette);
+  expect(silhouette.container.visible).toBe(true);
+  f.snapshot.users = f.snapshot.users.filter((user) => user.userId !== "viewer");
+  f.actors.sync(f.snapshot);
+  expect(silhouette.container.parent).toBeNull();
+  expect(material.stencilWrite).toBe(false);
+  expect(own.occlusion).toBeUndefined();
 });
 
 it("does not attach a late rig after leaving the retention region", async () => {
