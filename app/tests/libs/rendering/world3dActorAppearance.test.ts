@@ -334,6 +334,38 @@ it("keeps the scorched armour, covered face and molten edge dyes independent", (
   ).toBe(player);
 });
 
+it("keeps the flame crown, broad body and mantle bound to their exact AI artwork", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEl5yapLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+    appearance = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(appearance?.layers.find((layer) => layer.slot === "body")).toMatchObject({
+    profile: "ember-body",
+    color: "ember-skin",
+  });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "ember-crown")?.materialColors,
+  ).toMatchObject({ gem: "flame", secondary: "flame-core", leather: "mane" });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "ember-raiment")
+      ?.materialColors,
+  ).toEqual({ leather: "soot", trim: "oxblood", metal: "brass" });
+  expect(appearance?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
+    "ember-cleaver",
+  );
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("does not assign a named outfit to shared fallback artwork", () => {
   expect(
     resolveWorldActorAppearance({
