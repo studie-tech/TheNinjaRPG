@@ -2745,3 +2745,15 @@ VALUES ('court-coat','Court coat','CHARACTER','https://uploadthing.b-cdn.net/f/H
 ('court-tricorn','Court hat','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvfPt2d8EmSnXwslYEpV1yOeNL8gMtqhjPdf3','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw7bt2i0T2j854CWbaITZyegfXimvd7s16cO0","sha256":"e99b826ed36de6e23fcd1b187b4870e1b57c2ec9fbe460b7f055020f4991aa15","bytes":1567,"category":"headgear","format":"model"}'),
 ('jewel-staff','Jewelled staff','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7snn9oXKPBOUWGyFuM4DlL1v5HNTZhkte0z6','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOMXutMVHevxIThUauQkGJEBY3D2cPqy8f5sp","sha256":"a2c5849e2fd21c47d6eb3181c2d09c06b4994d1ec0c08d718b55042f669f8431","bytes":1740,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Fitted armour preserves existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('tactical-cuirass','Tactical armour','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXPG5g2gqIOpAoLKbZ4nW9Rsil2V67yuFwQhq','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJu6K9NUCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b","sha256":"cf328497e6920830d63ff14194fb06111abe2031f5cfe067d02f7d68dd9f884a","bytes":1576,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Floor contacts and hairstyle colours update only unchanged published definitions.
+UPDATE GameAsset SET characterManifest='{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFe7pjTG2iOewJtjGzvNcmEX3TBnoSfMDZPH4","sha256":"43eb35ae2cec9ad4f7b1ee5622e05447e1e665ebebb86f034b58b841691d8de3","bytes":1310,"category":"hair","format":"model"}', image=IF(image='https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxEv4ezqWZsq9k0Von5rUfP6OgQ2TyptCKHS4','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDjsrn0zEwoh0WXMnscL279N8ayVQUCbRzS3p',image), updatedAt=CURRENT_TIMESTAMP(3)
+WHERE CAST(id AS BINARY)=CAST('hair-long' AS BINARY) AND type='CHARACTER' AND characterConfig IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(characterManifest,'$.sha256'))='0e71d6f077c247cb4dc1c77037faac9bfd9a6eff6aee372546b4d76ace2637d8';
+
+UPDATE GameAsset SET characterManifest='{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunj7dZhCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8","sha256":"79a8d7f3eaf365614339a40a11a8ec426ed5b46177ef34d8aeee4fe4029b48ab","bytes":1468,"category":"equipment","format":"model"}', image=IF(image='https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0vHljRgrYldRWJcD6vE10SjNsXHeA9pVMfQi','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuxEUImCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b',image), updatedAt=CURRENT_TIMESTAMP(3)
+WHERE CAST(id AS BINARY)=CAST('mask' AS BINARY) AND type='CHARACTER' AND characterConfig IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(characterManifest,'$.sha256'))='732f08206274200415290aec68505bffe7828ec229247d50ce43a115c0e04f01';
