@@ -12,13 +12,16 @@ import {
   OrthographicCamera,
   Raycaster,
   Scene,
+  Sprite,
+  Vector2,
   Vector3,
   type WebGLRenderer,
 } from "three";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
-import { createMapAnchors } from "@/libs/mapAnchors";
+import { anchoredRect, createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
+import * as billboards from "@/libs/rendering/world3d/billboard";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
@@ -427,6 +430,65 @@ it("reports physical tile corners after camera movement, follows conversation fo
   expect(listener.mock.calls.length).toBeGreaterThan(1);
   scene.dispose();
   expect(anchors.pointOf("lesson")).toBeNull();
+});
+
+it("keeps an objective's highlighted hex on its walk destination when the camera rotates", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
+    sprite: new Sprite(),
+    dispose: vi.fn(),
+  }));
+  const objective = {
+    id: "ridge",
+    task: "move_to_location",
+    sector: 724,
+    longitude: 6,
+    latitude: 4,
+    image: "https://uploadthing.b-cdn.net/f/ridge.webp",
+  };
+  f.state.viewer = {
+    ...f.state.viewer,
+    userQuests: [
+      {
+        quest: {
+          id: "rescue",
+          consecutiveObjectives: false,
+          content: { objectives: [objective] },
+        },
+      },
+    ],
+    questData: [{ id: "rescue", goals: [{ id: "ridge", done: false }] }],
+  } as TravelSnapshot["viewer"];
+  const anchors = createMapAnchors();
+  const scene = await createWorldTravelScene({ ...f.options, anchors });
+  anchors.follow("objective", { kind: "objective" }, vi.fn());
+  anchors.follow("tile", { kind: "tile", sector: 724, x: 6, y: 4 }, vi.fn());
+  const entry = scene.sectors.get(724)!;
+  for (const [index, offset] of [
+    new Vector3(30, 40, 35),
+    new Vector3(-35, 40, 25),
+  ].entries()) {
+    f.game.camera.position.copy(f.game.controls.target).add(offset);
+    f.game.camera.lookAt(f.game.controls.target);
+    f.advance(1000 + index * 100);
+    const point = anchors.pointOf("objective")!;
+    expect(point.polygon).toHaveLength(6);
+    expect(point.polygon).toEqual(anchors.pointOf("tile")!.polygon);
+    const rect = anchoredRect(point, TILE_HEX_BOX);
+    const ray = new Raycaster();
+    ray.setFromCamera(
+      new Vector2(
+        ((rect.left + rect.width / 2) / point.width) * 2 - 1,
+        1 - ((rect.top + rect.height / 2) / point.height) * 2,
+      ),
+      f.game.camera,
+    );
+    expect(entry.model.terrain.pick(ray)).toMatchObject({ col: 6, row: 4 });
+  }
+  scene.dispose();
+  expect(anchors.pointOf("objective")).toBeNull();
 });
 
 it("checks physical scenery in front of a standing character rather than an aggregate cell box", async () => {
