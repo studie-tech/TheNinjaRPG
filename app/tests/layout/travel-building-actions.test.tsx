@@ -24,7 +24,7 @@ it("offers walking for locations without pages and entry for colocated services"
   const onGoTo = vi.fn();
   const props = {
     structure: shop,
-    getBounds: () => new DOMRect(100, 100, 100, 100),
+
     boundary: document.body,
     onGoTo,
     onEnter: vi.fn(),
@@ -32,7 +32,7 @@ it("offers walking for locations without pages and entry for colocated services"
   };
   const view = render(<TravelBuildingActions {...props} services={[]} />);
   const goHere = view.getByRole("button", { name: "Go to Item shop" });
-  expect(goHere.textContent).toBe("");
+  expect(goHere.textContent).toBe("Go to Item shop");
   fireEvent.click(goHere);
   expect(onGoTo).toHaveBeenCalledTimes(1);
   view.rerender(
@@ -50,12 +50,11 @@ it("offers walking for locations without pages and entry for colocated services"
   expect(props.onEnter.mock.lastCall?.[0].route).toBe("/bank");
 });
 
-it("offers Enter immediately, names the destination once and blocks duplicate entry while opening", () => {
+it("offers Enter immediately, names the destination and blocks duplicate entry while opening", () => {
   const view = render(
     <TravelBuildingActions
       structure={shop}
       services={[shop]}
-      getBounds={() => new DOMRect(100, 100, 100, 100)}
       boundary={document.body}
       onGoTo={vi.fn()}
       onEnter={vi.fn()}
@@ -64,14 +63,15 @@ it("offers Enter immediately, names the destination once and blocks duplicate en
   );
   expect(view.getByRole("group", { name: "Item shop actions" })).toBeTruthy();
   expect(view.queryByRole("heading")).toBeNull();
-  expect(view.getByRole("button", { name: "Enter Item shop" }).textContent).toBe("");
+  expect(view.getByRole("button", { name: "Enter Item shop" }).textContent).toBe(
+    "Enter Item shop",
+  );
   const onEnter = vi.fn();
   view.rerender(
     <TravelBuildingActions
       structure={shop}
       services={[shop]}
       openingServiceId={shop.id}
-      getBounds={() => new DOMRect(100, 100, 100, 100)}
       boundary={document.body}
       onGoTo={vi.fn()}
       onEnter={onEnter}
@@ -91,7 +91,6 @@ it("keeps focus on the map when hovered and allows Escape to dismiss the actions
     <TravelBuildingActions
       structure={shop}
       services={[]}
-      getBounds={() => new DOMRect(100, 100, 100, 100)}
       boundary={document.body}
       onGoTo={vi.fn()}
       onEnter={vi.fn()}
@@ -99,6 +98,87 @@ it("keeps focus on the map when hovered and allows Escape to dismiss the actions
     />,
   );
   expect(view.getByRole("group").contains(document.activeElement)).toBe(false);
-  fireEvent.keyDown(view.getByRole("group"), { key: "Escape" });
+  fireEvent.keyDown(document.body, { key: "Escape" });
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("dismisses with its close control and keeps an entry in progress open", () => {
+  const onClose = vi.fn();
+  const props = {
+    structure: shop,
+    services: [shop],
+    boundary: document.body,
+    onGoTo: vi.fn(),
+    onEnter: vi.fn(),
+    onClose,
+  };
+  const view = render(<TravelBuildingActions {...props} />);
+  fireEvent.click(view.getByRole("button", { name: "Dismiss Item shop actions" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  view.rerender(<TravelBuildingActions {...props} openingServiceId={shop.id} />);
+  fireEvent.click(view.getByRole("button", { name: "Dismiss Item shop actions" }));
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("closes the services menu before dismissing the selected building on Escape", async () => {
+  const onClose = vi.fn();
+  const view = render(
+    <TravelBuildingActions
+      structure={shop}
+      services={[shop, { ...shop, id: "bank", name: "Bank" }]}
+      boundary={document.body}
+      onGoTo={vi.fn()}
+      onEnter={vi.fn()}
+      onClose={onClose}
+    />,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Choose a service at Item shop" }));
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+  await flushRadixFocus();
+  expect(view.queryByRole("dialog")).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("consumes building Escape before expanded-world dismissal and yields to dialogs", () => {
+  const onClose = vi.fn();
+  const exitExpanded = vi.fn();
+  const onDocumentEscape = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && !event.defaultPrevented) exitExpanded();
+  };
+  document.addEventListener("keydown", onDocumentEscape);
+  try {
+    render(
+      <TravelBuildingActions
+        structure={shop}
+        services={[shop]}
+        boundary={document.body}
+        onGoTo={vi.fn()}
+        onEnter={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(exitExpanded).not.toHaveBeenCalled();
+    for (const role of ["dialog", "menu", "listbox"]) {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      overlay.dataset.state = "open";
+      document.body.append(overlay);
+      const event = new window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      overlay.dispatchEvent(event);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(false);
+      overlay.remove();
+    }
+  } finally {
+    document.removeEventListener("keydown", onDocumentEscape);
+  }
 });
