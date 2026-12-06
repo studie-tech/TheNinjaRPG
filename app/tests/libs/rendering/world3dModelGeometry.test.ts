@@ -57,6 +57,26 @@ const part = () => {
 };
 
 describe("3D modular bind space", () => {
+  it.each([undefined, 0])(
+    "preserves explicit dye region %s or its body-region fallback without editing the source",
+    (region) => {
+      const c = part();
+      c.source.geometry.setAttribute(
+        "_body_region",
+        new BufferAttribute(new Uint8Array(3).fill(3), 1),
+      );
+      if (region !== undefined)
+        c.source.geometry.setAttribute(
+          "_dye_region",
+          new BufferAttribute(new Uint8Array(3).fill(region), 1),
+        );
+      const geometry = characterPartGeometry(c.source, c.root, c.canonical);
+      expect(geometry.getAttribute("_dye_region").getX(0)).toBe(region ?? 3);
+      expect(c.source.geometry.hasAttribute("_dye_region")).toBe(region !== undefined);
+      geometry.dispose();
+    },
+  );
+
   it("decodes quantized positions and joint ordering without changing posed vertices", () => {
     const c = part();
     const geometry = characterPartGeometry(c.source, c.root, c.canonical);

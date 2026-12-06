@@ -106,6 +106,10 @@ export const characterPartGeometry = (
     }
     geometry.setAttribute(name, new BufferAttribute(values, 1));
   }
+  // Explicit and inherited dye regions share the same batch layout and colour semantics.
+  const bodyRegion = geometry.getAttribute("_body_region");
+  if (bodyRegion && !geometry.hasAttribute("_dye_region"))
+    geometry.setAttribute("_dye_region", bodyRegion);
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
   geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
   if (extraIndices && extraWeights) {

@@ -21,6 +21,7 @@ export const characterFlameValidator = z.object({
 export const characterClothValidator = z.object({
   length: z.number().positive().max(2),
   stiffness: z.number().min(0).max(1).default(0.25),
+  gravity: z.number().min(0).max(1).default(1),
   sway: z.number().min(0).max(0.35).default(0.06),
   radius: z.number().min(0.005).max(0.25).default(0.02),
   support: z

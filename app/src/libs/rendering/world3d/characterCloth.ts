@@ -135,7 +135,9 @@ export const sampleCharacterCloth = (
     state.axis.copy(down).applyQuaternion(rest);
     state.direction.copy(down).applyQuaternion(state.parent);
     state.rotation.setFromUnitVectors(state.axis, state.direction);
-    const bend = (0.1 + settling * 0.9) * (1 - settings.stiffness * 0.75);
+    // Fitted sleeves can retain the animated limb orientation while their contacts still clear the floor.
+    const bend =
+      (0.1 + settling * 0.9) * (1 - settings.stiffness * 0.75) * settings.gravity;
     state.rotation.slerp(state.wave.identity(), 1 - bend);
     bone.quaternion.copy(state.rotation).multiply(rest);
     state.wave.setFromAxisAngle(
