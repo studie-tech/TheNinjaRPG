@@ -2032,4 +2032,45 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },
+          { slot: "hair", profile: "hair-messy", color: "black" },
+          { slot: "legs", profile: "pants", color: "black" },
+          { slot: "feet", profile: "boots", color: "black" },
+          {
+            slot: "CHEST",
+            profile: "reed-coat",
+            color: "reed",
+            materialColors: {
+              secondary: "reed-dark",
+              trim: "reed-edge",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "bamboo-flute",
+            color: "bamboo",
+            materialColors: {
+              trim: "binding",
+              secondary: "bore",
+            },
+          },
+          {
+            slot: "accessory-1",
+            profile: "hip-gourd",
+            color: "gourd",
+            materialColors: {
+              trim: "cord",
+              cloth: "tassel",
+            },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJQPyaAVjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
+    },
   ];
