@@ -5,9 +5,76 @@ import * as clips from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import * as crowds from "@/libs/rendering/world3d/characterCrowd";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
+import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
 
 afterEach(() => vi.restoreAllMocks());
+
+it("shares aliased motion tables and samples the actual clip name", async () => {
+  vi.spyOn(clips, "acquireCharacterModelAnimation").mockImplementation((_, name) => ({
+    resource: Promise.resolve(
+      new AnimationClip(
+        name === "stand" ? "idle" : name === "thrust" ? "slash" : name,
+        1,
+        [],
+      ),
+    ),
+    release: vi.fn(),
+  }));
+  vi.spyOn(appearances, "loadCharacterModelAppearance").mockResolvedValue({
+    dispose: vi.fn(),
+    matchesAnimationLayout: () => true,
+    matchesDetail: () => true,
+  } as never);
+  const add = vi.fn();
+  const batch = vi.spyOn(crowds, "createCharacterCrowd").mockReturnValue({
+    container: new Group(),
+    begin: vi.fn(),
+    commit: vi.fn(),
+    dispose: vi.fn(),
+    add,
+  });
+  const owner = new AbortController();
+  const pool = await createCharacterMotionCrowds(
+    [
+      {
+        appearance: resolveSpriteAppearance({}),
+        animations: ["stand", "idle", "thrust", "slash"],
+      },
+    ],
+    2,
+    owner.signal,
+  );
+  try {
+    expect(batch.mock.calls[0]?.[1].map((clip) => clip.name)).toEqual([
+      "idle",
+      "slash",
+    ]);
+    pool.add(0, new Matrix4(), "stand", 0.1);
+    pool.add(0, new Matrix4(), "thrust", 0.2);
+    expect(add).toHaveBeenNthCalledWith(
+      1,
+      expect.any(Matrix4),
+      "idle",
+      0.1,
+      true,
+      undefined,
+    );
+    expect(add).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Matrix4),
+      "slash",
+      0.2,
+      true,
+      undefined,
+    );
+  } finally {
+    owner.abort();
+    pool.dispose();
+  }
+});
+
 it("shares only motions with the same physical grip and releases each model and clip once", async () => {
+  const sources = nativeCharacterAnimations();
   const models: { dispose: ReturnType<typeof vi.fn> }[] = [],
     releases: ReturnType<typeof vi.fn>[] = [],
     batches: { add: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }[] =
@@ -15,11 +82,18 @@ it("shares only motions with the same physical grip and releases each model and 
   vi.spyOn(clips, "acquireCharacterModelAnimation").mockImplementation((_, name) => {
     const release = vi.fn();
     releases.push(release);
-    return { release, resource: Promise.resolve(new AnimationClip(name, 1, [])) };
+    return {
+      release,
+      resource:
+        name === "walk"
+          ? Promise.resolve().then(async () => new AnimationClip(name, 1, []))
+          : Promise.resolve(new AnimationClip(name, 1, [])),
+    };
   });
   vi.spyOn(appearances, "loadCharacterModelAppearance").mockImplementation(
     async (_, animation) => {
       const model = {
+        animationSources: sources,
         dispose: vi.fn(),
         matchesDetail: () => true,
         matchesAnimationLayout: (other: string) =>
@@ -53,6 +127,23 @@ it("shares only motions with the same physical grip and releases each model and 
     );
   expect(models).toHaveLength(2);
   expect(releases).toHaveLength(3);
+  expect(clips.acquireCharacterModelAnimation).toHaveBeenCalledWith(
+    "female",
+    "walk",
+    sources,
+  );
+  expect(clips.acquireCharacterModelAnimation).toHaveBeenCalledWith(
+    "female",
+    "slash",
+    sources,
+  );
+  expect(appearances.loadCharacterModelAppearance).toHaveBeenNthCalledWith(
+    1,
+    expect.anything(),
+    "walk",
+    owner.signal,
+    { sources: undefined, detail: "full", animations: ["walk", "combat", "slash"] },
+  );
   pool.add(0, new Matrix4(), "walk", 0);
   pool.add(0, new Matrix4(), "combat", 0);
   pool.add(0, new Matrix4(), "slash", 0);
@@ -99,7 +190,7 @@ it("disposes a model resolving after cancellation instead of creating orphaned G
   resolve({ dispose } as never);
   await expect(pending).rejects.toThrow();
   expect(dispose).toHaveBeenCalledTimes(1);
-  expect(release).toHaveBeenCalledTimes(1);
+  expect(release).not.toHaveBeenCalled();
   expect(make).not.toHaveBeenCalled();
 });
 

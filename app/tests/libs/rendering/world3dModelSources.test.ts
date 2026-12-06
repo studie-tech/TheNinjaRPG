@@ -1,5 +1,14 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { AnimationClip, Group, Skeleton } from "three";
+import {
+  AnimationClip,
+  Bone,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+} from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
@@ -9,7 +18,10 @@ import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import { deferred } from "../../setup/deferred";
-import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
+import {
+  nativeCharacterAnimations,
+  nativeCharacterModel,
+} from "../../setup/nativeCharacterModel";
 
 afterEach(() => vi.restoreAllMocks());
 const reference = (id: string): CharacterManifestReference => ({
@@ -113,6 +125,92 @@ it("loads saved native sources without consulting deployment geometry and releas
   actor.dispose();
   expect(f.dispose).toHaveBeenCalledTimes(1);
   expect(f.releases.every((release) => release.mock.calls.length === 1)).toBe(true);
+});
+
+it("assembles a custom body on its own reduced rig without loading canonical or full geometry", async () => {
+  const f = setup(),
+    draft = structuredClone(f.body),
+    motions = nativeCharacterAnimations();
+  draft.profile = "custom-body";
+  const selected = draft.variants.female;
+  selected.animations = motions;
+  selected.main[0]!.detail = {
+    distant: {
+      ...selected.main[0]!.media,
+      sha256: "d".repeat(64),
+      url: "https://uploadthing.b-cdn.net/f/custom-body-distant",
+    },
+  };
+  // A different rest position fails the strict assembler when the human template is used.
+  const root = new Group(),
+    bone = new Bone(),
+    geometry = new BufferGeometry(),
+    material = new MeshStandardMaterial();
+  bone.name = "root";
+  bone.position.y = 0.8;
+  root.add(bone);
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3),
+  );
+  geometry.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(12), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+  );
+  const mesh = new SkinnedMesh(geometry, material);
+  mesh.name = "Outfit";
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  mesh.bind(new Skeleton([bone]));
+  f.mediaRead.mockImplementation(() => ({
+    resource: Promise.resolve({
+      scene: root,
+      parser: {
+        associations: new Map([[mesh, { nodes: 0 }]]),
+        json: { nodes: [{ name: "Outfit" }] },
+      },
+    } as unknown as GLTF),
+    release: vi.fn(),
+  }));
+  f.assemble.mockRestore();
+  const actor = await loadCharacterModelAppearance(
+    {
+      ...appearance,
+      layers: [{ profile: draft.profile, slot: "body", color: "light" }],
+    },
+    "walk",
+    new AbortController().signal,
+    {
+      profiles: new Map([
+        ["body", f.body],
+        [draft.profile, draft],
+      ]),
+      detail: "distant",
+      animations: ["punch", "walk"],
+    },
+  );
+  try {
+    expect(actor.skeleton.bones[0]?.position.y).toBeCloseTo(0.8);
+    expect(actor.animationSources).toBe(motions);
+    expect(actor.matchesDetail("distant")).toBe(true);
+    expect(actor.matchesDetail("full")).toBe(false);
+    expect(f.mediaRead.mock.calls.map(([ref]) => ref.sha256)).toEqual([
+      "d".repeat(64),
+      "d".repeat(64),
+    ]);
+    expect(animations.acquireCharacterModelAnimation).toHaveBeenCalledWith(
+      "female",
+      "punch",
+      motions,
+    );
+    expect(animations.acquireCharacterModelAnimation).toHaveBeenCalledTimes(2);
+  } finally {
+    actor.dispose();
+    mesh.skeleton.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
 });
 it("does not resurrect a deleted source from a deployment baseline", async () => {
   const f = setup();
