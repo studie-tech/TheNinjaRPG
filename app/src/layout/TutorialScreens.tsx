@@ -136,8 +136,8 @@ const RankUpContent: React.FC<{ onContinue: () => void }> = ({ onContinue }) => 
             Genin of {village?.name ?? "your village"}
           </WideDialogTitle>
           <p className="text-lg">
-            {user?.username}, the proctor ties the headband of {village?.name} on your
-            brow. You are a shinobi now.
+            {user?.username}, Lemu ties the headband of {village?.name} on your brow.
+            You are a shinobi now.
           </p>
         </div>
         {/* Two facts a row from @lg (384px), which the text column keeps on desktop. */}
