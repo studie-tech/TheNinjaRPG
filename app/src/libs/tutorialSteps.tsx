@@ -623,9 +623,9 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "tools",
     title: "Refuel",
     wayLead:
-      "Well fought! Fights spend <b>Stamina</b> on strikes and <b>Chakra</b> on jutsu. Both come back slowly by themselves, or at once over a bowl of ramen.",
+      "Well fought! Fights spend <b>Stamina</b> on strikes and <b>Chakra</b> on jutsu. Both recover slowly by themselves. Ramen restores some of each right away.",
     description:
-      "A small bowl costs a few ryo and refills both. Remember this counter after a hard fight.",
+      "A small bowl costs a few ryo and restores some Stamina and Chakra. Remember this counter after a hard fight.",
     action: "Order a bowl of ramen.",
     elementIds: ["tutorial-ramen-menu"],
     page: "/ramenshop",
