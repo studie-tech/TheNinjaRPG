@@ -170,10 +170,22 @@ export const createWorldTravelScene = async (
           ? actors.records.get(anchor.key)
           : [...actors.records.values()].find((entry) => entry.placement.questId);
       if (!record) return null;
-      return { foot: record.root.position, height: 1.9 * record.root.scale.y };
+      return {
+        foot: record.root.position,
+        height: 1.9 * record.root.scale.y,
+        tile: anchor.kind === "objective" ? record.placement.tile : undefined,
+      };
     }
     const foot = point(anchor.sector, anchor.x, anchor.y);
-    return foot ? { foot, height: 1.9 } : null;
+    return foot
+      ? {
+          foot,
+          height: 1.9,
+          tile: sectors
+            .get(anchor.sector)
+            ?.grid.getHex({ col: anchor.x, row: anchor.y }),
+        }
+      : null;
   };
   const reportAnchors = () => {
     const anchors = options.anchors;
@@ -193,19 +205,16 @@ export const createWorldTravelScene = async (
       const top = project({ ...pose.foot, y: pose.foot.y + pose.height });
       const tileBack = project({ ...pose.foot, z: pose.foot.z - Math.sqrt(3) });
       const tileFront = project({ ...pose.foot, z: pose.foot.z + Math.sqrt(3) });
-      const entry = anchor.kind === "tile" ? sectors.get(anchor.sector) : undefined;
-      const tile =
-        anchor.kind === "tile"
-          ? entry?.grid.getHex({ col: anchor.x, row: anchor.y })
-          : undefined;
+      const tile = pose.tile;
+      const centre = tile && worldGroundPoint(tile, tile.width);
       const polygon =
-        tile && entry
+        tile && centre
           ? tile.corners.map((corner) => {
               const at = worldGroundPoint(corner, tile.width);
               return project({
-                x: at.x + entry.model.container.position.x,
+                x: pose.foot.x + at.x - centre.x,
                 y: pose.foot.y,
-                z: at.z + entry.model.container.position.z,
+                z: pose.foot.z + at.z - centre.z,
               });
             })
           : undefined;
