@@ -188,10 +188,10 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
     targets: [],
   },
   roll_element: {
-    page: "/blackmarket",
-    how: "Your element strengthens the jutsu that share it.",
-    action: "Reveal your element at the Black Market.",
-    targets: [],
+    page: "/profile?tab=character",
+    how: "Your primary element awakens automatically when you become a Genin. If you are still a Student, finish your Genin exam first. No paid re-roll is needed.",
+    action: "Check your primary element on your profile's Character tab.",
+    targets: ["tutorial-Character"],
   },
   arena_kills: {
     page: "/battlearena",

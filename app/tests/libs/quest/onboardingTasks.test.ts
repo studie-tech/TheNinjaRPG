@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { dailyDutyExperience } from "@/libs/dailyDutyExperience";
+import { getActiveObjective } from "@/libs/objectives";
 import { calcLevelRequirements } from "@/libs/profile";
 import { getNewTrackers, hasOpenTask } from "@/libs/quest";
 import {
@@ -22,6 +23,36 @@ const objective = (task: string, value = 1) => ({
 });
 
 describe("story onboarding objective tasks", () => {
+  it("advances element discovery after graduation without a paid roll", () => {
+    const quest = makeQuest(
+      "chapter10",
+      [
+        { ...objective("roll_element"), nextObjectiveId: "followup" },
+        { id: "followup", task: "dialog" },
+      ],
+      "starter",
+      { consecutiveObjectives: true },
+    );
+    const user = makeUser([quest], [], { rank: "STUDENT", primaryElement: null });
+    let result = getNewTrackers(user, [{ task: "any" }]);
+    expect(goalOf(result, quest.id, "roll_element")?.done ?? false).toBe(false);
+
+    user.questData = result.trackers;
+    user.rank = "GENIN";
+    user.primaryElement = "Fire";
+    result = getNewTrackers(user, [{ task: "any" }]);
+    expect(goalOf(result, quest.id, "roll_element")?.done).toBe(true);
+    expect(goalOf(result, quest.id, "followup")?.done ?? false).toBe(false);
+    expect(getActiveObjective(user.userQuests[0]!.quest, result.trackers[0]!)?.id).toBe(
+      "followup",
+    );
+
+    user.questData = result.trackers;
+    user.primaryElement = null;
+    result = getNewTrackers(user, [{ task: "any" }]);
+    expect(goalOf(result, quest.id, "roll_element")?.done).toBe(true);
+  });
+
   it("counts an event only when its action is reported", () => {
     const quest = makeQuest("q1", [objective("bank_deposit", 2)]);
     const user = makeUser([quest]);

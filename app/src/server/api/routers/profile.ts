@@ -1136,6 +1136,7 @@ export const profileRouter = createTRPCRouter({
           client: ctx.drizzle,
           userId: ctx.userId,
           userIp: ctx.userIp,
+          initializeElements: true,
           hideInformation: true,
           allowQuestPartySyncFallback: true,
           includeNotifications: true,
@@ -3024,6 +3025,8 @@ const fetchUpdatedUserOnce = async (
     userId: string;
     userIp?: string;
     forceRegen?: boolean;
+    /** Full profile reads awaken eligible elements without waiting for passive settlement. */
+    initializeElements?: boolean;
     /** Client responses opt in; server callers need canonical locations for tracker persistence. */
     hideInformation?: boolean;
     /** Display reads may retain a loaded team snapshot; progression callers require synchronization. */
@@ -3620,8 +3623,13 @@ const fetchUpdatedUserOnce = async (
       secondaryElement: user.secondaryElement,
       ...Object.fromEntries(MasteryNames.map((stat) => [stat, user[stat]])),
     };
+    const rankId = UserRanks.indexOf(user.rank);
+    // Graduation must awaken eligible elements even inside the passive-update throttle.
+    const hasMissingElements =
+      (rankId >= 1 && !user.primaryElement) || (rankId >= 2 && !user.secondaryElement);
     if (
       newDay ||
+      (props.initializeElements && hasMissingElements) ||
       hasQueueProgress ||
       queuedMastery ||
       activityDue ||
@@ -3674,7 +3682,6 @@ const fetchUpdatedUserOnce = async (
       user.regenAt = secondsFromDate(ticks * REGEN_SECONDS, user.regenAt);
 
       // Ensure that the user has elements
-      const rankId = UserRanks.indexOf(user.rank);
       if (rankId >= 1 && !user.primaryElement) {
         user.primaryElement = getRandomElement(BasicElementName) ?? null;
         requiresUserRefresh = true;

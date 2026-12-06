@@ -36,7 +36,7 @@ export const getObjectiveImage = (objective: AllObjectivesType) => {
 };
 
 /** Where to go, and what to do there, for an objective the quest dialog cannot finish. */
-export type ObjectiveActionGuide = { href: string; label: string; hint: string };
+export type ObjectiveActionGuide = { href: string; label: string; hint?: string };
 
 const FARM_HINT = "Farming is open to every ninja, whatever your profession.";
 
@@ -106,9 +106,8 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
     hint: "Feed your companion a meal from its profile tab.",
   },
   roll_element: {
-    href: "/blackmarket",
-    label: "Go to the black market",
-    hint: "Roll your primary element at the black market. Elements decide which elemental jutsu you can train.",
+    href: "/profile?tab=character",
+    label: "Check your profile",
   },
   equip_item: {
     href: "/items",

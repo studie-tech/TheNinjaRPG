@@ -72,6 +72,18 @@ describe("objective action guide", () => {
     expect(view.getByText(/tap an empty plot and plant a seed/)).toBeTruthy();
   });
 
+  it("links element discovery to the profile without repeating the quest dialogue", () => {
+    const view = renderObjective("roll_element", 0);
+    expect(
+      view.getByRole("link", { name: "Check your profile" }).getAttribute("href"),
+    ).toBe("/profile?tab=character");
+    expect(
+      view.queryByText(/awakens automatically when you become a Genin/),
+    ).toBeNull();
+    expect(view.queryByText(/finish your Genin exam first/)).toBeNull();
+    expect(view.queryByRole("link", { name: /black market/i })).toBeNull();
+  });
+
   it("hides the pointer once the objective is done or not yet available", () => {
     expect(renderObjective("seeds_planted", 5).queryByRole("link")).toBeNull();
     cleanup();

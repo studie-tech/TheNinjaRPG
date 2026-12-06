@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import type { Quest } from "@/drizzle/schema";
+import { getObjectiveActionGuide } from "@/libs/objectives";
 import {
   getStoryGuideDepth,
   getStoryObjectiveFocus,
   getStoryObjectiveGuide,
 } from "@/libs/storyObjectiveGuide";
+import { getTutorialWay } from "@/libs/tutorialWay";
 import type { QuestTrackerType } from "@/validators/objectives";
 
 const CHAPTER = "chapter-8";
@@ -53,6 +55,22 @@ const user = (
 });
 
 describe("getStoryObjectiveFocus", () => {
+  it("guides element discovery through the profile menu to the Character tab", () => {
+    const guide = getStoryObjectiveGuide("roll_element");
+    expect(guide?.page).toBe(getObjectiveActionGuide({ task: "roll_element" })?.href);
+    expect(guide?.targets).toEqual(["tutorial-Character"]);
+    expect(guide?.how).toContain("finish your Genin exam first");
+    expect(
+      getTutorialWay({
+        page: guide!.page,
+        pathname: "/blackmarket",
+        sector: 177,
+        village: { name: "Horizon", sector: 177 },
+        hasUnassignedExperience: false,
+      }),
+    ).toMatchObject({ elementIds: ["tutorial-profile"], href: "/profile" });
+  });
+
   it("teaches the chapter's current objective with its count", () => {
     const focus = getStoryObjectiveFocus(
       user(

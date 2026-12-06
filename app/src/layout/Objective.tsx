@@ -366,7 +366,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           {actionGuide && !done && !props.grayedOut && (
             <div className="@container mt-2 pr-3">
               <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
-                <p className="grow text-sm">{actionGuide.hint}</p>
+                {actionGuide.hint && <p className="grow text-sm">{actionGuide.hint}</p>}
                 <Button asChild size="sm" className="shrink-0">
                   <Link href={actionGuide.href}>
                     <Sprout className="mr-2 h-4 w-4" aria-hidden="true" />
