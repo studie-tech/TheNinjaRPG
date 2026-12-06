@@ -226,6 +226,54 @@ describe("match announcement", () => {
   });
 
   it.each([false, true])(
+    "starts collapsed and keeps the full match and watch destination available on expansion (compact: %p)",
+    (compact) => {
+      for (const match of [
+        { type: "SPAR", matchId: "spar", opponentName: "Rival" },
+        { type: "KESSEN", matchId: "duel", opponentName: "Rival" },
+        {
+          type: "BATTLE",
+          matchId: "battle",
+          opponentName: "Mercenary",
+          challengerName: "Masked fighter",
+          battleType: "COMBAT",
+        },
+      ] as const) {
+        const view = render(
+          <CommentOnConversation
+            comment={{ ...announcement, challengeMatch: match }}
+            user={user}
+            compact={compact}
+          >
+            {announcement.content}
+          </CommentOnConversation>,
+        );
+        const details = view.container.querySelector("details")!;
+        expect(details.open).toBe(false);
+        expect(details.querySelector("summary")?.textContent).toContain(
+          match.type === "BATTLE" ? "Masked fighter" : "Friend",
+        );
+        expect(details.querySelector("summary")?.textContent).toContain(
+          match.opponentName,
+        );
+        fireEvent.click(details.querySelector("summary")!);
+        expect(details.open).toBe(true);
+        expect(view.getByRole("link", { name: "Watch" }).getAttribute("href")).toBe(
+          match.type === "KESSEN"
+            ? `/kessen/watch/${match.matchId}`
+            : `/battlelog/${match.matchId}`,
+        );
+        expect(view.container.querySelector("time")?.dateTime).toBe(
+          announcement.createdAt.toISOString(),
+        );
+        fireEvent.click(details.querySelector("summary")!);
+        expect(details.open).toBe(false);
+        view.unmount();
+      }
+    },
+  );
+
+  it.each([false, true])(
     "lets its author and moderators delete it (compact: %p)",
     (compact) => {
       for (const viewer of [
@@ -234,6 +282,7 @@ describe("match announcement", () => {
       ]) {
         mockUserContextValue({ data: viewer } as never);
         const view = render(notice(compact));
+        fireEvent.click(view.container.querySelector("summary")!);
         expect(view.getByRole("link", { name: "Watch" })).toBeTruthy();
         fireEvent.click(view.getByRole("button", { name: "Delete comment" }));
         expect(remove).toHaveBeenLastCalledWith({ id: announcement.id });
@@ -246,7 +295,7 @@ describe("match announcement", () => {
   it("offers other players no delete action", () => {
     mockUserContextValue({ data: { userId: "me", role: "USER" } } as never);
     const view = render(notice());
-    expect(view.getByText("Rival")).toBeTruthy();
+    expect(view.container.querySelector("summary")?.textContent).toContain("Rival");
     expect(view.queryByRole("button", { name: "Delete comment" })).toBeNull();
   });
 });
