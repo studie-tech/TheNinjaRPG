@@ -145,6 +145,7 @@ it.each([
   ["Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA", "male", "shadow-body"],
   ["Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6", "male", "wind-mantle"],
   ["Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6", "male", "wind-robe"],
+  ["Hzww9EQvYURJawRpwPYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk", "female", "hair-flowing"],
   [
     "ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
     "male",
@@ -166,6 +167,31 @@ it.each([
     expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   },
 );
+
+it("keeps the ceremonial outfit and effect dyes separate without claiming player art", () => {
+  const avatar =
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJawRpwPYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+    appearance = resolveWorldActorAppearance({ isAi: true, avatar });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "ceremonial-wrap")
+      ?.materialColors,
+  ).toEqual({ cloth: "white", secondary: "red", trim: "red" });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "crimson-aura")
+      ?.materialColors,
+  ).toEqual({ cloth: "crimson", secondary: "crimson-core" });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "pact-horns")?.materialColors,
+  ).toEqual({ metal: "black", secondary: "red" });
+  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Male" });
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
+  ).toBe(player);
+});
 
 it("does not assign a named outfit to shared fallback artwork", () => {
   expect(
