@@ -167,7 +167,7 @@ describe("logbook dialog steps", () => {
     expect(screen.getByRole("status").textContent).toContain("continues in person");
   });
 
-  it("leads a tutorial claim with the earned reward and folds the final payout and next dialogue", () => {
+  it("leads a tutorial claim with the earned reward, keeps dialogue visible and folds the final payout", () => {
     const { container } = renderDialogStep(undefined, false, true);
     const claim = screen.getByRole("button", { name: "Claim 1,000 XP" });
     const finalRewards = screen.getByText("Final quest rewards").closest("details");
@@ -175,9 +175,13 @@ describe("logbook dialog steps", () => {
     expect(
       claim.compareDocumentPosition(finalRewards!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(screen.queryByText("Hello there")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show dialogue (1)" }));
     expect(screen.getByText("Hello there")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
+    expect(
+      claim.compareDocumentPosition(
+        screen.getByRole("region", { name: "Quest dialogue" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(container.querySelectorAll("#tutorial-objective-claim")).toHaveLength(1);
     cleanup();
     renderDialogStep(undefined, true, true);

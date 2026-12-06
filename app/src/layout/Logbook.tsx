@@ -552,15 +552,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       ? questProgressBlockedMessage(userData?.status)
       : null;
   // The scene shows the current text itself; without it, keep what was said readable.
-  const [seenLatestDialogue, ...seenEarlierDialogue] = showScene
+  const [latestDialogue, ...earlierDialogue] = showScene
     ? []
     : getSeenQuestDialogue(quest, tracker).reverse();
-  // The next conversation stays readable, but does not compete with the reward lesson.
-  const latestDialogue = focusesTutorialClaim ? undefined : seenLatestDialogue;
-  const earlierDialogue =
-    focusesTutorialClaim && seenLatestDialogue
-      ? [seenLatestDialogue, ...seenEarlierDialogue]
-      : seenEarlierDialogue;
   const assetIds: string[] = [];
   let shownText = quest.description;
   if (quest.consecutiveObjectives) {
