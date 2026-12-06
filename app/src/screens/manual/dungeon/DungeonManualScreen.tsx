@@ -121,7 +121,7 @@ function DungeonEditor() {
   const save = api.coop.dungeon.save.useMutation({
     onSuccess: async (result) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       if (result.success && "id" in result) {
         setId(result.id);
         if (submittedContent.current) setSavedContent(submittedContent.current);

@@ -16,7 +16,7 @@ export const QueueLengthHistogram: React.FC = () => {
 
   const { mutate: clearAllQueueLengths } = api.data.clearAllQueueLengths.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await utils.data.getQueueLengthStatistics.invalidate();
       }

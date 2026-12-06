@@ -8,14 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import AvatarImage from "@/layout/Avatar";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Table from "@/layout/Table";
 import { DISCORD_LINK_FLAG_PREFIX } from "@/libs/discordLink";
-import { showMutationToast } from "@/libs/toast";
 import { canManageDiscordLinks, canViewDiscordLinks } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -134,11 +135,12 @@ const DiscordLinkCard: React.FC<{ link: StaffLink; canManage: boolean }> = ({
   link,
   canManage,
 }) => {
+  const actionFeedback = useMutationFeedback();
   const utils = api.useUtils();
   const [reason, setReason] = useState("");
   const [waiveCooldown, setWaiveCooldown] = useState(false);
   const onSuccess = async (result: { success: boolean; message: string }) => {
-    showMutationToast(result);
+    actionFeedback.report(result);
     if (result.success) await utils.discord.searchLinks.invalidate();
   };
   const { mutate: forceUnlink, isPending: isUnlinking } =
@@ -152,6 +154,7 @@ const DiscordLinkCard: React.FC<{ link: StaffLink; canManage: boolean }> = ({
 
   return (
     <div className="rounded-lg border p-3">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <div className="flex flex-row items-center gap-3">
         <div className="w-14 shrink-0">
           <AvatarImage

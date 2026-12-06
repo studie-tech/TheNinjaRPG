@@ -6,7 +6,6 @@ import type { GuideArticle } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Edit from "@/layout/EditContent";
-import * as toast from "@/libs/toast";
 import { GuideEditScreen } from "@/screens/guide/edit/GuideEditScreen";
 import type { ZodGuideArticleInput } from "@/validators/guide";
 import { mockUserContextValue } from "../setup/userContext";
@@ -33,7 +32,6 @@ beforeEach(() => {
   vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({
     push: vi.fn(),
   } as never);
-  vi.spyOn(toast, "showFormErrorsToast").mockReturnValue(undefined);
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
     <div>{children}</div>
   ));

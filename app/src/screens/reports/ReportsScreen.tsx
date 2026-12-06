@@ -63,7 +63,7 @@ export function ReportsScreen() {
   // Mutation
   const clearReport = api.reports.clear.useMutation({
     onSuccess: async (data, variables) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
 
       // The server has accepted this decision, so suppress the action immediately.

@@ -489,7 +489,7 @@ function SectionEditor({
         }
         try {
           const result = await save.mutateAsync(parsed.data);
-          showMutationToast(result);
+          showMutationToast(result, { hideSuccess: true });
           if (result.success) done();
           else setError(result.message);
         } catch (e) {
@@ -634,7 +634,7 @@ function BoardEditor({
         }
         try {
           const result = await save.mutateAsync(parsed.data);
-          showMutationToast(result);
+          showMutationToast(result, { hideSuccess: true });
           if (result.success) done();
           else setError(result.message);
         } catch (e) {
@@ -947,7 +947,7 @@ function RemoveStructure({
             destinationId: destinationId || undefined,
             reason,
           });
-          showMutationToast(result);
+          showMutationToast(result, { hideSuccess: true });
           if (result.success) done();
           else setError(result.message);
         } catch (e) {
@@ -1069,7 +1069,7 @@ function ForumStaff({
               reason,
               remove: false,
             });
-            showMutationToast(result);
+            showMutationToast(result, { hideSuccess: true });
             if (result.success) {
               setReason("");
               await refresh();
@@ -1300,7 +1300,7 @@ function ForumStaff({
                   remove: true,
                   reason: "Remove forum assignment",
                 });
-                showMutationToast(result);
+                showMutationToast(result, { hideSuccess: true });
                 if (result.success) await refresh();
                 else setAssignmentError(result.message);
               } catch (error) {
@@ -1364,7 +1364,7 @@ function ForumRestrictions({
               reason,
               remove: false,
             });
-            showMutationToast(r);
+            showMutationToast(r, { hideSuccess: true });
             if (r.success) {
               setReason("");
               await refresh();
@@ -1471,7 +1471,7 @@ function ForumRestrictions({
               setLiftError("");
               try {
                 const result = await save.mutateAsync({ ...r, remove: true });
-                showMutationToast(result);
+                showMutationToast(result, { hideSuccess: true });
                 if (result.success) await refresh();
                 else setLiftError(result.message);
               } catch (error) {
@@ -1685,7 +1685,7 @@ function ForumPostApproval({
                   action: selectedAction,
                   reason,
                 });
-                showMutationToast(result);
+                showMutationToast(result, { hideSuccess: true });
                 if (result.success) {
                   setReason("");
                   await refresh();

@@ -9,9 +9,9 @@ import {
   UserRanks,
 } from "@/drizzle/constants";
 import type { UserData, UserItem, UserJutsu } from "@/drizzle/schema";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { calculateContentDiff } from "@/utils/diff";
 import {
   type InsertAiSchema,
@@ -55,10 +55,12 @@ export const useAiEditForm = (
   // tRPC utility
   const utils = api.useUtils();
 
+  const saveFeedback = useMutationFeedback();
   // Mutation for updating the AI
   const { mutate: updateAi, isPending: l4 } = api.profile.updateAi.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      saveFeedback.report(data, "Saved");
+      if (data.success) form.reset(form.getValues());
       if (data.success) {
         await Promise.all([
           utils.profile.getAi.invalidate(),
@@ -70,15 +72,15 @@ export const useAiEditForm = (
   });
 
   // Form submission
-  const handleUserSubmit = form.handleSubmit(
-    (data) => {
-      const diff = calculateContentDiff(user, data);
-      if (diff.length > 0) {
-        updateAi({ id: user.userId, data: data });
-      }
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+  const handleUserSubmit = form.handleSubmit((data) => {
+    const diff = calculateContentDiff(user, data);
+    if (diff.length > 0) {
+      updateAi({ id: user.userId, data: data });
+    } else {
+      saveFeedback.report({ success: true, message: "No unsaved changes" });
+      form.reset(form.getValues());
+    }
+  });
 
   // Watch for changes to avatar
   const avatarUrl = useWatch({
@@ -238,6 +240,7 @@ export const useAiEditForm = (
   ];
 
   return {
+    saveFeedback: saveFeedback.feedback,
     processedUser,
     effects,
     loading,

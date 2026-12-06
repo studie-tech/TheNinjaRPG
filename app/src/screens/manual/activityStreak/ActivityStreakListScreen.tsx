@@ -52,7 +52,7 @@ export function ActivityStreakListScreen() {
   const { mutate: remove, isPending: deletePending } =
     api.activityStreak.deleteConfig.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await refetch();
           setIsOpen(false);

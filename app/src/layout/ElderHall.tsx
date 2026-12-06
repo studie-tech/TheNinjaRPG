@@ -50,7 +50,7 @@ export const ElderHall: React.FC<{
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
       if (data.success || data.userPatch) await updateUser(data, { revision });
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true, hideError: true });
       setGovernanceMessage(data.message);
       if (data.success) {
         await Promise.all([
@@ -91,7 +91,8 @@ export const ElderHall: React.FC<{
   const { mutate: voteWar, isPending: isVotingWar } =
     api.war.voteOnWarDeclaration.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        setGovernanceMessage(data.message);
+        showMutationToast(data, { hideSuccess: true, hideError: true });
         if (data.success) await refetchVotes();
       },
     });
@@ -99,7 +100,8 @@ export const ElderHall: React.FC<{
   const { mutate: cancelWarDeclaration, isPending: isCancellingWar } =
     api.war.cancelWarDeclaration.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        setGovernanceMessage(data.message);
+        showMutationToast(data, { hideSuccess: true, hideError: true });
         if (data.success) await refetchVotes();
       },
     });
@@ -107,7 +109,7 @@ export const ElderHall: React.FC<{
   const { mutate: initiateRemoval, isPending: isInitiatingRemoval } =
     api.kage.initiateKageRemovalVote.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true, hideError: true });
         setGovernanceMessage(data.message);
         if (data.success) await Promise.all([refetchVotes(), refetchHistory()]);
       },
@@ -116,7 +118,7 @@ export const ElderHall: React.FC<{
   const { mutate: voteRemoval, isPending: isVotingRemoval } =
     api.kage.voteOnKageRemoval.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true, hideError: true });
         // A rejected removal can resolve a stale motion; refresh it out of the council.
         setGovernanceMessage(data.message);
         await Promise.all([

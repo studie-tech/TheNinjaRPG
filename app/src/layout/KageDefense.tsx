@@ -66,7 +66,7 @@ export const KageDefense = ({ user }: { user: NonNullable<UserWithRelations> }) 
     _variables: unknown,
     revision: number | undefined,
   ) => {
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true, hideError: true });
     if (result.userRecovery || result.battleId)
       await updateUser(result, { revision, refetch: false });
     setMessage(result);

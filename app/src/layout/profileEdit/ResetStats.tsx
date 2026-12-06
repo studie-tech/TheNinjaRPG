@@ -1,8 +1,11 @@
 "use client";
+
 import type React from "react";
 import { api } from "@/app/_trpc/client";
 import { COST_RESET_STATS } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import DistributeStatsForm from "@/layout/StatsDistributionForm";
 import {
@@ -19,6 +22,7 @@ import type { StatSchemaType } from "@/validators/combat";
  * Reset stats component
  */
 export const ResetStats: React.FC = () => {
+  const actionFeedback = useMutationFeedback();
   // State
   const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
   const submissionFlight = useSingleFlight();
@@ -28,7 +32,7 @@ export const ResetStats: React.FC = () => {
     api.blackmarket.updateStats.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await updateUser(data, { revision, delta: data.userDelta }).catch(
             () => undefined,
@@ -63,6 +67,7 @@ export const ResetStats: React.FC = () => {
   // Show component
   return (
     <div className="flex flex-col gap-3">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <p>
         Redistribute all your stats ({round(totalStats)} total points). This will cost{" "}
         {cost} reputation points.

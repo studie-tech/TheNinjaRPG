@@ -11,7 +11,6 @@ import * as client from "@/app/_trpc/client";
 import Simulator from "@/app/[shell]/manual/damage_calcs/[[...damageSimulationId]]/page";
 import * as ContentBox from "@/layout/ContentBox";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import {
   installBrowserGlobals,
   restoreBrowserGlobals,
@@ -87,7 +86,12 @@ it("reports the outcome of saving a calculation and refreshes the history on suc
   await act(async () => {
     resolveSave(saved);
   });
-  await waitFor(() => expect(toast.showMutationToast).toHaveBeenCalledWith(saved));
+  await waitFor(() =>
+    expect(toast.showMutationToast).toHaveBeenCalledWith(saved, {
+      hideSuccess: true,
+      hideError: true,
+    }),
+  );
   expect(refetch).toHaveBeenCalledTimes(1);
 });
 

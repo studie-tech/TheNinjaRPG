@@ -308,7 +308,7 @@ function PollContent({
   // Vote mutation
   const { mutate: vote, isPending: isVoting } = api.poll.vote.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         void utils.poll.getUserVote.invalidate({ pollId: poll.id });
         void utils.poll.getPolls.invalidate();
@@ -321,7 +321,7 @@ function PollContent({
   const { mutate: retractVote, isPending: isRetracting } =
     api.poll.retractVote.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           void utils.poll.getUserVote.invalidate({ pollId: poll.id });
           void utils.poll.getPolls.invalidate();
@@ -333,7 +333,7 @@ function PollContent({
   const { mutate: addOption, isPending: isAddingOption } =
     api.poll.addOption.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           void utils.poll.getPolls.invalidate();
           setCustomOption("");
@@ -346,7 +346,7 @@ function PollContent({
   const { mutate: closePoll, isPending: isClosingPoll } =
     api.poll.closePoll.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           void utils.poll.getPolls.invalidate();
         }
@@ -357,7 +357,7 @@ function PollContent({
   const { mutate: deleteOption, isPending: isDeletingOption } =
     api.poll.deletePollOption.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           void utils.poll.getPolls.invalidate();
         }
@@ -768,7 +768,7 @@ function CreatePollForm({ onSuccess }: { onSuccess: () => void }) {
     data: saveResponse,
   } = api.poll.createPoll.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
       void utils.poll.getPolls.invalidate();
       userSearchMethods.reset();
@@ -985,7 +985,7 @@ function EditPollForm({
     data: saveResponse,
   } = api.poll.updatePoll.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
       void utils.poll.getPolls.invalidate();
       form.reset();

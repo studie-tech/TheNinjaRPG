@@ -129,7 +129,7 @@ export const RemoveReferralButton: React.FC<RemoveReferralButtonProps> = ({
         }
         // The commit is authoritative. Remove only this captured row before cache/network work so
         // a slow or stale refresh cannot expose the destructive action for a second click.
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         setRetryRequest(null);
         onRemoved(request.userId);
         void Promise.allSettled([

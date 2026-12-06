@@ -21,7 +21,7 @@ export const ActionSettings = () => {
         return;
       }
       if (await actionPreferences.updateCache(result, snapshot))
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
       else
         setError(
           "Your preference was saved, but could not be applied to this page. Check the setting and try again.",

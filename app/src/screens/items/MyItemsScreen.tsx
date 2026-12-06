@@ -95,7 +95,7 @@ export function MyItemsScreen() {
     api.blackmarket.buyItemSlot.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await updateUser(undefined, { revision, delta: data.userDelta });
           setIsBuyItemSlotOpen(false);

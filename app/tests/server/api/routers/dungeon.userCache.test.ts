@@ -142,6 +142,7 @@ const cachedProfile = (
     "setIsHistoryOpen",
     "activeDungeonNotification",
     "user",
+    "actionFeedback",
     `${claimFactory}\nreturn createCallbacks();`,
   )(
     () => prepareUserUpdate(client, key),
@@ -163,6 +164,7 @@ const cachedProfile = (
     vi.fn(),
     activeDungeonNotification,
     initial.userData,
+    { report: showMutationToast },
   ) as ClaimCallbacks & {
     refresh: (response: UserDeltaResponse, snapshot: MutationSnapshot) => Promise<void>;
   };

@@ -158,7 +158,7 @@ const ConceptImage: React.FC<InputProps> = (props) => {
 
     try {
       const result = await emotion.mutateAsync({ imageId, type });
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
 
       if (result.success) {
         await Promise.allSettled([
@@ -166,11 +166,8 @@ const ConceptImage: React.FC<InputProps> = (props) => {
           utils.conceptart.getAll.invalidate(),
         ]);
       }
-    } catch (error) {
-      showMutationToast({
-        success: false,
-        message: error instanceof Error ? error.message : "Could not update reaction",
-      });
+    } catch (_error) {
+      // The shared mutation error handler reports this failure.
     } finally {
       emotionFlight.release();
     }
@@ -187,7 +184,7 @@ const ConceptImage: React.FC<InputProps> = (props) => {
 
     try {
       const result = await remove.mutateAsync({ id: imageId });
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
 
       if (!result.success) return;
 
@@ -204,12 +201,8 @@ const ConceptImage: React.FC<InputProps> = (props) => {
         utils.conceptart.get.invalidate({ id: imageId }),
         utils.conceptart.getAll.invalidate(),
       ]);
-    } catch (error) {
-      showMutationToast({
-        success: false,
-        message:
-          error instanceof Error ? error.message : "Could not delete concept art",
-      });
+    } catch (_error) {
+      // The shared mutation error handler reports this failure.
     } finally {
       deleteFlight.release();
     }

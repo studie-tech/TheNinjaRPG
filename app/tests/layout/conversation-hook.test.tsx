@@ -182,11 +182,10 @@ it("keeps quotes within the message limit while removals stay available", async 
   const ids = Array.from({ length: CONVERSATION_MAX_QUOTES + 1 }, (_, i) => `q${i}`);
   for (const id of ids) act(() => hook.result.current.toggleQuoteId(id));
   expect(hook.result.current.quoteIds).toEqual(ids.slice(0, CONVERSATION_MAX_QUOTES));
-  expect(toast).toHaveBeenCalledTimes(1);
-  expect(toast.mock.calls[0]?.[0]).toMatchObject({
-    success: false,
-    message: conversationQuoteLimitMessage,
-  });
+  expect(hook.result.current.errors.quoteIds?.message).toBe(
+    conversationQuoteLimitMessage,
+  );
+  expect(toast).not.toHaveBeenCalled();
   act(() => hook.result.current.toggleQuoteId("q0"));
   act(() => hook.result.current.toggleQuoteId(ids.at(-1) ?? ""));
   expect(hook.result.current.quoteIds).toEqual(ids.slice(1));

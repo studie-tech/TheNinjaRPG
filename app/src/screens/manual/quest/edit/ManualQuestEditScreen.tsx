@@ -91,6 +91,7 @@ interface SingleEditQuestProps {
 
 const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
   const {
+    saveFeedback,
     currentValues,
     objectives,
     form,
@@ -273,6 +274,7 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
           </p>
         )}
         <EditContent
+          feedback={saveFeedback}
           guardUnsavedChanges
           schema={QuestFormRawSchema}
           form={form as UseFormReturn<ZodQuestFormType>}

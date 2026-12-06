@@ -50,12 +50,14 @@ import {
 import type { UserNindo } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useAnbuSquadCacheUpdate } from "@/hooks/useAnbuSquadCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { usePendingIds } from "@/hooks/usePendingIds";
 import { AutoAttackToggle } from "@/layout/AutoAttackModal";
 import AvatarImage from "@/layout/Avatar";
 import BanInfo from "@/layout/BanInfo";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { GroupOrders } from "@/layout/GroupOrders";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
@@ -207,6 +209,7 @@ interface AnbuMembersProps {
 }
 
 const AnbuMembers: React.FC<AnbuMembersProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   // Destructure
   const {
     userId,
@@ -247,7 +250,7 @@ const AnbuMembers: React.FC<AnbuMembersProps> = (props) => {
 
   // Mutations
   const onSuccess = async (data: BaseServerResponse) => {
-    showMutationToast(data);
+    actionFeedback.report(data);
     if (data.success) {
       await Promise.all([
         utils.anbu.get.invalidate(),
@@ -279,7 +282,7 @@ const AnbuMembers: React.FC<AnbuMembersProps> = (props) => {
       _variables: unknown,
       snapshot: ReturnType<typeof prepareSquadUpdate>,
     ) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       await updateSquad(data, snapshot);
     },
   };
@@ -526,6 +529,9 @@ const AnbuMembers: React.FC<AnbuMembersProps> = (props) => {
                 </Button>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[425px]">
+                {actionFeedback.feedback && (
+                  <FeedbackAlert feedback={actionFeedback.feedback} />
+                )}
                 <DialogHeader>
                   <DialogTitle>Squad Upgrades</DialogTitle>
                 </DialogHeader>
@@ -568,6 +574,9 @@ const AnbuMembers: React.FC<AnbuMembersProps> = (props) => {
                 </Button>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[425px]">
+                {actionFeedback.feedback && (
+                  <FeedbackAlert feedback={actionFeedback.feedback} />
+                )}
                 <DialogHeader>
                   <DialogTitle>Perform Espionage</DialogTitle>
                 </DialogHeader>
@@ -716,6 +725,7 @@ const AnbuMembers: React.FC<AnbuMembersProps> = (props) => {
         </div>
       }
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <Table
         data={members}
         columns={columns}
@@ -746,7 +756,7 @@ const AnbuOrders: React.FC<AnbuOrdersProps> = (props) => {
   const { mutateAsync: notice, isPending: isUpdatingNotice } =
     api.anbu.upsertNotice.useMutation({
       onSuccess: async (data: BaseServerResponse) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.anbu.get.invalidate();
         }
@@ -833,7 +843,7 @@ const AnbuRequests: React.FC<AnbuRequestsProps> = (props) => {
 
   // How to deal with success responses
   const onSuccess = (refreshSquad: boolean) => async (data: BaseServerResponse) => {
-    showMutationToast(data);
+    showMutationToast(data, { hideSuccess: true });
     if (data.success) {
       await Promise.all([
         utils.anbu.getRequests.invalidate(),

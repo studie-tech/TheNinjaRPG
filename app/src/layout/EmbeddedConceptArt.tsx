@@ -42,13 +42,10 @@ const EmbeddedConceptArt: React.FC<EmbeddedConceptArtProps> = ({ imageId }) => {
 
     try {
       const result = await emotion.mutateAsync({ imageId, type });
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) await utils.conceptart.get.invalidate({ id: imageId });
-    } catch (error) {
-      showMutationToast({
-        success: false,
-        message: error instanceof Error ? error.message : "Could not update reaction",
-      });
+    } catch (_error) {
+      // The shared mutation error handler reports this failure.
     } finally {
       emotionFlight.release();
     }

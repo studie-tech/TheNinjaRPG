@@ -25,7 +25,7 @@ export const ConfirmedCloneControl: React.FC<ConfirmedCloneControlProps> = (prop
     flight.run(sourceId, async () => {
       try {
         const result = await clone(sourceId);
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (!result.success) return;
         setConfirmedSource(null);
         onCloned(result.message);

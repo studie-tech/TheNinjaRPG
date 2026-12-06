@@ -6,7 +6,6 @@ import * as ContentBox from "@/layout/ContentBox";
 import { ContentReviewDesk } from "@/layout/ContentReviewDesk";
 import { ContentReviewDetail } from "@/layout/ContentReviewDetail";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -159,7 +158,7 @@ it.each(["reject", "unreject"] as const)(
     expect(test.onDecided).toHaveBeenCalledTimes(1);
     expect(test.read).toHaveBeenCalledTimes(1);
     expect(test.updateUser).toHaveBeenCalledWith(undefined, { revision });
-    expect(shown).toHaveBeenCalledWith(response);
+    expect(shown).toHaveBeenCalledWith(response, { hideSuccess: true });
     test.unsubscribe();
   },
 );
@@ -199,7 +198,7 @@ it.each(["reject", "unreject"] as const)(
     expect(test.read).toHaveBeenCalledTimes(1);
     expect(test.queryClient.getQueryData(key)).toEqual(saved);
     expect(test.onDecided).not.toHaveBeenCalled();
-    expect(shown).toHaveBeenCalledWith(response);
+    expect(shown).toHaveBeenCalledWith(response, { hideSuccess: true });
     test.unsubscribe();
   },
 );
@@ -223,7 +222,9 @@ it.each(["approve", "revert", "bulkApprove"] as const)(
     expect(test.queryClient.getQueryData(key)).toEqual(saved);
     expect(fetchCounts).not.toHaveBeenCalled();
     expect(test.onDecided).toHaveBeenCalledTimes(action === "approve" ? 1 : 0);
-    expect(shown).toHaveBeenCalledWith(response);
+    if (action === "revert" || action === "bulkApprove")
+      expect(shown).toHaveBeenCalledWith(response);
+    else expect(shown).toHaveBeenCalledWith(response, { hideSuccess: true });
     test.unsubscribe();
   },
 );

@@ -11,7 +11,6 @@ import * as client from "@/app/_trpc/client";
 import { useBulkSellItems } from "@/hooks/useBulkSellItems";
 import * as inventory from "@/hooks/useInventoryCacheUpdate";
 import * as toast from "@/libs/toast";
-import * as userContext from "@/utils/UserContext";
 import { deferred } from "../setup/deferred";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -87,7 +86,7 @@ it.each([false, true])(
       expect(invalidateInventory).toHaveBeenCalledTimes(1);
       expect(updateInventory).not.toHaveBeenCalled();
       expect(onSold).toHaveBeenCalledWith(response);
-      expect(showMutationToast).toHaveBeenCalledWith(response);
+      expect(showMutationToast).toHaveBeenCalledWith(response, { hideSuccess: false });
       expect(result.current.isSelling).toBe(true);
       expect(onSettled).not.toHaveBeenCalled();
       await act(async () => {

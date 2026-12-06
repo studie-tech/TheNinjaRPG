@@ -69,6 +69,7 @@ interface SingleEditSkillTreeProps {
 const SingleEditSkillTree: React.FC<SingleEditSkillTreeProps> = (props) => {
   // Form handling
   const {
+    saveFeedback,
     loading,
     skillTree,
     effects,
@@ -98,6 +99,7 @@ const SingleEditSkillTree: React.FC<SingleEditSkillTreeProps> = (props) => {
       >
         {!loading && (
           <EditContent
+            feedback={saveFeedback}
             schema={SkillTreeValidator}
             form={form as unknown as UseFormReturn<ZodSkillTreeType, any>}
             formData={formData}

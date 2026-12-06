@@ -686,10 +686,6 @@ export default function NativeStore() {
         retainStorePurchaseLock(current, { accountId, attempt: chargedAttempt }),
       );
       assertCurrentCheckout();
-      showMutationToast({
-        success: true,
-        message: "Purchase complete. Crediting your account...",
-      });
       if (isFederal && postPurchaseCustomerInfo) {
         setPackageState(
           withActiveSubscriptions(
@@ -902,7 +898,7 @@ export default function NativeStore() {
                   ? `${productLabel(attempt.productId)} payment is pending. Follow the store’s instructions to complete it. Benefits arrive only after payment approval. If it was canceled, you can buy again.`
                   : attempt.phase === "sheet-open"
                     ? `${productLabel(attempt.productId)} checkout was interrupted. We’re checking whether it completed before you can purchase it again.`
-                    : `${productLabel(attempt.productId)} may have been charged. We’re checking the purchase before you can buy it again.`}
+                    : `${productLabel(attempt.productId)} purchase is being verified. Benefits arrive after verification; another purchase stays locked until it finishes.`}
               </p>
               <Button
                 className="mt-2"

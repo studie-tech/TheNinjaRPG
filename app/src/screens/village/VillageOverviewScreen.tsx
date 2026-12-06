@@ -85,7 +85,7 @@ export function VillageOverviewScreen() {
   const { mutateAsync: upsertNotice, isPending: isUpdating } =
     api.kage.upsertNotice.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.village.get.invalidate();
         }
@@ -96,7 +96,7 @@ export function VillageOverviewScreen() {
     api.village.leaveVillage.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success || data.userRecovery) await updateUser(data, { revision });
       },
     });

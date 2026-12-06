@@ -50,7 +50,7 @@ const JutsuLoadoutSelector: React.FC<
     },
     onSettled: () => onSelecting?.(false),
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: data.message === "Loadout selected" });
       if (data.success) {
         // Selection recomputes equipment server-side, so the jutsu lists are read again.
         await Promise.all([
@@ -65,7 +65,7 @@ const JutsuLoadoutSelector: React.FC<
   const renameResult = api.jutsu.renameLoadout.useMutation({
     onMutate: loadoutsCache.prepareUpdate,
     onSuccess: async (data, input, snapshot) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await loadoutsCache.updateCache(
           (current) => getRenamedLoadouts(current, input),

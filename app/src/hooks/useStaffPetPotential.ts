@@ -14,7 +14,7 @@ export const useStaffPetPotential = (
     onSuccess: async (result, input) => {
       onMessage(result.message);
       if (!result.success) return;
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       onSuccess();
       await Promise.all([
         utils.pets.getPotentialsForStaff.invalidate({ userId: input.userId }),

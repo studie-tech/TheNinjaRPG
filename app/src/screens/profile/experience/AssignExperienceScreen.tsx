@@ -25,7 +25,7 @@ export function AssignExperienceScreen() {
   const { mutateAsync: updateStats, isPending } = allocateExperience.useMutation({
     onMutate: () => ({ userRevision: prepareUserUpdate() }),
     onSuccess: async (result, _variables, context) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       await updateUser(result, { revision: context?.userRevision });
     },
     onError: async () => {

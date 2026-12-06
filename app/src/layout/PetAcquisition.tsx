@@ -151,7 +151,7 @@ export function PetAcquisition() {
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _variables, revision) => {
       setMessage(result.success ? null : result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success || result.userRecovery)
         await updateUser(result, { revision, refetch: false });
       await invalidatePetData();

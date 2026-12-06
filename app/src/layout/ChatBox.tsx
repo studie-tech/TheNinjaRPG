@@ -91,7 +91,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     api.misc.reviewSupportWithAI.useMutation({
       onSuccess: (data) => {
         setFeedbackSubmitted(true);
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
       },
     });
 

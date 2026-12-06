@@ -17,11 +17,13 @@ import { IMG_AVATAR_DEFAULT, TOURNAMENT_ROUND_SECONDS } from "@/drizzle/constant
 import type { TournamentMatch } from "@/drizzle/schema";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useNow } from "@/hooks/useNow";
 import AvatarImage from "@/layout/Avatar";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { Reward } from "@/layout/Objective";
@@ -53,6 +55,7 @@ interface TournamentProps {
 }
 
 const Tournament: React.FC<TournamentProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   // Destructure
   const { userData, tournamentId, rewards } = props;
 
@@ -90,7 +93,7 @@ const Tournament: React.FC<TournamentProps> = (props) => {
   const { mutate: createTournament, isPending: isCreating } =
     api.tournament.createTournament.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         await utils.tournament.getTournament.invalidate();
       },
     });
@@ -98,7 +101,7 @@ const Tournament: React.FC<TournamentProps> = (props) => {
   const { mutate: joinTournament, isPending: isJoiningTournament } =
     api.tournament.joinTournament.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         await utils.tournament.getTournament.invalidate();
       },
     });
@@ -116,7 +119,7 @@ const Tournament: React.FC<TournamentProps> = (props) => {
       if (data.success && data.battleId) loadBattle(data.battleId);
       if (data.success || data.userRecovery)
         await updateUser(data, { revision, refetch: false });
-      showMutationToast(data);
+      actionFeedback.report(data);
       await utils.tournament.getTournament.invalidate();
       // A match can be joined without a battle starting — the opponent no-showed and this
       // player took the round — so there is nothing to go to combat for
@@ -271,6 +274,7 @@ const Tournament: React.FC<TournamentProps> = (props) => {
         </>
       }
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {isLoadingTournament && <Loader explanation="Loading tournament" />}
       {isTournamentError && !data && (
         <QueryError

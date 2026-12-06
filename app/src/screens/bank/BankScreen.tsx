@@ -35,6 +35,7 @@ import { BANK_INTEREST_CLAIM_DAYS, IMG_BUILDING_BANK } from "@/drizzle/constants
 import { useClaimBankInterest, usePendingBankInterest } from "@/hooks/useBankInterest";
 import BanInfo from "@/layout/BanInfo";
 import ContentBox from "@/layout/ContentBox";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import GraphBankLedger from "@/layout/GraphBankLedger";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
@@ -107,7 +108,7 @@ export function BankScreen() {
       _variables: unknown,
       revision: number | undefined,
     ) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await updateUser(data, { revision });
         form.reset();
@@ -206,7 +207,7 @@ export function BankScreen() {
         amount: data.amount,
       });
     } else {
-      showMutationToast({ success: false, message: "No receiver selected" });
+      toUserForm.setError("root.receiver", { message: "Select a receiver" });
     }
   });
 
@@ -442,6 +443,7 @@ const AmountForm = ({
   className?: string;
 }) => (
   <Form {...form}>
+    <FormErrorSummary form={form} />
     <form onSubmit={onSubmit} className={className} aria-busy={pending}>
       <fieldset disabled={disabled}>
         <FormField

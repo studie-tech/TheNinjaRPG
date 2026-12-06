@@ -143,10 +143,8 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
 
   // Mutations
   // Form handling – pass permissions so queries are conditionally executed inside hook
-  const { form, formData, userJutsus, handleUserSubmit } = useUserEditForm(
-    userId,
-    profile,
-    {
+  const { saveFeedback, form, formData, userJutsus, handleUserSubmit } =
+    useUserEditForm(userId, profile, {
       canEditUsername: perms.canEditUsername,
       canEditBloodline: perms.canEditBloodline,
       canEditVillage: perms.canEditVillage,
@@ -156,8 +154,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
       canEditStaffAccountFlag: perms.canEditStaffAccountFlag,
       canEditUserRoles: perms.canEditUserRoles,
       canEditRankedLp: perms.canEditRankedLp,
-    },
-  );
+    });
 
   // Jutsu-specific helpers
   const jutsuLevelForm = useForm<{ level: number; reskinId: string }>({
@@ -364,7 +361,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
 
         if (!result.success) return showMutationToast(result);
 
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         // Overlay the exact committed row before refreshing. A stale query cannot put the old
         // level/reskin back into the form or count badge while the authoritative cache catches up.
         setCommittedJutsuAdjustments((current) => {
@@ -450,7 +447,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
 
         if (!result.success) return showMutationToast(result);
 
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         // Publish the authoritative level immediately. A stale refetch cannot put the old level
         // back on the tile/form while the item query catches up.
         setCommittedItemLevels((current) => {
@@ -496,6 +493,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
       </TabsList>
       <TabsContent value="userData">
         <EditContent
+          feedback={saveFeedback}
           schema={updateUserSchema}
           form={form as unknown as UseFormReturn<UpdateUserSchema>}
           formData={formData}
@@ -1012,7 +1010,7 @@ const DeleteUserQuestControl: React.FC<{
       });
       if (!result.success) return showMutationToast(result);
 
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       // Suppress the committed record before cache work. A stale refetch cannot resurrect its
       // delete action while the authoritative query is catching up.
       onDeleted(snapshot.userQuestId);

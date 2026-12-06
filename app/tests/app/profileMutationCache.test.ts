@@ -234,6 +234,7 @@ const setup = (file: string, procedure: string) => {
     "loadBattle",
     "props",
     "invalidateStock",
+    "actionFeedback",
     `${factory}\nreturn callbackOptions();`,
   )(
     utils,
@@ -277,6 +278,7 @@ const setup = (file: string, procedure: string) => {
     vi.fn(),
     { refetch: vi.fn() },
     invalidate,
+    { report: vi.fn() },
   ) as {
     onMutate: () => unknown;
     onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;

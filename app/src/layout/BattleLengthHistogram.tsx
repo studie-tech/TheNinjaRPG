@@ -17,7 +17,7 @@ export const BattleLengthHistogram: React.FC = () => {
 
   const { mutate: clearAllBattleLengths } = api.data.clearAllBattleLengths.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await utils.data.getBattleLengthStatistics.invalidate();
       }

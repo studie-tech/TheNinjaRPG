@@ -82,7 +82,7 @@ export function ManualBloodlineReskinsScreen() {
   const { mutate: createReskin, isPending: isCreating } =
     api.bloodline.createReskin.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           router.push(`/manual/bloodline/reskins/edit/${data.message}`);
         }

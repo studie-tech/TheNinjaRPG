@@ -62,7 +62,7 @@ export const PurchaseBloodline: React.FC<PurchaseBloodlineProps> = (props) => {
     api.bloodline.purchaseBloodline.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success)
           await Promise.all([
             updateUser(data, { revision }),
@@ -189,7 +189,7 @@ export const CurrentBloodline: React.FC<CurrentBloodlineProps> = (props) => {
           return updateUser(undefined, { revision: undefined });
       },
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             updateUser(data, { revision }),

@@ -296,6 +296,7 @@ export const AuctionListing: React.FC<AuctionListingProps> = ({
 
       {selectedAuction && (
         <AuctionDetailsDialog
+          key={selectedAuction}
           auctionId={selectedAuction}
           isOpen={showDialog}
           setIsOpen={setShowDialog}

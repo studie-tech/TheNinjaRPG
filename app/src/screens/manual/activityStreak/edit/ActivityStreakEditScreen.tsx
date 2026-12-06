@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { ActivityStreakTypes, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import type { ActivityStreakConfig, ActivityStreakReward } from "@/drizzle/schema";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import Accordion from "@/layout/Accordion";
 import ContentBox from "@/layout/ContentBox";
@@ -24,7 +25,6 @@ import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import { RewardFormWrapper } from "@/layout/RewardEditor";
 import { getRewardArray } from "@/libs/objectives";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import {
   type ActivityStreakFormType,
@@ -118,37 +118,35 @@ const SingleEditConfig: React.FC<SingleEditConfigProps> = ({ config, refetch }) 
   const streakType = useWatch({ control: form.control, name: "streakType" });
   const imageUrl = useWatch({ control: form.control, name: "image" });
 
+  const saveFeedback = useMutationFeedback();
   const { mutate: updateConfig, isPending } =
     api.activityStreak.updateConfig.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         refetch();
       },
     });
 
-  const handleSubmit = form.handleSubmit(
-    (data: ActivityStreakFormType) => {
-      if (
-        rewards.some(
-          (reward) =>
-            !Number.isInteger(reward.dayNumber) ||
-            !dayNumberSchema.safeParse(reward.dayNumber).success,
-        )
-      ) {
-        showMutationToast({
-          success: false,
-          message: `Enter a whole day number between ${dayNumberSchema.minValue} and ${dayNumberSchema.maxValue}.`,
-        });
-        return;
-      }
-      updateConfig({
-        id: config.id,
-        ...data,
-        rewards: [...rewards].sort((a, b) => a.dayNumber - b.dayNumber),
+  const handleSubmit = form.handleSubmit((data: ActivityStreakFormType) => {
+    if (
+      rewards.some(
+        (reward) =>
+          !Number.isInteger(reward.dayNumber) ||
+          !dayNumberSchema.safeParse(reward.dayNumber).success,
+      )
+    ) {
+      form.setError("root.rewardDays", {
+        message: `Enter a whole day number between ${dayNumberSchema.minValue} and ${dayNumberSchema.maxValue}.`,
       });
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+      return;
+    }
+    updateConfig({
+      id: config.id,
+      ...data,
+      rewards: [...rewards].sort((a, b) => a.dayNumber - b.dayNumber),
+    });
+  });
 
   const addReward = () => {
     const existingDays = rewards.map((r) => r.dayNumber);
@@ -225,6 +223,7 @@ const SingleEditConfig: React.FC<SingleEditConfigProps> = ({ config, refetch }) 
       defaultBackHref="/manual/activityStreak"
     >
       <EditContent
+        feedback={saveFeedback.feedback}
         schema={activityStreakFormSchema}
         form={form as UseFormReturn<ActivityStreakFormType>}
         formData={formData}

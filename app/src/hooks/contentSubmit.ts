@@ -1,5 +1,4 @@
 import { useCallback, useRef } from "react";
-import { showMutationToast } from "@/libs/toast";
 import { calculateContentDiff } from "@/utils/diff";
 
 /**
@@ -11,7 +10,7 @@ import { calculateContentDiff } from "@/utils/diff";
  * `stored` maps both sides to the shape the server keeps, for editors whose payload carries
  * form-only fields (e.g. flattened quest rewards) that would otherwise always differ.
  */
-export const useContentSubmit = () => {
+export const useContentSubmit = (onNoChanges?: () => void) => {
   const submitInFlight = useRef(false);
   return useCallback(
     async <T extends object>(
@@ -22,12 +21,7 @@ export const useContentSubmit = () => {
     ) => {
       if (submitInFlight.current) return;
       if (calculateContentDiff(stored(original), stored(next)).length === 0) {
-        showMutationToast({
-          success: true,
-          title: "Nothing to save",
-          message: "No changes to save",
-          id: "content-submit-no-changes",
-        });
+        onNoChanges?.();
         return;
       }
       submitInFlight.current = true;
@@ -39,6 +33,6 @@ export const useContentSubmit = () => {
         submitInFlight.current = false;
       }
     },
-    [],
+    [onNoChanges],
   );
 };

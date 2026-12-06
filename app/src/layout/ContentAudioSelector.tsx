@@ -56,7 +56,7 @@ const ContentAudioSelector: React.FC<ContentAudioSelectorProps> = (props) => {
 
   const gen = api.audio.generate.useMutation({
     onSuccess: async (res) => {
-      showMutationToast(res);
+      showMutationToast(res, { hideSuccess: true });
       if (res.success && res.url) {
         onChange(res.url);
         await utils.audio.getHistorical.invalidate();

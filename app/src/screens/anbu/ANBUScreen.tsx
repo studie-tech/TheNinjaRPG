@@ -19,6 +19,7 @@ import { AvatarNameCell } from "@/layout/AvatarNameCell";
 import BanInfo from "@/layout/BanInfo";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Loader from "@/layout/Loader";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";
@@ -63,7 +64,7 @@ export function ANBUScreen() {
   const { mutate: createSquad, isPending: isCreating } =
     api.anbu.createSquad.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         await utils.anbu.getAll.invalidate();
       },
     });
@@ -108,9 +109,11 @@ export function ANBUScreen() {
   // Form handlers
   const onSubmit = createForm.handleSubmit((data) => {
     if (!targetUser) {
-      showMutationToast({ success: false, message: "Select leader" });
+      createForm.setError("root.leader", { message: "Select a leader" });
     } else if (!userData.villageId) {
-      showMutationToast({ success: false, message: "What is your village?" });
+      createForm.setError("root.village", {
+        message: "Join a village before creating a squad",
+      });
     } else {
       createSquad({
         ...data,
@@ -157,6 +160,7 @@ export function ANBUScreen() {
                 onAccept={onSubmit}
               >
                 <Form {...createForm}>
+                  <FormErrorSummary form={createForm} />
                   <form className="space-y-2" onSubmit={onSubmit}>
                     <FormLabel>Leader</FormLabel>
                     <UserSearchSelect

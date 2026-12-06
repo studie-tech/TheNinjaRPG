@@ -5,7 +5,6 @@ import {
   AlertCircle,
   Check,
   Clock,
-  Copy,
   Edit,
   ExternalLink,
   Loader2,
@@ -26,10 +25,13 @@ import {
   SupportTicketCategories,
   SupportTicketPriorities,
 } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import CannedResponsesManagement from "@/layout/CannedResponsesManagement";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Conversation from "@/layout/Conversation";
+import { CopyButton } from "@/layout/CopyButton";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Post from "@/layout/Post";
@@ -46,6 +48,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Render the support screen independently of its route adapter. */
 export function TicketDetailScreen(props: { params: { ticketId: string } }) {
+  const actionFeedback = useMutationFeedback();
   // State
   const params = props.params;
   const { data: userData } = useRequiredUserDataSelector((profile) => ({
@@ -100,7 +103,7 @@ export function TicketDetailScreen(props: { params: { ticketId: string } }) {
   // Update ticket mutation
   const updateTicket = api.support.updateTicket.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await refreshTicket();
         setRefreshKey((prev) => prev + 1);
@@ -144,7 +147,7 @@ export function TicketDetailScreen(props: { params: { ticketId: string } }) {
   // Escalate to GitHub mutation
   const escalateToGithub = api.support.escalateToGithub.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.success) {
         await refreshTicket();
         setRefreshKey((prev) => prev + 1);
@@ -153,19 +156,6 @@ export function TicketDetailScreen(props: { params: { ticketId: string } }) {
   });
 
   // Canned responses handlers
-  const handleCopyCannedResponse = (description: string) => {
-    void navigator.clipboard
-      .writeText(description)
-      .then(() => {
-        showMutationToast({
-          success: true,
-          message: "Canned response copied to clipboard!",
-        });
-      })
-      .catch(() => {
-        showMutationToast({ success: false, message: "Failed to copy to clipboard" });
-      });
-  };
 
   // Derived pass 2
   const canUpdateTicket =
@@ -198,6 +188,7 @@ export function TicketDetailScreen(props: { params: { ticketId: string } }) {
 
   return (
     <div className="space-y-6">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {/* Ticket Information in Post Component */}
       <ContentBox
         title="Ticket Information"
@@ -670,14 +661,13 @@ export function TicketDetailScreen(props: { params: { ticketId: string } }) {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button
+                  <CopyButton
+                    text={response.description}
+                    label="Copy response"
+                    iconOnly
+                    size="icon"
                     variant="ghost"
-                    size="sm"
-                    onClick={() => handleCopyCannedResponse(response.description)}
-                    className="h-8 w-8 p-0"
-                  >
-                    <Copy className="h-4 w-4 text-gray-500" />
-                  </Button>
+                  />
                 </div>
               </div>
             ))}

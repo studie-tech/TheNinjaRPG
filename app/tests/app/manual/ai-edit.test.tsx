@@ -19,7 +19,6 @@ import * as EditContent from "@/layout/EditContent";
 import * as NindoChange from "@/layout/NindoChange";
 import * as StatusBar from "@/layout/StatusBar";
 import * as SuggestChange from "@/layout/SuggestChange";
-import * as toast from "@/libs/toast";
 import type { AiWithRelations } from "@/routers/profile";
 import { humanizeIdentifier } from "@/utils/string";
 import {
@@ -121,7 +120,6 @@ beforeEach(() => {
   vi.spyOn(NindoChange, "default").mockImplementation(() => null);
   vi.spyOn(StatusBar, "default").mockImplementation(() => null);
   vi.spyOn(SuggestChange, "SuggestChange").mockImplementation(() => null);
-  vi.spyOn(toast, "showFormErrorsToast").mockImplementation(() => undefined);
 });
 
 afterEach(async () => {
@@ -170,7 +168,6 @@ describe("manual AI editing", () => {
         },
       });
       expect(ai).toEqual(original);
-      expect(toast.showFormErrorsToast).not.toHaveBeenCalled();
     },
   );
 
@@ -202,7 +199,9 @@ describe("manual AI editing", () => {
       ],
     });
     fireEvent.click(view.getByRole("button", { name: "Save to Database" }));
-    await waitFor(() => expect(toast.showFormErrorsToast).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("Please check these fields:"),
+    );
     expect(save).not.toHaveBeenCalled();
     expect(editor.form.getFieldState("basicAttackJutsuId").error?.message).toContain(
       "clear Basic Attack Replacement",
@@ -242,7 +241,7 @@ describe("manual AI editing", () => {
       await editor.handleUserSubmit();
     });
     expect(save).not.toHaveBeenCalled();
-    expect(toast.showFormErrorsToast).toHaveBeenCalled();
+    expect(editor.form.getFieldState("level").error?.message).toBeTruthy();
     await act(async () => {
       editor.form.setValue("level", 101);
       editor.form.setValue("primaryElement", "");
@@ -293,7 +292,9 @@ describe("manual AI editing", () => {
     const input = view.getByRole("spinbutton", { name: /Pool Modifier/ });
     fireEvent.input(input, { target: { value: "1001" } });
     fireEvent.click(view.getByRole("button", { name: "Save to Database" }));
-    await waitFor(() => expect(toast.showFormErrorsToast).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("Please check these fields:"),
+    );
     expect(save).not.toHaveBeenCalled();
     fireEvent.input(input, { target: { value: "1000" } });
     fireEvent.click(view.getByRole("button", { name: "Save to Database" }));

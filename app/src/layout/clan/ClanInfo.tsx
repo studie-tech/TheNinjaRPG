@@ -62,6 +62,7 @@ import {
 } from "@/drizzle/constants";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useClanCacheUpdate } from "@/hooks/useClanCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import AvatarImage from "@/layout/Avatar";
 import Confirm from "@/layout/Confirm";
@@ -69,6 +70,7 @@ import ContentBox from "@/layout/ContentBox";
 import { ClansOverview } from "@/layout/clan/ClansOverview";
 import { ignoreToastedError } from "@/layout/clan/ignoreToastedError";
 import { StrongholdRelocation } from "@/layout/clan/StrongholdRelocation";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
@@ -99,6 +101,7 @@ interface ClanInfoProps {
 
 /** Clan overview card with leadership actions. */
 export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   // Destructure
   const {
     data: userData,
@@ -171,7 +174,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const { mutateAsync: edit, isPending: isEditingClan } = api.clan.editClan.useMutation(
     {
       onSuccess: (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
       },
     },
   );
@@ -180,7 +183,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     api.clan.editClanColor.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success)
           await updateUser(data, { revision, delta: data.userDelta }).catch(
             () => undefined,
@@ -192,7 +195,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     api.clan.leaveClan.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success || data.userPatch || data.userRecovery)
           await updateUser(data, { revision });
       },
@@ -225,7 +228,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
         if (data.success || data.userPatch) await updateUser(data, { revision });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
       },
     });
 
@@ -254,7 +257,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     api.clan.purchaseBoost.useMutation({
       onMutate: prepareClanUpdate,
       onSuccess: async (data, _variables, snapshot) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) await updateClan(data, snapshot);
       },
     });
@@ -263,7 +266,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     api.clan.clanDonate.useMutation({
       onMutate: prepareBalanceUpdate,
       onSuccess: (data, _variables, snapshot) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           void updateUser(data, { revision: snapshot.user, delta: data.userDelta });
           void updateClan(data, snapshot.clan);
@@ -297,7 +300,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
       if (data.success || data.userPatch) await updateUser(data, { revision });
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
     },
   });
 
@@ -324,7 +327,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const { mutate: nominateElder, isPending: isNominating } =
     api.clan.nominateElder.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await utils.clan.get.invalidate();
         }
@@ -334,7 +337,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const { mutate: toBank, isPending: isDepositing } = api.clan.toBank.useMutation({
     onMutate: prepareBalanceUpdate,
     onSuccess: async (data, _variables, snapshot) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await Promise.all([
           updateUser(data, { revision: snapshot.user, delta: data.userDelta }),
@@ -350,7 +353,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     api.clan.instantJoinAndLead.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success || data.userPatch) await updateUser(data, { revision });
       },
     });
@@ -385,7 +388,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
   const { mutateAsync: clearLeadership, isPending: isClearingLeadership } =
     api.clan.clearLeadership.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
       },
     });
 
@@ -514,7 +517,10 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
                 aria-label={
                   isEditingColor ? "Updating" : `Edit ${groupLabel.toLowerCase()} color`
                 }
-                onClick={() => setIsColorModalOpen(true)}
+                onClick={() => {
+                  actionFeedback.clear();
+                  setIsColorModalOpen(true);
+                }}
               >
                 {isEditingColor ? (
                   <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
@@ -533,6 +539,9 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
                 keepOpenOnAccept
                 onAccept={() => void onColorEdit()}
               >
+                {actionFeedback.feedback && (
+                  <FeedbackAlert feedback={actionFeedback.feedback} />
+                )}
                 <p>Here you can change the color of the {groupLabel}</p>
                 <Form {...colorForm}>
                   <form className="space-y-4" onSubmit={onColorEdit}>
@@ -571,7 +580,10 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
                 disabled={isEditBusy}
                 aria-busy={isEditBusy}
                 aria-label={isEditingClan ? "Saving" : undefined}
-                onClick={() => setIsEditModalOpen(true)}
+                onClick={() => {
+                  actionFeedback.clear();
+                  setIsEditModalOpen(true);
+                }}
               >
                 {isEditingClan ? (
                   <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
@@ -593,6 +605,11 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
               >
                 <Form {...editForm}>
                   <form className="grid grid-cols-2 space-y-2" onSubmit={onEdit}>
+                    <div className="col-span-full">
+                      {actionFeedback.feedback && (
+                        <FeedbackAlert feedback={actionFeedback.feedback} />
+                      )}
+                    </div>
                     <div>
                       <FormLabel>{groupLabel} Image</FormLabel>
                       <AvatarImage
@@ -718,6 +735,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
         </div>
       }
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)] gap-x-4">
         <div>
           <AvatarImage
@@ -1418,7 +1436,7 @@ function ClanPointConversion({ clanId, points }: { clanId: string; points: numbe
       setError("");
       try {
         const result = await convert({ clanId, points: amount });
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (!result.success) {
           setError(result.message);
           return;

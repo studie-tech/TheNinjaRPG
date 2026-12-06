@@ -160,7 +160,7 @@ export default function Board({
                   board_id: board.id,
                   ...value,
                 });
-                showMutationToast(result);
+                showMutationToast(result, { hideSuccess: true });
                 if (!result.success) return false;
                 await Promise.all([
                   utils.forum.getContext.invalidate(undefined, { refetchType: "none" }),

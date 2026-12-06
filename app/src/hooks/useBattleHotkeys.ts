@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { getLoadoutsWithHotkeys } from "@/deltas/loadout";
 import {
@@ -42,6 +42,10 @@ export const useBattleHotkeys = (
       : userData?.jutsuLoadout;
   const itemLoadoutId =
     options.itemLoadoutId !== undefined ? options.itemLoadoutId : userData?.itemLoadout;
+  const [assignmentError, setAssignmentError] = useState<{
+    actionId: string;
+    message: string;
+  }>();
   const utils = api.useUtils();
   const queryClient = useQueryClient();
   // Whole-map saves share a scope so neither kind can overtake an earlier save.
@@ -135,14 +139,15 @@ export const useBattleHotkeys = (
     key: string,
     names: Record<string, string> = {},
   ) => {
+    setAssignmentError(undefined);
     const loadout = kind === "jutsu" ? jutsuLoadout : itemLoadout;
     if (!loadout) {
-      showMutationToast({ success: false, message: "Select a loadout first" });
+      setAssignmentError({ actionId, message: "Select a loadout first" });
       return false;
     }
     if (!jutsuLoadouts || !itemLoadouts) {
-      showMutationToast({
-        success: false,
+      setAssignmentError({
+        actionId,
         message: "Loadouts are not ready. Try again shortly.",
       });
       return false;
@@ -160,8 +165,8 @@ export const useBattleHotkeys = (
       kind === "jutsu" ? itemLoadouts : jutsuLoadouts,
     );
     if (owner) {
-      showMutationToast({
-        success: false,
+      setAssignmentError({
+        actionId,
         message: `${owner.key.toUpperCase()} is used by ${names[owner.actionId] ?? (kind === "jutsu" ? "an item" : "a jutsu or basic action")} in ${owner.loadoutName}. Change it there first.`,
       });
       return false;
@@ -194,6 +199,7 @@ export const useBattleHotkeys = (
 
   return {
     ...resolved,
+    assignmentError,
     hasJutsuLoadout: !!jutsuLoadout,
     hasItemLoadout: !!itemLoadout,
     setHotkey,

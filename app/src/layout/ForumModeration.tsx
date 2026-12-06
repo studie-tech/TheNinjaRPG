@@ -61,7 +61,7 @@ export const ForumTopicTools = ({
                 }
               : {}),
           });
-          showMutationToast(result);
+          showMutationToast(result, { hideSuccess: true });
           if (!result.success) {
             setError(result.message);
             return;
@@ -266,7 +266,7 @@ export const ForumRestructureTools = ({
               postIds,
               reason,
             });
-            showMutationToast(result);
+            showMutationToast(result, { hideSuccess: true });
             if (result.success && result.boardId && result.threadId) {
               await Promise.all([
                 utils.forum.invalidate(),

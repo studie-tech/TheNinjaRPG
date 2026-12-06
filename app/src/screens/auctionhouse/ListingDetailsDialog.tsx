@@ -30,8 +30,10 @@ import {
 } from "@/drizzle/constants";
 import { useKessenCardMoves } from "@/hooks/kessen/useKessenHubCache";
 import { useAuctionBidCacheUpdate } from "@/hooks/useAuctionBidCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useAvatarRenditionWidth } from "@/layout/Avatar";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
@@ -61,6 +63,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
   setIsOpen,
   search,
 }) => {
+  const actionFeedback = useMutationFeedback();
   // User data
   const {
     data: userData,
@@ -108,7 +111,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
   } = api.auction.placeBid.useMutation({
     onMutate: () => ({ user: prepareUserUpdate(), bid: prepareBidUpdate() }),
     onSuccess: (data, _variables, context) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.success) {
         // Clear state after successful bid
         setBidAmount("");
@@ -228,6 +231,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
 
   // Handlers
   const handlePlaceBid = (auctionId: string, amount: number) => {
+    actionFeedback.clear();
     if (placeBidInFlightRef.current || isPlacingBid) return;
     placeBidInFlightRef.current = true;
     placeBid({ auctionId, amount });
@@ -284,6 +288,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
         ) : null
       }
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <div className="space-y-2">
         <div className="[&>div]:!mb-1.5">
           <ItemWithEffects
@@ -591,6 +596,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
 
       {/* Bid Confirmation Dialog */}
       <ConfirmPurchaseDialog
+        feedback={actionFeedback.feedback}
         open={showBidConfirmation}
         onOpenChange={setShowBidConfirmation}
         title="Confirm Bid"
@@ -656,6 +662,7 @@ export const AuctionDetailsDialog: React.FC<AuctionDetailsDialogProps> = ({
 
       {/* Buyout Confirmation Dialog */}
       <ConfirmPurchaseDialog
+        feedback={actionFeedback.feedback}
         open={showBuyoutConfirmation}
         onOpenChange={setShowBuyoutConfirmation}
         title="Confirm Buyout"
@@ -696,6 +703,7 @@ const ConfirmPurchaseDialog: React.FC<ConfirmPurchaseDialogProps> = ({
   isPending,
   onConfirm,
   children,
+  feedback,
 }) => (
   <AlertDialog
     open={open}
@@ -719,6 +727,7 @@ const ConfirmPurchaseDialog: React.FC<ConfirmPurchaseDialogProps> = ({
           ) : null}
         </AlertDialogDescription>
       </AlertDialogHeader>
+      {feedback && !isPending && <FeedbackAlert feedback={feedback} />}
       <AlertDialogFooter>
         <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
         <AlertDialogAction
@@ -759,4 +768,5 @@ interface ConfirmPurchaseDialogProps {
   isPending: boolean;
   onConfirm: () => void;
   children: React.ReactNode;
+  feedback?: MutationFeedback | null;
 }

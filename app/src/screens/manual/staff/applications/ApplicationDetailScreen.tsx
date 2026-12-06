@@ -169,7 +169,7 @@ const RejectButton: React.FC<{ applicationId: string }> = ({ applicationId }) =>
   const utils = api.useUtils();
   const { mutate, isPending } = api.applications.reject.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await Promise.all([
           utils.applications.get.invalidate({ id: applicationId }),

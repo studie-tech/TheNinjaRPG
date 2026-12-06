@@ -17,12 +17,13 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { StaffApplicationTargetRole } from "@/drizzle/constants";
 import { StaffApplicationTargetRoles } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import AvatarImage from "@/layout/Avatar";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import { cn } from "@/libs/shadui";
-import { showMutationToast } from "@/libs/toast";
 import { getBanOrSilenceRestriction, isStaffRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { CreateApplicationSchema } from "@/validators/applications";
@@ -30,6 +31,7 @@ import { createApplicationSchema } from "@/validators/applications";
 
 /** Render the manual staff screen independently of its route adapter. */
 export function StaffScreen() {
+  const actionFeedback = useMutationFeedback();
   // User Data
   const { data: me } = useUserDataSelector((profile) => ({
     role: profile.role,
@@ -64,7 +66,7 @@ export function StaffScreen() {
   const motivation = useWatch({ control: form.control, name: "motivation" }) ?? "";
   const createApp = api.applications.create.useMutation({
     onSuccess: async (res) => {
-      showMutationToast(res);
+      actionFeedback.report(res);
       await utils.applications.list.invalidate();
     },
   });
@@ -85,6 +87,7 @@ export function StaffScreen() {
   // Render results
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <ContentBox
         title="TNR Staff"
         subtitle="Structure"
@@ -128,6 +131,9 @@ export function StaffScreen() {
                   className="w-[80vw] max-w-[520px] space-y-3"
                   aria-busy={createApp.isPending}
                 >
+                  {actionFeedback.feedback && (
+                    <FeedbackAlert feedback={actionFeedback.feedback} />
+                  )}
                   <div>
                     <div className="mb-1 font-semibold">Target Role</div>
                     <Select

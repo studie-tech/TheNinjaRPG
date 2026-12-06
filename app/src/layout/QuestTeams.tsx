@@ -61,6 +61,7 @@ export const QuestTeams = ({
   const [isPublic, setIsPublic] = useState(false);
   const [username, setUsername] = useState("");
   const [message, setMessage] = useState("");
+  const [messageSuccess, setMessageSuccess] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [endAction, setEndAction] = useState<"leave" | "disband" | "remove" | null>(
     null,
@@ -78,7 +79,8 @@ export const QuestTeams = ({
     _variables: unknown,
     revision: number | undefined,
   ) => {
-    setMessage(result.success ? "" : result.message);
+    setMessage(result.message);
+    setMessageSuccess(result.success);
     if (!result.success && (result.actionNotice || result.userRecovery)) {
       showActionReadinessToast(result);
       await updateUser(result, { revision, refetch: false });
@@ -86,7 +88,7 @@ export const QuestTeams = ({
     if (result.success) {
       setEndAction(null);
       setUsername("");
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       await Promise.all([
         utils.coop.quest.overview.invalidate(),
         utils.quests.specificQuests.invalidate(),
@@ -96,7 +98,10 @@ export const QuestTeams = ({
     }
   };
   /** Mutation and background refresh failures retain controls and show a recoverable message. */
-  const onError = (error: { message: string }) => setMessage(error.message);
+  const onError = (error: { message: string }) => {
+    setMessageSuccess(false);
+    setMessage(error.message);
+  };
   const mutationOptions = {
     onMutate: prepareUserUpdate,
     onSuccess: refresh,
@@ -258,8 +263,8 @@ export const QuestTeams = ({
       {isPending && <p>Loading quest teams...</p>}
       {(message || error) && !endAction && (
         <p
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
+          role={messageSuccess && !error ? "status" : "alert"}
+          className="rounded-lg border p-3 text-sm"
         >
           {message || error?.message}
           {(message || error?.message) === actionStatusMessage("HOSPITALIZED") && (
@@ -457,7 +462,7 @@ export const QuestTeams = ({
                   : "You keep your quest progress and continue solo. Leadership passes to another member if needed."}
             </p>
             {message && (
-              <p role="alert" className="text-destructive">
+              <p role="status" className="text-sm">
                 {message}
               </p>
             )}

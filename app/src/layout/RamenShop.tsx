@@ -57,7 +57,7 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
       return prepareUserUpdate();
     },
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) setPurchaseError(data.message);
       if (!data.success && data.userRecovery) await updateUser(data, { revision });
       if (data.success && userData) {
@@ -171,15 +171,6 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
   const noDiff = dSP === 0 && dCP === 0;
 
   // Click handler
-  const onClick = () => {
-    if (!canAfford) {
-      showMutationToast({ success: false, message: "You don't have enough money" });
-    } else if (noDiff) {
-      showMutationToast({ success: false, message: "You don't need to eat that much" });
-    } else {
-      onPurchase();
-    }
-  };
 
   const isUnavailable = !canAfford || noDiff;
 
@@ -187,8 +178,9 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
     <button
       type="button"
       className={`text-center ${isUnavailable ? "cursor-not-allowed" : "hover:cursor-pointer"}`}
-      disabled={isPending}
-      onClick={onClick}
+      disabled={isPending || isUnavailable}
+      onClick={onPurchase}
+      aria-describedby={`ramen-${entry}-availability`}
     >
       <Image
         alt={title}
@@ -200,8 +192,21 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
       <p>{title}</p>
       <p className="text-success">+{healPerc.toFixed()}% SP/CP</p>
       <p className="text-destructive">-{formatAmount(cost)} ryo</p>
-      {!canAfford && (
-        <p className="font-normal text-destructive text-sm">Not enough ryo</p>
+      {noDiff && (
+        <p
+          id={`ramen-${entry}-availability`}
+          className="font-normal text-muted-foreground text-sm"
+        >
+          Your pools are already full for this bowl
+        </p>
+      )}
+      {!noDiff && !canAfford && (
+        <p
+          id={`ramen-${entry}-availability`}
+          className="font-normal text-destructive text-sm"
+        >
+          Not enough ryo
+        </p>
       )}
     </button>
   );

@@ -43,7 +43,7 @@ export function ClansScreen() {
   const { mutate: createClan, isPending: isCreating } = api.clan.createClan.useMutation(
     {
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.clan.getAll.invalidate(),

@@ -11,7 +11,7 @@ export const useMasteryTrainingQueue = () => {
     api.train.updateMasteryTrainingQueue.useMutation({
       onMutate: () => ({ revision: prepareUserUpdate() }),
       onSuccess: (result) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         setError(result.success ? null : result.message);
       },
       onError: (cause) => setError(cause.message),

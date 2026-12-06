@@ -40,7 +40,7 @@ export const Marriage: React.FC = () => {
 
   // How to deal with success responses
   const onSuccess = async (data: BaseServerResponse) => {
-    showMutationToast(data);
+    showMutationToast(data, { hideSuccess: true });
     if (data.success) {
       await Promise.all([
         utils.marriage.getMarriedUsers.invalidate(),

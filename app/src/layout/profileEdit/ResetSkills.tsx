@@ -4,11 +4,12 @@ import type React from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { COST_SKILL_RESET } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import { freeResetNote } from "@/libs/skillReset";
-import { showMutationToast } from "@/libs/toast";
 import { isStaffMember } from "@/utils/permissions";
 import { getFirstOfNextMonth } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
@@ -17,6 +18,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
  * Reset skills component
  */
 export const ResetSkills: React.FC = () => {
+  const actionFeedback = useMutationFeedback();
   // State
   const {
     data: userData,
@@ -36,7 +38,7 @@ export const ResetSkills: React.FC = () => {
     {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await Promise.all([
             updateUser(data, { revision, delta: data.userDelta }),
@@ -61,6 +63,7 @@ export const ResetSkills: React.FC = () => {
 
   return (
     <div className="space-y-4 p-4">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {/* Skill Reset Timer */}
       {resetInfo && !resetInfo.isFree && (
         <div className="mb-4 rounded-lg bg-slate-100 p-4 dark:bg-slate-800">

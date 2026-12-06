@@ -58,6 +58,7 @@ import AiProfileEdit from "@/layout/AiProfileEdit";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
@@ -88,6 +89,7 @@ import { canAccessStructure } from "@/utils/village";
 import {
   PET_AI_ACTION_TYPES,
   PET_AI_EFFECT_TYPES,
+  petAiProfileSchema,
   updatePetSchema,
 } from "@/validators/pets";
 
@@ -117,6 +119,15 @@ export function PetProfile() {
     RouterInputs["pets"]["updateAbilities"] | null
   >(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [feedingReceipt, setFeedingReceipt] = useState<{
+    petId?: string;
+    message: string;
+  } | null>(null);
+  const [savedAi, setSavedAi] = useState<{
+    petId?: string;
+    profile: NonNullable<typeof aiProfile>;
+    feedback: MutationFeedback;
+  } | null>(null);
   const nameForm = useForm({ defaultValues: { name: "" } });
   const petName = useWatch({ control: nameForm.control, name: "name" });
   const [genderDraft, setGenderDraft] = useState<PetGender | null>(null);
@@ -220,18 +231,19 @@ export function PetProfile() {
     setGenderDraft(pet?.gender ?? null);
   }, [pet?.id, pet?.gender]);
 
-  const { invalidatePetData, finishMutation, failMutation } = usePetMutationFeedback({
-    setMessage,
-    updateUser,
-    onOwnerUpdate: acknowledgeOwnerUpdate,
-  });
+  const { invalidatePetData, finishMutation, finishQuietMutation, failMutation } =
+    usePetMutationFeedback({
+      setMessage,
+      updateUser,
+      onOwnerUpdate: acknowledgeOwnerUpdate,
+    });
   const finishSettings = async (
     result: RouterOutputs["pets"]["updatePet"],
     _variables: unknown,
     context: ReturnType<typeof prepareSettingsUpdate>,
   ) => {
     setMessage(result.success ? null : result.message);
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true, hideError: true });
     if (result.success && result.petSettingsUpdate) acknowledgeOwnerUpdate(result);
     await updateSettings(result, context);
   };
@@ -289,7 +301,7 @@ export function PetProfile() {
     }),
     onSuccess: async (result, _variables, context) => {
       setMessage(result.success ? null : result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await updatePet(result.petUpdate, context.pet);
         acknowledgeOwnerUpdate(result);
@@ -305,7 +317,18 @@ export function PetProfile() {
   });
   const updateAi = api.pets.updateAiConfig.useMutation({
     onMutate: prepareSettingsUpdate,
-    onSuccess: finishSettings,
+    onSuccess: async (result, variables, context) => {
+      setSavedAi(
+        result.success
+          ? {
+              petId: variables.petId,
+              profile: petAiProfileSchema.parse(variables),
+              feedback: { success: true, message: "Saved" },
+            }
+          : null,
+      );
+      await finishSettings(result, variables, context);
+    },
     onError: failMutation,
   });
   const release = api.pets.releasePet.useMutation({
@@ -318,13 +341,13 @@ export function PetProfile() {
   });
   const activate = api.pets.activatePet.useMutation({
     onMutate: prepareUserUpdate,
-    onSuccess: finishMutation,
+    onSuccess: finishQuietMutation,
     onError: failMutation,
   });
   const unlockSlot = api.pets.unlockSlot.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, variables, revision) => {
-      await finishMutation(result, variables, revision);
+      await finishQuietMutation(result, variables, revision);
       if (result.success) setIsSlotDialogOpen(false);
     },
     onError: failMutation,
@@ -335,8 +358,11 @@ export function PetProfile() {
       inventory: prepareInventoryUpdate(),
     }),
     onSuccess: async (result, variables, context) => {
+      setFeedingReceipt(
+        result.success ? { petId: variables.petId, message: result.message } : null,
+      );
       await Promise.all([
-        finishMutation(result, variables, context.user),
+        finishQuietMutation(result, variables, context.user),
         updateInventory(
           result.success
             ? (rows) => getInventoryQuantities(rows, result.inventoryChanges)
@@ -352,7 +378,7 @@ export function PetProfile() {
   const updateAbilities = api.pets.updateAbilities.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, variables, revision) => {
-      await finishMutation(result, variables, revision);
+      await finishQuietMutation(result, variables, revision);
       if (result.success) setAbilityDraft(null);
     },
     onError: failMutation,
@@ -1103,6 +1129,11 @@ export function PetProfile() {
             subtitle={`Share a meal every ${PET_FEED_COOLDOWN_HOURS} hours`}
             alreadyHasH1
           >
+            {feedingReceipt?.petId === pet.id && (
+              <FeedbackAlert
+                feedback={{ success: true, message: feedingReceipt.message }}
+              />
+            )}
             <p className="mb-3 text-sm">
               {selectedMeal
                 ? `One ${selectedMeal.rarity.toLowerCase()} meal adds ${formatStat(selectedMeal.experience)} unused pet experience to ${pet.name}.`
@@ -1534,6 +1565,8 @@ export function PetProfile() {
               configuration={{
                 profile: aiProfile,
                 isSaving: updateAi.isPending,
+                feedback: savedAi?.petId === pet.id ? savedAi.feedback : undefined,
+                savedProfile: savedAi?.petId === pet.id ? savedAi.profile : undefined,
                 disabled: settingsDisabled || !rankAllowed,
                 onSave: (profile) => updateAi.mutate({ ...profile, petId: pet.id }),
               }}

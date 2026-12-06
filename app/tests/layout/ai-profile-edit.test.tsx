@@ -6,7 +6,6 @@ import { NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import * as ContentBox from "@/layout/ContentBox";
 import * as toast from "@/libs/toast";
-import * as userContext from "@/utils/UserContext";
 import {
   ActionEndTurn,
   ActionMoveTowardsOpponent,
@@ -216,10 +215,13 @@ it("rejects an NPC draft exceeding the total limit", () => {
   );
   fireEvent.click(view.getByRole("button", { name: "Save Profile" }));
   expect(mocks.save).not.toHaveBeenCalled();
-  expect(toast.showMutationToast).toHaveBeenCalledWith({
-    success: false,
-    message: "Maximum of 50 rules allowed",
-  });
+  expect(toast.showMutationToast).toHaveBeenCalledWith(
+    {
+      success: false,
+      message: "Maximum of 50 rules allowed",
+    },
+    { hideSuccess: true, hideError: true },
+  );
 });
 
 it("keeps the staff CatchAll switch off limits while the rules are locked", () => {
@@ -443,10 +445,13 @@ describe("a player's rules for a jutsu loadout", () => {
     fireEvent.click(view.getByRole("button", { name: "Copy rules from PvP" }));
     fireEvent.click(view.getByRole("button", { name: "Proceed" }));
     await waitFor(() =>
-      expect(toast.showMutationToast).toHaveBeenCalledWith({
-        success: true,
-        message: "Copied the rules of PvP, which match your saved rules.",
-      }),
+      expect(toast.showMutationToast).toHaveBeenCalledWith(
+        {
+          success: true,
+          message: "Copied the rules of PvP, which match your saved rules.",
+        },
+        { hideSuccess: true, hideError: true },
+      ),
     );
     expect(view.getByText("1 / 2 rules")).toBeDefined();
     cleanup();
@@ -545,10 +550,13 @@ describe("a player's rules for a jutsu loadout", () => {
     const view = player({ copySources: [{ id: "pvp", name: "PvP" }] });
     fireEvent.click(view.getByRole("button", { name: "Copy rules from PvP" }));
     await waitFor(() =>
-      expect(toast.showMutationToast).toHaveBeenCalledWith({
-        success: true,
-        message: "Your rules already match the rules of PvP.",
-      }),
+      expect(toast.showMutationToast).toHaveBeenCalledWith(
+        {
+          success: true,
+          message: "Your rules already match the rules of PvP.",
+        },
+        { hideSuccess: true, hideError: true },
+      ),
     );
     expect(copiedToasts()).toHaveLength(0);
   });

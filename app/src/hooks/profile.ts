@@ -3,8 +3,8 @@ import { useForm, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import type { UserRole } from "@/drizzle/constants";
 import { UserRanks } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { calculateContentDiff } from "@/utils/diff";
 import type { UpdateUserInput, UpdateUserSchema } from "@/validators/user";
 import { updateUserSchema } from "@/validators/user";
@@ -87,25 +87,27 @@ export const useUserEditForm = (
     return userjutsu ? { ...jutsu, name: `${jutsu.name} (${userjutsu.level})` } : jutsu;
   });
 
+  const saveFeedback = useMutationFeedback();
   // Mutation for updating the user
   const { mutate: updateUser, isPending: l4 } = api.profile.updateUser.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      saveFeedback.report(data, "Saved");
+      if (data.success) form.reset(form.getValues());
       void utils.profile.getPublicUser.invalidate();
       void utils.jutsu.getPublicUserJutsus.invalidate();
     },
   });
 
   // Form submission
-  const handleUserSubmit = form.handleSubmit(
-    (data) => {
-      const diff = calculateContentDiff(user, data);
-      if (diff.length > 0) {
-        updateUser({ id: userId, data: data });
-      }
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+  const handleUserSubmit = form.handleSubmit((data) => {
+    const diff = calculateContentDiff(user, data);
+    if (diff.length > 0) {
+      updateUser({ id: userId, data: data });
+    } else {
+      saveFeedback.report({ success: true, message: "No unsaved changes" });
+      form.reset(form.getValues());
+    }
+  });
 
   // Build formData based on permissions
   const formData: FormEntry<keyof UpdateUserSchema>[] = [];
@@ -184,5 +186,13 @@ export const useUserEditForm = (
     (canEditVillage ? l5 : false) ||
     (canEditJutsus ? l6 : false);
 
-  return { user, loading, form, formData, userJutsus, handleUserSubmit };
+  return {
+    saveFeedback: saveFeedback.feedback,
+    user,
+    loading,
+    form,
+    formData,
+    userJutsus,
+    handleUserSubmit,
+  };
 };

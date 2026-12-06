@@ -64,7 +64,7 @@ export const RaidThresholdEditor: React.FC<RaidThresholdEditorProps> = ({
   const { mutate: createThreshold, isPending: createPending } =
     api.raids.createDamageThreshold.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           closeModal();
           void util.raids.getQuestThresholds.invalidate({ questId });
@@ -75,7 +75,7 @@ export const RaidThresholdEditor: React.FC<RaidThresholdEditorProps> = ({
   const { mutate: updateThreshold, isPending: updatePending } =
     api.raids.updateDamageThreshold.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           closeModal();
           void util.raids.getQuestThresholds.invalidate({ questId });
@@ -86,7 +86,7 @@ export const RaidThresholdEditor: React.FC<RaidThresholdEditorProps> = ({
   const { mutate: deleteThreshold, isPending: deletePending } =
     api.raids.deleteDamageThreshold.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         void util.raids.getQuestThresholds.invalidate({ questId });
       },
     });

@@ -19,8 +19,10 @@ import { ItemRarities, type ItemType, MAX_COOKING_BATCHES } from "@/drizzle/cons
 import type { Item, UserItemWithRelations } from "@/drizzle/schema";
 import { useActivityBonusRefresh } from "@/hooks/useActivityBonusRefresh";
 import { useCraftingCacheUpdate } from "@/hooks/useCraftingCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { ActionSelector } from "@/layout/CombatActions";
 import ContentImage from "@/layout/ContentImage";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Modal from "@/layout/Modal";
 import { getActivityBonuses } from "@/libs/activityBonuses";
@@ -97,6 +99,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   isBusy,
   isQueueFull,
 }) => {
+  const actionFeedback = useMutationFeedback();
   // Utils
   const utils = api.useUtils();
   useActivityBonusRefresh(userData, () => {
@@ -132,7 +135,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   const craftItemMutation = api.occupation.craftItem.useMutation({
     onMutate: () => ({ user: prepareUserUpdate(), craft: prepareCraftUpdate() }),
     onSuccess: (data, _variables, context) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.userRecovery && !data.success)
         void updateUser(data, { revision: context.user });
       if (data.success) {
@@ -291,6 +294,9 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
 
   return (
     <>
+      {!selectedCategory && actionFeedback.feedback && (
+        <FeedbackAlert feedback={actionFeedback.feedback} />
+      )}
       {/* Category Selection Grid */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
         {(
@@ -332,6 +338,9 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
         }}
         className="max-w-4xl"
       >
+        {actionFeedback.feedback && (
+          <FeedbackAlert feedback={actionFeedback.feedback} />
+        )}
         <div className="space-y-4">
           {/* Search and Filter */}
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -415,6 +424,9 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
             : "bg-red-600 text-white hover:bg-red-700"
         }
       >
+        {actionFeedback.feedback && (
+          <FeedbackAlert feedback={actionFeedback.feedback} />
+        )}
         {selectedItem && (
           <div className="space-y-4">
             {/* Back button */}

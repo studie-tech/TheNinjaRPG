@@ -48,7 +48,7 @@ export function AdministrationBuildingScreen() {
   const { mutate: startQuest, isPending } = api.quests.startQuest.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       await updateUser(data, { revision });
       await invalidateStock();
     },

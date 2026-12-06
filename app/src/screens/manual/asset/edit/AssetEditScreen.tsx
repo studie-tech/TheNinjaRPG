@@ -92,10 +92,8 @@ function SingleEditAsset({
       router.replace(returnTo);
     }
   };
-  const { form, formData, handleAssetSubmit, isUpdating, saveError } = useAssetEditForm(
-    asset,
-    refetch,
-  );
+  const { saveFeedback, form, formData, handleAssetSubmit, isUpdating, saveError } =
+    useAssetEditForm(asset, refetch);
   const [isPreparing, setIsPreparing] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [background, setBackground] = useState<"light" | "dark" | "checkerboard">(
@@ -164,6 +162,7 @@ function SingleEditAsset({
                   : "Upload, replace or generate the artwork for this asset."}
             </p>
             <EditContent
+              feedback={saveFeedback}
               schema={gameAssetValidator}
               form={sharedForm}
               formData={mediaFields}
@@ -219,6 +218,7 @@ function SingleEditAsset({
             )}
           </p>
           <EditContent
+            feedback={saveFeedback}
             schema={gameAssetValidator}
             form={sharedForm}
             formData={detailFields}

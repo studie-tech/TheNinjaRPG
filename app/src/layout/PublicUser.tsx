@@ -368,7 +368,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
         const data = await updateAvatar.mutateAsync({
           userId: target.userId,
         });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (!data.success) return;
 
         // The modal closes before the profile refresh.
@@ -396,7 +396,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
         const data = await clearNindo.mutateAsync({
           userId: target.userId,
         });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (!data.success) return;
 
         // Immediately suppress the exact committed nindo. A stale profile response
@@ -446,7 +446,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
           userId: target.userId,
           reason,
         });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (!data.success) return;
 
         // Suppress a second intervention before any cache refresh can return stale profile data.
@@ -515,14 +515,14 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       if (experienceAwardRequestRef.current !== target) return;
 
       if (!result.success) {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         // Structured failures are known not to have committed, so the draft can be corrected.
         setExperienceAwardTarget(null);
         setExperienceAwardNeedsRetry(false);
         return;
       }
 
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       setCommittedExperienceAward({
         ...target,
         earnedExperienceAfter: target.earnedExperienceBefore + target.amount,
@@ -602,14 +602,14 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
       if (awardRequestRef.current !== target) return;
 
       if (!result.success) {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         // A structured rejection did not commit, so the staff member may correct the draft.
         setAwardTarget(null);
         setAwardNeedsRetry(false);
         return;
       }
 
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       setCommittedAward(target);
       setCompletedAward(target);
       setAwardTarget(null);

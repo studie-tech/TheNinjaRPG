@@ -61,6 +61,7 @@ interface SingleEditSageModeProps {
 /** Form + the three effect panels (active, after, level 2) for one catalog row. */
 const SingleEditSageMode: React.FC<SingleEditSageModeProps> = (props) => {
   const {
+    saveFeedback,
     loading,
     sageMode,
     effects,
@@ -85,6 +86,7 @@ const SingleEditSageMode: React.FC<SingleEditSageModeProps> = (props) => {
       >
         {!loading && (
           <EditContent
+            feedback={saveFeedback}
             schema={SageModeValidator}
             form={form}
             formData={formData}

@@ -205,7 +205,7 @@ export const ForumWatchButton = ({
   const watch = data?.watches.find((w) => w.scope === scope && w.scopeId === scopeId);
   const mutation = api.forum.watch.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) await utils.forum.personal.invalidate();
     },
   });

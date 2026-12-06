@@ -43,7 +43,7 @@ export function ApplicationsScreen() {
   const utils = api.useUtils();
   const deleteMutation = api.applications.delete.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
       // Invalidate the exact list query with current filters for precision
       await utils.applications.list.invalidate({

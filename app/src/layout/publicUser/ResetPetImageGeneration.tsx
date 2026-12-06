@@ -54,7 +54,7 @@ export const ResetPetImageGeneration = ({
         setError(data.message);
         return;
       }
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       setIsOpen(false);
       setReason("");
       setError("");

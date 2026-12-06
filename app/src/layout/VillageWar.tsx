@@ -239,7 +239,7 @@ export const VillageWar: React.FC<{
   const { mutate: createAllyOffer, isPending: isCreatingOffer } =
     api.war.createAllyOffer.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.war.getAllyOffers.invalidate();
           offerForm.reset();

@@ -1,4 +1,5 @@
 import type React from "react";
+import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
 import ItemWithEffects, { type ItemWithEffectsProps } from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
@@ -18,6 +19,7 @@ export const RepPurchaseConfirmModal = <
   setIsOpen,
   onBuy,
   note,
+  feedback,
 }: {
   item: T | undefined;
   cost: number;
@@ -31,6 +33,8 @@ export const RepPurchaseConfirmModal = <
   onBuy: (item: T) => void;
   /** Terms shown above the item, such as what a free swap does not include. */
   note?: React.ReactNode;
+  /** Confirmed outcome while the purchase selection remains open. */
+  feedback?: MutationFeedback | null;
 }) => {
   const canAfford = isFree || reputationPoints >= cost;
   const proceedLabel = isFree
@@ -59,6 +63,7 @@ export const RepPurchaseConfirmModal = <
           : "bg-red-600 text-white hover:bg-red-700"
       }
     >
+      {feedback && !isPending && <FeedbackAlert feedback={feedback} />}
       {item && !isPending && note && (
         <p className="mb-2 text-muted-foreground text-sm">{note}</p>
       )}

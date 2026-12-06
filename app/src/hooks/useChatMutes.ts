@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue, useStore } from "jotai";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { MAX_MUTED_CONVERSATIONS } from "@/drizzle/constants";
 import {
@@ -22,6 +22,7 @@ export const useChatMutes = () => {
     prepareUserUpdate,
     updateUser,
   } = useUserDataSelector(selectChatMutes);
+  const [error, setError] = useState<string>();
   const store = useStore();
   const pending = useAtomValue(chatMutePendingAtom);
   const pendingUserId = useRef<string | undefined>(undefined);
@@ -67,6 +68,7 @@ export const useChatMutes = () => {
       store.get(chatMutePendingAtom)[userData.userId]
     )
       return;
+    setError(undefined);
     pendingUserId.current = userData.userId;
     // The synchronous store guard also covers two clicks before React rerenders.
     store.set(chatMutePendingAtom, (current) => ({
@@ -77,6 +79,7 @@ export const useChatMutes = () => {
   };
 
   return {
+    error,
     chatMuted: userData?.chatMuted ?? false,
     isPending: isPending || !!(userData && pending[userData.userId]),
     /** Muted on its own, ignoring "mute all". */
@@ -91,10 +94,7 @@ export const useChatMutes = () => {
         !userData.mutedConversationIds.includes(conversationId) &&
         userData.mutedConversationIds.length >= MAX_MUTED_CONVERSATIONS
       ) {
-        showMutationToast({
-          success: false,
-          message: `You can mute up to ${MAX_MUTED_CONVERSATIONS} conversations.`,
-        });
+        setError(`You can mute up to ${MAX_MUTED_CONVERSATIONS} conversations.`);
         return;
       }
       save({
@@ -114,10 +114,7 @@ export const useChatMutes = () => {
         !unmutedTavernIds.includes(tavernId) &&
         unmutedTavernIds.length >= MAX_MUTED_CONVERSATIONS
       ) {
-        showMutationToast({
-          success: false,
-          message: `You can unmute up to ${MAX_MUTED_CONVERSATIONS} taverns.`,
-        });
+        setError(`You can unmute up to ${MAX_MUTED_CONVERSATIONS} taverns.`);
         return;
       }
       save({

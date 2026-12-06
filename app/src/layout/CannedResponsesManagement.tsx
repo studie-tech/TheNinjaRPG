@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Edit2, Loader2, Plus, Trash2 } from "lucide-react";
+import { Edit2, Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { CannedResponse } from "@/drizzle/schema";
 import { usePendingIds } from "@/hooks/usePendingIds";
 import Confirm from "@/layout/Confirm";
+import { CopyButton } from "@/layout/CopyButton";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { showMutationToast } from "@/libs/toast";
@@ -40,7 +41,7 @@ export default function CannedResponsesManagement({
 
   const createMutation = api.support.createCannedResponse.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
       void utils.support.getCannedResponses.invalidate();
       setIsCreateModalOpen(false);
@@ -50,7 +51,7 @@ export default function CannedResponsesManagement({
 
   const updateMutation = api.support.updateCannedResponse.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
       void utils.support.getCannedResponses.invalidate();
       setEditingResponse(null);
@@ -60,7 +61,7 @@ export default function CannedResponsesManagement({
 
   const deleteMutation = api.support.deleteCannedResponse.useMutation({
     onSuccess: (result, { id }) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (!result.success) return;
       utils.support.getCannedResponses.setData(undefined, (responses) =>
         responses?.filter((response) => response.id !== id),
@@ -99,20 +100,6 @@ export default function CannedResponsesManagement({
     if (deletions.begin(id)) deleteMutation.mutate({ id });
   };
 
-  const handleCopy = (description: string) => {
-    void navigator.clipboard
-      .writeText(description)
-      .then(() => {
-        showMutationToast({
-          success: true,
-          message: "Canned response copied to clipboard!",
-        });
-      })
-      .catch(() => {
-        showMutationToast({ success: false, message: "Failed to copy to clipboard" });
-      });
-  };
-
   const closeModal = () => {
     setIsCreateModalOpen(false);
     setEditingResponse(null);
@@ -145,13 +132,13 @@ export default function CannedResponsesManagement({
                       <div className="flex items-center justify-between">
                         <CardTitle className="text-lg">{response.title}</CardTitle>
                         <div className="flex items-center gap-2">
-                          <Button
+                          <CopyButton
+                            text={response.description}
+                            label="Copy response"
+                            iconOnly
+                            size="icon"
                             variant="ghost"
-                            size="sm"
-                            onClick={() => handleCopy(response.description)}
-                          >
-                            <Copy className="h-4 w-4" />
-                          </Button>
+                          />
                           <Button
                             variant="ghost"
                             size="sm"

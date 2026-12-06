@@ -358,7 +358,13 @@ for (const flow of recoveryFlows) {
     expect(test.invalidateBloodright).toHaveBeenCalledTimes(
       flow.procedure.startsWith("bloodline.") ? 1 : 0,
     );
-    expect(toastMessages()).toEqual(["Updated"]);
+    expect(toastMessages()).toEqual(
+      ["raids.claimDamageReward", "raids.readyToQueue", "bloodline.roll"].includes(
+        flow.procedure,
+      )
+        ? ["Updated"]
+        : [],
+    );
   });
 }
 

@@ -47,7 +47,7 @@ export const AdjustSeichiSilver: React.FC<AdjustSeichiSilverProps> = ({
 
   const { mutate, isPending } = api.profile.adjustSeichiSilver.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         setIsOpen(false);
         setDelta("");

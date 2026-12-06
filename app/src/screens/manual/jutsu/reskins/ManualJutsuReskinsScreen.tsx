@@ -41,7 +41,7 @@ export function ManualJutsuReskinsScreen() {
   const { mutate: removeVariant, isPending: isRemovingVariant } =
     api.jutsu.delete.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) await refetchVariants();
       },
     });

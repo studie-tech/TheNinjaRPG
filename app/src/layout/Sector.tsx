@@ -1884,7 +1884,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       onMutate: prepareUserUpdate,
       onSuccess: async (data, variables, revision) => {
         await updateUser(data, { revision });
-        showMutationToast(data);
+        showMutationToast(data, {
+          hideSuccess: data.message === "Interaction complete",
+        });
         // A dialog choice either continues with the NPC's next dialog or ends the conversation.
         if (data.success && data.dialog) {
           setNpcDialog(data.dialog);

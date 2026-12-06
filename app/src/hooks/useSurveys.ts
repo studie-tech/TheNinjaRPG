@@ -28,7 +28,7 @@ export const useSurveys = (enabled: boolean) => {
       userRevision: prepareUserUpdate(),
     }),
     onSuccess: async (result, input, snapshot) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (!result.success) {
         await utils.survey.getSurveys.invalidate();
         return;
@@ -53,7 +53,7 @@ export const useSurveys = (enabled: boolean) => {
 export const useManageSurveys = () => {
   const utils = api.useUtils();
   const refresh = async (result: { success: boolean; message: string }) => {
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true });
     if (result.success) await utils.survey.getSurveys.invalidate();
   };
   const create = api.survey.create.useMutation({ onSuccess: refresh });

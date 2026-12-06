@@ -413,11 +413,7 @@ describe("travel session ownership", () => {
         latitude: 99,
       }),
     );
-    await waitFor(() =>
-      expect(announce).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "auto-travel-unreachable" }),
-      ),
-    );
+    await waitFor(() => expect(test.result.current.navigationError).toBeTruthy());
     expect(test.result.current.targetPosition).toEqual({ x: 2, y: 1 });
   });
 

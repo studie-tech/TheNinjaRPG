@@ -1,4 +1,5 @@
 "use client";
+
 import { Gem, History } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
@@ -12,8 +13,10 @@ import {
   type LetterRank,
 } from "@/drizzle/constants";
 import type { Bloodline } from "@/drizzle/schema";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { ActionSelector } from "@/layout/CombatActions";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { RepPurchaseConfirmModal } from "@/layout/RepPurchaseConfirmModal";
@@ -26,7 +29,6 @@ import {
   hasDiamondBloodlineSwaps,
 } from "@/libs/bloodline";
 import { cn } from "@/libs/shadui";
-import { showMutationToast } from "@/libs/toast";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { canChangeContent, getContentRole, isStaffMember } from "@/utils/permissions";
 import { DAY_S, secondsFromDate } from "@/utils/time";
@@ -62,6 +64,7 @@ const EXCLUSION_LABEL: Record<Exclude<DiamondSwapExclusion, "rank">, string> = {
  * so the free Diamond picks and the paid history swaps never share a grid.
  */
 export const SwapBloodline: React.FC = () => {
+  const actionFeedback = useMutationFeedback();
   // State
   const {
     data: userData,
@@ -102,7 +105,7 @@ export const SwapBloodline: React.FC = () => {
     api.bloodline.swapBloodline.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         await Promise.all([
           updateUser(data, { revision }),
           utils.bloodline.getSwapInfo.invalidate(),
@@ -117,7 +120,7 @@ export const SwapBloodline: React.FC = () => {
     api.bloodline.swapDiamondBloodline.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _input, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         // A Diamond swap writes no swap log and keeps the tier, so getSwapInfo stays valid;
         // the profile reconciles the remembered bloodline and Bloodright refund.
         await Promise.all([
@@ -222,6 +225,9 @@ export const SwapBloodline: React.FC = () => {
   // Show component
   return (
     <div className="@container mt-2 space-y-2" style={tileStyle}>
+      {!isOpen && !isDiamondOpen && actionFeedback.feedback && (
+        <FeedbackAlert feedback={actionFeedback.feedback} />
+      )}
       {isDiamond && (
         <section
           aria-labelledby="diamond-bloodline-swaps"
@@ -348,6 +354,7 @@ export const SwapBloodline: React.FC = () => {
         )}
       </section>
       <RepPurchaseConfirmModal
+        feedback={actionFeedback.feedback}
         item={bloodline}
         cost={COST_SWAP_BLOODLINE}
         reputationPoints={userData.reputationPoints}
@@ -359,6 +366,7 @@ export const SwapBloodline: React.FC = () => {
         onBuy={(item) => swap({ bloodlineId: item.id })}
       />
       <RepPurchaseConfirmModal
+        feedback={actionFeedback.feedback}
         item={diamondLine}
         cost={0}
         reputationPoints={userData.reputationPoints}

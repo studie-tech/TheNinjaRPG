@@ -26,11 +26,12 @@ import {
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
 import { MASTERY_REQUIREMENT_FIELDS } from "@/libs/mastery";
 import { expandAiCopies } from "@/libs/quest";
 import { newDefaultLocationWarnings } from "@/libs/quest/validation";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
+import { showMutationToast } from "@/libs/toast";
 import { canAwardReputation } from "@/utils/permissions";
 import { objectKeys } from "@/utils/typeutils";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
@@ -82,7 +83,7 @@ const storedQuest = (value: object) => {
 
 /** Manage quest fields, objective layouts and validated content saves in one form. */
 export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) => {
-  const submitContent = useContentSubmit();
+  const saveFeedback = useMutationFeedback();
 
   // Get user data for permission checks
   const { data: userData } = useUserDataSelector((u) => ({ role: u.role }));
@@ -114,6 +115,10 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
     defaultValues: start as ZodQuestFormInput,
     resolver: zodResolver(QuestFormSchema),
   });
+  const submitContent = useContentSubmit(() => {
+    saveFeedback.report({ success: true, message: "No unsaved changes" });
+    form.reset(form.getValues());
+  });
 
   // Query for relations
   const { data: items, isPending: l1 } = api.item.getAllNames.useQuery(undefined);
@@ -142,7 +147,8 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   const { mutateAsync: updateQuest, isPending: isUpdating } =
     api.quests.update.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (!data.success) return;
 
         // Keep the editor locked until both authoritative views have settled. Cache refreshes
@@ -217,29 +223,26 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   };
 
   // Form submission
-  const handleQuestSubmit = form.handleSubmit(
-    async (data: ZodQuestFormType) => {
-      const locationWarnings = newDefaultLocationWarnings(
-        quest.content.objectives,
-        data.content.objectives,
-      );
-      if (
-        locationWarnings.length > 0 &&
-        !window.confirm(
-          `${locationWarnings.join("\n")}\n\nPlayers who start the quest keep the location ` +
-            "they rolled, even after a later fix. Save anyway?",
-        )
+  const handleQuestSubmit = form.handleSubmit(async (data: ZodQuestFormType) => {
+    const locationWarnings = newDefaultLocationWarnings(
+      quest.content.objectives,
+      data.content.objectives,
+    );
+    if (
+      locationWarnings.length > 0 &&
+      !window.confirm(
+        `${locationWarnings.join("\n")}\n\nPlayers who start the quest keep the location ` +
+          "they rolled, even after a later fix. Save anyway?",
       )
-        return;
-      await submitContent(
-        quest,
-        toQuestPayload(data),
-        (newQuest) => updateQuest({ id: quest.id, data: newQuest }),
-        storedQuest,
-      );
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+    )
+      return;
+    await submitContent(
+      quest,
+      toQuestPayload(data),
+      (newQuest) => updateQuest({ id: quest.id, data: newQuest }),
+      storedQuest,
+    );
+  });
 
   // Watch the quest content
   const content = useWatch({
@@ -640,6 +643,7 @@ export const useQuestEditForm = (quest: Quest, refetch: () => Promise<unknown>) 
   };
 
   return {
+    saveFeedback: saveFeedback.feedback,
     currentValues,
     objectives,
     form,

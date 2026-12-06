@@ -53,7 +53,7 @@ export const KageHall: React.FC<{
 
   const { mutate: resign, isPending: isResigning } = api.kage.resignKage.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await utils.village.get.invalidate();
       }
@@ -244,10 +244,11 @@ const KageChallenge = ({ user }: { user: NonNullable<UserWithRelations> }) => {
   const utils = api.useUtils();
   const [showTakeKageModal, setShowTakeKageModal] = useState(false);
   const [takeKageReason, setTakeKageReason] = useState("");
+  const [reasonError, setReasonError] = useState<string>();
   const isKage = user.userId === user.village?.kageId;
   const { mutate: take, isPending: isTaking } = api.kage.takeKage.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await Promise.all([
           utils.village.get.invalidate(),
@@ -291,15 +292,17 @@ const KageChallenge = ({ user }: { user: NonNullable<UserWithRelations> }) => {
                 if (takeKageReason.trim().length >= 10) {
                   take({ reason: takeKageReason.trim() });
                 } else {
-                  showMutationToast({
-                    success: false,
-                    message: "Reason must be at least 10 characters long",
-                  });
+                  setReasonError("Reason must be at least 10 characters long");
                 }
               }}
               isValid={takeKageReason.trim().length >= 10}
             >
               <div className="space-y-4">
+                {reasonError && (
+                  <p role="alert" className="text-destructive text-sm">
+                    {reasonError}
+                  </p>
+                )}
                 <p className="text-muted-foreground text-sm">
                   You are about to take the kage position as staff. This action will be
                   logged and should only be used for administrative purposes.

@@ -64,7 +64,7 @@ export function StoreCheckout({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _variables, revision) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       if (result.success && result.purchase) {
         const purchase = result.purchase;
         sendGTMEvent({ ecommerce: null });

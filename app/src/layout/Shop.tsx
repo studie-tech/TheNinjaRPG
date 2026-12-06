@@ -54,8 +54,10 @@ import {
 import type { Item, ItemType } from "@/drizzle/schema";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import ContentBox from "@/layout/ContentBox";
 import ContentImage from "@/layout/ContentImage";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import {
   getShopFilter,
@@ -97,6 +99,7 @@ const CardFace = dynamic(
 );
 
 const Shop: React.FC<ShopProps> = (props) => {
+  const saveFeedback = useMutationFeedback();
   const { userData, defaultType, minCost, minRepsCost, minSeichiSilverCost, catalog } =
     props;
 
@@ -239,7 +242,8 @@ const Shop: React.FC<ShopProps> = (props) => {
       allowanceKey: stallAllowanceKey,
     }),
     onSuccess: (data, variables, snapshots) => {
-      showMutationToast(data);
+      if (data.success) saveFeedback.report(data);
+      else showMutationToast(data, { hideSuccess: true, hideError: true });
       const revision = snapshots?.revision;
       if (data.success) {
         setItemConfirmOpen(false);
@@ -955,6 +959,7 @@ const Shop: React.FC<ShopProps> = (props) => {
           )}
           {catalog?.headerExtra}
         </div>
+        {saveFeedback.feedback && <FeedbackAlert feedback={saveFeedback.feedback} />}
         {catalogBody}
       </section>
     );
@@ -973,6 +978,7 @@ const Shop: React.FC<ShopProps> = (props) => {
       padding={false}
       topRightContent={catalog?.headerExtra}
     >
+      {saveFeedback.feedback && <FeedbackAlert feedback={saveFeedback.feedback} />}
       {catalogBody}
     </ContentBox>
   );

@@ -21,6 +21,7 @@ import {
   CRAFTING_TIMES_MINS,
 } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import Accordion from "@/layout/Accordion";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -29,6 +30,7 @@ import ContentBox from "@/layout/ContentBox";
 import ContentImage from "@/layout/ContentImage";
 import Countdown from "@/layout/Countdown";
 import CraftingCatalog from "@/layout/CraftingCatalog";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Modal from "@/layout/Modal";
 import { TimedQueue } from "@/layout/TimedQueue";
@@ -58,6 +60,7 @@ export default function OccupationCrafting({
 }: {
   renderHeader: (repairAllAction: ReactNode) => ReactNode;
 }) {
+  const actionFeedback = useMutationFeedback();
   // Utils
   const utils = api.useUtils();
 
@@ -81,7 +84,7 @@ export default function OccupationCrafting({
     api.occupation.cancelQueuedCraft.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         await Promise.all([
           utils.occupation.getCraftingQueue.invalidate(),
           utils.item.getUserItems.invalidate(),
@@ -103,7 +106,7 @@ export default function OccupationCrafting({
   const finishCraftingImmediatelyMutation =
     api.occupation.finishCraftingImmediately.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         // Finishing early may have started the next queued craft.
         await Promise.all([
           utils.item.getUserItems.invalidate(),
@@ -116,7 +119,7 @@ export default function OccupationCrafting({
   const finishImbuingImmediatelyMutation =
     api.occupation.finishImbuingImmediately.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         await Promise.all([
           utils.item.getUserItems.invalidate(),
           utils.profile.getSidebarTimers.invalidate(),
@@ -131,7 +134,7 @@ export default function OccupationCrafting({
   const repairItem = api.item.repair.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.userRecovery && !data.success) void updateUser(data, { revision });
       if (data.success) {
         await Promise.all([
@@ -144,7 +147,7 @@ export default function OccupationCrafting({
   const repairAll = api.item.repairAll.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.userRecovery && !data.success) void updateUser(data, { revision });
       if (data.success) {
         await Promise.all([
@@ -308,7 +311,7 @@ export default function OccupationCrafting({
           userItemId: request.userItemId,
           userCrystalItemId: request.userCrystalItemId,
         });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success || ("userRecovery" in data && data.userRecovery))
           await updateUser(data, { revision, refetch: false });
         if (!data.success) return;
@@ -351,7 +354,7 @@ export default function OccupationCrafting({
         const data = await removeImbuementMutation.mutateAsync({
           userItemImbuementId: request.userItemImbuementId,
         });
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (!data.success) return;
 
         // Hide only the committed imbuement before any refresh. The marker deliberately survives
@@ -1100,6 +1103,7 @@ export default function OccupationCrafting({
 
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {renderHeader(repairAllAction)}
       {activeService?.finishesAt && (
         <div className="mb-4 rounded border p-3">

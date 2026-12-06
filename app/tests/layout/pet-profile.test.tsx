@@ -1552,6 +1552,7 @@ it("shows focused activities and preserves an AI draft while switching tabs", as
   selectTab(view, "Battle");
   fireEvent.click(view.getByRole("button", { name: "Save Profile" }));
   await waitFor(() => expect(saveAi).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
   expect(saveAi.mock.calls[0]?.[0]).toMatchObject({
     petId: "companion",
     includeDefaultRules: false,
@@ -1843,7 +1844,7 @@ it("reads the pet bank once after feeding and takes the meal from the cached inv
   ]);
   feed.mockImplementation(() => ({
     success: true,
-    message: "Fed",
+    message: "Companion gained 500 companion experience.",
     userPatch: { updatedAt: new Date(owner.updatedAt.getTime() + 1000) },
     userDelta: { petExperience: 500 },
     inventoryChanges: [{ id: "meal", itemId: "rice", beforeQuantity: 2, quantity: 1 }],
@@ -1854,6 +1855,13 @@ it("reads the pet bank once after feeding and takes the meal from the cached inv
   getPet.mockClear();
   await confirmMeal(view);
   await waitFor(() => expect(feed).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(
+      view
+        .getByText("Companion gained 500 companion experience.")
+        .closest("[role=status]")?.textContent,
+    ).toContain("500 companion experience"),
+  );
   await waitFor(() =>
     expect(cachedOwner()?.petExperience).toBe(owner.petExperience + 500),
   );

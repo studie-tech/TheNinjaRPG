@@ -75,7 +75,10 @@ export function ShrineScreen() {
           loadBattle(result.battleId);
           await updateUser(result, { revision, refetch: false });
           pushToCombat(router, result.battleId);
-          showMutationToast({ ...result, message: "Attacking the Shrine" });
+          showMutationToast(
+            { ...result, message: "Attacking the Shrine" },
+            { hideSuccess: true },
+          );
         } else {
           if (result.userRecovery)
             await updateUser(result, { revision, refetch: false });

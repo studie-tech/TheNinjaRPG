@@ -60,7 +60,7 @@ export function RankedMode() {
     api.pvpRank.enterRankedSeason.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           void updateUser(data, { revision, delta: data.userDelta });
         }
@@ -73,7 +73,9 @@ export function RankedMode() {
       onSuccess: async (data, _variables, revision) => {
         if (data.success || data.userRecovery)
           void updateUser(data, { revision, refetch: false });
-        showMutationToast(data);
+        showMutationToast(data, {
+          hideSuccess: !data.removedJutsuIds?.length && !data.removedItemIds?.length,
+        });
         if (data.success) {
           // Awaited so the button stays pending until the queued state arrives
           await Promise.all([
@@ -100,7 +102,7 @@ export function RankedMode() {
     },
     onSuccess: (data) => {
       if (data.message) {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
       }
       if (data.success) {
         void utils.pvpRank.getRankedPvpQueue.invalidate();

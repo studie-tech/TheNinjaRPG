@@ -6,7 +6,7 @@ import { showMutationToast } from "@/libs/toast";
 export const useAllyOfferActions = () => {
   const utils = api.useUtils();
   const onOfferClosed = async (data: { success: boolean; message: string }) => {
-    showMutationToast(data);
+    showMutationToast(data, { hideSuccess: true });
     if (data.success) {
       await utils.war.getAllyOffers.invalidate();
     }
@@ -40,7 +40,7 @@ export const useAdminEndWar = (warId: string) => {
   const [showDialog, setShowDialog] = useState(false);
   const { mutate, isPending } = api.war.adminEndWar.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
       setShowDialog(false);
       await Promise.all([

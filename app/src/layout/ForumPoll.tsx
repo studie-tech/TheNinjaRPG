@@ -157,7 +157,7 @@ export function ForumTopicExtras({
             summary,
             reason,
           });
-          showMutationToast(result);
+          showMutationToast(result, { hideSuccess: true });
           if (result.success) {
             await Promise.all([
               onDone(),

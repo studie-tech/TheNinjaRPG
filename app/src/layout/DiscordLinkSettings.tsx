@@ -19,7 +19,7 @@ export const DiscordLinkSettings: React.FC = () => {
   const utils = api.useUtils();
   const { data, isPending } = api.discord.getStatus.useQuery();
   const onLinkChange = async (result: BaseServerResponse) => {
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true });
     if (result.success) await utils.discord.getStatus.invalidate();
   };
   const { mutate: unlink, isPending: isUnlinking } = api.discord.unlink.useMutation({

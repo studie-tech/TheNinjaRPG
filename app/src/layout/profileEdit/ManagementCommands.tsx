@@ -13,7 +13,9 @@ import {
   CARAVAN_ENCOUNTER_RATE_SETTING,
   MAX_MASS_EXPERIENCE_AWARD,
 } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -50,7 +52,7 @@ export const ManagementCommands: React.FC<ManagementCommandsProps> = ({ user }) 
   const { mutate: toggleGlobalTavern, isPending: isTogglingTavern } =
     api.misc.toggleGlobalTavern.useMutation({
       onSuccess: (result) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         void utils.misc.getGlobalTavernEnabled.invalidate();
       },
     });
@@ -87,7 +89,7 @@ export const ManagementCommands: React.FC<ManagementCommandsProps> = ({ user }) 
   const { mutate: releaseSector, isPending: isReleasingSector } =
     api.staff.releaseSector.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.travel.getSectorData.invalidate(),
@@ -294,13 +296,14 @@ export const ManagementCommands: React.FC<ManagementCommandsProps> = ({ user }) 
 
 /** Content staff tune how often NPC bandits ambush caravans at their checkpoints. */
 const CaravanEncounterRate: React.FC = () => {
+  const actionFeedback = useMutationFeedback();
   const setting = { name: CARAVAN_ENCOUNTER_RATE_SETTING };
   const { data } = api.misc.getSetting.useQuery(setting);
   const [rate, setRate] = useState<number>();
   const utils = api.useUtils();
   const { mutate, isPending } = api.caravan.setEncounterRate.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      actionFeedback.report(result);
       if (result.success) {
         setRate(undefined);
         await utils.misc.getSetting.invalidate(setting);
@@ -311,7 +314,12 @@ const CaravanEncounterRate: React.FC = () => {
   const isLoaded = data !== undefined;
   const value = rate ?? data?.value ?? CARAVAN_DEFAULT_ENCOUNTER_RATE;
   return (
-    <div className="col-span-3 flex items-center justify-between gap-2 rounded-md border bg-popover px-3 py-2 sm:col-span-2">
+    <div className="col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-popover px-3 py-2 sm:col-span-2">
+      {actionFeedback.feedback && (
+        <div className="order-last basis-full">
+          <FeedbackAlert feedback={actionFeedback.feedback} />
+        </div>
+      )}
       <Label htmlFor="caravanEncounterRate" className="font-medium text-sm">
         Caravan ambush chance per checkpoint (%)
       </Label>

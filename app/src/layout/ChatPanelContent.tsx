@@ -620,6 +620,7 @@ function ConversationAvatar({
 /** Profile, block and leave actions for a private conversation. */
 function ConversationMenu({ convo, meId }: { convo: InboxConversation; meId: string }) {
   const [open, setOpen] = useState(false);
+  const [blockedUserId, setBlockedUserId] = useState<string>();
   const setPanel = useSetAtom(chatPanelAtom);
   const utils = api.useUtils();
   const { refreshBlacklist } = useBlacklistCacheUpdate();
@@ -627,9 +628,10 @@ function ConversationMenu({ convo, meId }: { convo: InboxConversation; meId: str
   const partner = others.length === 1 ? others[0] : undefined;
   const { mutate: toggleBlock, isPending: isBlocking } =
     api.profile.toggleBlacklistEntry.useMutation({
-      onSuccess: async (result) => {
-        showMutationToast(result);
+      onSuccess: async (result, input) => {
+        showMutationToast(result, { hideSuccess: true });
         if (result.success) {
+          setBlockedUserId(input.userId);
           setOpen(false);
           await refreshBlacklist();
         }
@@ -638,7 +640,7 @@ function ConversationMenu({ convo, meId }: { convo: InboxConversation; meId: str
   const { mutate: exitConversation, isPending: isLeaving } =
     api.comments.exitConversation.useMutation({
       onSuccess: async (result) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (result.success) {
           setOpen(false);
           setPanel((current) => ({ ...current, conversationId: undefined }));
@@ -647,6 +649,7 @@ function ConversationMenu({ convo, meId }: { convo: InboxConversation; meId: str
       },
     });
 
+  const blocked = !!blockedUserId && blockedUserId === partner?.userId;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -654,13 +657,28 @@ function ConversationMenu({ convo, meId }: { convo: InboxConversation; meId: str
           variant="ghost"
           size="icon"
           className="w-[32px]"
-          aria-label={`Options for ${conversationTitle(convo, meId)}`}
+          aria-label={
+            blocked
+              ? `Blocked ${conversationTitle(convo, meId)}`
+              : `Options for ${conversationTitle(convo, meId)}`
+          }
         >
-          <MoreHorizontal className="h-[16px] w-[16px]" />
+          {blocked ? (
+            <Ban className="h-[16px] w-[16px] text-destructive" />
+          ) : (
+            <MoreHorizontal className="h-[16px] w-[16px]" />
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" collisionPadding={8} className="w-[224px] p-[4px]">
-        <div role="menu" aria-label={`Options for ${conversationTitle(convo, meId)}`}>
+        <div
+          role="menu"
+          aria-label={
+            blocked
+              ? `Blocked ${conversationTitle(convo, meId)}`
+              : `Options for ${conversationTitle(convo, meId)}`
+          }
+        >
           {partner && (
             <>
               <Link

@@ -8,7 +8,9 @@ import { getEquippedInventory } from "@/deltas/item";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import { MergeAllStacksButton } from "@/layout/MergeAllStacksButton";
 import { countMergeableStackTypes } from "@/libs/item";
@@ -27,6 +29,7 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
  * other actions with ⋯.
  */
 export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
+  const actionFeedback = useMutationFeedback();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const utils = api.useUtils();
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
@@ -39,7 +42,7 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
     api.item.autoEquipOptimal.useMutation({
       onMutate: prepareInventoryUpdate,
       onSuccess: async (data, _variables, snapshot) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await updateInventory(
             (rows) => getEquippedInventory(rows, data.equipmentChanges),
@@ -53,7 +56,7 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
     repairAllWithKits.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.userRecovery && !data.success) void updateUser(data, { revision });
         if (data.success) {
           await Promise.all([
@@ -68,7 +71,7 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
     api.item.repairAll.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.userRecovery && !data.success) void updateUser(data, { revision });
         if (data.success) {
           await Promise.all([
@@ -87,7 +90,7 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
         loadouts: prepareLoadoutUpdate(),
       }),
       onSuccess: async (data, _variables, snapshot) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (!data.success) {
           // The response withholds equipment and profile changes, so both reconcile.
           if (data.isPartiallySaved) {
@@ -286,6 +289,7 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-2">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {hasLoadouts && (
         <div className="flex min-w-[12rem] flex-1 items-center gap-2">
           <span className="font-bold text-muted-foreground text-xs uppercase tracking-wide">

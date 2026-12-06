@@ -38,7 +38,7 @@ export const ClearBattleDataButton: React.FC<ClearBattleDataButtonProps> = (prop
   const { mutate: deleteAllData, isPending: isDeleting } =
     api.data.deleteAllDataBattleAction.useMutation({
       onSuccess: async (result) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (result.success) await refresh();
       },
     });
@@ -71,7 +71,7 @@ export const ClearContentBattleDataButton: React.FC<
   const { mutate: deleteSingleData, isPending: isDeleting } =
     api.data.deleteSingleDataBattleAction.useMutation({
       onSuccess: async (result) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (result.success) await refresh();
       },
     });

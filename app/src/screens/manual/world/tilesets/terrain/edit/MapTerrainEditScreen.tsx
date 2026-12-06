@@ -19,12 +19,12 @@ import { Switch } from "@/components/ui/switch";
 import { COMBAT_BIOMES } from "@/drizzle/constants";
 import type { MapTerrain } from "@/drizzle/schema";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import ContentBox from "@/layout/ContentBox";
 import ContentImageSelector from "@/layout/ContentImageSelector";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
 import Loader from "@/layout/Loader";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent } from "@/utils/permissions";
 import { mapTerrainValidator, type ZodMapTerrainType } from "@/validators/mapTerrain";
@@ -83,10 +83,12 @@ const SingleEditMapTerrain: React.FC<SingleEditMapTerrainProps> = (props) => {
     resolver: zodResolver(mapTerrainValidator),
   });
 
+  const saveFeedback = useMutationFeedback();
   const { mutate: updateTerrain, isPending: isUpdating } =
     api.mapTerrain.update.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (!data.success) return;
         await refetch();
         // The tilesets list and the travel page session-cache the full library
@@ -99,18 +101,15 @@ const SingleEditMapTerrain: React.FC<SingleEditMapTerrainProps> = (props) => {
       },
     });
 
-  const handleTerrainSubmit = form.handleSubmit(
-    (data: ZodMapTerrainType) => {
-      if (submitInFlight.current) return;
-      const newTerrain = { ...terrain, ...data };
-      const diff = calculateContentDiff(terrain, newTerrain);
-      if (diff.length > 0) {
-        submitInFlight.current = true;
-        updateTerrain({ id: terrain.id, data: newTerrain });
-      }
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+  const handleTerrainSubmit = form.handleSubmit((data: ZodMapTerrainType) => {
+    if (submitInFlight.current) return;
+    const newTerrain = { ...terrain, ...data };
+    const diff = calculateContentDiff(terrain, newTerrain);
+    if (diff.length > 0) {
+      submitInFlight.current = true;
+      updateTerrain({ id: terrain.id, data: newTerrain });
+    }
+  });
 
   const colors = useWatch({ control: form.control, name: "colors" });
   const textureUrl = useWatch({ control: form.control, name: "textureUrl" });

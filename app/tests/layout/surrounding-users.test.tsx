@@ -213,10 +213,13 @@ it("checks robbery immunity at click time so an expired deadline never blocks th
   setup([player("Immune", { robImmunityUntil: new Date(expiry) })]);
   fireEvent.click(screen.getByRole("button", { name: "Rob Immune" }));
   expect(rob).not.toHaveBeenCalled();
-  expect(feedback).toHaveBeenCalledWith({
-    success: false,
-    message: "Target is immune from being robbed",
-  });
+  expect(feedback).toHaveBeenCalledWith(
+    {
+      success: false,
+      message: "Target is immune from being robbed",
+    },
+    { hideSuccess: true, hideError: true },
+  );
   vi.useFakeTimers();
   setSystemTime(expiry + 1);
   fireEvent.click(screen.getByRole("button", { name: "Rob Immune" }));

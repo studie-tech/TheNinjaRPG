@@ -34,11 +34,13 @@ import {
   repTradeLevelMessage,
 } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useNow } from "@/hooks/useNow";
 import { AvatarNameCell } from "@/layout/AvatarNameCell";
 import { CurrentBloodline, PurchaseBloodline } from "@/layout/Bloodline";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import GraphBlackmarketLedger from "@/layout/GraphBlackmarketLedger";
 import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
@@ -302,6 +304,7 @@ const Bloodline: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
 const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   userData,
 }) => {
+  const actionFeedback = useMutationFeedback();
   const { prepareUserUpdate, updateUser, timeDiff } = useRequiredUserInfo();
 
   // State
@@ -320,7 +323,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
       _variables: unknown,
       revision: number | undefined,
     ) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.success) {
         await Promise.all([
           updateUser(undefined, { revision, delta: data.userDelta }),
@@ -452,6 +455,9 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
                     )
                   }
                 >
+                  {actionFeedback.feedback && (
+                    <FeedbackAlert feedback={actionFeedback.feedback} />
+                  )}
                   <p>
                     Buy <b>{offer.repsForSale.toLocaleString()} reputation points</b>{" "}
                     from {offer.creatorUsername} for{" "}
@@ -481,6 +487,9 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
                   )
                 }
               >
+                {actionFeedback.feedback && (
+                  <FeedbackAlert feedback={actionFeedback.feedback} />
+                )}
                 <p>
                   Remove this offer of {offer.repsForSale.toLocaleString()} reputation
                   points from the market? The points return to {offer.creatorUsername}.
@@ -563,6 +572,7 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
         </div>
       }
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {/* CREATE OFFERS */}
       {belowRepTradeMinLevel && (
         <p className="border-b px-3 py-3 text-center text-muted-foreground text-sm">

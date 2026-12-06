@@ -42,7 +42,7 @@ export const CurrentSageMode: React.FC<CurrentSageModeProps> = (props) => {
     api.sageMode.removeSageMode.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (result, _variables, revision) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (!result.success && result.userRecovery)
           await updateUser(result, { revision });
         if (result.success) {

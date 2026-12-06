@@ -38,7 +38,7 @@ export const WarRulesForm = () => {
   const mutation = api.war.setRules.useMutation({
     onSuccess: (result, values) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       if (result.success) {
         form.reset(values, { keepDirtyValues: false, keepDirty: false });
         void utils.war.getRules.invalidate();

@@ -172,7 +172,7 @@ export const NewAuctionListingDialog: React.FC<{
         itemType: userItems?.find((row) => row.id === input.userItemId)?.item.itemType,
       }),
       onSuccess: async (data, _input, context) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           setIsOpen(false);
           resetDialog();

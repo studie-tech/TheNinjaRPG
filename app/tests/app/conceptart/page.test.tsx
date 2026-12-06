@@ -11,7 +11,6 @@ import * as Confirm from "@/layout/Confirm";
 import * as ContentBox from "@/layout/ContentBox";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -133,10 +132,13 @@ it("creates images and videos only when the reputation covers their cost", async
     fireEvent.click(screen.getByRole("button", { name: "Accept" })),
   );
   expect(mutate.createVideo).not.toHaveBeenCalled();
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: false,
-    message: `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`,
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: false,
+      message: `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`,
+    },
+    { hideSuccess: true, hideError: true },
+  );
   view.unmount();
 
   mount(COST_CONCEPT_IMAGE - 1);
@@ -147,10 +149,13 @@ it("creates images and videos only when the reputation covers their cost", async
     fireEvent.click(screen.getByRole("button", { name: "Accept" })),
   );
   expect(mutate.create).toHaveBeenCalledTimes(1);
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: false,
-    message: "No reputation points left.",
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: false,
+      message: "No reputation points left.",
+    },
+    { hideSuccess: true, hideError: true },
+  );
 });
 
 it("shows a created image or video among the viewer's newest art", async () => {
@@ -171,7 +176,9 @@ it("shows a created image or video among the viewer's newest art", async () => {
     userDelta: { reputationPoints: -1 },
   };
   await act(() => captured.create!.onSuccess(imageResult, {}, 7));
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith(imageResult);
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(imageResult, {
+    hideSuccess: true,
+  });
   expect(
     (screen.getByPlaceholderText("Describe your image...") as HTMLInputElement).value,
   ).toBe("");
@@ -185,10 +192,13 @@ it("shows a created image or video among the viewer's newest art", async () => {
     userDelta: { reputationPoints: -5 },
   };
   await act(() => captured.createVideo!.onSuccess(videoResult, {}, 8));
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: true,
-    message: "Video generation started! You'll be redirected to see the progress.",
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: true,
+      message: "Video generation started! You'll be redirected to see the progress.",
+    },
+    { hideSuccess: true },
+  );
   expect(push).toHaveBeenLastCalledWith("/conceptart/vid");
   expect(refetch).toHaveBeenCalledTimes(2);
   expect(updateUser.mock.calls).toEqual([
@@ -200,10 +210,13 @@ it("shows a created image or video among the viewer's newest art", async () => {
   await act(() =>
     captured.createVideo!.onSuccess({ success: false, message: "Busy" }, {}, 9),
   );
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: false,
-    message: "Busy",
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: false,
+      message: "Busy",
+    },
+    { hideSuccess: true },
+  );
   expect(push).toHaveBeenCalledTimes(2);
   expect(updateUser).toHaveBeenCalledTimes(2);
 });

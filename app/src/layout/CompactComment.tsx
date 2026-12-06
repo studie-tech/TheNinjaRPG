@@ -273,6 +273,7 @@ function UserMenu({
   onMessage?: (user: ChatStartUser) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [blockedUserId, setBlockedUserId] = useState<string>();
   // Swapping the popover's content between the views unmounts the focused control, so
   // the challenge view focuses Back and returning ("back") focuses Challenge.
   const [view, setView] = useState<"menu" | "challenge" | "back">("menu");
@@ -280,9 +281,10 @@ function UserMenu({
   const { refreshBlacklist } = useBlacklistCacheUpdate();
   const { mutate: toggleBlock, isPending } =
     api.profile.toggleBlacklistEntry.useMutation({
-      onSuccess: async (result) => {
-        showMutationToast(result);
+      onSuccess: async (result, input) => {
+        showMutationToast(result, { hideSuccess: true });
         if (result.success) {
+          setBlockedUserId(input.userId);
           changeOpen(false);
           await refreshBlacklist();
         }
@@ -294,18 +296,27 @@ function UserMenu({
     if (!next) setView("menu");
   };
 
+  const blocked = !!blockedUserId && blockedUserId === user.userId;
   return (
     <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger
         className="focus-visible:ring-ring h-[36px] w-[36px] shrink-0 overflow-hidden rounded-lg focus-visible:ring-2"
-        aria-label={`Actions for ${user.username}`}
+        aria-label={
+          blocked ? `Blocked ${user.username}` : `Actions for ${user.username}`
+        }
       >
-        <AvatarImage
-          href={user.avatar}
-          alt={user.username}
-          size={36}
-          className="w-full rounded-lg"
-        />
+        {blocked ? (
+          <span className="flex h-9 w-9 items-center justify-center">
+            <Ban className="h-5 w-5 text-destructive" />
+          </span>
+        ) : (
+          <AvatarImage
+            href={user.avatar}
+            alt={user.username}
+            size={36}
+            className="w-full rounded-lg"
+          />
+        )}
       </PopoverTrigger>
       {view === "challenge" ? (
         <PopoverContent
@@ -340,7 +351,9 @@ function UserMenu({
           collisionPadding={8}
           className="max-h-[var(--radix-popover-content-available-height)] w-[208px] overflow-y-auto p-[4px]"
           role="menu"
-          aria-label={`Actions for ${user.username}`}
+          aria-label={
+            blocked ? `Blocked ${user.username}` : `Actions for ${user.username}`
+          }
         >
           <div className="mb-[4px] border-b px-[8px] pt-[4px] pb-[8px]">
             <AvatarImage

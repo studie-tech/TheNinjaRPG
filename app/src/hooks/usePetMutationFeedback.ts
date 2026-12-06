@@ -22,13 +22,14 @@ export const usePetMutationFeedback = ({
       utils.pets.getCollection.invalidate(),
     ]);
   };
-  const finishMutation = async (
+  const finish = async (
     result: UserDeltaResponse,
     _variables: unknown,
     revision: number | undefined,
+    hideSuccess: boolean,
   ) => {
     setMessage(result.success ? null : result.message);
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess, hideError: true });
     onOwnerUpdate?.(result);
     await Promise.all([invalidatePetData(), updateUser(result, { revision })]);
   };
@@ -37,5 +38,15 @@ export const usePetMutationFeedback = ({
     // A failed response can follow a committed write; reload before offering it again.
     await Promise.all([invalidatePetData(), utils.profile.getUser.invalidate()]);
   };
-  return { invalidatePetData, finishMutation, failMutation };
+  const finishMutation = (
+    result: UserDeltaResponse,
+    variables: unknown,
+    revision: number | undefined,
+  ) => finish(result, variables, revision, false);
+  const finishQuietMutation = (
+    result: UserDeltaResponse,
+    variables: unknown,
+    revision: number | undefined,
+  ) => finish(result, variables, revision, true);
+  return { invalidatePetData, finishMutation, finishQuietMutation, failMutation };
 };

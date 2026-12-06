@@ -218,6 +218,7 @@ const mount = (
   } as never);
   vi.spyOn(battleHotkeys, "useBattleHotkeys").mockReturnValue({
     ...resolveHotkeys(null, null),
+    assignmentError: undefined,
     hasJutsuLoadout: false,
     hasItemLoadout: false,
     setHotkey: vi.fn(),

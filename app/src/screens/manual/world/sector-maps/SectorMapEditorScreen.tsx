@@ -25,9 +25,11 @@ import {
 } from "@/components/ui/select";
 import { MAP_SECTOR_ID_MAX } from "@/drizzle/constants";
 import { useDelayState } from "@/hooks/useDelayState";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import SectorPreview from "@/layout/SectorPreview";
@@ -98,6 +100,7 @@ const toPreviewResult = (data: {
  * structure relocation. The sector can be pre-selected via ?sector=.
  */
 function SectorMapEditorContent() {
+  const actionFeedback = useMutationFeedback();
   const utils = api.useUtils();
   const searchParams = useSearchParams();
   const {
@@ -258,7 +261,7 @@ function SectorMapEditorContent() {
     api.worldMap.previewTiledSectorMap.useMutation({
       onSuccess: (data) => {
         setPreview(toPreviewResult(data));
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true, hideError: true });
       },
     });
 
@@ -266,7 +269,7 @@ function SectorMapEditorContent() {
     api.worldMap.saveTiledSectorMap.useMutation({
       onSuccess: async (data, variables) => {
         setPreview(toPreviewResult(data));
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           // The editor now matches a stored version: clear the unsaved-changes
           // state and show what was just saved
@@ -289,7 +292,7 @@ function SectorMapEditorContent() {
   const { mutate: publishMap, isPending: isPublishing } =
     api.worldMap.publishSectorMap.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         await Promise.all([
           utils.worldMap.listSectorMaps.invalidate(),
           utils.worldMap.getSectorWindow.invalidate(),
@@ -300,7 +303,7 @@ function SectorMapEditorContent() {
   const { mutate: archiveMap, isPending: isArchiving } =
     api.worldMap.archiveSectorMap.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         await Promise.all([
           utils.worldMap.listSectorMaps.invalidate(),
           utils.worldMap.getSectorWindow.invalidate(),
@@ -360,7 +363,7 @@ function SectorMapEditorContent() {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
         if (data.success) await updateUser(data, { revision });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         setPendingMove(null);
         await Promise.all([
           utils.travel.getVillageInSector.invalidate(),
@@ -464,6 +467,7 @@ function SectorMapEditorContent() {
 
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {unsavedGuard.dialog}
       <ContentBox
         title="Sector Maps"

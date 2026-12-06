@@ -59,7 +59,10 @@ export function TerritoryWarScreen() {
   ) => {
     // Battle launch can settle timed work before returning an expected rejection.
     await updateUser(result, { revision });
-    showMutationToast({ ...result, message: result.message ?? "Updated team" });
+    showMutationToast(
+      { ...result, message: result.message ?? "Updated team" },
+      { hideSuccess: true },
+    );
     await utils.territoryWar.invalidate();
   };
   const create = api.territoryWar.createTeam.useMutation({

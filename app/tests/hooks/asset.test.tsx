@@ -80,7 +80,6 @@ beforeEach(() => {
     },
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
-  vi.spyOn(toast, "showFormErrorsToast").mockImplementation(() => undefined);
 });
 afterEach(() => {
   cleanup();

@@ -182,7 +182,11 @@ it("reports rejected saves without applying a successful profile patch", async (
   const panel = renderHook(() => useIframeMute(), { wrapper });
   act(() => panel.result.current.setIframesMuted(true));
 
-  await waitFor(() => expect(toast.showMutationToast).toHaveBeenCalledWith(response()));
+  await waitFor(() =>
+    expect(toast.showMutationToast).toHaveBeenCalledWith(response(), {
+      hideSuccess: true,
+    }),
+  );
   expect(
     client.getQueryData<{ userData: { iframesMuted: boolean } }>(key)?.userData
       .iframesMuted,

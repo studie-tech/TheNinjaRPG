@@ -8,11 +8,11 @@ import { NumberInput } from "@/components/ui/number-input";
 import { MasteryTypes, TITLE_MAX_EFFECTS } from "@/drizzle/constants";
 import type { Title } from "@/drizzle/schema";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import ContentBox from "@/layout/ContentBox";
 import { EditContent } from "@/layout/EditContent";
 import Loader from "@/layout/Loader";
 import { SuggestChange } from "@/layout/SuggestChange";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import { type TitleData, TitleValidator } from "@/validators/title";
@@ -50,9 +50,11 @@ const SingleTitleEdit = ({ title }: { title: Title }) => {
   const entryName = useWatch({ control: form.control, name: "name" });
   const heading = useEditorTitle("title", entryName);
   const utils = api.useUtils();
+  const saveFeedback = useMutationFeedback();
   const save = api.title.update.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      saveFeedback.report(result, "Saved");
+      if (result.success) form.reset(form.getValues());
       if (result.success) await utils.title.invalidate();
     },
   });
@@ -66,6 +68,7 @@ const SingleTitleEdit = ({ title }: { title: Title }) => {
       defaultBackHref="/manual/title"
     >
       <EditContent
+        feedback={saveFeedback.feedback}
         schema={TitleValidator}
         form={form}
         formData={[
@@ -78,10 +81,7 @@ const SingleTitleEdit = ({ title }: { title: Title }) => {
         showSubmit
         buttonTxt="Save to Database"
         submitLoading={save.isPending}
-        onAccept={form.handleSubmit(
-          (data) => save.mutate({ id: title.id, data }),
-          showFormErrorsToast,
-        )}
+        onAccept={form.handleSubmit((data) => save.mutate({ id: title.id, data }))}
       >
         <div className="col-span-full space-y-3">
           <p className="text-sm">

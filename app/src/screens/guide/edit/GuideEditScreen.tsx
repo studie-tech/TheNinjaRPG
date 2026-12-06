@@ -62,6 +62,7 @@ const SingleEditGuide: React.FC<{
 }> = ({ article, refetch }) => {
   const router = useNavigationRouter();
   const {
+    saveFeedback,
     form,
     formData,
     handleGuideSubmit,
@@ -76,7 +77,7 @@ const SingleEditGuide: React.FC<{
 
   const { mutate: remove, isPending } = api.guide.delete.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         router.push("/guide");
       }
@@ -134,6 +135,7 @@ const SingleEditGuide: React.FC<{
             />
           </div>
           <EditContent
+            feedback={saveFeedback}
             schema={GuideArticleValidator}
             form={form as unknown as UseFormReturn<ZodGuideArticleType>}
             formData={formData}

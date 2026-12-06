@@ -55,7 +55,7 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
   });
   const create = api.spriteAnimation.create.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         form.reset(emptyAnimation);
         setRevisionName(undefined);
@@ -67,7 +67,7 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
   });
   const assign = api.spriteAnimation.assign.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await Promise.all([
           utils.spriteAnimation.getAiConfig.invalidate({ userId }),

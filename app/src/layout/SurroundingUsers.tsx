@@ -15,7 +15,9 @@ import {
   MEDNIN_MIN_RANK,
   RANKS_RESTRICTED_FROM_PVP,
 } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import AvatarImage from "@/layout/Avatar";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import HealingPopover from "@/layout/HealingPopover";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
@@ -29,12 +31,12 @@ import {
 } from "@/libs/profile";
 import { hasRequiredRank } from "@/libs/rank";
 import type { SectorUser } from "@/libs/sector-map/world-types";
-import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { canShowMapAttack, mapAttackRelation } from "@/utils/alliance";
 
 /** Filter authenticated sector players into responsive rows while retaining eligible map actions. */
 export const SurroundingUsers: React.FC<SurroundingUsersProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   const { userData, storedBrackets, setStoredBrackets } = props;
   const { data: villages } = api.village.getAll.useQuery(undefined);
   // Prepare eligibility and ordering once; visibility preferences only narrow this roster.
@@ -54,6 +56,7 @@ export const SurroundingUsers: React.FC<SurroundingUsersProps> = (props) => {
       isValid={false}
       className="md:max-w-6xl"
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <fieldset className="space-y-2 border-b pb-3">
         <legend className="mb-2 font-semibold">Brackets</legend>
         <div className="flex flex-wrap gap-2">
@@ -216,7 +219,7 @@ export const SurroundingUsers: React.FC<SurroundingUsersProps> = (props) => {
                             user.robImmunityUntil &&
                             user.robImmunityUntil > new Date()
                           ) {
-                            showMutationToast({
+                            actionFeedback.report({
                               success: false,
                               message: "Target is immune from being robbed",
                             });

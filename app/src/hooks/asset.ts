@@ -7,10 +7,10 @@ import { GameAssetTypes } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
 import { useCharacterCatalogInvalidation } from "@/hooks/characterSprites";
 import { useContentSubmit } from "@/hooks/contentSubmit";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
 import { assetTypeLabels } from "@/libs/assetLibrary";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import type { ZodGameAssetInput, ZodGameAssetType } from "@/validators/asset";
 import { gameAssetValidator } from "@/validators/asset";
 
@@ -49,7 +49,7 @@ const selectGameAssetPages = <T>(
  * @param refetch Reload the saved asset after a successful mutation.
  */
 export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknown>) => {
-  const submitContent = useContentSubmit();
+  const saveFeedback = useMutationFeedback();
   // Retain failure feedback until resubmission; editing a draft must not erase a new error.
   const [saveError, setSaveError] = useState<string | null>(null);
   const utils = api.useUtils();
@@ -63,12 +63,17 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
     defaultValues: asset as ZodGameAssetInput,
     resolver: zodResolver(gameAssetValidator),
   });
+  const submitContent = useContentSubmit(() => {
+    saveFeedback.report({ success: true, message: "No unsaved changes" });
+    form.reset(form.getValues());
+  });
 
   // Mutation for updating asset
   const { mutateAsync: updateAsset, isPending: isUpdating } =
     api.gameAsset.update.useMutation({
       onSuccess: async (data, variables) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (data.success) {
           await Promise.all([
             refetch(),
@@ -101,9 +106,8 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
         updateAsset({ id: asset.id, data: newAsset }),
       );
     },
-    (errors) => {
+    (_errors) => {
       setSaveError(null);
-      showFormErrorsToast(errors);
     },
   );
 
@@ -182,6 +186,7 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
   }
 
   return {
+    saveFeedback: saveFeedback.feedback,
     asset,
     form,
     formData:

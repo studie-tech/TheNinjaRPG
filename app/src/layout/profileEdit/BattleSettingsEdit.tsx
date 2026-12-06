@@ -33,9 +33,11 @@ import {
 } from "@/drizzle/constants";
 import { useAutoCombatSetting } from "@/hooks/combat";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import Confirm from "@/layout/Confirm";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import Loader from "@/layout/Loader";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
@@ -55,6 +57,7 @@ import {
  * Battle Settings Edit
  */
 export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => {
+  const actionFeedback = useMutationFeedback();
   // Queries & mutations
   const { data: profile, isPending: isPendingProfile } =
     api.profile.getPublicUser.useQuery(
@@ -138,7 +141,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
 
   const { mutate: updateAiProfile, isPending } = api.ai.updateAiProfile.useMutation({
     onSuccess: async (data, input) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.success) {
         await Promise.all([
           utils.ai.getAiProfile.invalidate({ id: input.id }),
@@ -172,7 +175,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
     await preferencesFlight.run(true, async () => {
       try {
         const result = await updatePreferences(values);
-        showMutationToast(result);
+        actionFeedback.report(result);
         if (result.success) {
           await updateUser(values);
         }
@@ -188,13 +191,14 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
   // Render
   return (
     <div className="pb-3">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <div className="m-2 mb-4 flex items-center space-x-2">
         <Tabs
           value={tab}
           onValueChange={(next) => {
             // Leaving the AI Profile tab would drop its unsaved rules.
             if (tab === "aiprofile" && hasUnsavedRules) {
-              showMutationToast({
+              actionFeedback.report({
                 success: false,
                 message: "Save or discard your rule changes first",
               });

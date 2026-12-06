@@ -41,7 +41,7 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
       onMutate: prepareUserUpdate,
       onSettled: recover,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         void updateUser(data, { revision, delta: data.userDelta });
         void utils.raids.getUserRaidQueue.invalidate();
         void utils.raids.getActiveRaidTeams.invalidate();
@@ -52,7 +52,7 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
       onMutate: prepareUserUpdate,
       onSettled: recover,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         void updateUser(data, { revision });
         void utils.shrine.getShrineBattles.invalidate();
         void utils.shrine.getUserQueuedShrineBattle.invalidate();
@@ -63,7 +63,7 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
       onMutate: prepareUserUpdate,
       onSettled: recover,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         void updateUser(data, { revision });
         void utils.clan.getClanBattles.invalidate();
       },
@@ -73,7 +73,7 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
       onMutate: prepareUserUpdate,
       onSettled: recover,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         void updateUser(data, { revision });
         void utils.territoryWar.getCurrent.invalidate();
       },

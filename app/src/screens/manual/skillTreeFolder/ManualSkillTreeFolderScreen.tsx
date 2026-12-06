@@ -64,7 +64,7 @@ export function ManualSkillTreeFolderScreen() {
   const { mutate: createFolder, isPending: createLoading } =
     api.skillTree.createFolder.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.skillTree.getAllFolders.invalidate();
           setIsCreateOpen(false);
@@ -76,7 +76,7 @@ export function ManualSkillTreeFolderScreen() {
   const { mutate: updateFolder, isPending: updateLoading } =
     api.skillTree.updateFolder.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.skillTree.getAllFolders.invalidate();
           setEditFolder(null);
@@ -88,7 +88,7 @@ export function ManualSkillTreeFolderScreen() {
   const { mutate: deleteFolderMutation, isPending: deleteLoading } =
     api.skillTree.deleteFolder.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.skillTree.getAllFolders.invalidate();
           setDeleteFolder(null);
@@ -99,7 +99,7 @@ export function ManualSkillTreeFolderScreen() {
   const { mutate: reorderFolders, isPending: reorderLoading } =
     api.skillTree.reorderFolders.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.skillTree.getAllFolders.invalidate();
         }

@@ -24,11 +24,13 @@ export type HotkeyTarget = { id: string; name: string; kind: HotkeyKind };
 export function HotkeyCaptureDialog({
   target,
   currentKey,
+  assignmentError,
   onAssign,
   onClose,
 }: {
   target: HotkeyTarget | null;
   currentKey?: string;
+  assignmentError?: string;
   /** Returns false to keep the dialog open, e.g. when the key is refused. */
   onAssign: (key: string) => boolean | null | undefined;
   onClose: () => void;
@@ -95,9 +97,9 @@ export function HotkeyCaptureDialog({
         <p className="font-mono text-3xl">
           {currentKey ? currentKey.toUpperCase() : "—"}
         </p>
-        {error && (
+        {(error || assignmentError) && (
           <p role="alert" className="text-destructive text-sm">
-            {error}
+            {error || assignmentError}
           </p>
         )}
         {currentKey && (
@@ -218,6 +220,13 @@ export function useHotkeyAssignment(names: Record<string, string> = {}) {
   const dialog = (
     <HotkeyCaptureDialog
       target={target}
+      assignmentError={
+        hotkeys.assignmentError &&
+        target &&
+        hotkeys.assignmentError.actionId === target.id
+          ? hotkeys.assignmentError.message
+          : undefined
+      }
       currentKey={target ? hotkeys.byAction[target.id] : undefined}
       onAssign={(key) =>
         target &&

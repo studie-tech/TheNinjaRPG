@@ -41,6 +41,7 @@ import ContentImageSelector from "@/layout/ContentImageSelector";
 import { EditContent } from "@/layout/EditContent";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
 import { EffectTagListEditor } from "@/layout/EffectTagListEditor";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import { FurnitureViewsEditor } from "@/layout/FurnitureViewsEditor";
 import Image from "@/layout/Image";
 import { itemCardDisplay } from "@/layout/items/cardDisplay";
@@ -54,7 +55,7 @@ import Loader from "@/layout/Loader";
 import { QueryError } from "@/layout/QueryError";
 import { SuggestChange } from "@/layout/SuggestChange";
 import { isKessenPackId } from "@/libs/kessen/packs";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
+import { showMutationToast } from "@/libs/toast";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
 import { setNullsToEmptyStrings } from "@/utils/typeutils";
 import type { ZodAllTags, ZodItemType } from "@/validators/combat";
@@ -128,8 +129,16 @@ interface SingleEditItemProps {
 
 const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
   // Form handling
-  const { item, effects, form, formData, setEffects, handleItemSubmit, isUpdating } =
-    useItemEditForm(props.item, props.refetch);
+  const {
+    saveFeedback,
+    item,
+    effects,
+    form,
+    formData,
+    setEffects,
+    handleItemSubmit,
+    isUpdating,
+  } = useItemEditForm(props.item, props.refetch);
 
   const itemType = useWatch({ control: form.control, name: "itemType" });
   const canBeEnhanced = useWatch({ control: form.control, name: "canBeEnhanced" });
@@ -204,6 +213,7 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
         }
       >
         <EditContent
+          feedback={saveFeedback}
           guardUnsavedChanges
           schema={ItemValidatorRawSchema}
           form={form as unknown as UseFormReturn<ZodItemType, any>}
@@ -602,7 +612,7 @@ const ItemVariantsEditor: React.FC<ItemVariantsEditorProps> = ({
 
   const upsert = api.item.upsertItemVariant.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await Promise.all([
           utils.item.getItemVariants.invalidate({ itemId }),
@@ -619,7 +629,7 @@ const ItemVariantsEditor: React.FC<ItemVariantsEditorProps> = ({
 
   const remove = api.item.deleteItemVariant.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await Promise.all([
           utils.item.getItemVariants.invalidate({ itemId }),
@@ -683,22 +693,18 @@ const ItemVariantsEditor: React.FC<ItemVariantsEditorProps> = ({
   const variantDescription = useWatch({ control: form.control, name: "description" });
   const variantFurniture = useWatch({ control: form.control, name: "furnitureData" });
 
-  const onSubmit = form.handleSubmit(
-    (data) => {
-      if (variantOperationInFlightRef.current || isFurnitureMeasuring) return;
-      variantOperationInFlightRef.current = true;
-      upsert.mutate({
-        itemId,
-        variant: {
-          ...data,
-          requiredItemId:
-            data.costType === "VARIANT_TOKEN" ? data.requiredItemId : null,
-          furnitureData: isFurniture ? data.furnitureData : null,
-        },
-      });
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+  const onSubmit = form.handleSubmit((data) => {
+    if (variantOperationInFlightRef.current || isFurnitureMeasuring) return;
+    variantOperationInFlightRef.current = true;
+    upsert.mutate({
+      itemId,
+      variant: {
+        ...data,
+        requiredItemId: data.costType === "VARIANT_TOKEN" ? data.requiredItemId : null,
+        furnitureData: isFurniture ? data.furnitureData : null,
+      },
+    });
+  });
 
   return (
     <div className="mt-6">
@@ -813,6 +819,7 @@ const ItemVariantsEditor: React.FC<ItemVariantsEditorProps> = ({
           className="mt-2 space-y-3 rounded border p-4"
           aria-busy={variantOperationPending}
         >
+          <FormErrorSummary form={form} />
           <fieldset disabled={variantOperationPending} className="space-y-3">
             <h3 className="font-medium">
               {editingVariant ? "Edit Variant" : "New Variant"}

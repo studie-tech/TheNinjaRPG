@@ -3,8 +3,10 @@
 import { DatabaseBackup } from "lucide-react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { Confirm } from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { showMutationToast } from "@/libs/toast";
 import { canControlBackups } from "@/utils/permissions";
@@ -13,6 +15,7 @@ import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the manual content_backups screen independently of its route adapter. */
 export function ManualBackupScreen() {
+  const actionFeedback = useMutationFeedback();
   // State
   const { data: userData } = useUserDataSelector((u) => ({ role: u.role }));
   const hasAccess = canControlBackups(userData?.role ?? "USER");
@@ -28,7 +31,7 @@ export function ManualBackupScreen() {
   // Mutations
   const createBackupMutation = api.staff.createBackup.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.success) {
         await utils.staff.getBackups.invalidate();
       }
@@ -95,6 +98,7 @@ export function ManualBackupScreen() {
         </div>
       }
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <Table data={rows} columns={columns} />
     </ContentBox>
   );

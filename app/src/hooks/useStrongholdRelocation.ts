@@ -32,7 +32,7 @@ export const useStrongholdRelocation = (clanId: string) => {
   return api.clan.relocateStronghold.useMutation({
     onMutate: () => ({ clan: prepareClanUpdate(), user: prepareUserUpdate() }),
     onSuccess: async (result, _input, snapshot) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success && snapshot) await reconcile(snapshot);
     },
     onError: async (_error, _input, snapshot) => {

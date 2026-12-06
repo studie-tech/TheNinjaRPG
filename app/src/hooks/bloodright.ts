@@ -25,7 +25,7 @@ export const useBloodrightMutations = () => {
     _input: unknown,
     snapshot: ReturnType<typeof onMutate> | undefined,
   ) => {
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true });
     if (result.success)
       await Promise.all([
         snapshot

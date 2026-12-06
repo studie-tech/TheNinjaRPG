@@ -37,8 +37,10 @@ import {
   SHRINE_WEEKLY_MAINTENANCE_COST,
 } from "@/drizzle/constants";
 import { useActiveWars } from "@/hooks/useActiveWars";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useNow } from "@/hooks/useNow";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
@@ -147,7 +149,7 @@ const OverviewTab = ({ user, isActive }: TabProps) => {
     api.shrine.upgradeShrine.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: (res, _variables, revision) => {
-        showMutationToast(res);
+        showMutationToast(res, { hideSuccess: true });
         void utils.travel.getSectorData.invalidate();
         void utils.shrine.getSectorShrine.invalidate();
         void utils.shrine.getCapturedSectors.invalidate();
@@ -309,42 +311,12 @@ const BoostsTab = ({ user, isActive }: TabProps) => {
     api.shrine.activateBoost.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: (res, _variables, revision) => {
-        showMutationToast(res);
+        showMutationToast(res, { hideSuccess: true });
         if (res.success) {
           void updateShrineVillage(res, revision);
         }
       },
     });
-
-  // Track previously active boost types for notifications (initialise with current state so
-  // we only fire toasts for boosts that become active after this component mounts)
-  const prevActiveBoostTypesRef = useRef<Set<string>>(
-    new Set(
-      Object.entries(user.village?.shrineSettings?.activeBoosts ?? {})
-        .filter(([, expiry]) => expiry && new Date(expiry).getTime() > nowMs)
-        .map(([boostType]) => boostType),
-    ),
-  );
-
-  // Show notification when a scheduled boost becomes active
-  useEffect(() => {
-    const currentBoosts = user.village?.shrineSettings?.activeBoosts ?? {};
-    const currentTypes = new Set(
-      Object.entries(currentBoosts)
-        .filter(([, expiry]) => expiry && new Date(expiry).getTime() > nowMs)
-        .map(([boostType]) => boostType),
-    );
-    for (const type of currentTypes) {
-      if (!prevActiveBoostTypesRef.current.has(type)) {
-        showMutationToast({
-          success: true,
-          title: "Village Boost Activated",
-          message: `${type} boost is now active for ${SHRINE_BOOST_DURATION_HOURS} hours!`,
-        });
-      }
-    }
-    prevActiveBoostTypesRef.current = currentTypes;
-  }, [nowMs, user.village?.shrineSettings?.activeBoosts]);
 
   // Scheduled boosts are activated by the cron; read their committed village state at the boundary.
   const refreshBoostState = useCallback(async () => {
@@ -500,7 +472,7 @@ const DefendersTab = ({ user, isActive }: TabProps) => {
     api.shrine.unlockAiDefender.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: (res, _variables, revision) => {
-        showMutationToast(res);
+        showMutationToast(res, { hideSuccess: true });
         void updateShrineVillage(res, revision);
       },
     });
@@ -509,7 +481,7 @@ const DefendersTab = ({ user, isActive }: TabProps) => {
     api.shrine.toggleVillageAiDefender.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: (res, _variables, revision) => {
-        showMutationToast(res);
+        showMutationToast(res, { hideSuccess: true });
         void updateShrineVillage(res, revision);
       },
     });
@@ -702,7 +674,7 @@ const MaintenanceTab = ({ user }: TabProps) => {
     api.shrine.payWeeklyMaintenance.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: (res, _variables, revision) => {
-        showMutationToast(res);
+        showMutationToast(res, { hideSuccess: true });
         if (res.success) {
           void updateShrineVillage(res, revision);
           void utils.shrine.getCapturedSectors.invalidate();
@@ -902,6 +874,7 @@ const BoostTemplateGrid = ({
   currentDayOfWeek,
   currentSlotIndex,
 }: BoostTemplateGridProps) => {
+  const actionFeedback = useMutationFeedback();
   const utils = api.useUtils();
   const { prepareUserUpdate, updateShrineVillage } = useUpdateShrineVillage();
 
@@ -964,7 +937,7 @@ const BoostTemplateGrid = ({
     api.shrine.setBoostTemplate.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (res, _variables, revision) => {
-        showMutationToast(res);
+        actionFeedback.report(res);
         if (res.success) {
           await Promise.all([
             utils.shrine.getBoostTemplate.invalidate({ villageId }),
@@ -1035,6 +1008,7 @@ const BoostTemplateGrid = ({
 
   return (
     <Card>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <CardHeader>
         <CardTitle>Weekly Boost Template</CardTitle>
         <CardDescription>

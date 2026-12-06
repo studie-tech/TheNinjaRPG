@@ -15,6 +15,7 @@ import { useBloodrightCatalogInvalidation } from "@/hooks/bloodright";
 import { BloodrightChanges } from "@/layout/BloodrightChanges";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
@@ -26,7 +27,7 @@ import {
   isBloodrightCurrent,
   normalizeBloodrightTag,
 } from "@/libs/bloodrightEffects";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
+import { showMutationToast } from "@/libs/toast";
 import { canAccessHiddenSkillTree, canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import {
@@ -46,7 +47,7 @@ export const ManualBloodright = () => {
   const invalidate = useBloodrightCatalogInvalidation();
   const remove = api.bloodright.delete.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) await invalidate();
     },
   });
@@ -217,7 +218,7 @@ const BloodrightEditor = ({
   const [increase, setIncrease] = useState("1");
   const save = api.bloodright.save.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await invalidate();
         onSaved();
@@ -236,11 +237,11 @@ const BloodrightEditor = ({
   return (
     <form
       className="space-y-4"
-      onSubmit={form.handleSubmit(
-        (data) => save.mutate({ id: option?.id, updatedAt: option?.updatedAt, data }),
-        showFormErrorsToast,
+      onSubmit={form.handleSubmit((data) =>
+        save.mutate({ id: option?.id, updatedAt: option?.updatedAt, data }),
       )}
     >
+      <FormErrorSummary form={form} />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <Label htmlFor="bloodright-name">Name</Label>

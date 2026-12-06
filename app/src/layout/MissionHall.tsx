@@ -102,7 +102,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
       quests: prepareQuestStartUpdate(),
     }),
     onSuccess: async (data, _variables, context) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       const profileApplied = await updateUser(data, {
         revision: context?.userRevision,
       });
@@ -132,7 +132,8 @@ export default function MissionHall({ userData }: MissionHallProps) {
           supportsAnnouncements: true,
         });
         // Consumed announcements belong to this account even when its quest context changed.
-        if (activeUserIdRef.current === userData.userId) showMutationToast(data);
+        if (activeUserIdRef.current === userData.userId)
+          showMutationToast(data, { hideSuccess: true });
         if (activeContextRef.current !== request.context) return false;
 
         if (!data.success) return false;

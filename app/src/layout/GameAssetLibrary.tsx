@@ -932,7 +932,7 @@ function AssetDetails({
   const isAudio = asset.type === "SFX" || asset.type === "MUSIC";
   const remove = api.gameAsset.delete.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) await onDeleted();
       else setDeleteError(data.message);
     },

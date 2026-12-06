@@ -27,7 +27,7 @@ import {
 import Loader from "@/layout/Loader";
 import { getRewardPreview } from "@/libs/objectives";
 import { getActiveRewardNodes } from "@/libs/rewardNodes";
-import { showFormErrorsToast } from "@/libs/toast";
+
 import { calculateContentDiff } from "@/utils/diff";
 import { canAwardReputation, isStaffRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -72,6 +72,7 @@ export const RewardEditor = ({
   const values = useWatch({ control: form.control });
   const [openedNodeIds, setOpenedNodeIds] = useState<string[]>([]);
   const [selectedPackage, setSelectedPackage] = useState("");
+  const [copyError, setCopyError] = useState("");
   const packages = (values.reward_packages ?? []) as RewardPackageSnapshotType[];
   const defaultValues = ObjectiveReward.parse({});
   const customNodes = (catalog?.nodes ?? []).map((node) => ({
@@ -132,16 +133,14 @@ export const RewardEditor = ({
       Object.fromEntries(node.fields.map((field) => [field, values[field]])),
     );
     if (!rewards.success) {
-      showFormErrorsToast(
-        Object.fromEntries(
-          rewards.error.issues.map((issue) => [
-            issue.path.join("."),
-            { type: issue.code, message: issue.message },
-          ]),
-        ),
+      setCopyError(
+        rewards.error.issues
+          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+          .join("; "),
       );
       return;
     }
+    setCopyError("");
     setPackages([
       ...packages,
       {
@@ -162,6 +161,11 @@ export const RewardEditor = ({
   return (
     <div className="col-span-full space-y-3 rounded-lg border p-3">
       <h3 className="font-bold">Rewards</h3>
+      {copyError && (
+        <p role="alert" className="text-destructive text-sm">
+          {copyError}
+        </p>
+      )}
       {isError && (
         <p role="alert">
           Could not load reward packages and nodes.{" "}

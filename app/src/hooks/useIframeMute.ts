@@ -38,7 +38,7 @@ export const useIframeMute = (): UseIframeMuteReturn => {
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _input, revision) => {
       if (result.success) await updateUser(result, { revision });
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
     },
   });
 

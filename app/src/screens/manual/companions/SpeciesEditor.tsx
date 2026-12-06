@@ -26,6 +26,7 @@ import type { PetSpecies } from "@/drizzle/schema";
 import { usePetSpeciesEditForm } from "@/hooks/petSpecies";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import { EditContent, EffectFormWrapper } from "@/layout/EditContent";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Modal from "@/layout/Modal";
 import { PET_RANK_APPEARANCES } from "@/libs/pets/catalogue";
 import { getTagSchema, IncreaseStatTag, tagTypes } from "@/validators/combat";
@@ -95,6 +96,7 @@ const SpeciesForm = ({
   const contentForm = form as unknown as UseFormReturn<ZodPetSpeciesType>;
   return (
     <fieldset disabled={isSaving} className="min-w-0">
+      <FormErrorSummary form={form} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-4 grid grid-cols-5">
           <TabsTrigger value="general">General</TabsTrigger>

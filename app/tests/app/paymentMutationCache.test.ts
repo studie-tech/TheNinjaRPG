@@ -135,6 +135,7 @@ describe.each(flows)("$procedure purchase confirmation", ({ file, procedure }) =
       );
       expect(test.showMutationToast).toHaveBeenCalledWith(
         expect.objectContaining({ announcements }),
+        { hideSuccess: true, hideError: true },
       );
       finish();
       await pending;

@@ -486,7 +486,9 @@ describeWithDatabase("Territory War participation", () => {
       await cache.onSuccess(measured.result, undefined, revision);
       expect(cache.refetch).not.toHaveBeenCalled();
       expect(cache.current().userData).toEqual(initial.userData);
-      expect(cache.showMutationToast).toHaveBeenCalledWith(measured.result);
+      expect(cache.showMutationToast).toHaveBeenCalledWith(measured.result, {
+        hideSuccess: true,
+      });
       expect(cache.invalidate).toHaveBeenCalledTimes(1);
       expect(
         await db.query.userData.findFirst({ where: eq(userData.userId, "leader") }),
@@ -531,7 +533,7 @@ describeWithDatabase("Territory War participation", () => {
       status: "QUEUED",
       battleId: null,
     });
-    expect(cache.showMutationToast).toHaveBeenCalledWith(result);
+    expect(cache.showMutationToast).toHaveBeenCalledWith(result, { hideSuccess: true });
     expect(cache.invalidate).toHaveBeenCalledTimes(1);
     expect(
       await db.query.userData.findFirst({ where: eq(userData.userId, "leader") }),

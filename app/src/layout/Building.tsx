@@ -152,7 +152,7 @@ const RestoreStructureButton = ({
   const { mutate: restorePoints, isPending } =
     api.village.restoreStructurePoints.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.village.get.invalidate();
         }
@@ -208,7 +208,7 @@ const UpgradeButton = ({
   const { mutate: purchase, isPending: isPurchasing } =
     api.kage.upgradeStructure.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.village.get.invalidate(),

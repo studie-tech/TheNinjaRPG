@@ -61,7 +61,7 @@ const EmailReminderContent: React.FC = () => {
       document.body.style.cursor = "default";
     },
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         void refetch();
       }
@@ -77,7 +77,7 @@ const EmailReminderContent: React.FC = () => {
       document.body.style.cursor = "default";
     },
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         void refetch();
       }

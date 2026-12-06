@@ -129,7 +129,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
           clanBattleId: deletingBattleId,
           originSocketId: pusher?.connection.socket_id,
         });
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (!result.success) {
           setDeleteError(result.message);
           return;
@@ -156,7 +156,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
       onSuccess: (data, _variables, revision) => {
         if (data.success || data.userRecovery)
           void updateUser(data, { revision, refetch: false });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
       },
     });
 
@@ -165,7 +165,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
     onSuccess: async (data, _variables, revision) => {
       if (data.success || data.userPatch || data.userRecovery)
         await updateUser(data, { revision });
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
     },
   });
 
@@ -194,7 +194,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
       if (data.success || data.userPatch) await updateUser(data, { revision });
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
     },
   });
 
@@ -220,7 +220,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
       if (data.success || data.userPatch) await updateUser(data, { revision });
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
     },
   });
 
@@ -289,7 +289,7 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
       onSuccess: async (data, _variables, revision) => {
         if (data.success && data.battleId) loadBattle(data.battleId);
         if (data.success || data.userPatch) await updateUser(data, { revision });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.clan.getClanBattles.invalidate();
           if (data.battleId) pushToCombat(router, data.battleId);

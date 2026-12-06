@@ -12,7 +12,9 @@ import {
   CHARACTER_DELETION_DELAY_DAYS,
 } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Modal from "@/layout/Modal";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -62,6 +64,7 @@ export function CharacterDeletionSettings({
 
 /** Shared self-service and staff controls with pending guards and inline recovery. */
 function DeletionControls({ userData, label, className }: DeleteUserButtonProps) {
+  const actionFeedback = useMutationFeedback();
   const {
     data: viewer,
     timeDiff,
@@ -89,7 +92,7 @@ function DeletionControls({ userData, label, className }: DeleteUserButtonProps)
     api.profile.confirmDeletion.useMutation({
       onError: (error) => setError(error.message),
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (!data.success) {
           setError(data.message);
           return;
@@ -122,7 +125,7 @@ function DeletionControls({ userData, label, className }: DeleteUserButtonProps)
       onMutate: prepareUserUpdate,
       onError: (error) => setError(error.message),
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (!data.success) {
           setError(data.message);
           return;
@@ -158,6 +161,7 @@ function DeletionControls({ userData, label, className }: DeleteUserButtonProps)
 
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <Button
         type="button"
         ref={triggerRef}

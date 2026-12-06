@@ -7,14 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useBlacklistCacheUpdate } from "@/hooks/useBlacklistCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import AvatarImage from "@/layout/Avatar";
 import Confirm from "@/layout/Confirm";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import UserSearchSelect from "@/layout/UserSearchSelect";
-import { showMutationToast } from "@/libs/toast";
 import { useUserPicker } from "@/utils/search";
 
 const UserBlacklistControl: React.FC = () => {
+  const actionFeedback = useMutationFeedback();
   const { refreshBlacklist } = useBlacklistCacheUpdate();
 
   // Query
@@ -24,7 +26,7 @@ const UserBlacklistControl: React.FC = () => {
   const { mutate: toggleEntry, isPending } =
     api.profile.toggleBlacklistEntry.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await refreshBlacklist();
         }
@@ -38,6 +40,7 @@ const UserBlacklistControl: React.FC = () => {
   // Render
   return (
     <div className="p-3">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <div className="flex flex-col gap-1">
         <UserSearchSelect
           useFormMethods={userSearchMethods}

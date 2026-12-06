@@ -200,7 +200,7 @@ it("keeps a pending activity-streak image when the same config changes streak ty
   act(() => form!.setValue("streakType", "EVENT_PASS"));
   expect(view!.getByText("Ryo Cost")).toBeTruthy();
   await act(() => requests[0]!.complete(generated));
-  expect(showToast).toHaveBeenCalledWith(generated);
+  expect(showToast).toHaveBeenCalledWith(generated, { hideSuccess: true });
   expect(form!.getValues("image")).toBe(generated.url);
   expect(view!.getByRole("img").getAttribute("src")).toBe(generated.url);
   expect(invalidate).toHaveBeenCalledTimes(1);
@@ -477,7 +477,7 @@ describe("content furniture image generation", () => {
       message: "Image generation failed. Try again.",
     };
     await act(() => requests[0]!.complete(rejection));
-    expect(showToast).toHaveBeenCalledWith(rejection);
+    expect(showToast).toHaveBeenCalledWith(rejection, { hideSuccess: true });
     expect(onUploadComplete).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
   });

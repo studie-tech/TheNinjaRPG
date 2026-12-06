@@ -69,7 +69,7 @@ export const NameChange: React.FC = () => {
     await usernameFlight.run(true, async () => {
       try {
         const data = await updateUsername({ username: submittedUsername });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           // The paid mutation has already committed. A failed cache refresh must
           // not leave the confirmation retryable and charge the user twice.

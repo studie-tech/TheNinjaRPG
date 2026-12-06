@@ -151,6 +151,11 @@ export const ShurikenSiegeApp = () => {
           />
           <Credit link={siteLink} />
         </header>
+        {run.actionError && (
+          <p role="alert" className="text-destructive">
+            {run.actionError}
+          </p>
+        )}
         <TowerDefenseLobby
           isGuest={false}
           progress={run.progress}

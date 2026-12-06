@@ -26,7 +26,7 @@ export const useCosmetics = () => {
       return inventory.prepareInventoryUpdate();
     },
     onSuccess: async (data, _input, snapshot) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) {
         setError(data.message);
         await Promise.all([

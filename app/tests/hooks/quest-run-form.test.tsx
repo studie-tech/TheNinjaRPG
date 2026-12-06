@@ -61,7 +61,6 @@ beforeEach(() => {
   mockUserContextValue({
     data: { role: "OWNER" },
   } as never);
-  vi.spyOn(toast, "showFormErrorsToast").mockImplementation(() => undefined);
 });
 afterEach(() => {
   cleanup();
@@ -192,7 +191,6 @@ describe("quest run editor validation and payload", () => {
       expect(result.current.getSuggestionData()).toMatchObject({
         content: { entryItems: questType === "story" ? tickets : [], isolated: false },
       });
-      expect(toast.showFormErrorsToast).not.toHaveBeenCalled();
     },
   );
 
@@ -315,9 +313,10 @@ describe("quest reward saves on an event saved before newer reward fields", () =
       await result.current.handleQuestSubmit();
     });
     expect(save).not.toHaveBeenCalled();
-    expect(toast.showMutationToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Nothing to save" }),
-    );
+    expect(result.current.saveFeedback).toEqual({
+      success: true,
+      message: "No unsaved changes",
+    });
   });
 
   it("sends quest-level reward fields and packages", async () => {

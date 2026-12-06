@@ -4,8 +4,8 @@ import { api } from "@/app/_trpc/client";
 import { SkillTreeEntryTypes, SkillTreeTargets } from "@/drizzle/constants";
 import type { SkillTree } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { canAccessHiddenSkillTree } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type {
@@ -37,13 +37,17 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
   const skillTree = { ...data };
 
   // Form handling
-  const submitContent = useContentSubmit();
+  const saveFeedback = useMutationFeedback();
   const form = useForm<ZodSkillTreeInput, unknown, ZodSkillTreeType>({
     mode: "all",
     criteriaMode: "all",
     values: skillTree as ZodSkillTreeInput,
     defaultValues: skillTree as ZodSkillTreeInput,
     resolver: zodResolver(SkillTreeValidator),
+  });
+  const submitContent = useContentSubmit(() => {
+    saveFeedback.report({ success: true, message: "No unsaved changes" });
+    form.reset(form.getValues());
   });
 
   // Query for all skills for prerequisite selection
@@ -65,7 +69,8 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
   const { mutateAsync: updateSkillTree, isPending: l2 } =
     api.skillTree.update.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (data.success) {
           refetch();
           void invalidateSkillTreeCatalog();
@@ -74,12 +79,10 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
     });
 
   // Form submission
-  const handleSkillTreeSubmit = form.handleSubmit(
-    (data: ZodSkillTreeType) =>
-      submitContent(skillTree, { ...skillTree, ...data }, (newSkillTree) =>
-        updateSkillTree({ id: skillTree.id, data: newSkillTree }),
-      ),
-    (errors) => showFormErrorsToast(errors),
+  const handleSkillTreeSubmit = form.handleSubmit((data: ZodSkillTreeType) =>
+    submitContent(skillTree, { ...skillTree, ...data }, (newSkillTree) =>
+      updateSkillTree({ id: skillTree.id, data: newSkillTree }),
+    ),
   );
 
   // Watch the effects
@@ -147,6 +150,7 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
   ];
 
   return {
+    saveFeedback: saveFeedback.feedback,
     skillTree,
     effects,
     form,
