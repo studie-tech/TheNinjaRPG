@@ -813,6 +813,7 @@ export const combatRouter = createTRPCRouter({
         const {
           actor,
           actionRound,
+          changedController: alignChangedBefore,
           expiredEffects: expiredBeforeAction,
         } = alignBattle(newBattle, actionRounds, suid);
         // Record all rounds for this endpoint call
@@ -961,7 +962,8 @@ export const combatRouter = createTRPCRouter({
           !isActorPuppeted(newBattle, actor.userId) &&
           newActor.userId === actor.userId &&
           stillInBattle(newActor);
-        const changedController = alignChangedController || puppetHandedBack;
+        const changedController =
+          alignChangedBefore || alignChangedController || puppetHandedBack;
         if (puppetHandedBack) {
           newBattle.roundStartAt = new Date();
           const dot = description.endsWith(".");
