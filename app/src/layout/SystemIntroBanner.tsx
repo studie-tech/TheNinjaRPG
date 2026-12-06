@@ -79,8 +79,8 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
     body: `A Jonin sensei gives you ${SENSEI_GENIN_TRAIN_EXP_BOOST_PERC}% more experience from stat training and ${SENSEI_JUTSU_TRAINING_BOOST_PERC}% faster jutsu training. Send a request from the training grounds.`,
   },
   blackmarket: {
-    title: "Elements at the Black Market",
-    body: "Genin can roll a primary element here. It decides which elemental jutsu you can learn and which you resist.",
+    title: "The Black Market",
+    body: "Buy special items and trade with other players here. Your primary element awakens automatically at Genin; optional element re-rolls are in your profile settings.",
   },
   clan: {
     title: "Clans",

@@ -3620,8 +3620,13 @@ const fetchUpdatedUserOnce = async (
       secondaryElement: user.secondaryElement,
       ...Object.fromEntries(MasteryNames.map((stat) => [stat, user[stat]])),
     };
+    const rankId = UserRanks.indexOf(user.rank);
+    // Graduation must awaken eligible elements even inside the passive-update throttle.
+    const hasMissingElements =
+      (rankId >= 1 && !user.primaryElement) || (rankId >= 2 && !user.secondaryElement);
     if (
       newDay ||
+      hasMissingElements ||
       hasQueueProgress ||
       queuedMastery ||
       activityDue ||
@@ -3674,7 +3679,6 @@ const fetchUpdatedUserOnce = async (
       user.regenAt = secondsFromDate(ticks * REGEN_SECONDS, user.regenAt);
 
       // Ensure that the user has elements
-      const rankId = UserRanks.indexOf(user.rank);
       if (rankId >= 1 && !user.primaryElement) {
         user.primaryElement = getRandomElement(BasicElementName) ?? null;
         requiresUserRefresh = true;

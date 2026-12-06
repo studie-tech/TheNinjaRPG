@@ -106,9 +106,9 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
     hint: "Feed your companion a meal from its profile tab.",
   },
   roll_element: {
-    href: "/blackmarket",
-    label: "Go to the black market",
-    hint: "Roll your primary element at the black market. Elements decide which elemental jutsu you can train.",
+    href: "/profile?tab=character",
+    label: "Check your profile",
+    hint: "Your primary element awakens automatically when you become a Genin. If you are still a Student, finish your Genin exam first. Your profile shows your element; no paid re-roll is needed.",
   },
   equip_item: {
     href: "/items",
