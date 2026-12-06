@@ -9,8 +9,12 @@ import { mockUserContextValue } from "../../setup/userContext";
 
 let towers: unknown[] = [];
 let userQuests: unknown[] = [];
+let tutorialOn = false;
+let tutorialStep = 0;
 
 beforeEach(() => {
+  tutorialOn = false;
+  tutorialStep = 0;
   towers = [{ id: "t-1" }, { id: "t-2" }];
   userQuests = [];
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -54,6 +58,8 @@ beforeEach(() => {
       ({
         data: {
           userId: "me",
+          tutorialOn,
+          tutorialStep,
           level: 25,
           rankedLp: 180,
           dailyArenaFights: 3,
@@ -137,4 +143,13 @@ it("leaves out loadouts a player cannot switch", () => {
   });
   render(<ArenaOverview onOpen={vi.fn()} />);
   expect(screen.getByText("Auto combat on")).toBeDefined();
+});
+
+it("distinguishes manual guided fights from the saved auto combat preference", () => {
+  tutorialOn = true;
+  tutorialStep = 25;
+  render(<ArenaOverview onOpen={vi.fn()} />);
+  expect(
+    screen.getByText(/Tutorial fights: manual · Other fights: auto on/),
+  ).toBeDefined();
 });

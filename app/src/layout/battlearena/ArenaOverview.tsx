@@ -19,12 +19,15 @@ import { BattleSetupControls } from "@/layout/battlearena/BattleSetupPanel";
 import Image from "@/layout/Image";
 import { type ArenaMode, rankedProgress, sparExamProgress } from "@/libs/battleArena";
 import { cn } from "@/libs/shadui";
+import { isTutorialActive } from "@/libs/tutorial";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Every arena mode as a card with its current status and a way in. */
 export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     dailyArenaFights: u.dailyArenaFights,
+    tutorialOn: u.tutorialOn,
+    tutorialStep: u.tutorialStep,
     level: u.level,
     rankedLp: u.rankedLp,
     userId: u.userId,
@@ -78,7 +81,9 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
   const setupSummary = [
     loadoutNames.jutsu && `Jutsu: ${loadoutNames.jutsu}`,
     loadoutNames.item && `Items: ${loadoutNames.item}`,
-    `Auto combat ${isAutoCombat ? "on" : "off"}`,
+    isTutorialActive(userData)
+      ? `Tutorial fights: manual · Other fights: auto ${isAutoCombat ? "on" : "off"}`
+      : `Auto combat ${isAutoCombat ? "on" : "off"}`,
   ]
     .filter(Boolean)
     .join(" · ");
