@@ -52,6 +52,77 @@ const garment = () => {
 };
 
 describe("3D eight-influence garments", () => {
+  it.each([false, true])(
+    "rests opted-in fabric on local ground without lifting other vertices, with extra weights %s",
+    (extra) => {
+      const c = garment();
+      c.mesh.geometry.setAttribute(
+        "_cloth_floor",
+        new BufferAttribute(new Float32Array([0.006, 0, 0.006]), 1),
+      );
+      if (!extra) {
+        c.mesh.geometry.deleteAttribute("joints_1");
+        c.mesh.geometry.deleteAttribute("weights_1");
+        c.mesh.geometry.getAttribute("skinWeight").array.fill(0.25);
+      }
+      const actor = createCharacterModel(c.root, [
+        { root: c.root, meshes: [c.mesh], attachments: [] },
+      ]);
+      actor.root.position.set(13, 4, -7);
+      for (const bone of actor.skeleton.bones) bone.position.y = -2;
+      actor.root.updateMatrixWorld(true);
+      let mesh: SkinnedMesh | undefined;
+      actor.root.traverseVisible((part) => {
+        if (part instanceof SkinnedMesh) mesh = part;
+      });
+      if (!mesh || Array.isArray(mesh.material)) throw new Error("Missing garment");
+      expect(mesh.getVertexPosition(0, new Vector3()).y).toBeCloseTo(0.006, 6);
+      expect(mesh.getVertexPosition(1, new Vector3()).y).toBeCloseTo(-2, 6);
+      expect(mesh.applyBoneTransform(0, new Vector4(0, 1, 0, 0)).y).toBe(1);
+      mesh.computeBoundingBox();
+      expect(mesh.boundingBox?.max.y).toBeCloseTo(0.006, 6);
+      for (const material of [
+        mesh.material,
+        mesh.customDepthMaterial,
+        mesh.customDistanceMaterial,
+      ]) {
+        if (!material) throw new Error("Missing cloth contact pass");
+        const shader = {
+          uniforms: {},
+          fragmentShader: "#include <lights_fragment_end>",
+          vertexShader:
+            "#include <skinning_pars_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\n#include <project_vertex>",
+        };
+        material.onBeforeCompile(
+          shader as Parameters<typeof material.onBeforeCompile>[0],
+          {} as Parameters<typeof material.onBeforeCompile>[1],
+        );
+        expect(shader.vertexShader).toContain(
+          "transformed.y = max(transformed.y, _cloth_floor)",
+        );
+        expect(shader.vertexShader.includes("attribute vec4 skinIndex1")).toBe(extra);
+      }
+      expect(c.mesh.geometry.getAttribute("position").getY(0)).toBe(0);
+      actor.dispose();
+    },
+  );
+
+  it.each([-0.01, 0.051, NaN, Infinity])(
+    "rejects an invalid cloth ground clearance %s before assembly",
+    (clearance) => {
+      const c = garment();
+      c.mesh.geometry.setAttribute(
+        "_cloth_floor",
+        new BufferAttribute(new Float32Array([clearance, 0, 0]), 1),
+      );
+      expect(() =>
+        createCharacterModel(c.root, [
+          { root: c.root, meshes: [c.mesh], attachments: [] },
+        ]),
+      ).toThrow("bounded local clearances");
+    },
+  );
+
   it("remaps additional joints and validates their rest pose without modifying the source", () => {
     const c = garment();
     const canonical = new Skeleton([...c.bones].reverse());

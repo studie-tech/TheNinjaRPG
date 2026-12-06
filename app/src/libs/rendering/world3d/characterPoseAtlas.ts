@@ -70,6 +70,8 @@ export const createCharacterPoseAtlas = (
     // Unlit attachments do not cast shadows but still need conservative crowd culling bounds.
     measure = createWorldShadowBounds(true),
     mixer = new AnimationMixer(model.root);
+  // Socket reference matrices and the geometry copied after baking must share the fitted hand pose.
+  restoreCharacterEquipment(model.root);
   model.root.updateMatrixWorld(true);
   const inverseRoot = model.root.matrixWorld.clone().invert(),
     matrix = new Matrix4();
