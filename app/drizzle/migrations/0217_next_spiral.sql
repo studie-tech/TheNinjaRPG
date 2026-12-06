@@ -2726,3 +2726,15 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('crimson-aura', 'Crimson aura', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSpYrPr3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgpMNHFcU9cpECTimBdjaqbNn7vQsxGR1wLk4","sha256":"3ee5ed78c1b6ae163eca105deee2e95f13125a9c4fba0956af21699283129a7d","bytes":1337,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Fitted character parts update only their unchanged published definitions.
+UPDATE GameAsset SET characterManifest='{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJq4eVBUdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn","sha256":"1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c","bytes":1814,"category":"equipment","format":"model"}', image=IF(image='https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0SkYHw4grYldRWJcD6vE10SjNsXHeA9pVMfQ','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7Z0IccXKPBOUWGyFuM4DlL1v5HNTZhkte0z6',image), updatedAt=CURRENT_TIMESTAMP(3)
+WHERE CAST(id AS BINARY)=CAST('ceremonial-wrap' AS BINARY) AND type='CHARACTER' AND JSON_UNQUOTE(JSON_EXTRACT(characterManifest,'$.sha256'))='ac8efeff0b7ef59023f404f7de4bad25c93bf95dd3bb1bd1f419dfbbdc91df84';
+
+UPDATE GameAsset SET characterManifest='{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP4QmsDpKeUGyX2kj6u45AOQiSa1zYH0mqZoc","sha256":"62d481fe166f81a976c719dc933d3ad904effaa5af5600360bf8bce380842da9","bytes":1151,"category":"headgear","format":"model"}', image=IF(image='https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8AgIaRkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeVDh6oyV3OvUJQExAi0bGoIZDF74LqSnHRdp',image), updatedAt=CURRENT_TIMESTAMP(3)
+WHERE CAST(id AS BINARY)=CAST('pact-horns' AS BINARY) AND type='CHARACTER' AND JSON_UNQUOTE(JSON_EXTRACT(characterManifest,'$.sha256'))='846c432c4340e836bff42472ae93ef412b234541b696547d20601793089d460d';
+
+-- Natural hairstyle choices preserve any existing staff design.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('hair-flowing','Flowing Hair','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnC8RlimojJ0EqeDCvBrNmZaXVdY97gSpOWiA','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdwflucP62PI3ciLaYzgVX8FopBADxSrGmvQl","sha256":"ba918a4fa0756edc2140801bada96e04868ce83c3b514038bf4551cd7faa1c4c","bytes":1294,"category":"hair","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
