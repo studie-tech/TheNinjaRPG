@@ -236,41 +236,46 @@ describe("recoil", () => {
     expect(1000 - healthOf(newBattle, "attacker")).toBe(Math.floor(damageDealt * 0.2));
   });
 
-  it("prevents new recoil with an older debuffprevent without removing active recoil", () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
-    const prevent = makeEffect(
-      "debuffprevent",
-      { power: 100, rounds: 3 },
-      {
-        id: "debuff-prevent",
-        creatorId: "attacker",
-        targetId: "attacker",
-        targetType: "user",
-        createdRound: 1,
-        isNew: false,
-        castThisRound: false,
-      },
-    );
-    const freshRecoil = makeRecoil("new-recoil", 40, 2, {
-      createdRound: 2,
-      isNew: true,
-      castThisRound: true,
-    });
-    const info = recoil(freshRecoil, [prevent, freshRecoil], new Map(), attacker());
-    expect(info?.txt).toBe("attacker cannot be debuffed with recoil");
-    expect(freshRecoil.rounds).toBe(0);
+  it.each(["debuffprevent", "buffprevent"] as const)(
+    "is not prevented by %s for either new or active recoil",
+    (preventType) => {
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      const prevent = makeEffect(
+        preventType,
+        { power: 100, rounds: 3 },
+        {
+          id: preventType,
+          creatorId: "attacker",
+          targetId: "attacker",
+          targetType: "user",
+          createdRound: 1,
+          isNew: false,
+          castThisRound: false,
+        },
+      );
+      const freshRecoil = makeRecoil("new-recoil", 40, 2, {
+        createdRound: 2,
+        isNew: true,
+        castThisRound: true,
+      });
+      const info = recoil(freshRecoil, [prevent, freshRecoil], new Map(), attacker());
+      expect(info?.txt).toContain("will recoil");
+      expect(freshRecoil.rounds).toBe(2);
 
-    const battle = makeCompleteBattle({
-      round: 2,
-      usersState: [attacker(), defender()],
-      usersEffects: [
-        makeHit("hit", 2, 100),
-        prevent,
-        makeRecoil("active-recoil", 40, 2),
-      ],
-    });
-    const { newBattle } = applyEffects(battle, "attacker");
-    const damageDealt = 1000 - healthOf(newBattle, "defender");
-    expect(1000 - healthOf(newBattle, "attacker")).toBe(Math.floor(damageDealt * 0.4));
-  });
+      const battle = makeCompleteBattle({
+        round: 2,
+        usersState: [attacker(), defender()],
+        usersEffects: [
+          makeHit("hit", 2, 100),
+          prevent,
+          makeRecoil("active-recoil", 40, 2),
+        ],
+      });
+      const { newBattle } = applyEffects(battle, "attacker");
+      const damageDealt = 1000 - healthOf(newBattle, "defender");
+      expect(1000 - healthOf(newBattle, "attacker")).toBe(
+        Math.floor(damageDealt * 0.4),
+      );
+    },
+  );
 });

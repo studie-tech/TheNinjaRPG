@@ -23,6 +23,12 @@ export const HP_DAMAGE_KEYS = [
   "poison",
 ] as const;
 
+/** Consequence damage keys that can generate shields through Consume (direct hits only). */
+export const CONSUME_ELIGIBLE_DAMAGE_KEYS = new Set<string>(["damage"]);
+
+/** Consequence damage keys that can generate shields through Siphon (direct and residual hits). */
+export const SIPHON_ELIGIBLE_DAMAGE_KEYS = new Set<string>(["damage", "residual"]);
+
 /** Text color of each applied-effect color, for battle logs and the timeline. */
 export const EFFECT_TEXT_COLORS: Record<ActionEffect["color"], string> = {
   red: "text-red-500",

@@ -256,6 +256,10 @@ export type CombatUserFields = {
     remainingTurns: number;
     lastAppliedRound: number;
     creditDamage: boolean;
+    /** Whether deferred repayment can generate Consume shields (defaults to true). */
+    creditConsume?: boolean;
+    /** Whether deferred repayment can generate Siphon shields (defaults to true). */
+    creditSiphon?: boolean;
   }[];
   controllerId: string;
   /** Fixed battle team, assigned at initiation and inherited by summons/clones. */

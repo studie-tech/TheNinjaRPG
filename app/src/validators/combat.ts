@@ -727,7 +727,7 @@ export const ConsumeTag = z.object({
   ...PowerAttributes,
   type: tagType("consume"),
   description: msg(
-    "While active, convert a percentage of all damage you deal into stacking temporary shields on yourself. Shares conversion and shield HP caps with Siphon. Not affected by heal modifiers.",
+    "While active, convert a percentage of outgoing direct damage into stacking temporary shields on yourself. Excludes self-inflicted damage, residual, wound, afterburn, recoil, poison, reflect, drain, and parry. Shares conversion and shield HP caps with Siphon. Not affected by heal modifiers.",
   ),
   calculation: z.enum(["percentage"]).prefault("percentage"),
   rounds: z.coerce.number().int().min(0).max(100).prefault(3),
@@ -738,7 +738,7 @@ export const ConsumeTag = z.object({
 export const SiphonTag = ConsumeTag.extend({
   type: tagType("siphon"),
   description: msg(
-    "While active, convert a percentage of incoming damage into stacking temporary shields. Includes damage absorbed by existing shields. New shields are granted after damage resolves. Excludes self-inflicted damage and recoil. Shares conversion and shield HP caps with Consume. Can be cleared. Not affected by heal modifiers.",
+    "While active, convert a percentage of incoming direct and residual damage into stacking temporary shields. Includes damage absorbed by existing shields. New shields are granted after damage resolves. Excludes self-inflicted damage, wound, afterburn, recoil, poison, reflect, drain, and parry. Shares conversion and shield HP caps with Consume. Can be cleared. Not affected by heal modifiers.",
   ),
   rounds: z.coerce.number().int().min(1).max(100).prefault(3),
 });

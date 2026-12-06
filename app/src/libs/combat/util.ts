@@ -37,12 +37,14 @@ import type { EffectType, ZodAllTags } from "@/validators/combat";
 import type { GenName } from "./constants";
 import {
   BARRIER_DAMAGE_TAG_TYPES,
+  CONSUME_ELIGIBLE_DAMAGE_KEYS,
   damageModifierTypes,
   GenNames,
   INITIATIVE_LEVEL_BONUS,
   INITIATIVE_PVP_STREAK_BONUSES,
   INITIATIVE_TERRITORY_BONUS,
   POST_PIERCE_TAGS,
+  SIPHON_ELIGIBLE_DAMAGE_KEYS,
 } from "./constants";
 import { stillInBattle } from "./inBattle";
 import type {
@@ -52,6 +54,7 @@ import type {
   CombatAction,
   CompleteBattle,
   Consequence,
+  EnmityDamageKey,
   ExtraState,
   ReturnedBattle,
   ReturnedUserState,
@@ -1261,6 +1264,18 @@ const SUMMED_CONSEQUENCE_KEYS = [
 ] as const satisfies readonly (keyof Consequence)[];
 
 const HIGHEST_CONSEQUENCE_KEYS = ["heal_hp", "heal_sp", "heal_cp"] as const;
+
+/** True when a damage key and return source can generate shields through Consume. */
+export const isConsumeEligibleDamage = (
+  key: EnmityDamageKey | "reflect" | "recoil",
+  damageSource?: Consequence["damageSource"],
+) => !damageSource && CONSUME_ELIGIBLE_DAMAGE_KEYS.has(key);
+
+/** True when a damage key and return source can generate shields through Siphon. */
+export const isSiphonEligibleDamage = (
+  key: EnmityDamageKey | "reflect" | "recoil",
+  damageSource?: Consequence["damageSource"],
+) => !damageSource && SIPHON_ELIGIBLE_DAMAGE_KEYS.has(key);
 
 /**
  * Vamp heals off the FULL pre-shield hit (matches lifesteal + the 60% cap, which both use

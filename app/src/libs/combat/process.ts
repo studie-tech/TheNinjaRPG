@@ -134,9 +134,11 @@ import {
   getEffectiveMaxPool,
   getEffectStackKey,
   getItem,
+  isConsumeEligibleDamage,
   isEffectActive,
   isEffectEnabled,
   isInstantJutsuEffect,
+  isSiphonEligibleDamage,
   recordUsedTag,
   resolveDamageCreditUser,
   sealCheck,
@@ -606,7 +608,15 @@ export const applyEffects = (
             sealEffects,
           )
         : 1,
-    (userId, targetId, damage, healthLost, creditUserId) => {
+    (
+      userId,
+      targetId,
+      damage,
+      healthLost,
+      creditUserId,
+      creditConsume,
+      creditSiphon,
+    ) => {
       accumulateCurseDamage(
         newUsersEffects,
         newUsersState,
@@ -617,13 +627,22 @@ export const applyEffects = (
         creditUserId,
       );
       if (userId !== targetId) {
-        accumulateShieldConversion(shieldConversionsByUser, userId, damage, "consume");
-        accumulateShieldConversion(
-          shieldConversionsByUser,
-          targetId,
-          healthLost,
-          "siphon",
-        );
+        if (creditConsume) {
+          accumulateShieldConversion(
+            shieldConversionsByUser,
+            userId,
+            damage,
+            "consume",
+          );
+        }
+        if (creditSiphon) {
+          accumulateShieldConversion(
+            shieldConversionsByUser,
+            targetId,
+            healthLost,
+            "siphon",
+          );
+        }
       }
     },
   );
@@ -1092,7 +1111,7 @@ const accumulateSiphonShield = (
   target: BattleUserState,
 ) => {
   if (
-    consequence.damageSource === "recoil" ||
+    !isSiphonEligibleDamage(key, consequence.damageSource) ||
     !shieldConversionsByUser
       .get(target.userId)
       ?.shields.some((shield) => shield.type === "siphon")
@@ -1138,6 +1157,7 @@ const mitigateConsequence = (
   const calcAdjustedDamage = (
     target: BattleUserState,
     originalDamage: number,
+    damageKey: EnmityDamageKey | "reflect" | "recoil",
     effectTypes?: string[],
   ) => {
     // For negative changes, first reduce shields
@@ -1157,7 +1177,7 @@ const mitigateConsequence = (
           if (
             target.userId === c.targetId &&
             c.userId !== target.userId &&
-            c.damageSource !== "recoil"
+            isSiphonEligibleDamage(damageKey, c.damageSource)
           ) {
             accumulateShieldConversion(
               shieldConversionsByUser,
@@ -1199,11 +1219,18 @@ const mitigateConsequence = (
   const preShieldDamage = c.damage ?? 0;
 
   if (target && user && c.userId !== c.targetId) {
-    if (c.damageSource !== "recoil") {
+    const convertibleDamage = HP_DAMAGE_KEYS.reduce(
+      (sum, key) =>
+        isConsumeEligibleDamage(key, c.damageSource)
+          ? sum + Math.max(0, c[key] ?? 0)
+          : sum,
+      0,
+    );
+    if (convertibleDamage > 0) {
       accumulateShieldConversion(
         shieldConversionsByUser,
         c.userId,
-        HP_DAMAGE_KEYS.reduce((sum, key) => sum + Math.max(0, c[key] ?? 0), 0),
+        convertibleDamage,
         "consume",
       );
     }
@@ -1214,26 +1241,26 @@ const mitigateConsequence = (
     // A Diffuse remainder is ordinary incoming damage, even when its original source bypassed shields.
     const immediateTypes = c.diffuseImmediateDamage !== undefined ? [] : c.types;
     if (c.damage && c.damage > 0) {
-      c.damage = calcAdjustedDamage(target, c.damage, immediateTypes);
+      c.damage = calcAdjustedDamage(target, c.damage, "damage", immediateTypes);
     }
     if (c.residual && c.residual > 0) {
-      c.residual = calcAdjustedDamage(target, c.residual, immediateTypes);
+      c.residual = calcAdjustedDamage(target, c.residual, "residual", immediateTypes);
     }
     if (c.wound && c.wound > 0) {
-      c.wound = calcAdjustedDamage(target, c.wound, immediateTypes);
+      c.wound = calcAdjustedDamage(target, c.wound, "wound", immediateTypes);
     }
     if (c.diffuseImmediateDamage !== undefined) {
       for (const key of ["afterburn", "drain_hp", "poison"] as const) {
         const damage = c[key];
         if (damage && damage > 0)
-          c[key] = calcAdjustedDamage(target, damage, immediateTypes);
+          c[key] = calcAdjustedDamage(target, damage, key, immediateTypes);
       }
     }
     if (c.reflect && c.reflect > 0) {
-      c.reflect = calcAdjustedDamage(user, c.reflect, c.types);
+      c.reflect = calcAdjustedDamage(user, c.reflect, "reflect", c.types);
     }
     if (c.recoil && c.recoil > 0) {
-      c.recoil = calcAdjustedDamage(user, c.recoil, c.types);
+      c.recoil = calcAdjustedDamage(user, c.recoil, "recoil", c.types);
     }
   }
 
@@ -1390,21 +1417,6 @@ const applyConsequence = (
         Math.min(user.curHealth, finalReflect),
         usersEffects,
       );
-      // Reflect belongs to the defender and converts only its capped return.
-      if (target.userId !== user.userId) {
-        accumulateShieldConversion(
-          shieldConversionsByUser,
-          target.userId,
-          finalReflect,
-          "consume",
-        );
-        accumulateShieldConversion(
-          shieldConversionsByUser,
-          user.userId,
-          Math.min(user.curHealth, finalReflect),
-          "siphon",
-        );
-      }
       user.curHealth -= finalReflect;
       user.curHealth = Math.max(0, user.curHealth);
       actionEffects.push({

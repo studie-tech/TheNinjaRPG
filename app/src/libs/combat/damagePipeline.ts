@@ -29,8 +29,10 @@ import {
   calcEffectRoundInfo,
   getActiveSealEffects,
   getEffectStage,
+  isConsumeEligibleDamage,
   isEffectActive,
   isInstantJutsuEffect,
+  isSiphonEligibleDamage,
   sealCheck,
   sortEffects,
 } from "./util";
@@ -422,6 +424,8 @@ export const applyDiffuseToConsequences = ({
             : undefined,
         creditDamage: !isReturnDamage && !consequence.damageSource,
         creditEnmity: key !== "recoil",
+        creditConsume: isConsumeEligibleDamage(key, consequence.damageSource),
+        creditSiphon: isSiphonEligibleDamage(key, consequence.damageSource),
         applyRemaining: (fraction) => {
           // Preserve the source's existing DR and bypass rules; mitigation runs only once.
           const remaining = cappedDamage * fraction;

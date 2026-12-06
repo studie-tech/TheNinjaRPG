@@ -11,6 +11,8 @@ export type DiffusePacket = {
   reduction?: Consequence["damageReduction"];
   creditDamage: boolean;
   creditEnmity: boolean;
+  creditConsume: boolean;
+  creditSiphon: boolean;
   applyRemaining: (fraction: number) => void;
 };
 
@@ -68,6 +70,8 @@ export const deferDiffuseDamage = (
           debt.remainingTurns === effect.delayRounds &&
           debt.lastAppliedRound === round &&
           debt.creditDamage === packet.creditDamage &&
+          (debt.creditConsume ?? true) === packet.creditConsume &&
+          (debt.creditSiphon ?? true) === packet.creditSiphon &&
           JSON.stringify(debt.reduction) === JSON.stringify(packet.reduction),
       );
       if (existing) existing.remainingDamage += damage;
@@ -81,6 +85,8 @@ export const deferDiffuseDamage = (
           remainingTurns: effect.delayRounds,
           lastAppliedRound: round,
           creditDamage: packet.creditDamage,
+          ...(packet.creditConsume ? {} : { creditConsume: false }),
+          ...(packet.creditSiphon ? {} : { creditSiphon: false }),
         });
       packet.applyRemaining(1 - fraction);
     }
@@ -106,6 +112,8 @@ export const repayDiffuseDamage = (
     damage: number,
     healthLost: number,
     creditUserId: string,
+    creditConsume: boolean,
+    creditSiphon: boolean,
   ) => void,
 ) => {
   const target = users.find((u) => u.userId === actorId);
@@ -144,7 +152,15 @@ export const repayDiffuseDamage = (
         healthLost: (previous?.healthLost ?? 0) + healthLost,
       });
     }
-    onDamage?.(debt.sourceUserId, target.userId, damage, healthLost, debt.attackerId);
+    onDamage?.(
+      debt.sourceUserId,
+      target.userId,
+      damage,
+      healthLost,
+      debt.attackerId,
+      debt.creditConsume ?? true,
+      debt.creditSiphon ?? true,
+    );
     messages.push({
       txt: `${target.username} takes ${damage.toFixed(2)} diffuse damage`,
       color: "red",
