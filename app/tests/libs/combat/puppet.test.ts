@@ -29,9 +29,11 @@ import {
   DamageTag,
   FleeTag,
   HealTag,
+  IncreaseDamageGivenTag,
   isNegativeUserEffect,
   JutsuValidator,
   PuppetTag,
+  RecoilTag,
   SageModeValidator,
   SkillTreeValidator,
 } from "@/validators/combat";
@@ -762,6 +764,83 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
     expect(
       res.newBattle.usersState[1]!.items.find((i) => i.id === "ui-potion")?.quantity,
     ).toBe(1);
+    // SELF heal consumable resolves on the puppeteer instead of the puppet
+    expect(res.newBattle.usersState[0]!.curHealth).toBe(4000);
+  });
+
+  it("redirects SELF buffs and heals to the puppeteer while keeping SELF debuffs on the puppet", () => {
+    const battle = buildPuppetBattle(60);
+    const grid = getBattleGrid(1, battle);
+    const victim = battle.usersState[1]!;
+
+    // Offensive Stance (SELF buff) resolves on the puppeteer
+    const stance = availableUserActions(battle, "p2", true, true).find(
+      (a) => a.id === "offensiveStance",
+    )!;
+    const afterStance = performBattleAction({
+      battle,
+      action: stance,
+      grid,
+      actorId: "p2",
+      longitude: victim.longitude,
+      latitude: victim.latitude,
+    });
+    const dmgGiven = afterStance.newBattle.usersEffects.find(
+      (e) => e.type === "increasedamagegiven",
+    );
+    expect(dmgGiven?.targetId).toBe("p1");
+
+    // Attack jutsu with an embedded SELF buff + SELF debuff redirects only the buff
+    const hybridJutsu = makeCombatJutsu({
+      id: "j-hybrid",
+      name: "Hybrid Strike",
+      target: "OPPONENT",
+      actionCostPerc: 20,
+      effects: [
+        DamageTag.parse({
+          power: 50,
+          calculation: "static",
+          rounds: 0,
+          friendlyFire: "ENEMIES",
+        }),
+        IncreaseDamageGivenTag.parse({
+          power: 25,
+          rounds: 2,
+          target: "SELF",
+          friendlyFire: "FRIENDLY",
+        }),
+        RecoilTag.parse({
+          power: 10,
+          rounds: 2,
+          target: "SELF",
+        }),
+      ],
+    });
+    afterStance.newBattle.extraState.jutsus[hybridJutsu.id] = hybridJutsu;
+    afterStance.newBattle.usersState[1]!.jutsus.push(makeJutsuRef(hybridJutsu.id));
+    const hybridAction = availableUserActions(
+      afterStance.newBattle,
+      "p2",
+      true,
+      true,
+    ).find((a) => a.id === "j-hybrid")!;
+
+    const afterHybrid = performBattleAction({
+      battle: afterStance.newBattle,
+      action: hybridAction,
+      grid,
+      actorId: "p2",
+      longitude: victim.longitude,
+      latitude: victim.latitude,
+    });
+    const hybridBuff = afterHybrid.newBattle.usersEffects.find(
+      (e) => e.actionId === "j-hybrid" && e.type === "increasedamagegiven",
+    );
+    const hybridRecoil = afterHybrid.newBattle.usersEffects.find(
+      (e) => e.actionId === "j-hybrid" && e.type === "recoil",
+    );
+    expect(hybridBuff?.targetId).toBe("p1");
+    expect(hybridRecoil?.targetId).toBe("p2");
   });
 
   it("preserves unspent AP for the target when puppeteer clicks End Puppet Control early", () => {

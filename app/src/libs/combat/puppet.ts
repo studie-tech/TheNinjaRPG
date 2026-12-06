@@ -7,6 +7,7 @@ import type {
   UserEffect,
 } from "@/libs/combat/types";
 import { getActiveTargetEffects, isEffectEnabled } from "@/libs/combat/util";
+import { isPositiveUserEffect, type ZodAllTags } from "@/validators/combat";
 
 /** Structural battle slice shared by server, client, masking, and test helpers. */
 export type PuppetBattleContext = {
@@ -51,6 +52,25 @@ export const isPuppetHumanControlled = (
   (!battle.battleType || !AutoBattleTypes.includes(battle.battleType)) &&
   !battle.extraState?.tournamentAiOnly &&
   !battle.extraState?.kageMatch?.ai;
+
+const PUPPET_NON_BUFF_POSITIVE_TYPES = new Set(["move", "summon"]);
+const PUPPET_EXTRA_BUFF_TYPES = new Set([
+  "cleanse",
+  "clearprevent",
+  "diffuse",
+  "finalstand",
+  "injectjutsus",
+]);
+
+/**
+ * Whether a SELF-targeted effect cast by a puppeted combatant is a beneficial buff
+ * or heal that should resolve on the puppeteer instead of the puppet.
+ */
+export const isPuppetRedirectedBuff = (tag: ZodAllTags): boolean => {
+  if (PUPPET_NON_BUFF_POSITIVE_TYPES.has(tag.type)) return false;
+  if ("power" in tag && typeof tag.power === "number" && tag.power < 0) return false;
+  return isPositiveUserEffect(tag) || PUPPET_EXTRA_BUFF_TYPES.has(tag.type);
+};
 
 /** Clamp an effect's configured control AP into PuppetTag's valid [10, 100] range. */
 export const getPuppetApBudget = (effect: UserEffect): number => {

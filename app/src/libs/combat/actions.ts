@@ -46,6 +46,7 @@ import {
   finishPuppetPhase,
   getPuppetRemainingAp,
   isActorPuppeted,
+  isPuppetRedirectedBuff,
   resolvePuppetController,
 } from "@/libs/combat/puppet";
 import { getPower, realizeTag, updateStatUsage } from "@/libs/combat/tags";
@@ -1101,10 +1102,20 @@ export const insertAction = (info: {
   const appliedEffects = new Set<string>();
   const groundCastId = nanoid();
   const barrierAttacks = new Set<string>();
+  const puppeteerTarget = activePuppet
+    ? alive.find((u) => u.userId === activePuppet.creator.userId)
+    : undefined;
   const applyToCasterOnce = (effect: UserEffect) => {
-    effect.targetId = user.userId;
+    const redirectToPuppeteer = !!puppeteerTarget && isPuppetRedirectedBuff(effect);
+    const recipient = redirectToPuppeteer ? puppeteerTarget : user;
+    effect.targetId = recipient.userId;
+    if (redirectToPuppeteer) {
+      effect.puppeteerId = puppeteerTarget.userId;
+      effect.longitude = puppeteerTarget.longitude;
+      effect.latitude = puppeteerTarget.latitude;
+    }
     const idx = getEffectStackKey(effect);
-    if (!appliedEffects.has(idx) && checkFriendlyFire(effect, user, alive)) {
+    if (!appliedEffects.has(idx) && checkFriendlyFire(effect, recipient, alive)) {
       usersEffects.push(effect);
       appliedEffects.add(idx);
     }
@@ -1220,26 +1231,39 @@ export const insertAction = (info: {
           round: battle.round,
           barrierAbsorb: totalAbsorb,
         });
-        if (activePuppet && tag.target !== "SELF" && action.target !== "SELF") {
+        const redirectSelfBuff =
+          !!puppeteerTarget &&
+          action.target === "SELF" &&
+          (!tag.target || tag.target === "INHERIT") &&
+          isPuppetRedirectedBuff(effect);
+        const resolvedTarget = redirectSelfBuff ? puppeteerTarget : target;
+        if (
+          activePuppet &&
+          (redirectSelfBuff || (tag.target !== "SELF" && action.target !== "SELF"))
+        ) {
           effect.puppeteerId = activePuppet.creator.userId;
         }
-        effect.longitude = tile.col;
-        effect.latitude = tile.row;
+        effect.longitude = redirectSelfBuff ? puppeteerTarget.longitude : tile.col;
+        effect.latitude = redirectSelfBuff ? puppeteerTarget.latitude : tile.row;
         effect.fromType = action.type;
-        if (target && (!tag.target || tag.target === "INHERIT")) {
+        if (resolvedTarget && (!tag.target || tag.target === "INHERIT")) {
           // Apply UserEffect to target
-          if (checkFriendlyFire(effect, target, alive)) {
-            targetUsernames.push(target.username);
-            targetGenders.push(target.gender);
+          if (checkFriendlyFire(effect, resolvedTarget, alive)) {
+            targetUsernames.push(resolvedTarget.username);
+            targetGenders.push(resolvedTarget.gender);
             // Check for stealth
-            const isStealthed = isUserStealthed(target.userId, usersEffects);
-            // Allow self-targeting abilities like basic heal even when stealthed
-            if (isStealthed && target.userId !== user.userId) {
+            const isStealthed = isUserStealthed(resolvedTarget.userId, usersEffects);
+            // Allow self-targeting abilities (and redirected puppet buffs) even when stealthed
+            if (
+              isStealthed &&
+              resolvedTarget.userId !== user.userId &&
+              !redirectSelfBuff
+            ) {
               action.battleDescription +=
                 ". The target is stealthed and cannot be targeted";
             } else {
-              effect.targetId = target.userId;
-              const key = `${tagIndex}:${target.userId}`;
+              effect.targetId = resolvedTarget.userId;
+              const key = `${tagIndex}:${resolvedTarget.userId}`;
               if (!appliedEffects.has(key)) {
                 usersEffects.push(effect);
                 appliedEffects.add(key);
