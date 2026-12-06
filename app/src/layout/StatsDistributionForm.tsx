@@ -147,7 +147,7 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
           ? includeMasteries
             ? "Pick a specialization to spread your points, or open Advanced to split them across stats, masteries and elements."
             : "Pick a specialization to spread your points, or open Advanced to place each point yourself."
-          : "Choose how many points go into each stat."}
+          : "More points in one stat leave fewer for the others. Match the stats your techniques use."}
       </p>
       <div
         aria-disabled={isPending || disabled}
@@ -273,28 +273,28 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
       id: "mind",
       name: "Mind",
       image: IMG_TRAIN_INTELLIGENCE,
-      description: "Willpower and intelligence",
+      description: "For willpower and intelligence techniques",
       stats: ["willpower", "intelligence", "offence", "defence"] as const,
     },
     {
       id: "body",
       name: "Body",
       image: IMG_TRAIN_STRENGTH,
-      description: "Strength and speed",
+      description: "For strength and speed techniques",
       stats: ["strength", "speed", "offence", "defence"] as const,
     },
     {
       id: "resolve",
       name: "Resolve",
       image: IMG_TRAIN_WILLPOWER,
-      description: "Willpower and speed",
+      description: "For willpower and speed techniques",
       stats: ["willpower", "speed", "offence", "defence"] as const,
     },
     {
       id: "tactics",
       name: "Tactics",
       image: IMG_TRAIN_SPEED,
-      description: "Intelligence and speed",
+      description: "For intelligence and speed techniques",
       stats: ["intelligence", "speed", "offence", "defence"] as const,
     },
     ...(includeMasteries

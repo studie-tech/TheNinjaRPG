@@ -348,7 +348,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Choose your strengths",
     description:
-      "How do you want to fight? Each path raises <b>Offence</b> (harder hits) and <b>Defence</b> (softer blows), plus two of the stats your techniques draw on. <b>Advanced</b> lets you place each point yourself later.",
+      "Any path works for these first fights. You can choose again with your next XP. Each raises <b>Offence</b> (harder hits), <b>Defence</b> (softer blows) and two technique stats.",
     action: "Tap Mind, Body, Resolve or Tactics, then Proceed.",
     elementIds: assignElements,
     elementActions: {

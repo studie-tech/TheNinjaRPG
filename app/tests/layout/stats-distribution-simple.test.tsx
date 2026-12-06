@@ -150,7 +150,11 @@ describe("opening mode", () => {
 
   it("opens a form with masteries where they are placed", () => {
     const view = open();
-    expect(view.getByText("Choose how many points go into each stat.")).toBeDefined();
+    expect(
+      view.getByText(
+        "More points in one stat leave fewer for the others. Match the stats your techniques use.",
+      ),
+    ).toBeDefined();
     expect(preset(view, "Mind")).toBeUndefined();
   });
 

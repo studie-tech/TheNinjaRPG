@@ -112,7 +112,11 @@ it("labels the Simple/Advanced choice inside the box, clear of the header's over
   });
   expect(view.getByText(/open Advanced to place each point yourself/)).toBeTruthy();
   fireEvent.click(advanced);
-  expect(view.getByText("Choose how many points go into each stat.")).toBeTruthy();
+  expect(
+    view.getByText(
+      "More points in one stat leave fewer for the others. Match the stats your techniques use.",
+    ),
+  ).toBeTruthy();
 });
 
 describe("advanced experience assignment drafts", () => {
