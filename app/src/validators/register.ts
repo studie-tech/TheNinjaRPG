@@ -21,6 +21,7 @@ export const attributes = [
   "Tattoo",
   "Scar",
   "Long Hair",
+  "Flowing Hair",
   "Short Hair",
   "Bob Hair",
   "Messy Hair",
@@ -128,6 +129,7 @@ export const faceShapes = [
 export const hairstyles = [
   "Short Hair",
   "Long Hair",
+  "Flowing Hair",
   "Bob Hair",
   "Messy Hair",
   "Ponytail",
@@ -220,6 +222,7 @@ const characterColorGroups: Record<"Hair" | "Eyes" | "Skin", readonly string[]> 
 /** Authored hairstyles available to creation, profile editing and appearance resolution. */
 export const hairStyleProfiles = {
   "Long Hair": "hair-long",
+  "Flowing Hair": "hair-flowing",
   "Short Hair": "hair-short",
   "Bob Hair": "hair-bob",
   "Messy Hair": "hair-messy",
