@@ -10,11 +10,14 @@ import {
 } from "three";
 import { characterFlameValidator } from "@/validators/characterModel";
 
-const clocks = new WeakMap<Object3D, { value: number }>();
+const clocks = new WeakMap<
+  Object3D,
+  { seconds: { value: number }; defeat: { value: number } }
+>();
 
 /** Keep authored emitters upright under attachment motion, sharing actor-owned materials and playback time. */
 export const configureCharacterFlames = (root: Object3D) => {
-  const clock = { value: 0 },
+  const clock = { seconds: { value: 0 }, defeat: { value: 0 } },
     owned: (() => void)[] = [],
     materials = new Map<Material, Material>();
   try {
@@ -92,18 +95,21 @@ export const configureCharacterFlames = (root: Object3D) => {
         material.toneMapped = false;
         material.onBeforeCompile = (shader, renderer) => {
           before.call(derived, shader, renderer);
-          shader.uniforms.characterFlameSeconds = clock;
-          shader.vertexShader = `${vertexDeclarations}\n${shader.vertexShader}`.replace(
-            "#include <project_vertex>",
-            projection,
-          );
+          shader.uniforms.characterFlameSeconds = clock.seconds;
+          shader.uniforms.characterFlameDefeat = clock.defeat;
+          shader.vertexShader =
+            `${effect.fadeOnDefeat ? "#define CHARACTER_FLAME_DEFEAT\n" : ""}${vertexDeclarations}\n${shader.vertexShader}`.replace(
+              "#include <project_vertex>",
+              projection,
+            );
           shader.fragmentShader =
             `varying float characterFlameClock, characterFlameHeight;\n${shader.fragmentShader}`.replace(
               "#include <color_fragment>",
               "#include <color_fragment>\ndiffuseColor.rgb *= 2.8 + 0.2 * sin(characterFlameClock * 11.0 + characterFlameHeight * 4.0);",
             );
         };
-        material.customProgramCacheKey = () => `${key}/character-flame-v2`;
+        material.customProgramCacheKey = () =>
+          `${key}/character-flame-v3/${effect.fadeOnDefeat}`;
         materials.set(source, material);
       }
       const cast = mesh.castShadow,
@@ -133,19 +139,29 @@ export const configureCharacterFlames = (root: Object3D) => {
   };
 };
 
-/** Explicit motion time preserves pauses, reduced motion and backwards seeks without a second clock. */
-export const sampleCharacterFlames = (root: Object3D, seconds: number) => {
+/** Sample motion time and normalized defeat progress so effects respect pauses and backwards seeks without another clock. */
+export const sampleCharacterFlames = (
+  root: Object3D,
+  seconds: number,
+  defeatProgress = 0,
+) => {
   const clock = clocks.get(root);
-  if (clock) clock.value = Number.isFinite(seconds) ? Math.max(0, seconds) % 128 : 0;
+  if (clock) {
+    clock.seconds.value = Number.isFinite(seconds) ? Math.max(0, seconds) % 128 : 0;
+    clock.defeat.value = Number.isFinite(defeatProgress)
+      ? Math.max(0, Math.min(1, defeatProgress))
+      : 0;
+  }
 };
 
 const vertexDeclarations = `
   attribute vec3 characterFlameOrigin, characterFlameShape;
   attribute float characterFlameExtent, characterFlamePhase;
   uniform float characterFlameSeconds;
+  uniform float characterFlameDefeat;
   varying float characterFlameClock, characterFlameHeight;
   #ifdef USE_INSTANCING
-    attribute float characterFlameTime;
+    attribute vec2 characterFlameTime;
   #endif
 `;
 
@@ -164,7 +180,7 @@ const projection = `
   ${ShaderChunk.project_vertex}
   characterFlameClock = characterFlameSeconds;
   #ifdef USE_INSTANCING
-    characterFlameClock = characterFlameTime;
+    characterFlameClock = characterFlameTime.x;
   #endif
   characterFlameClock += characterFlamePhase;
   characterFlameHeight = clamp(characterFlameShape.y / characterFlameExtent, 0.0, 1.0);
@@ -176,6 +192,14 @@ const projection = `
   characterFlameOffset.z += cos(characterFlameClock * 7.0 + characterFlameHeight * 3.0)
     * 0.05 * characterFlameExtent * characterFlameHeight;
   characterFlameOffset.y *= 1.0 + 0.04 * sin(characterFlameClock * 9.0 + characterFlameHeight * 5.0);
+  #ifdef CHARACTER_FLAME_DEFEAT
+    float characterFlameFall = characterFlameDefeat;
+    #ifdef USE_INSTANCING
+      characterFlameFall = characterFlameTime.y;
+    #endif
+    // Extinguish into each emitter before the fallen pose, without transparency sorting or a new pass.
+    characterFlameOffset *= 1.0 - smoothstep(0.15, 0.65, characterFlameFall);
+  #endif
   mvPosition.xyz = characterFlameEmitter.xyz + mat3(viewMatrix) * characterFlameOffset * characterFlameScale;
   gl_Position = projectionMatrix * mvPosition;
 `;
