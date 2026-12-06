@@ -418,7 +418,9 @@ const Shop: React.FC<ShopProps> = (props) => {
         cardStall ? STALL.dialog : isStarterPurchase ? "md:max-w-lg" : undefined
       }
       bodyClassName={cardStall ? "text-base" : undefined}
-      footerClassName={cardStall ? STALL.dialogFooter : undefined}
+      footerClassName={
+        cardStall ? STALL.dialogFooter : isStarterPurchase ? "gap-3" : undefined
+      }
       closeButton={!cardStall}
       footerExtra={
         cardStall ? (
@@ -593,7 +595,7 @@ const Shop: React.FC<ShopProps> = (props) => {
             </div>
           )}
           {isStarterPurchase ? (
-            <>
+            <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <ContentImage
                   image={item.image}
@@ -618,7 +620,7 @@ const Shop: React.FC<ShopProps> = (props) => {
               <details className="group bg-muted/40 rounded-md border">
                 <summary
                   data-enter-ignore
-                  className="text-primary flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-2 font-semibold pointer-coarse:min-h-[44px] [&::-webkit-details-marker]:hidden"
+                  className="text-primary flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-3 font-semibold pointer-coarse:min-h-[44px] [&::-webkit-details-marker]:hidden"
                 >
                   Advanced item details
                   <ChevronDown
@@ -633,7 +635,7 @@ const Shop: React.FC<ShopProps> = (props) => {
                   shopRyoPrice={getShopStackPrice(item, 1, selectedItemFactor).ryoCost}
                 />
               </details>
-            </>
+            </div>
           ) : (
             <>
               <ItemWithEffects
