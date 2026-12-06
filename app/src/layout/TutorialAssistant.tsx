@@ -2377,7 +2377,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
           view.top,
           Math.min(view.top + 16, panel.top - before.height),
         );
-        if (before.top > top + 1) {
+        if (Math.abs(before.top - top) > 1) {
           placement.attempts += 1;
           placement.glide = glidePage(view, before.top - top);
         } else {

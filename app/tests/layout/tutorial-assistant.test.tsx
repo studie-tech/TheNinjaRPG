@@ -259,6 +259,73 @@ describe("TutorialAssistant highlight activation", () => {
     expect(spotlight?.querySelector("button")).toBeNull();
     expect(spotlight?.className).toContain("pointer-events-none");
   });
+
+  it.each(["main", "guided"])(
+    "reveals crowded choices loaded above the viewport in the %s tutorial",
+    async (tutorial) => {
+      let scrollY = 500;
+      let isReady = false;
+      const restores = [
+        swapProperty(window, "innerWidth", 375),
+        swapProperty(window, "innerHeight", 667),
+        swapProperty(window, "matchMedia", undefined),
+      ];
+      const originalScroll = Object.getOwnPropertyDescriptor(window, "scrollY");
+      Object.defineProperty(window, "scrollY", {
+        configurable: true,
+        get: () => scrollY,
+      });
+      restores.push(
+        swapProperty(document, "scrollingElement", {
+          scrollHeight: 1800,
+          clientHeight: 667,
+          scrollBy: ({ top }: { top: number }) => {
+            scrollY += top;
+          },
+        }),
+      );
+      try {
+        if (tutorial === "main") {
+          mocks.step = { ...mocks.step, elementIds: ["choices"] };
+        } else {
+          getDefaultStore().set(guidedLessonAtom, {
+            id: "choices",
+            step: { id: "choose", title: "Choose your strengths", target: "#choices" },
+          });
+        }
+        const view = render(
+          <>
+            <div
+              id="choices"
+              ref={(element) => {
+                if (element)
+                  element.getBoundingClientRect = () =>
+                    isReady
+                      ? new DOMRect(20, 350 - scrollY, 335, 328)
+                      : new DOMRect(0, 0, 0, 0);
+              }}
+            />
+            {assistantElement()}
+          </>,
+        );
+        const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]");
+        if (!dock) throw new Error("No dock");
+        dock.getBoundingClientRect = () => new DOMRect(12, 359, 351, 212);
+        isReady = true;
+        act(() => window.dispatchEvent(new Event("resize")));
+        const choices = document.getElementById("choices");
+        await waitFor(() =>
+          expect(choices?.getBoundingClientRect().top).toBeGreaterThanOrEqual(0),
+        );
+        expect(choices?.getBoundingClientRect().bottom).toBeLessThan(359);
+        expect(scrollY).toBeLessThan(500);
+      } finally {
+        for (const restore of restores.reverse()) restore();
+        if (originalScroll) Object.defineProperty(window, "scrollY", originalScroll);
+        else Reflect.deleteProperty(window, "scrollY");
+      }
+    },
+  );
 });
 afterEach(() => {
   cleanup();
