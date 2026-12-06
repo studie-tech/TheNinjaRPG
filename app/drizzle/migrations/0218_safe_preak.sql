@@ -2790,3 +2790,8 @@ VALUES ('ember-body','Ember body','CHARACTER','https://uploadthing.b-cdn.net/f/H
 ('ember-raiment','Ember mantle','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVWjRKIF2veAXohUuE59nTQHRJIYjtiG18aF4','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxE54SZhWZsq9k0Von5rUfP6OgQ2TyptCKHS4","sha256":"7e83218315858d784bd29602a677b1ed70d7ff6f516d493d5755a98a085618d6","bytes":1755,"category":"equipment","format":"model"}'),
 ('ember-cleaver','Ember cleaver','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmAvQizHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmiu5yQHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"074fccd27274ecdba55e6ffc85a6e10e056532a234af59206a28710a828d971e","bytes":2027,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Custom molten body preserves existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('magma-body','Magma body','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoSNQ4NbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQLVADKmojJ0EqeDCvBrNmZaXVdY97gSpOWi","sha256":"1ea69350baf2cfaf103a9fe5ca2879a7c7e195bfc8ab96deb611c6b6cae33630","bytes":2591,"category":"body","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;

@@ -2162,4 +2162,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJEl5yapLfKL5D7TAFe29bymSaPCIQ846MdzGg"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "magma-body", color: "original" }],
+      },
+      files: ["184710dd-a52e-4a52-93d6-39dcab9c1012-3opsc9.webp"],
+    },
   ];
