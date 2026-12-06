@@ -112,7 +112,7 @@ interface CombatProps {
 /** Coordinate battle controls and snapshots with the owned battlefield renderer. */
 const Combat: React.FC<CombatProps> = (props) => {
   // Destructure props
-  const { battleState, setBattleState, config } = props;
+  const { ref, battleState, setBattleState, config } = props;
   const { heldResultVersion, setHeldResultVersion, onResultPresented } =
     useCombatResultHold(battleState.battle?.id);
   /** Settled outcome; everything that acts on the battle reads this, not the display. */
@@ -604,7 +604,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       latitude: actor.latitude,
     });
   };
-  useImperativeHandle(props.ref, () => ({ endTurn }));
+  useImperativeHandle(ref, () => ({ endTurn }));
 
   // Handle key-presses
   const onDocumentKeyDown = (event: KeyboardEvent) => {
