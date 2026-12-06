@@ -256,6 +256,14 @@ describe("useTutorialStep keyboard shortcuts", () => {
     expect(result.current.currentStep?.action).toContain("press W");
   });
 
+  it("keeps End Turn guidance on its button even with a retained wait selection", () => {
+    const result = spentTurn();
+    act(() => store.set(UserContext.combatActionIdAtom, "wait"));
+    expect(result.current.currentStep?.action).toContain("Tap End Turn");
+    expect(result.current.currentStep?.action).not.toContain("yourself");
+    expect(result.current.combatTarget).toBeUndefined();
+  });
+
   it("leaves keyboard shortcuts out on touch screens", () => {
     const matchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
     Object.defineProperty(window, "matchMedia", {

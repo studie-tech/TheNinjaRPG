@@ -518,6 +518,18 @@ const getGuidedCombatStep = (
     };
   }
   const name = guidance.actionName;
+  if (guidance.reason === "end") {
+    return {
+      ...base,
+      title: "End your turn",
+      description:
+        "Nothing useful is left to do with the Action Points you have. Ending your turn refills them for the next round.",
+      action: isTouch
+        ? `Tap ${name} to end your turn.`
+        : `Tap ${name} to end your turn, or press W.`,
+      elementIds: [`tutorial-combat-action-${guidance.actionId}`],
+    };
+  }
   if (guidance.kind === "select") {
     if (guidance.reason === "move") {
       return {
@@ -526,16 +538,6 @@ const getGuidedCombatStep = (
         description: isOneTileAway
           ? "One step and your opponent is in reach. Moving one tile costs 10 AP."
           : "Your opponent is out of reach. Moving one tile costs 10 AP.",
-        action: `Select ${name}.`,
-        elementIds: [`tutorial-combat-action-${guidance.actionId}`],
-      };
-    }
-    if (guidance.reason === "end") {
-      return {
-        ...base,
-        title: "End your turn",
-        description:
-          "Nothing useful is left to do with the Action Points you have. Ending your turn refills them for the next round.",
         action: `Select ${name}.`,
         elementIds: [`tutorial-combat-action-${guidance.actionId}`],
       };
@@ -562,23 +564,15 @@ const getGuidedCombatStep = (
         ? isOneTileAway
           ? "One more tile"
           : "Pick a tile"
-        : guidance.reason === "end"
-          ? "End your turn"
-          : "Pick your target",
+        : "Pick your target",
     description:
       guidance.reason === "move"
         ? "Highlighted tiles are within reach. Step onto a tile next to your opponent."
-        : guidance.reason === "end"
-          ? isTouch
-            ? "End Turn targets yourself."
-            : "End Turn targets yourself. Shortcut: press W."
-          : "Tap your opponent on the battlefield to attack.",
+        : "Tap your opponent on the battlefield to attack.",
     action:
       guidance.reason === "move"
         ? "Tap a highlighted tile next to your opponent."
-        : guidance.reason === "end"
-          ? "Tap your own character."
-          : "Tap your opponent.",
+        : "Tap your opponent.",
     elementIds: [TUTORIAL_COMBAT_TILE_ID, "tutorial-combat-field"],
   };
 };
@@ -652,8 +646,8 @@ const describeCoachedTurn = (
         description:
           "Ending your turn hands it to your opponent and refills your Action Points for the next round.",
         action: isTouch
-          ? "Tap yourself to end the turn."
-          : "Tap yourself to end the turn, or press W.",
+          ? "Tap End Turn to end the turn."
+          : "Tap End Turn to end the turn, or press W.",
       };
     case "endEarly":
       return {
@@ -663,7 +657,7 @@ const describeCoachedTurn = (
           inReach.length > 0
             ? `End Turn is selected, but you still have ${actionPoints} AP, and your opponent is ${away} away. In reach right now: ${inReach.join(", ")}.`
             : `End Turn is selected, but you still have ${actionPoints} AP. Your opponent is ${away} away, so you could still close the distance.`,
-        action: `${actionPoints} AP left: choose an action, or tap yourself to end early.`,
+        action: `${actionPoints} AP left: choose an action, or tap End Turn to end early.`,
       };
     case "target":
       return {
