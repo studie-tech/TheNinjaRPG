@@ -11,6 +11,7 @@ import type { GuidedLessonMark } from "@/layout/tutorial/guidedLesson";
 import type { StoryRole } from "@/libs/storyScene";
 import {
   GENIN_QUEST_OBJECTIVES,
+  isTutorialActive,
   STARTER_QUEST_OBJECTIVES,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_CAPTURE_SECTOR,
@@ -1052,6 +1053,24 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     },
   },
 ];
+
+/**
+ * The last lesson that walks the player to a destination by hand (the trip home to report
+ * for duty). The lessons after it only claim rewards and tour the dashboard.
+ */
+export const TUTORIAL_LAST_TRAVEL_LESSON = TUTORIAL_STEPS.reduce(
+  (last, step, index) => (step.autoTravelLabel ? index : last),
+  -1,
+);
+
+/**
+ * True while the tutorial still has a trip to teach by hand, so quest objectives hold back
+ * their own travel shortcut (the lesson offers one to an idle player). A player on the
+ * closing lessons, who may never press Finish, travels to objectives like everyone else.
+ */
+export const isTutorialTeachingTravel = (
+  user?: { tutorialOn?: boolean | null; tutorialStep?: number | null } | null,
+) => isTutorialActive(user) && (user?.tutorialStep ?? 0) <= TUTORIAL_LAST_TRAVEL_LESSON;
 
 /** Seconds a new player takes to read one word of a lesson (about 200 words a minute). */
 const LESSON_SECONDS_PER_WORD = 0.3;

@@ -41,7 +41,7 @@ import {
 import { getIsolatedPyramid, isBetweenPyramidBattles } from "@/libs/questRun";
 import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
 import { parseHtml } from "@/utils/parse";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
 import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
@@ -90,12 +90,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     userQuests: u.userQuests,
-    isInTutorial: isTutorialActive(u),
+    teachesTravel: isTutorialTeachingTravel(u),
   }));
   const { objective, tier, tracker, titlePrefix, checkRewards } = props;
   // The tutorial teaches the way there by hand; its lesson offers a shortcut only to an
-  // idle player.
-  const offersTravel = !userData?.isInTutorial;
+  // idle player. Its closing lessons teach no trips, so objectives offer travel again.
+  const offersTravel = !userData?.teachesTravel;
   const { image, title } = getObjectiveImage(objective);
   const actionGuide = getObjectiveActionGuide(objective);
 

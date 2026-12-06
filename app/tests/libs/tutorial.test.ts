@@ -1298,9 +1298,60 @@ describe("getTutorialStrandedBattleStepId", () => {
 
 // Assistant suites replace the steps module, and Bun keeps module mocks across files.
 const realStepsPath = "../../src/libs/tutorialSteps.tsx?real";
-const { TUTORIAL_STEPS, lessonReadingSeconds } = (await import(
-  realStepsPath
-)) as typeof TutorialSteps;
+const {
+  TUTORIAL_STEPS,
+  TUTORIAL_LAST_TRAVEL_LESSON,
+  isTutorialTeachingTravel,
+  lessonReadingSeconds,
+} = (await import(realStepsPath)) as typeof TutorialSteps;
+
+describe("isTutorialTeachingTravel", () => {
+  it("ends with the trip home to report for duty", () => {
+    expect(TUTORIAL_STEPS[TUTORIAL_LAST_TRAVEL_LESSON]?.id).toBe("exam-report");
+    // No later lesson walks the player anywhere.
+    expect(
+      TUTORIAL_STEPS.slice(TUTORIAL_LAST_TRAVEL_LESSON + 1).some(
+        (step) => step.autoTravelLabel || step.onArrival,
+      ),
+    ).toBe(false);
+  });
+
+  it("holds while a trip is still to be taught", () => {
+    expect(isTutorialTeachingTravel({ tutorialOn: true, tutorialStep: 0 })).toBe(true);
+    expect(
+      isTutorialTeachingTravel({
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_LAST_TRAVEL_LESSON,
+      }),
+    ).toBe(true);
+  });
+
+  it("lets go on the closing lessons, after the tutorial and without it", () => {
+    expect(
+      isTutorialTeachingTravel({
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_LAST_TRAVEL_LESSON + 1,
+      }),
+    ).toBe(false);
+    // Players who claimed the streak but never pressed Finish stay on the last lesson.
+    expect(
+      isTutorialTeachingTravel({
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_STEPS.length - 1,
+      }),
+    ).toBe(false);
+    expect(
+      isTutorialTeachingTravel({
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_STEPS_COUNT,
+      }),
+    ).toBe(false);
+    expect(isTutorialTeachingTravel({ tutorialOn: false, tutorialStep: 0 })).toBe(
+      false,
+    );
+    expect(isTutorialTeachingTravel(null)).toBe(false);
+  });
+});
 
 describe("lessonReadingSeconds", () => {
   it("counts the words of text and element descriptions, ignoring markup", () => {
