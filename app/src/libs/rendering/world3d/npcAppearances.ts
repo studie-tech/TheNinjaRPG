@@ -1872,4 +1872,70 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "red",
+          },
+          {
+            slot: "feet",
+            profile: "sandals",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "ceremonial-wrap",
+            color: "white",
+            materialColors: {
+              cloth: "white",
+              secondary: "red",
+              trim: "red",
+            },
+          },
+          {
+            slot: "HAIR",
+            profile: "hair-flowing",
+            color: "black",
+          },
+          {
+            slot: "HORNS",
+            profile: "pact-horns",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              secondary: "red",
+            },
+          },
+          {
+            slot: "EYES",
+            profile: "glowing-eyes",
+            color: "red",
+            materialColors: {
+              gem: "red",
+            },
+          },
+          {
+            slot: "AURA",
+            profile: "crimson-aura",
+            color: "crimson",
+            materialColors: {
+              cloth: "crimson",
+              secondary: "crimson-core",
+            },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJawRpwPYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk"],
+    },
   ];
