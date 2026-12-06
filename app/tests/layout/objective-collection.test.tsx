@@ -1,12 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import * as countdown from "@/layout/Countdown";
 import * as image from "@/layout/Image";
 import * as link from "@/layout/Link";
 import { Objective } from "@/layout/Objective";
+import type * as TutorialSteps from "@/libs/tutorialSteps";
 import { AllObjectives, QuestTracker } from "@/validators/objectives";
 import { mockUserContextValue } from "../setup/userContext";
+
+// Assistant suites replace the steps module, and Bun keeps module mocks across files.
+const realStepsPath = "../../src/libs/tutorialSteps.tsx?real";
+const steps = (await import(realStepsPath)) as typeof TutorialSteps;
+mock.module("@/libs/tutorialSteps", () => steps);
+const { TUTORIAL_LAST_TRAVEL_LESSON, TUTORIAL_STEPS } = steps;
 
 describe("collection objective countdown", () => {
   let actor: Record<string, unknown>;
@@ -202,6 +209,29 @@ describe("collection objective countdown", () => {
       expect(view.queryByText("Take me there")).toBeNull();
       // The sector still shows, as text rather than an auto-travel link.
       expect(view.getByText("227")).toBeTruthy();
+    });
+
+    it("offers the trip again on the closing lessons, which teach no travel", () => {
+      // The last lesson, the Dashboard tour: its Finish button may never be pressed.
+      Object.assign(actor, {
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_STEPS.findIndex((step) => step.id === "exam-dashboard"),
+      });
+      const view = render(
+        <Objective objective={objective} tracker={tracker} checkRewards={vi.fn()} />,
+      );
+      expect(view.getByText("Take me there")).toBeTruthy();
+    });
+
+    it("holds the shortcut back through the last travel lesson", () => {
+      Object.assign(actor, {
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_LAST_TRAVEL_LESSON,
+      });
+      const view = render(
+        <Objective objective={objective} tracker={tracker} checkRewards={vi.fn()} />,
+      );
+      expect(view.queryByText("Take me there")).toBeNull();
     });
   });
 });
