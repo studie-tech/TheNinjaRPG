@@ -228,7 +228,7 @@ describe("useTutorialStep after a fight", () => {
   });
 });
 
-describe("useTutorialStep keyboard shortcuts", () => {
+describe("useTutorialStep End Turn guidance", () => {
   const spentTurn = () => {
     tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-fight");
     pathname = "/combat";
@@ -250,10 +250,12 @@ describe("useTutorialStep keyboard shortcuts", () => {
     return renderHook(() => useTutorialStep()).result;
   };
 
-  it("names the End Turn key where there is a keyboard", () => {
+  it("points to End Turn without assuming its configured hotkey", () => {
     const result = spentTurn();
     expect(result.current.currentStep?.title).toBe("Turn spent");
-    expect(result.current.currentStep?.action).toContain("press W");
+    expect(result.current.currentStep?.action).toBe(
+      "5 AP left: end your turn with End Turn.",
+    );
   });
 
   it("keeps End Turn guidance on its button even with a retained wait selection", () => {
@@ -261,6 +263,7 @@ describe("useTutorialStep keyboard shortcuts", () => {
     act(() => store.set(UserContext.combatActionIdAtom, "wait"));
     expect(result.current.currentStep?.action).toContain("Tap End Turn");
     expect(result.current.currentStep?.action).not.toContain("yourself");
+    expect(result.current.currentStep?.action).not.toContain("press W");
     expect(result.current.combatTarget).toBeUndefined();
   });
 
