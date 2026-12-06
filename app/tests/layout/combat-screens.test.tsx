@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { QueryClient, QueryClientProvider, useMutation } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import type { ReactNode } from "react";
+import { createRef, type ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as combatHooks from "@/hooks/combat";
 import * as gameScene from "@/hooks/game-scene";
@@ -11,7 +11,7 @@ import * as tutorialHooks from "@/hooks/tutorial";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
 import * as pageActive from "@/hooks/usePageActive";
 import * as sectorCache from "@/hooks/useSectorCacheUpdate";
-import Combat from "@/layout/Combat";
+import Combat, { type CombatHandle } from "@/layout/Combat";
 import * as combatResourceBars from "@/layout/CombatResourceBars";
 import * as combatRewards from "@/layout/CombatRewards";
 import * as countdown from "@/layout/Countdown";
@@ -69,6 +69,8 @@ const state = {
   performOptions: undefined as unknown as {
     onSuccess: (data: object, input: object, context: object) => Promise<void>;
   },
+  perform: vi.fn(),
+  presenting: false,
   publishBattle: vi.fn(),
   setBattleState: vi.fn(),
   rewards: vi.fn(),
@@ -94,11 +96,14 @@ beforeEach(() => {
     state.fetchProfile,
     state.ready,
     state.loadout,
+    state.perform,
     state.publishBattle,
     state.setBattleState,
     state.rewards,
   ])
     fn.mockClear();
+  state.presenting = false;
+  document.body.style.cursor = "default";
   state.currentStep = undefined;
   state.profile = {
     userId: "player",
@@ -132,7 +137,7 @@ beforeEach(() => {
   stub(navigation, "useNavigationRouter", () => ({ push: state.push }));
   stub(pageActive, "usePageActive", () => true);
   stub(gameScene, "useGameScene", () => ({
-    scene: { current: null },
+    scene: { current: { isPresenting: () => state.presenting, refresh: () => {} } },
     isReady: true,
     error: false,
   }));
@@ -201,7 +206,7 @@ beforeEach(() => {
       performAction: {
         useMutation: (options: typeof state.performOptions) => {
           state.performOptions = options;
-          return { mutate: vi.fn(), isPending: false };
+          return { mutate: state.perform, isPending: false };
         },
       },
       iAmHere: {
@@ -281,9 +286,11 @@ const mount = (
     defaultOptions: { mutations: { retry: false } },
   });
   clients.push(queryClient);
+  const controls = createRef<CombatHandle>();
   const tree = (current: BattleState, action?: CombatAction) => (
     <QueryClientProvider client={queryClient}>
       <Combat
+        ref={controls}
         battleState={current}
         action={action}
         userId="player"
@@ -305,6 +312,7 @@ const mount = (
   const view = render(tree(battleState));
   return {
     view,
+    controls,
     rerender: (next: BattleState, action?: CombatAction) =>
       view.rerender(tree(next, action)),
   };
@@ -314,6 +322,105 @@ const buttonTexts = (view: ReturnType<typeof render>) =>
   Array.from(view.container.querySelectorAll(".grid > *")).map(
     (node) => node.textContent,
   );
+
+describe("direct End Turn controls", () => {
+  const playersTurn = () => makeBattle({ activeUserId: "player" });
+
+  for (const input of ["button", "hotkey"] as const) {
+    const submit = (controls: ReturnType<typeof mount>["controls"]) => {
+      if (input === "button") act(() => controls.current?.endTurn());
+      else fireEvent.keyDown(document, { key: "w" });
+    };
+
+    it(`${input} ends the current actor's turn once without a tile target`, () => {
+      const battle = playersTurn();
+      const { controls } = mount({ battle, result: null, isPending: false });
+      submit(controls);
+      submit(controls);
+      fireEvent.keyDown(document, { key: "w", repeat: true });
+      expect(state.perform).toHaveBeenCalledTimes(1);
+      expect(state.perform).toHaveBeenCalledWith({
+        battleId: battle.id,
+        version: battle.version,
+        actionId: "wait",
+        longitude: battle.usersState[0]!.longitude,
+        latitude: battle.usersState[0]!.latitude,
+      });
+    });
+
+    it(`${input} uses a piloted summon's position and leaves an AI summon alone`, () => {
+      const battle = playersTurn();
+      const summon = makeUser({
+        userId: "summon",
+        controllerId: "player",
+        isSummon: true,
+        isAi: true,
+        isPiloted: false,
+        longitude: 4,
+        latitude: 2,
+      });
+      const withSummon = {
+        ...battle,
+        activeUserId: "summon",
+        usersState: [...battle.usersState, summon],
+      };
+      const { controls, rerender } = mount({
+        battle: withSummon,
+        result: null,
+        isPending: false,
+      });
+      submit(controls);
+      expect(state.perform).not.toHaveBeenCalled();
+      rerender({
+        battle: {
+          ...withSummon,
+          usersState: [...battle.usersState, { ...summon, isPiloted: true }],
+        },
+        result: null,
+        isPending: false,
+      });
+      submit(controls);
+      expect(state.perform).toHaveBeenCalledTimes(1);
+      expect(state.perform).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionId: "wait",
+          longitude: 4,
+          latitude: 2,
+          version: battle.version,
+        }),
+      );
+    });
+
+    it(`${input} ignores finished battles, lobbies, replay and AI-controlled turns`, () => {
+      const battle = playersTurn();
+      const { controls, rerender } = mount({
+        battle,
+        result: result(),
+        isPending: false,
+      });
+      submit(controls);
+      rerender({
+        battle: makeBattle({ activeUserId: "player" }, true),
+        result: null,
+        isPending: false,
+      });
+      submit(controls);
+      rerender({ battle, result: null, isPending: false });
+      state.presenting = true;
+      submit(controls);
+      state.presenting = false;
+      const automated = {
+        ...battle,
+        usersState: battle.usersState.map((user) =>
+          user.userId === "player" ? { ...user, isAutoCombat: true } : user,
+        ),
+      };
+      rerender({ battle: automated, result: null, isPending: false });
+      submit(controls);
+      expect(state.perform).not.toHaveBeenCalled();
+    });
+  }
+});
 
 describe("combat lobby", () => {
   it("shows initiative and readiness, then confirms the player is ready", async () => {

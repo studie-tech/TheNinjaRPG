@@ -28,6 +28,7 @@ import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
 import ActionTimer from "@/layout/ActionTimer";
 import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
 import { BattleFocusView } from "@/layout/BattleFocusView";
+import type { CombatHandle } from "@/layout/Combat";
 import { ActionSelector } from "@/layout/CombatActions";
 import { CombatElementalSealNotice } from "@/layout/CombatElementalSealNotice";
 import CombatHistory from "@/layout/CombatHistory";
@@ -77,6 +78,7 @@ export function CombatScreen() {
   const [activeTab, setActiveTab] = useState<string>("actions");
   const [autoCombatError, setAutoCombatError] = useState<string>();
   const [hotkeyTarget, setHotkeyTarget] = useState<HotkeyTarget | null>(null);
+  const combatRef = useRef<CombatHandle>(null);
   const arenaHealInFlightRef = useRef(false);
   const arenaStartInFlightRef = useRef(false);
   const battleFocusButtonRef = useRef<HTMLButtonElement>(null);
@@ -494,6 +496,7 @@ export function CombatScreen() {
   // The WebGL scene stays mounted while newly revealed action assets load.
   const combat = battleState && controlledActorId && (
     <Combat
+      ref={combatRef}
       battleState={battleState}
       action={actions.find((a) => getActionSelectionId(a) === actionId)}
       userId={controlledActorId}
@@ -564,6 +567,10 @@ export function CombatScreen() {
   // Action click handler
   const handleActionClick = useCallback(
     (id: string) => {
+      if (id === "wait") {
+        combatRef.current?.endTurn();
+        return;
+      }
       if (id === actionId) {
         setActionId(undefined);
       } else {

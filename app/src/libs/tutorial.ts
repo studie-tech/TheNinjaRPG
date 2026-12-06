@@ -710,7 +710,7 @@ export const getTutorialCombatGuidance = (info: {
     option: TutorialCombatOption,
     reason: "attack" | "move" | "end",
   ): TutorialCombatGuidance =>
-    selected?.id === option.id
+    reason !== "end" && selected?.id === option.id
       ? { kind: "target", actionId: option.id, actionName: option.name, reason }
       : { kind: "select", actionId: option.id, actionName: option.name, reason };
   // Respect a usable attack the player picked themselves, if it reaches.

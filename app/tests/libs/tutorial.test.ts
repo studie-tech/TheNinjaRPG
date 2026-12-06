@@ -911,7 +911,7 @@ describe("getTutorialCombatGuidance", () => {
           move: false,
         }),
       }),
-    ).toMatchObject({ kind: "target", actionId: "wait", reason: "end" });
+    ).toMatchObject({ kind: "select", actionId: "wait", reason: "end" });
   });
 });
 

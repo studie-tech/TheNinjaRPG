@@ -1,7 +1,14 @@
 import type { Grid } from "honeycomb-grid";
 import { useAtom, useSetAtom } from "jotai";
 import type React from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { combatProfilePatch, getCombatInventoryUpdate } from "@/deltas/combat";
@@ -85,7 +92,10 @@ const AUTONOMOUS_ACTION_MS = 1100;
 const DRIVER_TICK_MS = 200;
 const BATTLE_CHECK_MS = 1000;
 
+export type CombatHandle = { endTurn: () => void };
+
 interface CombatProps {
+  ref?: React.Ref<CombatHandle>;
   action?: CombatAction | undefined;
   battleState: BattleState;
   userId: string;
@@ -102,7 +112,7 @@ interface CombatProps {
 /** Coordinate battle controls and snapshots with the owned battlefield renderer. */
 const Combat: React.FC<CombatProps> = (props) => {
   // Destructure props
-  const { battleState, setBattleState, config } = props;
+  const { ref, battleState, setBattleState, config } = props;
   const { heldResultVersion, setHeldResultVersion, onResultPresented } =
     useCombatResultHold(battleState.battle?.id);
   /** Settled outcome; everything that acts on the battle reads this, not the display. */
@@ -568,6 +578,34 @@ const Combat: React.FC<CombatProps> = (props) => {
     mutateAction(input);
   };
 
+  /** Buttons and hotkeys submit the same current, manually controlled actor. */
+  const endTurn = () => {
+    const battle = battleRef.current;
+    if (
+      !battle ||
+      !suid ||
+      resultRef.current ||
+      actionInFlightRef.current ||
+      document.body.style.cursor === "wait" ||
+      isBattleInLobby(battle, timeDiff) ||
+      combat.scene.current?.isPresenting()
+    )
+      return;
+    const { actor } = calcActiveUser(battle, suid, timeDiff, {
+      precomputedUserId: userIdRef.current,
+      precomputedActions: precomputedActionsRef.current,
+    });
+    if (!getTurnControl(actor, suid).isUserTurn || !canPerformAction()) return;
+    performAction({
+      battleId: battle.id,
+      version: battle.version,
+      actionId: "wait",
+      longitude: actor.longitude,
+      latitude: actor.latitude,
+    });
+  };
+  useImperativeHandle(ref, () => ({ endTurn }));
+
   // Handle key-presses
   const onDocumentKeyDown = (event: KeyboardEvent) => {
     if (isBattleHotkeyBlocked(event)) return;
@@ -575,38 +613,9 @@ const Combat: React.FC<CombatProps> = (props) => {
       setAggroTarget(null);
       return;
     }
-    // A finished battle takes no actions; the result screen stays until the player leaves.
-    if (battleRef.current && suid && !resultRef.current) {
-      // Read the refs rather than render-scope state: this listener only
-      // re-registers on [suid, timeDiff], so a captured value would go stale.
-      // Both refs are kept current, so the precomputed actions apply on the
-      // player's own turn and on the piloted summon's turn.
-      const { actor } = calcActiveUser(battleRef.current, suid, timeDiff, {
-        precomputedUserId: userIdRef.current,
-        precomputedActions: precomputedActionsRef.current,
-      });
-      // Modifier chords belong to the browser or OS, not to battle keys.
-      // A held key repeats keydown; one press ends one turn.
-      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-      // An `if`, not a `switch`: React Compiler cannot compile a ref read as a `case` label.
-      if (event.key.toLowerCase() === endTurnKeyRef.current) {
-        // Same predicate the server authorizes with, so "w" fires on my own
-        // turn and on my piloted summon's turn, but not on my AI summon's
-        // (that one is auto-driven). actor.userId is the acting entity.
-        if (getTurnControl(actor, suid).isUserTurn) {
-          document.body.style.cursor = "wait";
-          if (canPerformAction()) {
-            performAction({
-              battleId: battleRef.current.id,
-              version: battleRef.current.version,
-              actionId: "wait",
-              longitude: actor.longitude,
-              latitude: actor.latitude,
-            });
-          }
-        }
-      }
-    }
+    // Modifier chords belong to the browser or OS; a held key ends one turn.
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    if (event.key.toLowerCase() === endTurnKeyRef.current) endTurn();
   };
   // Re-register on [suid, timeDiff] (mirrors the auto-drive interval) so the
   // handler never reads a stale session id or clock offset — including the case

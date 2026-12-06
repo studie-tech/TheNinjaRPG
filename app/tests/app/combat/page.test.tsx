@@ -10,7 +10,8 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { getDefaultStore } from "jotai";
 import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
-import { type ReactNode, Suspense } from "react";
+import type { ReactNode, Ref } from "react";
+import { Suspense, useImperativeHandle } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as preferences from "@/hooks/combat";
@@ -19,6 +20,7 @@ import * as battleHotkeys from "@/hooks/useBattleHotkeys";
 import * as gameMenu from "@/hooks/useGameMenu";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as avatar from "@/layout/Avatar";
+import type { CombatHandle } from "@/layout/Combat";
 import * as combatScene from "@/layout/Combat";
 import * as combatActions from "@/layout/CombatActions";
 import * as globalAudio from "@/layout/GlobalAudioProvider";
@@ -46,20 +48,24 @@ import { mockUserContextValue } from "../../setup/userContext";
 
 // Keep the real page and query lifecycles, substituting only its WebGL scene.
 const loadingEvents: string[] = [];
+const endTurn = vi.fn();
 let sceneCatalogLoader: (() => Promise<unknown>) | undefined;
 let heldSceneCatalog: unknown;
 const actualDynamic = dynamic.default;
 const CombatScene = (({
+  ref,
   battleState,
   arenaActions,
   loadCharacterCatalog,
   config,
 }: {
+  ref?: Ref<CombatHandle>;
   battleState: BattleState;
   arenaActions?: ReactNode;
   loadCharacterCatalog: () => Promise<unknown>;
   config?: { showAggro?: boolean; resourceBarsVisibility?: string };
 }) => {
+  useImperativeHandle(ref, () => ({ endTurn }));
   loadingEvents.push(`scene:${battleState.battle?.id}`);
   sceneCatalogLoader = loadCharacterCatalog;
   return (
@@ -102,6 +108,7 @@ afterEach(async () => {
   getDefaultStore().set(userContext.userBattleAtom, undefined);
   clients.splice(0).forEach((queryClient) => queryClient.clear());
   loadingEvents.length = 0;
+  endTurn.mockClear();
   sceneCatalogLoader = undefined;
   heldSceneCatalog = undefined;
   vi.restoreAllMocks();
@@ -1169,7 +1176,7 @@ it("uses stun-adjusted AP for action feedback, deselection and keyboard selectio
   expect(store.get(userContext.combatActionIdAtom)).toBe("basicHeal");
 });
 
-it("clears a selected End Turn when the player's next round begins, keeping other basic moves", async () => {
+it("ends the turn directly without selecting an action, keeping other basic moves across rounds", async () => {
   const battle = makeCompleteBattle({
     id: "end-turn-selection",
     version: 1,
@@ -1189,7 +1196,8 @@ it("clears a selected End Turn when the player's next round begins, keeping othe
       }),
     );
   fireEvent.click(await view.findByRole("button", { name: "End Turn" }));
-  expect(store.get(userContext.combatActionIdAtom)).toBe("wait");
+  expect(endTurn).toHaveBeenCalledTimes(1);
+  expect(store.get(userContext.combatActionIdAtom)).toBeUndefined();
   await nextRound(2);
   await waitFor(() =>
     expect(store.get(userContext.combatActionIdAtom)).toBeUndefined(),
@@ -1197,12 +1205,15 @@ it("clears a selected End Turn when the player's next round begins, keeping othe
 
   fireEvent.click(view.getByRole("button", { name: "Move" }));
   expect(store.get(userContext.combatActionIdAtom)).toBe("move");
+  fireEvent.click(view.getByRole("button", { name: "End Turn" }));
+  expect(endTurn).toHaveBeenCalledTimes(2);
+  expect(store.get(userContext.combatActionIdAtom)).toBe("move");
   await nextRound(3);
   await act(async () => {});
   expect(store.get(userContext.combatActionIdAtom)).toBe("move");
 });
 
-it("clears a selection that is no longer offered, such as End Turn once its AP is spent", async () => {
+it("clears an unavailable targeted action once its AP is spent without ending the turn", async () => {
   const battle = makeCompleteBattle({
     id: "spent-end-turn",
     version: 1,
@@ -1214,8 +1225,8 @@ it("clears a selection that is no longer offered, such as End Turn once its AP i
     { layoutOrder: ["battlefield", "actions"] },
   );
   const store = getDefaultStore();
-  fireEvent.click(await view.findByRole("button", { name: "End Turn" }));
-  expect(store.get(userContext.combatActionIdAtom)).toBe("wait");
+  fireEvent.click(await view.findByRole("button", { name: "Basic Heal" }));
+  expect(store.get(userContext.combatActionIdAtom)).toBe("basicHeal");
   await act(async () =>
     queryClient.setQueryData(["combat", battle.id], {
       battle: {
@@ -1229,6 +1240,10 @@ it("clears a selection that is no longer offered, such as End Turn once its AP i
   await waitFor(() =>
     expect(store.get(userContext.combatActionIdAtom)).toBeUndefined(),
   );
+  fireEvent.click(view.getByRole("button", { name: "Basic Heal" }));
+  fireEvent.keyDown(document, { key: "h" });
+  expect(store.get(userContext.combatActionIdAtom)).toBeUndefined();
+  expect(endTurn).not.toHaveBeenCalled();
 });
 
 it("starts each battle and each visit without the previous battle's selection", async () => {

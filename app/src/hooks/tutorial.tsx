@@ -1,7 +1,7 @@
 "use client";
 
 import { atom, useAtomValue } from "jotai";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import {
@@ -99,13 +99,6 @@ export const useTutorialStep = () => {
     !!staticStep &&
     !staticStep.onCombatWin &&
     !staticStep.onCombatLoss;
-  // Touch screens have no keyboard shortcuts to teach.
-  const isTouch = useSyncExternalStore(
-    subscribeToPointer,
-    isCoarsePointer,
-    () => false,
-  );
-
   // Only a guided combat lesson, or one just past a fight, follows the battle; every
   // other caller reads constant atoms, so battle updates and action selection do not
   // re-render it.
@@ -286,11 +279,7 @@ export const useTutorialStep = () => {
         : battleOver;
     }
     if (coachingKey) {
-      return getCoachedCombatStep(
-        staticStep,
-        JSON.parse(coachingKey) as FightCoaching,
-        isTouch,
-      );
+      return getCoachedCombatStep(staticStep, JSON.parse(coachingKey) as FightCoaching);
     }
     // Until the battle shows whose turn it is (loading, or between rounds), a fight
     // begun from another page keeps its lesson here rather than pointing back there.
@@ -314,14 +303,13 @@ export const useTutorialStep = () => {
             actionName: guidanceActionName,
             reason: guidanceReason,
           };
-    return getGuidedCombatStep(staticStep, guidance, guidanceDistance, isTouch);
+    return getGuidedCombatStep(staticStep, guidance, guidanceDistance);
   }, [
     staticStep,
     way,
     pathname,
     inBattle,
     hasLeftBattle,
-    isTouch,
     guidanceKind,
     guidanceActionId,
     guidanceActionName,
@@ -468,28 +456,11 @@ const getWayStep = (
   gameMenuLead: typeof step.wayLead === "string" ? step.wayLead : way.lead,
 });
 
-/** A primary pointer as coarse as a finger: a touch screen. */
-const COARSE_POINTER_QUERY = "(pointer: coarse)";
-
-const coarsePointerQuery = () =>
-  typeof window.matchMedia === "function"
-    ? window.matchMedia(COARSE_POINTER_QUERY)
-    : null;
-
-const isCoarsePointer = () => coarsePointerQuery()?.matches ?? false;
-
-const subscribeToPointer = (onChange: () => void) => {
-  const query = coarsePointerQuery();
-  query?.addEventListener("change", onChange);
-  return () => query?.removeEventListener("change", onChange);
-};
-
 /** The combat lesson's live instruction, worded for what the player should do now. */
 const getGuidedCombatStep = (
   step: TutorialStepConfig,
   guidance: TutorialCombatGuidance | { kind: "auto" },
   distanceToEnemy: number | null,
-  isTouch: boolean,
 ): TutorialStepConfig => {
   // A move ends next to the opponent once only one tile separates them.
   const isOneTileAway = distanceToEnemy === 2;
@@ -518,6 +489,16 @@ const getGuidedCombatStep = (
     };
   }
   const name = guidance.actionName;
+  if (guidance.reason === "end") {
+    return {
+      ...base,
+      title: "End your turn",
+      description:
+        "Nothing useful is left to do with the Action Points you have. Ending your turn refills them for the next round.",
+      action: `Tap ${name} to end your turn.`,
+      elementIds: [`tutorial-combat-action-${guidance.actionId}`],
+    };
+  }
   if (guidance.kind === "select") {
     if (guidance.reason === "move") {
       return {
@@ -526,16 +507,6 @@ const getGuidedCombatStep = (
         description: isOneTileAway
           ? "One step and your opponent is in reach. Moving one tile costs 10 AP."
           : "Your opponent is out of reach. Moving one tile costs 10 AP.",
-        action: `Select ${name}.`,
-        elementIds: [`tutorial-combat-action-${guidance.actionId}`],
-      };
-    }
-    if (guidance.reason === "end") {
-      return {
-        ...base,
-        title: "End your turn",
-        description:
-          "Nothing useful is left to do with the Action Points you have. Ending your turn refills them for the next round.",
         action: `Select ${name}.`,
         elementIds: [`tutorial-combat-action-${guidance.actionId}`],
       };
@@ -562,23 +533,15 @@ const getGuidedCombatStep = (
         ? isOneTileAway
           ? "One more tile"
           : "Pick a tile"
-        : guidance.reason === "end"
-          ? "End your turn"
-          : "Pick your target",
+        : "Pick your target",
     description:
       guidance.reason === "move"
         ? "Highlighted tiles are within reach. Step onto a tile next to your opponent."
-        : guidance.reason === "end"
-          ? isTouch
-            ? "End Turn targets yourself."
-            : "End Turn targets yourself. Shortcut: press W."
-          : "Tap your opponent on the battlefield to attack.",
+        : "Tap your opponent on the battlefield to attack.",
     action:
       guidance.reason === "move"
         ? "Tap a highlighted tile next to your opponent."
-        : guidance.reason === "end"
-          ? "Tap your own character."
-          : "Tap your opponent.",
+        : "Tap your opponent.",
     elementIds: [TUTORIAL_COMBAT_TILE_ID, "tutorial-combat-field"],
   };
 };
@@ -592,9 +555,8 @@ const getGuidedCombatStep = (
 const getCoachedCombatStep = (
   step: TutorialStepConfig,
   coaching: FightCoaching,
-  isTouch: boolean,
 ): TutorialStepConfig => {
-  const coached = describeCoachedTurn(step, coaching, isTouch);
+  const coached = describeCoachedTurn(step, coaching);
   // A fight with opening words leads its first round with them, until the player picks
   // something to do.
   if (!coaching.isOpening || !step.fightOpening || coaching.situation !== "choose")
@@ -611,7 +573,6 @@ const getCoachedCombatStep = (
 const describeCoachedTurn = (
   step: TutorialStepConfig,
   coaching: FightCoaching,
-  isTouch: boolean,
 ): TutorialStepConfig & { description: string } => {
   const { distanceToEnemy: distance, actionPoints, inReach } = coaching;
   const name = coaching.actionName ?? "";
@@ -651,9 +612,7 @@ const describeCoachedTurn = (
         title: "End your turn",
         description:
           "Ending your turn hands it to your opponent and refills your Action Points for the next round.",
-        action: isTouch
-          ? "Tap yourself to end the turn."
-          : "Tap yourself to end the turn, or press W.",
+        action: "Tap End Turn to end the turn.",
       };
     case "endEarly":
       return {
@@ -663,7 +622,7 @@ const describeCoachedTurn = (
           inReach.length > 0
             ? `End Turn is selected, but you still have ${actionPoints} AP, and your opponent is ${away} away. In reach right now: ${inReach.join(", ")}.`
             : `End Turn is selected, but you still have ${actionPoints} AP. Your opponent is ${away} away, so you could still close the distance.`,
-        action: `${actionPoints} AP left: choose an action, or tap yourself to end early.`,
+        action: `${actionPoints} AP left: choose an action, or tap End Turn to end early.`,
       };
     case "target":
       return {
@@ -677,9 +636,7 @@ const describeCoachedTurn = (
         ...base,
         title: "Turn spent",
         description: `With ${actionPoints} AP left there is nothing more you can do this turn.`,
-        action: isTouch
-          ? `${actionPoints} AP left: end your turn with End Turn.`
-          : `${actionPoints} AP left: end your turn with End Turn, or press W.`,
+        action: `${actionPoints} AP left: end your turn with End Turn.`,
       };
     default:
       return {
@@ -691,8 +648,8 @@ const describeCoachedTurn = (
             : `You have ${actionPoints} AP, and your opponent is ${away} away, out of reach of everything you have. Close the distance first.`,
         action:
           inReach.length > 0
-            ? `${actionPoints} AP · in reach: ${inReach.join(", ")}`
-            : `${actionPoints} AP · nothing reaches yet: move closer`,
+            ? `${actionPoints} AP · Select ${inReach.length === 1 ? inReach[0] : "an in-range attack"}, then tap your opponent.`
+            : `${actionPoints} AP · Select Move to get closer, then attack your opponent.`,
       };
   }
 };
