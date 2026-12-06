@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import type { HotkeyTarget } from "@/layout/HotkeyControls";
 import { HotkeyCaptureDialog } from "@/layout/HotkeyControls";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -63,6 +64,50 @@ it("binds a pressed key and ignores modifier chords", () => {
   expect(onAssign).toHaveBeenCalledWith("k");
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+for (const key of ["k", "Backspace", "Delete", "Remove hotkey"]) {
+  it(`shows the current assignment refusal after an unsupported key then ${key}`, () => {
+    const onClose = vi.fn();
+    const assignmentError =
+      key === "k"
+        ? "K is used by an item in Travel. Change it there first."
+        : "Loadouts are not ready. Try again shortly.";
+    const onAssign = vi.fn((_value: string) => false);
+    const target: HotkeyTarget = {
+      id: "fireball",
+      name: "Fireball",
+      kind: "jutsu",
+    };
+    const Capture = () => {
+      const [error, setError] = useState<string>();
+      return (
+        <HotkeyCaptureDialog
+          target={target}
+          currentKey="f"
+          assignmentError={error}
+          onAssign={(value) => {
+            setError(assignmentError);
+            return onAssign(value);
+          }}
+          onClose={onClose}
+        />
+      );
+    };
+    const view = render(<Capture />);
+    fireEvent.keyDown(window, { key: "F1" });
+    expect(view.getByRole("alert").textContent).toContain("Use a letter");
+    expect(onAssign).not.toHaveBeenCalled();
+
+    if (key === "Remove hotkey") {
+      fireEvent.click(view.getByRole("button", { name: key }));
+    } else {
+      fireEvent.keyDown(window, { key });
+    }
+    expect(view.getByRole("alert").textContent).toBe(assignmentError);
+    expect(onAssign).toHaveBeenCalledWith(key === "k" ? "k" : "");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+}
 
 for (const key of ["Escape", "k"]) {
   it(`returns focus to each opener after ${key === "Escape" ? "cancellation" : "assignment"}, including target changes`, async () => {

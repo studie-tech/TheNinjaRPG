@@ -57,6 +57,10 @@ it("patches the confirmed stacks into home storage", async () => {
   act(() => move.result.current.moveItems(["ore"], true));
   await waitFor(() => expect(move.updateInventory).toHaveBeenCalledTimes(1));
   expect(move.invalidateInventory).not.toHaveBeenCalled();
+  expect(toast.showMutationToast).toHaveBeenCalledWith(
+    expect.objectContaining({ success: true }),
+    { hideSuccess: true },
+  );
   move.queryClient.clear();
 });
 
@@ -88,6 +92,29 @@ it("reconciles refused stacks after a partially successful storage move", async 
   act(() => move.result.current.moveItems(["ore", "pill"], true));
   await waitFor(() => expect(move.invalidateInventory).toHaveBeenCalledTimes(1));
   expect(move.updateInventory).not.toHaveBeenCalled();
+  expect(toast.showMutationToast).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message:
+        "Stored 1 item in your home. 1 stayed: Ore is already in your home storage.",
+    }),
+    { hideSuccess: false },
+  );
+  move.queryClient.clear();
+});
+
+it("keeps the refresh advisory visible when concurrent changes leave moves unconfirmed", async () => {
+  const response: Result = {
+    success: true,
+    message: "Some items changed while moving. Your inventory will be refreshed.",
+    refused: [],
+  };
+  const move = renderMove(response);
+  act(() => move.result.current.moveItems(["ore"], true));
+  await waitFor(() => expect(move.invalidateInventory).toHaveBeenCalledTimes(1));
+  expect(move.updateInventory).not.toHaveBeenCalled();
+  expect(toast.showMutationToast).toHaveBeenCalledWith(response, {
+    hideSuccess: false,
+  });
   move.queryClient.clear();
 });
 

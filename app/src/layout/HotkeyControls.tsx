@@ -45,6 +45,7 @@ export function HotkeyCaptureDialog({
     if (["Tab", "Enter", " ", "Shift"].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
+    setError(undefined);
     if (event.key === "Backspace" || event.key === "Delete") {
       if (onAssign("") !== false) onClose();
       return;
@@ -106,6 +107,7 @@ export function HotkeyCaptureDialog({
           <Button
             variant="outline"
             onClick={() => {
+              setError(undefined);
               if (onAssign("") !== false) onClose();
             }}
           >

@@ -25,7 +25,9 @@ export const useHomeStorageMove = ({
   const { mutate, isPending } = api.home.moveUserItems.useMutation({
     onMutate: prepareInventoryUpdate,
     onSuccess: async (data, input, snapshot) => {
-      showMutationToast(data, { hideSuccess: true });
+      showMutationToast(data, {
+        hideSuccess: data.refused.length === 0 && data.movedUserItemIds !== undefined,
+      });
       onMoved?.(data);
       // Refused stacks may have changed elsewhere, even when other stacks moved.
       if (!data.success || data.refused.length > 0) {
