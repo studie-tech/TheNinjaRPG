@@ -16,9 +16,58 @@ import {
   SkinnedMesh,
   Vector3,
 } from "three";
+import { extendCharacterClothRig } from "@/libs/rendering/world3d/characterCloth";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+
+it.each([93, 127])(
+  "composes bounded pieces within the total rig budget from %s base joints",
+  (count) => {
+    const root = new Group(),
+      bones = Array.from({ length: count }, (_, i) => {
+        const bone = new Bone();
+        bone.name = `base_${i}`;
+        root.add(bone);
+        return bone;
+      }),
+      geometry = new BufferGeometry(),
+      material = new MeshStandardMaterial(),
+      pieces = ["hair", "cape"].map((name) => {
+        const parent = new Bone(),
+          mesh = new SkinnedMesh(geometry, material),
+          joints = Array.from({ length: 9 }, (_, i) => {
+            const bone = new Bone();
+            bone.name = `cloth_${name}_${i}`;
+            bone.userData.characterCloth = { length: 0.1 };
+            return bone;
+          });
+        parent.name = "base_0";
+        parent.add(...joints);
+        mesh.skeleton = new Skeleton([parent, ...joints]);
+        return { meshes: [mesh], parent };
+      });
+    try {
+      if (count === 127) {
+        expect(() => extendCharacterClothRig(root, bones, pieces)).toThrow(
+          "128 total joints",
+        );
+        expect(bones).toHaveLength(128);
+      } else {
+        expect(extendCharacterClothRig(root, bones, pieces)).toHaveLength(18);
+        expect(bones).toHaveLength(111);
+        expect(root.getObjectByName("cloth_hair_0")?.parent).toBe(bones[0]);
+        expect(root.getObjectByName("cloth_cape_8")?.parent).toBe(bones[0]);
+      }
+      for (const piece of pieces) expect(piece.parent.children).toHaveLength(9);
+    } finally {
+      for (const piece of pieces)
+        for (const mesh of piece.meshes) mesh.skeleton.dispose();
+      geometry.dispose();
+      material.dispose();
+    }
+  },
+);
 
 const fixture = (support?: [number, number, number][], gravity = 1) => {
   const root = new Group(),
