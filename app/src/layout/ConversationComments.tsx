@@ -43,6 +43,18 @@ export const ConversationComments = ({
   const [previousGroups, setPreviousGroups] = useState<CommentGroup[]>([]);
   const groups = groupMatchNotices(ordered ?? [], previousGroups);
   if (groups !== previousGroups) setPreviousGroups(groups);
+  const updateDisclosure = (
+    key: string,
+    field: "isOpen" | "isFocused",
+    value: boolean,
+  ) =>
+    setPreviousGroups((current) => {
+      const target = current.find((group) => group.key === key);
+      if (!target || target[field] === value) return current;
+      return current.map((group) =>
+        group === target ? { ...group, [field]: value } : group,
+      );
+    });
   const sentinelIndex = compact ? 0 : groups.length - 1;
   const renderComment = (
     comment: ReturnedComment,
@@ -80,7 +92,12 @@ export const ConversationComments = ({
         return (
           // Pagination must observe a visible wrapper even when its notices are collapsed.
           <div key={group.key} ref={ref}>
-            <MatchNoticeGroup count={group.comments.length} compact={compact}>
+            <MatchNoticeGroup
+              count={group.comments.length}
+              compact={compact}
+              onOpenChange={(value) => updateDisclosure(group.key, "isOpen", value)}
+              onFocusChange={(value) => updateDisclosure(group.key, "isFocused", value)}
+            >
               {group.comments.map((comment) => renderComment(comment))}
             </MatchNoticeGroup>
           </div>
@@ -95,14 +112,23 @@ function MatchNoticeGroup({
   count,
   compact,
   children,
+  onOpenChange,
+  onFocusChange,
 }: {
   count: number;
   compact?: boolean;
   children: ReactNode;
+  onOpenChange: (value: boolean) => void;
+  onFocusChange: (value: boolean) => void;
 }) {
   return (
     <details
       data-match-notices
+      onToggle={(event) => onOpenChange(event.currentTarget.open)}
+      onFocusCapture={() => onFocusChange(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange(false);
+      }}
       className={cn(
         "group rounded-md border border-dashed text-[12px]",
         compact ? "mx-[8px]" : "bg-popover mb-1",
@@ -181,19 +207,36 @@ function groupMatchNotices(
   }
   const previousKeys = new Map(
     previous.flatMap((group) =>
-      group.comments.map((comment) => [comment.id, group.key] as const),
+      group.comments.map((comment) => [comment.id, group] as const),
     ),
   );
   const usedKeys = new Set<string>();
   const next = groups.map((comments) => {
-    const retained = comments
-      .map((comment) => previousKeys.get(comment.id))
-      .find((key) => key !== undefined && !usedKeys.has(key));
-    let key = retained ?? comments[0].id;
+    const candidates = Array.from(
+      new Set(
+        comments
+          .map((comment) => previousKeys.get(comment.id))
+          .filter(
+            (group): group is CommentGroup =>
+              group !== undefined && !usedKeys.has(group.key),
+          ),
+      ),
+    );
+    // Keep an active disclosure when removing a player message joins two runs.
+    const retained =
+      candidates.find((group) => group.isFocused) ??
+      candidates.find((group) => group.isOpen) ??
+      candidates[0];
+    let key = retained?.key ?? comments[0].id;
     // Deleting a message can merge runs; inserting one can split a run into two.
     while (usedKeys.has(key)) key = `notices-${key}`;
     usedKeys.add(key);
-    return { key, comments };
+    return {
+      key,
+      comments,
+      isOpen: retained?.isOpen ?? false,
+      isFocused: retained?.isFocused ?? false,
+    };
   });
   return next.length === previous.length &&
     next.every((group, i) => {
@@ -208,7 +251,12 @@ function groupMatchNotices(
     : next;
 }
 
-type CommentGroup = { key: string; comments: ReturnedComment[] };
+type CommentGroup = {
+  key: string;
+  comments: ReturnedComment[];
+  isOpen: boolean;
+  isFocused: boolean;
+};
 
 type ReturnedComment =
   RouterOutputs["comments"]["getConversationComments"]["data"][number];

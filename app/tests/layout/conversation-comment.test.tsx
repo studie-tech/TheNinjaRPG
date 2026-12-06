@@ -622,6 +622,46 @@ describe("grouped battle notifications", () => {
   );
 
   it.each([false, true])(
+    "keeps the open or focused disclosure when deleting a message merges groups (compact: %p)",
+    async (compact) => {
+      for (const focused of [false, true]) {
+        const newer = notice("newer");
+        const separator = row("separator");
+        const older = notice("older");
+        const props = listProps([newer, separator, older]);
+        const view = render(<ConversationComments {...props} compact={compact} />);
+        const groups = Array.from(
+          view.container.querySelectorAll<HTMLDetailsElement>("[data-match-notices]"),
+        );
+        const first = groups[0]!;
+        const active = groups[1]!;
+        const summary = active.querySelector("summary")!;
+        await act(async () => {
+          if (focused) fireEvent.click(first.querySelector("summary")!);
+          fireEvent.click(summary);
+          // Native details dispatches its toggle event on the next task.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (focused) summary.focus();
+        });
+        expect(active.open).toBe(true);
+        view.rerender(
+          <ConversationComments
+            {...props}
+            compact={compact}
+            deletedCommentIds={new Set(["separator"])}
+          />,
+        );
+        expect(view.container.querySelectorAll("[data-match-notices]")).toHaveLength(1);
+        expect(view.container.querySelector("[data-match-notices]")).toBe(active);
+        expect(active.open).toBe(true);
+        expect(summary.textContent).toContain("2 battle notifications");
+        if (focused) expect(document.activeElement).toBe(summary);
+        view.unmount();
+      }
+    },
+  );
+
+  it.each([false, true])(
     "retains an open group as notices arrive and updates its count after deletion (compact: %p)",
     (compact) => {
       const oldest = notice("oldest");
