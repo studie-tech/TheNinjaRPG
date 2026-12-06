@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { Color } from "three";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/libs/shadui";
 import { clothingSwatches } from "@/validators/spriteWardrobe";
@@ -11,6 +12,7 @@ export function CharacterColorSwatches({
   value,
   values,
   skin,
+  palette,
   onChange,
   automaticLabel = "Match main color",
 }: {
@@ -18,6 +20,7 @@ export function CharacterColorSwatches({
   value: string;
   values: string[];
   skin?: boolean;
+  palette?: Record<string, [number, number, number]>;
   onChange: (value: string) => void;
   automaticLabel?: string;
 }) {
@@ -44,7 +47,7 @@ export function CharacterColorSwatches({
             )}
             style={{
               backgroundColor:
-                skin && color === "black" ? "#69452e" : (swatches[color] ?? color),
+                skin && color === "black" ? "#69452e" : swatchColor(color, palette),
               backgroundImage:
                 color === "original"
                   ? "conic-gradient(#963c4b 0deg 90deg, #c7a55c 90deg 180deg, #365b82 180deg 270deg, #3e6961 270deg)"
@@ -71,6 +74,16 @@ export function CharacterColorSwatches({
 
 const titleCase = (name: string) =>
   name.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+/** Authored dyes are linear RGB; CSS swatches display their sRGB equivalent. */
+const swatchColor = (
+  name: string,
+  palette: Record<string, [number, number, number]> | undefined,
+) => {
+  const tint = palette?.[name];
+  return tint ? new Color(...tint).getStyle() : (swatches[name] ?? name);
+};
+
 const swatches: Record<string, string> = {
   ...clothingSwatches,
   light: "#e8bf9e",

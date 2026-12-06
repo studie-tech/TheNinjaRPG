@@ -270,6 +270,13 @@ export function CharacterAssetEditor({
                     value={model.metadata.defaultColor}
                     values={characterDesignColors(design)}
                     skin={["body", "head"].includes(model.metadata.category)}
+                    palette={
+                      ["body", "head", "hair", "beard"].includes(
+                        model.metadata.category,
+                      )
+                        ? undefined
+                        : model.metadata.materialPalette
+                    }
                     onChange={(defaultColor) => metadata({ defaultColor })}
                   />
                 )}
