@@ -61,6 +61,7 @@ export const createWorldTravelScene = async (
 ) => {
   const game = createWorldScene({
     ...options,
+    stencil: true,
     surface: "travel",
     height: () =>
       options.mount.closest<HTMLElement>("[data-travel-viewport]")?.clientHeight ||
