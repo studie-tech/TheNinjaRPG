@@ -260,6 +260,42 @@ it("keeps the elder's robe, headpiece, natural hair and trident dyes independent
   ).toBe(player);
 });
 
+it("keeps the flutist's wrap, instrument and gourd dyes separate", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQPyaAVjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+    appearance = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "reed-coat")?.materialColors,
+  ).toEqual({ secondary: "reed-dark", trim: "reed-edge" });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "bamboo-flute")
+      ?.materialColors,
+  ).toEqual({ trim: "binding", secondary: "bore" });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "hip-gourd")?.materialColors,
+  ).toEqual({ trim: "cord", cloth: "tassel" });
+  for (const [profile, color] of [
+    ["reed-coat", "reed"],
+    ["bamboo-flute", "bamboo"],
+    ["hip-gourd", "gourd"],
+  ])
+    expect(appearance?.layers.find((layer) => layer.profile === profile)?.color).toBe(
+      color,
+    );
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("does not assign a named outfit to shared fallback artwork", () => {
   expect(
     resolveWorldActorAppearance({
