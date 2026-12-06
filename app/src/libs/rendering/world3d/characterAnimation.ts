@@ -1,6 +1,7 @@
 import references from "@/drizzle/data/characterModels/animations.json";
 import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import type { CharacterModelAnimations } from "@/validators/characterModel";
 import type {
   CharacterAnimationName,
   CharacterBody,
@@ -11,10 +12,11 @@ import type {
 export const acquireCharacterModelAnimation = (
   body: CharacterBody,
   animation: CharacterAnimationName,
+  sources?: CharacterModelAnimations,
 ) => {
   const mapped = characterPreviewAnimation(animation);
   const key = mapped === "stand" ? "idle" : mapped;
-  const lease = acquireModelMedia(references[body][key]);
+  const lease = acquireModelMedia((sources ?? references[body])[key]);
   return {
     resource: lease.resource.then((model) => {
       const clip = model.animations.find((entry) => entry.name === key);

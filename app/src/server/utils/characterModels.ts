@@ -61,9 +61,15 @@ export const validateCharacterModelResources = async (
       ),
   );
   const resources = new Map(
-    variants
-      .flatMap((variant) => [variant.media, ...(variant.media.textures ?? [])])
-      .map((entry) => [entry.sha256, entry]),
+    [
+      ...variants.flatMap((variant) => [
+        variant.media,
+        ...(variant.media.textures ?? []),
+      ]),
+      ...Object.values(model.variants).flatMap((body) =>
+        Object.values(body.animations ?? {}),
+      ),
+    ].map((entry) => [entry.sha256, entry]),
   );
   if (
     [...resources.values()].reduce((sum, entry) => sum + entry.bytes, 0) >
@@ -76,12 +82,16 @@ export const validateCharacterModelResources = async (
     string,
     Awaited<ReturnType<typeof inspectCharacterModelSurfaces>>
   >();
+  const joints = new Map<string, Set<string>>();
   for (const batch of chunkArray([...changed.values()], 4)) {
     await Promise.all(
       batch.map(async (variant) => {
         const { readModelMedia } = await import("@/libs/rendering/world3d/modelMedia");
         const bytes = await readModelMedia(variant.media, AbortSignal.timeout(30_000));
-        validateCharacterModelDocument(bytes, variant);
+        joints.set(
+          canonicalJson(variant),
+          validateCharacterModelDocument(bytes, variant),
+        );
         surfaces.set(
           canonicalJson(variant),
           await inspectCharacterModelSurfaces(bytes),
@@ -107,6 +117,46 @@ export const validateCharacterModelResources = async (
               );
           }),
         );
+      }),
+    );
+  }
+  // Shared body variants validate each immutable clip once against every consuming rig.
+  const motions = new Map<
+    string,
+    {
+      name: string;
+      media: CharacterModelProfile["variants"]["male"]["main"][number]["media"];
+      joints: Set<string>;
+    }
+  >();
+  for (const body of ["male", "female"] as const) {
+    if (unchanged.has(body)) continue;
+    const source = model.variants[body];
+    for (const [name, media] of Object.entries(source.animations ?? {})) {
+      const key = canonicalJson([name, media]),
+        rig = joints.get(canonicalJson(source.main[0])),
+        held = motions.get(key);
+      if (!rig?.size) throw new Error("Custom motions require a bound body rig.");
+      motions.set(key, {
+        name,
+        media,
+        joints: held
+          ? new Set([...held.joints].filter((joint) => rig.has(joint)))
+          : rig,
+      });
+    }
+  }
+  for (const batch of chunkArray([...motions.values()], 4)) {
+    await Promise.all(
+      batch.map(async ({ name, media, joints }) => {
+        const { readModelMedia } = await import("@/libs/rendering/world3d/modelMedia");
+        const bytes = await readModelMedia(media, AbortSignal.timeout(30_000));
+        validateCharacterModelDocument(
+          bytes,
+          { media, parts: [], attachments: [] },
+          { name, joints },
+        );
+        await inspectCharacterModelSurfaces(bytes, name);
       }),
     );
   }
@@ -202,10 +252,11 @@ export const publishCharacterModel = async (
   };
 };
 
-/** Require bounded embedded glTF geometry and exact selected nodes before it can enter the character library. */
+/** Require bounded glTF geometry or texture-free motions targeting the selected body's joints before publication. */
 export const validateCharacterModelDocument = (
   bytes: Uint8Array,
   variant: CharacterModelProfile["variants"]["male"]["main"][number],
+  animation?: { name: string; joints: ReadonlySet<string> },
 ) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (
@@ -219,11 +270,10 @@ export const validateCharacterModelDocument = (
   const length = view.getUint32(12, true);
   if (length > 2 * 1024 * 1024 || 20 + length > bytes.length)
     throw new Error("The model document exceeds its size limit.");
-  const document = modelDocumentValidator.parse(
-    JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + length)),
-    ),
+  const raw = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + length)),
   );
+  const document = modelDocumentValidator.parse(raw);
   const { nodes, accessors, meshes, buffers, bufferViews, skins } = document;
   if (
     buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0) > 32 * 1024 * 1024 ||
@@ -289,6 +339,45 @@ export const validateCharacterModelDocument = (
     document.images?.some((image) => !image.uri || !textures.has(image.uri))
   )
     throw new Error("Character models may use only their declared image dependencies.");
+  if (animation) {
+    if (
+      meshes.length ||
+      skins.length ||
+      document.images.length ||
+      document.materials.length
+    )
+      throw new Error("Character motions must contain only animation data.");
+    const clip = motionDocumentValidator.parse(raw).animations[0]!;
+    if (clip.name !== animation.name || !clip.channels.length)
+      throw new Error("The character motion has a missing or incorrect name.");
+    const targets = new Set<string>();
+    for (const channel of clip.channels) {
+      const sampler = clip.samplers[channel.sampler],
+        node = nodes[channel.target.node],
+        input = sampler && accessors[sampler.input],
+        output = sampler && accessors[sampler.output],
+        target = `${channel.target.node}:${channel.target.path}`;
+      if (
+        !node?.name ||
+        !animation.joints.has(node.name) ||
+        nodes.filter((other) => other.name === node.name).length !== 1 ||
+        targets.has(target) ||
+        !input ||
+        !output ||
+        input.count !== output.count ||
+        input.count > 30 * 240 + 1 ||
+        input.type !== "SCALAR" ||
+        input.componentType !== 5126 ||
+        output.componentType !== 5126 ||
+        output.type !== (channel.target.path === "rotation" ? "VEC4" : "VEC3")
+      )
+        throw new Error(
+          "The character motion must target unique body joints with bounded keyframes.",
+        );
+      targets.add(target);
+    }
+    return new Set<string>();
+  }
   const required = [
     ...variant.parts.map((part) => part.node),
     ...variant.attachments.map((entry) => entry.node),
@@ -329,6 +418,7 @@ export const validateCharacterModelDocument = (
     }
   if (!triangles || triangles > 100_000)
     throw new Error("A character model must contain at most 100,000 triangles.");
+  const selectedJoints = new Set<string>();
   for (const part of variant.parts.filter((part) => part.skinned)) {
     const index = nodes.findIndex((node) => node.name === part.node),
       visited = new Set<number>();
@@ -347,6 +437,7 @@ export const validateCharacterModelDocument = (
             skin.joints.length
         )
           throw new Error("The character rig has missing or duplicate joints.");
+        for (const joint of skin.joints) selectedJoints.add(nodes[joint]!.name!);
         return true;
       }
       return (node.children ?? []).some(inspect);
@@ -354,6 +445,7 @@ export const validateCharacterModelDocument = (
     if (!inspect(index))
       throw new Error("A skinned part must contain a mesh bound to the character rig.");
   }
+  return selectedJoints;
 };
 
 const modelIndex = z.number().int().nonnegative();
@@ -439,7 +531,13 @@ const modelDocumentValidator = z.object({
     .max(16)
     .default([]),
   accessors: z
-    .array(z.object({ count: z.number().int().positive().max(300_000) }))
+    .array(
+      z.object({
+        count: z.number().int().positive().max(300_000),
+        type: z.string().optional(),
+        componentType: modelIndex.optional(),
+      }),
+    )
     .max(4096)
     .default([]),
   meshes: z
@@ -460,6 +558,38 @@ const modelDocumentValidator = z.object({
     )
     .max(512)
     .default([]),
+});
+
+const motionDocumentValidator = z.object({
+  animations: z
+    .array(
+      z.object({
+        name: z.string(),
+        samplers: z
+          .array(
+            z.object({
+              input: modelIndex,
+              output: modelIndex,
+              interpolation: z.enum(["LINEAR", "STEP"]).optional(),
+            }),
+          )
+          .min(1)
+          .max(512),
+        channels: z
+          .array(
+            z.object({
+              sampler: modelIndex,
+              target: z.object({
+                node: modelIndex,
+                path: z.enum(["translation", "rotation", "scale"]),
+              }),
+            }),
+          )
+          .min(1)
+          .max(512),
+      }),
+    )
+    .length(1),
 });
 
 const publishModelResource = async (bytes: Buffer, extension: string, type: string) => {
@@ -483,7 +613,7 @@ const publishModelResource = async (bytes: Buffer, extension: string, type: stri
 };
 
 /** Decode changed geometry with the runtime's parser; textures are checked separately without a DOM or GPU. */
-const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
+const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: string) => {
   const [
     { GLTFLoader },
     { MeshoptDecoder },
@@ -514,6 +644,31 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array) => {
     geometries = new Set<BufferGeometry>(),
     shaded = new Set<Material>();
   try {
+    if (animation) {
+      const clip = loaded.animations[0];
+      if (
+        loaded.animations.length !== 1 ||
+        clip?.name !== animation ||
+        !Number.isFinite(clip.duration) ||
+        clip.duration <= 0 ||
+        clip.duration > 30 ||
+        !clip.tracks.length ||
+        clip.tracks.some(
+          (track) =>
+            track.values.some((value) => !Number.isFinite(value)) ||
+            track.times.some(
+              (time, index) =>
+                !Number.isFinite(time) ||
+                time < 0 ||
+                time > 30 ||
+                (index > 0 && time <= track.times[index - 1]!),
+            ),
+        )
+      )
+        throw new Error(
+          "Character motions must contain finite ordered keyframes lasting at most 30 seconds.",
+        );
+    }
     loaded.scene.traverse((node) => {
       if (node.userData.characterCloth) readCharacterClothSettings(node);
       if (!(node instanceof Mesh)) return;

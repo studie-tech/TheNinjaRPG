@@ -85,7 +85,11 @@ export const createCharacterModelMotion = async (options: {
     const held = clips.get(animation);
     if (held) return held.promise;
     if (disposed || failed(animation)) return Promise.resolve();
-    const lease = acquireCharacterModelAnimation(options.appearance.body, animation);
+    const lease = acquireCharacterModelAnimation(
+      options.appearance.body,
+      animation,
+      initial.animationSources,
+    );
     const record: Clip = { lease, promise: Promise.resolve() };
     clips.set(animation, record);
     record.promise = lease.resource
