@@ -131,7 +131,7 @@ function MatchNoticeGroup({
       }}
       className={cn(
         "group rounded-md border border-dashed text-[12px]",
-        compact ? "mx-[8px]" : "bg-popover mb-1",
+        compact ? "mx-[8px]" : "bg-popover mb-3",
       )}
     >
       <summary className="hover:bg-accent focus-visible:outline-ring flex min-h-[28px] cursor-pointer list-none items-center gap-[6px] rounded-md px-[8px] py-[4px] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
