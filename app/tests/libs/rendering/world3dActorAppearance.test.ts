@@ -5,6 +5,33 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("selects the custom molten rig only for its authored NPC media", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/184710dd-a52e-4a52-93d6-39dcab9c1012-3opsc9.webp",
+    expected = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(expected?.layers).toEqual([
+    { slot: "body", profile: "magma-body", color: "original" },
+  ]);
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight: `${image.replace("uploadthing.b-cdn.net", "ui0arpl8sm.ufs.sh")}?width=128`,
+    }),
+  ).toBe(expected);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      spriteAppearance: player,
+      isAi: true,
+      avatar: image,
+    }),
+  ).toBe(player);
+});
+
 it.each([
   ["Hzww9EQvYURJ2rVyuJnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8", "robe"],
   ["Hzww9EQvYURJYiZTrMOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d", "robe"],
