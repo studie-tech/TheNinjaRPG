@@ -74,8 +74,8 @@ export const VillageChooser: React.FC<{
           </p>
           <p className="text-muted-foreground">
             Choose by friends, setting or the bloodline’s elements. Joining does not
-            grant a bloodline: roll for one at the Hospital (chance) or buy it with
-            reputation points.
+            grant a bloodline: roll for one at the Science Building on Wake Island
+            (chance) or buy it with reputation points.
           </p>
           {guide && (
             <p className="border-primary/40 bg-primary/5 mx-auto mt-1 max-w-2xl rounded-lg border px-4 py-2 text-base">
