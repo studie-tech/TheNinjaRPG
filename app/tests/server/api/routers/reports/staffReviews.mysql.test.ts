@@ -86,6 +86,40 @@ describeWithDatabase("private staff reviews", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("shows only current staff and preserves ratings when a staff member leaves and returns", async () => {
+    const caller = await callerFor(reportsRouter, "role-OWNER");
+    const current = await caller.getStaffReviewOverview({ days: 30 });
+    expect(current.staff.map((member) => member.userId).sort()).toEqual(
+      UserRoles.filter((role) => role !== "USER")
+        .map((role) => `role-${role}`)
+        .sort(),
+    );
+    expect(
+      current.staff.find((member) => member.userId === "role-CONTENT"),
+    ).toMatchObject({ total: 0 });
+
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "USER" })
+      .where(eq(userData.userId, "role-MODERATOR"));
+
+    const afterLeaving = await caller.getStaffReviewOverview({ days: 30 });
+    expect(afterLeaving.staff.map((member) => member.userId)).not.toContain(
+      "role-MODERATOR",
+    );
+    expect(afterLeaving.staff.reduce((sum, member) => sum + member.total, 0)).toBe(0);
+
+    await db
+      .update(userData)
+      .set({ role: "MODERATOR" })
+      .where(eq(userData.userId, "role-MODERATOR"));
+    const afterReturning = await caller.getStaffReviewOverview({ days: 30 });
+    expect(
+      afterReturning.staff.find((member) => member.userId === "role-MODERATOR"),
+    ).toMatchObject({ positive: 0, negative: 1, total: 1 });
+  });
+
   it("returns only anonymous current feedback, with no executable markup or external media", async () => {
     const db = await getTestDatabase();
     await db.insert(userReview).values([
