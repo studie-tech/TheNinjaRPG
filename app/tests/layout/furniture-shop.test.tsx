@@ -27,8 +27,11 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { stubDialog } from "../setup/dialog";
 import { actualContentBox } from "../setup/preload";
 import { mockUserContextValue } from "../setup/userContext";
+
+const actualModal = Modal.default;
 
 type Purchase = { itemId: string; stack: number; villageId?: string | null };
 type PurchaseResult = { success: boolean; message: string };
@@ -322,6 +325,8 @@ describe("furniture catalog integration", () => {
   });
 
   it("leads the starter purchase with its consumable summary and keeps details available", async () => {
+    vi.spyOn(Modal, "default").mockImplementation(actualModal);
+    stubDialog();
     tutorialItem = {
       ...furniture,
       id: TUTORIAL_ITEM_ID,
@@ -346,7 +351,14 @@ describe("furniture catalog integration", () => {
     expect(view.getByText("100 ryo each")).toBeTruthy();
     expect(view.getByText("Range: 4 tiles.")).toBeTruthy();
     expect(view.getByText("One is used up each time you throw it.")).toBeTruthy();
-    const details = view.getByText("Advanced item details").closest("details");
+    const summary = view.getByText("Advanced item details");
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+    expect(fireEvent.keyDown(summary, { key: "Enter" })).toBe(true);
+    expect(purchase).not.toHaveBeenCalled();
+    expect(completeTutorialAction).not.toHaveBeenCalled();
+    expect(view.getByRole("dialog")).toBeTruthy();
+    const details = summary.closest("details");
     expect(details?.open).toBe(false);
     expect(details?.textContent).toContain("Complete item effects");
     expect(view.getByText("How many to buy: 3")).toBeTruthy();

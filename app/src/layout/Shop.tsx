@@ -616,7 +616,10 @@ const Shop: React.FC<ShopProps> = (props) => {
               </div>
               {quantitySlider}
               <details className="group bg-muted/40 rounded-md border">
-                <summary className="text-primary flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-2 font-semibold pointer-coarse:min-h-[44px] [&::-webkit-details-marker]:hidden">
+                <summary
+                  data-enter-ignore
+                  className="text-primary flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-2 font-semibold pointer-coarse:min-h-[44px] [&::-webkit-details-marker]:hidden"
+                >
                   Advanced item details
                   <ChevronDown
                     className="h-[16px] w-[16px] shrink-0 group-open:rotate-180 motion-safe:transition-transform"
