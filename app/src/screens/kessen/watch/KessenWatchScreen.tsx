@@ -18,8 +18,9 @@ import { useRequiredUserInfo } from "@/utils/UserContext";
 /**
  * A Kessen duel between two players, watched read-only on the Card Hall's table: both
  * hands hidden, seen from the first player's side, following each turn live until the
- * result. The way back leads to the tavern, where such duels are announced. A player
- * seated in the live duel is sent to the Card Hall, which opens their own table.
+ * result, then replaying the recorded public boards. The way back leads to the tavern,
+ * where duels are announced. A player seated in the live duel is sent to the Card Hall,
+ * which opens their own table.
  */
 export function KessenWatchScreen(props: { params: { matchid: string } }) {
   const { matchid } = props.params;
@@ -43,21 +44,37 @@ export function KessenWatchScreen(props: { params: { matchid: string } }) {
     return (
       <HallBox
         scene={{
-          title: "Spectating",
+          title: match.status === "ACTIVE" ? "Spectating" : "Kessen replay",
           label: `${first.username} vs ${second.username} · ${match.kind === "RANKED" ? "Ranked" : "Friendly"} duel`,
           onLeave: leave,
-          content: (
-            <KessenMatchView
-              key={match.id}
-              payload={match}
-              log={duel.log}
-              catalog={catalog.data.cards}
-              onAction={refuse}
-              onConcede={() => undefined}
-              onClose={leave}
-              spectating
-            />
-          ),
+          content:
+            match.status !== "ACTIVE" && duel.replay ? (
+              <KessenDuelReplay
+                key={match.id}
+                match={match}
+                recording={duel.replay}
+                catalog={catalog.data.cards}
+                onClose={leave}
+              />
+            ) : (
+              <KessenMatchView
+                key={match.id}
+                payload={match}
+                log={duel.log}
+                catalog={catalog.data.cards}
+                onAction={refuse}
+                onConcede={() => undefined}
+                onClose={leave}
+                spectating
+                playbackControls={
+                  match.status !== "ACTIVE" ? (
+                    <p className="shrink-0 p-2 text-sm" role="status">
+                      A replay was not recorded for this duel.
+                    </p>
+                  ) : undefined
+                }
+              />
+            ),
         }}
       >
         {null}
@@ -101,6 +118,11 @@ export function KessenWatchScreen(props: { params: { matchid: string } }) {
 const KessenMatchView = dynamic(
   () => import("@/layout/kessen/match/MatchView").then((mod) => mod.KessenMatchView),
   { ssr: false, loading: () => <Loader explanation="Setting the table" /> },
+);
+
+const KessenDuelReplay = dynamic(
+  () => import("@/layout/kessen/match/DuelReplay").then((mod) => mod.KessenDuelReplay),
+  { ssr: false, loading: () => <Loader explanation="Loading the replay" /> },
 );
 
 const TAVERN_HREF = "/tavern";

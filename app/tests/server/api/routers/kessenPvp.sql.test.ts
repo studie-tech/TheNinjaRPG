@@ -29,6 +29,8 @@ import {
 } from "@/drizzle/schema";
 import { greedyDecide } from "@/libs/kessen/ai";
 import { kessenCardToCardData } from "@/libs/kessen/catalog";
+import { kessenDuelReplayFrames } from "@/libs/kessen/duelReplay";
+import { viewFor } from "@/libs/kessen/engine";
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { Pusher } from "@/libs/pusher";
 import { kessenRouter } from "@/server/api/routers/kessen";
@@ -481,6 +483,7 @@ describeWithDatabase("kessen duels", () => {
       action: greedyDecide(actorView.view, actorView.seat),
     });
     expect(replay.success).toBe(false);
+    expect((await storedOf(matchId)).replay).toEqual(after.replay);
 
     // Match-channel pushes carry the version only; no push carries a hidden instance.
     const channel = pushes.filter((push) => push.channel === matchId);
@@ -612,7 +615,57 @@ describeWithDatabase("kessen duels", () => {
     expect(await watcher.watchMatch({ matchId: "missing" })).toEqual({
       match: null,
       log: null,
+      replay: null,
     });
+  });
+
+  it("keeps finished friendly and ranked duels replayable without writes or private cards", async () => {
+    for (const kind of ["FRIENDLY", "RANKED"]) {
+      const matchId =
+        kind === "FRIENDLY" ? (await friendlyDuel()).id : await rankedDuel();
+      const actor = await pvp(A);
+      const initial = await storedOf(matchId);
+      const turn = await actor.playTurn({
+        matchId,
+        version: 1,
+        action: { t: "mull", cards: [] },
+      });
+      expect(turn.success).toBe(true);
+      const ended = await actor.concede({ matchId });
+      expect(ended.success).toBe(true);
+      const stored = await storedOf(matchId);
+      const before = await matchRow(matchId);
+      const readOnly = aroundStatements(await db(), kessenMatch, () =>
+        Promise.reject(new Error("Replay wrote to the duel")),
+      );
+      const watched = await callerForDatabase(kessenPvpRouter, C, readOnly).watchMatch({
+        matchId,
+      });
+      expect(watched.match?.status).toBe("CONCEDED");
+      if (!watched.replay) throw new Error("Missing replay");
+      const frames = kessenDuelReplayFrames(watched.replay);
+      expect(frames).toHaveLength(3);
+      expect(frames[0]).toEqual(viewFor(initial.engine, null));
+      expect(frames.at(-1)).toEqual(viewFor(stored.engine, null));
+      expectHidden(watched, stored, 0);
+      expectHidden(watched, stored, 1);
+      expect(await matchRow(matchId)).toEqual(before);
+    }
+  });
+
+  it("returns the saved result when an older duel has no recording", async () => {
+    const matchId = (await friendlyDuel()).id;
+    const actor = await pvp(A);
+    await actor.concede({ matchId });
+    const stored = await storedOf(matchId);
+    delete stored.replay;
+    await (await db())
+      .update(kessenMatch)
+      .set({ state: stored as unknown as Record<string, unknown> })
+      .where(eq(kessenMatch.id, matchId));
+    const watched = await (await pvp(C)).watchMatch({ matchId });
+    expect(watched.match?.status).toBe("CONCEDED");
+    expect(watched.replay).toBeNull();
   });
 
   it("passes for a seat whose clock ran out and forfeits it after the timeout limit", async () => {

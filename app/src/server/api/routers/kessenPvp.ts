@@ -74,6 +74,7 @@ import {
   kessenDuelLog,
   kessenDuelPayload,
   kessenDuelSeat,
+  storedDuelOf,
 } from "@/server/utils/kessenPvp";
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import { notifyKessenChallenge } from "@/server/utils/push/kessen";
@@ -90,6 +91,7 @@ import {
   type KessenPvpActiveMatch,
   type KessenPvpLobby,
   type KessenPvpMatchQuery,
+  type KessenPvpWatchQuery,
   kessenActionSchema,
   kessenDeckSourceSchema,
 } from "@/validators/kessen";
@@ -156,14 +158,20 @@ export const kessenPvpRouter = createTRPCRouter({
     }),
 
   watchMatch: protectedProcedure
-    .meta({ mcp: { description: "Watch a Kessen duel between two other players" } })
+    .meta({
+      mcp: { description: "Watch a live Kessen duel or replay a finished duel" },
+    })
     .input(z.object({ matchId: idSchema }))
-    .query(async ({ ctx, input }): Promise<KessenPvpMatchQuery> => {
+    .query(async ({ ctx, input }): Promise<KessenPvpWatchQuery> => {
       // One read and no write: the seats apply clocks that ran out and push the result.
       const [row] = await findKessenPvpMatchById(ctx.drizzle, input.matchId);
-      if (!row) return { match: null, log: null };
+      if (!row) return { match: null, log: null, replay: null };
       const match = kessenDuelPayload(row, null, new Date());
-      return { match, log: kessenDuelLog(row, match, null) };
+      return {
+        match,
+        log: kessenDuelLog(row, match, null),
+        replay: match.status === "ACTIVE" ? null : (storedDuelOf(row).replay ?? null),
+      };
     }),
 
   playTurn: protectedProcedure

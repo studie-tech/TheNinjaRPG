@@ -75,6 +75,7 @@ export const KessenMatchView = ({
   onStartLesson,
   guestNote,
   spectating = false,
+  playbackControls,
 }: KessenMatchViewProps) => {
   const motion = useKessenMotion();
   const [frame, setFrame] = useState<HTMLElement | null>(null);
@@ -415,6 +416,7 @@ export const KessenMatchView = ({
       }}
     >
       <div className="km-layout" inert={sheetOpen || undefined}>
+        {playbackControls}
         {main}
       </div>
       {sheetOpen ? (
@@ -607,4 +609,6 @@ export interface KessenMatchViewProps {
   guestNote?: React.ReactNode;
   /** Watches a duel without a seat: nothing can be played, and both hands stay hidden. */
   spectating?: boolean;
+  /** Replay transport stays accessible above the board and its result overlays. */
+  playbackControls?: React.ReactNode;
 }
