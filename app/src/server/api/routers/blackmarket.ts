@@ -28,7 +28,7 @@ import {
   repTradeLevelMessage,
 } from "@/drizzle/constants";
 import { userData } from "@/drizzle/schema";
-import { getRyoOfferUnfreezeDate } from "@/libs/blackmarket";
+import { getRyoOfferExpiryCutoff, getRyoOfferUnfreezeDate } from "@/libs/blackmarket";
 import {
   getJutsuSlotIncreaseError,
   getJutsuSlotIncreaseLimit,
@@ -40,7 +40,6 @@ import {
 import { getBloodlineElements } from "@/libs/userElements";
 import {
   addElementRoll,
-  deleteRyoTradeForDelistOffer,
   type ExtraSlotPurchase,
   executeResultForTakeOffer,
   fetchActiveUserOffers,
@@ -59,16 +58,13 @@ import {
   updateUserDataForCreateOffer,
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
-import {
-  fetchUser,
-  findUserWithBloodline,
-  refundUserReputationPoints,
-} from "@/queries/profile";
+import { fetchUser, findUserWithBloodline } from "@/queries/profile";
 
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { offsetPage } from "@/server/utils/pagination";
+import { returnRyoOffer } from "@/server/utils/ryoOffers";
 import { getRandomElement } from "@/utils/array";
 import { round } from "@/utils/math";
 import {
@@ -181,11 +177,10 @@ export const blackMarketRouter = createTRPCRouter({
       const canDelist =
         new Date() >= getRyoOfferUnfreezeDate(offer.createdAt) || isOwner;
       if (!canDelist) return errorResponse("Offer is frozen");
+      if (offer.purchaserUserId) return errorResponse("Offer already taken");
       // Mutate
-      await Promise.all([
-        deleteRyoTradeForDelistOffer(ctx.drizzle, input),
-        refundUserReputationPoints(ctx.drizzle, offer.repsForSale, creatorId),
-      ]);
+      const returned = await returnRyoOffer(ctx.drizzle, offer);
+      if (!returned) return errorResponse("Offer was already taken or removed");
       // Response
       return {
         success: true,
@@ -213,6 +208,8 @@ export const blackMarketRouter = createTRPCRouter({
       if (!offer) return errorResponse("Offer not found");
       if (offer.purchaserUserId) return errorResponse("Offer already taken");
       if (offer.creatorUserId === ctx.userId) return errorResponse("Your own offer");
+      const expiryCutoff = getRyoOfferExpiryCutoff(new Date());
+      if (offer.createdAt < expiryCutoff) return errorResponse("Offer has expired");
       if (offer.allowedPurchaserId && offer.allowedPurchaserId !== ctx.userId) {
         return errorResponse("You are not allowed to purchase this offer");
       }
@@ -235,7 +232,12 @@ export const blackMarketRouter = createTRPCRouter({
       }
 
       // Claim the offer and move the ryo and reputation in one guarded statement
-      const result = await executeResultForTakeOffer(ctx.drizzle, offer, ctx.userId);
+      const result = await executeResultForTakeOffer(
+        ctx.drizzle,
+        offer,
+        ctx.userId,
+        expiryCutoff,
+      );
       if (result.rowsAffected === 0) {
         return errorResponse(
           "The offer was taken or a balance changed. Please try again",

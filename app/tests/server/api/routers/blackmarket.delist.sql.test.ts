@@ -62,6 +62,26 @@ describeWithDatabase("blackmarket.delistOffer", () => {
     expect(await sellerReputation()).toBe(10);
   });
 
+  it("refuses to delist a sold offer and refunds nothing", async () => {
+    await listOffer(RYO_FOR_REP_DAYS_FROZEN + 1);
+    await (await getTestDatabase())
+      .update(ryoTrade)
+      .set({ purchaserUserId: "stranger" })
+      .where(eq(ryoTrade.id, "offer"));
+    expect(await delist("seller")).toEqual({
+      success: false,
+      message: "Offer already taken",
+    });
+    expect(await sellerReputation()).toBe(0);
+  });
+
+  it("refunds once when the creator delists twice at the same time", async () => {
+    await listOffer(RYO_FOR_REP_DAYS_FROZEN + 1);
+    const results = await Promise.all([delist("seller"), delist("seller")]);
+    expect(results.filter((result) => result.success)).toHaveLength(1);
+    expect(await sellerReputation()).toBe(10);
+  });
+
   it("lets the site owner delist a frozen offer", async () => {
     await listOffer(0);
     expect(await delist("owner")).toMatchObject({
