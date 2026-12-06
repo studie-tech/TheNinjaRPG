@@ -258,6 +258,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["shadow-body", "body", true],
       ["shadow-head", "head", true],
       ["pact-horns", "headgear", false],
+      ["hair-flowing", "hair", false],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         hidden,
@@ -289,9 +290,48 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "ceremonial-wrap", name: "Custom wrap" },
       { ...asset, id: "pact-horns", name: "Custom horns" },
       { ...asset, id: "crimson-aura", name: "Custom energy effect" },
+      { ...asset, id: "hair-flowing", name: "Custom flowing hair" },
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(before);
+  });
+
+  it("repairs unchanged fitted definitions while keeping custom posters and names", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL("../../drizzle/migrations/0217_next_spiral.sql", import.meta.url),
+        "utf8",
+      );
+    const revisions = [
+      [
+        "ceremonial-wrap",
+        "ac8efeff0b7ef59023f404f7de4bad25c93bf95dd3bb1bd1f419dfbbdc91df84",
+        "1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c",
+      ],
+      [
+        "pact-horns",
+        "846c432c4340e836bff42472ae93ef412b234541b696547d20601793089d460d",
+        "62d481fe166f81a976c719dc933d3ad904effaa5af5600360bf8bce380842da9",
+      ],
+    ] as const;
+    await db.insert(gameAsset).values(
+      revisions.map(([id, sha256]) => ({
+        ...asset,
+        id,
+        name: `Custom ${id}`,
+        characterManifest: { ...asset.characterManifest, sha256 },
+      })),
+    );
+    await runRawSql(migration);
+    const rows = await db.query.gameAsset.findMany();
+    for (const [id, , sha256] of revisions)
+      expect(rows.find((row) => row.id === id)).toMatchObject({
+        name: `Custom ${id}`,
+        image: asset.image,
+        characterManifest: { sha256 },
+      });
+    await runRawSql(migration);
+    expect(await db.query.gameAsset.findMany()).toEqual(rows);
   });
 });
