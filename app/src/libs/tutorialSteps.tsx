@@ -788,7 +788,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Your first companion",
     speaker: bondkeeperElder,
     description:
-      "It refuses to let you out of its sight! Then it belongs with you, if you'll have it. Your <b>first bond is free</b>: take the pup home, or design a companion of your own.",
+      "Your <b>first bond is free</b>: take the pup home, or design your own.",
     action: "Adopt the pup, or tap Design my own.",
     // The page gives its ids to the one control the player needs next.
     elementIds: [
@@ -862,7 +862,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
       <>
         The exam is held in the Administration Building, at the{" "}
         <MapPin className="inline-block h-4 w-4 text-red-500" /> marker. It opens with a
-        fight the moment you arrive. Ready?
+        fight the moment you arrive. Once its portrait is ready, your active companion
+        joins quest battles like this one and acts on its own. Manage it in{" "}
+        <b>Profile → Pet</b>; its <b>Battle</b> tab has the <b>Join me in battle</b>{" "}
+        switch. Ready?
       </>
     ),
     action: "Tap the marker on the Administration Building to walk there.",

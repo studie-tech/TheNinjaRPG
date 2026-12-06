@@ -131,7 +131,7 @@ export function PetAcquisition() {
       stageHeading.current?.focus();
       shouldFocusStage.current = false;
     }
-  }, [stage]);
+  }, [stage, prefersDesign]);
 
   const changeStage = (next: number) => {
     shouldFocusStage.current = true;
@@ -410,14 +410,11 @@ export function PetAcquisition() {
             isBusy={isBusy}
             onAdopt={() => void adoptPup()}
             onDesign={() => {
-              setPrefersDesign(true);
-              // A lesson moves the page to the designer itself.
-              if (!isTutorialActive(userData))
-                stageHeading.current?.scrollIntoView({
-                  behavior: "smooth",
-                  block: "start",
-                });
-              stageHeading.current?.focus({ preventScroll: true });
+              if (prefersDesign) stageHeading.current?.focus();
+              else {
+                shouldFocusStage.current = true;
+                setPrefersDesign(true);
+              }
             }}
           />
         ) : (
@@ -600,7 +597,7 @@ export function PetAcquisition() {
           </div>
         )
       )}
-      {acquiredPetId ? null : (
+      {acquiredPetId || !isDesigning ? null : (
         <>
           {isCollectionFull && data.options.species.length > 0 && (
             <Button
@@ -1001,7 +998,7 @@ const FirstCompanionChoice: React.FC<{
         <div className="grow">
           <p className="flex items-center gap-2 font-bold">
             <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />
-            Design your own
+            Design your own (optional)
           </p>
           <p className="text-sm">
             Choose its species, colours, look and aura, then name it. Its portrait is
@@ -1020,7 +1017,7 @@ const FirstCompanionChoice: React.FC<{
           </ol>
         </div>
         <Button
-          decoration="gold"
+          variant="outline"
           disabled={isBusy}
           onClick={onDesign}
           className="w-full"
