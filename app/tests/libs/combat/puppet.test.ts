@@ -19,6 +19,7 @@ import {
   isPuppetImmune,
   puppetActionBlockedReason,
 } from "@/libs/combat/puppet";
+import { validateActionTarget } from "@/libs/combat/targetValidation";
 import { alignBattle } from "@/libs/combat/turn";
 import type { BattleUserJutsu, CombatAction } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
@@ -875,6 +876,74 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
       latitude: 1,
     });
     expect(res.newBattle.usersState[2]!.curHealth).toBeLessThan(5000);
+  });
+
+  it("lets OTHER_USER actions (such as Basic Attack) target the puppet itself while excluding the puppeteer", () => {
+    const battle = buildPuppetBattle(40);
+    const grid = getBattleGrid(1, battle);
+    const puppeteer = battle.usersState[0]!;
+    const victim = battle.usersState[1]!;
+    const actions = availableUserActions(battle, "p2", true, true);
+    const basicAttack = actions.find((a) => a.id === "basicAttack")!;
+    expect(basicAttack.target).toBe("OTHER_USER");
+
+    const victimTile = grid.getHex({ col: victim.longitude, row: victim.latitude })!;
+    const puppeteerTile = grid.getHex({
+      col: puppeteer.longitude,
+      row: puppeteer.latitude,
+    })!;
+
+    // Highlight / click validation allows puppet self-hit and blocks hitting puppeteer
+    expect(
+      validateActionTarget({
+        user: victim,
+        battle,
+        action: basicAttack,
+        target: victimTile,
+        grid,
+        timeDiff: 0,
+        precomputedUserId: "p2",
+        precomputedActions: actions,
+        sessionUserId: "p1",
+      }).isValid,
+    ).toBe(true);
+    expect(
+      validateActionTarget({
+        user: victim,
+        battle,
+        action: basicAttack,
+        target: puppeteerTile,
+        grid,
+        timeDiff: 0,
+        precomputedUserId: "p2",
+        precomputedActions: actions,
+        sessionUserId: "p1",
+      }).isValid,
+    ).toBe(false);
+
+    // Performing Basic Attack on the puppet's own tile damages the puppet
+    const res = performBattleAction({
+      battle,
+      action: basicAttack,
+      grid,
+      actorId: "p2",
+      longitude: victim.longitude,
+      latitude: victim.latitude,
+    });
+    expect(res.newBattle.usersState[1]!.curHealth).toBeLessThan(5000);
+    expect(res.newBattle.usersState[0]!.curHealth).toBe(3000);
+
+    // Trying to target the puppeteer with OTHER_USER Basic Attack is rejected
+    expect(() =>
+      performBattleAction({
+        battle: res.newBattle,
+        action: basicAttack,
+        grid,
+        actorId: "p2",
+        longitude: puppeteer.longitude,
+        latitude: puppeteer.latitude,
+      }),
+    ).toThrow();
   });
 });
 

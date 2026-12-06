@@ -1404,15 +1404,16 @@ const replacePronouns = (text: string, prefix: string, gender: string | undefine
 
 /**
  * Resolve a tile occupant eligible for the action's target category.
- * ALLY includes the caster's fixed team and self; OPPONENT selects the other team.
- * OTHER_USER accepts either team but excludes the caster.
+ * ALLY includes the allegiance owner's team; OPPONENT selects the other team.
+ * OTHER_USER accepts any combatant except the allegiance owner (so a puppeteer can
+ * force a puppet to hit itself while excluding the puppeteer).
  */
 export const getTargetUser = (
   users: BattleUserState[],
   target: AttackTarget,
   tile: TerrainHex,
   userId: string,
-  allianceUser?: Pick<BattleUserState, "direction">,
+  allianceUser?: Pick<BattleUserState, "userId" | "direction">,
 ) => {
   let result: BattleUserState | undefined;
   const user = users.find((u) => u.userId === userId);
@@ -1436,7 +1437,9 @@ export const getTargetUser = (
       );
     } else if (target === "OTHER_USER") {
       result = users.find(
-        (u) => u.userId !== user.userId && occupiesCombatTile(u, tile.col, tile.row),
+        (u) =>
+          u.userId !== allegianceOwner.userId &&
+          occupiesCombatTile(u, tile.col, tile.row),
       );
     } else if (target === "CHARACTER") {
       result = users.find((u) => occupiesCombatTile(u, tile.col, tile.row));

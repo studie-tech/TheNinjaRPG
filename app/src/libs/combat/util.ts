@@ -1352,8 +1352,8 @@ export const isValidMove = (info: {
   barriers: GroundEffect[];
   clicked: TerrainHex;
   grid?: Grid<TerrainHex>;
-  /** Optional allegiance override (e.g. active puppeteer) for OPPONENT / ALLY checks. */
-  allianceUser?: Pick<BattleUserState, "direction">;
+  /** Optional allegiance override (e.g. active puppeteer) for OPPONENT / ALLY / OTHER_USER checks. */
+  allianceUser?: Pick<BattleUserState, "userId" | "direction">;
 }) => {
   const { action, user, users, target, clicked, barriers, grid, allianceUser } = info;
   const allegianceOwner = allianceUser ?? user;
@@ -1409,7 +1409,7 @@ export const isValidMove = (info: {
       // Opponent = different direction/team from active allegiance owner
       if (opponent && !areBattleAllies(opponent, allegianceOwner)) return true;
     } else if (action.target === "OTHER_USER") {
-      if (opponent && opponent?.userId !== userId) return true;
+      if (opponent && opponent.userId !== allegianceOwner.userId) return true;
     } else if (action.target === "ALLY") {
       // Ally = same direction/team as active allegiance owner
       if (opponent && areBattleAllies(opponent, allegianceOwner)) return true;
@@ -1460,7 +1460,7 @@ export const getAffectedTiles = (info: {
   ground: GroundEffect[];
   userId: string;
   preview?: boolean;
-  allianceUser?: Pick<BattleUserState, "direction">;
+  allianceUser?: Pick<BattleUserState, "userId" | "direction">;
 }) => {
   // Destruct & variables
   const { action, b, a, grid, restrictGrid, users, userId, allianceUser } = info;
