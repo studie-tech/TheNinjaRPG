@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { Color } from "three";
+import { Color } from "three/src/math/Color.js";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/libs/shadui";
 import { clothingSwatches } from "@/validators/spriteWardrobe";
