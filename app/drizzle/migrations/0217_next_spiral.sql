@@ -2721,3 +2721,8 @@ INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, chara
 VALUES ('ceremonial-wrap', 'Ceremonial wrap', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0SkYHw4grYldRWJcD6vE10SjNsXHeA9pVMfQ', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEKDYooLfKL5D7TAFe29bymSaPCIQ846MdzGg","sha256":"ac8efeff0b7ef59023f404f7de4bad25c93bf95dd3bb1bd1f419dfbbdc91df84","bytes":1796,"category":"equipment","format":"model"}'),
 ('pact-horns', 'Swept horns', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8AgIaRkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8QJ5GVkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q","sha256":"846c432c4340e836bff42472ae93ef412b234541b696547d20601793089d460d","bytes":1175,"category":"headgear","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Modular energy effects preserve existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('crimson-aura', 'Crimson aura', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSpYrPr3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgpMNHFcU9cpECTimBdjaqbNn7vQsxGR1wLk4","sha256":"3ee5ed78c1b6ae163eca105deee2e95f13125a9c4fba0956af21699283129a7d","bytes":1337,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
