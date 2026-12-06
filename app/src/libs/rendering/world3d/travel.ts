@@ -84,7 +84,10 @@ export const createWorldTravelScene = async (
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const view = new Frustum(),
     viewMatrix = new Matrix4(),
-    sphere = new Sphere();
+    sphere = new Sphere(),
+    projectionPoint = new Vector3(),
+    focusPoint = new Vector3(),
+    focusBounds = new Box3();
   const markerGeometry = new CylinderGeometry(0.25, 0.35, 1, 6);
   const markerMaterial = new MeshStandardMaterial({ color: "#b49851", roughness: 0.8 });
   const lineMaterial = new LineBasicMaterial({ color: "#67ead4", depthWrite: false });
@@ -150,7 +153,7 @@ export const createWorldTravelScene = async (
     for (const x of [bounds.min.x, bounds.max.x])
       for (const y of [bounds.min.y, bounds.max.y])
         for (const z of [bounds.min.z, bounds.max.z]) {
-          const p = new Vector3(x, y, z).project(game.camera);
+          const p = projectionPoint.set(x, y, z).project(game.camera);
           if (p.z < -1 || p.z > 1) continue;
           const sx = rect.left + ((p.x + 1) * rect.width) / 2,
             sy = rect.top + ((1 - p.y) * rect.height) / 2;
@@ -375,9 +378,9 @@ export const createWorldTravelScene = async (
       const own =
         actors.records.get(`user:${snapshot.viewer?.userId}`)?.root.position ??
         point(snapshot.sector, snapshot.col, snapshot.row);
+      const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
       let cameraMoving = false;
       if (own && !manualCamera) {
-        const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
         const target = focus
           ? new Vector3(
               (own.x + focus.foot.x) / 2,
@@ -394,6 +397,29 @@ export const createWorldTravelScene = async (
         game.controls.update();
       }
       game.camera.updateMatrixWorld(true);
+      if (own && focus && !manualCamera) {
+        const bounds = focusBounds
+          .makeEmpty()
+          .expandByPoint(focusPoint.set(own.x, own.y, own.z))
+          .expandByPoint(focusPoint.set(own.x, own.y + 1.9, own.z))
+          .expandByPoint(focusPoint.set(focus.foot.x, focus.foot.y, focus.foot.z))
+          .expandByPoint(
+            focusPoint.set(focus.foot.x, focus.foot.y + focus.height, focus.foot.z),
+          )
+          .expandByScalar(WORLD_HEX_RADIUS);
+        const box = projectBounds(bounds);
+        const rect = game.canvas.getBoundingClientRect();
+        const fit =
+          box &&
+          Math.min(1, (rect.width * 0.8) / box.width, (rect.height * 0.8) / box.height);
+        if (fit && fit < 0.999) {
+          // Widen guidance without persisting an automatic adjustment as the player's zoom.
+          game.camera.zoom = Math.max(game.controls.minZoom, game.camera.zoom * fit);
+          publishedZoom = game.camera.zoom;
+          if (zoomTimer) clearTimeout(zoomTimer);
+          game.camera.updateProjectionMatrix();
+        }
+      }
       reportAnchors();
       const rect = game.canvas.getBoundingClientRect();
       const sun = worldSunlight(snapshot.lightDate);
