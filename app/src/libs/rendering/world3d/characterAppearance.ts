@@ -286,9 +286,16 @@ const characterModelLayerColors = (
     if (value) for (const region of characterDyeRegions[zone]) regions[region] = value;
   }
   return {
-    skin: (profile.identity.skin ?? fallback.skin)?.[normalize(identity.skin)],
-    hair: (profile.identity.hair ?? fallback.hair)?.[normalize(identity.hair)],
-    eyes: (profile.identity.eyes ?? fallback.eyes)?.[normalize(identity.eyes)],
+    // A garment's standard palette may not contain the actor's custom identity colour.
+    skin:
+      profile.identity.skin?.[normalize(identity.skin)] ??
+      fallback.skin?.[normalize(identity.skin)],
+    hair:
+      profile.identity.hair?.[normalize(identity.hair)] ??
+      fallback.hair?.[normalize(identity.hair)],
+    eyes:
+      profile.identity.eyes?.[normalize(identity.eyes)] ??
+      fallback.eyes?.[normalize(identity.eyes)],
     base: tint(layer.color) ?? tint(profile.metadata.defaultColor),
     materials,
     regions,

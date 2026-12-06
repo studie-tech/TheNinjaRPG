@@ -51,6 +51,37 @@ const profile = (
 };
 
 describe("3D appearance selection", () => {
+  it("inherits custom identity colours absent from a garment's populated palettes", () => {
+    const body = profile("body", { category: "body" }),
+      head = profile("head", { category: "head" }),
+      hair = profile("hair", { category: "hair" }),
+      shirt = profile("shirt");
+    body.identity.skin = { ember: [0.5, 0.1, 0.05] };
+    hair.identity.hair = { copper: [0.8, 0.2, 0.04] };
+    head.identity.eyes = { amber: [1, 0.7, 0.2] };
+    const definitions = new Map([body, head, hair, shirt].map((p) => [p.profile, p]));
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "female",
+      layers: [
+        { slot: "body", profile: "body", color: "ember" },
+        { slot: "head", profile: "head", color: "ember", eyes: "amber" },
+        { slot: "hair", profile: "hair", color: "copper" },
+        { slot: "shirt", profile: "shirt", color: "gray" },
+      ],
+    };
+    const colours = () =>
+      characterModelAppearancePlan(appearance, definitions, "walk").at(-1)?.colors;
+    expect(colours()).toMatchObject({
+      skin: [0.5, 0.1, 0.05],
+      hair: [0.8, 0.2, 0.04],
+      eyes: [1, 0.7, 0.2],
+    });
+    shirt.identity.skin!.ember = [0.4, 0.05, 0.01];
+    expect(colours()?.skin).toEqual([0.4, 0.05, 0.01]);
+    expect(shirt.identity.hair?.yellow).toEqual([0.5, 0.6, 0.7]);
+  });
+
   it("lets fitted clothing own covered legs while preserving its exposed natural skin", () => {
     const body = profile("body", { category: "body" }),
       shorts = profile("shorts", { replacesBodyParts: ["hips", "legs"] });
