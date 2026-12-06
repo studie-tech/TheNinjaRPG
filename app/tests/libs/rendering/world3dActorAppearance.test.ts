@@ -222,6 +222,44 @@ it("keeps court clothing, headwear and staff dyes independent", () => {
   });
 });
 
+it("keeps the elder's robe, headpiece, natural hair and trident dyes independent", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+    appearance = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "tide-robe")?.materialColors,
+  ).toEqual({
+    cloth: "tide-blue",
+    secondary: "tide-light",
+    trim: "tide-gold",
+    leather: "tide-dark",
+  });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "tide-trident")
+      ?.materialColors,
+  ).toEqual({
+    wood: "tide-dark",
+    metal: "silver",
+    trim: "tide-gold",
+    gem: "tide-light",
+  });
+  expect(appearance?.layers.find((layer) => layer.slot === "hair")?.color).toBe(
+    "white",
+  );
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Male" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("does not assign a named outfit to shared fallback artwork", () => {
   expect(
     resolveWorldActorAppearance({
