@@ -1797,4 +1797,79 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "black",
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "wind-robe",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "wind",
+              secondary: "black",
+              gem: "wind-mark",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "headwear-1937fffde3",
+            color: "green",
+            materialColors: {
+              cloth: "green",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "MASK",
+            profile: "mask",
+            color: "black",
+          },
+          {
+            slot: "BELT",
+            profile: "sash",
+            color: "green",
+          },
+          {
+            slot: "HAND",
+            profile: "gloves",
+            color: "black",
+            materialColors: {},
+          },
+          {
+            slot: "BACK",
+            profile: "wind-mantle",
+            color: "wind",
+            materialColors: {
+              cloth: "wind",
+              secondary: "wind-mark",
+              trim: "wind-edge",
+            },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6"],
+    },
   ];

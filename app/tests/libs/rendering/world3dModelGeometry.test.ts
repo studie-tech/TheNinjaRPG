@@ -95,4 +95,22 @@ describe("3D modular bind space", () => {
       "canonical rest pose",
     );
   });
+
+  it("rejects fractional and overflowing labels rather than truncating them into another dye or body region", () => {
+    const c = part();
+    for (const [name, value] of [
+      ["_dye_channel", 1.5],
+      ["_surface", 9],
+      ["_body_region", 8],
+    ] as const) {
+      c.source.geometry.setAttribute(
+        name,
+        new BufferAttribute(new Float32Array(3).fill(value), 1),
+      );
+      expect(() => characterPartGeometry(c.source, c.root, c.canonical)).toThrow(
+        "bounded integer codes",
+      );
+      c.source.geometry.deleteAttribute(name);
+    }
+  });
 });
