@@ -23,6 +23,7 @@ type Options = {
   onSuccess: (result: unknown, input: unknown, revision: number) => Promise<void>;
 };
 const captured: Record<string, Options> = {};
+const ActualConfirm = Confirm.default;
 const mutate = { create: vi.fn(), createVideo: vi.fn() };
 const push = vi.fn();
 const refetch = vi.fn(async () => undefined);
@@ -68,11 +69,11 @@ beforeEach(() => {
     onAccept,
   }: {
     children: ReactNode;
-    onAccept: () => void;
+    onAccept: (event: unknown, actions: { close: () => void }) => void;
   }) => (
     <div>
       {children}
-      <button type="button" onClick={onAccept}>
+      <button type="button" onClick={(event) => onAccept(event, { close: vi.fn() })}>
         Accept
       </button>
     </div>
@@ -226,4 +227,45 @@ it("orders the gallery newest first", () => {
   expect(
     screen.getAllByRole("link").map((link) => link.getAttribute("aria-label")),
   ).toEqual(["Image new", "Image mid", "Image old-liked"]);
+});
+
+it("retains video validation and its draft until a valid request is submitted", async () => {
+  vi.spyOn(Confirm, "default").mockImplementation(ActualConfirm);
+  mount(1000);
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  openVideoTab();
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Create Video" })),
+  );
+  expect(screen.getByRole("dialog", { name: "Create New" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("Prompt is required");
+  expect(mutate.createVideo).not.toHaveBeenCalled();
+  expect(toast.showMutationToast).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByPlaceholderText("Describe your video scene..."), {
+    target: { value: "A fox running through a forest" },
+  });
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Create Video" })),
+  );
+  expect(mutate.createVideo).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("keeps insufficient reputation feedback inside the creation dialog", async () => {
+  vi.spyOn(Confirm, "default").mockImplementation(ActualConfirm);
+  mount(0);
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  fireEvent.change(screen.getByPlaceholderText("Describe your image..."), {
+    target: { value: "A fox" },
+  });
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Create Image" })),
+  );
+  expect(screen.getByRole("dialog").contains(screen.getByRole("alert"))).toBe(true);
+  expect(screen.getByRole("alert").textContent).toContain("No reputation points left.");
+  expect(
+    (screen.getByPlaceholderText("Describe your image...") as HTMLTextAreaElement)
+      .value,
+  ).toBe("A fox");
+  expect(mutate.create).not.toHaveBeenCalled();
 });

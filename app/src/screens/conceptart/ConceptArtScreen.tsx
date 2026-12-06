@@ -235,24 +235,30 @@ export function ConceptArtScreen() {
   };
 
   // Handle image creation
-  const handleCreateImage = promptForm.handleSubmit((data) => {
-    if (canAfford(COST_CONCEPT_IMAGE, "No reputation points left.") && !isPending) {
-      create(data);
-    }
-  });
+  const handleCreateImage = (close: () => void) =>
+    promptForm.handleSubmit((data) => {
+      if (canAfford(COST_CONCEPT_IMAGE, "No reputation points left.") && !isPending) {
+        create(data);
+        close();
+      }
+    });
 
   // Handle video creation
-  const handleCreateVideo = videoPromptForm.handleSubmit((data) => {
-    const message = `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`;
-    if (canAfford(COST_CONCEPT_VIDEO, message) && !isPending) createVideo(data);
-  });
+  const handleCreateVideo = (close: () => void) =>
+    videoPromptForm.handleSubmit((data) => {
+      const message = `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`;
+      if (canAfford(COST_CONCEPT_VIDEO, message) && !isPending) {
+        createVideo(data);
+        close();
+      }
+    });
 
   // Handle form submit based on creation type
-  const handleCreateNew = () => {
+  const handleCreateNew = (close: () => void) => {
     if (creationType === "image") {
-      void handleCreateImage();
+      void handleCreateImage(close)();
     } else {
-      void handleCreateVideo();
+      void handleCreateVideo(close)();
     }
   };
 
@@ -345,9 +351,14 @@ export function ConceptArtScreen() {
               }
               disabled={isPending}
               proceed_label={`Create ${creationType === "image" ? "Image" : "Video"}`}
-              onAccept={handleCreateNew}
+              keepOpenOnAccept
+              onClose={actionFeedback.clear}
+              onAccept={(_, { close }) => handleCreateNew(close)}
             >
               <div className="flex flex-col gap-1">
+                {actionFeedback.feedback && (
+                  <FeedbackAlert feedback={actionFeedback.feedback} />
+                )}
                 <p className="pb-3 italic">
                   You currently have{" "}
                   <b>{userData.reputationPoints} reputation points</b>.<br /> Creating
@@ -386,7 +397,6 @@ export function ConceptArtScreen() {
         </div>
       }
     >
-      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <h2 className="mb-2 text-lg font-semibold">Community artwork</h2>
       {isListPending && <Loader explanation="Loading concept art" />}
       {visibleImages?.length === 0 && (

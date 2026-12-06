@@ -673,7 +673,8 @@ function ForumPost({
           {post.editedAt && <span>Edited</span>}
           {post.isLocked && <span>Post locked</span>}
           <CopyButton
-            text={`${window.location.origin}/forum/${thread.boardId}/${thread.id}?post=${post.id}`}
+            text={`/forum/${thread.boardId}/${thread.id}?post=${post.id}`}
+            resolveText={(path) => `${window.location.origin}${path}`}
             label="Copy link"
             size="sm"
             variant="ghost"

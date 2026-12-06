@@ -8,11 +8,14 @@ import { showMutationToast } from "@/libs/toast";
 /** Confirm a clipboard write on its initiating control and retain manual-copy guidance on failure. */
 export const CopyButton = ({
   text,
+  resolveText,
   label = "Copy",
   iconOnly = false,
   ...props
 }: Omit<ButtonProps, "onClick" | "children"> & {
   text: string;
+  /** Resolve browser-dependent text only when the user requests a copy. */
+  resolveText?: (text: string) => string;
   label?: string;
   iconOnly?: boolean;
 }) => {
@@ -37,7 +40,7 @@ export const CopyButton = ({
       onClick={async () => {
         const ticket = ++request.current;
         try {
-          await navigator.clipboard.writeText(text);
+          await navigator.clipboard.writeText(resolveText ? resolveText(text) : text);
           if (ticket !== request.current) return;
           setCopiedText(text);
           if (timer.current) clearTimeout(timer.current);

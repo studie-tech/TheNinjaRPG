@@ -15,6 +15,8 @@ import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import * as navigation from "next/navigation";
+import type { ReactElement } from "react";
+import { renderToString } from "react-dom/server";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { FORUM_THREAD_POSTS_PER_PAGE } from "@/drizzle/constants";
@@ -183,6 +185,7 @@ function renderThread(
     renderedFor?: string | null;
     initialCursor?: number;
     linkedPost?: Parameters<typeof Thread>[0]["linkedPost"];
+    beforeMount?: (element: ReactElement) => void;
   } = {},
 ) {
   const trpcClient = testApi.createClient({
@@ -278,6 +281,7 @@ function renderThread(
       />
     </TrpcTestProviders>
   );
+  seed.beforeMount?.(discussion("topic"));
   const view = render(discussion("topic"));
   return {
     ...view,
@@ -570,3 +574,49 @@ it.each([
     expect([...requestedPaths].sort()).toEqual(expected);
   },
 );
+
+it("server renders seeded posts without reading the browser origin", () => {
+  renderThread({
+    fetchedAt: Date.now(),
+    beforeMount: (element) => {
+      const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+      Reflect.deleteProperty(globalThis, "window");
+      try {
+        const html = renderToString(element);
+        expect(html).toContain("opening content");
+        expect(html).toContain("Copy link");
+      } finally {
+        if (descriptor) Object.defineProperty(globalThis, "window", descriptor);
+      }
+    },
+  });
+});
+
+it("copies the absolute post link only after the user requests it", async () => {
+  const writeText = vi.fn(async () => undefined);
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+  try {
+    const view = renderThread({ fetchedAt: Date.now() });
+    expect(writeText).not.toHaveBeenCalled();
+    const post = view.container.querySelector("#post-reply")!;
+    await act(async () =>
+      fireEvent.click(
+        within(post as HTMLElement).getByRole("button", { name: "Copy link" }),
+      ),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/forum/board/topic?post=reply`,
+    );
+    expect(
+      within(post as HTMLElement).getByRole("button", { name: "Copied" }),
+    ).toBeTruthy();
+    expect(toast.showMutationToast).not.toHaveBeenCalled();
+  } finally {
+    if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
