@@ -148,6 +148,34 @@ describe("controlled companion AI configuration", () => {
     fireEvent.click(view.getByRole("button", { name: "Save Profile" }));
     expect(onSave.mock.lastCall?.[0].rules).toHaveLength(7);
   });
+
+  it("keeps the confirmed receipt by Save and hides it during saving or further edits", () => {
+    const onSave = vi.fn();
+    const profile = { includeDefaultRules: true, rules: mocks.profile.rules };
+    const component = (isSaving: boolean, saved = false) => (
+      <AiProfileEdit
+        userData={{ aiProfileId: null, userId: "pet", jutsus: [], items: [] }}
+        configuration={{
+          profile,
+          isSaving,
+          onSave,
+          savedProfile: saved ? profile : undefined,
+          feedback: { success: true, message: "Saved" },
+        }}
+      />
+    );
+    const view = render(component(false, true));
+    const receipt = view.getByRole("status");
+    expect(receipt.parentElement).toBe(
+      view.getByRole("button", { name: "Save Profile" }).parentElement,
+    );
+    view.rerender(component(true));
+    expect(view.queryByText("Saved")).toBeNull();
+    view.rerender(component(false, true));
+    expect(view.getByRole("status").textContent).toBe("Saved");
+    fireEvent.click(view.getByRole("button", { name: "Add Rule" }));
+    expect(view.queryByRole("status")).toBeNull();
+  });
 });
 afterEach(() => {
   cleanup();
@@ -178,6 +206,42 @@ const custom = (count: number): AiRuleType[] =>
   Array.from({ length: count }, () =>
     AiRule.parse({ conditions: [], action: ActionEndTurn.parse({}) }),
   );
+
+it.each([false, true])(
+  "keeps an invalid group save beside the footer and clears it on a corrected retry (controlled=%s)",
+  (controlled) => {
+    mocks.profile.rules = [...custom(20), ...getBackupRules()];
+    const onSave = vi.fn();
+    const view = render(
+      <AiProfileEdit
+        userData={{ aiProfileId: "custom", userId: "editor", jutsus: [], items: [] }}
+        configuration={
+          controlled ? { profile: mocks.profile, isSaving: false, onSave } : undefined
+        }
+      />,
+    );
+    fireEvent.click(view.getByRole("button", { name: "Add Group" }));
+    fireEvent.change(view.getByRole("textbox", { name: "Group name" }), {
+      target: { value: "" },
+    });
+    const saveButton = view.getByRole("button", { name: "Save Profile" });
+    fireEvent.click(saveButton);
+    const failure = view.getByRole("alert");
+    expect(failure.parentElement).toBe(saveButton.parentElement);
+    expect(
+      headers(view).at(-1)!.compareDocumentPosition(failure) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(view.getByRole("textbox", { name: "Group name" }), {
+      target: { value: "Opening" },
+    });
+    fireEvent.click(saveButton);
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(controlled ? onSave : mocks.save).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("counts NPC fallback rules toward the total limit and stops adding at 50", () => {
   mocks.profile.rules = [
@@ -316,6 +380,19 @@ describe("a player's rules for a jutsu loadout", () => {
     expect(mocks.toggle).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Default" }));
     expect(mocks.toggle).toHaveBeenCalledWith({ aiId: "editor", custom: false });
+  });
+
+  it("keeps a rejected tab change visible at the tabs while the draft is unsaved", () => {
+    const view = player();
+    fireEvent.click(view.getByRole("button", { name: "Add Rule" }));
+    fireEvent.click(view.getByRole("button", { name: "Default" }));
+    expect(mocks.toggle).not.toHaveBeenCalled();
+    expect(toast.showMutationToast).toHaveBeenCalledWith(
+      { success: false, message: "Save or discard your rule changes first" },
+      { hideSuccess: true },
+    );
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(view.getByRole("button", { name: "Discard changes" })).toBeDefined();
   });
 
   it("shows no counter or copying on the read-only Default rules", () => {
@@ -576,6 +653,10 @@ describe("a player's rules for a jutsu loadout", () => {
     await waitFor(() => expect(view.getByText("2 / 2 rules")).toBeDefined());
     expect(mocks.fetchProfile).toHaveBeenCalledWith({ id: "pvp" });
     expect(copiedToasts()).toHaveLength(1);
+    expect(view.getByRole("status").textContent).toContain("Save to keep them");
+    expect(view.getByRole("status").parentElement).toBe(
+      view.getByRole("button", { name: "Save Profile" }).parentElement,
+    );
     const rules = save(view).rules;
     expect(rules.slice(0, 2).map((rule) => rule.action.type)).toEqual([
       "move_towards_opponent",

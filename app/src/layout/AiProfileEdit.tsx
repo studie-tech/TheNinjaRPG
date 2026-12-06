@@ -408,10 +408,13 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
             onChange={(value) => {
               if ((value === "Custom") === !isDefault) return;
               if (isDirty) {
-                actionFeedback.report({
-                  success: false,
-                  message: "Save or discard your rule changes first",
-                });
+                showMutationToast(
+                  {
+                    success: false,
+                    message: "Save or discard your rule changes first",
+                  },
+                  { hideSuccess: true },
+                );
                 return;
               }
               toggleAiProfile({
@@ -423,10 +426,6 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
         )
       }
     >
-      {props.configuration?.feedback && !props.configuration.isSaving && !isDirty && (
-        <FeedbackAlert feedback={props.configuration.feedback} />
-      )}
-      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {rules.map((rule, ruleIndex) => {
         // With includeDefault, enforceExtraRules keeps the backup rules last and locked.
         const isBackupRule = ruleIndex >= rules.length - backupRules.length;
@@ -577,6 +576,12 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
         </div>
       )}
       <div className="flex flex-row flex-wrap items-center gap-2 p-3">
+        {props.configuration?.feedback && !isSaving && !isDirty && (
+          <FeedbackAlert feedback={props.configuration.feedback} />
+        )}
+        {actionFeedback.feedback && !isSaving && (
+          <FeedbackAlert feedback={actionFeedback.feedback} />
+        )}
         {rules.length === 0 && <p>No rules added to this AI profile yet</p>}
         <div className="grow"></div>
         {(isStaff || props.configuration) && (
@@ -626,6 +631,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
             // Copied rules that are still loading would land in the draft after it is saved.
             disabled={copyingId !== null}
             onClick={() => {
+              actionFeedback.clear();
               if (
                 showsRuleLimit &&
                 ruleCount > (ruleLimit ?? Number.POSITIVE_INFINITY)
