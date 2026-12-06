@@ -250,6 +250,9 @@ describeWithDatabase("native character catalog migration", () => {
       ["tactical-cuirass", "Tactical armour"],
       ["tide-robe", "Tide robe"],
       ["tide-trident", "Tide trident"],
+      ["reed-coat", "Reed coat"],
+      ["bamboo-flute", "Bamboo flute"],
+      ["hip-gourd", "Hip gourd"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -307,6 +310,10 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "tide-aureole", name: "Custom tide headpiece" },
       { ...asset, id: "tide-beard", name: "Custom elder beard" },
       { ...asset, id: "tide-trident", name: "Custom trident" },
+      { ...asset, id: "reed-coat", name: "Custom reed coat" },
+      { ...asset, id: "bamboo-flute", name: "Custom flute" },
+      { ...asset, id: "hip-gourd", name: "Custom hip gourd" },
+      { ...asset, id: "hair-messy", name: "Custom messy hair" },
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);
@@ -320,6 +327,11 @@ describeWithDatabase("native character catalog migration", () => {
         "utf8",
       );
     const revisions = [
+      [
+        "hair-messy",
+        "5762ff2a53a79211c85c3f2fb99596d099927fd102cd52e77993431741f302cc",
+        "7afec6970a51173da2805b18d8cba38b5c59acfaf9bfea32f60ed0352756fc9b",
+      ],
       [
         "ceremonial-wrap",
         "ac8efeff0b7ef59023f404f7de4bad25c93bf95dd3bb1bd1f419dfbbdc91df84",
