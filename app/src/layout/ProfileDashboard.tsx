@@ -858,7 +858,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
               aria-label="Loading available content"
             >
               {[0, 1, 2, 3].map((index) => (
-                <ContentCardSkeleton key={index} />
+                <ContentCardSkeleton key={index} isCompact={!!storyContinuation} />
               ))}
             </div>
           ) : (
@@ -1434,14 +1434,24 @@ function ContentCard({
 }
 
 /** Placeholder with the card's layout at each breakpoint, so loading does not shift the page. */
-function ContentCardSkeleton() {
+function ContentCardSkeleton({ isCompact = false }: { isCompact?: boolean }) {
   return (
-    <Card className="flex flex-row overflow-hidden sm:flex-col" aria-hidden="true">
-      <Skeleton className="m-3 mr-0 aspect-square w-24 shrink-0 self-start rounded-md sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-6">
+    <Card
+      className={cn("flex flex-row overflow-hidden", !isCompact && "sm:flex-col")}
+      aria-hidden="true"
+    >
+      <Skeleton
+        className={cn(
+          "m-3 mr-0 aspect-square w-24 shrink-0 self-start rounded-md",
+          !isCompact && "sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none",
+        )}
+      />
+      <div
+        className={cn("flex min-w-0 flex-1 flex-col gap-2 p-3", !isCompact && "sm:p-6")}
+      >
         <Skeleton className="h-6 w-24" />
         <Skeleton className="h-5 w-3/4" />
-        <div className="hidden space-y-1.5 sm:block">
+        <div className={cn("hidden space-y-1.5", !isCompact && "sm:block")}>
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-2/3" />
