@@ -13,6 +13,7 @@ import type {
   KessenAcademyProgress,
 } from "@/libs/kessen/academy";
 import { type DeckFaction, KESSEN_DECK_FACTIONS } from "@/libs/kessen/deck";
+import type { KessenDuelRecording } from "@/libs/kessen/duelReplay";
 import type { KessenNpc, KessenNpcKey, KessenNpcMode } from "@/libs/kessen/npcs";
 import type {
   KessenCard,
@@ -444,6 +445,8 @@ export interface KessenStoredPvpMatch {
   /** Cards played from hand per seat, for the ranked reward guard. */
   plays: [number, number];
   log: KessenEvent[];
+  /** Public snapshots recorded with each committed decision. Absent on unrecorded duels. */
+  replay?: KessenDuelRecording;
   /** Missed clocks per seat. */
   timeouts: [number, number];
   result: KessenPvpResult | null;
@@ -499,6 +502,11 @@ export interface KessenPvpMatchPayload {
 export interface KessenPvpMatchQuery {
   match: KessenPvpMatchPayload | null;
   log: KessenMatchLog | null;
+}
+
+/** The public spectator view and its recording, read together from one committed row. */
+export interface KessenPvpWatchQuery extends KessenPvpMatchQuery {
+  replay: KessenDuelRecording | null;
 }
 
 /** A friendly challenge as one of its two players sees it. */

@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { getDefaultStore, useAtomValue } from "jotai";
 import * as mediaQuery from "@/hooks/useMediaQuery";
+import { KessenDuelReplay } from "@/layout/kessen/match/DuelReplay";
 import { RoundEndOverlay } from "@/layout/kessen/match/MatchOverlays";
 import { KessenMatchView } from "@/layout/kessen/match/MatchView";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@/layout/kessen/match/useMatchTable";
 import { guidedLessonAtom } from "@/layout/tutorial/guidedLesson";
 import { academyLessonState, academyNpcAction } from "@/libs/kessen/academy";
+import { startKessenDuelRecording } from "@/libs/kessen/duelReplay";
 import {
   actingSeats,
   applyAction,
@@ -1192,6 +1194,30 @@ describe("Spectating a duel", () => {
     expect(end?.querySelector("h2")?.textContent).toBe("Botan won");
     expect(end?.textContent).toContain("Aiko conceded");
     expect(end?.textContent).toContain("Friendly duel between Aiko and Botan");
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Leave table" }),
+    );
+  });
+
+  it("keeps the replay slider focused when seeking to and away from the result", () => {
+    const state = practiceMatch();
+    const recording = { ...startKessenDuelRecording(state), steps: [{ round: 2 }] };
+    const view = render(
+      <KessenDuelReplay
+        match={watched(state, { status: "CONCEDED" })}
+        recording={recording}
+        catalog={catalog}
+        onClose={() => undefined}
+      />,
+    );
+    const slider = view.getByRole("slider", { name: "Replay position" });
+    slider.focus();
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(view.getByRole("button", { name: "Replay again" })).toBeTruthy();
+    expect(document.activeElement === slider).toBe(true);
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(view.queryByRole("button", { name: "Replay again" })).toBeNull();
+    expect(document.activeElement === slider).toBe(true);
   });
 });
 

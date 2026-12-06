@@ -18,6 +18,10 @@ import { other } from "@/libs/kessen/board";
 import { kessenCatalogCards, snapshotCatalog } from "@/libs/kessen/catalog";
 import { expandDeckCards } from "@/libs/kessen/deck";
 import {
+  appendKessenDuelRecording,
+  startKessenDuelRecording,
+} from "@/libs/kessen/duelReplay";
+import {
   actingSeats,
   applyAction,
   createMatch,
@@ -211,6 +215,9 @@ export const advanceKessenDuel = async (
   const next: KessenStoredPvpMatch = {
     ...stored,
     engine,
+    replay: stored.replay
+      ? appendKessenDuelRecording(stored.replay, stored.engine, engine)
+      : undefined,
     plays: [stored.plays[0] + added[0], stored.plays[1] + added[1]],
     log: [...stored.log, ...events].slice(-MAX_LOG_EVENTS),
     timeouts: clock.timeouts,
@@ -450,6 +457,7 @@ export const createKessenDuel = async (
     borrowed: [borrowedIds(seats[0]), borrowedIds(seats[1])],
     plays: [0, 0],
     log: [],
+    replay: startKessenDuelRecording(engine),
     timeouts: [0, 0],
     result: null,
     settlement: null,

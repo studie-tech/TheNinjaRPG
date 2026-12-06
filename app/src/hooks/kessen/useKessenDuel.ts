@@ -250,7 +250,12 @@ export const useWatchedKessenDuel = (matchId: string, enabled = true) => {
       pusher.unsubscribe(matchId);
     };
   }, [matchId, pusher, enabled]);
-  return { ...query, match: query.data?.match ?? null, log: query.data?.log ?? null };
+  return {
+    ...query,
+    match: query.data?.match ?? null,
+    log: query.data?.log ?? null,
+    replay: query.data?.replay ?? null,
+  };
 };
 
 const selectUserId = (user: { userId: string }) => ({ userId: user.userId });

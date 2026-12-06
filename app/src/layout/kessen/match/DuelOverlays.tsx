@@ -100,6 +100,7 @@ export const DuelEndScreen = ({
   onClose,
   onRematch,
   rematchLabel,
+  autoFocus = true,
   isStarting = false,
   startError = null,
 }: {
@@ -108,14 +109,15 @@ export const DuelEndScreen = ({
   onClose: () => void;
   onRematch?: () => void;
   rematchLabel?: string;
+  autoFocus?: boolean;
   isStarting?: boolean;
   startError?: string | null;
 }) => {
   const { me, them, spectating } = table;
   const primaryRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    primaryRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (autoFocus) primaryRef.current?.focus({ preventScroll: true });
+  }, [autoFocus]);
   const result = duel.result;
   const outcome = result?.outcome ?? "draw";
   const winner = result?.winner ?? null;
