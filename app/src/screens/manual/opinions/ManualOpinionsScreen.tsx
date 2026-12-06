@@ -65,8 +65,8 @@ export function ManualOpinionsScreen() {
           ) : undefined
         }
       >
-        Your experience matters. Share what staff members do well and where we can
-        improve.
+        Your experience matters. Share your thoughts on the game through anonymous
+        surveys, or leave feedback for individual staff members below.
       </ContentBox>
       <Surveys />
       <ContentBox

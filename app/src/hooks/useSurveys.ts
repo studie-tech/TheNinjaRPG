@@ -20,6 +20,9 @@ export const useSurveys = (enabled: boolean) => {
     getNextPageParam: (page) => page.nextCursor,
   });
   const submit = api.survey.submit.useMutation({
+    // Keep an offline response in the form with an inline retry message.
+    networkMode: "always",
+    meta: { handlesTransportError: true },
     onMutate: () => ({
       list: listCache.prepareUpdate(),
       userRevision: prepareUserUpdate(),
