@@ -65,6 +65,7 @@ import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
+import { isTutorialActive } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { canAbandonQuestType, getContentRole } from "@/utils/permissions";
@@ -471,6 +472,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     status: u.status,
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
+    tutorialActive: isTutorialActive(u),
   }));
   const { userQuest, tracker, hideTitle, showScene } = props;
   const quest = userQuest.quest;
@@ -539,6 +541,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const leadsWithObjectiveClaim = quest.content.objectives.some((_, index) =>
     isWaitingClaim(index),
   );
+  const focusesTutorialClaim =
+    userData?.tutorialActive && isTrialsQuest && leadsWithObjectiveClaim && !showScene;
   // Explain hidden dialog choices or reward collection instead of showing no actions at all.
   const awaitsPlayerAction =
     (activeObjective?.task === "dialog" && !activeObjective.overworldPlacementId) ||
@@ -716,18 +720,30 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     );
   // The quest's reward and story. The narrow dock leads with what the player does now,
   // so there they follow the objectives.
+  const finalRewards = (
+    <Reward
+      info={userQuest.quest.content.reward}
+      rewardMultiplier={rewardMultiplier}
+      pickCount={
+        isRewardChoiceQuest(userQuest.quest.content)
+          ? getRewardPickCount(userQuest.quest.content)
+          : undefined
+      }
+    />
+  );
   const questSummary = !showScene && (
     <>
       <div className="pt-2">
-        <Reward
-          info={userQuest.quest.content.reward}
-          rewardMultiplier={rewardMultiplier}
-          pickCount={
-            isRewardChoiceQuest(userQuest.quest.content)
-              ? getRewardPickCount(userQuest.quest.content)
-              : undefined
-          }
-        />
+        {focusesTutorialClaim ? (
+          <details>
+            <summary className="cursor-pointer font-semibold">
+              Final quest rewards
+            </summary>
+            {finalRewards}
+          </details>
+        ) : (
+          finalRewards
+        )}
         <EventTimer quest={quest} />
       </div>
       <QuestStoryLinks
@@ -851,7 +867,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           </div>
         )}
         {/* The narrow dock scrolls; its claim leads the entry instead of trailing the objectives. */}
-        {props.compact ? questClaim : questSummary}
+        {focusesTutorialClaim ? objectiveCards(isWaitingClaim) : null}
+        {props.compact ? questClaim : !focusesTutorialClaim && questSummary}
         {showScene && (
           <QuestDialogScene
             background={background}
@@ -873,7 +890,9 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
             {progressBlockedMessage}
           </p>
         )}
-        {leadsWithObjectiveClaim ? objectiveCards(isWaitingClaim) : null}
+        {leadsWithObjectiveClaim && !focusesTutorialClaim
+          ? objectiveCards(isWaitingClaim)
+          : null}
         {/* Dialog options */}
         {canProgress &&
           !holdsDialogForClaim &&
@@ -929,7 +948,8 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
           )}
 
         {objectiveCards((index) => !leadsWithObjectiveClaim || !isWaitingClaim(index))}
-        {props.compact ? questSummary : questClaim}
+        {props.compact || focusesTutorialClaim ? questSummary : null}
+        {!props.compact && questClaim}
       </div>
     </Post>
   );
