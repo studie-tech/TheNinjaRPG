@@ -415,6 +415,13 @@ describe("travel session ownership", () => {
     );
     await waitFor(() => expect(test.result.current.navigationError).toBeTruthy());
     expect(test.result.current.targetPosition).toEqual({ x: 2, y: 1 });
+    act(() =>
+      test.result.current.setAutoDestination({ sector: 1, longitude: 1, latitude: 2 }),
+    );
+    await waitFor(() =>
+      expect(test.result.current.targetPosition).toEqual({ x: 1, y: 2 }),
+    );
+    expect(test.result.current.navigationError).toBeUndefined();
   });
 
   it("only completes tutorial arrival after a successful settlement at its target", async () => {

@@ -89,7 +89,7 @@ export const ManagementCommands: React.FC<ManagementCommandsProps> = ({ user }) 
   const { mutate: releaseSector, isPending: isReleasingSector } =
     api.staff.releaseSector.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data, { hideSuccess: true });
+        showMutationToast(data);
         if (data.success) {
           await Promise.all([
             utils.travel.getSectorData.invalidate(),

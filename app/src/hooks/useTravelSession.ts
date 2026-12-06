@@ -848,6 +848,7 @@ export function useTravelSession(isInteractive = true) {
     ) {
       setNavigationError("That destination cannot be walked to");
     } else {
+      setNavigationError(undefined);
       setActiveTab(sectorLink);
       setTargetPosition(destination);
     }

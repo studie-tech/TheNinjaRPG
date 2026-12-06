@@ -1,20 +1,47 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import EmailReminderPage from "@/app/[shell]/emailsettings/page";
 import * as ContentBox from "@/layout/ContentBox";
+import * as toast from "@/libs/toast";
 import {
   flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 
-const remove = vi.fn();
+const remove = vi.fn((_input: unknown) => {
+  if (deleteResult.success) reminder = null;
+  return deleteResult;
+});
+let reminder: {
+  disabled: boolean;
+  createdAt: Date;
+  latestRejoinRequest: null;
+} | null;
+let deleteResult: { success: boolean; message: string };
+let queryClient: QueryClient;
 
 beforeEach(() => {
   installBrowserGlobals();
   remove.mockClear();
+  reminder = { disabled: false, createdAt: new Date(), latestRejoinRequest: null };
+  deleteResult = { success: true, message: "Email reminder deleted successfully" };
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
   vi.spyOn(navigation, "useSearchParams").mockReturnValue(
     new URLSearchParams({ email: "ninja@example.com", secret: "s3cret" }) as never,
   );
@@ -22,34 +49,34 @@ beforeEach(() => {
     <div>{children}</div>
   ));
   Object.assign(vi.spyOn(client, "api" as never), {
-    misc: {
-      getEmailReminder: {
-        useQuery: () => ({
-          data: { disabled: false, createdAt: new Date(), latestRejoinRequest: null },
-          isLoading: false,
-          refetch: vi.fn(),
-        }),
-      },
-      toggleEmailReminder: {
-        useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-      },
-      deleteEmailReminder: {
-        useMutation: () => ({ mutate: remove, isPending: false }),
-      },
-    },
+    misc: testApi.misc,
   });
 });
 
 afterEach(async () => {
   cleanup();
+  queryClient.clear();
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
 });
 
-it("deletes the reminder only after the deletion is confirmed", async () => {
-  const view = render(<EmailReminderPage />);
-  fireEvent.click(view.getAllByRole("button", { name: "Delete" })[0]!);
+const renderPage = () =>
+  render(
+    <TrpcTestProviders
+      client={fakeTrpcClient((path, input) => {
+        if (path === "misc.getEmailReminder") return reminder;
+        if (path === "misc.deleteEmailReminder") return remove(input);
+        throw new Error(`Unexpected email reminder operation: ${path}`);
+      })}
+      queryClient={queryClient}
+    >
+      <EmailReminderPage />
+    </TrpcTestProviders>,
+  );
+
+const confirmDelete = async (view: ReturnType<typeof renderPage>) => {
+  fireEvent.click(await view.findByRole("button", { name: "Delete" }));
   const prompt = await view.findByText(
     /Are you sure you want to delete this email reminder\?/,
   );
@@ -59,5 +86,48 @@ it("deletes the reminder only after the deletion is confirmed", async () => {
   await act(async () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   });
+};
+
+it("deletes the reminder only after the deletion is confirmed", async () => {
+  const view = renderPage();
+  await confirmDelete(view);
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
   expect(remove).toHaveBeenCalledWith({ email: "ninja@example.com", secret: "s3cret" });
+  expect((await view.findByRole("status")).textContent).toBe(deleteResult.message);
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryData(
+        getQueryKey(
+          testApi.misc.getEmailReminder,
+          {
+            email: "ninja@example.com",
+            secret: "s3cret",
+          },
+          "query",
+        ),
+      ),
+    ).toBeNull(),
+  );
+  expect(view.queryByText(/There was a problem loading/)).toBeNull();
+  expect(view.queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+it("keeps the reminder controls available after a rejected deletion", async () => {
+  deleteResult = { success: false, message: "Failed to delete email reminder" };
+  const view = renderPage();
+  await confirmDelete(view);
+  await waitFor(() =>
+    expect(toast.showMutationToast).toHaveBeenCalledWith(deleteResult, {
+      hideSuccess: true,
+    }),
+  );
+  expect(await view.findByRole("button", { name: "Delete" })).toBeDefined();
+  expect(view.queryByText("Email reminder deleted successfully")).toBeNull();
+});
+
+it("reports a missing reminder when no deletion has succeeded", async () => {
+  reminder = null;
+  const view = renderPage();
+  expect(await view.findByText(/There was a problem loading/)).toBeDefined();
+  expect(view.queryByText("Email reminder deleted successfully")).toBeNull();
 });
