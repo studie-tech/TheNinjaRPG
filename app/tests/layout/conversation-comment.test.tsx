@@ -662,6 +662,56 @@ describe("grouped battle notifications", () => {
   );
 
   it.each([false, true])(
+    "keeps focus and expansion when an open group merges into a closed focused group (compact: %p)",
+    async (compact) => {
+      const newer = notice("newer");
+      const separator = row("separator");
+      const older = notice("older");
+      const props = listProps([newer, separator, older]);
+      const view = render(<ConversationComments {...props} compact={compact} />);
+      const groups = Array.from(
+        view.container.querySelectorAll<HTMLDetailsElement>("[data-match-notices]"),
+      );
+      const open = groups[0]!;
+      const focused = groups[1]!;
+      const summary = focused.querySelector("summary")!;
+      await act(async () => {
+        fireEvent.click(open.querySelector("summary")!);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        summary.focus();
+      });
+      expect(open.open).toBe(true);
+      expect(focused.open).toBe(false);
+      const deletedCommentIds = new Set(["separator"]);
+      view.rerender(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          deletedCommentIds={deletedCommentIds}
+        />,
+      );
+      expect(view.container.querySelector("[data-match-notices]")).toBe(focused);
+      expect(document.activeElement).toBe(summary);
+      expect(focused.open).toBe(true);
+      expect(summary.textContent).toContain("2 battle notifications");
+      await act(async () => {
+        fireEvent.click(summary);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(focused.open).toBe(false);
+      view.rerender(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          deletedCommentIds={deletedCommentIds}
+          pages={pages([notice("newest"), newer, separator, older])}
+        />,
+      );
+      expect(focused.open).toBe(false);
+    },
+  );
+
+  it.each([false, true])(
     "retains an open group as notices arrive and updates its count after deletion (compact: %p)",
     (compact) => {
       const oldest = notice("oldest");

@@ -95,6 +95,7 @@ export const ConversationComments = ({
             <MatchNoticeGroup
               count={group.comments.length}
               compact={compact}
+              isOpen={group.isOpen}
               onOpenChange={(value) => updateDisclosure(group.key, "isOpen", value)}
               onFocusChange={(value) => updateDisclosure(group.key, "isFocused", value)}
             >
@@ -112,18 +113,21 @@ function MatchNoticeGroup({
   count,
   compact,
   children,
+  isOpen,
   onOpenChange,
   onFocusChange,
 }: {
   count: number;
   compact?: boolean;
   children: ReactNode;
+  isOpen: boolean;
   onOpenChange: (value: boolean) => void;
   onFocusChange: (value: boolean) => void;
 }) {
   return (
     <details
       data-match-notices
+      open={isOpen}
       onToggle={(event) => onOpenChange(event.currentTarget.open)}
       onFocusCapture={() => onFocusChange(true)}
       onBlurCapture={(event) => {
@@ -212,16 +216,14 @@ function groupMatchNotices(
   );
   const usedKeys = new Set<string>();
   const next = groups.map((comments) => {
-    const candidates = Array.from(
+    const contributors = Array.from(
       new Set(
         comments
           .map((comment) => previousKeys.get(comment.id))
-          .filter(
-            (group): group is CommentGroup =>
-              group !== undefined && !usedKeys.has(group.key),
-          ),
+          .filter((group): group is CommentGroup => group !== undefined),
       ),
     );
+    const candidates = contributors.filter((group) => !usedKeys.has(group.key));
     // Keep an active disclosure when removing a player message joins two runs.
     const retained =
       candidates.find((group) => group.isFocused) ??
@@ -234,7 +236,7 @@ function groupMatchNotices(
     return {
       key,
       comments,
-      isOpen: retained?.isOpen ?? false,
+      isOpen: contributors.some((group) => group.isOpen),
       isFocused: retained?.isFocused ?? false,
     };
   });
@@ -243,6 +245,8 @@ function groupMatchNotices(
       const old = previous[i];
       return (
         old?.key === group.key &&
+        old.isOpen === group.isOpen &&
+        old.isFocused === group.isFocused &&
         old.comments.length === group.comments.length &&
         group.comments.every((comment, index) => comment === old.comments[index])
       );
