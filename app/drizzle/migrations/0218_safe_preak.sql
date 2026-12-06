@@ -2775,3 +2775,10 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 
 UPDATE GameAsset SET characterManifest='{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ3jSbGV8pYHJX5rdkUTfOKtvu2eGIELmSWqBx","sha256":"7afec6970a51173da2805b18d8cba38b5c59acfaf9bfea32f60ed0352756fc9b","bytes":1106,"category":"hair","format":"model"}', updatedAt=CURRENT_TIMESTAMP(3)
 WHERE CAST(id AS BINARY)=CAST('hair-messy' AS BINARY) AND type='CHARACTER' AND characterConfig IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(characterManifest,'$.sha256'))='5762ff2a53a79211c85c3f2fb99596d099927fd102cd52e77993431741f302cc';
+
+-- Cinder armour and equipment preserve existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('cinder-mail','Cinder armour','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJms6TUcHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXabmyAqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv","sha256":"dfe9b64346a044d2742781184377b1e7d2df577f92f011db043ad1ba0ab23afd","bytes":1699,"category":"equipment","format":"model"}'),
+('cinder-cowl','Cinder hood','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTu4oCx5IU29dZYJPoOKSh5vmlqatMub3EigH','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVRBZaVnF2veAXohUuE59nTQHRJIYjtiG18aF","sha256":"a9ee3982a2d8abc8a5e80f3749aa8c0e2fac2cbe4fa74e7d902e6248954aa01c","bytes":1618,"category":"headgear","format":"model"}'),
+('cinder-sabre','Cinder sabre','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXNHtoSqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7jsw6BXKPBOUWGyFuM4DlL1v5HNTZhkte0z6","sha256":"8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17","bytes":2079,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
