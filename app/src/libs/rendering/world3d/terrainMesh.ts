@@ -8,6 +8,7 @@ import {
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import type { WorldTerrainData } from "@/libs/rendering/world3d/terrain";
+import { configureWorldTerrainSurface } from "@/libs/rendering/world3d/terrainSurface";
 import { configureWorldWaterMaterial } from "@/libs/rendering/world3d/water";
 
 /** Own the solid/water GPU passes and resolve hits through their elevated triangle ownership. */
@@ -68,6 +69,7 @@ const terrainMesh = (data: WorldTerrainData["solid"], water: boolean) => {
     depthWrite: !water,
   });
   const mesh = new Mesh(geometry, material);
+  if (!water) configureWorldTerrainSurface(material);
   mesh.receiveShadow = true;
   mesh.castShadow = !water;
   mesh.name = water ? "world-water" : "world-terrain";
