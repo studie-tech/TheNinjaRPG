@@ -94,6 +94,52 @@ describe("form error summaries", () => {
 });
 
 describe("clipboard feedback", () => {
+  it.each(["resolution", "write"])(
+    "shows manual-copy guidance after a %s failure and allows retry",
+    async (failure) => {
+      const notify = vi
+        .spyOn(toasts, "showMutationToast")
+        .mockImplementation(() => undefined);
+      let shouldFail = true;
+      const resolveText = vi.fn((text: string) => {
+        if (shouldFail && failure === "resolution") throw new Error("Unavailable");
+        return `https://example.com${text}`;
+      });
+      const write = vi.fn(async () => {
+        if (shouldFail && failure === "write") throw new Error("Unavailable");
+      });
+      const descriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: write },
+      });
+      try {
+        const view = render(
+          <CopyButton text="/post" resolveText={resolveText} label="Copy link" />,
+        );
+        expect(resolveText).not.toHaveBeenCalled();
+        fireEvent.click(view.getByRole("button", { name: "Copy link" }));
+        await waitFor(() =>
+          expect(notify).toHaveBeenCalledWith({
+            success: false,
+            message: "Could not copy to clipboard. Please copy the text manually.",
+          }),
+        );
+        expect(view.queryByRole("button", { name: "Copied" })).toBeNull();
+        shouldFail = false;
+        fireEvent.click(view.getByRole("button", { name: "Copy link" }));
+        await waitFor(() =>
+          expect(view.getByRole("button", { name: "Copied" })).toBeTruthy(),
+        );
+        expect(write).toHaveBeenLastCalledWith("https://example.com/post");
+        expect(notify).toHaveBeenCalledTimes(1);
+      } finally {
+        if (descriptor) Object.defineProperty(navigator, "clipboard", descriptor);
+        else Reflect.deleteProperty(navigator, "clipboard");
+      }
+    },
+  );
+
   it("confirms the exact copied value locally without a success toast", async () => {
     const notify = vi
       .spyOn(toasts, "showMutationToast")

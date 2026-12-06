@@ -40,7 +40,9 @@ export const CopyButton = ({
       onClick={async () => {
         const ticket = ++request.current;
         try {
-          await navigator.clipboard.writeText(resolveText ? resolveText(text) : text);
+          let value = text;
+          if (resolveText) value = resolveText(text);
+          await navigator.clipboard.writeText(value);
           if (ticket !== request.current) return;
           setCopiedText(text);
           if (timer.current) clearTimeout(timer.current);
