@@ -53,16 +53,19 @@ import {
 } from "@/components/ui/tooltip";
 import { COST_CONCEPT_IMAGE, COST_CONCEPT_VIDEO } from "@/drizzle/constants";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import ConceptImage from "@/layout/ConceptImage";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { EmptyState } from "@/layout/EmptyState";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { useInfinitePagination } from "@/libs/pagination";
 import { cn } from "@/libs/shadui";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
+import { showMutationToast } from "@/libs/toast";
 import { getBanOrSilenceRestriction } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
@@ -80,6 +83,7 @@ import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Render the conceptart screen independently of its route adapter. */
 export function ConceptArtScreen() {
+  const actionFeedback = useMutationFeedback();
   // State
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
   const [creationType, setCreationType] = useState<"image" | "video">("image");
@@ -156,7 +160,7 @@ export function ConceptArtScreen() {
     api.conceptart.create.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (result, _input, revision) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (result.success && result.imageId) {
           promptForm.setValue("prompt", "");
           await showCreation(result.imageId, revision, result.userDelta);
@@ -169,12 +173,15 @@ export function ConceptArtScreen() {
     api.conceptart.createVideo.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (result, _input, revision) => {
-        showMutationToast({
-          success: result.success,
-          message: result.success
-            ? "Video generation started! You'll be redirected to see the progress."
-            : result.message,
-        });
+        showMutationToast(
+          {
+            success: result.success,
+            message: result.success
+              ? "Video generation started! You'll be redirected to see the progress."
+              : result.message,
+          },
+          { hideSuccess: true },
+        );
         if (result.success && result.videoId) {
           videoPromptForm.reset();
           // The video page polls the generation progress
@@ -223,29 +230,35 @@ export function ConceptArtScreen() {
   const canAfford = (cost: number, message: string) => {
     if (!userData) return false;
     if (userData.reputationPoints >= cost) return true;
-    showMutationToast({ success: false, message });
+    actionFeedback.report({ success: false, message });
     return false;
   };
 
   // Handle image creation
-  const handleCreateImage = promptForm.handleSubmit((data) => {
-    if (canAfford(COST_CONCEPT_IMAGE, "No reputation points left.") && !isPending) {
-      create(data);
-    }
-  }, showFormErrorsToast);
+  const handleCreateImage = (close: () => void) =>
+    promptForm.handleSubmit((data) => {
+      if (canAfford(COST_CONCEPT_IMAGE, "No reputation points left.") && !isPending) {
+        create(data);
+        close();
+      }
+    });
 
   // Handle video creation
-  const handleCreateVideo = videoPromptForm.handleSubmit((data) => {
-    const message = `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`;
-    if (canAfford(COST_CONCEPT_VIDEO, message) && !isPending) createVideo(data);
-  }, showFormErrorsToast);
+  const handleCreateVideo = (close: () => void) =>
+    videoPromptForm.handleSubmit((data) => {
+      const message = `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`;
+      if (canAfford(COST_CONCEPT_VIDEO, message) && !isPending) {
+        createVideo(data);
+        close();
+      }
+    });
 
   // Handle form submit based on creation type
-  const handleCreateNew = () => {
+  const handleCreateNew = (close: () => void) => {
     if (creationType === "image") {
-      void handleCreateImage();
+      void handleCreateImage(close)();
     } else {
-      void handleCreateVideo();
+      void handleCreateVideo(close)();
     }
   };
 
@@ -338,9 +351,14 @@ export function ConceptArtScreen() {
               }
               disabled={isPending}
               proceed_label={`Create ${creationType === "image" ? "Image" : "Video"}`}
-              onAccept={handleCreateNew}
+              keepOpenOnAccept
+              onClose={actionFeedback.clear}
+              onAccept={(_, { close }) => handleCreateNew(close)}
             >
               <div className="flex flex-col gap-1">
+                {actionFeedback.feedback && (
+                  <FeedbackAlert feedback={actionFeedback.feedback} />
+                )}
                 <p className="pb-3 italic">
                   You currently have{" "}
                   <b>{userData.reputationPoints} reputation points</b>.<br /> Creating
@@ -458,6 +476,7 @@ const ImageCreationForm: React.FC<{
   >;
 }> = ({ form }) => (
   <Form {...form}>
+    <FormErrorSummary form={form} />
     <div className="space-y-4">
       <FormField
         control={form.control}
@@ -513,6 +532,7 @@ const VideoCreationForm: React.FC<{
   >;
 }> = ({ form }) => (
   <Form {...form}>
+    <FormErrorSummary form={form} />
     <div className="space-y-4">
       <FormField
         control={form.control}

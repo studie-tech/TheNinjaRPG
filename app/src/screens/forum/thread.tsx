@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Link2, LockKeyhole, Quote, ThumbsUp } from "lucide-react";
+import { CheckCircle2, LockKeyhole, Quote, ThumbsUp } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -18,6 +18,7 @@ import { useForumCacheUpdate } from "@/hooks/useForumCacheUpdate";
 import { useRenderedForViewer } from "@/hooks/useRenderedForViewer";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { CopyButton } from "@/layout/CopyButton";
 import { ForumComposer, ForumNavigation, ForumWatchButton } from "@/layout/Forum";
 import { ForumRestructureTools, ForumTopicTools } from "@/layout/ForumModeration";
 import { ForumPoll, ForumTopicExtras } from "@/layout/ForumPoll";
@@ -470,7 +471,7 @@ export default function Thread({
                   quoteIds: null,
                   senderId: null,
                 });
-                showMutationToast(result);
+                showMutationToast(result, { hideSuccess: true });
                 if (!result.success) return false;
                 const nextPage = Math.floor(
                   (comments.data?.totalComments ?? 0) / FORUM_THREAD_POSTS_PER_PAGE,
@@ -550,7 +551,7 @@ function ForumPost({
     setError("");
     try {
       const result = await action();
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (!result.success) {
         setError(result.message);
         return;
@@ -671,23 +672,13 @@ function ForumPost({
           </time>
           {post.editedAt && <span>Edited</span>}
           {post.isLocked && <span>Post locked</span>}
-          <Button
+          <CopyButton
+            text={`/forum/${thread.boardId}/${thread.id}?post=${post.id}`}
+            resolveText={(path) => `${window.location.origin}${path}`}
+            label="Copy link"
             size="sm"
             variant="ghost"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(
-                  `${window.location.origin}/forum/${thread.boardId}/${thread.id}?post=${post.id}`,
-                );
-                showMutationToast({ success: true, message: "Post link copied" });
-              } catch {
-                setError("Copy the post number link to share this post.");
-              }
-            }}
-          >
-            <Link2 className="mr-1 h-3 w-3" />
-            Copy link
-          </Button>
+          />
           {user && board.permissions.reply && !thread.isLocked && (
             <Button size="sm" variant="ghost" onClick={onQuote}>
               <Quote className="mr-1 h-3 w-3" />

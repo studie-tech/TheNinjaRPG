@@ -13,7 +13,6 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as EditContent from "@/layout/EditContent";
 import * as SuggestChange from "@/layout/SuggestChange";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import { mockUserContextValue } from "../../setup/userContext";
 
 type Result = { success: boolean; message: string };
@@ -95,5 +94,8 @@ it("refreshes the saved title once and offers its editors a suggestion instead",
   });
   await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
   expect(refetch).not.toHaveBeenCalled();
-  expect(toast.showMutationToast).toHaveBeenCalledWith(saved);
+  expect(toast.showMutationToast).toHaveBeenCalledWith(saved, {
+    hideSuccess: true,
+    hideError: true,
+  });
 });

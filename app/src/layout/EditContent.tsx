@@ -63,6 +63,8 @@ import ContentImage from "@/layout/ContentImage";
 import ContentImageSelector from "@/layout/ContentImageSelector";
 import { CoordinateTargetingEditor } from "@/layout/CoordinateTargetingEditor";
 import { EpidemicSfxSearch } from "@/layout/EpidemicSfxSearch";
+import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import { MethodSizeEditor } from "@/layout/MethodSizeEditor";
 import Modal from "@/layout/Modal";
 import RichInput from "@/layout/RichInput";
@@ -1604,8 +1606,11 @@ export const EditContent = <
             );
           })}
         {props.children}
+        {showSubmit && <FormErrorSummary form={form} />}
         {showSubmit && props.onAccept && (
-          <div className="col-span-full mt-3 items-center">
+          <div className="col-span-full mt-3 space-y-2">
+            {props.feedback && !submitLoading && (!props.feedback.success || !isDirty) && <FeedbackAlert feedback={props.feedback} />}
+            {isDirty && <p role="status" className="text-muted-foreground text-sm">Unsaved changes</p>}
             <span className="sr-only" role="status" aria-live="polite">
               {submitLoading ? (submitLoadingText ?? "Saving") : ""}
             </span>
@@ -2633,6 +2638,8 @@ interface EditContentProps<T, K, S extends FieldValues> {
   submitLoadingText?: string;
   /** Ask before links or the back button discard unsaved edits to this form. */
   guardUnsavedChanges?: boolean;
+  /** Confirmed outcome of this editor’s last submission. */
+  feedback?: MutationFeedback | null;
 }
 
 interface EffectFormWrapperProps {

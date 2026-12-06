@@ -11,7 +11,6 @@ import { useChatMutes } from "@/hooks/useChatMutes";
 import { chatMutePendingAtom } from "@/libs/chatPanel";
 import * as toast from "@/libs/toast";
 import { mergeQueryChanges } from "@/utils/queryCache";
-import * as userContext from "@/utils/UserContext";
 import { TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -133,12 +132,7 @@ it("blocks an extra mute at the limit while allowing an existing mute to be remo
   );
   act(() => hook.result.current.toggleMute("extra"));
   expect(hook.fetch).not.toHaveBeenCalled();
-  expect(hook.feedback).toHaveBeenCalledWith(
-    expect.objectContaining({
-      success: false,
-      message: expect.stringContaining(String(MAX_MUTED_CONVERSATIONS)),
-    }),
-  );
+  expect(hook.result.current.error).toContain(String(MAX_MUTED_CONVERSATIONS));
   act(() => hook.result.current.toggleMute("chat-0"));
   await waitFor(() => expect(hook.fetch).toHaveBeenCalledTimes(1));
   act(() =>

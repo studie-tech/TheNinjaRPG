@@ -75,7 +75,7 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
 
   const editComment = api.comments.editConversationComment.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await utils.comments.getConversationComments.invalidate();
         setEditing(false);
@@ -85,7 +85,7 @@ export const CommentOnConversation: React.FC<ConversationCommentProps> = (props)
 
   const deleteComment = api.comments.deleteConversationComment.useMutation({
     onSuccess: (data, variables) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         // Remove the proven-deleted item before refreshing. The parent keeps an
         // id-level suppression guard so a stale or failed refetch cannot bring

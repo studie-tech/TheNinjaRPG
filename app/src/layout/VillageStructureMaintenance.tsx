@@ -24,7 +24,7 @@ export const VillageStructureMaintenance = ({ villageId }: { villageId: string }
     onMutate: prepareMaintenanceUpdate,
     onSuccess: async (result, input, snapshot) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       await updateMaintenance(result, input.expectedDue!, snapshot);
     },
     onError: async (error, input, snapshot) => {

@@ -74,7 +74,7 @@ export function CreateSupportTicketScreen() {
   // Create ticket mutation
   const createTicket = api.support.createTicket.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         if (data.data?.ticketId) {
           router.push(`/support/${data.data.ticketId}`);

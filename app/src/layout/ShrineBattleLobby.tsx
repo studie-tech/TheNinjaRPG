@@ -61,7 +61,7 @@ export const ShrineBattleLobby: React.FC<ShrineBattleLobbyProps> = ({
     applyProfile = data.success || !!data.userPatch,
   ) => {
     if (applyProfile) await updateUser(data, { revision });
-    showMutationToast(data);
+    showMutationToast(data, { hideSuccess: true });
     if (data.success) {
       await utils.shrine.getShrineBattles.invalidate();
     }

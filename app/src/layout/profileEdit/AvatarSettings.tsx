@@ -76,7 +76,7 @@ const NewAiAvatar: React.FC = () => {
   const createAvatar = api.avatar.createAvatar.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _input, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       await Promise.all([
         updateUser(data, { revision }),
         utils.avatar.getHistoricalAvatars.invalidate(),

@@ -157,9 +157,15 @@ export default function OccupationFarming({
 
   const farm = (
     <div ref={setContainer} className="@container space-y-3">
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {controller.announcement}
-      </div>
+      {controller.announcement && (
+        <div
+          role={controller.announcementSuccess ? "status" : "alert"}
+          aria-atomic="true"
+          className="rounded-md border bg-muted/30 p-2 text-sm"
+        >
+          {controller.announcement}
+        </div>
+      )}
       <FarmHUD state={farmState} onOpenCollection={() => setIsCollectionOpen(true)} />
       <div className="grid items-start gap-3 @[760px]:grid-cols-[minmax(0,1fr)_300px]">
         <FarmCanvas

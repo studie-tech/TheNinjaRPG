@@ -79,6 +79,7 @@ interface SingleEditJutsuProps {
 const SingleEditJutsu: React.FC<SingleEditJutsuProps> = (props) => {
   // Form handling
   const {
+    saveFeedback,
     loading,
     isSaving,
     jutsu,
@@ -112,6 +113,7 @@ const SingleEditJutsu: React.FC<SingleEditJutsuProps> = (props) => {
               rank to H. Future parent edits update all linked reskins automatically.
             </p>
             <EditContent
+              feedback={saveFeedback}
               guardUnsavedChanges
               schema={JutsuValidatorRawSchema}
               form={form as unknown as UseFormReturn<ZodJutsuType, any>}

@@ -6,12 +6,12 @@ import { type UseFormReturn, useForm, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import type { MapAsset } from "@/drizzle/schema";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import ContentBox from "@/layout/ContentBox";
 import { EditContent, type FormEntry } from "@/layout/EditContent";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
 import Loader from "@/layout/Loader";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent } from "@/utils/permissions";
 import {
@@ -73,10 +73,12 @@ const SingleEditMapAsset: React.FC<SingleEditMapAssetProps> = (props) => {
     resolver: zodResolver(mapAssetValidator),
   });
 
+  const saveFeedback = useMutationFeedback();
   const { mutate: updateAsset, isPending: isUpdating } =
     api.mapAsset.update.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (!data.success) return;
         await refetch();
         // The tilesets list and the travel page session-cache the full library
@@ -89,18 +91,15 @@ const SingleEditMapAsset: React.FC<SingleEditMapAssetProps> = (props) => {
       },
     });
 
-  const handleAssetSubmit = form.handleSubmit(
-    (data: ZodMapAssetType) => {
-      if (submitInFlight.current) return;
-      const newAsset = { ...asset, ...data };
-      const diff = calculateContentDiff(asset, newAsset);
-      if (diff.length > 0) {
-        submitInFlight.current = true;
-        updateAsset({ id: asset.id, data: newAsset });
-      }
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+  const handleAssetSubmit = form.handleSubmit((data: ZodMapAssetType) => {
+    if (submitInFlight.current) return;
+    const newAsset = { ...asset, ...data };
+    const diff = calculateContentDiff(asset, newAsset);
+    if (diff.length > 0) {
+      submitInFlight.current = true;
+      updateAsset({ id: asset.id, data: newAsset });
+    }
+  });
 
   const category = useWatch({ control: form.control, name: "category" });
   const imageUrl = useWatch({ control: form.control, name: "imageUrl" });
@@ -139,6 +138,7 @@ const SingleEditMapAsset: React.FC<SingleEditMapAssetProps> = (props) => {
         tree.green.round.
       </p>
       <EditContent
+        feedback={saveFeedback.feedback}
         schema={mapAssetValidator}
         form={form as UseFormReturn<ZodMapAssetType>}
         formData={formData}

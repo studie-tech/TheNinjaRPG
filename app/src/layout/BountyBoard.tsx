@@ -38,6 +38,9 @@ import {
   type BountyStatus,
   IMG_BUILDING_MISSIONHALL,
 } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import type { ColumnDefinitionType } from "@/layout/Table";
@@ -60,6 +63,7 @@ interface BountyBoardProps {
 }
 
 export default function BountyBoard({ userData }: BountyBoardProps) {
+  const actionFeedback = useMutationFeedback();
   const util = api.useUtils();
   const { updateUser } = useRequiredUserInfo();
   const [bountyStatus, setBountyStatus] = useState<BountyStatus | "all">("OPEN");
@@ -117,7 +121,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const { mutate: createBounty, isPending: isCreating } = api.bounty.create.useMutation(
     {
       onSuccess: async (resp) => {
-        showMutationToast(resp);
+        showMutationToast(resp, { hideSuccess: true });
         if (resp.success) {
           await util.bounty.board.invalidate();
           form.reset();
@@ -129,7 +133,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
 
   const { mutate: signup, isPending: isSigningup } = api.bounty.signup.useMutation({
     onSuccess: async (d) => {
-      showMutationToast(d);
+      showMutationToast(d, { hideSuccess: true });
       await util.bounty.board.invalidate();
     },
   });
@@ -145,7 +149,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const { mutate: retractBounty, isPending: isRetracting } =
     api.bounty.retract.useMutation({
       onSuccess: async (d) => {
-        showMutationToast(d);
+        showMutationToast(d, { hideSuccess: true });
         await util.bounty.board.invalidate();
       },
     });
@@ -153,7 +157,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const { mutate: stopTracking, isPending: isStoppingTracking } =
     api.bounty.stopTracking.useMutation({
       onSuccess: async (d) => {
-        showMutationToast(d);
+        showMutationToast(d, { hideSuccess: true });
         await util.bounty.board.invalidate();
       },
     });
@@ -161,7 +165,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const { mutate: addMoney, isPending: isAddingMoney } =
     api.bounty.addMoney.useMutation({
       onSuccess: async (data, variables) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           closeAddMoney();
           await util.bounty.board.invalidate();
@@ -173,7 +177,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const { mutate: removeAllTrackers, isPending: isRemovingTrackers } =
     api.bounty.removeAllTrackers.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await util.bounty.board.invalidate();
         }
@@ -182,7 +186,11 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
 
   const onSubmit = (data: CreateBountyFormData) => {
     if (selectedUsers.length === 0) {
-      showMutationToast({ success: false, message: "Please select a target user" });
+      form.setError(
+        "targetUserId",
+        { message: "Please select a target user" },
+        { shouldFocus: true },
+      );
       return;
     }
     createBounty(data);
@@ -235,6 +243,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
 
   return (
     <div>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <Image
         alt="welcome"
         src={IMG_BUILDING_MISSIONHALL}
@@ -250,6 +259,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
 
       <div className="p-3">
         <Form {...form}>
+          <FormErrorSummary form={form} />
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-1 items-end gap-4 lg:grid-cols-3">
               <div className="lg:col-span-2">

@@ -19,6 +19,7 @@ import { AvatarNameCell } from "@/layout/AvatarNameCell";
 import BanInfo from "@/layout/BanInfo";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Loader from "@/layout/Loader";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";
@@ -63,7 +64,7 @@ export function ANBUScreen() {
   const { mutate: createSquad, isPending: isCreating } =
     api.anbu.createSquad.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         await utils.anbu.getAll.invalidate();
       },
     });
@@ -106,19 +107,23 @@ export function ANBUScreen() {
   if (userData.isBanned) return <BanInfo />;
 
   // Form handlers
-  const onSubmit = createForm.handleSubmit((data) => {
-    if (!targetUser) {
-      showMutationToast({ success: false, message: "Select leader" });
-    } else if (!userData.villageId) {
-      showMutationToast({ success: false, message: "What is your village?" });
-    } else {
-      createSquad({
-        ...data,
-        villageId: userData.villageId,
-        leaderId: targetUser.userId,
-      });
-    }
-  });
+  const onSubmit = (close?: () => void) =>
+    createForm.handleSubmit((data) => {
+      if (!targetUser) {
+        createForm.setError("root.leader", { message: "Select a leader" });
+      } else if (!userData.villageId) {
+        createForm.setError("root.village", {
+          message: "Join a village before creating a squad",
+        });
+      } else {
+        createSquad({
+          ...data,
+          villageId: userData.villageId,
+          leaderId: targetUser.userId,
+        });
+        close?.();
+      }
+    });
 
   // Derived
   const isKage = userData.userId === sectorVillage.kageId;
@@ -154,10 +159,12 @@ export function ANBUScreen() {
                 }
                 disabled={isCreating}
                 isValid={createForm.formState.isValid}
-                onAccept={onSubmit}
+                keepOpenOnAccept
+                onAccept={(_, { close }) => void onSubmit(close)()}
               >
                 <Form {...createForm}>
-                  <form className="space-y-2" onSubmit={onSubmit}>
+                  <FormErrorSummary form={createForm} />
+                  <form className="space-y-2" onSubmit={onSubmit()}>
                     <FormLabel>Leader</FormLabel>
                     <UserSearchSelect
                       useFormMethods={userSearchMethods}

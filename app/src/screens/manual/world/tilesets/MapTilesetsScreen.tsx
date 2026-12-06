@@ -33,7 +33,7 @@ export function MapTilesetsScreen() {
 
   const { mutate: create, isPending: isCreating } = api.mapAsset.create.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await refetch();
         router.push(`/manual/world/tilesets/edit/${data.message}`);
@@ -50,7 +50,7 @@ export function MapTilesetsScreen() {
 
   const { mutate: remove } = api.mapAsset.delete.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       await refetch();
     },
     onSettled: (_data, _error, variables) => assetDeletions.end(variables.id),
@@ -180,7 +180,7 @@ const MapTerrainSection: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
 
   const { mutate: create, isPending: isCreating } = api.mapTerrain.create.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await refetch();
         router.push(`/manual/world/tilesets/terrain/edit/${data.message}`);
@@ -196,7 +196,7 @@ const MapTerrainSection: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
 
   const { mutate: remove } = api.mapTerrain.delete.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       await refetch();
     },
     onSettled: (_data, _error, variables) => terrainDeletions.end(variables.id),

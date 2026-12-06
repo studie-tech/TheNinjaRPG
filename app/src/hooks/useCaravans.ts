@@ -227,10 +227,11 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
   const bind = <Result extends { success: boolean; message: string }, Input>(
     affected: (keyof typeof views)[],
     patch: (result: Result, input: Input, snapshot: Snapshot) => void,
+    keepSuccess = false,
   ) => ({
     onMutate: prepareViews,
     onSuccess: (result: Result, input: Input, snapshot: Snapshot) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: !keepSuccess });
       if (result.success) patch(result, input, snapshot);
       else reload(snapshot, affected);
     },
@@ -251,8 +252,9 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
   const bindProfile = <Result extends UserDeltaResponse, Input>(
     affected: (keyof typeof views)[],
     patch: (result: Result, input: Input, snapshot: Snapshot) => void,
+    keepSuccess = false,
   ) => {
-    const options = bind<Result, Input>(affected, patch);
+    const options = bind<Result, Input>(affected, patch, keepSuccess);
     return {
       onMutate: () => ({ views: options.onMutate(), user: prepareUserUpdate() }),
       onSuccess: async (result: Result, input: Input, snapshot: UserSnapshot) => {
@@ -277,7 +279,7 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
   ) => ({
     onMutate: () => ({ views: prepareViews(), user: prepareUserUpdate() }),
     onSuccess: async (result: Result, input: Input, snapshot: UserSnapshot) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         patch(result, input, snapshot.views);
         // The viewer's commitment shows in the caravan controls as well.
@@ -347,8 +349,9 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
   >(
     affected: (keyof typeof views)[],
     patch: (result: Result, input: Input, snapshot: Snapshot) => void,
+    keepSuccess = false,
   ) => {
-    const options = bind<Result, Input>(affected, patch);
+    const options = bind<Result, Input>(affected, patch, keepSuccess);
     return {
       onMutate: () => ({
         views: options.onMutate(),
@@ -428,15 +431,19 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
       }),
     ),
     closeRoute: api.tradeRoute.close.useMutation(
-      bindProfile(["routes"], (result, _input, snapshot) => {
-        const removed = result.removed;
-        void views.routes.updateCache(
-          removed && ((current) => getRemovedTradeRoutes(current, removed)),
-          snapshot.routes,
-        );
-        // Called-off caravans leave the list, which reloads the stock they return.
-        if (removed?.caravansChanged) reload(snapshot, ["caravans"]);
-      }),
+      bindProfile(
+        ["routes"],
+        (result, _input, snapshot) => {
+          const removed = result.removed;
+          void views.routes.updateCache(
+            removed && ((current) => getRemovedTradeRoutes(current, removed)),
+            snapshot.routes,
+          );
+          // Called-off caravans leave the list, which reloads the stock they return.
+          if (removed?.caravansChanged) reload(snapshot, ["caravans"]);
+        },
+        true,
+      ),
     ),
     upgradeRoute: api.tradeRoute.upgrade.useMutation(
       bind(["routes"], (result, _input, snapshot) => {
@@ -460,14 +467,18 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
       }),
     ),
     cancel: api.caravan.cancel.useMutation(
-      bindProfile(["caravans"], (result, _input, snapshot) => {
-        const cancelled = result.cancelled;
-        void views.caravans.updateCache(
-          cancelled && ((current) => getCancelledCaravans(current, cancelled)),
-          snapshot.caravans,
-        );
-        updateStock(result, snapshot, "reload");
-      }),
+      bindProfile(
+        ["caravans"],
+        (result, _input, snapshot) => {
+          const cancelled = result.cancelled;
+          void views.caravans.updateCache(
+            cancelled && ((current) => getCancelledCaravans(current, cancelled)),
+            snapshot.caravans,
+          );
+          updateStock(result, snapshot, "reload");
+        },
+        true,
+      ),
     ),
     dispatch: api.caravan.dispatch.useMutation(
       bind(["caravans"], (result, _input, snapshot) => {
@@ -556,13 +567,17 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
       }),
     ),
     track: api.caravanOps.track.useMutation(
-      bind(["controls"], (result, _input, snapshot) => {
-        const sighting = result.sighting;
-        void views.controls.updateCache(
-          sighting && ((current) => getTrackedControls(current, sighting)),
-          snapshot.controls,
-        );
-      }),
+      bind(
+        ["controls"],
+        (result, _input, snapshot) => {
+          const sighting = result.sighting;
+          void views.controls.updateCache(
+            sighting && ((current) => getTrackedControls(current, sighting)),
+            snapshot.controls,
+          );
+        },
+        true,
+      ),
     ),
     formGroup: api.caravanOps.formGroup.useMutation(
       bind(["controls"], (result, _input, snapshot) => {
@@ -590,13 +605,17 @@ export const useCaravans = ({ controls = false }: { controls?: boolean } = {}) =
     attack: api.caravanOps.attack.useMutation(bindBattle("controls")),
     // Filled backpack stacks change their snapshot time in SQL, so the inventory reloads.
     claimLoot: api.caravanOps.claimLoot.useMutation(
-      bindInventory(["controls"], (_result, input: { caravanId: string }, snapshot) => {
-        void views.controls.updateCache(
-          (current) => getClaimedLootControls(current, input.caravanId),
-          snapshot.controls,
-        );
-        reload(snapshot, ["warehouse"]);
-      }),
+      bindInventory(
+        ["controls"],
+        (_result, input: { caravanId: string }, snapshot) => {
+          void views.controls.updateCache(
+            (current) => getClaimedLootControls(current, input.caravanId),
+            snapshot.controls,
+          );
+          reload(snapshot, ["warehouse"]);
+        },
+        true,
+      ),
     ),
     assaultMarker: api.caravanOps.assaultMarker.useMutation(bindBattle("controls")),
   };

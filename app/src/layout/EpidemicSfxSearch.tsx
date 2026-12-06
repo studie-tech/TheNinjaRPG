@@ -36,7 +36,7 @@ export const EpidemicSfxSearch: React.FC<EpidemicSfxSearchProps> = ({ onImported
   const importSfx = api.contentReview.importSfx.useMutation({
     onMutate: () => setImportError(null),
     onSuccess: async (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success && result.assetId) {
         // Refresh the asset library, picker options and labels before handing off the asset.
         await Promise.all([

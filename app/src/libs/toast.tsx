@@ -1,5 +1,4 @@
 import { CheckCircle, XOctagon } from "lucide-react";
-import type { FieldErrors } from "react-hook-form";
 import type { ToastActionElement } from "@/components/ui/toast";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
@@ -129,21 +128,36 @@ export const triggerConfetti = async ({ fanfare = false } = {}): Promise<void> =
  * For consumed announcements, call on an accepted response before awaiting recovery.
  * Announcements remain visible even when the main message is the silent "OK".
  */
-export const showMutationToast = (data: {
-  success: boolean;
-  message: React.ReactNode;
-  /** Recovery committed by the endpoint, retained when a feature customizes its outcome text. */
-  actionNotice?: string;
-  /** Confirmed feedback that a later profile read cannot redeliver. */
-  announcements?: string[];
-  title?: string;
-  action?: ToastActionElement;
-  variant?: "destructive" | "default";
-  /** Display duration in milliseconds; omitted values use the toaster default. */
-  duration?: number;
-  /** Stable toast id: repeating the same id replaces the visible toast instead of stacking. */
-  id?: string;
-}) => {
+export const showMutationToast = (
+  data: {
+    success: boolean;
+    message: React.ReactNode;
+    /** Recovery committed by the endpoint, retained when a feature customizes its outcome text. */
+    actionNotice?: string;
+    /** Confirmed feedback that a later profile read cannot redeliver. */
+    announcements?: string[];
+    title?: string;
+    action?: ToastActionElement;
+    variant?: "destructive" | "default";
+    /** Display duration in milliseconds; omitted values use the toaster default. */
+    duration?: number;
+    /** Stable toast id: repeating the same id replaces the visible toast instead of stacking. */
+    id?: string;
+  },
+  options: { hideSuccess?: boolean; hideError?: boolean } = {},
+) => {
+  const hasOutcome = data.message && data.message !== "OK";
+  // Quiet visual outcomes still confirm the action on devices. Notices and consumed
+  // announcements remain deliverable even when the screen owns the normal result.
+  if (hasOutcome) void haptics.notify(data.success ? "SUCCESS" : "ERROR");
+  // An explicit action, or hospital checkout link, still provides recovery the
+  // ordinary local result may not offer.
+  const hidesOutcome = data.success
+    ? options.hideSuccess
+    : options.hideError && data.message !== actionStatusMessage("HOSPITALIZED");
+  if (hidesOutcome && !data.action) {
+    data = { ...data, message: data.actionNotice ?? "" };
+  }
   if (
     data.actionNotice &&
     typeof data.message === "string" &&
@@ -175,10 +189,7 @@ export const showMutationToast = (data: {
   }
   // Only show non-trivial messages
   if (data.message && data.message !== "OK") {
-    // Every mutation outcome in the app funnels through here, so this one call gives the
-    // native shells feedback everywhere. It no-ops in a browser and when the player has
-    // haptics switched off.
-    void haptics.notify(data.success ? "SUCCESS" : "ERROR");
+    if (!hasOutcome) void haptics.notify(data.success ? "SUCCESS" : "ERROR");
     const { success } = data;
     toast({
       title: data.title ?? (success ? "Success" : "Error"),
@@ -236,49 +247,6 @@ export const showUndoToast = (message: string, onUndo: () => void) => {
         Undo
       </ToastAction>
     ),
-  });
-};
-
-/**
- * Show hookForm errors as a toast
- * @param errors
- */
-export const showFormErrorsToast = (errors: FieldErrors<any>) => {
-  // Recursively extract error messages from FieldErrors
-  const extractMessages = (
-    errs: FieldErrors<any>,
-    parentKey = "",
-  ): React.ReactNode[] => {
-    return Object.entries(errs).flatMap(([key, value]) => {
-      const fullKey = parentKey ? `${parentKey}.${key}` : key;
-      if (!value) return [];
-      if (typeof value.message === "string" && value.message) {
-        return (
-          <p key={fullKey}>
-            <b>{fullKey}:</b> {value.message}
-          </p>
-        );
-      }
-      // If value is an array (e.g. for field arrays), recurse into each item
-      if (Array.isArray(value)) {
-        return value.flatMap((item, i) =>
-          item ? extractMessages(item as FieldErrors<any>, `${fullKey}[${i}]`) : [],
-        );
-      }
-      // If value is an object, recurse into it
-      if (typeof value === "object") {
-        return extractMessages(value as FieldErrors<any>, fullKey);
-      }
-      return [];
-    });
-  };
-
-  const msgs = <>{extractMessages(errors)}</>;
-
-  toast({
-    variant: "destructive",
-    title: "Form Validation Error",
-    description: msgs,
   });
 };
 

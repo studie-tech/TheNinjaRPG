@@ -60,7 +60,7 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
   const purchase = api.item.purchaseVariant.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _variables, revision) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         await Promise.all([
           refreshWardrobe(),
@@ -74,7 +74,7 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
   const consumeToken = api.item.consumeVariantToken.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _variables, revision) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success || result.userRecovery)
         await updateUser(result, { revision, refetch: false });
       if (result.success) {
@@ -95,7 +95,7 @@ export const ItemVariantModal: React.FC<ItemVariantModalProps> = ({
       isEquipped: userItem.equipped !== "NONE",
     }),
     onSuccess: async (result, input, snapshot) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         // One selection changes inventory labels, the profile preview and the public sector recipe.
         const variant = result.activeVariant;

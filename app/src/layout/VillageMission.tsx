@@ -37,7 +37,7 @@ export const VillageMission = ({
   ) => {
     if (result.success || result.userPatch) await updateUser(result, { revision });
     setMessage(result.message);
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true, hideError: true });
     if (result.success) await Promise.all([refetch(), utils.village.get.invalidate()]);
   };
   const onError = (error: { message: string }) => setMessage(error.message);

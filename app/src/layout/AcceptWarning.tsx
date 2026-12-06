@@ -33,7 +33,7 @@ const AcceptWarning: React.FC = () => {
 
   const acceptWarning = api.reports.acceptWarning.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await Promise.all([
           updateUser({ isWarned: false }),

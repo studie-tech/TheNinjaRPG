@@ -182,10 +182,13 @@ describe("inventory pages", () => {
       activeMeal = "Rice Bowl";
       await consume.mutate({ userItemId: "meal-stack", expectedQuantity: 3 });
 
-      expect(toast).toHaveBeenCalledWith({
-        success: false,
-        message: "Your meal stack changed. Refresh your inventory and try again",
-      });
+      expect(toast).toHaveBeenCalledWith(
+        {
+          success: false,
+          message: "Your meal stack changed. Refresh your inventory and try again",
+        },
+        { hideSuccess: false },
+      );
       expect(inventory.getCurrentResult().data).toBe(2);
       expect(profile.getCurrentResult().data).toBe("Rice Bowl");
       expect(consume.getCurrentResult().isPending).toBe(false);

@@ -61,7 +61,9 @@ export function PyramidMode() {
     },
     onSuccess: async (data, variables, snapshot) => {
       // Failures show above the towers, so only successes get a toast.
-      showMutationToast(data.success ? data : { ...data, message: "" });
+      showMutationToast(data.success ? data : { ...data, message: "" }, {
+        hideSuccess: true,
+      });
       if (!data.success) {
         const tower = towers?.find((q) => q.id === variables.questId);
         setStartError({

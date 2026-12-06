@@ -397,7 +397,7 @@ const RecruitPromotionGuide: React.FC = () => {
   // Mutations
   const submitPromotion = api.linkPromotion.submitLinkPromotion.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) linkForm.setError("url", { message: data.message });
       if (data.success) {
         linkForm.reset();

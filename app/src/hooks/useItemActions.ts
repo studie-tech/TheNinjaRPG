@@ -11,6 +11,7 @@ import {
 import type { Item, UserItemWithRelations } from "@/drizzle/schema";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { useItemConsumptionCacheUpdate } from "@/hooks/useItemConsumptionCacheUpdate";
+import type { MutationFeedback } from "@/layout/FeedbackAlert";
 import {
   finishItemConsumeRequest,
   getItemConsumeErrorMessage,
@@ -32,9 +33,13 @@ export const useItemActions = ({
   useritem,
   onDone,
   onPackReveal,
+  onEvolutionResult,
 }: {
   useritem: UserItemWithRelations | undefined;
   onDone: () => void;
+  onEvolutionResult?: (
+    result: MutationFeedback & { actionNotice?: string; announcements?: string[] },
+  ) => void;
   onPackReveal?: (reveal: CardPackReveal) => void;
 }) => {
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
@@ -58,7 +63,7 @@ export const useItemActions = ({
       itemType: useritem?.item.itemType,
     }),
     onSuccess: async (data, _input, snapshot) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.userRecovery) await updateUser(data, { revision: snapshot.user });
       await Promise.all([
         updateInventory(
@@ -99,7 +104,7 @@ export const useItemActions = ({
       itemType: useritem?.item.itemType,
     }),
     onSuccess: async (data, input, context) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await Promise.all([
           updateInventory(
@@ -131,7 +136,7 @@ export const useItemActions = ({
   const { mutate: equip, isPending: isEquipping } = api.item.toggleEquip.useMutation({
     onMutate: prepareInventoryUpdate,
     onSuccess: async (data, _input, context) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await updateInventory(
           (rows) => getEquippedInventory(rows, data.equipmentChanges),
@@ -155,7 +160,7 @@ export const useItemActions = ({
     api.item.splitStack.useMutation({
       onMutate: () => ({ itemType: useritem?.item.itemType }),
       onSuccess: async (data, _input, context) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         // The source may have moved or changed cosmetics in another tab before splitting.
         if (data.success) {
           void invalidateInventory();
@@ -172,7 +177,7 @@ export const useItemActions = ({
         user: prepareUserUpdate(),
       }),
       onSuccess: async (data, _variables, context) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.userRecovery && !data.success)
           void updateUser(data, { revision: context.user });
         if (data.success) {
@@ -197,7 +202,7 @@ export const useItemActions = ({
         user: prepareUserUpdate(),
       }),
       onSuccess: async (data, _variables, context) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.userRecovery && !data.success)
           void updateUser(data, { revision: context.user });
         if (data.success) {
@@ -214,7 +219,8 @@ export const useItemActions = ({
   const { mutate: evolve, isPending: isEvolving } = api.item.evolveItem.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      if (data.success && onEvolutionResult) onEvolutionResult(data);
+      else showMutationToast(data);
       if (data.success || data.userRecovery)
         await updateUser(data, { revision, refetch: false });
       if (data.success) {
@@ -232,7 +238,9 @@ export const useItemActions = ({
     api.occupation.removeImbuement.useMutation({
       onMutate: prepareInventoryUpdate,
       onSuccess: async (data, _variables, context) => {
-        showMutationToast(data);
+        showMutationToast(data, {
+          hideSuccess: !data.removedImbuement?.returnedCrystal,
+        });
         if (data.success)
           void updateInventory(
             (rows) =>
@@ -335,7 +343,15 @@ export const useConsumeItem = ({
             message += `\n${notification}`;
           }
         }
-        showMutationToast({ success: data.success, message });
+        showMutationToast(
+          { ...data, message },
+          {
+            hideSuccess:
+              data.success &&
+              !data.notifications?.length &&
+              data.message.startsWith("You used "),
+          },
+        );
       }
       if (data.success) {
         // The action is complete; keep reconciliation off the dialog's pending path.

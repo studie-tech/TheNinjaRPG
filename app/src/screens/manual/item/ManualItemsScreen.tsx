@@ -65,7 +65,7 @@ export function ManualItemsScreen() {
 
   const { mutate: remove, isPending: load2 } = api.item.delete.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       await Promise.all([
         refetch(),
         // Remove deleted unlock tokens and their variants from content selectors.

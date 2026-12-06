@@ -148,7 +148,7 @@ const ProposalReview: React.FC<ContentReviewDetailProps & { proposal: Proposal }
       _variables: unknown,
       revision: number | undefined,
     ) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       await refresh(revision, changesContent);
       if (data.success) onDecided();
     },

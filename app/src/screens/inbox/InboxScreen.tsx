@@ -125,7 +125,7 @@ const ShowConversations: React.FC<ShowConversationsProps> = (props) => {
     variables: exitConversationVariables,
   } = api.comments.exitConversation.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         void refetch();
       }

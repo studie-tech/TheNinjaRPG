@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { useState } from "react";
 import * as battleHotkeys from "@/hooks/useBattleHotkeys";
 import { LoadoutHotkeysPanel } from "@/layout/HotkeyControls";
+import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
 
 beforeEach(() => {
+  installBrowserGlobals();
   mockUserContextValue({
     data: { role: "USER" },
   } as never);
@@ -13,6 +23,7 @@ beforeEach(() => {
     hasItemLoadout: true,
     hasJutsuLoadout: true,
     setHotkey: vi.fn(),
+    clearAssignmentError: vi.fn(),
   } as never);
 });
 
@@ -20,6 +31,45 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
+  restoreBrowserGlobals();
+});
+
+it("starts a new capture without the previous session's assignment error", async () => {
+  vi.spyOn(battleHotkeys, "useBattleHotkeys").mockImplementation(() => {
+    const [assignmentError, setAssignmentError] = useState<{
+      actionId: string;
+      message: string;
+    }>();
+    return {
+      byAction: {},
+      hasJutsuLoadout: true,
+      hasItemLoadout: false,
+      assignmentError,
+      setHotkey: () => {
+        setAssignmentError({
+          actionId: "fireball",
+          message: "Loadouts are not ready. Try again shortly.",
+        });
+        return false;
+      },
+      clearAssignmentError: () => setAssignmentError(undefined),
+    } as never;
+  });
+  render(
+    <LoadoutHotkeysPanel
+      kind="jutsu"
+      actions={[{ id: "fireball", name: "Fireball" }]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Set hotkey for Fireball" }));
+  fireEvent.keyDown(window, { key: "k" });
+  expect(screen.getByRole("alert").textContent).toContain("Loadouts are not ready");
+  fireEvent.keyDown(document.activeElement ?? window, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await act(async () => undefined);
+  fireEvent.click(screen.getByRole("button", { name: "Set hotkey for Fireball" }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("puts each key directly before its action's name", () => {

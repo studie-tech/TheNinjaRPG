@@ -41,7 +41,7 @@ export const EventTournamentEditor = ({
   const formRef = useRef<HTMLDivElement>(null);
   const mutation = api.tournament.saveEvent.useMutation({
     onSuccess: (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       setMessage(result.message);
       if (result.success) onSaved();
     },

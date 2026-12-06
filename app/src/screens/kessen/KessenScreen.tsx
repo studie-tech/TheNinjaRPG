@@ -1,5 +1,7 @@
 "use client";
 
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+
 import "@/layout/kessen/kessen.css";
 import "@/layout/kessen/hub/hub.css";
 import "@/screens/kessen/hall.css";
@@ -173,6 +175,7 @@ const KessenGuestHall = dynamic(() =>
 );
 
 function KessenHall() {
+  const actionFeedback = useMutationFeedback();
   const {
     data: player,
     isClerkLoaded,
@@ -448,7 +451,7 @@ function KessenHall() {
       setDeckError(data.message);
       return { ok: false };
     }
-    showMutationToast({ success: true, message: data.message });
+    actionFeedback.report({ success: true, message: data.message });
     return { ok: true, deckId: data.deck.id };
   };
 
@@ -458,7 +461,11 @@ function KessenHall() {
     const data = await collection
       .deleteDeck({ id: deckId })
       .catch((error: unknown) => failure(error, "The deck could not be deleted."));
-    if (data.success) showMutationToast({ success: true, message: data.message });
+    if (data.success)
+      showMutationToast(
+        { success: true, message: data.message },
+        { hideSuccess: true },
+      );
     else setDeckError(data.message);
     return data.success;
   };
@@ -519,7 +526,7 @@ function KessenHall() {
               deck: duelDeck,
             });
             if (!outcome.ok) return setDuelError(outcome.message);
-            showMutationToast({ success: true, message: outcome.message });
+            actionFeedback.report({ success: true, message: outcome.message });
             closeDuel();
             return;
           }
@@ -902,6 +909,7 @@ function KessenHall() {
 
   return (
     <HallBox scene={scene} subtitle={TAB_SUBTITLES[tab]} tabs={tabs}>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <div className="flex flex-col gap-5">
         {tab === "Play" ? (
           <>

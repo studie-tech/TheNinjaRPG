@@ -41,7 +41,7 @@ export const BloodlinePoolManager: React.FC<BloodlinePoolManagerProps> = ({
 
   const { mutate, isPending } = api.bloodline.removeBloodlineFromPool.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         // getPublicUser + the staff pool query refresh the admin's view of the
         // target. The two self-scoped queries below only matter when an admin

@@ -22,7 +22,7 @@ export const Titles = () => {
   const select = api.title.select.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _input, revision) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success)
         await Promise.all([
           updateUser(undefined, { revision }),

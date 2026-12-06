@@ -169,7 +169,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
         });
         if (!result.success) return showMutationToast(result);
 
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (
           profileIdentityRef.current.userId === target.userId &&
           profileIdentityRef.current.username === target.username
@@ -235,7 +235,7 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
         // Structured failures are known not to have committed, so staff can retry.
         if (!result.success) return showMutationToast(result);
 
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (
           profileIdentityRef.current.userId === target.userId &&
           profileIdentityRef.current.username === target.username

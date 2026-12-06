@@ -2,7 +2,7 @@
 
 import { getQueryKey } from "@trpc/react-query";
 import type { RefObject } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import {
   getFarmBulkMutationUpdate,
@@ -40,6 +40,7 @@ export function useFarmController() {
   const pendingBulkActionRef = useRef<string | null>(null);
   const pendingInventoryKeysRef = useRef<Set<string>>(new Set());
   const [announcement, setAnnouncement] = useState("");
+  const [announcementSuccess, setAnnouncementSuccess] = useState(true);
   const clockNow = useNow(5_000);
   const [effectEvent, setEffectEvent] = useState<{
     id: number;
@@ -97,7 +98,8 @@ export function useFarmController() {
   }, []);
 
   const showResult = useCallback((result: FarmMutationResponse) => {
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true, hideError: true });
+    setAnnouncementSuccess(result.success);
     setAnnouncement(result.message);
   }, []);
 
@@ -107,7 +109,8 @@ export function useFarmController() {
       void utils.farming.getFarmState.invalidate();
       const message = error instanceof Error ? error.message : fallback;
       setAnnouncement(message);
-      showMutationToast({ success: false, message });
+      showMutationToast({ success: false, message }, { hideError: true });
+      setAnnouncementSuccess(false);
     },
     [utils],
   );
@@ -135,7 +138,8 @@ export function useFarmController() {
       setPendingPlot(plot.slotIndex, true);
       try {
         const result = await request();
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true, hideError: true });
+        setAnnouncementSuccess(result.success);
         setAnnouncement(result.message);
         if (!result.success) {
           if (result.userRecovery || result.userDelta !== undefined)
@@ -369,7 +373,11 @@ export function useFarmController() {
           ? `${summary}. ${failure}`
           : failure
         : summary;
-      showMutationToast({ success: !failure, message });
+      showMutationToast(
+        { success: !failure, message },
+        { hideSuccess: true, hideError: true },
+      );
+      setAnnouncementSuccess(!failure);
       setAnnouncement(message);
       return !failure;
     },
@@ -395,6 +403,7 @@ export function useFarmController() {
     pendingInventoryKeys,
     pendingBulkAction,
     announcement,
+    announcementSuccess,
     effectEvent,
     timeDiff,
     plant,

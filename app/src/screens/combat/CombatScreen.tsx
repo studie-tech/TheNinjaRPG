@@ -151,7 +151,7 @@ export function CombatScreen() {
       onSuccess: async (result, input, revision) => {
         if (result.success && !input.enabled) setActiveTab("actions");
         setAutoCombatError(result.success ? undefined : result.message);
-        if (result.message) showMutationToast(result);
+        if (result.message) showMutationToast(result, { hideSuccess: true });
         await Promise.all([
           // Taking control back leaves no AI turn to run, so the returned battle is
           // complete; a handover is read again because that read advances the AI turn.
@@ -909,6 +909,13 @@ export function CombatScreen() {
   const hotkeyDialog = (
     <HotkeyCaptureDialog
       target={hotkeyTarget}
+      assignmentError={
+        hotkeys.assignmentError &&
+        hotkeyTarget &&
+        hotkeys.assignmentError.actionId === hotkeyTarget.id
+          ? hotkeys.assignmentError.message
+          : undefined
+      }
       currentKey={hotkeyTarget ? hotkeys.byAction[hotkeyTarget.id] : undefined}
       onAssign={(key) =>
         hotkeyTarget &&
@@ -919,7 +926,10 @@ export function CombatScreen() {
           Object.fromEntries(actions.map((action) => [action.id, action.name])),
         )
       }
-      onClose={() => setHotkeyTarget(null)}
+      onClose={() => {
+        hotkeys.clearAssignmentError();
+        setHotkeyTarget(null);
+      }}
     />
   );
 

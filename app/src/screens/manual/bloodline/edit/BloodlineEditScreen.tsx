@@ -69,6 +69,7 @@ interface SingleEditBloodlineProps {
 const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
   // Form handling
   const {
+    saveFeedback,
     loading,
     bloodline,
     effects,
@@ -96,6 +97,7 @@ const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
         {!loading && (
           <>
             <EditContent
+              feedback={saveFeedback}
               guardUnsavedChanges
               schema={BloodlineValidator}
               form={form as unknown as UseFormReturn<ZodBloodlineType, any>}

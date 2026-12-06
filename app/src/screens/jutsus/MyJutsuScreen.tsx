@@ -45,12 +45,14 @@ import {
 import type { UserItemWithItem, UserJutsuWithRelations } from "@/drizzle/schema";
 import { useJutsuCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import AvatarImage from "@/layout/Avatar";
 import { ActionSelector } from "@/layout/CombatActions";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { LoadoutHotkeysPanel, useHotkeyAssignment } from "@/layout/HotkeyControls";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import JutsuFiltering, {
@@ -88,6 +90,7 @@ import { jutsuReskinCreateSchema } from "@/validators/jutsu";
 
 /** Manage learned jutsu, training and evolutions with shared requirement checks and cache updates. */
 export function MyJutsuScreen() {
+  const actionFeedback = useMutationFeedback();
   // tRPC utility
   const utils = api.useUtils();
 
@@ -277,7 +280,7 @@ export function MyJutsuScreen() {
       loadouts: prepareLoadoutUpdate(),
     }),
     onSuccess: async (data, variables, context) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         const change = data.data;
         await Promise.allSettled([
@@ -315,7 +318,7 @@ export function MyJutsuScreen() {
         user: prepareUserUpdate(),
       }),
       onSuccess: async (data, _variables, context) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             updateUser(data, { revision: context.user }),
@@ -335,7 +338,7 @@ export function MyJutsuScreen() {
       owned: userJutsus?.find((row) => row.id === variables.id),
     }),
     onSuccess: async (data, variables, context) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await Promise.all([
           updateJutsuRows(
@@ -360,7 +363,7 @@ export function MyJutsuScreen() {
         loadouts: prepareLoadoutUpdate(),
       }),
       onSuccess: async (data, variables, context) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           const loadout = data.userPatch?.loadout;
           await Promise.all([
@@ -401,7 +404,7 @@ export function MyJutsuScreen() {
     api.blackmarket.buyJutsuSlot.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await updateUser(undefined, { revision, delta: data.userDelta });
           setLoadoutConfirmation(null);
@@ -416,7 +419,7 @@ export function MyJutsuScreen() {
     api.jutsu.transferLevel.useMutation({
       onMutate: () => ({ jutsus: prepareJutsuUpdate(), user: prepareUserUpdate() }),
       onSuccess: async (data, _variables, context) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success && userData) {
           await Promise.all([
             updateJutsuRows(
@@ -435,7 +438,7 @@ export function MyJutsuScreen() {
   const { mutate: reskin, isPending: isReskinning } =
     api.jutsu.createReskin.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.jutsu.getUserJutsus.invalidate(),
@@ -450,7 +453,7 @@ export function MyJutsuScreen() {
   const { mutate: removeReskin, isPending: isRemovingReskin } =
     api.jutsu.removeReskin.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.jutsu.getUserJutsus.invalidate(),
@@ -465,7 +468,7 @@ export function MyJutsuScreen() {
     api.jutsu.evolveJutsu.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await Promise.all([
             utils.jutsu.getUserJutsus.invalidate(),
@@ -569,6 +572,9 @@ export function MyJutsuScreen() {
 
   return (
     <>
+      {!isOpen && actionFeedback.feedback && (
+        <FeedbackAlert feedback={actionFeedback.feedback} />
+      )}
       <ContentBox
         title="My Jutsu"
         defaultBackHref="/profile"
@@ -803,6 +809,9 @@ export function MyJutsuScreen() {
                 : "bg-red-600 text-white hover:bg-red-700"
             }
           >
+            {actionFeedback.feedback && (
+              <FeedbackAlert feedback={actionFeedback.feedback} />
+            )}
             <div>
               <p>- You have {userData.money.toLocaleString()} ryo in your pocket</p>
               <p>

@@ -43,9 +43,11 @@ import type { UserItemWithItem, UserItemWithRelations } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useSleepToggle } from "@/hooks/sleep";
 import { useHomeStorageToggle } from "@/hooks/useHomeStorageMove";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import BanInfo from "@/layout/BanInfo";
 import { ActionSelector } from "@/layout/CombatActions";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { type HomeDraft, HomeScene } from "@/layout/HomeScene";
 import { HomeSharing } from "@/layout/HomeSharing";
 import Image from "@/layout/Image";
@@ -92,6 +94,7 @@ const HomeKitchen = dynamic(() => import("@/layout/Kitchen"), {
 
 /** Residence hub for shared sleep actions and owner-only storage and home management. */
 function Residence() {
+  const saveFeedback = useMutationFeedback();
   const { userData, sectorVillage, access, ownVillage } = useRequireInVillage("/home");
   const router = useNavigationRouter();
   const searchParams = useSearchParams();
@@ -178,7 +181,7 @@ function Residence() {
   const { mutate: upgradeHome, isPending: isUpgrading } =
     api.home.upgradeHome.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           void userHomeRefetch();
           void upgradesRefetch();
@@ -200,7 +203,8 @@ function Residence() {
   const { toggleSleep, isTogglingSleep } = useSleepToggle();
   const saveFurniture = api.home.saveFurnitureLayout.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      if (result.success) saveFeedback.report(result, "Saved");
+      else showMutationToast(result, { hideSuccess: true, hideError: true });
       if (!result.success) {
         setFurnitureError(result.message);
         await userHomeRefetch();
@@ -299,6 +303,9 @@ function Residence() {
 
   return (
     <>
+      {!isDecorating && !furnitureError && saveFeedback.feedback && (
+        <FeedbackAlert feedback={saveFeedback.feedback} />
+      )}
       <ContentBox
         padding={false}
         title={ownVillage ? "Your Home" : "Guest Residence"}

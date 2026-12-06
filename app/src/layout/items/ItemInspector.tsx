@@ -35,6 +35,7 @@ import { useItemActions } from "@/hooks/useItemActions";
 import { useSplitBeforeSale } from "@/hooks/useSplitBeforeSale";
 import Confirm from "@/layout/Confirm";
 import ContentImage from "@/layout/ContentImage";
+import type { MutationFeedback } from "@/layout/FeedbackAlert";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import { itemCardDisplay } from "@/layout/items/cardDisplay";
 import {
@@ -113,6 +114,7 @@ export function ItemInspector({
   homeMove,
   onPackReveal,
   onInspectStack,
+  onEvolutionResult,
 }: ItemInspectorProps) {
   const [isSplitDialogOpen, setIsSplitDialogOpen] = useState<boolean>(false);
   const [quantityToKeep, setQuantityToKeep] = useState<number>(Number.NaN);
@@ -141,6 +143,7 @@ export function ItemInspector({
     isUsingRepairItem,
     isRepairingWithRyo,
   } = useItemActions({
+    onEvolutionResult,
     useritem,
     onPackReveal,
     onDone: () => {
@@ -1004,6 +1007,9 @@ function SellConfirm({
 }
 
 interface ItemInspectorProps {
+  onEvolutionResult?: (
+    result: MutationFeedback & { actionNotice?: string; announcements?: string[] },
+  ) => void;
   userItem: UserItemWithRelations;
   /** Every carried item, for repair kits and variant tokens held elsewhere. */
   allUserItems: UserItemWithRelations[] | undefined;

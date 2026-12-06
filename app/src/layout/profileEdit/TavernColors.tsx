@@ -1,22 +1,25 @@
 "use client";
+
 import type React from "react";
 import { useEffect, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import type { TavernColorPreset } from "@/drizzle/constants";
 import { COST_TAVERN_COLOR_CHANGE, TavernColorPresets } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import {
   getTavernTitleClass,
   getTavernUsernameClass,
   TAVERN_COLOR_STYLES,
 } from "@/libs/tavernColors";
-import { showMutationToast } from "@/libs/toast";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Preset-only tavern styling controls. Username and title are separate purchases. */
 export const TavernColors: React.FC = () => {
+  const actionFeedback = useMutationFeedback();
   const {
     data: userData,
     prepareUserUpdate,
@@ -45,7 +48,7 @@ export const TavernColors: React.FC = () => {
   const updateColor = api.profile.updateTavernColor.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, input, revision) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.success) {
         const color =
           input.target === "username"
@@ -95,6 +98,11 @@ export const TavernColors: React.FC = () => {
   return (
     // Size pickers to the editor's width, including when the category sidebar is visible.
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-5">
+      {actionFeedback.feedback && (
+        <div className="col-span-full">
+          <FeedbackAlert feedback={actionFeedback.feedback} />
+        </div>
+      )}
       {controls.map((control) => {
         const cost = COST_TAVERN_COLOR_CHANGE;
         const unchanged = control.value === control.current;

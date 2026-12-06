@@ -95,7 +95,7 @@ export function CraftingServices({ navigation }: { navigation?: React.ReactNode 
     onMutate: prepareServiceUpdate,
     onSuccess: async (result, _input, snapshot) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       await updateService(result, snapshot);
     },
     onSettled: (_result, error) => {
@@ -383,7 +383,7 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
       setMessage(result.message);
       setSubmitted(result.success);
       if (!result.success && service === "FORTIFY") setRefreshStatus("failed");
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       await updateService(result, snapshot);
     },
     onSettled: (_result, error) => {
@@ -731,7 +731,7 @@ function ServicePrices({ crafterId }: { crafterId: string }) {
     onMutate: cache.prepareUpdate,
     onSuccess: async (result, _input, snapshot) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       if (result.success) await cache.updateCache(undefined, snapshot);
     },
     onSettled: (_result, error) => {

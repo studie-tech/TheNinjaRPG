@@ -13,7 +13,7 @@ import type { PetSpecies } from "@/drizzle/schema";
 import type { FormEntry } from "@/layout/EditContent";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { isPetJutsuAllowedForSpecies } from "@/libs/pets/abilities";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
+import { showMutationToast } from "@/libs/toast";
 import type { AiRuleType } from "@/validators/ai";
 import {
   PetSpeciesValidator,
@@ -101,11 +101,14 @@ export const usePetSpeciesEditForm = (
       .filter((entry) => isPetJutsuAllowedForSpecies(entry, species?.id)) ?? [];
   const mutationOptions = {
     onSuccess: async (result: { success: boolean; message: string }) => {
-      showMutationToast({
-        ...result,
-        message:
-          result.success && !species ? "Companion species created." : result.message,
-      });
+      showMutationToast(
+        {
+          ...result,
+          message:
+            result.success && !species ? "Companion species created." : result.message,
+        },
+        { hideSuccess: true },
+      );
       if (!result.success) {
         setMessage(result.message);
         return;
@@ -125,7 +128,7 @@ export const usePetSpeciesEditForm = (
     setMessage(null);
     if (species) update.mutate({ id: species.id, data });
     else create.mutate(data);
-  }, showFormErrorsToast);
+  });
   const formData: FormEntry<keyof ZodPetSpeciesType>[] = [
     { id: "name", label: "Species name", type: "text" },
     {

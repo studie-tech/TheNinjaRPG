@@ -43,7 +43,7 @@ export const GuideHub: React.FC<GuideHubProps> = ({ articles }) => {
 
   const { mutate: create, isPending } = api.guide.create.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         router.push(`/guide/edit/${data.message}`);
       }

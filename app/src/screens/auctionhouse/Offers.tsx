@@ -234,7 +234,7 @@ export function NewOfferDialog({
           : undefined,
     }),
     onSuccess: async (result, _variables, context) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         setIsOpen(false);
         setError("");
@@ -496,7 +496,7 @@ function OfferCard({
   const cancel = api.auction.cancelAuctionOffer.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _variables, revision) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         setError("");
         await Promise.all([

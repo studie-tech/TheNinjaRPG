@@ -56,7 +56,7 @@ export function HospitalScreen() {
   const { mutate: heal, isPending } = api.hospital.npcHeal.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _variables, revision) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success && result.data) {
         await updateUser(
           {

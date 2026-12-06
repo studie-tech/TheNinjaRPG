@@ -21,7 +21,7 @@ export function ManualTitlesScreen() {
   });
   const create = api.title.create.useMutation({
     onSuccess: (result) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) router.push(`/manual/title/edit/${result.message}`);
     },
   });

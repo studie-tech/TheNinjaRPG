@@ -75,7 +75,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
   const { mutateAsync: kick } = api.clan.kickMember.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success || data.userPatch) await updateUser(data, { revision });
     },
   });
@@ -255,7 +255,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     if (!promotingMembers.begin(memberId)) return;
     try {
       const data = await promote({ clanId, memberId });
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
 
       // The response proves this exact role transition committed. Close at once
@@ -287,7 +287,7 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     if (!demotingMembers.begin(memberId)) return;
     try {
       const data = await demote({ clanId, memberId });
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (!data.success) return;
 
       // The mutation committed both relevant role removals. Close immediately,

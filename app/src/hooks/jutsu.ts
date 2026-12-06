@@ -18,13 +18,13 @@ import {
 import type { Jutsu } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
 import { useTargetingMethodFields } from "@/hooks/targetingMethod";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
 import { EVOLUTION_STAT_FORM_FIELDS } from "@/libs/evolution";
 import {
   getJutsuReskinMechanics,
   inheritJutsuReskinEffects,
 } from "@/libs/jutsu/reskins";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { objectKeys } from "@/utils/typeutils";
 import type { ZodAllTags, ZodJutsuInput, ZodJutsuType } from "@/validators/combat";
 import { JutsuValidator } from "@/validators/combat";
@@ -45,7 +45,7 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
   };
 
   // Form handling
-  const submitContent = useContentSubmit();
+  const saveFeedback = useMutationFeedback();
   const form = useForm<ZodJutsuInput, unknown, ZodJutsuType>({
     mode: "all",
     criteriaMode: "all",
@@ -53,6 +53,11 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
     defaultValues: jutsu as ZodJutsuInput,
     resolver: zodResolver(JutsuValidator),
   });
+  const submitContent = useContentSubmit(() => {
+    saveFeedback.report({ success: true, message: "No unsaved changes" });
+    form.reset(form.getValues());
+  });
+
   const targetingFields = useTargetingMethodFields(form);
 
   // Query for bloodlines, villages, and jutsus (for evolution parent selection)
@@ -131,7 +136,8 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
   // Mutation for updating jutsu
   const { mutateAsync: updateJutsu, isPending: l3 } = api.jutsu.update.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      saveFeedback.report(data, "Saved");
+      if (data.success) form.reset(form.getValues());
       setUpdateError(data.success ? null : data.message);
       if (data.success) refetch();
     },
@@ -139,19 +145,17 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
   });
 
   // Form submission
-  const handleJutsuSubmit = form.handleSubmit(
-    (data: ZodJutsuType) =>
-      submitContent(
-        jutsu,
-        {
-          ...jutsu,
-          ...data,
-          requiredPetSpeciesId:
-            data.jutsuType === "PETS" ? data.requiredPetSpeciesId : null,
-        },
-        (newJutsu) => updateJutsu({ id: jutsu.id, data: newJutsu }),
-      ),
-    (errors) => showFormErrorsToast(errors),
+  const handleJutsuSubmit = form.handleSubmit((data: ZodJutsuType) =>
+    submitContent(
+      jutsu,
+      {
+        ...jutsu,
+        ...data,
+        requiredPetSpeciesId:
+          data.jutsuType === "PETS" ? data.requiredPetSpeciesId : null,
+      },
+      (newJutsu) => updateJutsu({ id: jutsu.id, data: newJutsu }),
+    ),
   );
 
   // Watch the effects
@@ -288,6 +292,7 @@ export const useJutsuEditForm = (data: Jutsu, refetch: () => void) => {
     ? formData.filter((field) => cosmeticFields.has(field.id))
     : formData;
   return {
+    saveFeedback: saveFeedback.feedback,
     jutsu,
     effects,
     form,

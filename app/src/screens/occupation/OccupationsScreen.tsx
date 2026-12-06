@@ -146,7 +146,7 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
     api.occupation.selectOccupation.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data?.success) {
           setSelectedOccupation(null);
           setChangeDialogOpen(false);

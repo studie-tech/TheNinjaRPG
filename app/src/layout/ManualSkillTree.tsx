@@ -57,7 +57,7 @@ export default function ManualSkillTree() {
     data: createResult,
   } = api.skillTree.create.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await invalidateSkillTreeCatalog();
         router.push(`/manual/skillTree/edit/${data.message}`);
@@ -67,7 +67,7 @@ export default function ManualSkillTree() {
 
   const { mutate: deleteSkill, isPending: load2 } = api.skillTree.delete.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await invalidateSkillTreeCatalog();
       }

@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Chart as ChartJS } from "chart.js/auto";
-import { ClipboardCopy, Eye, EyeOff, Save, Trash2, Users } from "lucide-react";
+import { Eye, EyeOff, Save, Trash2, Users } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useEffect, useRef, useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
@@ -23,19 +23,23 @@ import { MultiSelect } from "@/components/ui/multi-select";
 import { NumberInput } from "@/components/ui/number-input";
 import { GeneralTypes } from "@/drizzle/constants";
 import type { DamageSimulation } from "@/drizzle/schema";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { Confirm } from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { CopyButton } from "@/layout/CopyButton";
 import {
   DmgConfigDialog,
   DmgConfigFields,
   useDmgConfigForm,
 } from "@/layout/DmgConfigDialog";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Loader from "@/layout/Loader";
 import { battleCalcText } from "@/layout/seoTexts";
 import { damageUser } from "@/libs/combat/tags";
 import type { BattleUserState, Consequence, UserEffect } from "@/libs/combat/types";
 import { calcHP, calcLevel } from "@/libs/profile";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
+import { showMutationToast } from "@/libs/toast";
 import { canModifyCombatSettings } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import {
@@ -48,6 +52,7 @@ import {
 
 /** Render the manual damage_calcs screen independently of its route adapter. */
 export function SimulatorScreen(props: { params: { damageSimulationId?: string } }) {
+  const actionFeedback = useMutationFeedback();
   const params = props.params;
   // Fetch user data
   const { data: userData } = useUserDataSelector((u) => ({
@@ -138,7 +143,7 @@ export function SimulatorScreen(props: { params: { damageSimulationId?: string }
   const { mutate: saveEntry, isPending: isSaving } =
     api.simulator.createDamageSimulation.useMutation({
       onSuccess: async (result) => {
-        showMutationToast(result);
+        actionFeedback.report(result);
         if (result.success) await refetch();
       },
     });
@@ -279,16 +284,14 @@ export function SimulatorScreen(props: { params: { damageSimulationId?: string }
   });
 
   // Handle simulation
-  const onSubmit = attForm.handleSubmit(
-    () =>
-      saveEntry({
-        attacker: attValues,
-        defender: defValues,
-        action: actValues,
-        attackerProgress: attProgress,
-        defenderProgress: defProgress,
-      }),
-    showFormErrorsToast,
+  const onSubmit = attForm.handleSubmit(() =>
+    saveEntry({
+      attacker: attValues,
+      defender: defValues,
+      action: actValues,
+      attackerProgress: attProgress,
+      defenderProgress: defProgress,
+    }),
   );
 
   // Handle inserting historical entry into form
@@ -325,6 +328,7 @@ export function SimulatorScreen(props: { params: { damageSimulationId?: string }
 
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {!userData && (
         <ContentBox
           title="Damage Simulator"
@@ -398,6 +402,7 @@ export function SimulatorScreen(props: { params: { damageSimulationId?: string }
           <hr />
           <div className="space-y-2 px-3">
             <Form {...actForm}>
+              <FormErrorSummary form={actForm} />
               <FormField
                 control={actForm.control}
                 name="power"
@@ -442,6 +447,7 @@ export function SimulatorScreen(props: { params: { damageSimulationId?: string }
           <hr />
           <div className="grid grid-cols-2 gap-4 px-3">
             <Form {...configForm}>
+              <FormErrorSummary form={configForm} />
               <DmgConfigFields form={configForm} />
             </Form>
           </div>
@@ -541,27 +547,13 @@ export function SimulatorScreen(props: { params: { damageSimulationId?: string }
                       Delete the simulation saved {entry.createdAt.toLocaleString()}?
                       This cannot be undone.
                     </Confirm>
-                    <ClipboardCopy
-                      className="ml-1 h-5 w-5 hover:cursor-pointer hover:text-orange-900"
-                      onClick={() => {
-                        const link = `${window.location.origin}/manual/damage_calcs/${entry.id}`;
-                        navigator.clipboard.writeText(link).then(
-                          () => {
-                            showMutationToast({
-                              success: true,
-                              title: "Saved",
-                              message: "Copied to clipboard!",
-                            });
-                          },
-                          () => {
-                            showMutationToast({
-                              success: false,
-                              title: "Error",
-                              message: "Could not copy to clipboard",
-                            });
-                          },
-                        );
-                      }}
+                    <CopyButton
+                      text={`${window.location.origin}/manual/damage_calcs/${entry.id}`}
+                      label="Copy simulation link"
+                      iconOnly
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-1"
                     />
                   </div>
                 );
@@ -629,5 +621,10 @@ const UserInput: React.FC<UserInputProps> = (props) => {
         </div>
       );
     });
-  return <Form {...selectForm}>{fields}</Form>;
+  return (
+    <Form {...selectForm}>
+      <FormErrorSummary form={selectForm} />
+      {fields}
+    </Form>
+  );
 };

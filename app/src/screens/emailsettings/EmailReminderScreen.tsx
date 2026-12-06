@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import { showMutationToast } from "@/libs/toast";
 
@@ -61,7 +62,7 @@ const EmailReminderContent: React.FC = () => {
       document.body.style.cursor = "default";
     },
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         void refetch();
       }
@@ -77,7 +78,7 @@ const EmailReminderContent: React.FC = () => {
       document.body.style.cursor = "default";
     },
     onSuccess: (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         void refetch();
       }
@@ -115,6 +116,8 @@ const EmailReminderContent: React.FC = () => {
     <>
       {isReminderLoading || toggleMutation.isPending || deleteMutation.isPending ? (
         <EmailReminderSkeleton />
+      ) : deleteMutation.data?.success ? (
+        <FeedbackAlert feedback={deleteMutation.data} />
       ) : !reminderData ? (
         <Card className="border-destructive">
           <CardHeader>

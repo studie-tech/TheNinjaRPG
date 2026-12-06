@@ -22,7 +22,7 @@ export const useSpriteStudio = () => {
     [utils],
   );
   const notify = async (result: { success: boolean; message: string }) => {
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true });
     if (result.success) await refresh();
   };
   const { mutate: sync } = api.spriteStudio.sync.useMutation({

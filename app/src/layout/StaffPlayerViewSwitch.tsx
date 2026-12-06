@@ -27,7 +27,7 @@ export const StaffPlayerViewSwitch = () => {
     flight.run(true, async () => {
       try {
         const result = await updatePreferences({ playsAsPlayer });
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (!result.success) return;
         await updatePlayerView(playsAsPlayer);
       } catch {

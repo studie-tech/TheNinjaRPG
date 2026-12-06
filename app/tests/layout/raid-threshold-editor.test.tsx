@@ -88,6 +88,7 @@ it("keeps the threshold editor open when the server rejects a save", async () =>
   await waitFor(() =>
     expect(toast.showMutationToast).toHaveBeenCalledWith(
       expect.objectContaining({ success: false }),
+      { hideSuccess: true },
     ),
   );
   expect(view.getByRole("dialog", { name: "Add Damage Threshold" })).toBe(dialog);

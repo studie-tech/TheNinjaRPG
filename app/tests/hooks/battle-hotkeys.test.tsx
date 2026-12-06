@@ -22,13 +22,15 @@ afterEach(() => {
 type Save = { hotkeys: HotkeyMap; confirm: () => Promise<void> };
 
 /** Loadout reads and hotkey saves backed by a query client, with saves confirmed by the test. */
-const mount = () => {
+const mount = (
+  initialReadDelays: Partial<Record<"jutsu" | "item", Promise<void>>> = {},
+) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const server = { jutsu: {} as HotkeyMap, item: {} as HotkeyMap };
   const reads = { jutsu: 0, item: 0 };
-  const readDelays: Partial<Record<"jutsu" | "item", Promise<void>>> = {};
+  const readDelays = { ...initialReadDelays };
   const saves: Save[] = [];
   const feature = (kind: "jutsu" | "item", key: string[], id: string) => ({
     utils: {
@@ -273,5 +275,26 @@ it("keeps pending and confirmed keys on their original loadout when selection ch
   expect(view.result.current.byAction.move).toBe("m");
   view.rerender({});
   expect(view.result.current.byAction.move).toBe("k");
+  queryClient.clear();
+});
+
+it("clears a refused assignment when its capture session ends", async () => {
+  let resume = () => {};
+  const itemRead = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const { view, queryClient, saves } = mount({ item: itemRead });
+  await waitFor(() => expect(view.result.current.hasJutsuLoadout).toBe(true));
+  act(() => {
+    expect(view.result.current.setHotkey("jutsu", "fireball", "k")).toBe(false);
+  });
+  expect(view.result.current.assignmentError?.message).toContain(
+    "Loadouts are not ready",
+  );
+  act(() => view.result.current.clearAssignmentError());
+  await act(async () => resume());
+  await waitFor(() => expect(view.result.current.hasItemLoadout).toBe(true));
+  expect(view.result.current.assignmentError).toBeUndefined();
+  expect(saves).toHaveLength(0);
   queryClient.clear();
 });

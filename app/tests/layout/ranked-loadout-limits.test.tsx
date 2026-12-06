@@ -180,11 +180,26 @@ it("blocks click and Enter until uncached limits recover, while keeping Close an
   await act(() => t.limitsReads[1]!.resolve(cap));
   await waitFor(() => expect(equip.disabled).toBe(false));
   fireEvent.click(equip);
-  expect(toast.showMutationToast).toHaveBeenCalledWith({
-    success: false,
-    message: "You can only equip up to 1 parry jutsu in ranked PvP",
-  });
+  expect(toast.showMutationToast).toHaveBeenCalledWith(
+    {
+      success: false,
+      message: "You can only equip up to 1 parry jutsu in ranked PvP",
+    },
+    { hideSuccess: true, hideError: true },
+  );
   expect(t.mutations).not.toHaveBeenCalled();
+});
+
+it("clears a rejected jutsu's local validation when another jutsu is opened", async () => {
+  const t = await setup(cap);
+  fireEvent.click(t.view.getByRole("button", { name: "Equip" }));
+  expect(t.view.getByRole("alert").textContent).toContain("parry jutsu");
+  fireEvent.click(t.view.getAllByRole("button", { name: "Close" })[0]!);
+  await waitFor(() => expect(t.view.queryByRole("dialog")).toBeNull());
+  fireEvent.click(t.view.getByRole("button", { name: "First parry" }));
+  await t.view.findByRole("dialog");
+  expect(t.view.queryByRole("alert")).toBeNull();
+  expect(t.view.getByRole("button", { name: "Unequip" })).toBeTruthy();
 });
 
 it("accepts an explicitly empty rules list as unlimited", async () => {
@@ -215,13 +230,19 @@ it("keeps cached rules active through a background request and its failure", asy
     t.limitsReads[0]!.reject();
     await refetch;
   });
-  expect(t.view.queryByRole("alert")).toBeNull();
+  expect(t.view.getByRole("alert").textContent).toContain(
+    "You can only equip up to 1 parry jutsu in ranked PvP",
+  );
+  expect(t.view.queryByText("Could not load jutsu limits.")).toBeNull();
   expect(equip.disabled).toBe(false);
   fireEvent.click(equip);
-  expect(toast.showMutationToast).toHaveBeenCalledWith({
-    success: false,
-    message: "You can only equip up to 1 parry jutsu in ranked PvP",
-  });
+  expect(toast.showMutationToast).toHaveBeenCalledWith(
+    {
+      success: false,
+      message: "You can only equip up to 1 parry jutsu in ranked PvP",
+    },
+    { hideSuccess: true, hideError: true },
+  );
   expect(t.mutations).not.toHaveBeenCalled();
 });
 

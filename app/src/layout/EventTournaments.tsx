@@ -86,7 +86,7 @@ export const EventTournaments = ({
     onSettled: reconcile.settle,
     onSuccess: async (result) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       await Promise.all([refresh(), reconcile.apply()]);
     },
   });
@@ -95,7 +95,7 @@ export const EventTournaments = ({
     onSettled: reconcile.settle,
     onSuccess: async (result, _variables, revision) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       await Promise.all([refresh(), reconcile.apply(result, revision)]);
     },
   });
@@ -665,7 +665,7 @@ const StaffTournamentControls = ({
     onSettled: reconcile.settle,
     onSuccess: async (result) => {
       setMessage(result.message);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       await Promise.all([refresh(), reconcile.apply()]);
     },
   });

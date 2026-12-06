@@ -12,7 +12,7 @@ export const useLeaveRankedQueue = () => {
   return api.pvpRank.leaveRankedPvpQueue.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       void updateUser(data, { revision });
       if (data.success) {
         await Promise.all([

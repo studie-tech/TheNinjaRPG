@@ -94,7 +94,7 @@ const EventGainMultiplierPanel: React.FC<{
     api.misc.setEventGameSetting.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.misc.getSetting.invalidate(),

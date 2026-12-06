@@ -5,8 +5,8 @@ import { api } from "@/app/_trpc/client";
 import { SAGE_MASTERY_REQUIRED_EXP } from "@/drizzle/constants";
 import type { SageMode } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import type { ZodAllTags, ZodSageModeType } from "@/validators/combat";
 import { SageModeValidator } from "@/validators/combat";
 
@@ -24,7 +24,7 @@ export const useSageModeEditForm = (data: SageMode, refetch: () => void) => {
     battleDescription: data.battleDescription ?? "",
   };
 
-  const submitContent = useContentSubmit();
+  const saveFeedback = useMutationFeedback();
   const form = useForm<ZodSageModeType, any, ZodSageModeType>({
     mode: "all",
     criteriaMode: "all",
@@ -36,23 +36,26 @@ export const useSageModeEditForm = (data: SageMode, refetch: () => void) => {
       ZodSageModeType
     >,
   });
+  const submitContent = useContentSubmit(() => {
+    saveFeedback.report({ success: true, message: "No unsaved changes" });
+    form.reset(form.getValues());
+  });
 
   const { data: villages, isPending: l1 } = api.village.getAllNames.useQuery(undefined);
 
   const { mutateAsync: updateSageMode, isPending: l2 } =
     api.sageMode.update.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (data.success) refetch();
       },
     });
 
-  const handleSageModeSubmit = form.handleSubmit(
-    (data: ZodSageModeType) =>
-      submitContent(sageMode, { ...sageMode, ...data }, (newSageMode) =>
-        updateSageMode({ id: sageMode.id, data: newSageMode }),
-      ),
-    (errors) => showFormErrorsToast(errors),
+  const handleSageModeSubmit = form.handleSubmit((data: ZodSageModeType) =>
+    submitContent(sageMode, { ...sageMode, ...data }, (newSageMode) =>
+      updateSageMode({ id: sageMode.id, data: newSageMode }),
+    ),
   );
 
   const effects = useWatch({
@@ -130,6 +133,7 @@ export const useSageModeEditForm = (data: SageMode, refetch: () => void) => {
   ];
 
   return {
+    saveFeedback: saveFeedback.feedback,
     sageMode,
     effects,
     afterEffects,

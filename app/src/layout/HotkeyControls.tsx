@@ -24,11 +24,13 @@ export type HotkeyTarget = { id: string; name: string; kind: HotkeyKind };
 export function HotkeyCaptureDialog({
   target,
   currentKey,
+  assignmentError,
   onAssign,
   onClose,
 }: {
   target: HotkeyTarget | null;
   currentKey?: string;
+  assignmentError?: string;
   /** Returns false to keep the dialog open, e.g. when the key is refused. */
   onAssign: (key: string) => boolean | null | undefined;
   onClose: () => void;
@@ -43,6 +45,7 @@ export function HotkeyCaptureDialog({
     if (["Tab", "Enter", " ", "Shift"].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
+    setError(undefined);
     if (event.key === "Backspace" || event.key === "Delete") {
       if (onAssign("") !== false) onClose();
       return;
@@ -95,15 +98,16 @@ export function HotkeyCaptureDialog({
         <p className="font-mono text-3xl">
           {currentKey ? currentKey.toUpperCase() : "—"}
         </p>
-        {error && (
+        {(error || assignmentError) && (
           <p role="alert" className="text-destructive text-sm">
-            {error}
+            {error || assignmentError}
           </p>
         )}
         {currentKey && (
           <Button
             variant="outline"
             onClick={() => {
+              setError(undefined);
               if (onAssign("") !== false) onClose();
             }}
           >
@@ -218,6 +222,13 @@ export function useHotkeyAssignment(names: Record<string, string> = {}) {
   const dialog = (
     <HotkeyCaptureDialog
       target={target}
+      assignmentError={
+        hotkeys.assignmentError &&
+        target &&
+        hotkeys.assignmentError.actionId === target.id
+          ? hotkeys.assignmentError.message
+          : undefined
+      }
       currentKey={target ? hotkeys.byAction[target.id] : undefined}
       onAssign={(key) =>
         target &&
@@ -229,7 +240,10 @@ export function useHotkeyAssignment(names: Record<string, string> = {}) {
           [target.id]: target.name,
         })
       }
-      onClose={() => setTarget(null)}
+      onClose={() => {
+        hotkeys.clearAssignmentError();
+        setTarget(null);
+      }}
     />
   );
   return { hotkeys, assign: setTarget, dialog };

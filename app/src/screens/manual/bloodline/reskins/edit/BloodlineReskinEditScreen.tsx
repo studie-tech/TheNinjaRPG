@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import ContentBox from "@/layout/ContentBox";
 import { EditContent, type FormEntry } from "@/layout/EditContent";
@@ -69,7 +70,7 @@ function SingleEditBloodlineReskin({ reskinId }: { reskinId: string }) {
   const { mutate: createLinked, isPending: isCreating } =
     api.jutsu.createLinkedReskin.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         setCreateError(data.success ? null : data.message);
         if (data.success) {
           await utils.jutsu.getLinkedReskins.invalidate({ id: reskinId });
@@ -103,10 +104,12 @@ function SingleEditBloodlineReskin({ reskinId }: { reskinId: string }) {
   const reason = useWatch({ control: form.control, name: "reason" }) ?? "";
 
   // Mutation for updating reskin
+  const saveFeedback = useMutationFeedback();
   const { mutate: updateReskin, isPending: isUpdating } =
     api.bloodline.updateReskin.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (data.success) {
           await utils.bloodline.getReskin.invalidate({ reskinId });
         }
@@ -179,6 +182,7 @@ function SingleEditBloodlineReskin({ reskinId }: { reskinId: string }) {
           </div>
 
           <EditContent
+            feedback={saveFeedback.feedback}
             schema={bloodlineReskinUpdateSchema}
             form={form}
             formData={formData}

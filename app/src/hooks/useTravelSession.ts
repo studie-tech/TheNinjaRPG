@@ -616,7 +616,7 @@ export function useTravelSession(isInteractive = true) {
     api.village.joinVillage.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success || data.userRecovery) await updateUser(data, { revision });
       },
     });
@@ -624,7 +624,7 @@ export function useTravelSession(isInteractive = true) {
   const { mutate: purchaseHideout, isPending: isCreatingHideout } =
     api.clan.purchaseHideout.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.village.getAll.invalidate(),

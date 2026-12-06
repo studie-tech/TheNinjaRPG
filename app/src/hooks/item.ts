@@ -17,10 +17,10 @@ import {
 import type { CraftingRequirement, Item } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
 import { useTargetingMethodFields } from "@/hooks/targetingMethod";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
 import { focusWeightedCacheError } from "@/layout/WeightedCacheEditor";
 import { EVOLUTION_STAT_FORM_FIELDS } from "@/libs/evolution";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import type { ZodAllTags, ZodItemInput, ZodItemType } from "@/validators/combat";
 import { IncreaseStatTag, ItemValidator } from "@/validators/combat";
 import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
@@ -39,7 +39,7 @@ export const useItemEditForm = (
   refetch: () => Promise<unknown>,
 ) => {
   const utils = api.useUtils();
-  const submitContent = useContentSubmit();
+  const saveFeedback = useMutationFeedback();
 
   // Case type
   const expireFromStoreAt = data.expireFromStoreAt
@@ -71,6 +71,11 @@ export const useItemEditForm = (
     defaultValues: item as ZodItemInput,
     resolver: zodResolver(ItemValidator),
   });
+  const submitContent = useContentSubmit(() => {
+    saveFeedback.report({ success: true, message: "No unsaved changes" });
+    form.reset(form.getValues());
+  });
+
   const targetingFields = useTargetingMethodFields(form);
   form.register("furnitureData");
   form.register("cardData");
@@ -79,7 +84,8 @@ export const useItemEditForm = (
   const { mutateAsync: updateItem, isPending: isUpdating } =
     api.item.update.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (data.success) {
           // Token selectors use compatibility metadata; variant labels use the item name.
           await Promise.all([
@@ -96,7 +102,7 @@ export const useItemEditForm = (
     async (data: ZodItemType) => {
       const cacheError = focusWeightedCacheError();
       if (cacheError) {
-        showMutationToast({ success: false, message: `Cannot save. ${cacheError}` });
+        form.clearErrors("effects");
         return;
       }
       await submitContent(item, { ...item, ...data }, (newItem) =>
@@ -105,9 +111,7 @@ export const useItemEditForm = (
     },
     (errors) => {
       const cacheError = errors.effects ? focusWeightedCacheError() : undefined;
-      if (cacheError)
-        showMutationToast({ success: false, message: `Cannot save. ${cacheError}` });
-      else showFormErrorsToast(errors);
+      if (cacheError) form.clearErrors("effects");
     },
   );
 
@@ -484,6 +488,7 @@ export const useItemEditForm = (
   }
 
   return {
+    saveFeedback: saveFeedback.feedback,
     item,
     effects,
     form,

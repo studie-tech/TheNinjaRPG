@@ -25,6 +25,7 @@ import type { FederalStatus, UserRank } from "@/drizzle/constants";
 import { CONVERSATION_MAX_USERS, MESSAGING_MIN_LEVEL } from "@/drizzle/constants";
 import { useConversationCacheUpdate } from "@/hooks/useConversationCacheUpdate";
 import { AiSenderSelect } from "@/layout/AiSenderSelect";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Modal from "@/layout/Modal";
 import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
@@ -105,7 +106,7 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
 
   const createConversation = api.comments.createConversation.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await refreshConversationList();
         create.reset();
@@ -118,24 +119,16 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
     },
   });
 
-  const onSubmit = create.handleSubmit(
-    (data) => {
-      // React Query's pending state arrives on the next render. Guard synchronously
-      // as well so a rapid click/Enter sequence cannot create two conversations.
-      if (createSubmissionRef.current) return;
-      createSubmissionRef.current = true;
-      createConversation.mutate({
-        ...data,
-        ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
-      });
-    },
-    (errors) => {
-      const firstError = Object.values(errors)[0];
-      if (firstError?.message) {
-        showMutationToast({ success: false, message: firstError.message });
-      }
-    },
-  );
+  const onSubmit = create.handleSubmit((data) => {
+    // React Query's pending state arrives on the next render. Guard synchronously
+    // as well so a rapid click/Enter sequence cannot create two conversations.
+    if (createSubmissionRef.current) return;
+    createSubmissionRef.current = true;
+    createConversation.mutate({
+      ...data,
+      ...(senderUser?.userId ? { senderId: senderUser.userId } : {}),
+    });
+  });
 
   const setCreateDialogOpen: React.Dispatch<React.SetStateAction<boolean>> = (
     value,
@@ -211,6 +204,7 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
           >
             <div aria-busy={createConversation.isPending}>
               <Form {...create}>
+                <FormErrorSummary form={create} />
                 {canPostAsAI && (
                   <div className="mb-3">
                     <FormLabel>Sender</FormLabel>

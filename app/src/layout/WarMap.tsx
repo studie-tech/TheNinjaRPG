@@ -36,6 +36,8 @@ import {
 } from "@/drizzle/constants";
 import type { Village, VillageAlliance, VillageStructure } from "@/drizzle/schema";
 import { useMap } from "@/hooks/map";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { FindSectorPopover } from "@/layout/FindSectorPopover";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
@@ -59,6 +61,7 @@ export const WarMap: React.FC<{
   villages?: Village[];
   relationships: VillageAlliance[];
 }> = ({ user, isKage, villages, relationships }) => {
+  const actionFeedback = useMutationFeedback();
   // Globe data
   const { globe, mapError } = useMap();
   const [showModal, setShowModal] = useState<boolean>(false);
@@ -124,7 +127,7 @@ export const WarMap: React.FC<{
   const { mutate: releaseSector, isPending: isReleasingSector } =
     api.village.releaseSector.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.village.getSectorOwnerships.invalidate(),
@@ -137,7 +140,7 @@ export const WarMap: React.FC<{
   const { mutate: declareSectorWar, isPending: isDeclaringSectorWar } =
     api.war.declareSectorWar.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await Promise.all([
             utils.war.getActiveWars.invalidate(),
@@ -172,7 +175,7 @@ export const WarMap: React.FC<{
   const { mutate: leaveAlliance, isPending: isLeavingAlliance } =
     api.village.leaveAlliance.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.village.getAlliances.invalidate();
         }
@@ -182,7 +185,7 @@ export const WarMap: React.FC<{
   const { mutate: declareEnemy, isPending: isDeclaringEnemy } =
     api.village.declareEnemy.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await utils.village.getAlliances.invalidate();
         }
@@ -295,6 +298,9 @@ export const WarMap: React.FC<{
   // Depending on which tile the user clicked, we're either declaring a sector war, village war, or faction raid
   return (
     <div className="relative">
+      {!showModal && actionFeedback.feedback && (
+        <FeedbackAlert feedback={actionFeedback.feedback} />
+      )}
       {canDeclareWar && user.isOutlaw && (
         <div className="mb-3 pr-12">
           <Select
@@ -386,6 +392,9 @@ export const WarMap: React.FC<{
             (isLoadingRaidOptions || !raidOptions || !!raidBlock)
           }
         >
+          {actionFeedback.feedback && (
+            <FeedbackAlert feedback={actionFeedback.feedback} />
+          )}
           {isLoading && <Loader explanation="Processing..." />}
           {!isLoading && modalContent}
           {declarationError && (

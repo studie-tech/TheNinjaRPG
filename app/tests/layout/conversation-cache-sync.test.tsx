@@ -35,7 +35,6 @@ import {
 } from "@/libs/chatPanel";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
-import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -254,7 +253,7 @@ it.each(blockEntryPoints)(
     // Close immediately, even if the conversation-list reconciliation is still in flight.
     expect(view.queryByRole("menuitem", { name: action })).toBeNull();
     expect(view.getByText("Private message")).toBeTruthy();
-    expect(feedback).toHaveBeenCalledWith(outcome);
+    expect(feedback).toHaveBeenCalledWith(outcome, { hideSuccess: true });
     for (const key of affectedKeys)
       expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
     await act(async () => finishList());
@@ -276,7 +275,7 @@ it.each(blockEntryPoints)(
         "success",
       ),
     );
-    expect(feedback).toHaveBeenCalledWith(outcome);
+    expect(feedback).toHaveBeenCalledWith(outcome, { hideSuccess: true });
     expect(view.getByRole("menuitem", { name: action }).hasAttribute("disabled")).toBe(
       false,
     );

@@ -50,7 +50,7 @@ export function SparringMode() {
       },
       onSuccess: async (data, _variables, revision) => {
         if (data.success && data.battleId) loadBattle(data.battleId);
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.userRecovery || (data.success && data.battleId))
           await updateUser(data, { revision, refetch: false });
         if (data.success && data.battleId) {
@@ -69,7 +69,7 @@ export function SparringMode() {
   const { mutate: reject, isPending: isRejecting } =
     api.sparring.rejectChallenge.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) await utils.sparring.getUserChallenges.invalidate();
       },
     });
@@ -77,7 +77,7 @@ export function SparringMode() {
   const { mutate: cancel, isPending: isCancelling } =
     api.sparring.cancelChallenge.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) await utils.sparring.getUserChallenges.invalidate();
       },
     });
@@ -201,7 +201,9 @@ export function SparringMode() {
           onChallenge={(targetId) =>
             create(
               { targetId, useRankedRules, spectatable },
-              { onSuccess: showMutationToast },
+              {
+                onSuccess: (result) => showMutationToast(result, { hideSuccess: true }),
+              },
             )
           }
         />

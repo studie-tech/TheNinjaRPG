@@ -64,7 +64,7 @@ export const StealthControls: React.FC<{
     api.stealth.activateStealth.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success && data.data) {
           await updateUser(
             {
@@ -85,7 +85,7 @@ export const StealthControls: React.FC<{
   const { mutate: deactivateStealth, isPending: isDeactivatingStealth } =
     api.stealth.deactivateStealth.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await updateUser({ stealthActive: false, stealthActivatedAt: null });
         }
@@ -99,7 +99,7 @@ export const StealthControls: React.FC<{
     activateSensory.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: !!data.data?.detectedUsers.length });
         if (data.success && data.data) {
           lastSuccessfulSensoryAtRef.current = data.data.lastSensoryAt;
           setLastSuccessfulSensoryAt(data.data.lastSensoryAt);

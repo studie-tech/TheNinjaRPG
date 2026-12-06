@@ -75,7 +75,7 @@ export const AttributeChange: React.FC = () => {
       setErrorMessage(null);
       try {
         const result = await save();
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         if (result.success) await refetch();
         else setErrorMessage(result.message ?? "Could not save appearance. Try again.");
       } catch (error) {

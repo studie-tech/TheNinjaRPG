@@ -9,12 +9,14 @@ import { Input } from "@/components/ui/input";
 import { NumberInput, validateNumberInputs } from "@/components/ui/number-input";
 import { KESSEN_CIRCUIT_PIN_BOUNDS, KessenTiers } from "@/drizzle/constants";
 import { useKessenGauntlet } from "@/hooks/kessen/useKessenGauntlet";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import Accordion from "@/layout/Accordion";
 import ContentBox from "@/layout/ContentBox";
 import { EnumField, Field } from "@/layout/cardEditorFields";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import { CircuitMap } from "@/layout/kessen/hub/CircuitMap";
 import { KESSEN_IMAGES } from "@/layout/kessen/kessenArt";
@@ -24,7 +26,6 @@ import { SearchSelect } from "@/layout/SearchSelect";
 import { catalogById, starterDeck, validateDeck } from "@/libs/kessen/deck";
 import { gauntletNpcs } from "@/libs/kessen/gauntlet";
 import { KESSEN_NPCS } from "@/libs/kessen/npcs";
-import { showMutationToast } from "@/libs/toast";
 import { canChangeContent } from "@/utils/permissions";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
 import { UploadButton } from "@/utils/uploadthing";
@@ -96,6 +97,7 @@ function GauntletEditor({
   catalog: KessenCatalog;
   onReload: () => Promise<void>;
 }) {
+  const actionFeedback = useMutationFeedback();
   const [draft, setDraft] = useState(data.configuration);
   const [message, setMessage] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -200,7 +202,7 @@ function GauntletEditor({
       { revision: data.revision, configuration: parsed.data },
       {
         onSuccess: (result) => {
-          showMutationToast(result);
+          actionFeedback.report(result);
           if (!result.success) setMessage(result.message);
         },
         onError: (error) => setMessage(error.message),
@@ -209,6 +211,9 @@ function GauntletEditor({
   };
   return (
     <>
+      {actionFeedback.feedback?.success && !message && (
+        <FeedbackAlert feedback={actionFeedback.feedback} />
+      )}
       {dialog}
       <ContentBox
         title="Kessen Gauntlet"

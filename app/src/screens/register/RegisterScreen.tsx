@@ -49,6 +49,7 @@ import { CharacterFeatureFields } from "@/layout/CharacterFeatureFields";
 import { CharacterPreview } from "@/layout/CharacterPreview";
 import { ActionSelector } from "@/layout/CombatActions";
 import ContentBox from "@/layout/ContentBox";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
@@ -197,7 +198,7 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
           await utils.profile.getUser.invalidate();
           createAvatar.mutate();
         } else {
-          showMutationToast(data);
+          showMutationToast(data, { hideSuccess: true, hideError: true });
         }
       },
       onSettled: (data, error) => setFailureMessage(getFailureMessage(data, error)),
@@ -268,11 +269,8 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
       const invalid = firstInvalidRegistrationStep(Object.keys(errors));
       if (!invalid) return;
       cApi?.scrollTo(invalid.step);
-      showMutationToast({
-        success: false,
-        title: `Step ${invalid.step + 1} needs attention`,
-        message: `Please check: ${invalid.labels.join(", ")}`,
-        id: "register-invalid",
+      form.setError("root.validation", {
+        message: `Step ${invalid.step + 1}: please check ${invalid.labels.join(", ")}`,
       });
     },
   );
@@ -299,6 +297,7 @@ const RegisterForm: React.FC<{ isLoading: boolean }> = ({ isLoading }) => {
     <ContentBox {...REGISTER_BOX}>
       <div className="relative">
         <Form {...form}>
+          <FormErrorSummary form={form} />
           <form
             onSubmit={handleStepSubmit}
             className={cn("relative", isPending && "invisible")}

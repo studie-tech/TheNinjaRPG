@@ -8,8 +8,8 @@ import {
 } from "@/drizzle/constants";
 import type { Bloodline } from "@/drizzle/schema";
 import { useContentSubmit } from "@/hooks/contentSubmit";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import type {
   ZodAllTags,
   ZodBloodlineInput,
@@ -25,13 +25,17 @@ export const useBloodlineEditForm = (data: Bloodline, refetch: () => void) => {
   const bloodline = { ...data };
 
   // Form handling
-  const submitContent = useContentSubmit();
+  const saveFeedback = useMutationFeedback();
   const form = useForm<ZodBloodlineInput, unknown, ZodBloodlineType>({
     mode: "all",
     criteriaMode: "all",
     values: bloodline as ZodBloodlineInput,
     defaultValues: bloodline as ZodBloodlineInput,
     resolver: zodResolver(BloodlineValidator),
+  });
+  const submitContent = useContentSubmit(() => {
+    saveFeedback.report({ success: true, message: "No unsaved changes" });
+    form.reset(form.getValues());
   });
 
   // Query for villages
@@ -41,18 +45,17 @@ export const useBloodlineEditForm = (data: Bloodline, refetch: () => void) => {
   const { mutateAsync: updateBloodline, isPending: l2 } =
     api.bloodline.update.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         if (data.success) refetch();
       },
     });
 
   // Form submission
-  const handleBloodlineSubmit = form.handleSubmit(
-    (data: ZodBloodlineType) =>
-      submitContent(bloodline, { ...bloodline, ...data }, (newBloodline) =>
-        updateBloodline({ id: bloodline.id, data: newBloodline }),
-      ),
-    (errors) => showFormErrorsToast(errors),
+  const handleBloodlineSubmit = form.handleSubmit((data: ZodBloodlineType) =>
+    submitContent(bloodline, { ...bloodline, ...data }, (newBloodline) =>
+      updateBloodline({ id: bloodline.id, data: newBloodline }),
+    ),
   );
 
   // Watch the effects
@@ -96,6 +99,7 @@ export const useBloodlineEditForm = (data: Bloodline, refetch: () => void) => {
   ];
 
   return {
+    saveFeedback: saveFeedback.feedback,
     bloodline,
     effects,
     form,

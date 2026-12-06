@@ -80,7 +80,7 @@ function ParentalSettingsForm({
   const save = api.parentalControls.save.useMutation({
     onSuccess: async (result) => {
       setMessage(result);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       setPin("");
       if (result.success) {
         setNewPin("");

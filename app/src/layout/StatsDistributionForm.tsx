@@ -44,7 +44,6 @@ import SliderField, { formatSliderNumber } from "@/layout/SliderField";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { providedElements } from "@/libs/elementalMastery";
 import { withCappedStats } from "@/libs/profile";
-import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { isInArray } from "@/utils/array";
 import { round } from "@/utils/math";
@@ -114,19 +113,19 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
       : (initialTab ?? (includeMasteries ? "Advanced" : "Simple")),
   );
 
+  const [distributionError, setDistributionError] = useState<string>();
+
   // Tutorial hook
   const { currentStep, completeTutorialAction } = useTutorialStep();
 
   const handleAcceptWithTutorial = async (data: AssignableUserStats) => {
+    setDistributionError(undefined);
     const shouldAdvance = advanceTutorial && currentStep?.advanceOn === "assignStats";
     if (shouldAdvance) {
       const formSum = sumStatValues(data);
 
       if (round(formSum - availableStats) !== 0) {
-        showMutationToast({
-          success: false,
-          message: "You must assign all points to your stats to continue.",
-        });
+        setDistributionError("You must assign all points to your stats to continue.");
         return false;
       }
     }
@@ -174,6 +173,11 @@ const DistributeStatsForm: React.FC<StatDistributionProps> = (props) => {
       className={disabled ? "opacity-60" : undefined}
     >
       {modeTabs}
+      {distributionError && (
+        <p role="alert" className="text-destructive text-sm">
+          {distributionError}
+        </p>
+      )}
       {includeMasteries && (
         <p className="text-muted-foreground mb-3 text-sm">
           Masteries and elements use unused XP without granting level XP. Elements have

@@ -152,7 +152,7 @@ const StaffReviewCard = ({
         return;
       }
       await cache.updateReview(input, snapshot);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       setOpen(false);
     },
     onError: () =>

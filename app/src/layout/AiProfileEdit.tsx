@@ -17,9 +17,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Accordion from "@/layout/Accordion";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
 import { SearchSelect } from "@/layout/SearchSelect";
@@ -65,6 +67,9 @@ interface AiProfileEditProps {
   configuration?: {
     profile: { rules: AiRuleType[]; includeDefaultRules: boolean };
     isSaving: boolean;
+    /** A confirmed save acknowledges the submitted draft without waiting for a refetch. */
+    savedProfile?: { rules: AiRuleType[]; includeDefaultRules: boolean };
+    feedback?: MutationFeedback;
     disabled?: boolean;
     onSave: (profile: { rules: AiRuleType[]; includeDefaultRules: boolean }) => void;
   };
@@ -99,6 +104,7 @@ interface AiProfileEditProps {
 
 /** Edit an ordinary AI profile or a caller-controlled companion configuration with the same rule UI. */
 const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   // User information
   const {
     data: userData,
@@ -141,6 +147,12 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const profile = props.configuration?.profile ?? loadedProfile;
   const isPending = !props.configuration && isLoadingProfile;
 
+  const savedProfile = props.configuration?.savedProfile;
+  useEffect(() => {
+    if (savedProfile)
+      setSavedDraft(draftKey(savedProfile.rules, savedProfile.includeDefaultRules));
+  }, [savedProfile]);
+
   // Mutations
   const { mutate: toggleAiProfile, isPending: isToggling } =
     api.ai.toggleAiProfile.useMutation({
@@ -149,7 +161,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
         caller: props.toggleCache?.prepare(),
       }),
       onSuccess: async (data, _variables, snapshot) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (!data.success) {
           // The active loadout changed elsewhere; read the profile again to show it.
           if (props.userData.userId === userData?.userId) await refreshUser();
@@ -178,7 +190,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const { mutate: updateAiProfile, isPending: isUpdatingProfile } =
     api.ai.updateAiProfile.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await Promise.all([
             utils.ai.getAiProfile.invalidate({ id: aiProfileId }),
@@ -258,7 +270,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     setRules(pendingCopy.rules);
     setActiveElement("");
     const copied = draftKey(pendingCopy.rules, includeDefault);
-    showMutationToast({
+    actionFeedback.report({
       success: true,
       message:
         copied === draftKey(pendingCopy.draft, includeDefault)
@@ -396,10 +408,13 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
             onChange={(value) => {
               if ((value === "Custom") === !isDefault) return;
               if (isDirty) {
-                showMutationToast({
-                  success: false,
-                  message: "Save or discard your rule changes first",
-                });
+                showMutationToast(
+                  {
+                    success: false,
+                    message: "Save or discard your rule changes first",
+                  },
+                  { hideSuccess: true },
+                );
                 return;
               }
               toggleAiProfile({
@@ -561,6 +576,12 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
         </div>
       )}
       <div className="flex flex-row flex-wrap items-center gap-2 p-3">
+        {props.configuration?.feedback && !isSaving && !isDirty && (
+          <FeedbackAlert feedback={props.configuration.feedback} />
+        )}
+        {actionFeedback.feedback && !isSaving && (
+          <FeedbackAlert feedback={actionFeedback.feedback} />
+        )}
         {rules.length === 0 && <p>No rules added to this AI profile yet</p>}
         <div className="grow"></div>
         {(isStaff || props.configuration) && (
@@ -601,7 +622,13 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
           </Button>
         )}
         {canEdit && isDirty && !props.configuration && (
-          <Button variant="ghost" onClick={() => setHydration((value) => value + 1)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              actionFeedback.clear();
+              setHydration((value) => value + 1);
+            }}
+          >
             Discard changes
           </Button>
         )}
@@ -610,11 +637,12 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
             // Copied rules that are still loading would land in the draft after it is saved.
             disabled={copyingId !== null}
             onClick={() => {
+              actionFeedback.clear();
               if (
                 showsRuleLimit &&
                 ruleCount > (ruleLimit ?? Number.POSITIVE_INFINITY)
               ) {
-                showMutationToast({
+                actionFeedback.report({
                   success: false,
                   message: `Maximum of ${ruleLimit} rules allowed`,
                 });
@@ -626,7 +654,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
                 includeDefaultRules: !!includeDefault,
               });
               if (!parsed.success) {
-                showMutationToast({
+                actionFeedback.report({
                   success: false,
                   message: parsed.error.issues[0]?.message ?? "Invalid AI rules",
                 });

@@ -106,7 +106,8 @@ it.each(["same context", "changed sector", "changed account"] as const)(
     });
     expect(accepted).toBe(context === "same context");
     expect(shown).toHaveBeenCalledTimes(context === "changed account" ? 0 : 1);
-    if (context !== "changed account") expect(shown).toHaveBeenCalledWith(response);
+    if (context !== "changed account")
+      expect(shown).toHaveBeenCalledWith(response, { hideSuccess: true });
     expect(updateUser).toHaveBeenCalledTimes(context === "same context" ? 1 : 0);
     expect(invalidate).toHaveBeenCalledTimes(context === "same context" ? 1 : 0);
   },

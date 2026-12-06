@@ -43,7 +43,7 @@ export function ActivityStreakPanel() {
   const purchasePass = api.activityStreak.purchaseEventPass.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         void Promise.allSettled([
           utils.activityStreak.getUserStreaks.invalidate(),

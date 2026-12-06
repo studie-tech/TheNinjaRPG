@@ -4,11 +4,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import ContentBox from "@/layout/ContentBox";
 import { EditContent, type FormEntry } from "@/layout/EditContent";
 import Loader from "@/layout/Loader";
-import { showMutationToast } from "@/libs/toast";
 import { canModerateReskin } from "@/utils/permissions";
 import {
   type JutsuReskinUpdateSchema,
@@ -69,10 +69,12 @@ export function ReskinEditScreen(props: { params: { reskinId: string } }) {
   const reason = useWatch({ control: form.control, name: "reason" }) ?? "";
 
   // Mutation for updating reskin
+  const saveFeedback = useMutationFeedback();
   const { mutate: updateReskin, isPending: isUpdating } =
     api.jutsu.updateReskin.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        saveFeedback.report(data, "Saved");
+        if (data.success) form.reset(form.getValues());
         setSaveError(data.success ? null : data.message);
         if (data.success) {
           await Promise.all([
@@ -163,6 +165,7 @@ export function ReskinEditScreen(props: { params: { reskinId: string } }) {
           </p>
         )}
         <EditContent
+          feedback={saveFeedback.feedback}
           schema={jutsuReskinUpdateSchema}
           form={form}
           formData={formData}

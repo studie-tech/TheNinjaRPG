@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
 import { useAiEditForm } from "@/hooks/ai";
 import { useEditorTitle } from "@/hooks/useEditorTitle";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import { AiSpriteAnimations } from "@/layout/AiSpriteAnimations";
@@ -16,12 +17,12 @@ import { AiHelper } from "@/layout/ContentHelp";
 import { EditContent } from "@/layout/EditContent";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
 import { EffectTagListEditor } from "@/layout/EffectTagListEditor";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import NindoChange from "@/layout/NindoChange";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
 import { SuggestChange } from "@/layout/SuggestChange";
-import { showMutationToast } from "@/libs/toast";
 import type { AiWithRelations } from "@/routers/profile";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
 import { type InsertAiSchema, insertAiSchema } from "@/validators/aiInput";
@@ -74,11 +75,13 @@ interface SingleEditUserProps {
 }
 
 const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   // tRPC utility
   const utils = api.useUtils();
 
   // Form handling
   const {
+    saveFeedback,
     loading,
     effects,
     processedUser,
@@ -94,7 +97,7 @@ const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
   const { mutate: updateNindo, isPending: isUpdating } =
     api.profile.updateNindo.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         if (data.success) {
           await utils.profile.getNindo.invalidate();
         }
@@ -104,6 +107,7 @@ const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
   // Show panel controls
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <ContentBox
         title={heading}
         subtitle="Stats scale by level; editing a stat reweights the level budget"
@@ -128,6 +132,7 @@ const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
           <>
             <PoolStatusBars pools={processedUser} status={processedUser.status} />
             <EditContent
+              feedback={saveFeedback}
               guardUnsavedChanges
               schema={insertAiSchema}
               form={form as unknown as UseFormReturn<InsertAiSchema, any>}

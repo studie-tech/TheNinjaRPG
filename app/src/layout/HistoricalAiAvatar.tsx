@@ -76,7 +76,7 @@ export const HistoricalAiAvatar: React.FC<HistoricalAiAvatarProps> = (props) => 
   const updateAvatar = api.avatar.updateAvatar.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _input, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (
         data.success &&
         data.url &&
@@ -99,7 +99,7 @@ export const HistoricalAiAvatar: React.FC<HistoricalAiAvatarProps> = (props) => 
   // Delete avatar mutation
   const deleteAvatar = api.avatar.deleteAvatar.useMutation({
     onSuccess: async (data) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await utils.avatar.getHistoricalAvatars.invalidate();
       }

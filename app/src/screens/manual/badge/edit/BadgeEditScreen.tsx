@@ -61,10 +61,8 @@ interface SingleEditBadgeProps {
 
 const SingleEditBadge: React.FC<SingleEditBadgeProps> = (props) => {
   // Form handling
-  const { badge, form, formData, handleBadgeSubmit, isUpdating } = useBadgeEditForm(
-    props.badge,
-    props.refetch,
-  );
+  const { saveFeedback, badge, form, formData, handleBadgeSubmit, isUpdating } =
+    useBadgeEditForm(props.badge, props.refetch);
   const entryName = useWatch({ control: form.control, name: "name" });
   const heading = useEditorTitle("badge", entryName);
 
@@ -78,6 +76,7 @@ const SingleEditBadge: React.FC<SingleEditBadgeProps> = (props) => {
       noRightAlign={true}
     >
       <EditContent
+        feedback={saveFeedback}
         schema={BadgeValidator}
         form={form}
         formData={formData}

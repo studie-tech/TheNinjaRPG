@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import type { ReactElement } from "react";
+import { ToastAction } from "@/components/ui/toast";
 import * as uiToast from "@/components/ui/use-toast";
 import { CONFETTI_SFX_URL } from "@/drizzle/constants";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 import * as audioPreferences from "@/libs/audioPreferences";
 import * as audio from "@/utils/audio";
 import { actualShowMutationToast, actualTriggerConfetti } from "../setup/preload";
@@ -32,6 +34,69 @@ describe("showMutationToast", () => {
     actualShowMutationToast({ success: true, message: "OK" });
     actualShowMutationToast({ success: false, message: "" });
     expect(toastCalls()).toEqual([]);
+  });
+
+  it("keeps rejections while silencing a visible success", () => {
+    actualShowMutationToast(
+      { success: true, message: "Equipped" },
+      { hideSuccess: true },
+    );
+    actualShowMutationToast(
+      { success: false, message: "Equipment changed" },
+      { hideSuccess: true },
+    );
+    expect(toastCalls()).toHaveLength(1);
+    expect(toastCalls()[0]?.description).toBe("Equipment changed");
+  });
+
+  it("delivers committed recovery and consumed announcements even when the outcome is local", () => {
+    actualShowMutationToast(
+      {
+        success: true,
+        message: "Saved. You woke up.",
+        actionNotice: "You woke up.",
+        announcements: ["A new quest is available"],
+      },
+      { hideSuccess: true, hideError: true },
+    );
+    const calls = toastCalls();
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.description).toBe("You woke up.");
+    expect(calls[1]?.title).toBe("Notification!");
+    expect(JSON.stringify(calls)).not.toContain("Saved.");
+  });
+
+  it("leaves a locally displayed failure quiet without losing its recovery notice", () => {
+    actualShowMutationToast(
+      {
+        success: false,
+        message: "Invalid choice",
+        actionNotice: "Hospital recovery completed.",
+      },
+      { hideError: true },
+    );
+    expect(toastCalls()).toHaveLength(1);
+    expect(toastCalls()[0]?.description).toBe("Hospital recovery completed.");
+    actualShowMutationToast(
+      { success: false, message: "Invalid choice" },
+      { hideError: true },
+    );
+    expect(toastCalls()).toHaveLength(1);
+  });
+
+  it("retains recovery and undo actions when the ordinary outcome is quiet", () => {
+    actualShowMutationToast(
+      { success: false, message: actionStatusMessage("HOSPITALIZED") },
+      { hideError: true },
+    );
+    const hospitalAction = toastCalls()[0]?.action as ReactElement<{ altText: string }>;
+    expect(hospitalAction.props.altText).toBe("Go to hospital");
+    const undo = <ToastAction altText="Undo">Undo</ToastAction>;
+    actualShowMutationToast(
+      { success: true, message: "Deleted", action: undo },
+      { hideSuccess: true },
+    );
+    expect(toastCalls()[1]?.action).toBe(undo);
   });
 
   it("confirms a success with a green check", () => {

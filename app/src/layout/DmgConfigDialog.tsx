@@ -25,11 +25,12 @@ import {
 } from "@/components/ui/form";
 import { NumberInput } from "@/components/ui/number-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { JutsuEquipLimitsForm } from "@/layout/JutsuEquipLimitsForm";
 import { SharedCooldownForm } from "@/layout/SharedCooldownForm";
 import { WarRulesForm } from "@/layout/WarRulesForm";
 import { dmgConfig as defaultDmgConfig } from "@/libs/combat/constants";
-import { showMutationToast } from "@/libs/toast";
 import { confSchema } from "@/validators/combat";
 
 /** DMG config field metadata for form rendering */
@@ -69,13 +70,14 @@ type ConfSchemaOutput = z.infer<typeof confSchema>;
 
 /** Admin-only sections for damage, cooldown, equip limit and war settings. */
 export const DmgConfigDialog = () => {
+  const actionFeedback = useMutationFeedback();
   const [open, setOpen] = useState(false);
 
   // Mutation
   const utils = api.useUtils();
   const { mutate: save, isPending } = api.misc.setDmgConfig.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      actionFeedback.report(data);
       if (data.success) {
         void utils.misc.getDmgConfig.invalidate();
       }
@@ -118,6 +120,9 @@ export const DmgConfigDialog = () => {
           <TabsContent value="damage" className="min-h-0 overflow-y-auto">
             <Form {...form}>
               <form onSubmit={onSubmit} className="space-y-3">
+                {actionFeedback.feedback && (
+                  <FeedbackAlert feedback={actionFeedback.feedback} />
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <DmgConfigFields form={form} detailed />
                 </div>

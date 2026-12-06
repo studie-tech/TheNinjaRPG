@@ -82,6 +82,7 @@ import { useTutorialStep } from "@/hooks/tutorial";
 import { useJutsuLoadoutCacheUpdate } from "@/hooks/useJutsuLoadoutCacheUpdate";
 import { useJutsuTrainingCacheUpdate } from "@/hooks/useJutsuTrainingCacheUpdate";
 import { useMasteryTrainingQueue } from "@/hooks/useMasteryTrainingQueue";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import { ActionSelector } from "@/layout/CombatActions";
 import Confirm from "@/layout/Confirm";
@@ -94,6 +95,7 @@ import {
   EnergyTrainingQueue,
   useEnergyTrainingQueue,
 } from "@/layout/EnergyTrainingQueue";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Image from "@/layout/Image";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import JutsuFiltering, {
@@ -314,7 +316,7 @@ const SenseiSystem: React.FC<Pick<TrainingProps, "userData">> = (props) => {
 
   /** Report a sensei request change and refresh the open requests. */
   const onRequestChange = async (data: BaseServerResponse) => {
-    showMutationToast(data);
+    showMutationToast(data, { hideSuccess: true });
     if (data.success) await utils.sensei.getRequests.invalidate();
   };
 
@@ -322,7 +324,7 @@ const SenseiSystem: React.FC<Pick<TrainingProps, "userData">> = (props) => {
   const { mutate: remove, isPending: isRemoving } =
     api.sensei.removeStudent.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             utils.sensei.getRequests.invalidate(),
@@ -339,7 +341,7 @@ const SenseiSystem: React.FC<Pick<TrainingProps, "userData">> = (props) => {
     api.sensei.acceptRequest.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await Promise.all([
             updateUser(data, { revision }),
@@ -360,7 +362,7 @@ const SenseiSystem: React.FC<Pick<TrainingProps, "userData">> = (props) => {
     api.sensei.leaveSensei.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await updateUser(data, { revision });
         }
@@ -508,6 +510,7 @@ const TRAINING_SPEED_LABELS = Object.fromEntries(
 const StatsTraining: React.FC<
   TrainingProps & { section: "Stats" | "Masteries" | "Elements" }
 > = (props) => {
+  const actionFeedback = useMutationFeedback();
   // Settings
   const { userData, timeDiff } = props;
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
@@ -558,7 +561,7 @@ const StatsTraining: React.FC<
     api.train.startTraining.useMutation({
       onMutate: () => ({ revision: prepareUserUpdate() }),
       onSuccess: async (result, _variables, context) => {
-        showMutationToast(result);
+        actionFeedback.report(result);
         await Promise.all([
           utils.misc.getCaptcha.invalidate(),
           updateUser(result, {
@@ -594,7 +597,7 @@ const StatsTraining: React.FC<
     api.train.startMasteryTraining.useMutation({
       onMutate: () => ({ revision: prepareUserUpdate() }),
       onSuccess: async (result, _variables, context) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         await updateUser(result, {
           revision: context?.revision,
           achievementProgress: result?.achievementProgress,
@@ -633,7 +636,7 @@ const StatsTraining: React.FC<
   const { mutate: changeSpeed, isPending: isChanging } =
     api.train.updateTrainingSpeed.useMutation({
       onSuccess: async (data, variables) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           await updateUser({ trainingSpeed: variables.speed });
         }
@@ -713,6 +716,7 @@ const StatsTraining: React.FC<
 
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {props.section === "Stats" && energyQueueLength > 0 && (
         <EnergyTrainingQueue
           user={userData}
@@ -870,9 +874,10 @@ const StatsTraining: React.FC<
                                 : null
                             : trainingEnergyMessage(trainingEnergy, availableEnergy));
                         if (block)
-                          showMutationToast({ success: false, message: block });
+                          actionFeedback.report({ success: false, message: block });
                         else if (isQueueingStats) {
                           const entries = getEnergyQueue(userData);
+                          actionFeedback.clear();
                           queueStatTraining({
                             expectedEntries: entries,
                             entries: [...entries, { stat, energy: trainingEnergy }],
@@ -988,6 +993,7 @@ const StatsTraining: React.FC<
                       id={`tutorial-traininggrounds-${stat.toLowerCase()}`}
                       key={`${stat}-${i}`}
                       onClick={() => {
+                        actionFeedback.clear();
                         const entry = { stat, speed: selectedMasterySpeed };
                         const block = !canAttemptAwakeAction(userData)
                           ? actionStatusMessage(userData.status)
@@ -1004,9 +1010,9 @@ const StatsTraining: React.FC<
                                 },
                               );
                         if (block)
-                          showMutationToast({ success: false, message: block });
+                          actionFeedback.report({ success: false, message: block });
                         else if (overCap)
-                          showMutationToast({
+                          actionFeedback.report({
                             success: false,
                             message: isElement
                               ? providedElements(userData).includes(stat)
@@ -1124,6 +1130,7 @@ const StatsTraining: React.FC<
 
 /** Component for jutsu training */
 const JutsuTraining: React.FC<TrainingProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   // Settings
   const { userData, timeDiff } = props;
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
@@ -1257,7 +1264,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
         loadouts: prepareLoadoutUpdate(),
       }),
       onSuccess: async (result, variables, context) => {
-        showMutationToast(result);
+        actionFeedback.report(result);
         if (!result.success && result.userRecovery)
           await updateUser(result, { revision: context.revision, refetch: false });
         if (result.success && result.data) {
@@ -1286,7 +1293,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   const { mutate: cancel, isPending: isStoppingTrain } =
     api.jutsu.stopTraining.useMutation({
       onSuccess: async (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         await refreshTraining();
       },
       onSettled: () => {
@@ -1299,7 +1306,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
     api.jutsu.cancelQueuedTraining.useMutation({
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
-        showMutationToast(data);
+        actionFeedback.report(data);
         await refreshTraining();
         if (data.success) {
           await updateUser(undefined, { revision, delta: data.userDelta });
@@ -1488,6 +1495,7 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
 
   return (
     <>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {(activeTraining || queuedJobs.length > 0) && (
         <TimedQueue
           id="tutorial-jutsu-queue"

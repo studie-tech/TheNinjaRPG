@@ -16,7 +16,9 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ContentType, IMG_ORIENTATION } from "@/drizzle/constants";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import AvatarImage from "@/layout/Avatar";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { HistoricalAiAvatar } from "@/layout/HistoricalAiAvatar";
 import { LazyUploadButton } from "@/layout/LazyUploadButton";
 import Loader from "@/layout/Loader";
@@ -50,6 +52,7 @@ interface ContentImageSelectorProps {
 }
 
 const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
+  const actionFeedback = useMutationFeedback();
   // Destructure props
   const utils = api.useUtils();
   const { label, imageUrl, id, prompt, allowImageUpload, type } = props;
@@ -134,14 +137,15 @@ const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
           onUploadComplete(data.url);
           await utils.avatar.getHistoricalAvatars.invalidate();
         }
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
       },
     },
   );
 
   const handleGenerateImage = (data: PromptFormSchema) => {
+    actionFeedback.clear();
     if (!data.userPrompt) {
-      showMutationToast({ success: false, message: "No user prompt" });
+      actionFeedback.report({ success: false, message: "No user prompt" });
       return;
     } else if (!load) {
       // Send off the request for content image
@@ -163,11 +167,12 @@ const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
   };
 
   const handleEditImage = (data: PromptFormSchema) => {
+    actionFeedback.clear();
     if (!displayUrl) {
-      showMutationToast({ success: false, message: "No image to edit" });
+      actionFeedback.report({ success: false, message: "No image to edit" });
       return;
     } else if (!data.editPrompt) {
-      showMutationToast({ success: false, message: "No edit prompt" });
+      actionFeedback.report({ success: false, message: "No edit prompt" });
       return;
     } else if (!load) {
       // Use the edit prompt for image modification
@@ -197,6 +202,7 @@ const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
         open={isModalOpen}
         onOpenChange={(open) => {
           if (props.disabled) return;
+          actionFeedback.clear();
           if (!open) setLocalImage(null);
           setIsModalOpen(open);
         }}
@@ -235,6 +241,9 @@ const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
 
         {allowImageUpload && (
           <DialogContent className="max-w-6xl">
+            {actionFeedback.feedback && (
+              <FeedbackAlert feedback={actionFeedback.feedback} />
+            )}
             <DialogHeader>
               <DialogTitle>Edit {label}</DialogTitle>
             </DialogHeader>

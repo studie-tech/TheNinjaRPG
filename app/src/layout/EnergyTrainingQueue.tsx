@@ -142,7 +142,7 @@ export const useEnergyTrainingQueue = (
     api.train.updateEnergyTrainingQueue.useMutation({
       onMutate: () => ({ revision: prepareUserUpdate() }),
       onSuccess: (result) => {
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
         setError(result.success ? null : result.message);
         if (result.success) onSaved?.();
       },

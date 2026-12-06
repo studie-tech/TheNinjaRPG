@@ -360,6 +360,8 @@ export const useConversation = (props: ConversationLogicProps) => {
   // Handle for submission of comment
   const {
     handleSubmit,
+    setError,
+    clearErrors,
     getValues,
     setValue,
     reset,
@@ -390,6 +392,7 @@ export const useConversation = (props: ConversationLogicProps) => {
     (quoteId: string) => {
       // A quote needs its preview, so it retries a sanitizer load that failed earlier.
       if (sanitizerFailed) void loadHtmlSanitizer().catch(() => undefined);
+      clearErrors("quoteIds");
       const currentQuoteIds = getValues("quoteIds") ?? [];
       if (currentQuoteIds.includes(quoteId)) {
         setValue(
@@ -398,16 +401,12 @@ export const useConversation = (props: ConversationLogicProps) => {
         );
       } else if (currentQuoteIds.length >= CONVERSATION_MAX_QUOTES) {
         // Removing a quote stays available, so the player can swap which ones to keep.
-        showMutationToast({
-          success: false,
-          message: conversationQuoteLimitMessage,
-          id: "conversation-quote-limit",
-        });
+        setError("quoteIds", { message: conversationQuoteLimitMessage });
       } else {
         setValue("quoteIds", [...currentQuoteIds, quoteId]);
       }
     },
-    [getValues, setValue, sanitizerFailed],
+    [getValues, setValue, setError, clearErrors, sanitizerFailed],
   );
 
   // A proven-successful delete remains hidden even if the subsequent
@@ -813,6 +812,11 @@ const Conversation: React.FC<ConversationProps> = (props) => {
             )}
           {conversation && !conversation.isLocked && canComposeMessage && (
             <div className="relative mb-2">
+              {errors.quoteIds?.message && (
+                <p role="alert" className="text-destructive text-sm">
+                  {errors.quoteIds.message}
+                </p>
+              )}
               {canPostAsAI && (
                 <div className="mb-3">
                   <AiSenderSelect methods={userSearchMethods} />

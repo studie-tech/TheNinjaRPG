@@ -29,7 +29,7 @@ export const ClanOrders: React.FC<ClanOrdersProps> = (props) => {
   const { mutateAsync: notice, isPending: isUpdatingOrders } =
     api.clan.upsertNotice.useMutation({
       onSuccess: (data) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) void utils.clan.get.invalidate();
       },
     });

@@ -11,7 +11,6 @@ import * as Confirm from "@/layout/Confirm";
 import * as ContentBox from "@/layout/ContentBox";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -24,6 +23,7 @@ type Options = {
   onSuccess: (result: unknown, input: unknown, revision: number) => Promise<void>;
 };
 const captured: Record<string, Options> = {};
+const ActualConfirm = Confirm.default;
 const mutate = { create: vi.fn(), createVideo: vi.fn() };
 const push = vi.fn();
 const refetch = vi.fn(async () => undefined);
@@ -69,11 +69,11 @@ beforeEach(() => {
     onAccept,
   }: {
     children: ReactNode;
-    onAccept: () => void;
+    onAccept: (event: unknown, actions: { close: () => void }) => void;
   }) => (
     <div>
       {children}
-      <button type="button" onClick={onAccept}>
+      <button type="button" onClick={(event) => onAccept(event, { close: vi.fn() })}>
         Accept
       </button>
     </div>
@@ -133,10 +133,13 @@ it("creates images and videos only when the reputation covers their cost", async
     fireEvent.click(screen.getByRole("button", { name: "Accept" })),
   );
   expect(mutate.createVideo).not.toHaveBeenCalled();
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: false,
-    message: `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`,
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: false,
+      message: `Not enough reputation points. Video costs ${COST_CONCEPT_VIDEO} points.`,
+    },
+    { hideSuccess: true, hideError: true },
+  );
   view.unmount();
 
   mount(COST_CONCEPT_IMAGE - 1);
@@ -147,10 +150,13 @@ it("creates images and videos only when the reputation covers their cost", async
     fireEvent.click(screen.getByRole("button", { name: "Accept" })),
   );
   expect(mutate.create).toHaveBeenCalledTimes(1);
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: false,
-    message: "No reputation points left.",
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: false,
+      message: "No reputation points left.",
+    },
+    { hideSuccess: true, hideError: true },
+  );
 });
 
 it("shows a created image or video among the viewer's newest art", async () => {
@@ -171,7 +177,9 @@ it("shows a created image or video among the viewer's newest art", async () => {
     userDelta: { reputationPoints: -1 },
   };
   await act(() => captured.create!.onSuccess(imageResult, {}, 7));
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith(imageResult);
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(imageResult, {
+    hideSuccess: true,
+  });
   expect(
     (screen.getByPlaceholderText("Describe your image...") as HTMLInputElement).value,
   ).toBe("");
@@ -185,10 +193,13 @@ it("shows a created image or video among the viewer's newest art", async () => {
     userDelta: { reputationPoints: -5 },
   };
   await act(() => captured.createVideo!.onSuccess(videoResult, {}, 8));
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: true,
-    message: "Video generation started! You'll be redirected to see the progress.",
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: true,
+      message: "Video generation started! You'll be redirected to see the progress.",
+    },
+    { hideSuccess: true },
+  );
   expect(push).toHaveBeenLastCalledWith("/conceptart/vid");
   expect(refetch).toHaveBeenCalledTimes(2);
   expect(updateUser.mock.calls).toEqual([
@@ -200,10 +211,13 @@ it("shows a created image or video among the viewer's newest art", async () => {
   await act(() =>
     captured.createVideo!.onSuccess({ success: false, message: "Busy" }, {}, 9),
   );
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: false,
-    message: "Busy",
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: false,
+      message: "Busy",
+    },
+    { hideSuccess: true },
+  );
   expect(push).toHaveBeenCalledTimes(2);
   expect(updateUser).toHaveBeenCalledTimes(2);
 });
@@ -213,4 +227,45 @@ it("orders the gallery newest first", () => {
   expect(
     screen.getAllByRole("link").map((link) => link.getAttribute("aria-label")),
   ).toEqual(["Image new", "Image mid", "Image old-liked"]);
+});
+
+it("retains video validation and its draft until a valid request is submitted", async () => {
+  vi.spyOn(Confirm, "default").mockImplementation(ActualConfirm);
+  mount(1000);
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  openVideoTab();
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Create Video" })),
+  );
+  expect(screen.getByRole("dialog", { name: "Create New" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("Prompt is required");
+  expect(mutate.createVideo).not.toHaveBeenCalled();
+  expect(toast.showMutationToast).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByPlaceholderText("Describe your video scene..."), {
+    target: { value: "A fox running through a forest" },
+  });
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Create Video" })),
+  );
+  expect(mutate.createVideo).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("keeps insufficient reputation feedback inside the creation dialog", async () => {
+  vi.spyOn(Confirm, "default").mockImplementation(ActualConfirm);
+  mount(0);
+  fireEvent.click(screen.getByRole("button", { name: "New" }));
+  fireEvent.change(screen.getByPlaceholderText("Describe your image..."), {
+    target: { value: "A fox" },
+  });
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Create Image" })),
+  );
+  expect(screen.getByRole("dialog").contains(screen.getByRole("alert"))).toBe(true);
+  expect(screen.getByRole("alert").textContent).toContain("No reputation points left.");
+  expect(
+    (screen.getByPlaceholderText("Describe your image...") as HTMLTextAreaElement)
+      .value,
+  ).toBe("A fox");
+  expect(mutate.create).not.toHaveBeenCalled();
 });

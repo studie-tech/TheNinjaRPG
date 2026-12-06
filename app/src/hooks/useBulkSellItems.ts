@@ -37,7 +37,7 @@ export const useBulkSellItems = ({
       itemTypes: cachedItemTypes(input.userItemIds),
     }),
     onSuccess: async (data, _input, context) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: data.refused.length === 0 });
       onSold(data);
       const sold = data.soldUserItemIds;
       await Promise.all([

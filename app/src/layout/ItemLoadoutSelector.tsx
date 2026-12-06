@@ -39,7 +39,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
       inventory: prepareInventoryUpdate(),
     }),
     onSuccess: async (data, _variables, context) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: data.message === "Loadout selected" });
       if (data.success) {
         const profileApplied = await updateUser(data, { revision: context.revision });
         await updateInventory(
@@ -55,7 +55,7 @@ const ItemLoadoutSelector: React.FC<LoadoutSelectorDisplayProps> = (props) => {
   const renameResult = api.item.renameLoadout.useMutation({
     onMutate: prepareLoadoutUpdate,
     onSuccess: async (data, input, snapshot) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) await updateRenamedLoadout(input, snapshot);
     },
   });

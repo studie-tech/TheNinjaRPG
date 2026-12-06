@@ -87,7 +87,7 @@ export default function Kitchen({ image }: { image?: string }) {
   const cook = api.occupation.craftItem.useMutation({
     onMutate: () => ({ user: prepareUserUpdate(), craft: prepareCraftUpdate() }),
     onSuccess: async (result, _variables, context) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       if (result.userRecovery && !result.success)
         void updateUser(result, { revision: context.user });
       setMessage(result.message);
@@ -108,7 +108,7 @@ export default function Kitchen({ image }: { image?: string }) {
   const cancel = api.occupation.cancelQueuedCraft.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (result, _variables, revision) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true, hideError: true });
       setMessage(result.message);
       await Promise.all([
         refresh(),

@@ -15,7 +15,6 @@ import * as EditContent from "@/layout/EditContent";
 import * as Modal from "@/layout/Modal";
 import { PET_RANK_APPEARANCES } from "@/libs/pets/catalogue";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import { ActionEndTurn } from "@/validators/ai";
 import { IncreaseStatTag } from "@/validators/combat";
 import { PetSpeciesValidator } from "@/validators/petSpecies";
@@ -147,7 +146,6 @@ beforeEach(() => {
     return editor;
   });
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
-  vi.spyOn(toast, "showFormErrorsToast").mockImplementation(() => undefined);
 });
 
 afterEach(async () => {
@@ -211,7 +209,9 @@ it("shows Content edit controls and creates a complete validated species without
   expect(push).toHaveBeenCalledWith("/manual/companions/edit/fox");
   fireEvent.click(view.getByRole("button", { name: "New species" }));
   fireEvent.click(view.getByRole("button", { name: "Create species" }));
-  await waitFor(() => expect(toast.showFormErrorsToast).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(document.body.textContent).toContain("Please check these fields:"),
+  );
   expect(create).not.toHaveBeenCalled();
   fireEvent.change(view.getByRole("textbox", { name: "Species name" }), {
     target: { value: "  Arctic fox  " },
@@ -231,10 +231,13 @@ it("shows Content edit controls and creates a complete validated species without
     isActive: true,
   });
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith({
-    success: true,
-    message: "Companion species created.",
-  });
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(
+    {
+      success: true,
+      message: "Companion species created.",
+    },
+    { hideSuccess: true },
+  );
 });
 
 it("preserves a rejected create draft and allows correcting and retrying it", async () => {

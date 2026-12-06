@@ -13,10 +13,12 @@ import {
   RANKED_LOADOUT_MAX_WEAPONS,
 } from "@/drizzle/constants";
 import type { Item, Jutsu } from "@/drizzle/schema";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import BanInfo from "@/layout/BanInfo";
 import { ActionSelector } from "@/layout/CombatActions";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import JutsuFiltering, { getFilter, useFiltering } from "@/layout/JutsuFiltering";
 import Loader from "@/layout/Loader";
@@ -54,6 +56,7 @@ interface RankedLoadoutSaveSnapshot {
  * @returns The ranked loadout selector component
  */
 export const RankedLoadoutSelector: React.FC = () => {
+  const actionFeedback = useMutationFeedback();
   const limitsQuery = api.misc.getJutsuEquipLimits.useQuery();
   const caps = buildJutsuEquipCaps(limitsQuery.data ?? [], "ranked");
   const utils = api.useUtils();
@@ -138,7 +141,7 @@ export const RankedLoadoutSelector: React.FC = () => {
           showMutationToast(result);
           return false;
         }
-        showMutationToast(result);
+        showMutationToast(result, { hideSuccess: true });
 
         if (kind === "equip-weapon" || kind === "equip-consumable") {
           setIsItemModalOpen(false);
@@ -259,6 +262,7 @@ export const RankedLoadoutSelector: React.FC = () => {
 
   // Handle jutsu equipping
   const handleToggleJutsu = (jutsu: Jutsu) => {
+    actionFeedback.clear();
     if (!rankedLoadout || saveFlight.current()) return;
     const alreadyEquipped = loadoutJutsus.includes(jutsu.id);
 
@@ -270,7 +274,7 @@ export const RankedLoadoutSelector: React.FC = () => {
       );
       const jutsuCheck = validateJutsuLoadout(newJutsuLoadout, caps);
       if (!jutsuCheck.check) {
-        showMutationToast({
+        actionFeedback.report({
           success: false,
           message: jutsuCheck.message,
         });
@@ -290,12 +294,13 @@ export const RankedLoadoutSelector: React.FC = () => {
 
   /** Validate new item in terms of loadout constraints */
   const validateNewItemLoadout = (newItem: Item) => {
+    actionFeedback.clear();
     const newItemLoadout = [...filteredWeapons, ...filteredConsumables].filter((item) =>
       [...loadoutWeapons, ...loadoutConsumables, newItem.id].includes(item.id),
     );
     const itemCheck = validateItemLoadout(newItemLoadout);
     if (!itemCheck.check) {
-      showMutationToast({
+      actionFeedback.report({
         success: false,
         message: itemCheck.message,
       });
@@ -351,6 +356,9 @@ export const RankedLoadoutSelector: React.FC = () => {
 
   return (
     <>
+      {!isItemModalOpen && !isOpen && actionFeedback.feedback && (
+        <FeedbackAlert feedback={actionFeedback.feedback} />
+      )}
       <div aria-busy={isSaving}>
         {pendingSave && (
           <div
@@ -423,6 +431,7 @@ export const RankedLoadoutSelector: React.FC = () => {
                     const item = sortedWeapons?.find((w) => w.id === id);
                     if (item) {
                       setSelectedItem(item);
+                      actionFeedback.clear();
                       setIsItemModalOpen(true);
                     }
                   }}
@@ -448,6 +457,7 @@ export const RankedLoadoutSelector: React.FC = () => {
                     const item = sortedConsumables?.find((c) => c.id === id);
                     if (item) {
                       setSelectedItem(item);
+                      actionFeedback.clear();
                       setIsItemModalOpen(true);
                     }
                   }}
@@ -464,6 +474,7 @@ export const RankedLoadoutSelector: React.FC = () => {
                   onClick={(id) => {
                     if (saveFlight.current()) return;
                     setSelectedJutsu(processedJutsu?.find((jutsu) => jutsu.id === id));
+                    actionFeedback.clear();
                     setIsOpen(true);
                   }}
                   isLoading={isLoadingJutsu}
@@ -494,6 +505,9 @@ export const RankedLoadoutSelector: React.FC = () => {
           }}
         >
           <div className="flex flex-col gap-4">
+            {actionFeedback.feedback && (
+              <FeedbackAlert feedback={actionFeedback.feedback} />
+            )}
             <ItemWithEffects item={selectedItem} showStatistic="item" />
             <div className="flex gap-2">
               <Button
@@ -573,6 +587,9 @@ export const RankedLoadoutSelector: React.FC = () => {
           }}
         >
           <div className="flex flex-col gap-4">
+            {actionFeedback.feedback && (
+              <FeedbackAlert feedback={actionFeedback.feedback} />
+            )}
             <ItemWithEffects item={selectedJutsu} showStatistic="jutsu" />
             {limitsQuery.data === undefined &&
               (limitsQuery.isError ? (

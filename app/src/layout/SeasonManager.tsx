@@ -130,7 +130,7 @@ export function SeasonManager() {
       setSelectedSeasonId((current) => (current === target.id ? null : current));
       setIsDeleteDialogOpen(false);
       setDeleteTarget(null);
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       await utils.pvpRank.getSeasons.invalidate();
     } catch {
       // The shared tRPC handler presents the mutation error.

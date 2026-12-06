@@ -120,7 +120,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
     onSettled: recoverUser,
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       void updateUser(data, { revision, delta: data.userDelta });
       // Awaited so the join controls stay pending until the new team state arrives
       await Promise.all([
@@ -136,7 +136,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
       onSettled: recoverUser,
       onMutate: prepareUserUpdate,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         setIsReadyToQueue(false);
         void util.raids.getUserRaidQueue.invalidate();
         void util.raids.getActiveRaidTeams.invalidate();
@@ -150,7 +150,7 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
       onSettled: recoverUser,
       onMutate: prepareUserUpdate,
       onSuccess: (data, _variables, revision) => {
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         void util.raids.getUserRaidQueue.invalidate();
         void util.raids.getRaidDetails.invalidate();
         void updateUser(data, { revision, delta: data.userDelta });
@@ -185,7 +185,9 @@ const RaidBrowser: React.FC<RaidBrowserProps> = (props) => {
           void util.raids.getActiveRaidTeams.invalidate();
         }
         void updateUser(data, { revision });
-        showMutationToast(data);
+        showMutationToast(data, {
+          hideSuccess: data.message === "You are ready to queue!",
+        });
       },
     });
 

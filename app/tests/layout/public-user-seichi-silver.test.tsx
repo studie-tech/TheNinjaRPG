@@ -70,6 +70,7 @@ it("keeps a rejected adjustment open with the entered amount and reason", async 
   await waitFor(() =>
     expect(toast.showMutationToast).toHaveBeenCalledWith(
       expect.objectContaining({ success: false }),
+      { hideSuccess: true },
     ),
   );
   expect(view.getByRole("dialog", { name: "Adjust Seichi Silver" })).toBe(dialog);

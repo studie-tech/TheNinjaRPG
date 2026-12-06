@@ -23,7 +23,6 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as Modal from "@/layout/Modal";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import { mockUserContextValue } from "../../setup/userContext";
 
 type Result = RouterOutputs["applications"]["delete"];
@@ -130,7 +129,11 @@ it("shows a rejected delete and keeps the list until a delete succeeds", async (
   await act(async () => {
     resolveDelete(rejection);
   });
-  await waitFor(() => expect(toast.showMutationToast).toHaveBeenCalledWith(rejection));
+  await waitFor(() =>
+    expect(toast.showMutationToast).toHaveBeenCalledWith(rejection, {
+      hideSuccess: true,
+    }),
+  );
   expect(invalidate).not.toHaveBeenCalled();
 
   confirmDelete();
@@ -140,5 +143,7 @@ it("shows a rejected delete and keeps the list until a delete succeeds", async (
     resolveDelete(success);
   });
   await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-  expect(toast.showMutationToast).toHaveBeenLastCalledWith(success);
+  expect(toast.showMutationToast).toHaveBeenLastCalledWith(success, {
+    hideSuccess: true,
+  });
 });

@@ -33,7 +33,7 @@ export const ElementalMastery = () => {
     revision: number | undefined,
   ) => {
     setMessage(result.message);
-    showMutationToast(result);
+    showMutationToast(result, { hideSuccess: true, hideError: true });
     await Promise.all([
       updateUser(result, { revision }),
       utils.profile.getPublicUser.invalidate(),

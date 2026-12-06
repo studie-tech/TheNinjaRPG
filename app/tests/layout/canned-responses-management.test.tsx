@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import CannedResponsesManagement from "@/layout/CannedResponsesManagement";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -72,6 +71,7 @@ it("keeps the editor and its draft open when the server rejects a new response",
   await waitFor(() =>
     expect(toast.showMutationToast).toHaveBeenCalledWith(
       expect.objectContaining({ success: false }),
+      { hideSuccess: true },
     ),
   );
   expect(view.getByRole("dialog", { name: "Create Canned Response" })).toBeTruthy();

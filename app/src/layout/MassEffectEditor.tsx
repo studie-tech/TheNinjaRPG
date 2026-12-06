@@ -10,9 +10,11 @@ import { Input } from "@/components/ui/input";
 import { MultiSelect, type OptionType } from "@/components/ui/multi-select";
 import { NumberInput, validateNumberInputs } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { unwrapFieldSchema } from "@/layout/EditContent";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { SearchSelect } from "@/layout/SearchSelect";
 import type { ColumnDefinitionType } from "@/layout/Table";
 import Table from "@/layout/Table";
@@ -46,6 +48,7 @@ export const MassEffectEditor = <
   onPendingChange?: (pending: boolean) => void;
   filterEffectTypes?: string[];
 }) => {
+  const actionFeedback = useMutationFeedback();
   const { kind, entries, selectedFields } = props;
 
   const editorRef = useRef<HTMLDivElement>(null);
@@ -208,6 +211,7 @@ export const MassEffectEditor = <
 
   /** Save every effect of one entry; a batch owns the claim and final refresh. */
   const saveEntry = async (entryId: string, inBatch = false): Promise<boolean> => {
+    actionFeedback.clear();
     const entry = (entries || []).find((e) => e.id === entryId);
     if (!entry) return false;
     // Saving one row submits every effect for its entry, including sibling rows.
@@ -229,7 +233,7 @@ export const MassEffectEditor = <
     // Drafts remain in the payload when their field or effect row is hidden.
     const parsed = validator.shape.effects.safeParse(effects);
     if (!parsed.success) {
-      showMutationToast({
+      actionFeedback.report({
         success: false,
         message: parsed.error.issues.map((issue) => issue.message).join("; "),
       });
@@ -261,7 +265,7 @@ export const MassEffectEditor = <
                   effects,
                 } as ZodBloodlineType,
               });
-      showMutationToast(res);
+      showMutationToast(res, { hideSuccess: true });
       if (!res.success) return false;
       setCommitted((prev) => ({
         ...prev,
@@ -330,6 +334,7 @@ export const MassEffectEditor = <
 
   return (
     <div ref={editorRef} className="flex flex-col gap-2" aria-busy={editorPending}>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {unsavedGuard.dialog}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2">
         <p className="text-muted-foreground text-sm" aria-live="polite">

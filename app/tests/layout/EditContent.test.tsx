@@ -25,6 +25,7 @@ import { useItemEditForm } from "@/hooks/item";
 import { useQuestEditForm } from "@/hooks/quest";
 import * as ContentImageSelector from "@/layout/ContentImageSelector";
 import { EffectFormWrapper, FORM_LABEL_MAP } from "@/layout/EditContent";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import {
   draftFieldsOutside,
   EffectFieldInputGeneric,
@@ -313,6 +314,7 @@ const SnapshotRewardForm = ({
   const values = useWatch({ control: form.control });
   return (
     <>
+      <FormErrorSummary form={form} />
       <RewardEditor
         form={{
           ...form,
@@ -366,12 +368,13 @@ const savedObjectiveQuest = {
 
 /** Exercise direct objectives through the quest editor's real content setter and save validator. */
 const ObjectiveRewardForm = ({ onUpdate }: { onUpdate: () => void }) => {
-  const { objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
+  const { form, objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
     savedObjectiveQuest,
     async () => undefined,
   );
   return (
     <>
+      <FormErrorSummary form={form} />
       <ObjectiveFormWrapper
         idx={0}
         quest={savedObjectiveQuest}
@@ -415,12 +418,13 @@ const savedStructureQuest = {
 } as Quest;
 
 const StructureObjectiveForm = () => {
-  const { objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
+  const { form, objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
     savedStructureQuest,
     async () => undefined,
   );
   return (
     <>
+      <FormErrorSummary form={form} />
       <ObjectiveFormWrapper
         idx={0}
         quest={savedStructureQuest}
@@ -460,7 +464,7 @@ describe("quest structure drafts", () => {
       );
       fireEvent.click(view.getByRole("button", { name: "Save objective" }));
       await waitFor(() =>
-        expect(toastHelpers.showFormErrorsToast).toHaveBeenCalledTimes(1),
+        expect(document.body.textContent).toContain("Please check these fields:"),
       );
       expect(saveQuest).not.toHaveBeenCalled();
       await act(async () => {
@@ -540,12 +544,13 @@ const ChallengeObjectiveForm = (props: {
   task: "win_tower_defense" | "win_chakra_storm" | "win_silent_blade";
 }) => {
   const quest = savedChallengeQuest(props.task);
-  const { objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
+  const { form, objectives, setObjectives, handleQuestSubmit } = useQuestEditForm(
     quest,
     async () => undefined,
   );
   return (
     <>
+      <FormErrorSummary form={form} />
       <ObjectiveFormWrapper
         idx={0}
         quest={quest}
@@ -693,15 +698,9 @@ describe("reward node editing", () => {
         fireEvent.input(ryo, { target: { value: "" } });
       });
       await copy();
-      await waitFor(() =>
-        expect(toastHelpers.showFormErrorsToast).toHaveBeenCalledTimes(1),
-      );
-      expect(toastHelpers.showFormErrorsToast).toHaveBeenCalledWith({
-        reward_money: {
-          type: "invalid_type",
-          message: expect.stringContaining("number"),
-        },
-      });
+      await waitFor(() => expect(document.body.textContent).toContain("reward_money"));
+      expect(document.body.textContent).toContain("reward_money");
+      expect(document.body.textContent).toContain("number");
       expect(view.queryByRole("button", { name: "Remove Node" })).toBeNull();
       expect(view.container.querySelector('input[name="reward_money"]')).toBe(ryo);
       expect(ryo.value).toBe("");
@@ -725,7 +724,7 @@ describe("reward node editing", () => {
       expect(copiedRyo).not.toBe(ryo);
       fireEvent.input(ryo, { target: { value: "400" } });
       expect(copiedRyo.value).toBe("350");
-      expect(toastHelpers.showFormErrorsToast).toHaveBeenCalledTimes(1);
+      expect(view.queryByRole("alert")).toBeNull();
     },
   );
   it("keeps direct objective drafts editable and validates the current values on save", async () => {
@@ -754,7 +753,7 @@ describe("reward node editing", () => {
     expect(onUpdate.mock.calls.length).toBeLessThan(10);
     fireEvent.click(view.getByRole("button", { name: "Save objective" }));
     await waitFor(() =>
-      expect(toastHelpers.showFormErrorsToast).toHaveBeenCalledTimes(1),
+      expect(document.body.textContent).toContain("Please check these fields:"),
     );
     expect(saveQuest).not.toHaveBeenCalled();
     const experience = view.container.querySelector<HTMLInputElement>(
@@ -1223,10 +1222,14 @@ describe("MassEffectEditor numeric drafts", () => {
       );
       expect(save).not.toHaveBeenCalled();
       expect(pending).not.toHaveBeenCalled();
-      expect(toast).toHaveBeenCalledWith({
-        success: false,
-        message: expect.any(String),
-      });
+      expect(toast).toHaveBeenCalledWith(
+        {
+          success: false,
+          message: expect.any(String),
+        },
+        { hideSuccess: true, hideError: true },
+      );
+      expect(view.getByRole("alert").textContent).toBeTruthy();
       view.rerender(mount(["power"], ["heal"]));
       fireEvent.click(
         view.getByRole("button", { name: `Save ${kind} effects for First` }),
@@ -1241,6 +1244,7 @@ describe("MassEffectEditor numeric drafts", () => {
       );
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(pending).toHaveBeenLastCalledWith(false));
+      expect(view.queryByRole("alert")).toBeNull();
     });
   }
 });
@@ -1358,7 +1362,10 @@ describe("MassEffectEditor drafts overview", () => {
       ).disabled,
     ).toBe(true);
     expect((view.getAllByRole("spinbutton")[0] as HTMLInputElement).value).toBe("9");
-    expect(toast).toHaveBeenCalledWith({ success: false, message: "Cannot save" });
+    expect(toast).toHaveBeenCalledWith(
+      { success: false, message: "Cannot save" },
+      { hideSuccess: true },
+    );
   });
 
   it.each(["single", "batch"])(
@@ -2013,7 +2020,7 @@ const cacheItem = {
 } as unknown as Item & { craftingRequirements: [] };
 
 const ItemCacheDraftForm = ({ item = cacheItem }: { item?: typeof cacheItem }) => {
-  const { effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
+  const { form, effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
     item,
     async () => undefined,
   );
@@ -2022,6 +2029,7 @@ const ItemCacheDraftForm = ({ item = cacheItem }: { item?: typeof cacheItem }) =
   ) ?? []) as ZodAllTags[];
   return (
     <>
+      <FormErrorSummary form={form} />
       <EffectFormWrapper
         type="item"
         idx={0}
@@ -2040,7 +2048,7 @@ const ItemCacheDraftForm = ({ item = cacheItem }: { item?: typeof cacheItem }) =
 
 const ItemQuestDraftForm = ({ initial }: { initial: ZodAllTags }) => {
   const [item] = useState(() => ({ ...cacheItem, effects: [initial] }));
-  const { effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
+  const { form, effects, setEffects, handleItemSubmit, isUpdating } = useItemEditForm(
     item,
     async () => undefined,
   );
@@ -2048,6 +2056,7 @@ const ItemQuestDraftForm = ({ initial }: { initial: ZodAllTags }) => {
   const tag = validEffects[0]!;
   return (
     <>
+      <FormErrorSummary form={form} />
       <EffectFormWrapper
         key={tag.type}
         type="item"
@@ -2354,13 +2363,14 @@ describe("permanent slot item drafts", () => {
       const view = render(
         <ItemCacheDraftForm item={{ ...cacheItem, effects: [effect] }} />,
       );
-      const errors = vi.spyOn(toastHelpers, "showFormErrorsToast");
       await act(async () => {});
       fireEvent.input(view.getByRole("spinbutton", { name: label }), {
         target: { value: "12" },
       });
       fireEvent.click(view.getByRole("button", { name: "Save item" }));
-      await waitFor(() => expect(errors).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(document.body.textContent).toContain("Please check these fields:"),
+      );
       expect(save).not.toHaveBeenCalled();
       fireEvent.input(view.getByRole("spinbutton", { name: label }), {
         target: { value: "2" },
@@ -2383,7 +2393,6 @@ describe("Special quest item drafts", () => {
         { id: "mission", name: "Ordinary mission", questType: "mission" },
       ],
     } as never);
-    vi.spyOn(toastHelpers, "showFormErrorsToast");
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -2410,7 +2419,6 @@ describe("Special quest item drafts", () => {
         type: "noncombatquest",
         questId: "special-quest",
       });
-      expect(toastHelpers.showFormErrorsToast).not.toHaveBeenCalled();
     },
   );
 
@@ -2418,7 +2426,7 @@ describe("Special quest item drafts", () => {
     const view = render(<ItemQuestDraftForm initial={NonCombatQuestTag.parse({})} />);
     fireEvent.click(view.getByRole("button", { name: "Save item" }));
     await waitFor(() =>
-      expect(toastHelpers.showFormErrorsToast).toHaveBeenCalledTimes(1),
+      expect(document.body.textContent).toContain("Please check these fields:"),
     );
     expect(save).not.toHaveBeenCalled();
   });
@@ -2432,7 +2440,7 @@ describe("Special quest item drafts", () => {
     fireEvent.click(view.getByRole("button", { name: "Clear quest draft" }));
     fireEvent.click(view.getByRole("button", { name: "Save item" }));
     await waitFor(() =>
-      expect(toastHelpers.showFormErrorsToast).toHaveBeenCalledTimes(1),
+      expect(document.body.textContent).toContain("Please check these fields:"),
     );
     expect(save).not.toHaveBeenCalled();
     const field = view
@@ -2564,10 +2572,7 @@ describe("weighted cache effect drafts", () => {
     const error = view.getByRole("alert");
     await waitFor(() => expect(document.activeElement === error).toBe(true));
     expect(error.textContent).toBe("Common · Entry 1 · Item 1: Enter a valid number");
-    expect(toast).toHaveBeenCalledWith({
-      success: false,
-      message: `Cannot save. ${error.textContent}`,
-    });
+    expect(toast).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     const quantity = within(inactive).getByRole("spinbutton", {
       name: /quantity/,
@@ -2635,10 +2640,7 @@ describe("weighted cache effect drafts", () => {
       "Common · Entry 1 · Item 1: Remove or replace missing item: pill",
     );
     expect(document.activeElement).toBe(error);
-    expect(toast).toHaveBeenCalledWith({
-      success: false,
-      message: `Cannot save. ${error.textContent}`,
-    });
+    expect(toast).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     fireEvent.click(within(inactive).getByRole("combobox"));
     fireEvent.click(await view.findByRole("option", { name: "Replacement Pill" }));

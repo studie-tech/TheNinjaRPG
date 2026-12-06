@@ -33,6 +33,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   const util = api.useUtils();
   const { refreshConversationComments } = useConversationCacheUpdate();
   const [message, setMessage] = useState("");
+  const [sendError, setSendError] = useState<string>();
 
   const queryKey = useMemo(
     () => ({
@@ -108,12 +109,12 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   /** Validate the draft while retaining it on failure; the conversation router enforces access. */
   const handleSendMessage = () => {
     if (!conversationId || restrictionMessage) return;
+    setSendError(undefined);
     const trimmedMessage = message.trim();
     if (trimmedMessage.length < COMMENT_MIN_LENGTH) {
-      showMutationToast({
-        success: false,
-        message: `Chat messages must be at least ${COMMENT_MIN_LENGTH} characters long.`,
-      });
+      setSendError(
+        `Chat messages must be at least ${COMMENT_MIN_LENGTH} characters long.`,
+      );
       return;
     }
 
@@ -127,6 +128,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
 
   return (
     <div className="space-y-3 border-t pt-3">
+      {sendError && (
+        <p role="alert" className="text-destructive text-sm">
+          {sendError}
+        </p>
+      )}
       <h4 className="font-semibold text-sm">{title}</h4>
 
       <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg bg-muted/30 p-3">

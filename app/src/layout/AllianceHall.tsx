@@ -46,7 +46,7 @@ export const AllianceHall: React.FC<{
   const utils = api.useUtils();
   /** Report an alliance change and refresh the relations it affects. */
   const onAllianceChange = async (data: BaseServerResponse) => {
-    showMutationToast(data);
+    showMutationToast(data, { hideSuccess: true });
     if (data.success) await utils.village.getAlliances.invalidate();
   };
 
@@ -150,7 +150,7 @@ const AllianceList: React.FC<{
 
   /** Report an alliance change and refresh the relations it affects. */
   const onAllianceChange = async (data: BaseServerResponse) => {
-    showMutationToast(data);
+    showMutationToast(data, { hideSuccess: true });
     if (data.success) await utils.village.getAlliances.invalidate();
   };
 

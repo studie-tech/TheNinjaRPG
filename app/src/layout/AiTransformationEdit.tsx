@@ -15,12 +15,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TRANSFORMATION_TIERS } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { SearchSelect } from "@/layout/SearchSelect";
-import { showMutationToast } from "@/libs/toast";
 import { type AiTransformationInput, aiTransformationSchema } from "@/validators/ai";
 
 /** Staff control for what an AI becomes when it falls, with the boss it belongs to. */
@@ -28,6 +29,7 @@ export const AiTransformationEdit: React.FC<{ userId: string; username: string }
   userId,
   username,
 }) => {
+  const actionFeedback = useMutationFeedback();
   const utils = api.useUtils();
   const boss = api.ai.getBossFight.useQuery({ aiId: userId });
   const form = useForm<AiTransformationInput>({
@@ -59,7 +61,7 @@ export const AiTransformationEdit: React.FC<{ userId: string; username: string }
 
   const save = api.ai.updateTransformation.useMutation({
     onSuccess: async (result) => {
-      showMutationToast(result);
+      actionFeedback.report(result);
       if (result.success) await utils.ai.getBossFight.invalidate();
     },
   });
@@ -77,6 +79,7 @@ export const AiTransformationEdit: React.FC<{ userId: string; username: string }
       subtitle="What this AI becomes when it falls"
       initialBreak={true}
     >
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       {boss.isPending && <Loader explanation="Loading boss fight" />}
       {boss.isError && (
         <div role="alert">

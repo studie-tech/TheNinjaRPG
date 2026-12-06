@@ -40,7 +40,7 @@ export const MergeAllStacksButton: React.FC<MergeAllStacksButtonProps> = ({
       user: prepareUserUpdate(),
     }),
     onSuccess: async (data, _input, snapshot) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.userRecovery) await updateUser(data, { revision: snapshot.user });
       // The Card Hall lists pack stacks by id; withheld changes may have merged packs too.
       const mergedTypes = data.inventoryChanges

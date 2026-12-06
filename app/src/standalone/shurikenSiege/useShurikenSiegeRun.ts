@@ -40,6 +40,7 @@ export const useShurikenSiegeRun = (
 ) => {
   const [progress, setProgress] = useState<TdLocalProgress>(TD_EMPTY_LOCAL_PROGRESS);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [actionError, setActionError] = useState("");
   /** The newest progress the store has not kept yet; it wins over what the store holds. */
   const pending = useRef<TdLocalProgress | null>(null);
   /** The saved progress could not be read, so this visit keeps its progress in memory. */
@@ -90,16 +91,14 @@ export const useShurikenSiegeRun = (
 
   const startRun = useCallback<TowerDefenseBackend["startRun"]>(
     async (startWave) => {
+      setActionError("");
       const current = await latest();
       if (!current) {
         showMutationToast({ success: false, message: UNREADABLE_MESSAGE });
         return null;
       }
       if (!tdCheckpoints(current.bestWave).includes(startWave)) {
-        showMutationToast({
-          success: false,
-          message: "That checkpoint is not unlocked yet.",
-        });
+        setActionError("That checkpoint is not unlocked yet.");
         return null;
       }
       return {
@@ -176,6 +175,7 @@ export const useShurikenSiegeRun = (
   const buyDojo = useCallback(
     (upgradeId: TdDojoUpgrade) =>
       exclusive(async () => {
+        setActionError("");
         const current = await latest();
         if (!current) {
           showMutationToast({ success: false, message: UNREADABLE_MESSAGE });
@@ -183,7 +183,7 @@ export const useShurikenSiegeRun = (
         }
         const result = buyLocalDojoLevel(current, upgradeId);
         if ("message" in result) {
-          showMutationToast({ success: false, message: result.message });
+          setActionError(result.message);
           return;
         }
         if (!(await keep(result.progress)))
@@ -192,7 +192,7 @@ export const useShurikenSiegeRun = (
     [keep, latest],
   );
 
-  return { ...session, progress, isLoaded, buyDojo };
+  return { ...session, progress, isLoaded, buyDojo, actionError };
 };
 
 /**

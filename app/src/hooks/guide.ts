@@ -3,8 +3,8 @@ import { useForm, useWatch } from "react-hook-form";
 import { api } from "@/app/_trpc/client";
 import { GuideCategories } from "@/drizzle/constants";
 import type { GuideArticle } from "@/drizzle/schema";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
-import { showFormErrorsToast, showMutationToast } from "@/libs/toast";
 import { calculateContentDiff } from "@/utils/diff";
 import type { ZodGuideArticleInput, ZodGuideArticleType } from "@/validators/guide";
 import { GuideArticleValidator } from "@/validators/guide";
@@ -18,27 +18,29 @@ export const useGuideEditForm = (article: GuideArticle, refetch: () => void) => 
     resolver: zodResolver(GuideArticleValidator),
   });
 
+  const saveFeedback = useMutationFeedback();
   const { mutate: updateGuide, isPending } = api.guide.update.useMutation({
     onSuccess: (data) => {
-      showMutationToast(data);
+      saveFeedback.report(data, "Saved");
+      if (data.success) form.reset(form.getValues());
       if (data.success) refetch();
     },
   });
 
-  const handleGuideSubmit = form.handleSubmit(
-    (data: ZodGuideArticleType) => {
-      const next = {
-        ...toFormValues(article),
-        ...data,
-        faq: data.faq ?? [],
-      };
-      const diff = calculateContentDiff(toFormValues(article), next);
-      if (diff.length > 0) {
-        updateGuide({ id: article.id, data: next });
-      }
-    },
-    (errors) => showFormErrorsToast(errors),
-  );
+  const handleGuideSubmit = form.handleSubmit((data: ZodGuideArticleType) => {
+    const next = {
+      ...toFormValues(article),
+      ...data,
+      faq: data.faq ?? [],
+    };
+    const diff = calculateContentDiff(toFormValues(article), next);
+    if (diff.length > 0) {
+      updateGuide({ id: article.id, data: next });
+    } else {
+      saveFeedback.report({ success: true, message: "No unsaved changes" });
+      form.reset(form.getValues());
+    }
+  });
 
   const imageUrl = useWatch({ control: form.control, name: "image" });
   const { data: bloodlines } = api.bloodline.getAllNames.useQuery(undefined);
@@ -115,7 +117,14 @@ export const useGuideEditForm = (article: GuideArticle, refetch: () => void) => 
     },
   ];
 
-  return { article, form, formData, handleGuideSubmit, isPending };
+  return {
+    saveFeedback: saveFeedback.feedback,
+    article,
+    form,
+    formData,
+    handleGuideSubmit,
+    isPending,
+  };
 };
 
 const toFormValues = (article: GuideArticle): ZodGuideArticleInput => ({

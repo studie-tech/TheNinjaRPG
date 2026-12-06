@@ -13,7 +13,6 @@ import { useActionPreferenceCacheUpdate } from "@/hooks/useActionPreferenceCache
 import { ActionSettings } from "@/layout/ActionSettings";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { deferred } from "../setup/deferred";
 import { mockUserContextValue } from "../setup/userContext";
@@ -139,7 +138,7 @@ it("retains the confirmed preference after an already-running stale profile read
   expect(readFn).toHaveBeenCalledTimes(1);
   expect(cancel).not.toHaveBeenCalled();
   expect(invalidate).not.toHaveBeenCalled();
-  expect(announce).toHaveBeenCalledWith(saved);
+  expect(announce).toHaveBeenCalledWith(saved, { hideSuccess: true });
 });
 
 it("preserves an unrelated settled projection made while the preference write runs", async () => {

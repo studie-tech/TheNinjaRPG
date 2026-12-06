@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Copy,
   Footprints,
   Handshake,
   Leaf,
@@ -45,6 +44,7 @@ import type { OverworldAiPlacement, OverworldAiPlacementQuest } from "@/drizzle/
 import { useRequireRole } from "@/hooks/useRequireRole";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
+import { CopyButton } from "@/layout/CopyButton";
 import Loader from "@/layout/Loader";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -117,7 +117,7 @@ const PlacementsManager: React.FC<PlacementsManagerProps> = ({ aiId, placements 
   /** Refreshes placement data and resets the editor after a successful mutation. */
   const handleMutationSuccess = useCallback(
     async (data: Parameters<typeof showMutationToast>[0]) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         await utils.overworldAi.getPlacementsForAi.invalidate({
           aiTemplateUserId: aiId,
@@ -903,25 +903,14 @@ const PlacementCard = ({
         </p>
         <p className="text-muted-foreground flex items-center gap-1 font-mono text-xs">
           id: {p.id}
-          <button
-            type="button"
-            title="Copy id"
-            aria-label="Copy placement id"
-            className="hover:text-orange-500"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(p.id);
-                showMutationToast({ success: true, message: "Placement id copied" });
-              } catch {
-                showMutationToast({
-                  success: false,
-                  message: "Could not copy placement id",
-                });
-              }
-            }}
-          >
-            <Copy className="h-3 w-3" />
-          </button>
+          <CopyButton
+            text={p.id}
+            label="Copy placement id"
+            iconOnly
+            size="sm"
+            variant="ghost"
+            className="h-5 px-1"
+          />
         </p>
       </div>
       <div className="flex shrink-0 gap-1">

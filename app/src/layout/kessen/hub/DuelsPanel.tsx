@@ -1,5 +1,7 @@
 "use client";
 
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+
 import "../kessen.css";
 import "./hub.css";
 import { Check, Coins, LogOut, Play, Search, Swords, Trash2, X } from "lucide-react";
@@ -269,7 +271,11 @@ const RankedQueue = ({
     setError(null);
     const outcome = await actions.leaveRankedQueue();
     if (outcome.matchId) onOpenDuel(outcome.matchId);
-    else if (outcome.ok) showMutationToast({ success: true, message: outcome.message });
+    else if (outcome.ok)
+      showMutationToast(
+        { success: true, message: outcome.message },
+        { hideSuccess: true },
+      );
     else setError(outcome.message);
   };
   const shownError = error ?? queueMessage;
@@ -361,7 +367,11 @@ const ChallengeList = ({
   ) => {
     setError(null);
     const outcome = await run(challenge.id);
-    if (outcome.ok) showMutationToast({ success: true, message: outcome.message });
+    if (outcome.ok)
+      showMutationToast(
+        { success: true, message: outcome.message },
+        { hideSuccess: true },
+      );
     else setError({ id: challenge.id, message: outcome.message });
   };
 
@@ -527,6 +537,7 @@ const ChallengePlayer = ({
   actions: DuelActions;
   renderFinder: DuelsViewProps["renderFinder"];
 }) => {
+  const actionFeedback = useMutationFeedback();
   const [error, setError] = useState<string | null>(null);
   const challengedIds = new Set(
     challenges
@@ -536,11 +547,12 @@ const ChallengePlayer = ({
   const challenge = async (targetId: string) => {
     setError(null);
     const outcome = await actions.createChallenge({ targetId, deck: deck.source });
-    if (outcome.ok) showMutationToast({ success: true, message: outcome.message });
+    if (outcome.ok) actionFeedback.report({ success: true, message: outcome.message });
     else setError(outcome.message);
   };
   return (
     <section className={SECTION} aria-labelledby="kessen-challenge-player">
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <h3 id="kessen-challenge-player" className={HEADING}>
         Challenge a player
       </h3>

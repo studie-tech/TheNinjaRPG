@@ -15,8 +15,10 @@ import { useCosmetics } from "@/hooks/useCosmetics";
 import { useHomeStorageMove } from "@/hooks/useHomeStorageMove";
 import { useItemActions } from "@/hooks/useItemActions";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSplitBeforeSale } from "@/hooks/useSplitBeforeSale";
 import { EquipmentPreview } from "@/layout/EquipmentPreview";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { useHotkeyAssignment } from "@/layout/HotkeyControls";
 import { BackpackList } from "@/layout/items/BackpackList";
 import { BulkSellDialog, bulkSellSummary } from "@/layout/items/BulkSellDialog";
@@ -82,6 +84,7 @@ export function ItemsWorkspace({
   const { wardrobe } = useCosmetics();
   const [phoneTab, setPhoneTab] = useState("equipment");
   const [dragging, setDragging] = useState<UserItemWithRelations | null>(null);
+  const evolutionFeedback = useMutationFeedback();
   const [isNarrow, setIsNarrow] = useState(false);
   const [packReveal, setPackReveal] = useState<CardPackReveal | null>(null);
   // Read here, where it has settled long before a pack opens.
@@ -382,6 +385,7 @@ export function ItemsWorkspace({
       )}
       {inspected && (
         <ItemInspector
+          onEvolutionResult={evolutionFeedback.report}
           key={inspected.id}
           userItem={inspected}
           allUserItems={userItems}
@@ -426,6 +430,9 @@ export function ItemsWorkspace({
       onValueChange={setPhoneTab}
       className="@container"
     >
+      {evolutionFeedback.feedback && (
+        <FeedbackAlert feedback={evolutionFeedback.feedback} />
+      )}
       {hotkeyDialog}
       {packReveal ? (
         <ItemPackReveal

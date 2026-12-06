@@ -41,7 +41,7 @@ export const SwapVillage: React.FC = () => {
   const { mutate: swap, isPending: isSwapping } = api.village.swapVillage.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: async (data, _variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success || data.userRecovery) await updateUser(data, { revision });
     },
     onSettled: () => {

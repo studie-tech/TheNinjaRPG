@@ -26,8 +26,10 @@ import {
 } from "@/drizzle/constants";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
@@ -36,7 +38,6 @@ import UserSearchSelect from "@/layout/UserSearchSelect";
 import { dungeonRequirements } from "@/libs/dungeon";
 import { getRewardArray } from "@/libs/objectives";
 import { canUsePet } from "@/libs/pets/progression";
-import { showMutationToast } from "@/libs/toast";
 import { pushToCombat } from "@/utils/routing";
 import { useUserPicker } from "@/utils/search";
 import { capitalizeFirstLetter } from "@/utils/string";
@@ -46,6 +47,7 @@ import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Show entry requirements, human or companion squads, readiness and completion claims. */
 export function DungeonScreen() {
+  const actionFeedback = useMutationFeedback();
   // Reuse the account's calibrated server clock for deadlines, as other game timers do.
   const {
     data: user,
@@ -82,7 +84,7 @@ export function DungeonScreen() {
     response: UserDeltaResponse,
     snapshot: ReturnType<typeof prepareUpdate>,
   ) => {
-    showMutationToast(response);
+    actionFeedback.report(response);
     setMessage(response.success ? "" : response.message);
     if (response.success) setAbandonId(null);
     const [refreshed] = await Promise.all([
@@ -191,6 +193,9 @@ export function DungeonScreen() {
       subtitle="Player parties and solo companion squads"
       defaultBackHref="/travel"
     >
+      {actionFeedback.feedback?.success && !message && (
+        <FeedbackAlert feedback={actionFeedback.feedback} />
+      )}
       <div className="mb-4 flex items-center gap-3 text-muted-foreground text-sm">
         <span className="flex items-center gap-1.5">
           <Users className="h-4 w-4" aria-hidden="true" />

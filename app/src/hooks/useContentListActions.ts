@@ -19,14 +19,14 @@ export const useContentListActions = (
   return {
     isOpeningCreated,
     onCreated: (data: ContentMutationResult) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success) {
         startOpening(() => router.push(`${editPath}/${data.message}`));
         void refetch();
       }
     },
     onDeleted: async (data: ContentMutationResult) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       await refetch();
     },
   };

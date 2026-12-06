@@ -99,7 +99,7 @@ export const ChangeGender: React.FC = () => {
     await genderChangeFlight.run(true, async () => {
       try {
         const data = await changeGender({ gender: submittedGender });
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (data.success) {
           // The purchase has committed. Close even if cache reconciliation fails
           // so retrying the dialog cannot charge again.

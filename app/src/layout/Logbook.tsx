@@ -674,7 +674,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         });
         if (!isCurrentAttempt()) return;
 
-        showMutationToast(data);
+        showMutationToast(data, { hideSuccess: true });
         if (!data.success) return;
 
         // Suppress and close before cache work. A failed/stale refresh must not immediately expose

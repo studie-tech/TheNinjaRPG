@@ -33,23 +33,30 @@ export function ChatMuteButton({
       : `Mute ${label}`;
   const Icon = muted ? BellOff : Bell;
   return (
-    <Button
-      variant={variant}
-      size={size}
-      className={size === "icon" ? "w-[32px]" : undefined}
-      aria-pressed={muted}
-      aria-label={action}
-      title={action}
-      disabled={mutes.isPending}
-      onClick={() =>
-        mutes.chatMuted
-          ? mutes.setChatMuted(false)
-          : isTavern
-            ? mutes.toggleTavernMute(conversationId)
-            : mutes.toggleMute(conversationId)
-      }
-    >
-      <Icon className={size === "icon" ? "h-[16px] w-[16px]" : "h-6 w-6"} />
-    </Button>
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <Button
+        variant={variant}
+        size={size}
+        className={size === "icon" ? "w-[32px]" : undefined}
+        aria-pressed={muted}
+        aria-label={action}
+        title={action}
+        disabled={mutes.isPending}
+        onClick={() =>
+          mutes.chatMuted
+            ? mutes.setChatMuted(false)
+            : isTavern
+              ? mutes.toggleTavernMute(conversationId)
+              : mutes.toggleMute(conversationId)
+        }
+      >
+        <Icon className={size === "icon" ? "h-[16px] w-[16px]" : "h-6 w-6"} />
+      </Button>
+      {mutes.error && (
+        <span role="alert" className="text-destructive text-xs">
+          {mutes.error}
+        </span>
+      )}
+    </span>
   );
 }

@@ -20,7 +20,6 @@ import * as RichInput from "@/layout/RichInput";
 import * as UserSearchSelect from "@/layout/UserSearchSelect";
 import * as pagination from "@/libs/pagination";
 import * as toast from "@/libs/toast";
-import * as UserContext from "@/utils/UserContext";
 import type { CreatePollSchema } from "@/validators/poll";
 import {
   flushRadixFocus,
@@ -193,7 +192,9 @@ describe("poll save flows", () => {
       resolveSave(rejection);
     });
     await waitFor(() => expect(submit.disabled).toBe(false));
-    expect(toast.showMutationToast).toHaveBeenCalledWith(rejection);
+    expect(toast.showMutationToast).toHaveBeenCalledWith(rejection, {
+      hideSuccess: true,
+    });
     expect(view.getByRole("alert").textContent).toBe(rejection.message);
     expect(invalidate).not.toHaveBeenCalled();
     expect((view.getByLabelText("Poll Title") as HTMLInputElement).value).toBe(
@@ -259,7 +260,9 @@ describe("poll save flows", () => {
           .disabled,
       ).toBe(false),
     );
-    expect(toast.showMutationToast).toHaveBeenCalledWith(rejection);
+    expect(toast.showMutationToast).toHaveBeenCalledWith(rejection, {
+      hideSuccess: true,
+    });
     expect(view.getByRole("alert").textContent).toBe(rejection.message);
     expect(invalidate).not.toHaveBeenCalled();
     expect(view.getByRole("dialog")).toBeDefined();

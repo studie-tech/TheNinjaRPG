@@ -16,7 +16,7 @@ export const useSleepToggle = () => {
         if (data.success && data.newStatus) {
           await updateUser({ status: data.newStatus }, { revision });
         } else {
-          showMutationToast(data);
+          showMutationToast(data, { hideSuccess: true });
         }
       },
     });

@@ -1,4 +1,5 @@
 "use client";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -26,14 +27,15 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { RANKED_DIVISIONS } from "@/drizzle/constants";
+import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import {
   REWARD_DIALOG_AMOUNT_FIELDS,
   RewardDialog,
   useRewardDialogFormData,
 } from "@/layout/RewardDialog";
 import { getRewardArray } from "@/libs/objectives";
-import { showMutationToast } from "@/libs/toast";
 import {
   type RankedSeason,
   type RankedSeasonInput,
@@ -58,6 +60,7 @@ export default function SeasonForm({
   onSuccess,
   onPendingChange,
 }: SeasonFormProps) {
+  const actionFeedback = useMutationFeedback();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingDivisionIndex, setEditingDivisionIndex] = useState<number | null>(null);
   const submitInFlightRef = useRef(false);
@@ -90,7 +93,7 @@ export default function SeasonForm({
       const result = seasonId
         ? await updateSeason.mutateAsync({ id: seasonId, ...data })
         : await createSeason.mutateAsync(data);
-      showMutationToast(result);
+      actionFeedback.report(result);
       if (result.success) {
         await utils.pvpRank.getSeasons.invalidate();
         onSuccess?.();
@@ -125,6 +128,7 @@ export default function SeasonForm({
 
   return (
     <Form {...form}>
+      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
       <form onSubmit={form.handleSubmit(onSubmit)}>
         <fieldset
           disabled={isSubmitting}

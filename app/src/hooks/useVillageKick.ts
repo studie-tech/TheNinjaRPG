@@ -24,7 +24,7 @@ export const useVillageKick = (villageId: string) => {
   const mutation = api.village.kickMember.useMutation({
     onMutate: () => ({ user: prepareUserUpdate(), villageId }),
     onSuccess: async (result, _input, snapshot) => {
-      showMutationToast(result);
+      showMutationToast(result, { hideSuccess: true });
       if (result.success) {
         // Offset-paginated member lists must refill after a removal to avoid skipping users.
         await Promise.all([

@@ -50,7 +50,10 @@ export function TrainingMode({
   const [autoCombat] = useAutoCombatSetting();
 
   const { start, isAttacking } = useStartArenaBattle((result) =>
-    showMutationToast({ ...result, message: "Entering the Training" }),
+    showMutationToast(
+      { ...result, message: "Entering the Training" },
+      { hideSuccess: true },
+    ),
   );
 
   const { schema: statSchema, maxValues } = createStatSchema(

@@ -126,7 +126,7 @@ export const useKessenCollection = () => {
   const setAutoSell = api.kessenCollection.setAutoSell.useMutation({
     onMutate: () => hub.prepareHubUpdate(),
     onSuccess: async (data, variables, snapshot) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideSuccess: true });
       if (data.success)
         await hub.updateHub(
           (current) => withAutoSell(current, variables.enabled),
