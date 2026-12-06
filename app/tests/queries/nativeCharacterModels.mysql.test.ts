@@ -245,6 +245,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["wind-robe", "Spiral robe"],
       ["ceremonial-wrap", "Ceremonial wrap"],
       ["crimson-aura", "Crimson aura"],
+      ["court-coat", "Court coat"],
+      ["jewel-staff", "Jewelled staff"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -259,6 +261,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["shadow-head", "head", true],
       ["pact-horns", "headgear", false],
       ["hair-flowing", "hair", false],
+      ["court-tricorn", "headgear", false],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         hidden,
@@ -291,6 +294,9 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "pact-horns", name: "Custom horns" },
       { ...asset, id: "crimson-aura", name: "Custom energy effect" },
       { ...asset, id: "hair-flowing", name: "Custom flowing hair" },
+      { ...asset, id: "court-coat", name: "Custom court coat" },
+      { ...asset, id: "court-tricorn", name: "Custom court hat" },
+      { ...asset, id: "jewel-staff", name: "Custom jewelled staff" },
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);

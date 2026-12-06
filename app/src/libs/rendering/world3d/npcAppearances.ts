@@ -1938,4 +1938,52 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJawRpwPYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          { slot: "head", profile: "head-hard", color: "light", eyes: "black" },
+          { slot: "hair", profile: "hair-short", color: "black" },
+          { slot: "legs", profile: "pants", color: "blue" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "white",
+            materialColors: { cloth: "white", secondary: "red" },
+          },
+          {
+            slot: "HEAD",
+            profile: "court-tricorn",
+            color: "court-red",
+            materialColors: { cloth: "court-red", secondary: "white", trim: "gold" },
+          },
+          { slot: "HAND", profile: "gloves", color: "white" },
+          {
+            slot: "STAFF",
+            profile: "jewel-staff",
+            color: "court-purple",
+            materialColors: {
+              wood: "court-purple",
+              gem: "court-purple",
+              metal: "gold",
+              cloth: "court-blue",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "court-coat",
+            color: "court-purple",
+            materialColors: {
+              cloth: "court-purple",
+              secondary: "white",
+              leather: "court-red",
+              trim: "gold",
+            },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJ2HWlrxcnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b"],
+    },
   ];
