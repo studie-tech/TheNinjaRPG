@@ -321,6 +321,46 @@ describe("furniture catalog integration", () => {
     expect(completeTutorialAction).toHaveBeenCalledWith("buyItem");
   });
 
+  it("leads the starter purchase with its consumable summary and keeps details available", async () => {
+    tutorialItem = {
+      ...furniture,
+      id: TUTORIAL_ITEM_ID,
+      name: "Shuriken",
+      itemType: "WEAPON",
+      canStack: true,
+      stackSize: 50,
+      range: 4,
+      destroyOnUse: true,
+    } as typeof furniture;
+    const completeTutorialAction = vi.fn(async () => {});
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/itemshop");
+    vi.spyOn(tutorial, "useTutorialStep").mockReturnValue({
+      currentStep: { id: "tools-buy-shuriken", page: "/itemshop" },
+      completeTutorialAction,
+    } as never);
+    vi.spyOn(ItemWithEffects, "default").mockImplementation(() => (
+      <p>Complete item effects</p>
+    ));
+    const view = renderShop(<Shop userData={user} defaultType="WEAPON" />);
+    fireEvent.click(view.getByRole("button", { name: /Shuriken/ }));
+    expect(view.getByText("100 ryo each")).toBeTruthy();
+    expect(view.getByText("Range: 4 tiles.")).toBeTruthy();
+    expect(view.getByText("One is used up each time you throw it.")).toBeTruthy();
+    const details = view.getByText("Advanced item details").closest("details");
+    expect(details?.open).toBe(false);
+    expect(details?.textContent).toContain("Complete item effects");
+    expect(view.getByText("How many to buy: 3")).toBeTruthy();
+    await act(async () =>
+      fireEvent.click(view.getByRole("button", { name: "Buy for 300 ryo" })),
+    );
+    expect(purchase).toHaveBeenCalledWith({
+      itemId: TUTORIAL_ITEM_ID,
+      stack: 3,
+      villageId: "village",
+    });
+    expect(completeTutorialAction).toHaveBeenCalledWith("buyItem");
+  });
+
   it.each([
     ["ordinary route", "/itemshop", false],
     ["hosted screen", "/travel", true],

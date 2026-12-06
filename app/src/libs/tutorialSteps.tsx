@@ -1,6 +1,7 @@
 import { MapPin } from "lucide-react";
 import { isValidElement, type ReactNode } from "react";
 import {
+  EXPRESS_TRIALS_SHURIKEN,
   IMG_BONDKEEPER_ELDER,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_ITEM_ID,
@@ -563,7 +564,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Shuriken",
     description:
       "I had <b>Shuriken</b> put out front. They hit from range and are used up as you throw them. What you buy goes straight into a free slot, ready for battle.",
-    action: "Tap Shuriken, then buy a few.",
+    action: `Tap Shuriken, then buy ${EXPRESS_TRIALS_SHURIKEN}.`,
     elementIds: [
       "tutorial-itemshop-confirmPurchase-proceed",
       "tutorial-itemshop-item",

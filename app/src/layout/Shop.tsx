@@ -44,6 +44,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getPurchasedAllowances } from "@/deltas/item";
 import {
+  EXPRESS_TRIALS_SHURIKEN,
   ItemTypes,
   KESSEN_CARD_SELL_VALUES,
   KESSEN_COPY_LIMITS,
@@ -192,6 +193,8 @@ const Shop: React.FC<ShopProps> = (props) => {
   const isItemBuyStep =
     isTutorialItemBuyStep(currentStep) &&
     isTutorialPageMatch(currentStep?.page, props.tutorialPage ?? pathname);
+
+  const isStarterPurchase = isItemBuyStep && item?.id === TUTORIAL_ITEM_ID;
 
   const setItemConfirmOpen: Dispatch<SetStateAction<boolean>> = (open) => {
     const next = typeof open === "function" ? open(isOpen) : open;
@@ -372,7 +375,7 @@ const Shop: React.FC<ShopProps> = (props) => {
   const purchaseModal = isOpen && item && (
     <Modal
       id="tutorial-itemshop-confirmPurchase"
-      title={cardStall ? `Buy ${item.name}` : "Confirm Purchase"}
+      title={cardStall || isStarterPurchase ? `Buy ${item.name}` : "Confirm Purchase"}
       proceed_label={
         isPurchasing
           ? undefined
@@ -411,7 +414,9 @@ const Shop: React.FC<ShopProps> = (props) => {
             ? "bg-blue-600 text-white hover:bg-blue-700"
             : "bg-red-600 text-white hover:bg-red-700"
       }
-      className={cardStall ? STALL.dialog : undefined}
+      className={
+        cardStall ? STALL.dialog : isStarterPurchase ? "md:max-w-lg" : undefined
+      }
       bodyClassName={cardStall ? "text-base" : undefined}
       footerClassName={cardStall ? STALL.dialogFooter : undefined}
       closeButton={!cardStall}
@@ -476,7 +481,7 @@ const Shop: React.FC<ShopProps> = (props) => {
           {`Limit: ${allowance.data.limit} units ${allowance.data.period.toLowerCase()} (UTC${allowance.data.period === "WEEKLY" ? ", resets Monday" : ""}). Purchased: ${allowance.data.purchased}. Remaining: ${allowance.data.remaining}.`}
         </p>
       )}
-      {!cardStall && (
+      {!cardStall && !isStarterPurchase && (
         <div className="grid grid-cols-2 gap-2 pb-3">
           <div className="rounded-lg bg-slate-100 p-3 dark:bg-slate-800">
             <h4 className="mb-2 font-semibold text-sm">Your Currency</h4>
@@ -587,14 +592,57 @@ const Shop: React.FC<ShopProps> = (props) => {
               )}
             </div>
           )}
-          <ItemWithEffects
-            item={item}
-            key={item.id}
-            showEdit="item"
-            showStatistic="item"
-            shopRyoPrice={getShopStackPrice(item, 1, selectedItemFactor).ryoCost}
-          />
-          {quantitySlider}
+          {isStarterPurchase ? (
+            <>
+              <div className="flex items-center gap-3">
+                <ContentImage
+                  image={item.image}
+                  alt={item.name}
+                  className="w-20 shrink-0"
+                />
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold">
+                    {getShopStackPrice(
+                      item,
+                      1,
+                      selectedItemFactor,
+                    ).ryoCost.toLocaleString()}{" "}
+                    ryo each
+                  </p>
+                  <p>You have {userData.money.toLocaleString()} ryo.</p>
+                  <p>Range: {item.range} tiles.</p>
+                  {item.destroyOnUse && <p>One is used up each time you throw it.</p>}
+                </div>
+              </div>
+              {quantitySlider}
+              <details className="group bg-muted/40 rounded-md border">
+                <summary className="text-primary flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 px-2 font-semibold pointer-coarse:min-h-[44px] [&::-webkit-details-marker]:hidden">
+                  Advanced item details
+                  <ChevronDown
+                    className="h-[16px] w-[16px] shrink-0 group-open:rotate-180 motion-safe:transition-transform"
+                    aria-hidden
+                  />
+                </summary>
+                <ItemWithEffects
+                  item={item}
+                  showEdit="item"
+                  showStatistic="item"
+                  shopRyoPrice={getShopStackPrice(item, 1, selectedItemFactor).ryoCost}
+                />
+              </details>
+            </>
+          ) : (
+            <>
+              <ItemWithEffects
+                item={item}
+                key={item.id}
+                showEdit="item"
+                showStatistic="item"
+                shopRyoPrice={getShopStackPrice(item, 1, selectedItemFactor).ryoCost}
+              />
+              {quantitySlider}
+            </>
+          )}
         </>
       )}
       {isPurchasing && <Loader explanation={`Purchasing ${item.name}`} />}
@@ -606,7 +654,11 @@ const Shop: React.FC<ShopProps> = (props) => {
       setItemConfirmOpen(false);
     } else {
       setItem(row);
-      setStacksize(1);
+      setStacksize(
+        isItemBuyStep && row.id === TUTORIAL_ITEM_ID && row.canStack
+          ? EXPRESS_TRIALS_SHURIKEN
+          : 1,
+      );
       setIsOpen(true);
     }
   };
