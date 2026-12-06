@@ -236,7 +236,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
   const storyContinuation =
     !isTutorialActive(userData) &&
     storyItem?.kind === "chapterReady" &&
-    storyItem.navigation !== "G0"
+    (storyItem.navigation === "G2" || storyItem.navigation === "G3")
       ? storyItem
       : null;
 
