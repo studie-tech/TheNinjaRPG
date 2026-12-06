@@ -29,6 +29,7 @@ import {
 import { acquireWorldEnvironment } from "@/libs/rendering/world3d/environment";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
+import { createWorldTerrainSurface } from "@/libs/rendering/world3d/terrainSurface";
 
 /** A scene-owned 3D canvas renders on demand and releases its context on cancellation. */
 export const createWorldScene = (options: {
@@ -246,6 +247,12 @@ export const createWorldScene = (options: {
   document.addEventListener("visibilitychange", changed);
   options.mount.appendChild(canvas);
   const environment = acquireWorldEnvironment();
+  const terrainSurface = createWorldTerrainSurface({
+    scene,
+    signal: options.signal,
+    invalidate,
+    onError: (error) => reportRendererFailure(error, { surface, phase: "init" }),
+  });
   const dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -264,6 +271,7 @@ export const createWorldScene = (options: {
     canvas.removeEventListener("webglcontextlost", contextLost);
     canvas.removeEventListener("webglcontextrestored", contextRestored);
     scene.environment = null;
+    terrainSurface.dispose();
     environment.release();
     renderer.dispose();
     renderer.forceContextLoss();
