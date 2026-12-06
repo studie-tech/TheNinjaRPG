@@ -117,6 +117,8 @@ describeWithDatabase("social mutation profile projections", () => {
       .set({
         level: 50,
         rank: "JONIN",
+        primaryElement: "Fire",
+        secondaryElement: "Water",
         experience: 3_339_000,
         curHealth: 123,
         curChakra: 234,

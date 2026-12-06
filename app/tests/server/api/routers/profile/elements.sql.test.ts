@@ -44,7 +44,14 @@ describeWithDatabase("automatic innate element awakening", () => {
       .update(userData)
       .set({ rank: "GENIN" })
       .where(eq(userData.userId, USER_ID));
-    const result = await fetchUpdatedUser({ client: db, userId: USER_ID });
+    const mutationRead = await fetchUpdatedUser({ client: db, userId: USER_ID });
+    expect(mutationRead.user?.primaryElement).toBeNull();
+    expect((await requireUser(USER_ID)).updatedAt).toEqual(NOW);
+    const result = await fetchUpdatedUser({
+      client: db,
+      userId: USER_ID,
+      initializeElements: true,
+    });
     expect(
       BasicElementName.some((element) => element === result.user?.primaryElement),
     ).toBe(true);
@@ -65,7 +72,11 @@ describeWithDatabase("automatic innate element awakening", () => {
       .update(userData)
       .set({ rank: "CHUNIN", primaryElement: "Fire" })
       .where(eq(userData.userId, USER_ID));
-    const result = await fetchUpdatedUser({ client: db, userId: USER_ID });
+    const result = await fetchUpdatedUser({
+      client: db,
+      userId: USER_ID,
+      initializeElements: true,
+    });
     expect(result.user?.primaryElement).toBe("Fire");
     expect(
       BasicElementName.some((element) => element === result.user?.secondaryElement),

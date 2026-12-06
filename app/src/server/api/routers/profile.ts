@@ -1136,6 +1136,7 @@ export const profileRouter = createTRPCRouter({
           client: ctx.drizzle,
           userId: ctx.userId,
           userIp: ctx.userIp,
+          initializeElements: true,
           hideInformation: true,
           allowQuestPartySyncFallback: true,
           includeNotifications: true,
@@ -3024,6 +3025,8 @@ const fetchUpdatedUserOnce = async (
     userId: string;
     userIp?: string;
     forceRegen?: boolean;
+    /** Full profile reads awaken eligible elements without waiting for passive settlement. */
+    initializeElements?: boolean;
     /** Client responses opt in; server callers need canonical locations for tracker persistence. */
     hideInformation?: boolean;
     /** Display reads may retain a loaded team snapshot; progression callers require synchronization. */
@@ -3626,7 +3629,7 @@ const fetchUpdatedUserOnce = async (
       (rankId >= 1 && !user.primaryElement) || (rankId >= 2 && !user.secondaryElement);
     if (
       newDay ||
-      hasMissingElements ||
+      (props.initializeElements && hasMissingElements) ||
       hasQueueProgress ||
       queuedMastery ||
       activityDue ||
