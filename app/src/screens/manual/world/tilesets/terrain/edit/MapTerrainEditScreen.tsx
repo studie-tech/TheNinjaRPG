@@ -24,6 +24,8 @@ import { useRequireRole } from "@/hooks/useRequireRole";
 import ContentBox from "@/layout/ContentBox";
 import ContentImageSelector from "@/layout/ContentImageSelector";
 import { EditorQueryFeedback } from "@/layout/EditorQueryFeedback";
+import { FeedbackAlert } from "@/layout/FeedbackAlert";
+import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import Loader from "@/layout/Loader";
 import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent } from "@/utils/permissions";
@@ -108,6 +110,8 @@ const SingleEditMapTerrain: React.FC<SingleEditMapTerrainProps> = (props) => {
     if (diff.length > 0) {
       submitInFlight.current = true;
       updateTerrain({ id: terrain.id, data: newTerrain });
+    } else {
+      saveFeedback.report({ success: true, message: "No changes to save" });
     }
   });
 
@@ -303,6 +307,14 @@ const SingleEditMapTerrain: React.FC<SingleEditMapTerrainProps> = (props) => {
           </div>
         </div>
       </fieldset>
+      <div className="mt-4 space-y-3">
+        <FormErrorSummary form={form} />
+        {saveFeedback.feedback &&
+          !isUpdating &&
+          (!saveFeedback.feedback.success || !form.formState.isDirty) && (
+            <FeedbackAlert feedback={saveFeedback.feedback} />
+          )}
+      </div>
       <Button
         className="mt-4 w-full"
         onClick={handleTerrainSubmit}
