@@ -352,6 +352,35 @@ it("restores dropped equipment before measuring crowd attachment reference matri
   mixer.uncacheRoot(f.root);
 });
 
+it("shares uniform sample rows with authored keys without losing the final pose", () => {
+  const f = fixture(),
+    times = Array.from({ length: 61 }, (_, i) => i / 60),
+    clip = new AnimationClip("walk", 1, [
+      new NumberKeyframeTrack("Body.position[x]", times, times),
+    ]),
+    atlas = createCharacterPoseAtlas(f, [clip]);
+  cleanups.push(atlas.dispose);
+  expect(atlas.texture.image.height).toBe(61);
+  const end = atlas.sample("walk", 1, false),
+    data = atlas.texture.image.data;
+  if (!(data instanceof Float32Array)) throw new Error("Missing floating pose table");
+  expect(end.toArray()).toEqual([60, 60, 0]);
+  const matrix = new Matrix4().fromArray(data, end.x * 2 * 16);
+  expect(new Vector3().setFromMatrixPosition(matrix).x).toBeCloseTo(1, 6);
+});
+
+it("keeps interpolation within clips whose explicit duration exceeds float32 precision", () => {
+  const f = fixture(),
+    duration = 1.00000004,
+    clip = new AnimationClip("walk", duration, [
+      new NumberKeyframeTrack("Body.position[x]", [0, 1], [0, 1]),
+    ]),
+    atlas = createCharacterPoseAtlas(f, [clip]);
+  cleanups.push(atlas.dispose);
+  expect(atlas.sample("walk", duration - 1e-9, false).z).toBeLessThanOrEqual(1);
+  expect(atlas.sample("walk", duration, false).z).toBe(0);
+});
+
 it("keeps an authored attack reversal between uniform samples and removes the template's world transform", () => {
   const f = fixture();
   f.root.position.set(12, 0, 3);

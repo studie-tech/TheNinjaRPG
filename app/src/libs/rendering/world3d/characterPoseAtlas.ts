@@ -17,7 +17,7 @@ import {
 import type { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 
-/** Sample a canonical rig once; crowd instances read independent clip times from one immutable GPU bone table. */
+/** Sample a character rig once; crowd instances read independent clip times from one immutable GPU bone table. */
 export const createCharacterPoseAtlas = (
   model: Pick<ReturnType<typeof createCharacterModel>, "root" | "skeleton">,
   clips: readonly AnimationClip[],
@@ -42,9 +42,11 @@ export const createCharacterPoseAtlas = (
       throw new Error("Crowd motions need unique names and finite durations");
     const intervals = Math.ceil(clip.duration * 60);
     if (intervals > 2047) throw new Error("Crowd motion table exceeds its GPU budget");
-    // Keep authored turning points: uniform sampling alone can blend across a fast attack's reversal.
+    // Match authored float32 precision to avoid duplicate rows; retain turning points and the exact clip end.
     const times = new Set(
-      Array.from({ length: intervals + 1 }, (_, i) => (i / intervals) * clip.duration),
+      Array.from({ length: intervals + 1 }, (_, i) =>
+        i === intervals ? clip.duration : Math.fround((i / intervals) * clip.duration),
+      ),
     );
     for (const track of clip.tracks)
       for (const time of track.times) {
