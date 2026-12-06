@@ -2073,4 +2073,46 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJQPyaAVjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "body", color: "black" },
+          { slot: "head", profile: "head-hard", color: "black", eyes: "red" },
+          { slot: "legs", profile: "pants", color: "black" },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { leather: "black", secondary: "black", trim: "black" },
+          },
+          { slot: "HAND", profile: "gloves", color: "black" },
+          {
+            slot: "HEAD",
+            profile: "cinder-cowl",
+            color: "cinder",
+            materialColors: { leather: "void", trim: "ember-edge", gem: "ember" },
+          },
+          {
+            slot: "CHEST",
+            profile: "cinder-mail",
+            color: "cinder",
+            materialColors: {
+              metal: "cinder-iron",
+              leather: "cinder",
+              trim: "ember-edge",
+              gem: "ember",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "cinder-sabre",
+            color: "cinder-iron",
+            materialColors: { leather: "charcoal", trim: "cinder-iron", gem: "ember" },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJ4pHKQYlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3"],
+    },
   ];
