@@ -20,7 +20,7 @@ import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEqui
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
 
-const fixture = (support?: [number, number, number][]) => {
+const fixture = (support?: [number, number, number][], gravity = 1) => {
   const root = new Group(),
     back = new Bone(),
     tail = new Bone();
@@ -30,6 +30,7 @@ const fixture = (support?: [number, number, number][]) => {
   tail.userData.characterCloth = {
     length: 0.6,
     stiffness: 0,
+    gravity,
     sway: 0.04,
     radius: 0.02,
     support,
@@ -167,6 +168,22 @@ it("keeps the authored fabric contacts above ground when they extend beyond a jo
   f.dispose();
 });
 
+it("keeps fitted cloth aligned to its animated parent while clearing the floor", () => {
+  const support: [number, number, number] = [0.45, -0.5, 0.4];
+  const f = fixture([support], 0);
+  const tail = f.model.skeleton.bones.find((bone) => bone.name === f.tail.name)!;
+  f.sample(f.walk, 0);
+  const rest = tail.position.toArray();
+  f.sample(f.die, 1);
+  expect(tail.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+  expect(new Vector3(...support).applyMatrix4(tail.matrixWorld).y).toBeCloseTo(0.02, 5);
+  expect(f.model.skeleton.bones[0]!.position.y).toBeCloseTo(0.25, 5);
+  expect(f.back.position.y).toBe(1);
+  f.sample(f.walk, 0);
+  expect(tail.position.toArray()).toEqual(rest);
+  f.dispose();
+});
+
 it("rejects pieces that give the same secondary joint different rest transforms", () => {
   const f = fixture(),
     other = f.tail.clone();
@@ -184,25 +201,28 @@ it("rejects pieces that give the same secondary joint different rest transforms"
   f.dispose();
 });
 
-it("bakes the same cloth transform for independent crowd times and restores the actor after sampling", () => {
-  const f = fixture();
-  f.sample(f.die, 1);
-  const expected = [...f.model.skeleton.boneMatrices!];
-  const atlas = createCharacterPoseAtlas(f.model, [f.die, f.walk]);
-  const row = atlas.sample("die", 1, false),
-    data = atlas.texture.image.data as Float32Array,
-    width = atlas.texture.image.width;
-  expect([
-    ...data.slice(row.x * width * 4, row.x * width * 4 + expected.length),
-  ]).toEqual(expected);
-  const tail = f.model.skeleton.bones.find((bone) => bone.name === f.tail.name)!;
-  expect(tail.quaternion.toArray()).toEqual([0, 0, 0, 1]);
-  const early = atlas.sample("walk", 0.25),
-    late = atlas.sample("die", 0.9, false);
-  expect(early.x).not.toBe(late.x);
-  atlas.dispose();
-  f.dispose();
-});
+it.each([0, 1])(
+  "bakes the same cloth transform into crowd poses with gravity %s",
+  (gravity) => {
+    const f = fixture(undefined, gravity);
+    f.sample(f.die, 1);
+    const expected = [...f.model.skeleton.boneMatrices!];
+    const atlas = createCharacterPoseAtlas(f.model, [f.die, f.walk]);
+    const row = atlas.sample("die", 1, false),
+      data = atlas.texture.image.data as Float32Array,
+      width = atlas.texture.image.width;
+    expect([
+      ...data.slice(row.x * width * 4, row.x * width * 4 + expected.length),
+    ]).toEqual(expected);
+    const tail = f.model.skeleton.bones.find((bone) => bone.name === f.tail.name)!;
+    expect(tail.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    const early = atlas.sample("walk", 0.25),
+      late = atlas.sample("die", 0.9, false);
+    expect(early.x).not.toBe(late.x);
+    atlas.dispose();
+    f.dispose();
+  },
+);
 
 it("rejects undeclared or conflicting secondary joints before accepting their geometry", () => {
   const f = fixture();

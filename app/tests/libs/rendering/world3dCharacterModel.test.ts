@@ -77,6 +77,7 @@ describe("3D character assembly", () => {
         ),
       );
     }
+    rig.mesh.geometry.deleteAttribute("_dye_region");
     const pieces = [rig, garment].map((entry) => ({
       root: entry.root,
       meshes: [entry.mesh],
@@ -90,6 +91,8 @@ describe("3D character assembly", () => {
     expect(visible).toHaveLength(1);
     expect(visible[0]?.geometry.getAttribute("position").count).toBe(6);
     expect(visible[0]?.geometry.getAttribute("_dye_channel").getX(0)).toBe(7);
+    expect(visible[0]?.geometry.getAttribute("_dye_region").getX(0)).toBe(5);
+    expect(rig.mesh.geometry.hasAttribute("_dye_region")).toBe(false);
     expect(rig.mesh.geometry.getAttribute("_surface").array).toBeInstanceOf(
       Float32Array,
     );
