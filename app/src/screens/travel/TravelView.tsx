@@ -86,7 +86,6 @@ export function TravelView({
 }: TravelViewProps) {
   const navigation = useContext(TravelNavigationContext);
   const {
-    navigationError,
     showActive,
     setShowActive,
     setRevealOthersInTutorial,
@@ -772,11 +771,6 @@ export function TravelView({
   );
   const mapControls = (
     <div className="flex flex-col gap-1 text-sm [&_svg]:shrink-0">
-      {navigationError && (
-        <p role="alert" data-map-hud className="text-destructive text-sm">
-          {navigationError}
-        </p>
-      )}
       {travelTools.map(({ key, node }) => (
         <Fragment key={key}>{node}</Fragment>
       ))}

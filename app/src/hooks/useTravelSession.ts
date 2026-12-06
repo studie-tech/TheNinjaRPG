@@ -87,7 +87,6 @@ export function useTravelSession(isInteractive = true) {
     null,
   );
 
-  const [navigationError, setNavigationError] = useState<string>();
   const [activeTab, setActiveTab] = useState<string>("");
   const [focusSector, setFocusSector] = useState<number | null>(null);
   const [isWorldExpanded, setWorldExpanded] = useState(false);
@@ -728,7 +727,6 @@ export function useTravelSession(isInteractive = true) {
   }, [userData?.sector, canStartGlobalTravel, tutorialFocusSector, sectorNames]);
 
   const initiateTravelToSector = useCallback((sector: number) => {
-    setNavigationError(undefined);
     const {
       sector: current,
       canTravel,
@@ -742,7 +740,10 @@ export function useTravelSession(isInteractive = true) {
       return;
     }
     if (sector === current) {
-      setNavigationError("You are already in that sector");
+      showMutationToast({
+        success: false,
+        message: "You are already in that sector",
+      });
       return;
     }
     setAutoDestination(null);
@@ -846,9 +847,12 @@ export function useTravelSession(isInteractive = true) {
       !isWalkableCoordinate(currentSectorMap, destination) ||
       !isReachableCoordinate(currentSectorMap, origin, destination)
     ) {
-      setNavigationError("That destination cannot be walked to");
+      showMutationToast({
+        id: "auto-travel-unreachable",
+        success: false,
+        message: "That destination cannot be walked to",
+      });
     } else {
-      setNavigationError(undefined);
       setActiveTab(sectorLink);
       setTargetPosition(destination);
     }
@@ -856,7 +860,6 @@ export function useTravelSession(isInteractive = true) {
   }, [autoDestination, userData, currentSectorMap, isStartingTravel, sectorLink]);
 
   return {
-    navigationError,
     showActive,
     setShowActive,
     setRevealOthersInTutorial,

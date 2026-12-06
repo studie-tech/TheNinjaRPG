@@ -397,7 +397,25 @@ describe("travel session ownership", () => {
     ).toHaveLength(1);
   });
 
-  it("validates a same-sector destination before issuing a walking target", async () => {
+  it("reports a current-sector trip once and allows choosing another sector quietly", async () => {
+    const test = setup();
+    await ready(test);
+    act(() => test.result.current.initiateTravelToSector(1));
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith({
+      success: false,
+      message: "You are already in that sector",
+    });
+    expect(test.result.current.showModal).toBe(false);
+    test.rerender();
+    act(() => test.result.current.initiateTravelToSector(2));
+    expect(test.result.current.targetSector).toBe(2);
+    expect(test.result.current.showModal).toBe(true);
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(test.read.mock.calls.every(([path]) => !path.endsWith("Move"))).toBe(true);
+  });
+
+  it("reports an unreachable walking destination once and resumes valid movement quietly", async () => {
     const test = setup();
     await ready(test);
     act(() =>
@@ -406,6 +424,7 @@ describe("travel session ownership", () => {
     await waitFor(() =>
       expect(test.result.current.targetPosition).toEqual({ x: 2, y: 1 }),
     );
+    expect(announce).not.toHaveBeenCalled();
     act(() =>
       test.result.current.setAutoDestination({
         sector: 1,
@@ -413,15 +432,25 @@ describe("travel session ownership", () => {
         latitude: 99,
       }),
     );
-    await waitFor(() => expect(test.result.current.navigationError).toBeTruthy());
+    await waitFor(() =>
+      expect(announce).toHaveBeenCalledWith({
+        id: "auto-travel-unreachable",
+        success: false,
+        message: "That destination cannot be walked to",
+      }),
+    );
+    expect(announce).toHaveBeenCalledTimes(1);
     expect(test.result.current.targetPosition).toEqual({ x: 2, y: 1 });
+    user = { ...user!, longitude: 1 };
+    test.rerender();
+    expect(announce).toHaveBeenCalledTimes(1);
     act(() =>
       test.result.current.setAutoDestination({ sector: 1, longitude: 1, latitude: 2 }),
     );
     await waitFor(() =>
       expect(test.result.current.targetPosition).toEqual({ x: 1, y: 2 }),
     );
-    expect(test.result.current.navigationError).toBeUndefined();
+    expect(announce).toHaveBeenCalledTimes(1);
   });
 
   it("only completes tutorial arrival after a successful settlement at its target", async () => {
