@@ -440,6 +440,26 @@ afterEach(() => {
 });
 const renderAssistant = () => render(assistantElement());
 
+it("keeps opening battle dialogue expandable without covering the action bar on a narrow dock", () => {
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+  mocks.step = {
+    ...mocks.step,
+    page: "/combat",
+    title: "The masked one",
+    description: "The courier has cornered the pup. Drive them off!",
+    action: "100 AP · in reach: Sonic Slash, Shuriken",
+    keepsLeadInFight: true,
+  };
+  const view = renderAssistant();
+  expect(view.container.querySelector("[data-lead-folded]")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Show all" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Show all" }));
+  expect(view.container.querySelector("[data-lead-folded]")).toBeNull();
+  expect(
+    view.getByText("The courier has cornered the pup. Drive them off!"),
+  ).toBeTruthy();
+});
+
 it("pauses tutorial controls while chatting and restores the saved lesson on close", () => {
   mocks.step = { ...mocks.step, showNextButton: true };
   const view = renderAssistant();
