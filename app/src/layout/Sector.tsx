@@ -261,7 +261,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     null,
   );
   const currentStructureRef = useRef<VillageStructure | null>(null);
-  // Keep the selected building while crossing the map to its corner actions.
+  // Structure under the pointer (sticky while interacting with the panel so
+  // the pointer can leave the canvas to use its action without clearing).
   const [hoveredStructure, setHoveredStructure] = useState<VillageStructure | null>(
     null,
   );
@@ -2672,12 +2673,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         onTap: (hit, client) => travelCallbacks.current.onTap(hit, client),
         onReady: () => travelCallbacks.current.onReady(),
         onHover: (structureId, locationId, pointerType) => {
-          // Keep selection over empty ground so the corner actions can be reached.
-          // Tapping the map or dismissing the card clears it for mouse and touch.
+          // Touch keeps its tapped building selected; mouse hover dismisses over empty map space.
           if (
             pointerType !== "touch" &&
             !buildingEntryRef.current &&
-            structureId &&
+            (structureId || pointerType !== null) &&
             structureId !== hoveredStructureIdRef.current
           ) {
             hoveredStructureIdRef.current = structureId;
@@ -2959,37 +2959,40 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ))}
         </Modal>
       )}
-      {/* Stack map actions away from the building and actor markers. */}
+      {props.isActive &&
+        !isMapHeldByScene &&
+        actionStructure &&
+        actionStructure.id !== dismissedStructureId && (
+          <TravelBuildingActions
+            key={actionStructure.id}
+            structure={actionStructure}
+            services={actionServices}
+            onEnter={enterBuilding}
+            openingServiceId={openingServiceId}
+            getBounds={() =>
+              travel.scene.current?.structureBounds(actionStructure.id) ?? null
+            }
+            boundary={mountRef.current}
+            onGoTo={() =>
+              setTarget({
+                x: actionStructure.longitude,
+                y: actionStructure.latitude,
+              })
+            }
+            onClose={() => {
+              buildingEntryRef.current = null;
+              setOpeningServiceId(null);
+              hoveredStructureIdRef.current = null;
+              setDismissedStructureId(actionStructure.id);
+            }}
+          />
+        )}
+      {/* Stack location, dungeon and raid cards without overlap. */}
       <div
         data-sector-corner-actions
         data-map-hud=""
         className="pointer-events-none absolute right-3 bottom-3 z-20 flex max-w-[calc(50%-40px)] flex-col items-end gap-2 sm:right-4 sm:bottom-4 sm:max-w-xs"
       >
-        {props.isActive &&
-          !isMapHeldByScene &&
-          actionStructure &&
-          actionStructure.id !== dismissedStructureId && (
-            <TravelBuildingActions
-              key={actionStructure.id}
-              structure={actionStructure}
-              services={actionServices}
-              onEnter={enterBuilding}
-              openingServiceId={openingServiceId}
-              boundary={mountRef.current}
-              onGoTo={() =>
-                setTarget({
-                  x: actionStructure.longitude,
-                  y: actionStructure.latitude,
-                })
-              }
-              onClose={() => {
-                buildingEntryRef.current = null;
-                setOpeningServiceId(null);
-                hoveredStructureIdRef.current = null;
-                setDismissedStructureId(actionStructure.id);
-              }}
-            />
-          )}
         <MapLocationActions
           arrived={arrivedLocations}
           hovered={hoveredLocation}
