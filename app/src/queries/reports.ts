@@ -930,7 +930,7 @@ export const listStaffReviewRatings = (client: Pick<DrizzleClient, "select">) =>
     .from(userReview)
     .orderBy(asc(userReview.createdAt), asc(userReview.id));
 
-/** Include current staff and former staff who still have review records. */
+/** Read current staff for the owner review overview, including those without ratings. */
 export const listReviewedStaff = (client: Pick<DrizzleClient, "select">) =>
   client
     .select({
@@ -940,15 +940,7 @@ export const listReviewedStaff = (client: Pick<DrizzleClient, "select">) =>
       avatar: userData.avatar,
     })
     .from(userData)
-    .where(
-      or(
-        ne(userData.role, "USER"),
-        inArray(
-          userData.userId,
-          client.select({ id: userReview.targetUserId }).from(userReview),
-        ),
-      ),
-    )
+    .where(ne(userData.role, "USER"))
     .orderBy(asc(userData.username));
 
 /** Page through current anonymous feedback after the caller has verified owner access. */
