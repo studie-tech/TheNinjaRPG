@@ -26,7 +26,7 @@ export const createCharacterOcclusion = (actor: Group) => {
       stencilFunc: NotEqualStencilFunc,
       stencilWriteMask: 0,
     }),
-    extra = material.clone(),
+    paints = new Map<string, MeshBasicMaterial>([["false/false", material]]),
     parts = new Map<Mesh, Mesh>(),
     originals = new Map<
       Material,
@@ -38,8 +38,6 @@ export const createCharacterOcclusion = (actor: Group) => {
       }
     >(),
     orders = new Map<Mesh, number>();
-  extra.onBeforeCompile = extendCharacterSkinShader;
-  extra.customProgramCacheKey = () => "character-occlusion-eight-weights";
   const restore = (
     paint: Material,
     value: {
@@ -86,7 +84,17 @@ export const createCharacterOcclusion = (actor: Group) => {
         }
         let mesh = parts.get(source);
         if (!mesh) {
-          const paint = source.geometry.hasAttribute("skinWeight1") ? extra : material;
+          const extra = source.geometry.hasAttribute("skinWeight1"),
+            floor = source.geometry.hasAttribute("_cloth_floor"),
+            key = `${extra}/${floor}`;
+          let paint = paints.get(key);
+          if (!paint) {
+            paint = material.clone();
+            paint.onBeforeCompile = (shader) =>
+              extendCharacterSkinShader(shader, { extra, floor });
+            paint.customProgramCacheKey = () => `character-occlusion/${key}`;
+            paints.set(key, paint);
+          }
           if (source instanceof SkinnedMesh) {
             const skin = new SkinnedMesh(source.geometry, paint);
             skin.skeleton = source.skeleton;
@@ -128,8 +136,7 @@ export const createCharacterOcclusion = (actor: Group) => {
       for (const [paint, value] of originals) restore(paint, value);
       orders.clear();
       originals.clear();
-      material.dispose();
-      extra.dispose();
+      for (const paint of paints.values()) paint.dispose();
     },
   };
 };

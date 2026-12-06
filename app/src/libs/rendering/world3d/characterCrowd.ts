@@ -69,7 +69,12 @@ export const createCharacterCrowd = (
     for (const material of materials) material.dispose();
     atlas.dispose();
   };
-  const patch = <T extends Material>(source: T, extra: boolean, depth = false) => {
+  const patch = <T extends Material>(
+    source: T,
+    extra: boolean,
+    floor: boolean,
+    depth = false,
+  ) => {
     const material = depth ? source : source.clone(),
       before = source.onBeforeCompile,
       key = source.customProgramCacheKey();
@@ -79,7 +84,8 @@ export const createCharacterCrowd = (
     material.onBeforeRender = source.onBeforeRender;
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
-      if (extra && depth) extendCharacterSkinShader(shader);
+      if (depth && (extra || floor))
+        extendCharacterSkinShader(shader, { extra, floor });
       Object.assign(shader.uniforms, {
         crowdBones: { value: atlas.texture },
         bindMatrix: { value: new Matrix4() },
@@ -104,7 +110,7 @@ export const createCharacterCrowd = (
     // Hashed coverage preserves scene depth and shadows without sorting translucent crowd members or adding a pass.
     if (options.effects) material.alphaHash = true;
     material.customProgramCacheKey = () =>
-      `${key}/crowd-pose-v2/${extra}/${depth}/${!!options.effects}`;
+      `${key}/crowd-pose-v2/${extra}/${floor}/${depth}/${!!options.effects}`;
     materials.add(material);
     return material;
   };
@@ -175,7 +181,8 @@ export const createCharacterCrowd = (
         geometry.setAttribute("skinIndex", new Uint16BufferAttribute(indices, 4));
         geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 4));
       }
-      const extra = geometry.hasAttribute("skinWeight1");
+      const extra = geometry.hasAttribute("skinWeight1"),
+        floor = geometry.hasAttribute("_cloth_floor");
       if (geometry.hasAttribute("characterFlameOrigin")) {
         flameTime ??= new InstancedBufferAttribute(
           new Float32Array(capacity * 2),
@@ -192,14 +199,20 @@ export const createCharacterCrowd = (
       geometry.boundingBox = atlas.bounds.clone();
       geometry.boundingSphere = atlas.bounds.getBoundingSphere(new Sphere());
       mesh.material = Array.isArray(source.material)
-        ? source.material.map((material) => patch(material, extra))
-        : patch(source.material, extra);
+        ? source.material.map((material) => patch(material, extra, floor))
+        : patch(source.material, extra, floor);
       mesh.customDepthMaterial = patch(
         new MeshDepthMaterial({ depthPacking: RGBADepthPacking }),
         extra,
+        floor,
         true,
       );
-      mesh.customDistanceMaterial = patch(new MeshDistanceMaterial(), extra, true);
+      mesh.customDistanceMaterial = patch(
+        new MeshDistanceMaterial(),
+        extra,
+        floor,
+        true,
+      );
       mesh.castShadow = source.castShadow;
       mesh.receiveShadow = source.receiveShadow;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
