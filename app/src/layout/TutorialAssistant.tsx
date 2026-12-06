@@ -1818,6 +1818,7 @@ const PlayerTutorialAssistant: React.FC<
           foldKey={
             pathname === "/combat" &&
             currentTutorialStep.title !== TUTORIAL_REMATCH_TITLE &&
+            !currentTutorialStep.keepsLeadInFight &&
             !currentTutorialStep.elementIds?.some((id) => COMBAT_RESULT_IDS.has(id))
               ? undefined
               : `${currentTutorialStep.id}:${foldScope}`
@@ -1831,7 +1832,7 @@ const PlayerTutorialAssistant: React.FC<
           disableLabel={disableLabel}
           characterImage={currentTutorialStep.speaker?.image ?? characterImage}
           dodgeHighlight={panelDodgesHighlight}
-          startFolded={panelCrowdsHighlight}
+          startFolded={panelCrowdsHighlight || !!currentTutorialStep.keepsLeadInFight}
           onOpenOrderingDialog={() => setShowOrderingDialog(true)}
           showOrderingButton={showPostTutorialQuest}
           footer={
