@@ -2181,6 +2181,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
   // decides where a highlight belongs, so scrolling never fights itself.
   const placementRef = React.useRef<{
     key: string;
+    viewportHeight: number;
     attempts: number;
     settled: boolean;
     /** Page scroll when the placement latched, to tell layout shifts from the player. */
@@ -2193,6 +2194,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     glide: ScrollGlide | null;
   }>({
     key: "",
+    viewportHeight: 0,
     attempts: 0,
     settled: false,
     settledScrollY: 0,
@@ -2267,8 +2269,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
       // placement is good it latches, so a player who then scrolls the highlight
       // away is never fought. The attempt cap stops a target that can never be
       // placed well from scrolling on every tick.
-      // A rotated phone or a resized window is a new layout, placed afresh. Height is left
-      // out: a phone's address bar changes it as the player scrolls.
+      // Width changes place the layout afresh. Height also follows a phone's toolbar
+      // as the player scrolls, so it only reopens placement for an obstructed target.
       const targetKey = `${currentStepConfig.id}:${highlightInfo.element.id}:${window.innerWidth}`;
       const isNewTarget = placementRef.current.key !== targetKey;
       const isDockReturning =
@@ -2277,6 +2279,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
         placementRef.current.glide?.stop();
         placementRef.current = {
           key: targetKey,
+          viewportHeight: window.innerHeight,
           attempts: 0,
           settled: false,
           settledScrollY: 0,
@@ -2289,6 +2292,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
         setPanelCrowdsHighlight(false);
       }
       const placement = placementRef.current;
+      const hasHeightChanged = placement.viewportHeight !== window.innerHeight;
+      placement.viewportHeight = window.innerHeight;
       const isCombat = pathname === "/combat";
       const isRevealOnly = revealOnly || !!highlightInfo.isInScene;
       // A fight is placed once its field has laid out, since the dock's width and the
@@ -2328,15 +2333,21 @@ const useHighlightPlacement = <Step extends { id: string }>({
       const isScrollClamped =
         scrollTop < placement.settledScrollY &&
         scrollTop + (view.bottom - view.top) >= (view.scroller?.scrollHeight ?? 0) - 1;
+      const isOutsideResizedView =
+        hasHeightChanged && (before.top < view.top || before.bottom > view.bottom);
       if (
         placement.settled &&
-        (scrollTop === placement.settledScrollY || isScrollClamped) &&
+        (scrollTop === placement.settledScrollY ||
+          isScrollClamped ||
+          hasHeightChanged) &&
         ((panel && rectsOverlap(clear, panel)) ||
           (isOffscreen && placement.attempts < 5) ||
+          isOutsideResizedView ||
           isTimerAbove ||
           (isCombat && clear.bottom > view.bottom))
       ) {
         placement.settled = false;
+        if (hasHeightChanged) placement.attempts = 0;
       }
       // A target with no room above the lesson at the foot of the screen starts at the top,
       // and the lesson folds.
@@ -2370,9 +2381,20 @@ const useHighlightPlacement = <Step extends { id: string }>({
           before.width / 4 &&
         before.height + 32 > panel.top - view.top;
       if (isCrowded && rectsOverlap(before, panel)) setPanelCrowdsHighlight(true);
-      if (isCrowded && !isGliding && placement.attempts === 0) {
-        placement.attempts = 1;
-        placement.glide = glidePage(view, before.top - view.top - 16);
+      if (isCrowded && !placement.settled && !isGliding && placement.attempts < 5) {
+        // Recheck after the lesson folds or gains its recovery controls. Keep the whole
+        // target above the dock where possible, using the top edge on a short screen.
+        const top = Math.max(
+          view.top,
+          Math.min(view.top + 16, panel.top - before.height),
+        );
+        if (Math.abs(before.top - top) > 1) {
+          placement.attempts += 1;
+          placement.glide = glidePage(view, before.top - top);
+        } else {
+          placement.settled = true;
+          placement.settledScrollY = scrollTop;
+        }
       }
       if (
         !placement.settled &&
