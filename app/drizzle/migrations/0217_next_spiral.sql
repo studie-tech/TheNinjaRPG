@@ -2715,3 +2715,9 @@ INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, chara
 VALUES ('wind-mantle', 'Spiral mantle', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG5mJ1GRfoVrha0LP4mAS5KM7wtiZbUNXJxdC', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxSBlP4WZsq9k0Von5rUfP6OgQ2TyptCKHS4u","sha256":"b2e757fd24bfe1663f18a5cfef82f93c3cd331d905656324f345090ffdde5c0d","bytes":1571,"category":"equipment","format":"model"}'),
 ('wind-robe', 'Spiral robe', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHDTGVBQvYURJhgs76VZtf9wxpMa13Cq0iOnr', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunWzqtNCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8","sha256":"914c9aa9a934a75f7f036dd41ff9ff28a921103b46131576e24d0fb4579f8e19","bytes":1822,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Ceremonial garments and headwear preserve existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('ceremonial-wrap', 'Ceremonial wrap', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0SkYHw4grYldRWJcD6vE10SjNsXHeA9pVMfQ', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEKDYooLfKL5D7TAFe29bymSaPCIQ846MdzGg","sha256":"ac8efeff0b7ef59023f404f7de4bad25c93bf95dd3bb1bd1f419dfbbdc91df84","bytes":1796,"category":"equipment","format":"model"}'),
+('pact-horns', 'Swept horns', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8AgIaRkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8QJ5GVkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q","sha256":"846c432c4340e836bff42472ae93ef412b234541b696547d20601793089d460d","bytes":1175,"category":"headgear","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
