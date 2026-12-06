@@ -76,3 +76,10 @@ jobs:
       - name: Run native unit tests
         run: gradle :app:testDebugUnitTest --console=plain
         working-directory: mobile/android
+      - name: Preserve failed native test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-native-test-reports
+          path: mobile/android/app/build/reports/tests/testDebugUnitTest
+          retention-days: 7
