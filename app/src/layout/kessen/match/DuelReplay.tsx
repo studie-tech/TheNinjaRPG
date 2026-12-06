@@ -77,6 +77,7 @@ export const KessenDuelReplay = ({
       onClose={onClose}
       onRematch={restart}
       rematchLabel="Replay again"
+      autoFocusResult={false}
       playbackControls={
         <nav
           aria-label="Kessen replay controls"
