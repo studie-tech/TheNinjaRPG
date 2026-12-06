@@ -387,10 +387,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
   {
     id: "academy-accept-trials",
     chapter: "academy",
-    title: "Your first quest",
+    title: "Your training continues",
     description:
-      "Quests move you forward, with rewards along the way, and your <b>logbook</b> keeps them. Your first is the <b>Academy Trials</b>: they'll make a shinobi of you.",
-    action: "Answer me in the Academy Trials to accept them.",
+      "You've already begun the <b>Academy Trials</b> and earned your first reward. Your <b>logbook</b> tracks your quests and rewards. Let's continue your training.",
+    action: "Answer me in the Academy Trials to begin your academy training.",
     elementIds: ["tutorial-dialog-options", starterLogbookEntry],
     teachOnPage: true,
     page: "/academy",
