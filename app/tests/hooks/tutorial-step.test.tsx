@@ -228,8 +228,8 @@ describe("useTutorialStep after a fight", () => {
   });
 });
 
-describe("useTutorialStep End Turn guidance", () => {
-  const spentTurn = () => {
+describe("useTutorialStep combat coaching", () => {
+  const coachedTurn = (actionPoints = 5, enemyLongitude = 2) => {
     tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-fight");
     pathname = "/combat";
     status = "BATTLE";
@@ -238,12 +238,17 @@ describe("useTutorialStep End Turn guidance", () => {
       round: 2,
       roundStartAt: new Date(),
       usersState: [
-        // A loadout the battle does not list keeps the turn open with too few AP to act.
+        // An unlisted loadout keeps the manual turn open, even when its AP is spent.
         {
-          ...makeBattleUser("u1", { longitude: 0, actionPoints: 5, direction: "left" }),
+          ...makeBattleUser("u1", {
+            longitude: 0,
+            actionPoints,
+            direction: "left",
+            rank: "STUDENT",
+          }),
           items: undefined as never,
         },
-        makeBattleUser("enemy", { longitude: 2, direction: "right" }),
+        makeBattleUser("enemy", { longitude: enemyLongitude, direction: "right" }),
       ],
     });
     act(() => store.set(UserContext.userBattleAtom, battle));
@@ -251,7 +256,7 @@ describe("useTutorialStep End Turn guidance", () => {
   };
 
   it("points to End Turn without assuming its configured hotkey", () => {
-    const result = spentTurn();
+    const result = coachedTurn();
     expect(result.current.currentStep?.title).toBe("Turn spent");
     expect(result.current.currentStep?.action).toBe(
       "5 AP left: end your turn with End Turn.",
@@ -259,7 +264,7 @@ describe("useTutorialStep End Turn guidance", () => {
   });
 
   it("keeps End Turn guidance on its button even with a retained wait selection", () => {
-    const result = spentTurn();
+    const result = coachedTurn();
     act(() => store.set(UserContext.combatActionIdAtom, "wait"));
     expect(result.current.currentStep?.action).toContain("Tap End Turn");
     expect(result.current.currentStep?.action).not.toContain("yourself");
@@ -278,7 +283,7 @@ describe("useTutorialStep End Turn guidance", () => {
       }),
     });
     try {
-      const result = spentTurn();
+      const result = coachedTurn();
       expect(result.current.currentStep?.title).toBe("Turn spent");
       expect(result.current.currentStep?.action).not.toContain("press W");
     } finally {
@@ -286,6 +291,18 @@ describe("useTutorialStep End Turn guidance", () => {
       else delete (window as { matchMedia?: unknown }).matchMedia;
     }
   });
+
+  it.each([
+    [1, "100 AP · Select Basic Attack, then tap your opponent."],
+    [3, "100 AP · Select Move to get closer, then attack your opponent."],
+  ] as const)(
+    "gives a next action with the opponent %d tiles away",
+    (distance, action) => {
+      const result = coachedTurn(100, distance);
+      expect(result.current.currentStep?.title).toBe("Your call");
+      expect(result.current.currentStep?.action).toBe(action);
+    },
+  );
 });
 
 describe("useTutorialStep step saving", () => {

@@ -648,8 +648,8 @@ const describeCoachedTurn = (
             : `You have ${actionPoints} AP, and your opponent is ${away} away, out of reach of everything you have. Close the distance first.`,
         action:
           inReach.length > 0
-            ? `${actionPoints} AP · in reach: ${inReach.join(", ")}`
-            : `${actionPoints} AP · nothing reaches yet: move closer`,
+            ? `${actionPoints} AP · Select ${inReach.length === 1 ? inReach[0] : "an in-range attack"}, then tap your opponent.`
+            : `${actionPoints} AP · Select Move to get closer, then attack your opponent.`,
       };
   }
 };
