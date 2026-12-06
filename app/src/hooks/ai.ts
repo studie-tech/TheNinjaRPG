@@ -155,6 +155,7 @@ export const useAiEditForm = (
     { id: "isCaravanAi", label: "Caravan AI", type: "boolean" },
     { id: "isGauntlet", label: "Gauntlet AI", type: "boolean" },
     { id: "isSkillTreeImmune", label: "Immune to Skill Tree Effects", type: "boolean" },
+    { id: "preventPuppet", label: "Prevent Puppet", type: "boolean" },
     { id: "inArena", type: "boolean" },
     { id: "inShrines", type: "boolean" },
     {

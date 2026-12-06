@@ -8,6 +8,7 @@ import { calculatePercent } from "@/utils/math";
 export const CombatResourceBars = ({
   battle,
   userId,
+  sessionUserId,
   visibility,
 }: CombatResourceBarsProps) => {
   const actor = battle.usersState.find((user) => user.userId === userId);
@@ -50,9 +51,10 @@ export const CombatResourceBars = ({
         visibility === "mobile-only" && "md:hidden",
       )}
     >
-      {actor.isSummon && (
+      {(actor.isSummon || (sessionUserId && actor.userId !== sessionUserId)) && (
         <div className="mb-1 w-fit max-w-full truncate rounded bg-slate-950/85 px-2 py-0.5 text-white text-xs">
           Controlling {actor.username}
+          {!actor.isSummon ? " (Puppet)" : ""}
         </div>
       )}
       <div className="grid grid-cols-3 gap-1.5 text-white">
@@ -103,5 +105,6 @@ const poolNumberFormat = new Intl.NumberFormat("en", {
 interface CombatResourceBarsProps {
   battle: ReturnedBattle;
   userId: string;
+  sessionUserId?: string;
   visibility: CombatResourceBarsVisibility;
 }

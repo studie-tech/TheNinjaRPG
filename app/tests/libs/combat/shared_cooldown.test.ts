@@ -31,6 +31,7 @@ type SharedTag =
   | "clear"
   | "damage"
   | "elementaldamage"
+  | "puppet"
   | "stun";
 
 const sharedJutsu = (id: string, cooldown: number, tag: SharedTag) =>
@@ -585,4 +586,85 @@ describe("global cooldown", () => {
       expect(usableRounds(battle, "clear", 4, 8)).toEqual([7, 8]);
     },
   );
+
+  describe("stun and puppet shared GCD", () => {
+    it("locks puppet actions when stun is cast and locks stun actions when puppet is cast", () => {
+      const stunJutsu = sharedJutsu("stun-j", 1, "stun");
+      const puppetJutsu = sharedJutsu("puppet-j", 1, "puppet");
+      const puppetItem = sharedConsumable("puppet-i", 1, ["puppet"]);
+      const stunItem = sharedConsumable("stun-i", 1, ["stun"]);
+      const battle = makeGcdBattle([stunJutsu, puppetJutsu], [puppetItem, stunItem]);
+      // Only `stun` is configured in CombatSharedCooldown; both tags share its 3-round GCD.
+      battle.extraState.sharedCooldowns = { stun: 3 };
+
+      perform(battle, 1, "stun-j");
+      expectLocks(battle, {
+        "stun-j": 1,
+        "puppet-j": 3,
+        "puppet-i": 3,
+        "stun-i": 3,
+      });
+
+      const reverseBattle = makeGcdBattle(
+        [stunJutsu, puppetJutsu],
+        [puppetItem, stunItem],
+      );
+      reverseBattle.extraState.sharedCooldowns = { stun: 3 };
+
+      perform(reverseBattle, 1, "puppet-j");
+      expectLocks(reverseBattle, {
+        "puppet-j": 1,
+        "stun-j": 3,
+        "stun-i": 3,
+        "puppet-i": 3,
+      });
+    });
+
+    it("uses the longest configured GCD when both stun and puppet are configured", () => {
+      const battle = makeGcdBattle([
+        sharedJutsu("stun-j", 1, "stun"),
+        sharedJutsu("puppet-j", 1, "puppet"),
+      ]);
+      battle.extraState.sharedCooldowns = { stun: 2, puppet: 5 };
+
+      perform(battle, 1, "stun-j");
+      expectLocks(battle, { "stun-j": 1, "puppet-j": 5 });
+    });
+
+    it("starts an injected puppet jutsu under a running stun GCD and vice versa", () => {
+      const stunJutsu = sharedJutsu("stunner", 5, "stun");
+      const injectedPuppet = sharedJutsu("injected-puppet", 7, "puppet");
+      const battle = makeGcdBattle([stunJutsu]);
+      battle.extraState.sharedCooldowns = { stun: 3 };
+      battle.extraState.jutsus[injectedPuppet.id] = injectedPuppet;
+
+      perform(battle, 1, "stunner");
+      battle.round = 2;
+      battle.usersEffects.push(
+        makeEffect(
+          "injectjutsus",
+          { jutsuIds: ["injected-puppet"], rounds: 10 },
+          { targetId: USER },
+        ),
+      );
+      expect(usableRounds(battle, "injected-puppet", 2, 6)).toEqual([4, 5, 6]);
+
+      const puppetJutsu = sharedJutsu("puppeteer", 5, "puppet");
+      const injectedStun = sharedJutsu("injected-stun", 7, "stun");
+      const reverseBattle = makeGcdBattle([puppetJutsu]);
+      reverseBattle.extraState.sharedCooldowns = { stun: 3 };
+      reverseBattle.extraState.jutsus[injectedStun.id] = injectedStun;
+
+      perform(reverseBattle, 1, "puppeteer");
+      reverseBattle.round = 2;
+      reverseBattle.usersEffects.push(
+        makeEffect(
+          "injectjutsus",
+          { jutsuIds: ["injected-stun"], rounds: 10 },
+          { targetId: USER },
+        ),
+      );
+      expect(usableRounds(reverseBattle, "injected-stun", 2, 6)).toEqual([4, 5, 6]);
+    });
+  });
 });

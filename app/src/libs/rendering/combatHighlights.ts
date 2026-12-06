@@ -21,6 +21,7 @@ export const combatHighlightPlan = (info: {
   canUse: boolean;
   timeDiff: number;
   targetTiles?: TerrainHex[];
+  sessionUserId?: string;
 }) => {
   const tints = new Map<string, TerrainTint>(),
     edges: { tile: TerrainHex; color: number }[] = [];
@@ -61,6 +62,7 @@ export const combatHighlightPlan = (info: {
       timeDiff: info.timeDiff,
       precomputedUserId: user.userId,
       precomputedActions: info.actions,
+      sessionUserId: info.sessionUserId,
     });
     valid = result.isValid;
     for (const tile of result.greenTiles ?? []) {

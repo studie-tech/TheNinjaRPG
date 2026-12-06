@@ -39,8 +39,15 @@ import {
 } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { storeMasteryBases } from "@/libs/combat/mastery";
+import { areBattleAllies } from "@/libs/combat/participants";
 import { getPotencyDescription } from "@/libs/combat/potency";
 import { getEffectPower } from "@/libs/combat/power";
+import {
+  getPuppetApBudget,
+  hasActivePuppetByController,
+  isPuppetImmune,
+  resolvePuppetCreator,
+} from "@/libs/combat/puppet";
 import {
   insertStandInAfterCaster,
   shouldPilotSummon,
@@ -1778,7 +1785,10 @@ export const reflect = (
     consequences.forEach((consequence, effectId) => {
       if (consequence.targetId === effect.targetId && consequence.damage) {
         const damageEffect = usersEffects.find((e) => e.id === effectId);
-        if (damageEffect) {
+        if (
+          damageEffect &&
+          !(damageEffect.puppeteerId && consequence.userId === effect.targetId)
+        ) {
           const ratio = getEfficiencyRatio(damageEffect, effect);
           const dmgConvert = capConversion(effect, power, consequence.damage) * ratio;
           consequence.reflect = (consequence.reflect || 0) + dmgConvert;
@@ -2518,6 +2528,110 @@ export const stun = (
     }
   }
   return info;
+};
+
+/**
+ * Puppet tag: rolls power% chance on cast to control an opponent for up to
+ * `apControl` AP per affected round. Prevented by `debuffprevent` and the AI
+ * `preventPuppet` toggle, and capped at one active puppet per controller.
+ */
+export const puppet = (
+  effect: UserEffect,
+  usersEffects: UserEffect[],
+  caster: BattleUserState,
+  target: BattleUserState,
+  battle: ReturnedBattle,
+): ActionEffect | undefined => {
+  if (!effect.isNew) return undefined;
+
+  if (caster.userId === target.userId) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} cannot puppet themselves`,
+      color: "blue",
+    };
+  }
+
+  if (isPuppetImmune(target)) {
+    effect.rounds = 0;
+    return {
+      txt: `${target.username} cannot be controlled as a puppet`,
+      color: "blue",
+    };
+  }
+
+  // Check debuff prevention
+  const { pass } = preventCheck(usersEffects, "debuffprevent", target, effect);
+  if (!pass) return preventResponse(effect, target, "cannot be debuffed");
+
+  const allegianceSource =
+    (effect.puppeteerId
+      ? battle.usersState.find((u) => u.userId === effect.puppeteerId)
+      : undefined) ?? caster;
+  if (areBattleAllies(allegianceSource, target)) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} cannot puppet an ally`,
+      color: "blue",
+    };
+  }
+
+  const resolved = resolvePuppetCreator(battle.usersState, caster.userId);
+  if (!resolved) {
+    effect.rounds = 0;
+    return undefined;
+  }
+
+  // Reject overlapping puppet control on an already-puppeted target
+  const existingOnTarget = usersEffects.some(
+    (e) =>
+      e.type === "puppet" &&
+      e.targetId === target.userId &&
+      e.id !== effect.id &&
+      (e.rounds === undefined || e.rounds > 0) &&
+      isEffectEnabled(e, usersEffects),
+  );
+  if (existingOnTarget) {
+    effect.rounds = 0;
+    return {
+      txt: `${target.username} is already controlled as a puppet`,
+      color: "blue",
+    };
+  }
+
+  // Cap: one active puppet per puppeteer at a time
+  if (hasActivePuppetByController(battle, resolved.controller.userId, effect.id)) {
+    effect.rounds = 0;
+    return {
+      txt: `${resolved.controller.username} can only control one puppet at a time`,
+      color: "blue",
+    };
+  }
+
+  if (!effect.rounds || !("apControl" in effect)) {
+    effect.rounds = 0;
+    return {
+      txt: `${target.username} hit with inactive puppet effect`,
+      color: "blue",
+    };
+  }
+
+  const { power } = getPower(effect);
+  const primaryCheck = Math.random() < power / 100;
+  if (primaryCheck) {
+    const apBudget = getPuppetApBudget(effect);
+    return getInfo(
+      target,
+      effect,
+      `is controlled as a puppet by ${resolved.controller.username} [${apBudget} AP]`,
+    );
+  }
+
+  effect.rounds = 0;
+  return {
+    txt: `${target.username} resists being controlled as a puppet!`,
+    color: "blue",
+  };
 };
 
 /** How each temporal tag differs: what prevents it, its name and its AP cost change. */

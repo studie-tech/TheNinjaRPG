@@ -1134,6 +1134,7 @@ const EFFECT_SORT_RANK = new Map<string, number>(
       "rob",
       "seal",
       "stun",
+      "puppet",
       "summon",
       // Post-modifiers before pierce
       "decreasedamagegiven",
@@ -1351,8 +1352,11 @@ export const isValidMove = (info: {
   barriers: GroundEffect[];
   clicked: TerrainHex;
   grid?: Grid<TerrainHex>;
+  /** Optional allegiance override (e.g. active puppeteer) for OPPONENT / ALLY checks. */
+  allianceUser?: Pick<BattleUserState, "direction">;
 }) => {
-  const { action, user, users, target, clicked, barriers, grid } = info;
+  const { action, user, users, target, clicked, barriers, grid, allianceUser } = info;
+  const allegianceOwner = allianceUser ?? user;
   if (action.effects.some((effect) => effect.type === "move")) {
     if (!canPlaceCombatant(user, clicked.col, clicked.row, users, barriers))
       return false;
@@ -1402,13 +1406,13 @@ export const isValidMove = (info: {
     if (action.target === "CHARACTER") {
       if (opponent) return true;
     } else if (action.target === "OPPONENT") {
-      // Opponent = different direction/team
-      if (opponent && !areBattleAllies(opponent, user)) return true;
+      // Opponent = different direction/team from active allegiance owner
+      if (opponent && !areBattleAllies(opponent, allegianceOwner)) return true;
     } else if (action.target === "OTHER_USER") {
       if (opponent && opponent?.userId !== userId) return true;
     } else if (action.target === "ALLY") {
-      // Ally = same direction/team
-      if (opponent && areBattleAllies(opponent, user)) return true;
+      // Ally = same direction/team as active allegiance owner
+      if (opponent && areBattleAllies(opponent, allegianceOwner)) return true;
     } else if (action.target === "SELF") {
       // Allow self-targeting abilities like basic heal even when stealthed
       if (opponent && opponent?.userId === userId) return true;
@@ -1456,9 +1460,10 @@ export const getAffectedTiles = (info: {
   ground: GroundEffect[];
   userId: string;
   preview?: boolean;
+  allianceUser?: Pick<BattleUserState, "direction">;
 }) => {
   // Destruct & variables
-  const { action, b, a, grid, restrictGrid, users, userId } = info;
+  const { action, b, a, grid, restrictGrid, users, userId, allianceUser } = info;
   const green = new Set<TerrainHex>();
   const red = new Set<TerrainHex>();
   const user = users.find((u) => u.userId === userId);
@@ -1492,7 +1497,18 @@ export const getAffectedTiles = (info: {
       // Coordinate patterns select tiles independently of the clicked anchor.
       if (action.target === "EMPTY_GROUND" && findUser(users, target.col, target.row))
         return false;
-      if (isValidMove({ action, target, user, users, barriers, clicked: b, grid }))
+      if (
+        isValidMove({
+          action,
+          target,
+          user,
+          users,
+          barriers,
+          clicked: b,
+          grid,
+          allianceUser,
+        })
+      )
         return true;
       red.add(target);
       return false;
@@ -1520,7 +1536,18 @@ export const getAffectedTiles = (info: {
   // Return green for valid moves and red for unvalid moves
   if (action.method !== "COORDINATES")
     tiles.forEach((target) => {
-      if (isValidMove({ action, target, user, users, barriers, clicked: b, grid })) {
+      if (
+        isValidMove({
+          action,
+          target,
+          user,
+          users,
+          barriers,
+          clicked: b,
+          grid,
+          allianceUser,
+        })
+      ) {
         green.add(target);
       } else if (action.method !== "ALL") {
         red.add(target);

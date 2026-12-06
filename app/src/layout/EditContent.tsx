@@ -2450,6 +2450,7 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   animationOffsetY: "Animation height (hexes; positive raises)",
   shieldRounds: "Shield Rounds",
   delayRounds: "Diffuse Repayment Turns",
+  apControl: "Puppet Control AP (10–100)",
 };
 
 /** Resolve a field control's schema without removing refinements or transforms. */

@@ -3,9 +3,14 @@ import { useLayoutEffect, useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { usePageActive } from "@/hooks/usePageActive";
 import Loader from "@/layout/Loader";
-import { availableUserActions, calcActiveUser } from "@/libs/combat/actions";
+import {
+  actionPointsAfterAction,
+  availableUserActions,
+  calcActiveUser,
+} from "@/libs/combat/actions";
 import { areBattleAllies } from "@/libs/combat/participants";
-import { calcApReduction } from "@/libs/combat/turn";
+import { isActorPuppeted } from "@/libs/combat/puppet";
+import { getTurnControl } from "@/libs/combat/turn";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { clamp } from "@/utils/math";
 import { combatPendingActionAtom, useUserInfo } from "@/utils/UserContext";
@@ -13,6 +18,7 @@ import { combatPendingActionAtom, useUserInfo } from "@/utils/UserContext";
 interface ActionTimerProps {
   action?: CombatAction | undefined;
   user: { userId: string | undefined; actionPoints: number };
+  sessionUserId?: string;
   battle: ReturnedBattle;
   isPending: boolean;
   options?: React.ReactNode;
@@ -21,7 +27,7 @@ interface ActionTimerProps {
 /** Shows turn timing, projected AP and layout controls within the available width. */
 const ActionTimer: React.FC<ActionTimerProps> = (props) => {
   // Destructure props
-  const { action, user, battle, isPending } = props;
+  const { action, user, sessionUserId, battle, isPending } = props;
 
   // Data from the DB
   const { timeDiff } = useUserInfo();
@@ -43,9 +49,17 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
   });
 
   // Derived values
-  const stunReduction = calcApReduction(battle, user.userId);
+  const { availableActionPoints: actionNow } = user.userId
+    ? actionPointsAfterAction(
+        {
+          userId: user.userId,
+          updatedAt: battle.updatedAt,
+          actionPoints: user.actionPoints,
+        },
+        battle,
+      )
+    : { availableActionPoints: 0 };
   const cost = reserved?.cost ?? action?.actionCostPerc ?? 0;
-  const actionNow = user.actionPoints - stunReduction;
   const actionAfter = actionNow - cost;
   const clampedActionNow = clamp(actionNow, 0, 100);
   const clampedActionAfter = clamp(actionAfter, 0, 100);
@@ -68,15 +82,24 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
         precomputedUserId: user.userId,
         precomputedActions,
       });
-      const canAct = actor.userId === user.userId;
-      const waiting = user.userId !== actor.userId;
+      const viewerId = sessionUserId ?? user.userId;
+      const canAct =
+        !!viewerId &&
+        actor.userId === user.userId &&
+        getTurnControl(actor, viewerId, battle).isUserTurn;
+      const waiting = !canAct;
       if (mseconds >= 0) {
-        const self = battle.usersState.find((u) => u.userId === user.userId);
+        const self = battle.usersState.find((u) => u.userId === viewerId);
+        const actorPuppeted = isActorPuppeted(battle, actor.userId);
         const inform = !waiting
-          ? "You"
-          : self && areBattleAllies(actor, self)
-            ? "Ally"
-            : "Opponent";
+          ? actorPuppeted && actor.userId !== viewerId
+            ? "Puppet"
+            : "You"
+          : actorPuppeted && actor.userId === viewerId
+            ? "Puppeted"
+            : self && areBattleAllies(actor, self)
+              ? "Ally"
+              : "Opponent";
         const info = isUntimedTurn
           ? `${inform}: no time limit`
           : left > 0
@@ -103,7 +126,15 @@ const ActionTimer: React.FC<ActionTimerProps> = (props) => {
     if (!isPageActive) return;
     const interval = setInterval(updateState, 100);
     return () => clearInterval(interval);
-  }, [isPending, battle, user, timeDiff, precomputedActions, isPageActive]);
+  }, [
+    isPending,
+    battle,
+    user,
+    sessionUserId,
+    timeDiff,
+    precomputedActions,
+    isPageActive,
+  ]);
 
   return (
     <div className="@container/timer grow pb-1">

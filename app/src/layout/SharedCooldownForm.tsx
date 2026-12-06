@@ -45,7 +45,7 @@ export const SharedCooldownForm = () => {
       <h3 className="text-lg font-semibold">Shared Cooldowns</h3>
       <p className="text-muted-foreground text-sm">
         Changes apply to new battles. When actions share multiple tags, the longest
-        matching cooldown applies.
+        matching cooldown applies. Stun and puppet share a single global cooldown.
       </p>
       {query.isPending ? (
         <Loader explanation="Loading shared cooldowns" />

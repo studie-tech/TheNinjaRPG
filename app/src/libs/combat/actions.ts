@@ -41,6 +41,13 @@ import { recordMasteryUsage } from "@/libs/combat/mastery";
 import { areBattleAllies, fitsBattleUsage } from "@/libs/combat/participants";
 import { hasInstantPotency, resolvePotencyTags } from "@/libs/combat/potency";
 import { applyEffects, checkFriendlyFire } from "@/libs/combat/process";
+import {
+  consumePuppetAp,
+  finishPuppetPhase,
+  getPuppetRemainingAp,
+  isActorPuppeted,
+  resolvePuppetController,
+} from "@/libs/combat/puppet";
 import { getPower, realizeTag, updateStatUsage } from "@/libs/combat/tags";
 import { calcApReduction, hasNoAvailableActions } from "@/libs/combat/turn";
 import type {
@@ -142,10 +149,11 @@ export const availableUserActions = (
   // Ranked and authored AI loadouts bypass mastery gates even when penalties or
   // level scaling lower their battle masteries below the requirements.
   const skipsMasteryGates = (user?.isAi && !user.isVillageDutyCopy) || isRankedBattle;
-  // A player-piloted summon must not hand its controller a second Clear/Cleanse
-  // on an independent cooldown. Gated here so the UI and the server-side action
-  // lookup in the combat router both lose it.
+  // A player-piloted summon or puppeted opponent must not hand its controller
+  // an extra basic Clear/Cleanse on an independent cooldown. Gated here so the
+  // UI and the server-side action lookup in the combat router both lose it.
   const isPilotedSummon = !!user?.isSummon && !!user?.isPiloted;
+  const isPuppeted = !!battle && !!userId && isActorPuppeted(battle, userId);
 
   // Keep granted records for cooldown bookkeeping; only enabled grants expose actions.
   if (battle && user) {
@@ -172,7 +180,7 @@ export const availableUserActions = (
     ...(basicMoves && !isStealth && !isStudent
       ? [
           basicActions.basicHeal,
-          ...(!isPilotedSummon
+          ...(!isPilotedSummon && !isPuppeted
             ? [basicActions.basicClear, basicActions.basicCleanse]
             : []),
           basicActions.basicOffensiveStance,
@@ -180,16 +188,22 @@ export const availableUserActions = (
         ]
       : []),
     ...(!isImmobilized && !isStudent ? [basicActions.basicReplacementTechnique] : []),
-    ...(basicMoves && !isStealth && !isStudent && !battle?.extraState.dungeon
+    ...(basicMoves &&
+    !isStealth &&
+    !isStudent &&
+    !battle?.extraState.dungeon &&
+    !isPuppeted
       ? [basicActions.basicFlee]
       : []),
     ...(availableActionPoints && availableActionPoints > 0
       ? [
           {
             id: "wait",
-            name: "End Turn",
+            name: isPuppeted ? "End Puppet Control" : "End Turn",
             image: IMG_BASIC_WAIT,
-            battleDescription: "%user stands and does nothing",
+            battleDescription: isPuppeted
+              ? "%user is released from puppet control"
+              : "%user stands and does nothing",
             type: "basic" as const,
             target: "SELF" as const,
             method: "SINGLE" as const,
@@ -230,6 +244,12 @@ export const availableUserActions = (
               return false;
             // Stealth prevents all jutsu, including defensive and support actions.
             if (isStealth) return false;
+            // Puppeted opponents cannot be forced to flee or burn daily Sage Mode activations.
+            if (isPuppeted) {
+              if (jutsu.id === SAGE_MODE_ACTIVATION_JUTSU_ID) return false;
+              if (jutsu.effects.some((e: { type: string }) => e.type === "flee"))
+                return false;
+            }
             // Filter out summon jutsu when summonPrevent is active
             if (isSummonPrevented) {
               const hasSummonTag = jutsu.effects.some(
@@ -298,6 +318,12 @@ export const availableUserActions = (
             if (
               isImmobilized &&
               item.effects.some((e: { type: string }) => e.type === "swap")
+            ) {
+              return false;
+            }
+            if (
+              isPuppeted &&
+              item.effects.some((e: { type: string }) => e.type === "flee")
             ) {
               return false;
             }
@@ -916,6 +942,7 @@ export const handleInjectedJutsus = (
   const sageActivationId = SAGE_MODE_ACTIVATION_JUTSU_ID;
   if (
     user.sageModeId &&
+    !isActorPuppeted(battle, user.userId) &&
     !SAGE_MODE_DISABLED_BATTLES.includes(battle.battleType) &&
     user.sageModeUsedThisBattle !== true &&
     (user.dailySageActivations ?? 0) <
@@ -958,14 +985,18 @@ export const handleInjectedJutsus = (
   const toBeAddedIds = [...new Set(Object.keys(toBeAddedJutsuPower))];
 
   // A newly granted jutsu starts under the longest global cooldown running on one of its
-  // tags, as it would had it been in the loadout when the lock started.
+  // tags (or any tag sharing a GCD group with it), as it would had it been in the loadout
+  // when the lock started.
   const runningLock = (jutsu: Jutsu) =>
     jutsu.effects.reduce<SharedCooldownLock | undefined>((longest, effect) => {
-      const lock = user.sharedCooldownLocks?.[effect.type];
-      if (!lock || lock.round + lock.rounds - battle.round <= 0) return longest;
-      return !longest || lock.round + lock.rounds > longest.round + longest.rounds
-        ? lock
-        : longest;
+      for (const tag of getSharedCooldownGroup(effect.type)) {
+        const lock = user.sharedCooldownLocks?.[tag];
+        if (!lock || lock.round + lock.rounds - battle.round <= 0) continue;
+        if (!longest || lock.round + lock.rounds > longest.round + longest.rounds) {
+          longest = lock;
+        }
+      }
+      return longest;
     }, undefined);
 
   // Define the user available jutsus
@@ -1034,8 +1065,16 @@ export const insertAction = (info: {
   if (user.curChakra < cpCost) throw new Error("Not enough chakra");
   if (user.curStamina < spCost) throw new Error("Not enough stamina");
   // How much time passed since last action
+  const activePuppet = resolvePuppetController(battle, actorId);
   const { apAvailableAfter, apAfter } = actionPointsAfterAction(user, battle, action);
   if (apAvailableAfter < 0) return false;
+  // Early puppet release ends only the puppet phase and preserves the target's unspent AP.
+  if (action.id === "wait" && activePuppet) {
+    finishPuppetPhase(battle, actorId);
+    user.updatedAt = new Date();
+    action.battleDescription = `${activePuppet.controller.username} releases puppet control of ${user.username}`;
+    return true;
+  }
   // Get the possible action squares
   const highlights = getPossibleActionTiles(
     action,
@@ -1053,6 +1092,7 @@ export const insertAction = (info: {
     users: alive,
     ground: groundEffects,
     userId: actorId,
+    allianceUser: activePuppet?.creator,
   });
   if (affectedTiles.size === 0) return false;
   // Bookkeeping
@@ -1148,6 +1188,7 @@ export const insertAction = (info: {
             round: battle.round,
             barrierAbsorb: totalAbsorb,
           });
+          if (activePuppet) effect.puppeteerId = activePuppet.creator.userId;
           effect.fromType = action.type;
           effect.footprintEffectId = `${groundCastId}:${tagIndex}`;
           effect.longitude = effectTile.col;
@@ -1164,7 +1205,13 @@ export const insertAction = (info: {
         }
       } else {
         // ADD USER EFFECTS
-        const target = getTargetUser(alive, action.target, tile, user.userId);
+        const target = getTargetUser(
+          alive,
+          action.target,
+          tile,
+          user.userId,
+          activePuppet?.creator,
+        );
         const effect = realizeTag({
           tag: tag as UserEffect,
           user: user,
@@ -1173,6 +1220,9 @@ export const insertAction = (info: {
           round: battle.round,
           barrierAbsorb: totalAbsorb,
         });
+        if (activePuppet && tag.target !== "SELF" && action.target !== "SELF") {
+          effect.puppeteerId = activePuppet.creator.userId;
+        }
         effect.longitude = tile.col;
         effect.latitude = tile.row;
         effect.fromType = action.type;
@@ -1286,10 +1336,16 @@ export const insertAction = (info: {
   user.curHealth = Math.max(0, user.curHealth);
   user.updatedAt = new Date();
   user.actionPoints = apAfter;
+  if (activePuppet) {
+    consumePuppetAp(battle, actorId, getActionPointCost(actorId, battle, action));
+  }
   if (action.battleDescription === "") {
     action.battleDescription = `%user uses ${action.name}`;
   }
   action.battleDescription = `${action.name}: ${action.battleDescription} ${targetTile?.name ? `on <b>${targetTile.name}</b>` : ""}`;
+  if (activePuppet) {
+    action.battleDescription = `${action.battleDescription.trimEnd()} (controlled by ${activePuppet.controller.username})`;
+  }
   action.battleDescription = replacePronouns(
     action.battleDescription,
     "%user",
@@ -1356,21 +1412,27 @@ export const getTargetUser = (
   target: AttackTarget,
   tile: TerrainHex,
   userId: string,
+  allianceUser?: Pick<BattleUserState, "direction">,
 ) => {
   let result: BattleUserState | undefined;
   const user = users.find((u) => u.userId === userId);
   if (user) {
+    const allegianceOwner = allianceUser ?? user;
     if (target === "SELF") {
       result = users.find(
         (u) => u.userId === user.userId && occupiesCombatTile(u, tile.col, tile.row),
       );
     } else if (target === "OPPONENT") {
       result = users.find(
-        (u) => !areBattleAllies(u, user) && occupiesCombatTile(u, tile.col, tile.row),
+        (u) =>
+          !areBattleAllies(u, allegianceOwner) &&
+          occupiesCombatTile(u, tile.col, tile.row),
       );
     } else if (target === "ALLY") {
       result = users.find(
-        (u) => areBattleAllies(u, user) && occupiesCombatTile(u, tile.col, tile.row),
+        (u) =>
+          areBattleAllies(u, allegianceOwner) &&
+          occupiesCombatTile(u, tile.col, tile.row),
       );
     } else if (target === "OTHER_USER") {
       result = users.find(
@@ -1480,13 +1542,30 @@ export const performBattleAction = (props: {
 };
 
 /**
+ * Tags that share a single global cooldown (GCD) bucket because they occupy the
+ * same AP-denial budget. Casting any tag in a group locks every other action
+ * carrying any tag in the same group for the longest configured GCD among them.
+ */
+const SHARED_COOLDOWN_GROUPS: readonly (readonly string[])[] = [["stun", "puppet"]];
+
+const getSharedCooldownGroup = (tag: string): readonly string[] =>
+  SHARED_COOLDOWN_GROUPS.find((group) => group.includes(tag)) ?? [tag];
+
+const getSharedCooldownRounds = (config: Record<string, number>, tag: string): number =>
+  getSharedCooldownGroup(tag).reduce(
+    (longest, member) => Math.max(longest, config[member] ?? 0),
+    0,
+  );
+
+/**
  * Record that `user` performed `action` this round and apply the global cooldown (GCD).
  *
  * The performed action restarts its own base cooldown, dropping any GCD override it
- * carried. Every other action sharing one of its shared-cooldown tags is then locked
- * for the longest matching tag duration, unless it is already locked for longer. "Longer" is
- * judged against the effective cooldown, including a previous GCD override and
- * active basic-action modifiers, as availableUserActions enforces.
+ * carried. Every other action sharing one of its shared-cooldown tags (or a tag in the
+ * same shared-cooldown group) is then locked for the longest matching tag duration,
+ * unless it is already locked for longer. "Longer" is judged against the effective
+ * cooldown, including a previous GCD override and active basic-action modifiers, as
+ * availableUserActions enforces.
  */
 export const applyActionCooldowns = (
   battle: CompleteBattle,
@@ -1495,14 +1574,16 @@ export const applyActionCooldowns = (
 ) => {
   const { round } = battle;
   const config = battle.extraState.sharedCooldowns ?? {};
+  const performedTags =
+    action.sharedCooldownTags ?? action.effects.map((effect) => effect.type);
   const sharedTags = new Set<string>(
-    action.sharedCooldownTags ?? action.effects.map((effect) => effect.type),
+    performedTags.flatMap((tag) => getSharedCooldownGroup(tag)),
   );
   const sharedRounds = (effects: { type: string }[]) =>
     effects.reduce(
       (longest, effect) =>
         sharedTags.has(effect.type)
-          ? Math.max(longest, config[effect.type] ?? 0)
+          ? Math.max(longest, getSharedCooldownRounds(config, effect.type))
           : longest,
       0,
     );
@@ -1516,13 +1597,18 @@ export const applyActionCooldowns = (
       ([, lock]) => lockedFor(lock.round, lock.rounds) > 0,
     ),
   );
-  sharedTags.forEach((tag) => {
-    const rounds = config[tag] ?? 0;
-    const current = locks[tag];
-    if (rounds > 0 && (!current || lockedFor(current.round, current.rounds) < rounds)) {
-      locks[tag] = { round, rounds };
-    }
-  });
+  new Set(performedTags.map((tag) => getSharedCooldownGroup(tag)[0] ?? tag)).forEach(
+    (lockKey) => {
+      const rounds = getSharedCooldownRounds(config, lockKey);
+      const current = locks[lockKey];
+      if (
+        rounds > 0 &&
+        (!current || lockedFor(current.round, current.rounds) < rounds)
+      ) {
+        locks[lockKey] = { round, rounds };
+      }
+    },
+  );
   if (Object.keys(locks).length > 0) user.sharedCooldownLocks = locks;
   else delete user.sharedCooldownLocks;
 
@@ -1589,8 +1675,12 @@ export const actionPointsAfterAction = (
   if (!user || !battle)
     return { apAfter: 0, apAvailableAfter: 0, canAct: false, availableActionPoints: 0 };
   const stunReduction = calcApReduction(battle, user.userId);
-
-  const availableActionPoints = Math.max(0, user.actionPoints - stunReduction);
+  const baseAvailableAp = Math.max(0, user.actionPoints - stunReduction);
+  const puppetRemainingAp = getPuppetRemainingAp(battle, user.userId);
+  const availableActionPoints =
+    puppetRemainingAp !== null
+      ? Math.min(baseAvailableAp, puppetRemainingAp)
+      : baseAvailableAp;
 
   // If no action is provided, just return current available AP
   if (!action) {
@@ -1602,9 +1692,19 @@ export const actionPointsAfterAction = (
     };
   }
 
+  // Releasing puppet control early does not deduct unspent puppet AP from the target.
+  if (action.id === "wait" && puppetRemainingAp !== null) {
+    return {
+      apAfter: user.actionPoints,
+      apAvailableAfter: 0,
+      canAct: availableActionPoints > 0,
+      availableActionPoints,
+    };
+  }
+
   const actionCost = getActionPointCost(user.userId, battle, action);
   const apAfter = Math.max(0, user.actionPoints - actionCost); // stored AP after spending
-  const apAvailableAfter = availableActionPoints - actionCost; // gating with stun etc.
+  const apAvailableAfter = availableActionPoints - actionCost; // gating with stun/puppet etc.
   return {
     apAfter,
     apAvailableAfter,
@@ -1792,8 +1892,21 @@ export const calcActiveUser = (
     );
   // Check 3: Current active userID is not in active user array
   const check3 = activeUserId && !inBattleuserIds.includes(activeUserId);
+  // If a puppet phase times out or runs out of affordable actions within its AP
+  // budget while the victim is still alive, signal a puppet-phase handoff rather
+  // than skipping the victim's own remaining AP for this round.
+  const puppetPhaseExpired = Boolean(
+    activeUserId &&
+      !check3 &&
+      isActorPuppeted(battle, activeUserId) &&
+      (check1 || check2),
+  );
   // Progress to next user in case of any checks went through
-  if (inBattleuserIds.length > 1 && (check1 || check2 || check3)) {
+  if (
+    !puppetPhaseExpired &&
+    inBattleuserIds.length > 1 &&
+    (check1 || check2 || check3)
+  ) {
     const curUser = usersInBattle.find((u) => u.userId === activeUserId);
     if (curUser) curUser.round = battle.round;
     if (usersInBattle.every((u) => u.round >= battle.round)) progressRound = true;
@@ -1806,7 +1919,7 @@ export const calcActiveUser = (
         progressRound,
         options?.fallbackNextUserId,
       ) || userId;
-  } else if (inBattleuserIds.length === 1) {
+  } else if (!puppetPhaseExpired && inBattleuserIds.length === 1) {
     activeUserId = inBattleuserIds[0];
     // Survivors still need round ticks while waiting for preloaded encounter waves.
     if (battle.extraState?.encounter && (check1 || check2)) progressRound = true;
@@ -1829,7 +1942,15 @@ export const calcActiveUser = (
   const changedActor = actor.userId !== battle.activeUserId;
   // Return info; the untimed flag describes the returned actor's turn
   const isUntimedTurn = isUntimedFor(actor);
-  return { actor, changedActor, progressRound, mseconds, secondsLeft, isUntimedTurn };
+  return {
+    actor,
+    changedActor,
+    progressRound,
+    mseconds,
+    secondsLeft,
+    isUntimedTurn,
+    puppetPhaseExpired,
+  };
 };
 
 /** Masked users carry catalog availability instead of their private skill build. */

@@ -33,6 +33,7 @@ import { combatPresentedBattleAtom, useUserInfo } from "@/utils/UserContext";
 export function BattleFocusView({
   battle: liveBattle,
   controlledActorId,
+  sessionUserId,
   swapFocusPanels = false,
   renderTimer,
   field,
@@ -115,11 +116,20 @@ export function BattleFocusView({
   }, [viewElement]);
 
   const me = battle?.usersState.find((user) => user.userId === controlledActorId);
+  // Keep sidebars anchored to the viewer's own team even while puppeting an opponent.
+  const viewer =
+    battle?.usersState.find(
+      (user) => user.userId === (sessionUserId ?? controlledActorId),
+    ) ?? me;
   const fighters = (battle?.usersState ?? []).filter(
     (user) => !user.isSummon || user.userId === controlledActorId,
   );
-  const allies = me ? fighters.filter((user) => user.direction === me.direction) : [];
-  const enemies = me ? fighters.filter((user) => user.direction !== me.direction) : [];
+  const allies = viewer
+    ? fighters.filter((user) => user.direction === viewer.direction)
+    : [];
+  const enemies = viewer
+    ? fighters.filter((user) => user.direction !== viewer.direction)
+    : [];
 
   const exitButton = (
     <Button
@@ -471,6 +481,7 @@ function FighterCard({
 interface BattleFocusViewProps {
   battle: BattleState["battle"];
   controlledActorId?: string;
+  sessionUserId?: string;
   /** Desktop preference: history below the field and actions below the opponents. */
   swapFocusPanels?: boolean;
   /** Places the focus exit beside the timer's other controls. */

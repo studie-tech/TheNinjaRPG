@@ -1012,6 +1012,17 @@ export const StunTag = z.object({
   apReduction: z.coerce.number().int().min(0).max(100).prefault(10),
 });
 
+export const PuppetTag = z.object({
+  ...BaseAttributes,
+  ...PowerAttributes,
+  type: tagType("puppet"),
+  description: msg(
+    "Take control of an opponent like a puppet, spending up to the configured control AP using their jutsu, items, and movement. Can be cleansed and prevented with debuff prevent.",
+  ),
+  rounds: z.coerce.number().int().min(1).max(20).prefault(1),
+  apControl: z.coerce.number().int().min(10).max(100).prefault(50),
+});
+
 export const SummonPreventTag = simpleTag("summonprevent", "Prevents summoning");
 
 export const SummonTag = z.object({
@@ -1224,6 +1235,7 @@ export const AllTags = z.union([
   OneHitKillTag.prefault({}),
   PierceTag.prefault({}),
   PoisonTag.prefault({}),
+  PuppetTag.prefault({}),
   RecoilTag.prefault({}),
   RedirectionTag.prefault({}),
   ReflectTag.prefault({}),
@@ -1400,6 +1412,7 @@ const NEGATIVE_USER_EFFECT_TYPES: ReadonlySet<string> = new Set([
   "onehitkill",
   "pierce",
   "poison",
+  "puppet",
   "recoil",
   "redirection",
   "rob",
@@ -1476,6 +1489,7 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
   }
   const hasMove = data.effects.find((e) => e.type === "move");
   const hasSwap = data.effects.find((e) => e.type === "swap");
+  const hasPuppet = data.effects.find((e) => e.type === "puppet");
   // Movement uses the clicked destination, so expansion must not imply extra landing tiles.
   if (hasMove && ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0)) {
     ctx.addIssue({
@@ -1508,6 +1522,33 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
         code: "custom",
         path: ["methodSize"],
         message: "Swap tags cannot use an expanded method size.",
+      });
+    }
+  }
+  if (hasPuppet) {
+    if (
+      data.target === "SELF" ||
+      data.target === "GROUND" ||
+      data.target === "EMPTY_GROUND"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["target"],
+        message: "Puppet tags must target another combatant.",
+      });
+    }
+    if (data.method !== "SINGLE") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["method"],
+        message: "Puppet tags require the SINGLE attack method.",
+      });
+    }
+    if ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["methodSize"],
+        message: "Puppet tags cannot use an expanded method size.",
       });
     }
   }
@@ -1970,6 +2011,13 @@ export const SuperRefineEffects = (effects: ZodAllTags[], ctx: z.RefinementCtx) 
         message: "Swap tags must inherit the action's combatant target.",
       });
     }
+    if (e.type === "puppet" && (e.target === "SELF" || e.target === "COORDINATES")) {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "target"],
+        message: "Puppet tags must inherit the action's combatant target.",
+      });
+    }
     if (e.target === "COORDINATES" && e.type === "curse") {
       ctx.addIssue({
         code: "custom",
@@ -2041,6 +2089,13 @@ export const SuperRefinePassiveEffects = (
         code: "custom",
         path: [index, "target"],
         message: "Coordinate tags require a jutsu or combat action item.",
+      });
+    }
+    if (effect.type === "puppet") {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "type"],
+        message: "Puppet tags require an active jutsu or combat action item.",
       });
     }
   });

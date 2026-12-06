@@ -898,6 +898,11 @@ export type BattleEffect = ZodAllTags & {
    * template so a re-cast can still find it.
    */
   summonedUserId?: string;
+  /**
+   * Set on effects realized during a puppeted cast: names the puppeteer whose team
+   * defines ally/enemy friendlyFire checks for that cast, without mutating actor.direction.
+   */
+  puppeteerId?: string;
 };
 
 export type GroundEffect = BattleEffect;
@@ -908,6 +913,12 @@ export type UserEffect = BattleEffect & {
     storedHealing: number;
     activatedRound: number;
     settled?: boolean;
+  };
+  /** Per-round puppet AP budget and completion flag for an active `puppet` effect. */
+  puppetState?: {
+    round: number;
+    remainingAp: number;
+    finished: boolean;
   };
   /** Absolute expiry in milliseconds; independent of the battle's round counter. */
   timedBuffExpiresAt?: number;

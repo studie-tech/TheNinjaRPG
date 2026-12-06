@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { getTurnControl } from "@/libs/combat/turn";
+import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 
 describe("getTurnControl truth table", () => {
   const suid = "player1";
@@ -67,5 +68,70 @@ describe("getTurnControl truth table", () => {
         suid,
       ),
     ).toEqual({ isUserTurn: false, isAITurn: true });
+  });
+
+  describe("puppet control overrides", () => {
+    const puppetEffect = (creatorId: string, targetId: string) =>
+      makeEffect(
+        "puppet",
+        { power: 100, apControl: 50, rounds: 2 },
+        { creatorId, targetId, createdRound: 1, isNew: false, castThisRound: false },
+      );
+
+    it("opponent puppeted by me -> my user turn, not AI turn", () => {
+      const me = makeBattleUser("player1", { direction: "left" });
+      const foe = makeBattleUser("player2", { direction: "right" });
+      const battle = makeCompleteBattle({
+        round: 2,
+        usersState: [me, foe],
+        usersEffects: [puppetEffect("player1", "player2")],
+      });
+      expect(getTurnControl(foe, "player1", battle)).toEqual({
+        isUserTurn: true,
+        isAITurn: false,
+      });
+    });
+
+    it("myself puppeted by another human -> neither my user turn nor AI turn", () => {
+      const me = makeBattleUser("player1", { direction: "left" });
+      const foe = makeBattleUser("player2", { direction: "right" });
+      const battle = makeCompleteBattle({
+        round: 2,
+        usersState: [me, foe],
+        usersEffects: [puppetEffect("player2", "player1")],
+      });
+      expect(getTurnControl(me, "player1", battle)).toEqual({
+        isUserTurn: false,
+        isAITurn: false,
+      });
+    });
+
+    it("opponent puppeted by AI -> AI turn for every human viewer", () => {
+      const me = makeBattleUser("player1", { direction: "left" });
+      const boss = makeBattleUser("boss1", { isAi: true, direction: "right" });
+      const battle = makeCompleteBattle({
+        round: 2,
+        usersState: [me, boss],
+        usersEffects: [puppetEffect("boss1", "player1")],
+      });
+      expect(getTurnControl(me, "player1", battle)).toEqual({
+        isUserTurn: false,
+        isAITurn: true,
+      });
+    });
+
+    it("opponent puppeted by me while I have auto-combat on -> AI turn", () => {
+      const me = makeBattleUser("player1", { direction: "left", isAutoCombat: true });
+      const foe = makeBattleUser("player2", { direction: "right" });
+      const battle = makeCompleteBattle({
+        round: 2,
+        usersState: [me, foe],
+        usersEffects: [puppetEffect("player1", "player2")],
+      });
+      expect(getTurnControl(foe, "player1", battle)).toEqual({
+        isUserTurn: false,
+        isAITurn: true,
+      });
+    });
   });
 });

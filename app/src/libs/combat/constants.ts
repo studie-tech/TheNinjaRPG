@@ -161,6 +161,7 @@ export const publicState = [
   "initiative",
   "isAi",
   "isSkillTreeImmune",
+  "preventPuppet",
   "isMasked",
   "isPiloted",
   "isAutoCombat",
@@ -226,6 +227,30 @@ export const privateState = [
 ] as const;
 
 export const allState = [...publicState, ...privateState] as const;
+
+/**
+ * Curated subset of private fields needed to build a puppeted opponent's action bar
+ * without exposing unrelated account data (energy, sector, loadouts, or raw stats).
+ */
+export const puppetActionState = [
+  ...publicState,
+  "basicAttackJutsuId",
+  "hasBasicAttackReplacement",
+  "activeSkillIds",
+  "skillLockedJutsuIds",
+  "basicActions",
+  "sharedCooldownLocks",
+  "items",
+  "jutsus",
+  "medicalExperience",
+  "preferredDamageElement",
+  "ninjutsuMastery",
+  "genjutsuMastery",
+  "taijutsuMastery",
+  "bukijutsuMastery",
+  "bloodlineMastery",
+  "sageMastery",
+] as const;
 
 export const StatNames = ["offence", "defence"] as const;
 

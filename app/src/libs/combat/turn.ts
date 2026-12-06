@@ -1,6 +1,12 @@
 import { actionPointsAfterAction } from "@/libs/combat/actions";
 import { occupiesCombatTile } from "@/libs/combat/footprint";
 import { areBattleAllies } from "@/libs/combat/participants";
+import {
+  expireOrphanedPuppets,
+  finishPuppetPhase,
+  type PuppetBattleContext,
+  resolvePuppetController,
+} from "@/libs/combat/puppet";
 import { spliceOrphanedSummons } from "@/libs/combat/summon";
 import { availableUserActions, calcActiveUser } from "./actions";
 import { stillInBattle } from "./inBattle";
@@ -50,6 +56,7 @@ export const alignBattle = (
   const orphanedSummons = spliceOrphanedSummons(battle.usersState).map(
     (u) => u.username,
   );
+  const freedPuppets = expireOrphanedPuppets(battle);
   const fallbackNextUserId =
     preOrphanIdx >= 0 &&
     !battle.usersState.some((u) => u.userId === battle.activeUserId)
@@ -61,15 +68,32 @@ export const alignBattle = (
   const precomputedActions = userId
     ? availableUserActions(battle as unknown as ReturnedBattle, userId)
     : undefined;
-  let { actor, changedActor, progressRound } = calcActiveUser(battle, userId, 0, {
-    precomputedUserId: userId,
-    precomputedActions: precomputedActions,
-    fallbackNextUserId,
-  });
+  let { actor, changedActor, progressRound, puppetPhaseExpired } = calcActiveUser(
+    battle,
+    userId,
+    0,
+    {
+      precomputedUserId: userId,
+      precomputedActions: precomputedActions,
+      fallbackNextUserId,
+    },
+  );
+  let changedController = false;
+  if (puppetPhaseExpired) {
+    finishPuppetPhase(battle, actor.userId);
+    changedController = true;
+    battle.roundStartAt = now;
+    const afterPuppet = calcActiveUser(battle, userId, 0, {
+      fallbackNextUserId,
+    });
+    actor = afterPuppet.actor;
+    changedActor = afterPuppet.changedActor;
+    progressRound = afterPuppet.progressRound;
+  }
   // A variable for the current round to be used in the battle
   const actionRound = progressRound ? battle.round + 1 : battle.round;
-  // Update round timer if new actor
-  if (changedActor || progressRound) {
+  // Update round timer if new actor or controller handoff
+  if (changedActor || progressRound || changedController) {
     battle.roundStartAt = now;
   }
   const expiredEffects: ReturnType<typeof expireGroundEffects> = [];
@@ -150,8 +174,10 @@ export const alignBattle = (
     actor,
     progressRound,
     changedActor,
+    changedController,
     actionRound,
     orphanedSummons,
+    freedPuppets,
     expiredEffects,
   };
 };
@@ -173,7 +199,7 @@ export const hasNoAvailableActions = (
   const actions =
     precomputedActions && precomputedActions.length > 0
       ? precomputedActions
-      : availableUserActions(battle, actorId, wantsHumanActionSet(actor));
+      : availableUserActions(battle, actorId, wantsHumanActionSet(actor, battle));
   return !actions.some(
     (action) =>
       action.id !== "wait" && actionPointsAfterAction(actor, battle, action).canAct,
@@ -217,18 +243,38 @@ export const calcApReduction = (
  * isAi=false for accounting but their turns are driven by their AI profile.
  */
 export const getTurnControl = (
-  actor: Pick<BattleUserState, "isAi" | "isPiloted" | "controllerId" | "isAutoCombat">,
+  actor: Pick<
+    BattleUserState,
+    "isAi" | "isPiloted" | "controllerId" | "isAutoCombat"
+  > & {
+    userId?: string;
+  },
   sessionUserId: string,
+  battle?: PuppetBattleContext | null,
 ): { isUserTurn: boolean; isAITurn: boolean } => {
+  if (battle && actor.userId) {
+    const puppet = resolvePuppetController(battle, actor.userId);
+    if (puppet) {
+      if (puppet.isHumanControlled) {
+        return {
+          isUserTurn: puppet.controller.userId === sessionUserId,
+          isAITurn: false,
+        };
+      }
+      return { isUserTurn: false, isAITurn: true };
+    }
+  }
   const isMyActor = actor.controllerId === sessionUserId;
-  const isUserTurn = isMyActor && wantsHumanActionSet(actor) && !actor.isAutoCombat;
+  const isUserTurn =
+    isMyActor && wantsHumanActionSet(actor, battle) && !actor.isAutoCombat;
   const isAITurn = (actor.isAi && !actor.isPiloted) || !!actor.isAutoCombat;
   return { isUserTurn, isAITurn };
 };
 
 /**
- * The actor `myUserId` drives right now: themselves on their turn, or their
- * piloted summon on the summon's turn (control is sequential, so exactly one).
+ * The actor `myUserId` drives right now: themselves on their turn, their
+ * piloted summon on the summon's turn, or their puppeted opponent during the
+ * puppet phase (control is sequential, so exactly one).
  * Falls back to `myUserId` whenever the active actor is not theirs to drive.
  *
  * Deliberately a projection of getTurnControl rather than its own predicate:
@@ -238,20 +284,35 @@ export const getTurnControl = (
  * update returned by performAction.
  */
 export const resolveControlledActorId = (
-  battle: Pick<ReturnedBattle, "activeUserId" | "usersState"> | null | undefined,
+  battle:
+    | (Pick<ReturnedBattle, "activeUserId" | "usersState"> &
+        Partial<
+          Pick<ReturnedBattle, "usersEffects" | "round" | "battleType" | "extraState">
+        >)
+    | null
+    | undefined,
   myUserId: string | undefined,
 ): string | undefined => {
   if (!battle || !myUserId) return myUserId;
   const actor = battle.usersState.find((u) => u.userId === battle.activeUserId);
-  if (!actor) return myUserId;
-  return getTurnControl(actor, myUserId).isUserTurn ? actor.userId : myUserId;
+  if (!actor || !stillInBattle(actor)) return myUserId;
+  return getTurnControl(actor, myUserId, battle).isUserTurn ? actor.userId : myUserId;
 };
 
 /**
  * Returns true when the actor should receive the human (basic-move-inclusive)
- * action set. A piloted summon is isAi=true for accounting purposes but must
- * be evaluated against the human set so its turn is never falsely skipped.
+ * action set. A piloted summon or human-puppeted AI keeps isAi=true for
+ * accounting purposes but must be evaluated against the human set so its turn
+ * is never falsely skipped.
  */
 export const wantsHumanActionSet = (
-  actor: Pick<BattleUserState, "isAi" | "isPiloted">,
-): boolean => !actor.isAi || !!actor.isPiloted;
+  actor: Pick<BattleUserState, "isAi" | "isPiloted"> & { userId?: string },
+  battle?: PuppetBattleContext | null,
+): boolean =>
+  !actor.isAi ||
+  !!actor.isPiloted ||
+  Boolean(
+    battle &&
+      actor.userId &&
+      resolvePuppetController(battle, actor.userId)?.isHumanControlled,
+  );

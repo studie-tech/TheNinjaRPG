@@ -592,7 +592,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       precomputedUserId: userIdRef.current,
       precomputedActions: precomputedActionsRef.current,
     });
-    if (!getTurnControl(actor, suid).isUserTurn || !canPerformAction()) return;
+    if (!getTurnControl(actor, suid, battle).isUserTurn || !canPerformAction()) return;
     performAction({
       battleId: battle.id,
       version: battle.version,
@@ -686,7 +686,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         !combat.scene.current?.isPresenting()
       ) {
         const now = Date.now();
-        const { actor, changedActor } = calcActiveUser(
+        const { actor, changedActor, puppetPhaseExpired } = calcActiveUser(
           battleRef.current,
           suid,
           timeDiff,
@@ -697,17 +697,15 @@ const Combat: React.FC<CombatProps> = (props) => {
         );
         // Scenario 1: a pure AI's turn -> auto-act. Gate on the SAME predicate the
         // server authorizes with (getTurnControl.isAITurn = isAi && !isPiloted), so
-        // we never auto-fire for a piloted summon — mine (I drive it via the action
-        // menu) or another player's (they drive it on their own client). Otherwise
-        // every non-controller observer would spam performAction once a second and
-        // the server would reject each with "Not your turn". Clones keep isPiloted
-        // falsy, so they stay AI-driven.
+        // we never auto-fire for a piloted summon or human-controlled puppet — mine
+        // or another player's. Otherwise every non-controller observer would spam
+        // performAction once a second and the server would reject each with "Not your turn".
         // Never auto-fire while the battle lobby is still counting down: the
         // server rejects early actions ("Battle has not started yet"), so
         // firing would only spam error toasts. A player on auto combat can win
         // initiative in a PvP lobby battle.
         const inLobby = isBattleInLobby(battleRef.current, timeDiff);
-        const { isAITurn } = getTurnControl(actor, suid);
+        const { isAITurn } = getTurnControl(actor, suid, battleRef.current);
         // Spectators follow the battle's channel; only its fighters drive its AI turns.
         const isFighter = battleRef.current.usersState.some(
           (user) => user.controllerId === suid,
@@ -723,14 +721,14 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
         } else if (now - lastBattleCheckRef.current >= BATTLE_CHECK_MS) {
           lastBattleCheckRef.current = now;
-          // Scenario 2: the round timer (COMBAT_SECONDS) elapsed after the lobby, or the active actor changed - refetch
+          // Scenario 2: the round timer (COMBAT_SECONDS) elapsed after the lobby, the active actor changed, or a puppet phase expired - refetch
           const updatePassed =
             Date.now() - timeDiff - battleRef.current.roundStartAt.getTime();
           const createPassed =
             Date.now() - timeDiff - battleRef.current.createdAt.getTime();
           const check1 = updatePassed > COMBAT_SECONDS * 1000;
           const check2 = createPassed > (COMBAT_LOBBY_SECONDS + COMBAT_SECONDS) * 1000;
-          if ((check1 && check2) || changedActor) {
+          if ((check1 && check2) || changedActor || puppetPhaseExpired) {
             battleRef.current.roundStartAt = new Date();
             void utils.combat.getBattle.invalidate();
           }
@@ -875,6 +873,7 @@ const Combat: React.FC<CombatProps> = (props) => {
             timeDiff,
             precomputedUserId: userIdRef.current,
             precomputedActions: precomputedActionsRef.current,
+            sessionUserId: suid,
           }
         : undefined;
     const isValid = !!check && validateActionTarget(check).isValid;
@@ -1076,6 +1075,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         <CombatResourceBars
           battle={presentedBattle ?? battleState.battle}
           userId={controlledActorId}
+          sessionUserId={suid}
           visibility={config.resourceBarsVisibility}
         />
       )}
@@ -1116,7 +1116,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         <CombatResultScreen
           result={result}
           battleRef={battleRef}
-          userId={props.userId}
+          userId={suid ?? props.userId}
           currentStep={currentStep}
           setBattleState={setBattleState}
           arenaActions={props.arenaActions}

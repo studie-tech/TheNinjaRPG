@@ -13,10 +13,11 @@ import {
   SAGE_MODE_ACTIVATION_JUTSU_ID,
 } from "@/drizzle/constants";
 import type { Battle } from "@/drizzle/schema";
+import { isPuppetControlledBy } from "@/libs/combat/puppet";
 import { isSummonTemplate } from "@/libs/combat/summon";
 import type { BattleEffect } from "@/libs/combat/types";
 import type { ZodAllTags } from "@/validators/combat";
-import { allState, publicState } from "./constants";
+import { allState, publicState, puppetActionState } from "./constants";
 import type {
   BattleUserState,
   ReturnedBattle,
@@ -25,13 +26,33 @@ import type {
 } from "./types";
 
 /** Masks the response without changing the authoritative battle used by combat. */
-export const maskBattle = (battle: Battle, userId: string): ReturnedBattle => ({
-  ...battle,
-  extraState: maskBattleExtraState(battle, userId),
-  usersState: maskUsersState(battle.usersState, userId),
-  usersEffects: maskBattleEffects(battle.usersEffects, battle, userId),
-  groundEffects: maskBattleEffects(battle.groundEffects, battle, userId),
-});
+export const maskBattle = (battle: Battle, userId: string): ReturnedBattle => {
+  const puppetControlledIds = getPuppetControlledIds(battle, userId);
+  return {
+    ...battle,
+    extraState: maskBattleExtraState(battle, userId, puppetControlledIds),
+    usersState: maskUsersState(battle.usersState, userId, puppetControlledIds),
+    usersEffects: maskBattleEffects(
+      battle.usersEffects,
+      battle,
+      userId,
+      puppetControlledIds,
+    ),
+    groundEffects: maskBattleEffects(
+      battle.groundEffects,
+      battle,
+      userId,
+      puppetControlledIds,
+    ),
+  };
+};
+
+const getPuppetControlledIds = (battle: Battle, userId: string): Set<string> =>
+  new Set(
+    battle.usersState
+      .filter((u) => isPuppetControlledBy(battle, u.userId, userId))
+      .map((u) => u.userId),
+  );
 
 /**
  * A new battle masked for one viewer in the form `getBattle` reads it back: the stored
@@ -55,24 +76,30 @@ export const maskStartedBattle = (battle: Battle, userId: string): ReturnedBattl
 
 /**
  * Masks user state to hide private information from other players.
- * Returns public state for opponents and full state for the session user.
+ * Returns public state for opponents, curated action state for an actively
+ * puppeted opponent, and full state for the session user.
  */
 export const maskUsersState = (
   usersState: BattleUserState[],
   userId: string,
+  puppetControlledIds?: ReadonlySet<string>,
 ): ReturnedUserState[] => {
   return usersState
     .filter((user) => !isSummonTemplate(user, usersState))
     .map((user) => {
-      if (user.controllerId !== userId) {
-        return Object.fromEntries(
-          publicState.map((key) => [key, user[key]]),
-        ) as unknown as ReturnedUserState;
-      } else {
+      if (user.controllerId === userId) {
         return Object.fromEntries(
           allState.map((key) => [key, user[key]]),
         ) as unknown as ReturnedUserState;
       }
+      if (puppetControlledIds?.has(user.userId)) {
+        return Object.fromEntries(
+          puppetActionState.map((key) => [key, user[key]]),
+        ) as unknown as ReturnedUserState;
+      }
+      return Object.fromEntries(
+        publicState.map((key) => [key, user[key]]),
+      ) as unknown as ReturnedUserState;
     });
 };
 
@@ -80,14 +107,21 @@ export const maskUsersState = (
  * Send only catalogs needed for the viewer's actions and actions already revealed
  * in the combat log. An allowlist keeps new server-only state private by default.
  */
-const maskBattleExtraState = (battle: Battle, userId: string): ReturnedExtraState => {
+const maskBattleExtraState = (
+  battle: Battle,
+  userId: string,
+  puppetControlledIds: ReadonlySet<string> = getPuppetControlledIds(battle, userId),
+): ReturnedExtraState => {
   const state = battle.extraState;
   const visibleUsers = battle.usersState.filter(
     (u) => !isSummonTemplate(u, battle.usersState),
   );
   const controlledUsers = visibleUsers.filter((u) => u.controllerId === userId);
+  const actionUsers = visibleUsers.filter(
+    (u) => u.controllerId === userId || puppetControlledIds.has(u.userId),
+  );
   const jutsuIds = new Set(
-    controlledUsers.flatMap(
+    actionUsers.flatMap(
       (u) =>
         u.jutsus?.flatMap((j) => [
           j.jutsuId,
@@ -96,10 +130,10 @@ const maskBattleExtraState = (battle: Battle, userId: string): ReturnedExtraStat
     ),
   );
   const itemIds = new Set(
-    controlledUsers.flatMap((u) => u.items?.map((i) => i.itemId) ?? []),
+    actionUsers.flatMap((u) => u.items?.map((i) => i.itemId) ?? []),
   );
   const reskinIds = new Set(
-    controlledUsers.flatMap((u) => u.jutsus?.map((j) => j.reskinId) ?? []),
+    actionUsers.flatMap((u) => u.jutsus?.map((j) => j.reskinId) ?? []),
   );
   const sageModeIds = new Set(controlledUsers.map((u) => u.sageModeId));
 
@@ -107,11 +141,11 @@ const maskBattleExtraState = (battle: Battle, userId: string): ReturnedExtraStat
   for (const id of state?.revealedActions?.itemIds ?? []) itemIds.add(id);
 
   // Injected actions can become available after the initial fetch, including on a
-  // newly piloted summon. Include their definitions only once granted to the viewer.
+  // newly piloted summon or puppeted opponent. Include their definitions only once granted.
   for (const effect of battle.usersEffects ?? []) {
     if (
       effect.type === "injectjutsus" &&
-      controlledUsers.some((u) => u.userId === effect.targetId)
+      actionUsers.some((u) => u.userId === effect.targetId)
     ) {
       for (const id of effect.jutsuIds) jutsuIds.add(id);
     }
@@ -154,8 +188,8 @@ const maskBattleExtraState = (battle: Battle, userId: string): ReturnedExtraStat
   const effects = [
     ...Object.values(jutsus).flatMap((j) => j.effects),
     ...Object.values(items).flatMap((i) => i.effects),
-    ...maskBattleEffects(battle.usersEffects, battle, userId),
-    ...maskBattleEffects(battle.groundEffects, battle, userId),
+    ...maskBattleEffects(battle.usersEffects, battle, userId, puppetControlledIds),
+    ...maskBattleEffects(battle.groundEffects, battle, userId, puppetControlledIds),
   ];
 
   return {
@@ -173,7 +207,7 @@ const maskBattleExtraState = (battle: Battle, userId: string): ReturnedExtraStat
       : undefined,
     jutsus,
     bloodrightChanges: Object.fromEntries(
-      controlledUsers.flatMap((user) => {
+      actionUsers.flatMap((user) => {
         const effects = state?.bloodrightChanges?.[user.userId];
         return effects ? [[user.userId, select(effects, jutsuIds)]] : [];
       }),
@@ -265,6 +299,7 @@ export const maskBattleEffects = <T extends BattleEffect>(
   effects: T[] | undefined,
   battle: Battle,
   userId: string,
+  puppetControlledIds: ReadonlySet<string> = getPuppetControlledIds(battle, userId),
 ): T[] => {
   const controlledIds = new Set(
     battle.usersState.filter((u) => u.controllerId === userId).map((u) => u.userId),
@@ -319,7 +354,11 @@ export const maskBattleEffects = <T extends BattleEffect>(
           ? { actionId: sourceIds.get(sourceKey(effect)) ?? effect.id }
           : {}),
         ...(effect.type === "injectjutsus" &&
-        !("targetId" in effect && controlledIds.has(String(effect.targetId)))
+        !(
+          "targetId" in effect &&
+          (controlledIds.has(String(effect.targetId)) ||
+            puppetControlledIds.has(String(effect.targetId)))
+        )
           ? { jutsuIds: [] }
           : {}),
       };

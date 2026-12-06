@@ -326,6 +326,7 @@ export const OBJECTIVE_TAG_TYPES = [
   "onehitkillprevent",
   "pierce",
   "poison",
+  "puppet",
   "recoil",
   "redirection",
   "reflect",

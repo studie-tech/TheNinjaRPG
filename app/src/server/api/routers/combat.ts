@@ -128,6 +128,7 @@ import {
 import { addPetsToBattle, petsAllowedInBattle } from "@/libs/combat/pets";
 import { createCombatPlaybackRecorder } from "@/libs/combat/playback";
 import { applyEffects, checkFriendlyFire } from "@/libs/combat/process";
+import { isActorPuppeted, puppetActionBlockedReason } from "@/libs/combat/puppet";
 import { addQuestStartingEffects } from "@/libs/combat/questEffects";
 import { filterCombatQuests } from "@/libs/combat/quests";
 import {
@@ -427,9 +428,22 @@ export const combatRouter = createTRPCRouter({
         // Update the battle to the correct activeUserId & round. Default to current user
         const fetchedVersion = userBattle.version;
         const fetchedUpdatedAt = userBattle.updatedAt;
-        const { progressRound, changedActor, actionRound, expiredEffects } =
-          alignBattle(userBattle, actionRounds, ctx.userId);
-        if (changedActor || spawnedWave) userBattle.version = userBattle.version + 1;
+        const {
+          progressRound,
+          changedActor,
+          changedController,
+          actionRound,
+          expiredEffects,
+          freedPuppets,
+        } = alignBattle(userBattle, actionRounds, ctx.userId);
+        const freedPuppetEffects: ActionEffect[] = freedPuppets.map(
+          ({ targetUsername, creatorUsername }) => ({
+            txt: `${targetUsername} breaks free from ${creatorUsername}'s puppet control!`,
+            color: "red",
+          }),
+        );
+        if (changedActor || changedController || spawnedWave)
+          userBattle.version = userBattle.version + 1;
         advanceEncounterWave(userBattle, !!dungeonBattleOutcome(userBattle));
 
         if (!actionRounds.includes(actionRound)) {
@@ -483,29 +497,47 @@ export const combatRouter = createTRPCRouter({
           // Expiry and idle damage share one history key for this round/version.
           history.push({
             battleRound: actionRound,
-            appliedEffects: [...expiredEffects, ...actionEffects],
+            appliedEffects: [
+              ...expiredEffects,
+              ...freedPuppetEffects,
+              ...actionEffects,
+            ],
             replay: replay.record(newBattle, fetchedVersion),
             description: `${activeUser.username} stands and does nothing. `,
             battleVersion: fetchedVersion,
             actionId: "wait",
             userId: activeUser.userId,
           });
-        } else if (expiredEffects.length) {
+        } else if (
+          expiredEffects.length ||
+          freedPuppetEffects.length ||
+          changedController
+        ) {
           history.push({
             battleRound: actionRound,
-            appliedEffects: expiredEffects,
+            appliedEffects: [...expiredEffects, ...freedPuppetEffects],
             replay: replay.record(settledBattle, fetchedVersion),
-            description: "Battlefield effects expire.",
+            description:
+              changedController && activeUser
+                ? `Puppet control of ${activeUser.username} timed out.`
+                : "Battlefield effects expire.",
             battleVersion: fetchedVersion,
             actionId: "wait",
           });
         }
 
-        if (result || progressRound || changedActor || spawnedWave) {
+        if (
+          result ||
+          progressRound ||
+          changedActor ||
+          changedController ||
+          spawnedWave
+        ) {
           // alignBattle stamps updatedAt on every call. A settlement-only save must
           // keep the fetched value: the next timeout poll reads updatedAt > roundStartAt
           // as "the actor already acted" and would skip the idle actor's effects tick.
-          if (!shouldTickEffects) settledBattle.updatedAt = fetchedUpdatedAt;
+          if (!shouldTickEffects && !changedController)
+            settledBattle.updatedAt = fetchedUpdatedAt;
           if (!history.length && settledBattle.extraState.replayVersion !== undefined)
             history.push({
               battleRound: actionRound,
@@ -788,8 +820,9 @@ export const combatRouter = createTRPCRouter({
           actionRounds.push(actionRound);
         }
 
-        // Only allow action if it is the users turn (a piloted summon is human-driven)
-        const control = getTurnControl(actor, suid);
+        // Only allow action if it is the users turn (piloted summons & puppets are human-driven)
+        const control = getTurnControl(actor, suid, newBattle);
+        const wasPuppetedBefore = isActorPuppeted(newBattle, actor.userId);
         const isUserTurn =
           !battle.extraState.tournamentAiOnly &&
           !battle.extraState.kageMatch?.ai &&
@@ -845,6 +878,10 @@ export const combatRouter = createTRPCRouter({
           if (summonBlocked) {
             return { updateClient: false, notification: summonBlocked };
           }
+          const puppetBlocked = puppetActionBlockedReason(action, actor, newBattle);
+          if (puppetBlocked) {
+            return { updateClient: false, notification: puppetBlocked };
+          }
           try {
             const newState = performBattleAction({
               battle: newBattle,
@@ -895,11 +932,13 @@ export const combatRouter = createTRPCRouter({
         }
 
         // Check if everybody finished their action, and if so, fast-forward the battle
-        // (alignBattle removes masterless summons before it picks the next actor)
+        // (alignBattle removes masterless summons and orphaned puppets before picking the next actor)
         const {
           actor: newActor,
           progressRound,
+          changedController: alignChangedController,
           orphanedSummons,
+          freedPuppets,
           expiredEffects,
         } = alignBattle(newBattle, actionRounds, suid);
         actionEffects.push(...expiredEffects);
@@ -911,6 +950,23 @@ export const combatRouter = createTRPCRouter({
             color: "red",
           });
         });
+        freedPuppets.forEach(({ targetUsername, creatorUsername }) => {
+          actionEffects.push({
+            txt: `${targetUsername} breaks free from ${creatorUsername}'s puppet control!`,
+            color: "red",
+          });
+        });
+        const puppetHandedBack =
+          wasPuppetedBefore &&
+          !isActorPuppeted(newBattle, actor.userId) &&
+          newActor.userId === actor.userId &&
+          stillInBattle(newActor);
+        const changedController = alignChangedController || puppetHandedBack;
+        if (puppetHandedBack) {
+          newBattle.roundStartAt = new Date();
+          const dot = description.endsWith(".");
+          description += `${dot ? "" : ". "} Control returns to ${newActor.username}.`;
+        }
         if (actionPerformed && progressRound) {
           const dot = description.endsWith(".");
           description += `${dot ? "" : ". "} It is now ${newActor.username}'s turn.`;
@@ -978,7 +1034,7 @@ export const combatRouter = createTRPCRouter({
         // so "who acts autonomously" stays defined in exactly one place -- a
         // piloted summon is never auto-driven here for the same reason it is
         // not authorized as an AI turn at the top of the block.
-        const { isAITurn: newIsAITurn } = getTurnControl(newActor, suid);
+        const { isAITurn: newIsAITurn } = getTurnControl(newActor, suid, newBattle);
         // Recheck after actions: a hidden animated summon template may now be
         // alive. Auto combat is watched and can be taken back at any moment, so it
         // resolves one action at a time. The actor replays a batch from its steps,
@@ -1000,7 +1056,7 @@ export const combatRouter = createTRPCRouter({
           !transformedForm && // and no new form is arriving on the field
           nActions < maxActions && // and we haven't reached the playback cap
           !result && // and the battle is not over for the user
-          (newActor.userId !== actor.userId || description) // and new actor, or successful attack
+          (newActor.userId !== actor.userId || description || changedController) // and new actor, handoff, or successful attack
         ) {
           continue;
         }
@@ -1013,6 +1069,7 @@ export const combatRouter = createTRPCRouter({
         if (
           !result &&
           !actionPerformed &&
+          !changedController &&
           newBattle.round === originalRound &&
           newBattle.activeUserId === originalActiveUserId
         ) {

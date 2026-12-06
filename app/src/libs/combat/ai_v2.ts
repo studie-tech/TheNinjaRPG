@@ -17,6 +17,11 @@ import { stillInBattle } from "@/libs/combat/inBattle";
 import { areBattleAllies } from "@/libs/combat/participants";
 import { applyEffects } from "@/libs/combat/process";
 import {
+  finishPuppetPhase,
+  puppetActionBlockedReason,
+  resolvePuppetController,
+} from "@/libs/combat/puppet";
+import {
   type BattleReplayAction,
   captureBattleReplayAction,
 } from "@/libs/combat/replay";
@@ -114,11 +119,13 @@ export const performAIaction = (
     },
   };
 
-  // Find users whose turns are AI-driven: actual AIs, plus humans who handed
-  // their turns to their own AI profile (auto combat)
-  const aiUsers = nextBattle.usersState.filter(
-    (user) => user.isAi || user.isAutoCombat,
-  );
+  // Find users whose turns are AI-driven: actual AIs, humans on auto combat,
+  // and any combatant currently driven by an AI or auto-combat puppeteer.
+  const aiUsers = nextBattle.usersState.filter((user) => {
+    const puppet = resolvePuppetController(nextBattle, user.userId);
+    if (puppet) return !puppet.isHumanControlled;
+    return user.isAi || user.isAutoCombat;
+  });
 
   // Next action bookkeeping
   let nextAction: ActionWithTarget | undefined;
@@ -158,6 +165,7 @@ export const performAIaction = (
   // Find the AI user
   const user = aiUsers.find((user) => user.userId === aiUserId);
   if (user) {
+    const activePuppet = resolvePuppetController(nextBattle, user.userId);
     // Is it a user or an AI
     const isUser = user.userId.includes("user_");
     // Possible actions
@@ -167,8 +175,9 @@ export const performAIaction = (
         if (user.curHealth < costs.hpCost) return false;
         if (user.curChakra < costs.cpCost) return false;
         if (user.curStamina < costs.spCost) return false;
-        // Keep guaranteed no-op summons out of the candidate list entirely.
+        // Keep guaranteed no-op summons and capped pure-puppet casts out of candidates.
         if (!isSummonActionCastable(action, nextBattle)) return false;
+        if (puppetActionBlockedReason(action, user, nextBattle)) return false;
         if (isUser && action.id !== "move") {
           if (
             action.effects.some((e) => "type" in e && e.type === "move") ||
@@ -190,8 +199,9 @@ export const performAIaction = (
     const combatants = nextBattle.usersState
       .filter((u) => stillInBattle(u))
       .map((u) => ({ ...u, hex: findHex(grid, u) }));
-    const enemies = combatants.filter((u) => !areBattleAllies(u, user));
-    const allies = combatants.filter((u) => areBattleAllies(u, user));
+    const allegianceOwner = activePuppet?.creator ?? user;
+    const enemies = combatants.filter((u) => !areBattleAllies(u, allegianceOwner));
+    const allies = combatants.filter((u) => areBattleAllies(u, allegianceOwner));
     // Derived for convenience
     const userWithDistance = { ...user, path: undefined, distance: 0 };
     const randomEnemy = enemies.length
@@ -287,12 +297,15 @@ export const performAIaction = (
     // A summon whose profile is missing from extraState (e.g. a template loaded by
     // a path that dropped its profile) falls back to the Default profile rather
     // than running no rules at all and giving up on its first turn.
-    const aiProfileRef =
-      getAiProfile(battle, user.aiProfileId) ??
-      (user.isSummon ? getAiProfile(battle, "Default") : undefined);
+    const aiProfileRef = activePuppet
+      ? (getAiProfile(battle, "Default") ?? getAiProfile(battle, user.aiProfileId))
+      : (getAiProfile(battle, user.aiProfileId) ??
+        (user.isSummon ? getAiProfile(battle, "Default") : undefined));
     const aiProfile = aiProfileRef
       ? { ...aiProfileRef, rules: structuredClone(aiProfileRef.rules) }
-      : undefined;
+      : activePuppet
+        ? { id: "puppet-default", rules: getBackupRules(), includeDefaultRules: true }
+        : undefined;
 
     // If this is a user AI, add the backup rules
     if (aiProfile && (isUser || aiProfile.includeDefaultRules)) {
@@ -317,7 +330,8 @@ export const performAIaction = (
     ];
     if (
       aiProfile &&
-      (user.isAutoCombat ||
+      (!!activePuppet ||
+        user.isAutoCombat ||
         user.basicAttackJutsuId ||
         allActions?.find((a) => !nonEffectActions.includes(a.id)))
     ) {
@@ -612,7 +626,7 @@ export const performAIaction = (
             user.curStamina < 0.3 * user.maxStamina ||
             user.curChakra < 0.3 * user.maxChakra;
           const meditate =
-            user.isAutoCombat && drainedPools
+            user.isAutoCombat && !activePuppet && drainedPools
               ? availActions.find((a) => a.id === "meditate")
               : undefined;
           if (meditate) {
@@ -664,7 +678,12 @@ export const performAIaction = (
     // that cannot act forfeits the rest of its turn instead of dying. Raid bosses
     // do the same: their HP is shared across battles, so zeroing it would credit
     // the whole remaining raid HP as damage dealt.
-    if (!nextAction && !user.isPiloted && !user.isAutoCombat) {
+    if (!nextAction && activePuppet) {
+      finishPuppetPhase(nextBattle, user.userId);
+      aiDescriptions.push(
+        `${activePuppet.controller.username} releases puppet control of ${user.username}`,
+      );
+    } else if (!nextAction && !user.isPiloted && !user.isAutoCombat) {
       if (user.isSummon || battle.battleType === "RAID") {
         aiDescriptions.push(`${user.username} hesitates and ends its turn`);
         // Still resolve the effects a normal action would have ticked on this

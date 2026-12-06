@@ -92,6 +92,7 @@ import {
   parry,
   poison,
   potency,
+  puppet,
   realizePassiveEffect,
   recoil,
   redirection,
@@ -164,12 +165,15 @@ export const checkFriendlyFire = (
   target: FriendlyFireUser,
   usersState: FriendlyFireUser[],
 ) => {
-  // Find the creator of the effect
-  const creator = usersState.find((u) => u.userId === effect.creatorId);
-  if (!creator) return false;
+  // Find the effective allegiance owner (active puppeteer when cast while puppeted, else creator)
+  const allegianceOwner =
+    (effect.puppeteerId
+      ? usersState.find((u) => u.userId === effect.puppeteerId)
+      : undefined) ?? usersState.find((u) => u.userId === effect.creatorId);
+  if (!allegianceOwner) return false;
 
   // Determine if target is friendly based on direction (same side = allies)
-  const isFriendly = areBattleAllies(creator, target);
+  const isFriendly = areBattleAllies(allegianceOwner, target);
 
   // Check if effect should be applied based on friendly fire settings
   if (!effect.friendlyFire || effect.friendlyFire === "ALL") {
@@ -1778,6 +1782,8 @@ export const applySingleEffect = (resolution: EffectResolution, effect: UserEffe
             info = seal(effect, getPreventionEffects(), curTarget);
           } else if (effect.type === "stun") {
             info = stun(effect, getPreventionEffects(), curTarget);
+          } else if (effect.type === "puppet") {
+            info = puppet(effect, getPreventionEffects(), curUser, curTarget, battle);
           } else if (effect.type === "wound") {
             info = wound(effect, usersEffects, consequences, curTarget);
           }

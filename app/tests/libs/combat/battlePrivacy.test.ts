@@ -435,4 +435,59 @@ describe("masked battle payload", () => {
     );
     expect(battle).toEqual(snapshot);
   });
+
+  it("exposes curated opponent action state only during the puppeteer's active puppet phase", () => {
+    const battle = battleWithLoadouts();
+    battle.round = 2;
+    battle.activeUserId = "foe";
+    battle.usersState[0]!.direction = "left";
+    battle.usersState[1]!.direction = "right";
+    const activePuppet = makeEffect(
+      "puppet",
+      { power: 100, apControl: 50, rounds: 2 },
+      {
+        creatorId: "me",
+        targetId: "foe",
+        createdRound: 1,
+        isNew: false,
+        castThisRound: false,
+      },
+    );
+    battle.usersEffects = [activePuppet];
+
+    // Active puppet phase: puppeteer sees foe's action loadout & catalogs, not private account fields
+    const duringPuppet = maskBattle(battle, "me");
+    const puppetFoe = duringPuppet.usersState.find((u) => u.userId === "foe")!;
+    expect(puppetFoe).toHaveProperty("jutsus");
+    expect(puppetFoe).toHaveProperty("items");
+    expect(puppetFoe).toHaveProperty("basicActions");
+    expect(duringPuppet.extraState.jutsus).toHaveProperty("foe-jutsu");
+    expect(duringPuppet.extraState.items).toHaveProperty("foe-item");
+    for (const privateField of [
+      "sector",
+      "location",
+      "curEnergy",
+      "strength",
+      "offence",
+      "highestGenerals",
+      "dailySageActivations",
+      "sageMasteryExperience",
+    ]) {
+      expect(puppetFoe).not.toHaveProperty(privateField);
+    }
+
+    // Once puppet phase ends, foe's private loadout & catalogs are masked again
+    battle.usersEffects = [
+      {
+        ...activePuppet,
+        puppetState: { round: 2, remainingAp: 0, finished: true },
+      },
+    ];
+    const afterPuppet = maskBattle(battle, "me");
+    const maskedFoe = afterPuppet.usersState.find((u) => u.userId === "foe")!;
+    expect(maskedFoe).not.toHaveProperty("jutsus");
+    expect(maskedFoe).not.toHaveProperty("items");
+    expect(afterPuppet.extraState.jutsus).not.toHaveProperty("foe-jutsu");
+    expect(afterPuppet.extraState.items).not.toHaveProperty("foe-item");
+  });
 });
