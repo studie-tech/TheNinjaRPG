@@ -2177,10 +2177,11 @@ const useHighlightPlacement = <Step extends { id: string }>({
     shape: SpotlightShape;
     pin: string | undefined;
   } | null>(null);
-  // Placement of the current highlight, keyed by step, element and viewport size. One owner
+  // Placement of the current highlight, keyed by step, element and width. One owner
   // decides where a highlight belongs, so scrolling never fights itself.
   const placementRef = React.useRef<{
     key: string;
+    viewportHeight: number;
     attempts: number;
     settled: boolean;
     /** Page scroll when the placement latched, to tell layout shifts from the player. */
@@ -2193,6 +2194,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     glide: ScrollGlide | null;
   }>({
     key: "",
+    viewportHeight: 0,
     attempts: 0,
     settled: false,
     settledScrollY: 0,
@@ -2267,9 +2269,9 @@ const useHighlightPlacement = <Step extends { id: string }>({
       // placement is good it latches, so a player who then scrolls the highlight
       // away is never fought. The attempt cap stops a target that can never be
       // placed well from scrolling on every tick.
-      // A resized viewport is a new layout: a shorter screen can leave a settled target
-      // behind the dock even when its width and the target's size stay the same.
-      const targetKey = `${currentStepConfig.id}:${highlightInfo.element.id}:${window.innerWidth}:${window.innerHeight}`;
+      // Width changes place the layout afresh. Height also follows a phone's toolbar
+      // as the player scrolls, so it only reopens placement for an obstructed target.
+      const targetKey = `${currentStepConfig.id}:${highlightInfo.element.id}:${window.innerWidth}`;
       const isNewTarget = placementRef.current.key !== targetKey;
       const isDockReturning =
         isNewTarget && !!document.querySelector('[data-dodge-highlight="true"]');
@@ -2277,6 +2279,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
         placementRef.current.glide?.stop();
         placementRef.current = {
           key: targetKey,
+          viewportHeight: window.innerHeight,
           attempts: 0,
           settled: false,
           settledScrollY: 0,
@@ -2289,6 +2292,8 @@ const useHighlightPlacement = <Step extends { id: string }>({
         setPanelCrowdsHighlight(false);
       }
       const placement = placementRef.current;
+      const hasHeightChanged = placement.viewportHeight !== window.innerHeight;
+      placement.viewportHeight = window.innerHeight;
       const isCombat = pathname === "/combat";
       const isRevealOnly = revealOnly || !!highlightInfo.isInScene;
       // A fight is placed once its field has laid out, since the dock's width and the
@@ -2328,15 +2333,21 @@ const useHighlightPlacement = <Step extends { id: string }>({
       const isScrollClamped =
         scrollTop < placement.settledScrollY &&
         scrollTop + (view.bottom - view.top) >= (view.scroller?.scrollHeight ?? 0) - 1;
+      const isOutsideResizedView =
+        hasHeightChanged && (before.top < view.top || before.bottom > view.bottom);
       if (
         placement.settled &&
-        (scrollTop === placement.settledScrollY || isScrollClamped) &&
+        (scrollTop === placement.settledScrollY ||
+          isScrollClamped ||
+          hasHeightChanged) &&
         ((panel && rectsOverlap(clear, panel)) ||
           (isOffscreen && placement.attempts < 5) ||
+          isOutsideResizedView ||
           isTimerAbove ||
           (isCombat && clear.bottom > view.bottom))
       ) {
         placement.settled = false;
+        if (hasHeightChanged) placement.attempts = 0;
       }
       // A target with no room above the lesson at the foot of the screen starts at the top,
       // and the lesson folds.

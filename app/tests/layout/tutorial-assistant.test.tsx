@@ -326,6 +326,92 @@ describe("TutorialAssistant highlight activation", () => {
       }
     },
   );
+
+  it.each(["main", "guided"])(
+    "preserves a visible player-scrolled target through toolbar height changes in the %s tutorial",
+    async (tutorial) => {
+      let scrollY = 0;
+      const scrollBy = vi.fn(({ top }: { top: number }) => {
+        scrollY += top;
+      });
+      const restores = [
+        swapProperty(window, "innerWidth", 375),
+        swapProperty(window, "innerHeight", 667),
+        swapProperty(window, "matchMedia", undefined),
+        swapProperty(window, "scrollY", undefined),
+        swapProperty(document, "scrollingElement", {
+          scrollHeight: 2400,
+          clientHeight: 667,
+          scrollBy,
+        }),
+      ];
+      Object.defineProperty(window, "scrollY", {
+        configurable: true,
+        get: () => scrollY,
+      });
+      try {
+        if (tutorial === "main") {
+          mocks.step = { ...mocks.step, elementIds: ["toolbar-target"] };
+        } else {
+          getDefaultStore().set(guidedLessonAtom, {
+            id: "toolbar",
+            step: { id: "target", title: "Read below", target: "#toolbar-target" },
+          });
+        }
+        const view = render(
+          <>
+            <div
+              id="toolbar-target"
+              ref={(element) => {
+                if (element)
+                  element.getBoundingClientRect = () =>
+                    new DOMRect(20, 800 - scrollY, 335, 48);
+              }}
+            />
+            {assistantElement()}
+          </>,
+        );
+        const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]");
+        if (!dock) throw new Error("No dock");
+        dock.getBoundingClientRect = () =>
+          new DOMRect(12, window.innerHeight - 267, 351, 171);
+        act(() => window.dispatchEvent(new Event("resize")));
+        await waitFor(() => expect(scrollY).toBeGreaterThan(0));
+        await act(() => new Promise((done) => setTimeout(done, 600)));
+        scrollY += 150;
+        act(() => {
+          window.dispatchEvent(new Event("touchmove"));
+          window.dispatchEvent(new Event("scroll"));
+        });
+        await act(() => new Promise((done) => setTimeout(done, 300)));
+        const playerScroll = scrollY;
+        const calls = scrollBy.mock.calls.length;
+        const target = document.getElementById("toolbar-target");
+        expect(target?.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(target?.getBoundingClientRect().bottom).toBeLessThan(400);
+        Object.defineProperty(window, "innerHeight", {
+          configurable: true,
+          value: 723,
+        });
+        act(() => window.dispatchEvent(new Event("resize")));
+        await act(() => new Promise((done) => setTimeout(done, 600)));
+        expect(scrollY).toBe(playerScroll);
+        expect(scrollBy.mock.calls.length).toBe(calls);
+
+        // A shorter screen that actually covers the target still recovers it.
+        Object.defineProperty(window, "innerHeight", {
+          configurable: true,
+          value: 330,
+        });
+        act(() => window.dispatchEvent(new Event("resize")));
+        await waitFor(() => expect(scrollY).toBeGreaterThan(playerScroll));
+        expect(target?.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(target?.getBoundingClientRect().bottom).toBeLessThanOrEqual(63);
+      } finally {
+        for (const restore of restores.reverse()) restore();
+      }
+    },
+  );
 });
 afterEach(() => {
   cleanup();
