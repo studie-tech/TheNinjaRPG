@@ -2115,4 +2115,51 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJ4pHKQYlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "ember-body", color: "ember-skin" },
+          {
+            slot: "HEAD",
+            profile: "ember-crown",
+            color: "ember-skin",
+            materialColors: {
+              metal: "ember-skin",
+              cloth: "oxblood",
+              trim: "ember-skin",
+              gem: "flame",
+              secondary: "flame-core",
+              leather: "mane",
+            },
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+            materialColors: { cloth: "black", secondary: "black", leather: "black" },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: { leather: "black", trim: "black" },
+          },
+          {
+            slot: "CHEST",
+            profile: "ember-raiment",
+            color: "oxblood",
+            materialColors: { leather: "soot", trim: "oxblood", metal: "brass" },
+          },
+          {
+            slot: "HAND_1",
+            profile: "ember-cleaver",
+            color: "silver",
+            materialColors: { metal: "silver", leather: "black", trim: "gold" },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJEl5yapLfKL5D7TAFe29bymSaPCIQ846MdzGg"],
+    },
   ];
