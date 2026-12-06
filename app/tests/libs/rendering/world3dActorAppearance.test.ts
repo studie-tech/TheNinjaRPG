@@ -296,6 +296,44 @@ it("keeps the flutist's wrap, instrument and gourd dyes separate", () => {
   ).toBe(player);
 });
 
+it("keeps the scorched armour, covered face and molten edge dyes independent", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4pHKQYlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+    appearance = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "cinder-mail"),
+  ).toMatchObject({
+    color: "cinder",
+    materialColors: {
+      metal: "cinder-iron",
+      leather: "cinder",
+      trim: "ember-edge",
+      gem: "ember",
+    },
+  });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "cinder-cowl")?.materialColors,
+  ).toEqual({ leather: "void", trim: "ember-edge", gem: "ember" });
+  expect(
+    appearance?.layers.find((layer) => layer.profile === "cinder-sabre"),
+  ).toMatchObject({
+    color: "cinder-iron",
+    materialColors: { leather: "charcoal", trim: "cinder-iron", gem: "ember" },
+  });
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("does not assign a named outfit to shared fallback artwork", () => {
   expect(
     resolveWorldActorAppearance({
