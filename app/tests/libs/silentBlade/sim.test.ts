@@ -185,8 +185,15 @@ describe("Silent Blade engine", () => {
     expect(regions.size).toBeGreaterThan(2);
   });
 
-  it("lets a careful infiltrator clear every heat level, and heat bite a hasty one", () => {
-    expect(wins(HEAT, "skilled")).toBe(HEAT.length);
+  it.each(HEAT)(
+    "lets a careful infiltrator clear heat level %j",
+    (ref) => {
+      expect(playSbBot(ref, { style: "skilled" }).state.won).toBe(true);
+    },
+    30_000,
+  );
+
+  it("lets heat bite a hasty infiltrator", () => {
     // Even with every technique mastered, a hasty infiltrator loses some of the hottest
     // camps, and walking straight in clears only the mildest.
     expect(wins(HEAT, "casual", mastered())).toBeLessThan(HEAT.length);
