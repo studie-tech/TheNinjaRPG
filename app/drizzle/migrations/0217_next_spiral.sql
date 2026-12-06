@@ -2738,3 +2738,10 @@ WHERE CAST(id AS BINARY)=CAST('pact-horns' AS BINARY) AND type='CHARACTER' AND J
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('hair-flowing','Flowing Hair','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnC8RlimojJ0EqeDCvBrNmZaXVdY97gSpOWiA','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdwflucP62PI3ciLaYzgVX8FopBADxSrGmvQl","sha256":"ba918a4fa0756edc2140801bada96e04868ce83c3b514038bf4551cd7faa1c4c","bytes":1294,"category":"hair","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Court clothing and equipment preserve existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('court-coat','Court coat','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2tMONYukVH2MI5Lo4ehEfAXvZdcmtWqPg7r','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwDXwYqT2j854CWbaITZyegfXimvd7s16cO0h","sha256":"1cace9ca7ebefe818b43ac94a359e91ad475c19a6a8373f45c8ccdcca442c12f","bytes":1769,"category":"equipment","format":"model"}'),
+('court-tricorn','Court hat','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvfPt2d8EmSnXwslYEpV1yOeNL8gMtqhjPdf3','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJw7bt2i0T2j854CWbaITZyegfXimvd7s16cO0","sha256":"e99b826ed36de6e23fcd1b187b4870e1b57c2ec9fbe460b7f055020f4991aa15","bytes":1567,"category":"headgear","format":"model"}'),
+('jewel-staff','Jewelled staff','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7snn9oXKPBOUWGyFuM4DlL1v5HNTZhkte0z6','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOMXutMVHevxIThUauQkGJEBY3D2cPqy8f5sp","sha256":"a2c5849e2fd21c47d6eb3181c2d09c06b4994d1ec0c08d718b55042f669f8431","bytes":1740,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
