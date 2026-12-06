@@ -110,7 +110,11 @@ export const createCharacterModelPreviewScene = async (options: {
       shown.action.paused = false;
       shown.mixer.setTime(time);
       sampleCharacterEquipment(shown.actor.root, shown.mixer, shown.actor.clip, time);
-      sampleCharacterFlames(shown.actor.root, time);
+      sampleCharacterFlames(
+        shown.actor.root,
+        time,
+        shown.animation === "die" ? time / shown.actor.clip.duration : 0,
+      );
       if (shown.head) {
         shown.actor.root.updateMatrixWorld(true);
         shown.head.joint.getWorldPosition(headCenter);

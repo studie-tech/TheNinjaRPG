@@ -190,7 +190,9 @@ it("keeps equipment effects on the paused inspection clock, including backwards 
   });
   flame.material.onBeforeCompile(shader as never, {} as never);
   const clock = (shader.uniforms as Record<string, { value: number }>)
-    .characterFlameSeconds!;
+      .characterFlameSeconds!,
+    defeat = (shader.uniforms as Record<string, { value: number }>)
+      .characterFlameDefeat!;
   await f.scene.show({ version: 1, body: "male", layers: [] }, "walk");
   f.scene.setInspection({ direction: 2, playing: false, time: 0.7 });
   f.tick(1000);
@@ -199,6 +201,14 @@ it("keeps equipment effects on the paused inspection clock, including backwards 
   f.scene.setInspection({ direction: 2, playing: false, time: 0.2 });
   f.tick(1100);
   expect(clock.value).toBe(0.2);
+  expect(defeat.value).toBe(0);
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "die");
+  f.scene.setInspection({ direction: 2, playing: false, time: 0.9 });
+  f.tick(1200);
+  expect(defeat.value).toBeCloseTo(0.75);
+  f.scene.setInspection({ direction: 2, playing: false, time: 0.2 });
+  f.tick(1300);
+  expect(defeat.value).toBeCloseTo(1 / 6);
 });
 
 it("shows landed equipment in a paused death inspection and restores its fitted socket when seeking backwards", async () => {

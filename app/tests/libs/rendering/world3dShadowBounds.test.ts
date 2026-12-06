@@ -8,14 +8,72 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Skeleton,
   SkinnedMesh,
   Vector3,
   Vector4,
 } from "three";
+import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+
+it("frames upright effects without their culling sphere while retaining shader motion under socket transforms", () => {
+  const geometry = new BoxGeometry(0.6, 1.2, 0.06).translate(0, 0.6, 0),
+    material = new MeshBasicMaterial(),
+    flame = new Mesh(geometry, material),
+    root = new Group();
+  material.userData.characterFlame = { origin: [0, 0, 0], height: 1.2 };
+  flame.position.set(0.4, 0.035, -0.3);
+  root.add(flame);
+  const release = configureCharacterFlames(root),
+    measure = createWorldShadowBounds(true);
+  try {
+    root.updateMatrixWorld(true);
+    const bounds = measure(root).clone();
+    expect(bounds.min.y).toBeCloseTo(0.035);
+    expect(bounds.max.y).toBeLessThan(1.3);
+    expect(flame.geometry.boundingBox!.min.y).toBeLessThan(-1);
+    expect(createWorldShadowBounds()(root).isEmpty()).toBe(true);
+    const shapes = flame.geometry.getAttribute("characterFlameShape"),
+      origins = flame.geometry.getAttribute("characterFlameOrigin"),
+      point = new Vector3(),
+      origin = new Vector3(),
+      shape = new Vector3();
+    for (let pose = 0; pose < 8; pose++) {
+      root.rotation.set(pose * 0.2, pose * 0.4, pose * 0.1);
+      root.scale.set(0.8, 1.6, -0.6);
+      root.position.set(pose, -pose * 0.2, -pose);
+      if (pose >= 4) {
+        flame.matrixAutoUpdate = false;
+        flame.matrix
+          .makeShear(0.3, -0.2, 0.4, 0.1, -0.3, 0.2)
+          .setPosition(flame.position);
+      }
+      root.updateMatrixWorld(true);
+      const posed = measure(root).clone().expandByScalar(1e-8);
+      for (let i = 0; i < shapes.count; i++) {
+        shape.fromBufferAttribute(shapes, i);
+        origin.fromBufferAttribute(origins, i);
+        point.copy(origin).add(shape).applyMatrix4(flame.matrixWorld);
+        origin.applyMatrix4(flame.matrixWorld);
+        const scale = point.distanceTo(origin) / shape.length(),
+          height = Math.max(0, Math.min(1, shape.y / 1.2));
+        shape.x += Math.sin(pose * 5 + height * 4) * 0.07 * 1.2 * height;
+        shape.z += Math.cos(pose * 7 + height * 3) * 0.05 * 1.2 * height;
+        shape.y *= 1 + 0.04 * Math.sin(pose * 9 + height * 5);
+        expect(
+          posed.containsPoint(point.copy(origin).addScaledVector(shape, scale)),
+        ).toBe(true);
+      }
+    }
+  } finally {
+    release();
+    geometry.dispose();
+    material.dispose();
+  }
+});
 
 it.each([4, 8])(
   "retains animated %s-weight vertices and updates culling bounds across poses",

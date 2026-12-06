@@ -15,6 +15,7 @@ export const characterFlameValidator = z.object({
     z.number().min(-32).max(32),
   ]),
   height: z.number().positive().max(8),
+  fadeOnDefeat: z.boolean().default(false),
 });
 
 /** Local negative-Y links keep secondary cloth motion bounded and independent of the body rig. */

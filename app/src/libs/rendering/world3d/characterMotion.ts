@@ -227,7 +227,11 @@ export const createCharacterModelMotion = async (options: {
         action.paused = false;
         shown.mixer.setTime(Number.isFinite(seconds) ? Math.max(0, seconds) : 0);
         sampleCharacterEquipment(shown.model.root, shown.mixer, clip, action.time);
-        sampleCharacterFlames(shown.model.root, seconds);
+        sampleCharacterFlames(
+          shown.model.root,
+          seconds,
+          animation === "die" ? action.time / clip.duration : 0,
+        );
         return true;
       },
     };

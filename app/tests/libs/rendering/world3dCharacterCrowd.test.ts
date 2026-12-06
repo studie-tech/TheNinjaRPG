@@ -172,8 +172,10 @@ it("retains emitter origins in bind space and independent flame clocks when inst
     material = new MeshBasicMaterial();
   material.userData.characterFlame = { origin: [0, 0.2, 0], height: 0.4 };
   f.weapon.material = material;
+  const defeat = f.clip.clone();
+  defeat.name = "die";
   const release = configureCharacterFlames(f.root),
-    crowd = createCharacterCrowd(f, [f.clip], 2);
+    crowd = createCharacterCrowd(f, [f.clip, defeat], 2);
   cleanups.push(release, crowd.dispose, () => material.dispose());
   const flame = crowd.container.children.find(
     (mesh) =>
@@ -197,6 +199,22 @@ it("retains emitter origins in bind space and independent flame clocks when inst
   const times = flame.geometry.getAttribute("characterFlameTime");
   expect(times.getX(0)).toBe(0.25);
   expect(times.getX(1)).toBe(0.75);
+  expect(times.getY(0)).toBe(0);
+  expect(times.getY(1)).toBe(0);
+  crowd.begin();
+  crowd.add(new Matrix4(), "die", defeat.duration * 0.75, false);
+  crowd.add(new Matrix4().makeTranslation(3, 0, 0), "die", defeat.duration * 2, false);
+  crowd.commit();
+  expect(times.getY(0)).toBe(0.75);
+  expect(times.getY(1)).toBe(1);
+  crowd.begin();
+  crowd.add(new Matrix4(), "die", defeat.duration * 1.25, true);
+  crowd.commit();
+  expect(times.getY(0)).toBe(0.25);
+  crowd.begin();
+  crowd.add(new Matrix4(), "walk", 0.25);
+  crowd.commit();
+  expect(times.getY(0)).toBe(0);
   expect(flame.castShadow).toBe(false);
   expect(flame.geometry.boundingBox!.getSize(new Vector3()).y).toBeGreaterThan(0.4);
 });
