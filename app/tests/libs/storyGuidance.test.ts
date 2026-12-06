@@ -70,13 +70,25 @@ describe("getStoryDockItem", () => {
     expect(getStoryDockItem(genin({ rank: "CHUNIN" }))).toBeNull();
   });
 
-  it("puts a waiting level-up first", () => {
-    const user = genin({ level: 6, experience: calcLevelRequirements(6) });
+  it("offers a waiting level-up when the next chapter needs a higher level", () => {
+    const user = genin({
+      level: 6,
+      experience: calcLevelRequirements(6),
+      completedQuests: done(chapter(8).questId),
+    });
     expect(getStoryDockItem(user)).toEqual({ kind: "levelUp", level: 7 });
   });
 
   it("points at unassigned experience that would cover the next level", () => {
-    expect(getStoryDockItem(genin({ earnedExperience: 5_000.4 }))).toEqual({
+    expect(
+      getStoryDockItem(
+        genin({
+          level: 6,
+          earnedExperience: 5_000.4,
+          completedQuests: done(chapter(8).questId),
+        }),
+      ),
+    ).toEqual({
       kind: "assignXp",
       experience: 5_000,
     });
@@ -90,6 +102,33 @@ describe("getStoryDockItem", () => {
     const item = getStoryDockItem(genin());
     expect(item).toMatchObject({ kind: "chapterReady", navigation: "G3" });
     expect(item && "questId" in item && item.questId).toBe(chapter(8).questId);
+  });
+
+  it("keeps the Academy handoff ahead of XP spending and levelling", () => {
+    for (const guidanceLevel of ["FULL", "HINTS", "OFF"] as const) {
+      const user = genin({
+        experience: calcLevelRequirements(5),
+        earnedExperience: 5_000,
+        guidanceLevel,
+      });
+      expect(getStoryDockItem(user)).toMatchObject({
+        kind: "chapterReady",
+        questId: chapter(8).questId,
+        navigation:
+          guidanceLevel === "OFF" ? "G0" : guidanceLevel === "HINTS" ? "G1" : "G3",
+      });
+    }
+  });
+
+  it("keeps an ongoing chapter ahead of unassigned XP", () => {
+    expect(
+      getStoryDockItem(
+        genin({
+          earnedExperience: 5_000,
+          userQuests: [{ questId: chapter(8).questId, completed: 0 }],
+        }),
+      ),
+    ).toMatchObject({ kind: "chapterActive" });
   });
 
   it("reports the active chapter while its quest runs", () => {

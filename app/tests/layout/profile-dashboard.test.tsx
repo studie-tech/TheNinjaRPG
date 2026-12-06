@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import { TUTORIAL_STEPS_COUNT } from "@/drizzle/constants";
 import * as activityStreaks from "@/hooks/useActivityStreaks";
 import * as bankInterest from "@/hooks/useBankInterest";
 import * as claimStreakDay from "@/hooks/useClaimStreakDay";
@@ -87,3 +88,29 @@ it("links an in-progress imbuement to the occupation page where imbuing runs", (
   const link = within(row.parentElement!).getByRole("link", { name: /View/ });
   expect(link.getAttribute("href")).toBe("/occupation");
 });
+
+for (const guidanceLevel of ["HINTS", "FULL"] as const) {
+  it(`respects ${guidanceLevel} guidance for the ready chapter handoff`, () => {
+    vi.spyOn(userContext, "useRequiredUserData").mockReturnValue({
+      data: {
+        ...user,
+        level: 5,
+        tutorialOn: true,
+        tutorialStep: TUTORIAL_STEPS_COUNT,
+        guidanceLevel,
+        completedQuests: [],
+      },
+      timeDiff: 0,
+    } as never);
+
+    render(<ProfileDashboard />);
+    const continuation = screen.queryByRole("link", { name: "Continue story" });
+    if (guidanceLevel === "FULL") {
+      expect(continuation?.getAttribute("href")).toBe("/academy");
+      expect(screen.getByText("Lemu is waiting")).toBeTruthy();
+    } else {
+      expect(continuation).toBeNull();
+      expect(screen.queryByText("Continue the story")).toBeNull();
+    }
+  });
+}

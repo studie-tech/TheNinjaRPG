@@ -9,6 +9,7 @@ import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import * as logbook from "@/layout/Logbook";
 import { chatPanelAtom } from "@/libs/chatPanel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
+import { calcLevelRequirements } from "@/libs/profile";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as storyGuidance from "@/libs/storyGuidance";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
@@ -26,6 +27,8 @@ const { TUTORIAL_STEPS } = steps;
 let user: {
   userId: string;
   rank?: string;
+  level?: number;
+  experience?: number;
   tutorialOn: boolean;
   tutorialStep: number;
   status?: string;
@@ -538,13 +541,32 @@ it("gives Quests the lesson's height on a phone and the lesson's text size when 
 });
 
 it("keeps the Story tab after the tutorial below the page's dialogs", () => {
-  user = { ...user, rank: "GENIN", tutorialStep: TUTORIAL_STEPS.length };
-  const view = render(<ActivityDock>Story so far</ActivityDock>);
-  fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
-  expect(view.getByText("Story so far")).toBeTruthy();
-  expect(view.getByRole("complementary", { name: "Activity" }).className).not.toContain(
-    "z-[61]",
-  );
+  user = {
+    ...user,
+    rank: "GENIN",
+    level: 5,
+    experience: calcLevelRequirements(5) - 1,
+    tutorialStep: TUTORIAL_STEPS.length,
+  };
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (() => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as never;
+  try {
+    const view = render(<ActivityDock>Story so far</ActivityDock>);
+    fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
+    expect(view.getByRole("tab", { name: "Story" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(view.getByText("Story so far")).toBeTruthy();
+    expect(
+      view.getByRole("complementary", { name: "Activity" }).className,
+    ).not.toContain("z-[61]");
+  } finally {
+    window.matchMedia = matchMedia;
+  }
 });
 
 it("steps a lesson below a modal it does not teach, and stays above one it does", async () => {

@@ -81,9 +81,10 @@ import {
 import { cn } from "@/libs/shadui";
 import { sbElusiveBounty } from "@/libs/silentBlade/content";
 import { sbElusiveTaken } from "@/libs/silentBlade/progress";
-import { isSystemUnlocked } from "@/libs/storyGuidance";
+import { getStoryDockItem, isSystemUnlocked } from "@/libs/storyGuidance";
 import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
 import { getMasteryTrainingState, masteryTrainingEndsAt } from "@/libs/train";
+import { isTutorialActive } from "@/libs/tutorial";
 import { moveItem } from "@/utils/array";
 import { calculatePercent } from "@/utils/math";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
@@ -230,6 +231,14 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
   );
 
   if (!userData) return <Loader explanation="Loading your logbook..." />;
+
+  const storyItem = getStoryDockItem(userData);
+  const storyContinuation =
+    !isTutorialActive(userData) &&
+    storyItem?.kind === "chapterReady" &&
+    (storyItem.navigation === "G2" || storyItem.navigation === "G3")
+      ? storyItem
+      : null;
 
   const hasActiveQuests = userData.userQuests.some(
     (entry) => !["tier", "achievement"].includes(entry.quest.questType),
@@ -527,30 +536,46 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
                 }
               />
             )}
-            {!tdDailyDutyDone(userData.silentBladeDutyAt, now) && (
-              <StatusRow
-                label="Shadow Den"
-                title="Daily infiltration contract"
-                detail={`${dailyDuty.ryo.toLocaleString()} ryo, ${dailyDuty.prestige} prestige${userData.villageId ? `, ${dailyDuty.villageTokens} village tokens` : ""}`}
-                action={
-                  <RowAction href="/silentBlade" icon={EyeOff}>
-                    Infiltrate
-                  </RowAction>
-                }
-              />
-            )}
-            {!sbElusiveTaken(userData.silentBladeElusiveAt, now) && (
-              <StatusRow
-                label="Shadow Den"
-                title="Elusive target this week"
-                detail={`One attempt: ${elusiveBounty.ryo.toLocaleString()} ryo, ${elusiveBounty.prestige} prestige${userData.villageId ? `, ${elusiveBounty.villageTokens} village tokens` : ""}`}
-                action={
-                  <RowAction href="/silentBlade" icon={Target}>
-                    Hunt
-                  </RowAction>
-                }
-              />
-            )}
+            {storyContinuation &&
+              (!tdDailyDutyDone(userData.silentBladeDutyAt, now) ||
+                !sbElusiveTaken(userData.silentBladeElusiveAt, now)) && (
+                <StatusRow
+                  label="Optional"
+                  title="Shadow Den"
+                  detail="Daily infiltration and weekly elusive targets"
+                  action={
+                    <RowAction href="/silentBlade" icon={EyeOff}>
+                      View contracts
+                    </RowAction>
+                  }
+                />
+              )}
+            {!storyContinuation &&
+              !tdDailyDutyDone(userData.silentBladeDutyAt, now) && (
+                <StatusRow
+                  label="Shadow Den"
+                  title="Daily infiltration contract"
+                  detail={`${dailyDuty.ryo.toLocaleString()} ryo, ${dailyDuty.prestige} prestige${userData.villageId ? `, ${dailyDuty.villageTokens} village tokens` : ""}`}
+                  action={
+                    <RowAction href="/silentBlade" icon={EyeOff}>
+                      Infiltrate
+                    </RowAction>
+                  }
+                />
+              )}
+            {!storyContinuation &&
+              !sbElusiveTaken(userData.silentBladeElusiveAt, now) && (
+                <StatusRow
+                  label="Shadow Den"
+                  title="Elusive target this week"
+                  detail={`One attempt: ${elusiveBounty.ryo.toLocaleString()} ryo, ${elusiveBounty.prestige} prestige${userData.villageId ? `, ${elusiveBounty.villageTokens} village tokens` : ""}`}
+                  action={
+                    <RowAction href="/silentBlade" icon={Target}>
+                      Hunt
+                    </RowAction>
+                  }
+                />
+              )}
             {training ? (
               <StatusRow
                 label="Training"
@@ -797,7 +822,7 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
       heading: (
         <SectionHeader
           eyebrow="Opportunities"
-          title="Available content"
+          title={storyContinuation ? "Optional activities" : "Available content"}
           id="catalogue-heading"
         />
       ),
@@ -825,20 +850,29 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
         <>
           {dashboard.isLoading && catalogue.length === 0 ? (
             <div
-              className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+              className={cn(
+                "grid gap-3",
+                !storyContinuation && "sm:grid-cols-2 xl:grid-cols-4",
+              )}
               role="status"
               aria-label="Loading available content"
             >
               {[0, 1, 2, 3].map((index) => (
-                <ContentCardSkeleton key={index} />
+                <ContentCardSkeleton key={index} isCompact={!!storyContinuation} />
               ))}
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div
+              className={cn(
+                "grid gap-3",
+                !storyContinuation && "sm:grid-cols-2 xl:grid-cols-4",
+              )}
+            >
               {previewContent.map((entry) => (
                 <ContentCard
                   key={`${entry.category}-${entry.id}`}
                   entry={entry}
+                  isCompact={!!storyContinuation}
                   isBanned={userData.isBanned}
                 />
               ))}
@@ -878,6 +912,10 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
               <LogbookActive />
             ) : dashboard.isLoading ? (
               <Loader explanation="Finding your next activity..." />
+            ) : storyContinuation ? (
+              <div className="text-muted-foreground p-4 text-sm">
+                Your logbook is clear. Continue the story at the Academy.
+              </div>
             ) : recommended ? (
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -942,6 +980,31 @@ export default function ProfileDashboard({ settings }: { settings?: React.ReactN
   };
   return (
     <div className="space-y-8 p-3 sm:p-4">
+      {storyContinuation && (
+        <section aria-labelledby="story-continuation-heading" data-spotlight-panel="">
+          <SectionHeader
+            eyebrow="Continue the story"
+            title={`Chapter ${storyContinuation.chapter.chapter} · ${storyContinuation.chapter.title}`}
+            id="story-continuation-heading"
+          />
+          <div className="bg-card mt-3 rounded-md border px-4">
+            <StatusRow
+              label="Academy"
+              title={
+                storyContinuation.chapter.chapter === 8
+                  ? "Lemu is waiting"
+                  : "Your next chapter is ready"
+              }
+              detail="Pick up the next chapter at the Academy. Daily activities and events below are optional."
+              action={
+                <RowAction href="/academy" icon={BookOpen} variant="default">
+                  Continue story
+                </RowAction>
+              }
+            />
+          </div>
+        </section>
+      )}
       {sectionOrder.map((id, index) => (
         <DashboardSection
           key={id}
@@ -1271,16 +1334,25 @@ function ElapsedMeter({
 function ContentCard({
   entry,
   isBanned,
+  isCompact = false,
 }: {
   entry: DashboardCatalogueEntry;
+  isCompact?: boolean;
   isBanned: boolean;
 }) {
   const destination = dashboardContentHref(entry);
   const actionLabel = dashboardContentActionLabel(entry);
   const badgeLabel = dashboardContentBadgeLabel(entry);
   return (
-    <Card className="group flex flex-row overflow-hidden sm:flex-col">
-      <div className="relative m-3 mr-0 aspect-square w-24 shrink-0 self-start overflow-hidden rounded-md bg-muted sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none">
+    <Card
+      className={cn("group flex flex-row overflow-hidden", !isCompact && "sm:flex-col")}
+    >
+      <div
+        className={cn(
+          "bg-muted relative m-3 mr-0 aspect-square w-24 shrink-0 self-start overflow-hidden rounded-md",
+          !isCompact && "sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none",
+        )}
+      >
         {entry.image ? (
           <Image
             src={entry.image}
@@ -1296,7 +1368,7 @@ function ContentCard({
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <CardHeader className="p-3 pb-1 sm:p-6 sm:pb-2">
+        <CardHeader className={cn("p-3 pb-1", !isCompact && "sm:p-6 sm:pb-2")}>
           <div className="flex h-6 items-center gap-2 overflow-hidden">
             {badgeLabel && (
               <Badge variant="outline" className="shrink-0">
@@ -1318,8 +1390,18 @@ function ContentCard({
           </div>
           <CardTitle className="text-base">{entry.name}</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-1 flex-col gap-2 p-3 pt-0 text-sm sm:p-6 sm:pt-0">
-          <p className="hidden text-muted-foreground sm:line-clamp-3">
+        <CardContent
+          className={cn(
+            "flex flex-1 flex-col gap-2 p-3 pt-0 text-sm",
+            !isCompact && "sm:p-6 sm:pt-0",
+          )}
+        >
+          <p
+            className={cn(
+              "text-muted-foreground hidden",
+              !isCompact && "sm:line-clamp-3",
+            )}
+          >
             {stripHtmlPreview(entry.description) ||
               "No description has been published."}
           </p>
@@ -1352,14 +1434,24 @@ function ContentCard({
 }
 
 /** Placeholder with the card's layout at each breakpoint, so loading does not shift the page. */
-function ContentCardSkeleton() {
+function ContentCardSkeleton({ isCompact = false }: { isCompact?: boolean }) {
   return (
-    <Card className="flex flex-row overflow-hidden sm:flex-col" aria-hidden="true">
-      <Skeleton className="m-3 mr-0 aspect-square w-24 shrink-0 self-start rounded-md sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-6">
+    <Card
+      className={cn("flex flex-row overflow-hidden", !isCompact && "sm:flex-col")}
+      aria-hidden="true"
+    >
+      <Skeleton
+        className={cn(
+          "m-3 mr-0 aspect-square w-24 shrink-0 self-start rounded-md",
+          !isCompact && "sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none",
+        )}
+      />
+      <div
+        className={cn("flex min-w-0 flex-1 flex-col gap-2 p-3", !isCompact && "sm:p-6")}
+      >
         <Skeleton className="h-6 w-24" />
         <Skeleton className="h-5 w-3/4" />
-        <div className="hidden space-y-1.5 sm:block">
+        <div className={cn("hidden space-y-1.5", !isCompact && "sm:block")}>
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-2/3" />
