@@ -2177,7 +2177,7 @@ const useHighlightPlacement = <Step extends { id: string }>({
     shape: SpotlightShape;
     pin: string | undefined;
   } | null>(null);
-  // Placement of the current highlight, keyed by step, element and width. One owner
+  // Placement of the current highlight, keyed by step, element and viewport size. One owner
   // decides where a highlight belongs, so scrolling never fights itself.
   const placementRef = React.useRef<{
     key: string;
@@ -2267,9 +2267,9 @@ const useHighlightPlacement = <Step extends { id: string }>({
       // placement is good it latches, so a player who then scrolls the highlight
       // away is never fought. The attempt cap stops a target that can never be
       // placed well from scrolling on every tick.
-      // A rotated phone or a resized window is a new layout, placed afresh. Height is left
-      // out: a phone's address bar changes it as the player scrolls.
-      const targetKey = `${currentStepConfig.id}:${highlightInfo.element.id}:${window.innerWidth}`;
+      // A resized viewport is a new layout: a shorter screen can leave a settled target
+      // behind the dock even when its width and the target's size stay the same.
+      const targetKey = `${currentStepConfig.id}:${highlightInfo.element.id}:${window.innerWidth}:${window.innerHeight}`;
       const isNewTarget = placementRef.current.key !== targetKey;
       const isDockReturning =
         isNewTarget && !!document.querySelector('[data-dodge-highlight="true"]');
@@ -2370,9 +2370,20 @@ const useHighlightPlacement = <Step extends { id: string }>({
           before.width / 4 &&
         before.height + 32 > panel.top - view.top;
       if (isCrowded && rectsOverlap(before, panel)) setPanelCrowdsHighlight(true);
-      if (isCrowded && !isGliding && placement.attempts === 0) {
-        placement.attempts = 1;
-        placement.glide = glidePage(view, before.top - view.top - 16);
+      if (isCrowded && !placement.settled && !isGliding && placement.attempts < 5) {
+        // Recheck after the lesson folds or gains its recovery controls. Keep the whole
+        // target above the dock where possible, using the top edge on a short screen.
+        const top = Math.max(
+          view.top,
+          Math.min(view.top + 16, panel.top - before.height),
+        );
+        if (before.top > top + 1) {
+          placement.attempts += 1;
+          placement.glide = glidePage(view, before.top - top);
+        } else {
+          placement.settled = true;
+          placement.settledScrollY = scrollTop;
+        }
       }
       if (
         !placement.settled &&

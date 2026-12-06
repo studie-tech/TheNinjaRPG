@@ -18,7 +18,11 @@ import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import { updateUserCache } from "@/utils/userCache";
-import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import {
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+  swapProperty,
+} from "../setup/browserGlobals";
 
 const key = [["profile", "getUser"], { type: "query" }];
 const profile = (money = 100, userId = "actor", tutorialOn = true) => ({
@@ -597,6 +601,82 @@ describe("TutorialAssistant guided lessons", () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
     act(() => getDefaultStore().set(guidedLessonAtom, null));
     expect(view.getByRole("region", { name: "Tutorial: Welcome" })).toBeTruthy();
+  });
+
+  it("reveals the complete choices again after a height-only viewport resize", async () => {
+    let scrollY = 0;
+    let hasRecoveryControls = false;
+    const restores = [
+      swapProperty(window, "innerWidth", 375),
+      swapProperty(window, "innerHeight", 844),
+      swapProperty(window, "matchMedia", undefined),
+    ];
+    const originalScroll = Object.getOwnPropertyDescriptor(window, "scrollY");
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      get: () => scrollY,
+    });
+    restores.push(
+      swapProperty(document, "scrollingElement", {
+        scrollHeight: 1400,
+        clientHeight: 667,
+        scrollBy: ({ top }: { top: number }) => {
+          scrollY += top;
+        },
+      }),
+    );
+    try {
+      getDefaultStore().set(guidedLessonAtom, {
+        id: "choices",
+        step: { id: "choose", title: "Choose your strengths", target: "#choices" },
+      });
+      const view = render(
+        <>
+          <div
+            id="choices"
+            ref={(element) => {
+              if (element)
+                element.getBoundingClientRect = () =>
+                  new DOMRect(20, 350 - scrollY, 335, 328);
+            }}
+          />
+          {assistantElement()}
+        </>,
+      );
+      const dock = view.container.querySelector<HTMLElement>("[data-activity-dock]");
+      if (!dock) throw new Error("No dock");
+      dock.getBoundingClientRect = () =>
+        new DOMRect(
+          12,
+          window.innerHeight === 844 ? 600 : hasRecoveryControls ? 324 : 359,
+          351,
+          hasRecoveryControls ? 247 : 212,
+        );
+      await waitFor(() => expect(scrollY).toBeGreaterThan(0));
+      const initialScroll = scrollY;
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: 667 });
+      window.dispatchEvent(new Event("resize"));
+      await waitFor(() => expect(scrollY).toBeGreaterThan(initialScroll));
+      const choices = document.getElementById("choices");
+      expect(choices?.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+      expect(choices?.getBoundingClientRect().bottom).toBeLessThan(359);
+      // The stuck-step recovery footer can grow the dock after its text has folded.
+      await new Promise((done) => setTimeout(done, 300));
+      hasRecoveryControls = true;
+      window.dispatchEvent(new Event("resize"));
+      await waitFor(() => expect(choices?.getBoundingClientRect().top).toBe(0));
+      // Once placed, scrolling back to the page heading belongs to the player.
+      await new Promise((done) => setTimeout(done, 300));
+      scrollY -= 40;
+      const playerScroll = scrollY;
+      window.dispatchEvent(new Event("scroll"));
+      await new Promise((done) => setTimeout(done, 500));
+      expect(scrollY).toBe(playerScroll);
+    } finally {
+      for (const restore of restores.reverse()) restore();
+      if (originalScroll) Object.defineProperty(window, "scrollY", originalScroll);
+      else Reflect.deleteProperty(window, "scrollY");
+    }
   });
 
   it("steps aside for each step in turn while the page cannot scroll a target clear", async () => {
