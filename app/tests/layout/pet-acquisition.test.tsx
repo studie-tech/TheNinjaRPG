@@ -1115,6 +1115,12 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
     expect(document.activeElement).toBe(
       handedOver.view.getByRole("heading", { name: /Species/ }),
     );
+    const designButton = handedOver.view.getByRole("button", { name: "Design my own" });
+    designButton.focus();
+    fireEvent.click(designButton);
+    expect(document.activeElement).toBe(
+      handedOver.view.getByRole("heading", { name: /Species/ }),
+    );
     for (const field of [
       "speciesId",
       "paletteIndex",

@@ -410,8 +410,11 @@ export function PetAcquisition() {
             isBusy={isBusy}
             onAdopt={() => void adoptPup()}
             onDesign={() => {
-              shouldFocusStage.current = true;
-              setPrefersDesign(true);
+              if (prefersDesign) stageHeading.current?.focus();
+              else {
+                shouldFocusStage.current = true;
+                setPrefersDesign(true);
+              }
             }}
           />
         ) : (

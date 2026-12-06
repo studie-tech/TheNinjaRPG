@@ -976,6 +976,20 @@ describe("fight placement", () => {
     ).toBe(false);
   });
 
+  it.each([0, 1])(
+    "explains companion combat before the exam with %i existing bonds",
+    (petAcquisitions) => {
+      const walk = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-walk");
+      const view = show(walk, { petAcquisitions }, "/travel");
+      const text = lesson(view, "The exam hall").textContent;
+      expect(text).toContain("portrait is ready");
+      expect(text).toContain("acts on its own");
+      expect(text).toContain("Profile → Pet");
+      expect(text).toContain("Join me in battle");
+      expect(state.saveStep).not.toHaveBeenCalled();
+    },
+  );
+
   it("says where it is going while a battle starts, never an empty dock", () => {
     vi.useFakeTimers();
     const walk = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-walk");
