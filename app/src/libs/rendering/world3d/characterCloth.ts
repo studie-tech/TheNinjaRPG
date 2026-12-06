@@ -36,8 +36,9 @@ export const extendCharacterClothRig = (
     const parent =
       byName.get(source.parent.name) ??
       (source.parent.userData.characterCloth ? add(source.parent, active) : undefined);
-    if (!parent || controllers.size >= 16 || bones.length >= 128)
-      throw new Error("Cloth needs an available parent and at most 16 extra joints");
+    // Individually bounded pieces share the character's total rig budget when worn together.
+    if (!parent || bones.length >= 128)
+      throw new Error("Cloth needs an available parent and at most 128 total joints");
     const bone = new Bone();
     bone.name = source.name;
     bone.position.copy(source.position);
@@ -60,7 +61,7 @@ export const extendCharacterClothRig = (
     for (const mesh of piece.meshes)
       for (const bone of mesh.skeleton.bones)
         if (bone.userData.characterCloth) add(bone);
-  if (controllers.size > 16) throw new Error("Cloth needs at most 16 secondary joints");
+  if (bones.length > 128) throw new Error("Cloth needs at most 128 total joints");
   if (!controllers.size) return [];
   root.updateMatrixWorld(true);
   const depth = (bone: Object3D) => {
