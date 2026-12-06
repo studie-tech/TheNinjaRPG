@@ -67,15 +67,23 @@ const renderDialogStep = (
   overworldPlacementId?: string,
   /** A finished training objective before the dialog, with its reward claimed or not. */
   trainingCollected?: boolean,
+  tutorialOn = false,
 ) => {
   const training = trainingCollected !== undefined;
   mockUserContextValue({
-    data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
+    data: {
+      userId: "viewer",
+      role: "USER",
+      status: "AWAKE",
+      dailyMissions: 0,
+      tutorialOn,
+      tutorialStep: 5,
+    },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
   const quest = {
-    id: "larry",
+    id: tutorialOn ? TUTORIAL_STARTER_QUEST_ID : "larry",
     name: "Overland",
     questType: "event",
     description: "",
@@ -101,7 +109,7 @@ const renderDialogStep = (
           nextObjectiveId: [{ text: "Tell me more", nextObjectiveId: "ask" }],
         },
       ],
-      reward: {},
+      reward: { reward_money: 1234 },
     },
   };
   return render(
@@ -157,6 +165,25 @@ describe("logbook dialog steps", () => {
     renderDialogStep("larry-placement");
     expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("continues in person");
+  });
+
+  it("leads a tutorial claim with the earned reward and folds the final payout and next dialogue", () => {
+    const { container } = renderDialogStep(undefined, false, true);
+    const claim = screen.getByRole("button", { name: "Claim 1,000 XP" });
+    const finalRewards = screen.getByText("Final quest rewards").closest("details");
+    expect(finalRewards?.open).toBe(false);
+    expect(
+      claim.compareDocumentPosition(finalRewards!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText("Hello there")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show dialogue (1)" }));
+    expect(screen.getByText("Hello there")).toBeTruthy();
+    expect(container.querySelectorAll("#tutorial-objective-claim")).toHaveLength(1);
+    cleanup();
+    renderDialogStep(undefined, true, true);
+    expect(screen.queryByText("Final quest rewards")).toBeNull();
+    expect(screen.getByText("Hello there")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tell me more" })).toBeTruthy();
   });
 
   it("holds the next answer until the finished objective's reward is claimed", () => {
