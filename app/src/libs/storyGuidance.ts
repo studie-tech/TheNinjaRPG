@@ -157,12 +157,28 @@ export const isLapsedPlayer = (
 
 /**
  * What the dock shows once the Academy Trials are over, most urgent first, so it is
- * never empty: a level-up waiting, the story chapter to pick up or keep working on,
+ * never empty: the story chapter to pick up or keep working on, a level-up waiting,
  * the next chapter as progress towards its level, then the best thing to do today.
  */
 export const getStoryDockItem = (user: StoryUser): StoryDockItem | null => {
   if (!user.rank || user.rank === "STUDENT") return null;
   if (isPromoted(user.rank)) return null;
+  const story = getStoryProgress(user);
+  const isExamReady = !story.examDone && user.level >= EXAM_LEVEL;
+  const { current, currentQuestId } = story;
+  if (
+    !isExamReady &&
+    current &&
+    currentQuestId &&
+    (story.isCurrentActive || story.isCurrentUnlocked)
+  ) {
+    return {
+      kind: story.isCurrentActive ? "chapterActive" : "chapterReady",
+      chapter: current,
+      questId: currentQuestId,
+      navigation: getNavigationLevel(current, user.guidanceLevel),
+    };
+  }
   // The level-up rules only read rank, level, experience and the village name.
   if (!levelUpBlock(user as Parameters<typeof levelUpBlock>[0]))
     return { kind: "levelUp", level: user.level + 1 };
@@ -171,21 +187,9 @@ export const getStoryDockItem = (user: StoryUser): StoryDockItem | null => {
   const assigned = { ...user, experience: user.experience + unassigned };
   if (unassigned > 0 && !levelUpBlock(assigned as Parameters<typeof levelUpBlock>[0]))
     return { kind: "assignXp", experience: unassigned };
-  const story = getStoryProgress(user);
-  if (!story.examDone && user.level >= EXAM_LEVEL) {
+  if (isExamReady)
     return story.isExamActive ? { kind: "examActive" } : { kind: "exam" };
-  }
-  const { current, currentQuestId } = story;
   if (current && currentQuestId) {
-    const navigation = getNavigationLevel(current, user.guidanceLevel);
-    if (story.isCurrentActive || story.isCurrentUnlocked) {
-      return {
-        kind: story.isCurrentActive ? "chapterActive" : "chapterReady",
-        chapter: current,
-        questId: currentQuestId,
-        navigation,
-      };
-    }
     const needed = calcLevelRequirements(current.level - 1);
     const from = current.level > 2 ? calcLevelRequirements(current.level - 2) : 0;
     const progress =
@@ -198,7 +202,7 @@ export const getStoryDockItem = (user: StoryUser): StoryDockItem | null => {
       xpToGo: Math.max(0, Math.round(needed - user.experience)),
       progress,
       sources: getXpSources(user, story.openLeadIds.length),
-      navigation,
+      navigation: getNavigationLevel(current, user.guidanceLevel),
     };
   }
   return { kind: "daily", sources: getXpSources(user, story.openLeadIds.length) };
