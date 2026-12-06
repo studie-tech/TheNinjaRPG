@@ -263,6 +263,7 @@ export const CharacterEquipmentFields = <
                   <div className="space-y-2 border-t pt-3">
                     <CharacterColorSwatches
                       label="Equipment colour"
+                      palette={selectedDesign.materialPalette}
                       value={field.value || "AUTO"}
                       values={["AUTO", ...availableColors]}
                       automaticLabel={
@@ -328,6 +329,7 @@ export const CharacterEquipmentFields = <
                             <div className="space-y-1">
                               <CharacterColorSwatches
                                 label={`${characterMaterialLabel(selectedDesign, channel)} colour`}
+                                palette={selectedDesign.materialPalette}
                                 value={values[channel] ?? "AUTO"}
                                 values={["AUTO", ...palettes]}
                                 automaticLabel={
