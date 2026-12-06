@@ -10,71 +10,75 @@ import {
   Vector4,
 } from "three";
 
-/** Preserve additional garment influences in colour, shadow, bounds and picking passes. */
+/** Preserve garment influences and opt-in ground contacts in colour, shadow, bounds and picking passes. */
 export const configureCharacterSkinning = (root: Object3D) => {
-  const materials = new Map<Material, Material>();
-  let depth: MeshDepthMaterial | undefined;
-  let distance: MeshDistanceMaterial | undefined;
+  const materials = new Map<string, Material>();
+  const shadows = new Map<string, [MeshDepthMaterial, MeshDistanceMaterial]>();
   root.traverseVisible((object) => {
-    if (
-      !(object instanceof SkinnedMesh) ||
-      !object.geometry.hasAttribute("skinWeight1")
-    )
-      return;
+    if (!(object instanceof SkinnedMesh)) return;
+    const extra = object.geometry.hasAttribute("skinWeight1"),
+      floor = object.geometry.hasAttribute("_cloth_floor");
+    if (!extra && !floor) return;
+    const features = `${extra}/${floor}`;
     const material = (source: Material) => {
-      let derived = materials.get(source);
+      const variant = `${source.uuid}/${features}`;
+      let derived = materials.get(variant);
       if (!derived) {
         derived = source.clone();
         const before = source.onBeforeCompile;
         const key = source.customProgramCacheKey();
         derived.onBeforeCompile = (shader, renderer) => {
           before.call(derived, shader, renderer);
-          extendCharacterSkinShader(shader);
+          extendCharacterSkinShader(shader, { extra, floor });
         };
-        derived.customProgramCacheKey = () => `${key}/character-eight-weights-v2`;
-        materials.set(source, derived);
+        derived.customProgramCacheKey = () => `${key}/character-skin-v3/${features}`;
+        materials.set(variant, derived);
       }
       return derived;
     };
     object.material = Array.isArray(object.material)
       ? object.material.map(material)
       : material(object.material);
-    if (!depth || !distance) {
-      depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
-      distance = new MeshDistanceMaterial();
-      patchSkinShader(depth);
-      patchSkinShader(distance);
+    let passes = shadows.get(features);
+    if (!passes) {
+      passes = [
+        new MeshDepthMaterial({ depthPacking: RGBADepthPacking }),
+        new MeshDistanceMaterial(),
+      ];
+      for (const pass of passes) {
+        pass.onBeforeCompile = (shader) =>
+          extendCharacterSkinShader(shader, { extra, floor });
+        pass.customProgramCacheKey = () => `character-skin-v3/${features}`;
+      }
+      shadows.set(features, passes);
     }
-    object.customDepthMaterial = depth;
-    object.customDistanceMaterial = distance;
+    [object.customDepthMaterial, object.customDistanceMaterial] = passes;
     object.applyBoneTransform = applyCharacterBoneTransform;
   });
   return () => {
     for (const material of materials.values()) material.dispose();
-    depth?.dispose();
-    distance?.dispose();
+    for (const passes of shadows.values()) for (const pass of passes) pass.dispose();
   };
 };
 
-const patchSkinShader = (material: Material) => {
-  material.onBeforeCompile = extendCharacterSkinShader;
-  material.customProgramCacheKey = () => "character-eight-weights-v2";
-};
-
-/** Apply additional garment influences to position and normal skinning in colour and shadow shaders. */
-export const extendCharacterSkinShader = (shader: { vertexShader: string }) => {
-  shader.vertexShader = shader.vertexShader
-    .replace(
-      "#include <skinning_pars_vertex>",
-      `#include <skinning_pars_vertex>
+/** Share extra skin influences and local cloth-floor projection across individual, crowd and visibility passes. */
+export const extendCharacterSkinShader = (
+  shader: { vertexShader: string },
+  { extra = true, floor = false } = {},
+) => {
+  if (extra)
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <skinning_pars_vertex>",
+        `#include <skinning_pars_vertex>
       #ifdef USE_SKINNING
         attribute vec4 skinIndex1;
         attribute vec4 skinWeight1;
       #endif`,
-    )
-    .replace(
-      "#include <skinbase_vertex>",
-      `#include <skinbase_vertex>
+      )
+      .replace(
+        "#include <skinbase_vertex>",
+        `#include <skinbase_vertex>
       #ifdef USE_SKINNING
         mat4 characterExtraSkin = mat4(0.0);
         if (any(greaterThan(skinWeight1, vec4(0.0)))) {
@@ -88,21 +92,32 @@ export const extendCharacterSkinShader = (shader: { vertexShader: string }) => {
             characterExtraSkin += getBoneMatrix(skinIndex1.w) * skinWeight1.w;
         }
       #endif`,
-    )
-    .replace(
-      "#include <skinning_vertex>",
-      ShaderChunk.skinning_vertex.replace(
-        "transformed =",
-        "skinned += characterExtraSkin * skinVertex;\ntransformed =",
-      ),
-    )
-    .replace(
-      "#include <skinnormal_vertex>",
-      ShaderChunk.skinnormal_vertex.replace(
-        "skinMatrix = bindMatrixInverse",
-        "skinMatrix += characterExtraSkin;\nskinMatrix = bindMatrixInverse",
-      ),
-    );
+      )
+      .replace(
+        "#include <skinning_vertex>",
+        ShaderChunk.skinning_vertex.replace(
+          "transformed =",
+          "skinned += characterExtraSkin * skinVertex;\ntransformed =",
+        ),
+      )
+      .replace(
+        "#include <skinnormal_vertex>",
+        ShaderChunk.skinnormal_vertex.replace(
+          "skinMatrix = bindMatrixInverse",
+          "skinMatrix += characterExtraSkin;\nskinMatrix = bindMatrixInverse",
+        ),
+      );
+  if (floor)
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <skinning_pars_vertex>",
+        "#include <skinning_pars_vertex>\nattribute float _cloth_floor;",
+      )
+      .replace(
+        "#include <project_vertex>",
+        `if (_cloth_floor > 0.0) transformed.y = max(transformed.y, _cloth_floor);
+        #include <project_vertex>`,
+      );
 };
 
 const base = new Vector4(),
@@ -136,6 +151,7 @@ function applyCharacterBoneTransform(
   for (const [jointName, weightName] of skinAttributes) {
     const joints = this.geometry.getAttribute(jointName);
     const weights = this.geometry.getAttribute(weightName);
+    if (!joints || !weights) continue;
     for (let component = 0; component < 4; component++) {
       const weight = weights.getComponent(index, component);
       if (weight === 0) continue;
@@ -148,5 +164,9 @@ function applyCharacterBoneTransform(
     }
   }
   if (isDirection) target.w = base.w;
-  return target.applyMatrix4(this.bindMatrixInverse);
+  target.applyMatrix4(this.bindMatrixInverse);
+  // Cloth rests on the upright actor's local ground in GPU, bounds and picking paths alike.
+  const floor = this.geometry.getAttribute("_cloth_floor")?.getX(index) ?? 0;
+  if (!isDirection && floor > 0) target.y = Math.max(target.y, floor);
+  return target;
 }

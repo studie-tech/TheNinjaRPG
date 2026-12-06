@@ -287,6 +287,71 @@ it("instances eight-weight clothing and rigid equipment with independent poses a
   expect(materialDispose).not.toHaveBeenCalled();
 });
 
+it("keeps opted-in cloth ground contact in crowd colour and both shadow passes", () => {
+  const f = fixture();
+  f.geometry.setAttribute(
+    "_cloth_floor",
+    new Float32BufferAttribute([0.006, 0.006, 0.006], 1),
+  );
+  const release = configureCharacterSkinning(f.root),
+    crowd = createCharacterCrowd(f, [f.clip], 2);
+  cleanups.push(release, crowd.dispose);
+  const mesh = crowd.container.children.find(
+    (part) =>
+      part instanceof InstancedMesh && part.geometry.hasAttribute("_cloth_floor"),
+  );
+  if (!(mesh instanceof InstancedMesh) || Array.isArray(mesh.material))
+    throw new Error("Missing crowd garment");
+  for (const material of [
+    mesh.material,
+    mesh.customDepthMaterial,
+    mesh.customDistanceMaterial,
+  ]) {
+    if (!material) throw new Error("Missing crowd cloth pass");
+    const shader = {
+      uniforms: {},
+      vertexShader:
+        "#include <skinning_pars_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\n#include <project_vertex>",
+      fragmentShader: "",
+    };
+    material.onBeforeCompile(
+      shader as Parameters<typeof material.onBeforeCompile>[0],
+      {} as Parameters<typeof material.onBeforeCompile>[1],
+    );
+    expect(shader.vertexShader).toContain(
+      "transformed.y = max(transformed.y, _cloth_floor)",
+    );
+    expect(shader.vertexShader).toContain("attribute vec3 crowdPose");
+  }
+  expect(mesh.geometry.getAttribute("_cloth_floor").getX(0)).toBeCloseTo(0.006, 6);
+});
+
+it("restores dropped equipment before measuring crowd attachment reference matrices", () => {
+  const f = fixture(),
+    socket = new Group();
+  f.hand.add(socket);
+  socket.add(f.weapon);
+  const release = configureCharacterEquipment(f.root, [socket]),
+    clip = new AnimationClip("die", 1, [
+      new NumberKeyframeTrack("Hand.position[y]", [0, 1], [1, 0.02]),
+    ]),
+    mixer = new AnimationMixer(f.root);
+  mixer.clipAction(clip).setLoop(LoopOnce, 1).play();
+  mixer.setTime(0.9);
+  sampleCharacterEquipment(f.root, mixer, clip, 0.9);
+  expect(socket.parent).not.toBe(f.hand);
+  const atlas = createCharacterPoseAtlas(f, [f.clip]),
+    data = atlas.texture.image.data;
+  if (!(data instanceof Float32Array)) throw new Error("Missing crowd pose data");
+  const matrix = new Matrix4().fromArray(data, f.skeleton.bones.length * 16);
+  expect(matrix.elements).toEqual(new Matrix4().elements);
+  expect(socket.parent).toBe(f.hand);
+  atlas.dispose();
+  release();
+  mixer.stopAllAction();
+  mixer.uncacheRoot(f.root);
+});
+
 it("keeps an authored attack reversal between uniform samples and removes the template's world transform", () => {
   const f = fixture();
   f.root.position.set(12, 0, 3);

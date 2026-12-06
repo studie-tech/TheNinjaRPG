@@ -85,6 +85,18 @@ export const characterPartGeometry = (
     positions[vertex * 3 + 2] = position.getZ(vertex);
   }
   const geometry = source.geometry.clone();
+  const floor = geometry.getAttribute("_cloth_floor");
+  if (floor) {
+    let valid = floor.itemSize === 1 && floor.count === position.count;
+    for (let index = 0; valid && index < floor.count; index++) {
+      const value = floor.getX(index);
+      valid = Number.isFinite(value) && value >= 0 && value <= 0.05;
+    }
+    if (!valid) {
+      geometry.dispose();
+      throw new Error("Cloth floor contacts need bounded local clearances");
+    }
+  }
   // Equivalent bounded labels must share a storage type so independently authored parts can batch.
   for (const name of ["_surface", "_body_region", "_dye_channel", "_dye_region"]) {
     const attribute = geometry.getAttribute(name);
