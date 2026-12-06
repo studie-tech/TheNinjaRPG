@@ -1100,8 +1100,9 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
     expect(offer.textContent).toContain("The pup you rescued");
     expect(offer.textContent).not.toMatch(/hound/i);
 
-    // The pup and a design of one's own are offered as equal choices.
-    expect(offer.textContent).toContain("Design your own");
+    expect(offer.textContent).toContain("Design your own (optional)");
+    expect(handedOver.view.queryByRole("group", { name: "Species" })).toBeNull();
+    expect(handedOver.view.queryByRole("button", { name: "Continue" })).toBeNull();
     // The lesson points at one control at a time: the choice, then the designer's.
     const { container } = handedOver.view;
     const target = () =>
@@ -1111,6 +1112,9 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
     expect(target()).toEqual(["tutorial-sanctuary-pup"]);
     fireEvent.click(handedOver.view.getByRole("button", { name: "Design my own" }));
     expect(target()).toEqual(["tutorial-pet-speciesId"]);
+    expect(document.activeElement).toBe(
+      handedOver.view.getByRole("heading", { name: /Species/ }),
+    );
     for (const field of [
       "speciesId",
       "paletteIndex",
