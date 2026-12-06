@@ -5,7 +5,11 @@ import {
   validateCharacterModelDocument,
   validateCharacterModelResources,
 } from "@/server/utils/characterModels";
-import { nativeCharacterModel } from "../../setup/nativeCharacterModel";
+import { characterModelProfileValidator } from "@/validators/characterModel";
+import {
+  nativeCharacterAnimations,
+  nativeCharacterModel,
+} from "../../setup/nativeCharacterModel";
 
 const variant = nativeCharacterModel().variants.male.main[0]!;
 const document = () => ({
@@ -113,6 +117,142 @@ const validateZonedModel = (
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
   return validateCharacterModelResources(model, null);
 };
+
+/** Small real motion buffers exercise publication validation without downloading production clips. */
+const customBodyResources = (motion?: {
+  name?: string;
+  target?: string;
+  times?: readonly number[];
+  values?: readonly number[];
+  external?: boolean;
+}) => {
+  const model = nativeCharacterModel("custom-body"),
+    payloads = new Map<string, Uint8Array>();
+  model.metadata.category = "body";
+  const resource = (id: string, raw: Uint8Array) => {
+    const bytes = gzipSync(raw),
+      ref = {
+        url: `https://uploadthing.b-cdn.net/f/custom-${id}`,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        bytes: bytes.length,
+        decodedBytes: raw.length,
+      };
+    payloads.set(ref.url, bytes);
+    return ref;
+  };
+  const media = resource("body", zonedModel([0, 0, 0]));
+  const motions = nativeCharacterAnimations();
+  for (const name of Object.keys(motions) as (keyof typeof motions)[]) {
+    const options = name === "walk" ? motion : undefined;
+    const times = new Float32Array(options?.times ?? [0, 1]),
+      values = new Float32Array(options?.values ?? [0, 0, 0, 0, 1, 0]),
+      binary = new Uint8Array(times.byteLength + values.byteLength);
+    binary.set(new Uint8Array(times.buffer));
+    binary.set(new Uint8Array(values.buffer), times.byteLength);
+    motions[name] = resource(
+      name,
+      glb(
+        {
+          asset: { version: "2.0" },
+          scene: 0,
+          scenes: [{ nodes: [0] }],
+          nodes: [{ name: options?.target ?? "root" }],
+          buffers: [
+            {
+              byteLength: binary.byteLength,
+              ...(options?.external ? { uri: "https://example.com/private.bin" } : {}),
+            },
+          ],
+          bufferViews: [
+            { buffer: 0, byteLength: times.byteLength },
+            { buffer: 0, byteOffset: times.byteLength, byteLength: values.byteLength },
+          ],
+          accessors: [
+            { bufferView: 0, count: times.length, type: "SCALAR", componentType: 5126 },
+            {
+              bufferView: 1,
+              count: values.length / 3,
+              type: "VEC3",
+              componentType: 5126,
+            },
+          ],
+          animations: [
+            {
+              name: options?.name ?? name,
+              samplers: [{ input: 0, output: 1, interpolation: "LINEAR" }],
+              channels: [{ sampler: 0, target: { node: 0, path: "translation" } }],
+            },
+          ],
+        },
+        binary,
+      ),
+    );
+  }
+  for (const body of ["male", "female"] as const) {
+    model.variants[body].main[0]!.media = media;
+    model.variants[body].animations = motions;
+  }
+  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const bytes = payloads.get(String(url));
+    if (!bytes) throw new Error("Unexpected custom body resource");
+    return new Response(bytes.slice().buffer as ArrayBuffer);
+  });
+  return { model, motions, read };
+};
+
+it("validates each custom body clip once across shared body variants and reuses unchanged validation", async () => {
+  const f = customBodyResources();
+  const saved = await validateCharacterModelResources(f.model, null);
+  expect(saved.variants.female.animations).toEqual(f.motions);
+  expect(f.read).toHaveBeenCalledTimes(14);
+  f.read.mockClear();
+  await validateCharacterModelResources(saved, saved);
+  expect(f.read).not.toHaveBeenCalled();
+});
+
+it.each([
+  [{ name: "idle" }, "incorrect name"],
+  [{ target: "another-body-joint" }, "unique body joints"],
+  [{ times: [0, 0] }, "finite ordered keyframes"],
+  [{ times: [0, 31] }, "finite ordered keyframes"],
+  [{ values: [0, 0, 0, Number.NaN, 1, 0] }, "finite ordered keyframes"],
+  [{ external: true }, ""],
+] as const)(
+  "rejects invalid custom body motion %j before publication",
+  async (motion, message) => {
+    const f = customBodyResources(motion);
+    await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+      message,
+    );
+  },
+);
+
+it("requires a complete texture-free custom motion set on a skinned body", () => {
+  const f = customBodyResources();
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(true);
+  const incomplete = structuredClone(f.model);
+  Reflect.deleteProperty(incomplete.variants.male.animations!, "walk");
+  expect(characterModelProfileValidator.safeParse(incomplete).success).toBe(false);
+  f.model.metadata.category = "equipment";
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+  f.model.metadata.category = "body";
+  f.model.variants.male.main[0]!.parts[0]!.skinned = false;
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+  f.model.variants.male.main[0]!.parts[0]!.skinned = true;
+  f.motions.walk.decodedBytes = 2 * 1024 * 1024 + 1;
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+  f.motions.walk.decodedBytes = 200;
+  f.motions.walk.textures = [
+    {
+      url: "https://uploadthing.b-cdn.net/f/custom-motion-image",
+      sha256: "b".repeat(64),
+      bytes: 100,
+      width: 1,
+      height: 1,
+    },
+  ];
+  expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+});
 
 it("imports garment dye regions without treating their fabric as natural body coverage", async () => {
   const result = await validateZonedModel([2, 2, 2]);

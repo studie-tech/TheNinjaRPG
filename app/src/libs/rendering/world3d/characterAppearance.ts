@@ -41,6 +41,8 @@ export const loadCharacterModelAppearance = async (
     sources?: CharacterModelSources;
     profiles?: ReadonlyMap<string, CharacterModelProfile>;
     detail?: CharacterModelDetail;
+    /** Crowd poses load beside geometry once the body's immutable motion sources are known. */
+    animations?: readonly CharacterAnimationName[];
   } = {},
 ) => {
   signal.throwIfAborted();
@@ -93,11 +95,18 @@ export const loadCharacterModelAppearance = async (
       definitions,
       requestedAnimation,
     );
-    const animation = acquireCharacterModelAnimation(
-      appearance.body,
-      requestedAnimation,
+    const custom = plan.find((piece) => piece.animations);
+    const animations = new Map(
+      [...new Set([requestedAnimation, ...(options.animations ?? [])])].map((name) => {
+        const lease = acquireCharacterModelAnimation(
+          appearance.body,
+          name,
+          custom?.animations,
+        );
+        releases.push(lease.release);
+        return [name, lease.resource] as const;
+      }),
     );
-    releases.push(animation.release);
     const load = (reference: Parameters<typeof acquireModelMedia>[0]) => {
       signal.throwIfAborted();
       const lease = acquireModelMedia(reference);
@@ -105,7 +114,7 @@ export const loadCharacterModelAppearance = async (
       return lease.resource;
     };
     const canonical = definitions.get("body");
-    const rig = canonical?.variants[appearance.body].main[0];
+    const rig = custom?.variant ?? canonical?.variants[appearance.body].main[0];
     if (!rig) throw new Error("Canonical character rig is unavailable");
     const detail = options.detail ?? "full";
     const variants = [rig, ...plan.map((piece) => piece.variant)];
@@ -113,7 +122,7 @@ export const loadCharacterModelAppearance = async (
       (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
     const [base, clip, pieces] = await Promise.all([
       load(media(rig, detail)),
-      animation.resource,
+      Promise.all(animations.values()).then(() => animations.get(requestedAnimation)!),
       Promise.all(
         plan.map(async (piece) => {
           const model = await load(media(piece.variant, detail));
@@ -130,6 +139,7 @@ export const loadCharacterModelAppearance = async (
     return {
       ...actor,
       clip,
+      ...(custom?.animations ? { animationSources: custom.animations } : {}),
       dispose,
       /** Missing tiers share full geometry without rebuilding it on every zoom update. */
       matchesDetail: (next: CharacterModelDetail) =>
@@ -243,6 +253,9 @@ export const characterModelAppearancePlan = (
         variant,
         colors,
         hiddenRegions: masks.get(layer),
+        ...(profile.metadata.category === "body" && variants.animations
+          ? { animations: variants.animations }
+          : {}),
       }));
     });
 };
