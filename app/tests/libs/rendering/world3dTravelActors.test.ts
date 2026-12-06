@@ -131,7 +131,7 @@ it("loads the authored NPC outfit and shared walk clip instead of its image", as
   await settle();
   const appearance = f.load.mock.calls[0]?.[0];
   expect(appearance?.layers.some((layer) => layer.profile === "scarf")).toBe(true);
-  expect(f.clip).toHaveBeenCalledWith("male", "walk");
+  expect(f.clip).toHaveBeenCalledWith("male", "walk", undefined);
   expect([...f.actors.records.values()][0]?.model).toBeDefined();
 });
 

@@ -50,6 +50,7 @@ export const createCharacterMotionCrowds = async (
     family: Family,
     detail: CharacterModelDetail,
     request: AbortSignal,
+    initial?: Geometry["models"][number],
   ) => {
     const geometry: Geometry = { selected: new Map(), crowds: [], models: [] };
     owned.add(geometry);
@@ -57,12 +58,13 @@ export const createCharacterMotionCrowds = async (
       const names = [...family.clips.keys()];
       for (const name of names) {
         if (geometry.selected.has(name)) continue;
-        const model = await loadCharacterModelAppearance(
-          family.appearance,
-          name,
-          request,
-          { sources, detail },
-        );
+        const model =
+          initial && name === names[0]
+            ? initial
+            : await loadCharacterModelAppearance(family.appearance, name, request, {
+                sources,
+                detail,
+              });
         if (disposed || request.aborted) {
           model.dispose();
           request.throwIfAborted();
@@ -75,11 +77,15 @@ export const createCharacterMotionCrowds = async (
         );
         const crowd = createCharacterCrowd(
           model,
-          matching.map((other) => {
-            const clip = family.clips.get(other);
-            if (!clip) throw new Error("Character crowd motion is unavailable");
-            return clip;
-          }),
+          [
+            ...new Map(
+              matching.map((other) => {
+                const clip = family.clips.get(other);
+                if (!clip) throw new Error("Character crowd motion is unavailable");
+                return [clip.name, clip] as const;
+              }),
+            ).values(),
+          ],
           capacity,
           { effects: true },
         );
@@ -149,24 +155,46 @@ export const createCharacterMotionCrowds = async (
     const results = await Promise.allSettled(
       looks.map(async (look, index) => {
         const names = [...new Set(look.animations)];
-        if (!names.length) throw new Error("A character crowd needs a motion");
+        const first = names[0];
+        if (!first) throw new Error("A character crowd needs a motion");
         const family: Family = {
           appearance: look.appearance,
           clips: new Map(),
           failures: new Map(),
         };
         families[index] = family;
-        await Promise.all(
-          names.map(async (name) => {
-            const lease = acquireCharacterModelAnimation(look.appearance.body, name);
-            leases.push(lease);
-            const clip = await lease.resource;
-            signal.throwIfAborted();
-            family.clips.set(name, clip);
-          }),
+        const detail = options.detail ?? "full";
+        const initial = await loadCharacterModelAppearance(
+          look.appearance,
+          first,
+          signal,
+          { sources, detail, animations: names },
         );
-        signal.throwIfAborted();
-        family.geometry = await build(family, options.detail ?? "full", signal);
+        let transferred = false;
+        try {
+          signal.throwIfAborted();
+          const clips = await Promise.all(
+            names.map(async (name) => {
+              const lease = acquireCharacterModelAnimation(
+                look.appearance.body,
+                name,
+                initial.animationSources,
+              );
+              leases.push(lease);
+              const clip = await lease.resource;
+              signal.throwIfAborted();
+              return [name, clip] as const;
+            }),
+          );
+          signal.throwIfAborted();
+          // Source completion order must not change the first model's physical grip.
+          family.clips = new Map(clips);
+          const pending = build(family, detail, signal, initial);
+          transferred = true;
+          family.geometry = await pending;
+        } finally {
+          if (!transferred) initial.dispose();
+        }
         attach(family.geometry);
       }),
     );
@@ -196,9 +224,11 @@ export const createCharacterMotionCrowds = async (
         loop = true,
         effect?: { opacity?: number; tint?: number },
       ) => {
-        const crowd = familyAt(index).geometry?.selected.get(animation);
-        if (!crowd) throw new Error("Character crowd motion is unavailable");
-        crowd.add(matrix, animation, seconds, loop, effect);
+        const family = familyAt(index),
+          crowd = family.geometry?.selected.get(animation),
+          clip = family.clips.get(animation);
+        if (!crowd || !clip) throw new Error("Character crowd motion is unavailable");
+        crowd.add(matrix, clip.name, seconds, loop, effect);
       },
       commit: () => {
         for (const family of families)

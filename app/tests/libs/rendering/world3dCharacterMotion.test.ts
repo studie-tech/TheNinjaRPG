@@ -19,6 +19,7 @@ import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMo
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 import { deferred } from "../../setup/deferred";
+import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -73,6 +74,23 @@ const fixture = () => {
   };
   return { options, controller, loaded, released, load, motion };
 };
+
+it("keeps custom body motions when preparing later actions", async () => {
+  const f = fixture(),
+    sources = nativeCharacterAnimations();
+  f.load.mockResolvedValueOnce({ ...model("combat"), animationSources: sources });
+  const actor = await createCharacterModelMotion(f.options);
+  try {
+    await actor.prepare("walk");
+    await actor.prepare("slash");
+    expect(f.motion).toHaveBeenCalledWith(f.options.appearance.body, "walk", sources);
+    expect(f.motion).toHaveBeenCalledWith(f.options.appearance.body, "slash", sources);
+    expect(actor.readyFor("walk")).toBe(true);
+    expect(actor.readyFor("slash")).toBe(true);
+  } finally {
+    actor.dispose();
+  }
+});
 
 it("keeps one rig across ordinary motions and samples backwards after a clamped one-shot", async () => {
   const f = fixture(),

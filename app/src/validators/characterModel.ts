@@ -5,7 +5,10 @@ import {
   characterMediaUrlValidator,
 } from "@/validators/characterAsset";
 import { characterCatalogIndexValidator } from "@/validators/characterManifest";
-import { characterMaterials } from "@/validators/characterSprites";
+import {
+  characterAnimationNames,
+  characterMaterials,
+} from "@/validators/characterSprites";
 
 /** Bounded local emitter coordinates keep authored energy effects attached to rigid equipment. */
 export const characterFlameValidator = z.object({
@@ -101,9 +104,20 @@ const variant = z.object({
     .max(32),
 });
 
+/** Custom body motions target the rig in its first main piece, including reduced detail resources. */
+const animations = z.record(
+  z.enum(characterAnimationNames.filter((name) => name !== "stand")),
+  characterModelMediaValidator.refine(
+    (media) => !media.textures?.length && media.decodedBytes <= 2 * 1024 * 1024,
+    "A motion must contain no textures and use at most 2 MB of decoded data.",
+  ),
+);
+export type CharacterModelAnimations = z.infer<typeof animations>;
+
 const body = z.object({
   main: z.array(variant).min(1).max(4),
   offhand: z.array(variant).min(1).max(4).optional(),
+  animations: animations.optional(),
 });
 const {
   category,
@@ -127,47 +141,58 @@ const thumbnail = z.object({
 });
 
 /** Small profile definitions preserve appearance semantics without downloading sprite pose tables. */
-export const characterModelProfileValidator = z.object({
-  version: z.literal(1),
-  format: z.literal("model"),
-  profile: z.string().min(1).max(32),
-  presentation: z
-    .object({
-      surfaces: z.object({ male: surfaces, female: surfaces }),
-      thumbnails: z.object({ male: thumbnail, female: thumbnail }),
-      poster: characterMediaUrlValidator.optional(),
-    })
-    .optional(),
-  metadata: z
-    .object({
-      category,
-      replacementSlots,
-      replacesBodyParts,
-      defaultColor,
-      defaultEyes,
-      materialLabels,
-      materialPalette,
-      twoHandedAnimations,
-    })
-    .refine(
-      (metadata) =>
-        !metadata.twoHandedAnimations?.length ||
-        (metadata.category === "equipment" &&
-          new Set(metadata.twoHandedAnimations).size ===
-            metadata.twoHandedAnimations.length),
-      "Two-handed poses belong to equipment and must be unique.",
-    ),
-  identity: z.partialRecord(
-    z.enum(["skin", "hair", "eyes"]),
-    z
-      .record(z.string().min(1).max(32), characterIntensityTintValidator)
+export const characterModelProfileValidator = z
+  .object({
+    version: z.literal(1),
+    format: z.literal("model"),
+    profile: z.string().min(1).max(32),
+    presentation: z
+      .object({
+        surfaces: z.object({ male: surfaces, female: surfaces }),
+        thumbnails: z.object({ male: thumbnail, female: thumbnail }),
+        poster: characterMediaUrlValidator.optional(),
+      })
+      .optional(),
+    metadata: z
+      .object({
+        category,
+        replacementSlots,
+        replacesBodyParts,
+        defaultColor,
+        defaultEyes,
+        materialLabels,
+        materialPalette,
+        twoHandedAnimations,
+      })
       .refine(
-        (colors) => Object.keys(colors).length <= 32,
-        "Provide at most 32 identity colours.",
+        (metadata) =>
+          !metadata.twoHandedAnimations?.length ||
+          (metadata.category === "equipment" &&
+            new Set(metadata.twoHandedAnimations).size ===
+              metadata.twoHandedAnimations.length),
+        "Two-handed poses belong to equipment and must be unique.",
       ),
-  ),
-  variants: z.object({ male: body, female: body }),
-});
+    identity: z.partialRecord(
+      z.enum(["skin", "hair", "eyes"]),
+      z
+        .record(z.string().min(1).max(32), characterIntensityTintValidator)
+        .refine(
+          (colors) => Object.keys(colors).length <= 32,
+          "Provide at most 32 identity colours.",
+        ),
+    ),
+    variants: z.object({ male: body, female: body }),
+  })
+  .refine(
+    (model) =>
+      Object.values(model.variants).every(
+        (body) =>
+          !body.animations ||
+          (model.metadata.category === "body" &&
+            body.main[0]?.parts.some((part) => part.skinned)),
+      ),
+    "Custom motions require a body with a skinned first main piece.",
+  );
 
 export type CharacterModelProfile = z.infer<typeof characterModelProfileValidator>;
 export type CharacterModelDetail = "full" | "medium" | "distant";
