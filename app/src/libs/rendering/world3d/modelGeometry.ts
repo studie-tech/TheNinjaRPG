@@ -85,6 +85,27 @@ export const characterPartGeometry = (
     positions[vertex * 3 + 2] = position.getZ(vertex);
   }
   const geometry = source.geometry.clone();
+  // Equivalent bounded labels must share a storage type so independently authored parts can batch.
+  for (const name of ["_surface", "_body_region", "_dye_channel", "_dye_region"]) {
+    const attribute = geometry.getAttribute(name);
+    if (!attribute) continue;
+    const values = new Uint8Array(position.count);
+    for (let vertex = 0; vertex < values.length; vertex++) {
+      const value = attribute.getX(vertex);
+      if (
+        attribute.itemSize !== 1 ||
+        attribute.count !== position.count ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > (name === "_surface" || name === "_dye_channel" ? 8 : 7)
+      ) {
+        geometry.dispose();
+        throw new Error("Character part labels must contain bounded integer codes");
+      }
+      values[vertex] = value;
+    }
+    geometry.setAttribute(name, new BufferAttribute(values, 1));
+  }
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
   geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
   if (extraIndices && extraWeights) {

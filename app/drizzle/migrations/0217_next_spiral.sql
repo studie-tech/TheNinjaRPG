@@ -2709,3 +2709,9 @@ VALUES ('flame-aura', 'Flame aura', 'CHARACTER', 'https://uploadthing.b-cdn.net/
 ('shadow-body', 'Silhouette body', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTieZbI5IU29dZYJPoOKSh5vmlqatMub3EigH', '', TRUE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPQ0bNlpKeUGyX2kj6u45AOQiSa1zYH0mqZoc","sha256":"172d1ec0833d35e55bfbd9565ac0b2cbd43bc52b30aea046a820e07ccf8ae5ad","bytes":1195,"category":"body","format":"model"}'),
 ('shadow-head', 'Featureless head', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjjEoOU4XzPI8f1v96qBot0Q3wsUp2nxu7SMb', '', TRUE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0SkfhiFgrYldRWJcD6vE10SjNsXHeA9pVMfQ","sha256":"ec0e25ecdf4f9ca27f459c5797c245735020ca6c0637ad6ae6e4df92096fcd07","bytes":1005,"category":"head","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Patterned garments preserve existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('wind-mantle', 'Spiral mantle', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG5mJ1GRfoVrha0LP4mAS5KM7wtiZbUNXJxdC', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxSBlP4WZsq9k0Von5rUfP6OgQ2TyptCKHS4u","sha256":"b2e757fd24bfe1663f18a5cfef82f93c3cd331d905656324f345090ffdde5c0d","bytes":1571,"category":"equipment","format":"model"}'),
+('wind-robe', 'Spiral robe', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHDTGVBQvYURJhgs76VZtf9wxpMa13Cq0iOnr', '', FALSE, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunWzqtNCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8","sha256":"914c9aa9a934a75f7f036dd41ff9ff28a921103b46131576e24d0fb4579f8e19","bytes":1822,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;

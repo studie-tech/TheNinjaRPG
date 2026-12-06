@@ -6,6 +6,8 @@ import {
   BufferAttribute,
   BufferGeometry,
   Group,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -47,7 +49,7 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
-  it("batches equivalent leased materials without reading image pixels and keeps different samplers separate", () => {
+  it("batches equivalent label encodings and leased materials without reading pixels, keeping different samplers separate", () => {
     const rig = template(),
       garment = template();
     const texture = new Texture({ width: 1, height: 1 } as never);
@@ -56,6 +58,25 @@ describe("3D character assembly", () => {
     garment.mesh.material = new MeshStandardMaterial({ map: sampler });
     rig.mesh.material.name = "body";
     garment.mesh.material.name = "garment";
+    for (const [name, value] of [
+      ["_surface", 4],
+      ["_body_region", 5],
+      ["_dye_channel", 7],
+      ["_dye_region", 5],
+    ] as const) {
+      rig.mesh.geometry.setAttribute(
+        name,
+        new BufferAttribute(new Float32Array(3).fill(value), 1),
+      );
+      garment.mesh.geometry.setAttribute(
+        name,
+        new InterleavedBufferAttribute(
+          new InterleavedBuffer(new Uint8Array(3).fill(value), 1),
+          1,
+          0,
+        ),
+      );
+    }
     const pieces = [rig, garment].map((entry) => ({
       root: entry.root,
       meshes: [entry.mesh],
@@ -68,6 +89,10 @@ describe("3D character assembly", () => {
     });
     expect(visible).toHaveLength(1);
     expect(visible[0]?.geometry.getAttribute("position").count).toBe(6);
+    expect(visible[0]?.geometry.getAttribute("_dye_channel").getX(0)).toBe(7);
+    expect(rig.mesh.geometry.getAttribute("_surface").array).toBeInstanceOf(
+      Float32Array,
+    );
     batched.dispose();
     sampler.wrapS = RepeatWrapping;
     const separate = createCharacterModel(rig.root, pieces);
