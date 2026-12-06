@@ -432,6 +432,39 @@ it("reports physical tile corners after camera movement, follows conversation fo
   expect(anchors.pointOf("lesson")).toBeNull();
 });
 
+it("widens a guided view to include the player and a distant destination without saving automatic zoom", async () => {
+  const f = fixture();
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  const scene = await createWorldTravelScene(f.options);
+  const changed = f.game.controls.addEventListener.mock.calls.find(
+    ([event]) => event === "change",
+  )?.[1];
+  f.game.controls.update.mockImplementation(() => changed?.());
+  f.game.camera.lookAt(f.game.controls.target);
+  f.state.cameraFocus = { kind: "tile", sector: 724, x: 11, y: 10 };
+  for (let frame = 0; frame < 60; frame++) f.advance(1000 + frame * 100);
+  expect(f.game.camera.zoom).toBeLessThan(f.options.initialZoom);
+  const grid = scene.sectors.get(724)!.grid;
+  for (const [col, row] of [
+    [4, 4],
+    [11, 10],
+  ]) {
+    const tile = grid.getHex({ col: col!, row: row! })!;
+    const p = worldGroundPoint(tile, tile.width);
+    for (const height of [0, 1.9]) {
+      const screen = new Vector3(p.x, worldGroundHeight(tile) + height, p.z).project(
+        f.game.camera,
+      );
+      expect(Math.abs(screen.x)).toBeLessThan(0.9);
+      expect(Math.abs(screen.y)).toBeLessThan(0.9);
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  expect(f.options.onZoom).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
 it("keeps an objective's highlighted hex on its walk destination when the camera rotates", async () => {
   const f = fixture();
   f.game.canvas.getBoundingClientRect = () =>
