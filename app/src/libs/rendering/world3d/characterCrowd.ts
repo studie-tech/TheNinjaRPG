@@ -36,6 +36,7 @@ export const createCharacterCrowd = (
   if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1024)
     throw new Error("Character crowd needs a bounded capacity");
   const atlas = createCharacterPoseAtlas(model, clips),
+    defeatDuration = clips.find((clip) => clip.name === "die")?.duration ?? 1,
     container = new Group(),
     pose = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
       DynamicDrawUsage,
@@ -177,8 +178,8 @@ export const createCharacterCrowd = (
       const extra = geometry.hasAttribute("skinWeight1");
       if (geometry.hasAttribute("characterFlameOrigin")) {
         flameTime ??= new InstancedBufferAttribute(
-          new Float32Array(capacity),
-          1,
+          new Float32Array(capacity * 2),
+          2,
         ).setUsage(DynamicDrawUsage);
         geometry.setAttribute("characterFlameTime", flameTime);
       }
@@ -236,9 +237,14 @@ export const createCharacterCrowd = (
         if (count >= capacity) throw new Error("Character crowd exceeds its capacity");
         atlas.sample(clip, seconds, loop, sampled);
         pose.setXYZ(count, sampled.x, sampled.y, sampled.z);
-        flameTime?.setX(
+        const time = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+        flameTime?.setXY(
           count,
-          Number.isFinite(seconds) ? Math.max(0, seconds) % 128 : 0,
+          time % 128,
+          clip === "die"
+            ? (loop ? time % defeatDuration : Math.min(time, defeatDuration)) /
+                defeatDuration
+            : 0,
         );
         if (options.effects)
           opacity.setX(count, Math.max(0, Math.min(1, effect?.opacity ?? 1)));

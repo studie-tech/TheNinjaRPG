@@ -59,6 +59,50 @@ it("owns only tagged flame geometry/materials and samples explicit playback time
   expect(geometryDisposed).not.toHaveBeenCalled();
 });
 
+it("keeps defeat fading opt-in and restores its actor-owned clock on backwards seeks", () => {
+  const root = new Group(),
+    geometry = new BoxGeometry(0.1, 0.6, 0.1),
+    persistent = new MeshBasicMaterial(),
+    fading = new MeshBasicMaterial();
+  persistent.userData.characterFlame = { origin: [0, 0, 0], height: 0.6 };
+  fading.userData.characterFlame = {
+    ...persistent.userData.characterFlame,
+    fadeOnDefeat: true,
+  };
+  const ordinary = new Mesh(geometry, persistent),
+    aura = new Mesh(geometry, fading);
+  root.add(ordinary, aura);
+  const release = configureCharacterFlames(root);
+  try {
+    expect(aura.material.customProgramCacheKey()).not.toBe(
+      ordinary.material.customProgramCacheKey(),
+    );
+    const shader = { ...ShaderLib.basic, uniforms: {} };
+    aura.material.onBeforeCompile(shader as never, {} as never);
+    expect(shader.vertexShader).toContain("#define CHARACTER_FLAME_DEFEAT\n");
+    const ordinaryShader = { ...ShaderLib.basic, uniforms: {} };
+    ordinary.material.onBeforeCompile(ordinaryShader as never, {} as never);
+    expect(ordinaryShader.vertexShader).not.toContain(
+      "#define CHARACTER_FLAME_DEFEAT\n",
+    );
+    const uniforms = shader.uniforms as Record<string, { value: number }>;
+    sampleCharacterFlames(root, 2, 0.8);
+    expect(uniforms.characterFlameDefeat!.value).toBe(0.8);
+    sampleCharacterFlames(root, 1, 9);
+    expect(uniforms.characterFlameDefeat!.value).toBe(1);
+    sampleCharacterFlames(root, 0.1);
+    expect(uniforms.characterFlameDefeat!.value).toBe(0);
+    sampleCharacterFlames(root, Number.NaN, Number.NaN);
+    expect(uniforms.characterFlameDefeat!.value).toBe(0);
+    expect(uniforms.characterFlameSeconds!.value).toBe(0);
+  } finally {
+    release();
+    geometry.dispose();
+    persistent.dispose();
+    fading.dispose();
+  }
+});
+
 it("rejects malformed or lit effects before changing the mesh", () => {
   const root = new Group(),
     source = new MeshStandardMaterial(),

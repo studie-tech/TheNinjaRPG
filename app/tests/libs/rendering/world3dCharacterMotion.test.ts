@@ -14,6 +14,7 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
+import * as flames from "@/libs/rendering/world3d/characterFlames";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
@@ -75,7 +76,8 @@ const fixture = () => {
 
 it("keeps one rig across ordinary motions and samples backwards after a clamped one-shot", async () => {
   const f = fixture(),
-    actor = await createCharacterModelMotion(f.options);
+    actor = await createCharacterModelMotion(f.options),
+    effects = vi.spyOn(flames, "sampleCharacterFlames");
   await Promise.all([
     actor.prepare("walk"),
     actor.prepare("slash"),
@@ -88,8 +90,12 @@ it("keeps one rig across ordinary motions and samples backwards after a clamped 
   expect(original.root.position.x).toBeCloseTo(1.6, 6);
   actor.render("die", 1.2, false);
   expect(original.root.position.x).toBeCloseTo(2, 6);
+  expect(effects).toHaveBeenLastCalledWith(original.root, 1.2, 1);
   actor.render("die", 0.2, false);
   expect(original.root.position.x).toBeCloseTo(0.4, 6);
+  expect(effects).toHaveBeenLastCalledWith(original.root, 0.2, 0.2);
+  actor.render("walk", 0.1);
+  expect(effects).toHaveBeenLastCalledWith(original.root, 0.1, 0);
   expect(actor.root.children).toEqual([original.root]);
   expect(actor.readyFor("slash")).toBe(true);
   expect(actor.duration("slash")).toBe(1);
