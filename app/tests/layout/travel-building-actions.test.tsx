@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { VillageStructure } from "@/drizzle/schema";
 import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
 import {
@@ -101,4 +101,40 @@ it("keeps focus on the map when hovered and allows Escape to dismiss the actions
   expect(view.getByRole("group").contains(document.activeElement)).toBe(false);
   fireEvent.keyDown(view.getByRole("group"), { key: "Escape" });
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("scales the entrance hit target with its building through zoom", async () => {
+  const props = {
+    structure: shop,
+    services: [shop],
+    boundary: document.body,
+    onGoTo: vi.fn(),
+    onEnter: vi.fn(),
+    onClose: vi.fn(),
+  };
+  const view = render(
+    <TravelBuildingActions
+      {...props}
+      getBounds={() => new DOMRect(100, 100, 100, 80)}
+    />,
+  );
+  const action = view.getByRole("group", { name: "Item shop actions" });
+  await waitFor(() =>
+    expect(action.style.getPropertyValue("--building-action-size")).toBe("18px"),
+  );
+  view.rerender(
+    <TravelBuildingActions {...props} getBounds={() => new DOMRect(20, 40, 50, 40)} />,
+  );
+  await waitFor(() =>
+    expect(action.style.getPropertyValue("--building-action-size")).toBe("9px"),
+  );
+  view.rerender(
+    <TravelBuildingActions
+      {...props}
+      getBounds={() => new DOMRect(300, 200, 200, 160)}
+    />,
+  );
+  await waitFor(() =>
+    expect(action.style.getPropertyValue("--building-action-size")).toBe("36px"),
+  );
 });

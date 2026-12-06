@@ -1,7 +1,7 @@
 "use client";
 
 import { DoorOpen, Footprints } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -33,6 +33,7 @@ export const TravelBuildingActions = ({
   onClose: () => void;
 }) => {
   const [servicesOpen, setServicesOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
   // Rebind the virtual anchor when the building changes map hosts.
   const anchorRef = useMemo(
     () => ({
@@ -41,6 +42,11 @@ export const TravelBuildingActions = ({
           const bounds = getBounds();
           const clip = boundary?.getBoundingClientRect();
           if (!bounds) return DOMRect.fromRect({ x: -10000, y: -10000 });
+          // Scale the hit target too: a fixed-size button would still cover nearby map actors.
+          contentRef.current?.style.setProperty(
+            "--building-action-size",
+            `${bounds.width * 0.18}px`,
+          );
           const right = Math.min(bounds.right, clip ? clip.right - 8 : bounds.right);
           const left = Math.max(bounds.left, clip ? clip.left + 8 : bounds.left);
           const top = Math.max(
@@ -79,7 +85,8 @@ export const TravelBuildingActions = ({
       onClick={
         services.length > 1 ? undefined : service ? () => onEnter(service) : onGoTo
       }
-      className="size-[44px] rounded-full border-2 shadow-md [&>svg]:size-6"
+      className="size-full rounded-full shadow-md [&_svg]:size-[55%]"
+      style={{ borderWidth: "calc(var(--building-action-size) * 0.04)" }}
     >
       {!openingServiceId &&
         (service ? <DoorOpen aria-hidden /> : <Footprints aria-hidden />)}
@@ -89,6 +96,7 @@ export const TravelBuildingActions = ({
     <Popover open onOpenChange={(open) => !open && onClose()}>
       <PopoverAnchor virtualRef={anchorRef} />
       <PopoverContent
+        ref={contentRef}
         role="group"
         aria-label={`${structure.name} actions`}
         side="bottom"
@@ -105,7 +113,7 @@ export const TravelBuildingActions = ({
           if (event.target instanceof Node && boundary?.contains(event.target))
             event.preventDefault();
         }}
-        className="w-auto rounded-none border-0 bg-transparent p-0 shadow-none"
+        className="size-[var(--building-action-size)] rounded-none border-0 bg-transparent p-0 shadow-none"
       >
         {services.length > 1 ? (
           <Popover open={servicesOpen} onOpenChange={setServicesOpen}>
