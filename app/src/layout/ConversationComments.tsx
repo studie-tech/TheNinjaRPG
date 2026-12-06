@@ -1,7 +1,9 @@
-import { memo, useMemo } from "react";
+import { ChevronRight, Swords } from "lucide-react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { CommentOnConversation } from "@/layout/Comment";
 import type { ChatStartUser } from "@/libs/chatPanel";
+import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
 
 export const ConversationComments = ({
@@ -37,39 +39,89 @@ export const ConversationComments = ({
   // its pagination sentinel (the oldest loaded message) moves to the top.
   const ordered =
     compact && visibleComments ? [...visibleComments].reverse() : visibleComments;
-  const sentinelIndex = compact ? 0 : (visibleComments?.length ?? 0) - 1;
+  // Retain a disclosure's identity as either end of its paginated run grows.
+  const [previousGroups, setPreviousGroups] = useState<CommentGroup[]>([]);
+  const groups = groupMatchNotices(ordered ?? [], previousGroups);
+  if (groups !== previousGroups) setPreviousGroups(groups);
+  const sentinelIndex = compact ? 0 : groups.length - 1;
+  const renderComment = (
+    comment: ReturnedComment,
+    ref?: ConversationCommentsProps["setLastElement"],
+  ) => (
+    <div key={comment.id} data-comment-id={comment.id} ref={ref}>
+      <ConversationCommentRow
+        comment={comment}
+        allowChallenge={allowChallenge}
+        challengeConversationId={isPublic ? comment.conversationId : null}
+        isQuoted={quoteIds?.includes(comment.id) ?? false}
+        isHighlighted={
+          comment.content.includes(`quote author="${username}`) ||
+          comment.content.includes(`@${username}`)
+        }
+        tavernStyling={tavernStyling}
+        canInteract={canInteract}
+        onReact={onReact}
+        onToggleQuote={onToggleQuote}
+        onDeleted={onDeleted}
+        compact={compact}
+        onMentionUser={onMentionUser}
+        onMessageUser={onMessageUser}
+      />
+    </div>
+  );
 
   return (
     <div data-conversation-comments className="contents">
-      {ordered?.map((comment, i) => (
-        <div
-          key={comment.id}
-          data-comment-id={comment.id}
-          ref={i === sentinelIndex ? setLastElement : null}
-        >
-          <ConversationCommentRow
-            comment={comment}
-            allowChallenge={allowChallenge}
-            challengeConversationId={isPublic ? comment.conversationId : null}
-            isQuoted={quoteIds?.includes(comment.id) ?? false}
-            isHighlighted={
-              comment.content.includes(`quote author="${username}`) ||
-              comment.content.includes(`@${username}`)
-            }
-            tavernStyling={tavernStyling}
-            canInteract={canInteract}
-            onReact={onReact}
-            onToggleQuote={onToggleQuote}
-            onDeleted={onDeleted}
-            compact={compact}
-            onMentionUser={onMentionUser}
-            onMessageUser={onMessageUser}
-          />
-        </div>
-      ))}
+      {groups.map((group, i) => {
+        const first = group.comments[0];
+        if (!first) return null;
+        const ref = i === sentinelIndex ? setLastElement : undefined;
+        if (!first.challengeMatch) return renderComment(first, ref);
+        return (
+          // Pagination must observe a visible wrapper even when its notices are collapsed.
+          <div key={group.key} ref={ref}>
+            <MatchNoticeGroup count={group.comments.length} compact={compact}>
+              {group.comments.map((comment) => renderComment(comment))}
+            </MatchNoticeGroup>
+          </div>
+        );
+      })}
     </div>
   );
 };
+
+/** One disclosure for consecutive notices, leaving player messages in their chronological positions. */
+function MatchNoticeGroup({
+  count,
+  compact,
+  children,
+}: {
+  count: number;
+  compact?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details
+      data-match-notices
+      className={cn(
+        "group rounded-md border border-dashed text-[12px]",
+        compact ? "mx-[8px]" : "bg-popover mb-1",
+      )}
+    >
+      <summary className="hover:bg-accent focus-visible:outline-ring flex min-h-[28px] cursor-pointer list-none items-center gap-[6px] rounded-md px-[8px] py-[4px] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+        <Swords className="h-[14px] w-[14px] shrink-0 text-orange-600" aria-hidden />
+        <span className="min-w-0 flex-1">
+          {count} battle {count === 1 ? "notification" : "notifications"}
+        </span>
+        <ChevronRight
+          className="h-[14px] w-[14px] shrink-0 transition-transform group-open:rotate-90"
+          aria-hidden
+        />
+      </summary>
+      <div className="divide-y divide-dashed border-t border-dashed">{children}</div>
+    </details>
+  );
+}
 
 // Cache updates preserve unchanged comment objects. Keep row-local callbacks and
 // parsed content behind this boundary so a chat event only renders changed rows.
@@ -115,6 +167,51 @@ const ConversationCommentRow = memo(function ConversationCommentRow({
     </CommentOnConversation>
   );
 });
+
+/** Combine adjacent generated notices across page boundaries after visibility filtering. */
+function groupMatchNotices(
+  comments: ReturnedComment[],
+  previous: CommentGroup[],
+): CommentGroup[] {
+  const groups: [ReturnedComment, ...ReturnedComment[]][] = [];
+  for (const comment of comments) {
+    const last = groups[groups.length - 1];
+    if (comment.challengeMatch && last?.[0]?.challengeMatch) last.push(comment);
+    else groups.push([comment]);
+  }
+  const previousKeys = new Map(
+    previous.flatMap((group) =>
+      group.comments.map((comment) => [comment.id, group.key] as const),
+    ),
+  );
+  const usedKeys = new Set<string>();
+  const next = groups.map((comments) => {
+    const retained = comments
+      .map((comment) => previousKeys.get(comment.id))
+      .find((key) => key !== undefined && !usedKeys.has(key));
+    let key = retained ?? comments[0].id;
+    // Deleting a message can merge runs; inserting one can split a run into two.
+    while (usedKeys.has(key)) key = `notices-${key}`;
+    usedKeys.add(key);
+    return { key, comments };
+  });
+  return next.length === previous.length &&
+    next.every((group, i) => {
+      const old = previous[i];
+      return (
+        old?.key === group.key &&
+        old.comments.length === group.comments.length &&
+        group.comments.every((comment, index) => comment === old.comments[index])
+      );
+    })
+    ? previous
+    : next;
+}
+
+type CommentGroup = { key: string; comments: ReturnedComment[] };
+
+type ReturnedComment =
+  RouterOutputs["comments"]["getConversationComments"]["data"][number];
 
 interface ConversationCommentsProps {
   pages?: RouterOutputs["comments"]["getConversationComments"][];

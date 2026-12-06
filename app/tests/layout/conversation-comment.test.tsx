@@ -226,7 +226,7 @@ describe("match announcement", () => {
   });
 
   it.each([false, true])(
-    "starts collapsed and keeps the full match and watch destination available on expansion (compact: %p)",
+    "shows full details and the watch destination without a separate disclosure per match (compact: %p)",
     (compact) => {
       for (const match of [
         { type: "SPAR", matchId: "spar", opponentName: "Rival" },
@@ -248,16 +248,11 @@ describe("match announcement", () => {
             {announcement.content}
           </CommentOnConversation>,
         );
-        const details = view.container.querySelector("details")!;
-        expect(details.open).toBe(false);
-        expect(details.querySelector("summary")?.textContent).toContain(
-          match.type === "BATTLE" ? "Masked fighter" : "Friend",
-        );
-        expect(details.querySelector("summary")?.textContent).toContain(
-          match.opponentName,
-        );
-        fireEvent.click(details.querySelector("summary")!);
-        expect(details.open).toBe(true);
+        expect(view.container.querySelector("details")).toBeNull();
+        expect(
+          view.getByText(match.type === "BATTLE" ? "Masked fighter" : "Friend"),
+        ).toBeTruthy();
+        expect(view.getByText(match.opponentName)).toBeTruthy();
         expect(view.getByRole("link", { name: "Watch" }).getAttribute("href")).toBe(
           match.type === "KESSEN"
             ? `/kessen/watch/${match.matchId}`
@@ -266,8 +261,6 @@ describe("match announcement", () => {
         expect(view.container.querySelector("time")?.dateTime).toBe(
           announcement.createdAt.toISOString(),
         );
-        fireEvent.click(details.querySelector("summary")!);
-        expect(details.open).toBe(false);
         view.unmount();
       }
     },
@@ -282,7 +275,6 @@ describe("match announcement", () => {
       ]) {
         mockUserContextValue({ data: viewer } as never);
         const view = render(notice(compact));
-        fireEvent.click(view.container.querySelector("summary")!);
         expect(view.getByRole("link", { name: "Watch" })).toBeTruthy();
         fireEvent.click(view.getByRole("button", { name: "Delete comment" }));
         expect(remove).toHaveBeenLastCalledWith({ id: announcement.id });
@@ -295,7 +287,7 @@ describe("match announcement", () => {
   it("offers other players no delete action", () => {
     mockUserContextValue({ data: { userId: "me", role: "USER" } } as never);
     const view = render(notice());
-    expect(view.container.querySelector("summary")?.textContent).toContain("Rival");
+    expect(view.getByText("Rival")).toBeTruthy();
     expect(view.queryByRole("button", { name: "Delete comment" })).toBeNull();
   });
 });
@@ -499,6 +491,183 @@ const listProps = (data: ReturnedComment[]): ListProps => ({
   onReact: vi.fn(),
   onToggleQuote: vi.fn(),
   onDeleted: vi.fn(),
+});
+
+describe("grouped battle notifications", () => {
+  const notice = (
+    id: string,
+    type: "BATTLE" | "SPAR" | "KESSEN" = "BATTLE",
+  ): ReturnedComment => ({
+    ...row(id),
+    challengeMatch:
+      type === "BATTLE"
+        ? {
+            type,
+            battleType: "COMBAT",
+            matchId: id,
+            challengerName: "Mercenary",
+            opponentName: "Rival",
+          }
+        : { type, matchId: id, opponentName: "Rival" },
+  });
+
+  it.each([false, true])(
+    "groups consecutive notices across pages without moving player messages (compact: %p)",
+    (compact) => {
+      const newest = notice("new", "KESSEN");
+      const next = notice("next", "SPAR");
+      const older = notice("older");
+      const middle = row("middle");
+      const oldest = row("oldest");
+      const props = listProps([]);
+      props.deletedCommentIds.add("deleted");
+      const view = render(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          pages={[
+            ...pages([newest, notice("deleted"), next])!,
+            ...pages([
+              next,
+              { ...notice("other"), conversationId: "another" },
+              middle,
+              older,
+              oldest,
+            ])!,
+          ]}
+        />,
+      );
+      const groups = Array.from(
+        view.container.querySelectorAll<HTMLDetailsElement>("[data-match-notices]"),
+      );
+      expect(groups).toHaveLength(2);
+      expect(
+        groups.map((e) => e.querySelector("summary")?.textContent?.trim()),
+      ).toEqual(
+        compact
+          ? ["1 battle notification", "2 battle notifications"]
+          : ["2 battle notifications", "1 battle notification"],
+      );
+      expect(groups.every((e) => !e.open)).toBe(true);
+      // Individual matches are direct rows with Watch controls, not more disclosures.
+      expect(view.container.querySelectorAll("details")).toHaveLength(2);
+      const ids = Array.from(view.container.querySelectorAll("[data-comment-id]")).map(
+        (e) => e.getAttribute("data-comment-id"),
+      );
+      expect(ids).toEqual(
+        compact
+          ? ["oldest", "older", "middle", "next", "new"]
+          : ["new", "next", "middle", "older", "oldest"],
+      );
+      const two = groups.find(
+        (e) => e.querySelectorAll("[data-comment-id]").length === 2,
+      )!;
+      fireEvent.click(two.querySelector("summary")!);
+      expect(two.open).toBe(true);
+      expect(
+        Array.from(two.querySelectorAll("a")).map((e) => e.getAttribute("href")),
+      ).toEqual(
+        compact
+          ? ["/battlelog/next", "/kessen/watch/new"]
+          : ["/kessen/watch/new", "/battlelog/next"],
+      );
+      expect(two.textContent).toContain("Rival");
+    },
+  );
+
+  it.each([false, true])(
+    "keeps collapsed groups visible to pagination (compact: %p)",
+    (compact) => {
+      const props = listProps([notice("new"), notice("old")]);
+      const setLastElement = vi.fn();
+      const view = render(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          setLastElement={setLastElement}
+        />,
+      );
+      const group = view.container.querySelector("[data-match-notices]")!;
+      const sentinel = setLastElement.mock.calls.find(([element]) => element)?.[0];
+      expect(sentinel).toBe(group.parentElement);
+      expect(sentinel?.closest("details")).toBeNull();
+    },
+  );
+
+  it.each([false, true])(
+    "keeps expansion and focus when older pages extend the group (compact: %p)",
+    (compact) => {
+      const newer = notice("newer");
+      const old = notice("old");
+      const older = notice("older");
+      const props = listProps([newer, old]);
+      const view = render(<ConversationComments {...props} compact={compact} />);
+      const group =
+        view.container.querySelector<HTMLDetailsElement>("[data-match-notices]")!;
+      const summary = group.querySelector("summary")!;
+      fireEvent.click(summary);
+      summary.focus();
+      view.rerender(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          pages={[...pages([newer, old])!, ...pages([older])!]}
+        />,
+      );
+      expect(view.container.querySelector("[data-match-notices]")).toBe(group);
+      expect(group.open).toBe(true);
+      expect(document.activeElement).toBe(summary);
+      expect(summary.textContent).toContain("3 battle notifications");
+    },
+  );
+
+  it.each([false, true])(
+    "retains an open group as notices arrive and updates its count after deletion (compact: %p)",
+    (compact) => {
+      const oldest = notice("oldest");
+      const middle = notice("middle");
+      const newest = notice("newest");
+      const props = listProps([middle, oldest]);
+      const view = render(<ConversationComments {...props} compact={compact} />);
+      const group =
+        view.container.querySelector<HTMLDetailsElement>("[data-match-notices]")!;
+      fireEvent.click(group.querySelector("summary")!);
+      view.rerender(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          pages={pages([newest, middle, oldest])}
+        />,
+      );
+      expect(view.container.querySelector("[data-match-notices]")).toBe(group);
+      expect(group.open).toBe(true);
+      expect(group.querySelector("summary")?.textContent).toContain(
+        "3 battle notifications",
+      );
+      view.rerender(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          pages={pages([newest, middle, oldest])}
+          deletedCommentIds={new Set(["middle"])}
+        />,
+      );
+      expect(group.open).toBe(true);
+      expect(group.querySelector("summary")?.textContent).toContain(
+        "2 battle notifications",
+      );
+      expect(group.querySelector('[data-comment-id="middle"]')).toBeNull();
+      view.rerender(
+        <ConversationComments
+          {...props}
+          compact={compact}
+          pages={pages([newest, middle, oldest])}
+          deletedCommentIds={new Set(["oldest", "middle", "newest"])}
+        />,
+      );
+      expect(view.container.querySelector("[data-match-notices]")).toBeNull();
+    },
+  );
 });
 
 describe("conversation comment row isolation", () => {

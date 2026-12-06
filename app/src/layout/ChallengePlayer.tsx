@@ -1,7 +1,7 @@
 "use client";
 
 import { useSetAtom } from "jotai";
-import { ChevronRight, Eye, Layers, Swords } from "lucide-react";
+import { Eye, Layers, Swords } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -121,10 +121,7 @@ export function ChallengePanel({
   );
 }
 
-/**
- * A collapsed match announcement that keeps battles in the conversation without
- * crowding out messages. Expand it for the full details and watch link.
- */
+/** A match's full details and actions inside a conversation's battle notification group. */
 export function ChallengeMatchNotice({
   challenger,
   match,
@@ -144,66 +141,48 @@ export function ChallengeMatchNotice({
   const isBattle = match.type !== "KESSEN";
   const Icon = isBattle ? Swords : Layers;
   const challengerName = match.type === "BATTLE" ? match.challengerName : challenger;
-  const matchLabel =
-    match.type === "BATTLE"
-      ? BattleTypeLabels[match.battleType]
-      : isBattle
-        ? "Spar"
-        : "Kessen duel";
   return (
-    <details
+    <div
       className={cn(
-        "group rounded-md border border-dashed text-[12px]",
-        compact ? "mx-[8px]" : "bg-popover mb-1",
+        "flex items-center gap-[6px] px-[8px] py-[6px]",
+        compact ? "text-[12px]" : "text-[13px]",
       )}
     >
-      <summary className="hover:bg-accent focus-visible:outline-ring flex min-h-[28px] cursor-pointer list-none items-center gap-[6px] rounded-md px-[8px] py-[4px] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
-        <Icon className="h-[14px] w-[14px] shrink-0 text-orange-600" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">
-          <b>{challengerName}</b> vs <b>{match.opponentName}</b>
-          <span className="text-muted-foreground"> · {matchLabel}</span>
-        </span>
-        <ChevronRight
-          className="h-[14px] w-[14px] shrink-0 transition-transform group-open:rotate-90"
-          aria-hidden
-        />
-        <span className="sr-only">Match details</span>
-      </summary>
-      <div className="flex flex-wrap items-center gap-[8px] border-t border-dashed px-[8px] py-[6px]">
-        <p className="min-w-0 flex-1 basis-full break-words">
-          <b>{challengerName}</b> and <b>{match.opponentName}</b> started{" "}
-          {match.type === "BATTLE" ? "a battle" : isBattle ? "a spar" : "a Kessen duel"}
-          {match.type === "BATTLE" && (
-            <span className="text-muted-foreground"> · {matchLabel}</span>
-          )}
-        </p>
+      <Icon className="h-[14px] w-[14px] shrink-0 text-orange-600" aria-hidden />
+      <p className="min-w-0 flex-1 break-words">
+        <b>{challengerName}</b> and <b>{match.opponentName}</b> started{" "}
+        {match.type === "BATTLE" ? "a battle" : isBattle ? "a spar" : "a Kessen duel"}
+        {match.type === "BATTLE" && (
+          <span className="text-muted-foreground">
+            {" "}
+            · {BattleTypeLabels[match.battleType]}
+          </span>
+        )}
         {/* Locale and timezone differ between server and browser. */}
         <time
           dateTime={createdAt.toISOString()}
-          className="text-muted-foreground mr-auto"
+          className="text-muted-foreground block text-[11px]"
           suppressHydrationWarning
         >
           {formatDateTime(createdAt)}
         </time>
-        <Button
-          asChild
-          variant="outline"
-          className="h-[28px] shrink-0 px-[10px] text-[12px]"
+      </p>
+      <Button
+        asChild
+        variant="outline"
+        className="h-[28px] shrink-0 px-[10px] text-[12px]"
+      >
+        <Link
+          href={
+            isBattle ? `/battlelog/${match.matchId}` : `/kessen/watch/${match.matchId}`
+          }
+          onNavigate={closeChat}
         >
-          <Link
-            href={
-              isBattle
-                ? `/battlelog/${match.matchId}`
-                : `/kessen/watch/${match.matchId}`
-            }
-            onNavigate={closeChat}
-          >
-            <Eye className="mr-[4px] h-[14px] w-[14px]" aria-hidden /> Watch
-          </Link>
-        </Button>
-        {action}
-      </div>
-    </details>
+          <Eye className="mr-[4px] h-[14px] w-[14px]" aria-hidden /> Watch
+        </Link>
+      </Button>
+      {action}
+    </div>
   );
 }
 
