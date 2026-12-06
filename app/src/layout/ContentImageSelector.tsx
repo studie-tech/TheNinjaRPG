@@ -143,6 +143,7 @@ const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
   );
 
   const handleGenerateImage = (data: PromptFormSchema) => {
+    actionFeedback.clear();
     if (!data.userPrompt) {
       actionFeedback.report({ success: false, message: "No user prompt" });
       return;
@@ -166,6 +167,7 @@ const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
   };
 
   const handleEditImage = (data: PromptFormSchema) => {
+    actionFeedback.clear();
     if (!displayUrl) {
       actionFeedback.report({ success: false, message: "No image to edit" });
       return;
@@ -200,6 +202,7 @@ const ContentImageSelector: React.FC<ContentImageSelectorProps> = (props) => {
         open={isModalOpen}
         onOpenChange={(open) => {
           if (props.disabled) return;
+          actionFeedback.clear();
           if (!open) setLocalImage(null);
           setIsModalOpen(open);
         }}

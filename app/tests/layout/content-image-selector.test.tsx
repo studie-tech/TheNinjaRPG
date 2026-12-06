@@ -207,6 +207,96 @@ it("keeps a pending activity-streak image when the same config changes streak ty
   expect(requests[0]!.input.relationId).toBe(config.id);
 });
 
+describe("content image validation feedback", () => {
+  it.each(["No user prompt", "No image to edit", "No edit prompt"])(
+    "clears %s when a corrected request starts and succeeds",
+    async (message) => {
+      const view = render(
+        <ContentImageSelector.default
+          {...props}
+          prompt={message === "No user prompt" ? "" : props.prompt}
+          imageUrl={message === "No image to edit" ? undefined : current}
+        />,
+      );
+      open(view);
+      if (message !== "No user prompt") {
+        fireEvent.mouseDown(view.getByRole("tab", { name: "Edit current" }), {
+          button: 0,
+          ctrlKey: false,
+        });
+      }
+      const action = view.getByRole("button", {
+        name: message === "No user prompt" ? "Generate AI Image" : "Edit Image",
+      });
+      fireEvent.click(action);
+      expect(view.getByRole("alert").textContent).toContain(message);
+      expect(requests).toHaveLength(0);
+      // A repeated invalid attempt must still explain what needs correcting.
+      fireEvent.click(action);
+      expect(view.getByRole("alert").textContent).toContain(message);
+      if (message === "No image to edit") {
+        act(() => history.onUpdate?.(current));
+      }
+      fireEvent.change(
+        view.getByRole("textbox", {
+          name:
+            message === "No user prompt"
+              ? "User Prompt (Content Description)"
+              : "Edit Instructions",
+        }),
+        { target: { value: "Restore the two cups" } },
+      );
+      fireEvent.click(action);
+      expect(requests).toHaveLength(1);
+      expect(view.queryByRole("alert")?.textContent).toBeUndefined();
+      await act(() => requests[0]!.complete(generated));
+      expect(view.queryByRole("alert")?.textContent).toBeUndefined();
+      expect(onUploadComplete).toHaveBeenLastCalledWith(generated.url);
+      expect(invalidate).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["close", "disable", "upload"])(
+    "clears validation feedback in a new dialog session after %s",
+    async (transition) => {
+      const view = render(<ContentImageSelector.default {...props} prompt="" />);
+      open(view);
+      fireEvent.change(
+        view.getByRole("textbox", { name: "System Prompt (AI Instructions)" }),
+        {
+          target: { value: "Keep the painted style" },
+        },
+      );
+      fireEvent.click(view.getByRole("button", { name: "Generate AI Image" }));
+      expect(view.getByRole("alert").textContent).toContain("No user prompt");
+      if (transition === "close") {
+        fireEvent.click(view.getByRole("button", { name: "Close" }));
+      } else if (transition === "disable") {
+        view.rerender(<ContentImageSelector.default {...props} prompt="" disabled />);
+        view.rerender(<ContentImageSelector.default {...props} prompt="" />);
+      } else {
+        fireEvent.click(
+          await view.findByRole("button", { name: "Upload image" }, { timeout: 3000 }),
+        );
+        act(() =>
+          upload.onClientUploadComplete([{ serverData: { fileUrl: generated.url } }]),
+        );
+      }
+      expect(view.queryByRole("dialog")).toBeNull();
+      open(view);
+      expect(view.getByRole("dialog")).toBeTruthy();
+      expect(view.queryByRole("alert")?.textContent).toBeUndefined();
+      expect(
+        (
+          view.getByRole("textbox", {
+            name: "System Prompt (AI Instructions)",
+          }) as HTMLTextAreaElement
+        ).value,
+      ).toBe("Keep the painted style");
+    },
+  );
+});
+
 describe("content furniture image generation", () => {
   for (const [rotation, degrees] of [
     [1, 90],
