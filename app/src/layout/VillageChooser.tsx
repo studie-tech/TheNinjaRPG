@@ -13,9 +13,10 @@ import { cn } from "@/libs/shadui";
 export type VillageChoiceOption = { text: string; nextObjectiveId?: string | null };
 
 /**
- * The Genin exam's village choice in a wide dialog: each village's art, its deity and
- * bloodline, and a "Needs shinobi" tag on the quietest one. Villages too busy to take new
- * Genin are left out and named below the cards, so new players fill the quieter villages.
+ * The Genin exam's village choice in a wide dialog: each village's art and
+ * bloodline's combat focus, and a "Needs shinobi" tag on the quietest one. Villages too
+ * busy to take new Genin are left out and named below the cards, so new players fill
+ * the quieter villages.
  * Picking a village asks for confirmation first, since it is for good. It
  * stacks above the Activity dock, so the confirmation is part of the dialog rather than
  * a modal that would open underneath it, and the lesson's words are shown here instead.
@@ -70,6 +71,11 @@ export const VillageChooser: React.FC<{
           <p className="text-muted-foreground">
             Your village is your home for good. It decides who fights beside you, the
             missions you are given and the village bloodline you can earn.
+          </p>
+          <p className="text-muted-foreground">
+            Choose by friends, setting or the bloodline’s elements. Joining does not
+            grant a bloodline: roll for one at the Hospital (chance) or buy it with
+            reputation points.
           </p>
           {guide && (
             <p className="border-primary/40 bg-primary/5 mx-auto mt-1 max-w-2xl rounded-lg border px-4 py-2 text-base">
@@ -132,10 +138,10 @@ export const VillageChooser: React.FC<{
                           {lore.title}
                         </span>
                         <span className="text-sm">
-                          Deity: <b>{lore.deity}</b>
+                          Village bloodline: <b>{lore.bloodline}</b>
                         </span>
                         <span className="text-sm">
-                          Village bloodline: <b>{lore.bloodline}</b>
+                          Boosts {lore.damage} damage; resists {lore.resistance}.
                         </span>
                       </>
                     )}
@@ -223,34 +229,39 @@ const listNames = (names: readonly string[]) =>
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-/** What the proctor tells each village apart by: its deity and its bloodline. */
+/** Village identity and the elemental focus of its bloodline. */
 const VILLAGE_LORE: Record<
   string,
-  { title: string; deity: string; bloodline: string }
+  { title: string; bloodline: string; damage: string; resistance: string }
 > = {
   Akikaze: {
     title: "The Hidden Wind Village",
-    deity: "Fujin, god of wind",
+    damage: "wind, earth & dust",
+    resistance: "wind",
     bloodline: "Aerathiel (dust)",
   },
   Hyorin: {
     title: "The Hidden Ice Village",
-    deity: "Okami",
+    damage: "water, wind & ice",
+    resistance: "wind",
     bloodline: "Hyouga Yui (ice)",
   },
   Akasumi: {
     title: "The Hidden Storm Village",
-    deity: "Watatsumi",
+    damage: "water, lightning & storm",
+    resistance: "water",
     bloodline: "Arashima (storm)",
   },
   Shirohana: {
     title: "The Sun Village of the desert",
-    deity: "Amaterasu",
+    damage: "fire, wind & scorch",
+    resistance: "fire",
     bloodline: "Taiyo Kami (scorch)",
   },
   Tsukimori: {
     title: "The Moon Forest Village",
-    deity: "Tsukiyomi",
+    damage: "water, earth & wood",
+    resistance: "water",
     bloodline: "Shinseina Ki (wood)",
   },
 };
