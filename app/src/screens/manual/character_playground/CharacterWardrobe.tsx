@@ -406,6 +406,11 @@ function WardrobeColors({
         value={layer.color}
         values={palettes}
         skin={skin}
+        palette={
+          ["body", "head", "hair", "beard"].includes(config.category)
+            ? undefined
+            : config.materialPalette
+        }
         onChange={(color) => onChange({ color })}
       />
       {eyes.length > 1 && (
@@ -431,6 +436,7 @@ function WardrobeColors({
                   characterMaterialLabel(config, channel)
                 }
                 value={layer.materialColors?.[channel] ?? "AUTO"}
+                palette={config.materialPalette}
                 values={[
                   "AUTO",
                   ...characterDesignColors(
