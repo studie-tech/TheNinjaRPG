@@ -120,6 +120,8 @@ export const selectConversationCommentForGetAdditionalContext = (
     .where(
       and(
         eq(conversationComment.conversationId, conversationId),
+        // Match notices contain no player-written evidence and must not consume the context window.
+        isNull(conversationComment.challengeMatch),
         excludeId ? ne(conversationComment.id, excludeId) : undefined,
         lt(conversationComment.createdAt, timestamp || new Date()),
       ),

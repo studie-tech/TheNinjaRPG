@@ -121,10 +121,7 @@ export function ChallengePanel({
   );
 }
 
-/**
- * A conversation's one-line announcement that a challenge sent from it started a match,
- * in place of a message card: who plays, what, when, and a link to watch it live.
- */
+/** A match's full details and actions inside a conversation's battle notification group. */
 export function ChallengeMatchNotice({
   challenger,
   match,
@@ -143,20 +140,17 @@ export function ChallengeMatchNotice({
   const closeChat = useCloseChatPanel();
   const isBattle = match.type !== "KESSEN";
   const Icon = isBattle ? Swords : Layers;
+  const challengerName = match.type === "BATTLE" ? match.challengerName : challenger;
   return (
     <div
-      // The full variant takes the message cards' type size and date format.
       className={cn(
-        "flex items-center gap-[8px] rounded-lg border border-dashed",
-        compact
-          ? "mx-[8px] px-[8px] py-[4px] text-[13px]"
-          : "bg-popover mb-3 px-[12px] py-[8px]",
+        "flex items-center gap-[6px] px-[8px] py-[6px]",
+        compact ? "text-[12px]" : "text-[13px]",
       )}
     >
-      <Icon className="h-[16px] w-[16px] shrink-0 text-orange-600" aria-hidden />
-      <p className="min-w-0 flex-1">
-        <b>{match.type === "BATTLE" ? match.challengerName : challenger}</b> and{" "}
-        <b>{match.opponentName}</b> started{" "}
+      <Icon className="h-[14px] w-[14px] shrink-0 text-orange-600" aria-hidden />
+      <p className="min-w-0 flex-1 break-words">
+        <b>{challengerName}</b> and <b>{match.opponentName}</b> started{" "}
         {match.type === "BATTLE" ? "a battle" : isBattle ? "a spar" : "a Kessen duel"}
         {match.type === "BATTLE" && (
           <span className="text-muted-foreground">
@@ -164,15 +158,14 @@ export function ChallengeMatchNotice({
             · {BattleTypeLabels[match.battleType]}
           </span>
         )}
-        <span className="text-muted-foreground">
-          {" · "}
-          {/* Locale and timezone differ between server and browser. */}
-          <time dateTime={createdAt.toISOString()} suppressHydrationWarning>
-            {compact
-              ? createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-              : formatDateTime(createdAt)}
-          </time>
-        </span>
+        {/* Locale and timezone differ between server and browser. */}
+        <time
+          dateTime={createdAt.toISOString()}
+          className="text-muted-foreground block text-[11px]"
+          suppressHydrationWarning
+        >
+          {formatDateTime(createdAt)}
+        </time>
       </p>
       <Button
         asChild
