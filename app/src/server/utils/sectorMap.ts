@@ -293,7 +293,7 @@ export interface SectorWindowEntry {
  * The unrotated 3x3 rendered window around a sector. Longitude wraps at the
  * east/west edge, while missing neighbors beyond the polar caps are filtered
  * out. Pure over the baked globe data so it is unit-testable; the
- * worldMap.getSectorWindow endpoint builds its response from this. Rendered y
+ * worldMap.getPackedSectorWindow endpoint builds its response from this. Rendered y
  * increases upward, so north is dy=+1 and south is dy=-1.
  */
 export const buildSectorWindowLayout = (sector: number): SectorWindowEntry[] => {

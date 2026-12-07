@@ -5,6 +5,7 @@ import { api } from "@/app/_trpc/client";
 import Image from "@/layout/Image";
 import SectorPreview from "@/layout/SectorPreview";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
+import { unpackSectorMap } from "@/libs/sector-map/packing";
 import { isValidSectorId } from "@/libs/sector-map/sector-ids";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { MapLocation } from "@/validators/mapLocation";
@@ -21,7 +22,7 @@ export const MapLocationPreview = ({
   isDynamic?: boolean;
 }) => {
   const validSector = isValidSectorId(location.sector);
-  const { data, isPending, error } = api.worldMap.getSectorWindow.useQuery(
+  const { data, isPending, error } = api.worldMap.getPackedSectorWindow.useQuery(
     { sector: validSector ? location.sector : 0 },
     { enabled: validSector && !isDynamic, retry: false },
   );
@@ -44,7 +45,8 @@ export const MapLocationPreview = ({
     [id, sector, longitude, latitude, assetId, scale],
   );
   const center = data?.sectors.find((entry) => entry.sector === location.sector);
-  const map = center?.map;
+  const packedMap = center?.map;
+  const map = useMemo(() => packedMap && unpackSectorMap(packedMap), [packedMap]);
   const asset = assets.find((entry) => entry.id === location.assetId);
   const collisions =
     center?.structures.filter(
@@ -101,7 +103,7 @@ export const MapLocationPreview = ({
           locations remain readable.
         </p>
       )}
-      {map ? (
+      {center && map ? (
         <SectorPreview
           map={map}
           sector={location.sector}

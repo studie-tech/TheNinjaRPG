@@ -110,6 +110,7 @@ import {
 } from "@/libs/sector-map/crossing";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
+import type { WithUnpackedMap } from "@/libs/sector-map/packing";
 import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -3272,8 +3273,9 @@ const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
 const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
   !!step?.elementIds?.includes(TUTORIAL_OBJECTIVE_MARKER_ID);
 
-type SectorWindowEntry =
-  RouterOutputs["worldMap"]["getSectorWindow"]["sectors"][number];
+type SectorWindowEntry = WithUnpackedMap<
+  RouterOutputs["worldMap"]["getPackedSectorWindow"]["sectors"][number]
+>;
 
 type NpcDialog = NonNullable<
   RouterOutputs["overworldAi"]["interactWithOverworldAi"]["dialog"]

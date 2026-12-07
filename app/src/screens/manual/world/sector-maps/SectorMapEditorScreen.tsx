@@ -283,7 +283,7 @@ function SectorMapEditorContent() {
           }
           await Promise.all([
             utils.worldMap.listSectorMaps.invalidate(),
-            utils.worldMap.getSectorWindow.invalidate(),
+            utils.worldMap.getPackedSectorWindow.invalidate(),
           ]);
         }
       },
@@ -295,7 +295,7 @@ function SectorMapEditorContent() {
         actionFeedback.report(data);
         await Promise.all([
           utils.worldMap.listSectorMaps.invalidate(),
-          utils.worldMap.getSectorWindow.invalidate(),
+          utils.worldMap.getPackedSectorWindow.invalidate(),
         ]);
       },
     });
@@ -306,7 +306,7 @@ function SectorMapEditorContent() {
         actionFeedback.report(data);
         await Promise.all([
           utils.worldMap.listSectorMaps.invalidate(),
-          utils.worldMap.getSectorWindow.invalidate(),
+          utils.worldMap.getPackedSectorWindow.invalidate(),
         ]);
       },
     });
@@ -368,7 +368,7 @@ function SectorMapEditorContent() {
         await Promise.all([
           utils.travel.getVillageInSector.invalidate(),
           utils.travel.getSectorData.invalidate(),
-          utils.worldMap.getSectorWindow.invalidate(),
+          utils.worldMap.getPackedSectorWindow.invalidate(),
         ]);
       },
     });

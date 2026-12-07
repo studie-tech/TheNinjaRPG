@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getMoveStructureUserUpdate } from "@/deltas/worldMap";
 import { type SectorMapStatus, SectorMapStatuses } from "@/drizzle/constants";
 import { sectorMap } from "@/drizzle/schema";
+import { packSectorMap } from "@/libs/sector-map/packing";
 import { normalizeTiledSectorMap } from "@/libs/sector-map/tiled";
 import {
   isVillageStructurePlacementAllowed,
@@ -84,17 +85,18 @@ export const worldMapRouter = createTRPCRouter({
     }),
 
   /**
-   * Player-facing 3x3 sector window: published maps and village structures for
-   * the center sector plus its neighbors. The asset/terrain libraries do NOT
-   * ride along (fetch them once per session via mapAsset.getAll and
-   * mapTerrain.getAll); instead the response carries windowLayouts — the pure
-   * topology of the center's and each cardinal neighbor's window — so the
-   * client can assemble crossed-into windows locally from per-sector data
-   * (getSectorEntries) without re-downloading maps it already holds.
+   * Player-facing 3x3 sector window: published maps (packed, see
+   * libs/sector-map/packing) and village structures for the center sector plus
+   * its neighbors. The asset/terrain libraries do NOT ride along (fetch them
+   * once per session via mapAsset.getAll and mapTerrain.getAll); instead the
+   * response carries windowLayouts — the pure topology of the center's and each
+   * cardinal neighbor's window — so the client can assemble crossed-into
+   * windows locally from per-sector data (getPackedSectorEntries) without
+   * re-downloading maps it already holds.
    * Throws only when the CENTER sector lacks a published map; missing neighbors
    * and diagonals are silently omitted from the response.
    */
-  getSectorWindow: protectedProcedure
+  getPackedSectorWindow: protectedProcedure
     .input(z.object({ sector: sectorSchema }))
     .query(async ({ ctx, input }) => {
       // Derived: the 3x3 window around the sector (dx/dy grid offsets + seam
@@ -125,21 +127,21 @@ export const worldMapRouter = createTRPCRouter({
             }
             return [];
           }
-          return [{ ...entry, ...data }];
+          return [{ ...entry, ...data, map: packSectorMap(data.map) }];
         }),
       };
     }),
 
   /**
    * Warm-up fetch for the sectors surrounding the player's current window:
-   * returns per-sector map data for every sector in the center's and its
-   * cardinal neighbors' windows that the client does not already hold
-   * (`known`), plus the window layouts needed to assemble those neighbor
-   * windows client-side after a border crossing. Sectors without a published
+   * returns per-sector map data (maps packed as in getPackedSectorWindow) for
+   * every sector in the center's and its cardinal neighbors' windows that the
+   * client does not already hold (`known`), plus the window layouts needed to
+   * assemble those neighbor windows client-side after a border crossing. Sectors without a published
    * map are echoed in missingSectors so the client caches the absence instead
    * of re-requesting them on every crossing.
    */
-  getSectorEntries: protectedProcedure
+  getPackedSectorEntries: protectedProcedure
     .input(
       z.object({
         center: sectorSchema,
@@ -164,7 +166,10 @@ export const worldMapRouter = createTRPCRouter({
       return {
         center: input.center,
         windowLayouts,
-        entries: [...entries.values()],
+        entries: [...entries.values()].map((entry) => ({
+          ...entry,
+          map: packSectorMap(entry.map),
+        })),
         missingSectors: wanted.filter((sector) => !entries.has(sector)),
       };
     }),

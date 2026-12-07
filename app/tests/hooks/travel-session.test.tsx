@@ -11,6 +11,7 @@ import * as tutorial from "@/hooks/tutorial";
 import * as items from "@/hooks/useItemActions";
 import * as sectorCache from "@/hooks/useSectorCacheUpdate";
 import { useTravelSession } from "@/hooks/useTravelSession";
+import { packSectorMap } from "@/libs/sector-map/packing";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
@@ -114,13 +115,18 @@ const setup = (
     if (path === "village.getAll")
       return [{ id: "home", name: "Horizon", type: "SAFEZONE", sector: 1 }];
     if (path === "travel.getSectorData") return { sectorData: { village: null } };
-    if (path === "worldMap.getSectorWindow") {
+    if (path === "worldMap.getPackedSectorWindow") {
       const { sector } = input as { sector: number };
       return {
         center: sector,
         windowLayouts: [{ center: sector, entries: [{ sector, dx: 0, dy: 0 }] }],
         sectors: [
-          { sector, dx: 0, dy: 0, map: sectorMap(3, 3, undefined, { sector }) },
+          {
+            sector,
+            dx: 0,
+            dy: 0,
+            map: packSectorMap(sectorMap(3, 3, undefined, { sector })),
+          },
         ],
       };
     }
@@ -183,7 +189,9 @@ describe("travel session ownership", () => {
     expect(test.result.current.focusSector).toBe(2);
     expect(test.result.current.activeTab).toBe("You");
     expect(
-      test.read.mock.calls.filter(([path]) => path === "worldMap.getSectorWindow"),
+      test.read.mock.calls.filter(
+        ([path]) => path === "worldMap.getPackedSectorWindow",
+      ),
     ).toHaveLength(1);
     expect(navigate).not.toHaveBeenCalled();
     expect(test.read.mock.calls.every(([path]) => !path.endsWith("Move"))).toBe(true);
@@ -285,11 +293,11 @@ describe("travel session ownership", () => {
       });
       const entry = (sector: number) => ({
         sector,
-        map: sectorMap(3, 3, undefined, { sector }),
+        map: packSectorMap(sectorMap(3, 3, undefined, { sector })),
       });
       const isPublished = (sector: number) => neighborPublished || sector !== 9;
       const test = setup(undefined, (path, input) => {
-        if (path === "worldMap.getSectorWindow") {
+        if (path === "worldMap.getPackedSectorWindow") {
           const { sector: center } = input as { sector: number };
           return {
             center,
@@ -316,7 +324,7 @@ describe("travel session ownership", () => {
         await ready(test);
         await waitFor(() =>
           expect(test.read).toHaveBeenCalledWith(
-            "worldMap.getSectorEntries",
+            "worldMap.getPackedSectorEntries",
             expect.objectContaining({ center: sector }),
           ),
         );
@@ -325,7 +333,9 @@ describe("travel session ownership", () => {
       test.rerender();
       await ready(test);
       expect(
-        test.read.mock.calls.filter(([path]) => path === "worldMap.getSectorWindow"),
+        test.read.mock.calls.filter(
+          ([path]) => path === "worldMap.getPackedSectorWindow",
+        ),
       ).toHaveLength(1);
       expect(test.result.current.sectorWindow?.sectors.map((s) => s.sector)).toEqual(
         neighborPublished ? [9, 10, 11] : [10, 11],

@@ -128,7 +128,7 @@ const api = {
     getPublicLocations: names,
     update: { useMutation: () => ({ mutateAsync: saveQuest }) },
   },
-  worldMap: { getSectorWindow: { useQuery: () => ({ data: undefined }) } },
+  worldMap: { getPackedSectorWindow: { useQuery: () => ({ data: undefined }) } },
   mapTerrain: { getAll: names },
   overworldAi: { getAllPlacementNames: names },
   rewardPackages: {
