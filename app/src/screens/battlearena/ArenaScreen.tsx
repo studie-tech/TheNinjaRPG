@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { api } from "@/app/_trpc/client";
 import { TUTORIAL_ARENA_DUMMY_ID } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter } from "@/hooks/navigation";
@@ -17,7 +18,7 @@ import { TrainingMode } from "@/layout/battlearena/TrainingMode";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
-import { useRequireInVillage } from "@/utils/UserContext";
+import { useRequireInVillage, useUserInfo } from "@/utils/UserContext";
 import type { StatSchemaType } from "@/validators/combat";
 
 /** The battle arena: an overview of its modes, or the mode named in the URL hash. */
@@ -34,6 +35,16 @@ export function ArenaScreen() {
 
   // Ensure user is in village
   const { userData, access } = useRequireInVillage("/battlearena");
+
+  // Every arena view shows the season and pending challenges. Neither depends on the
+  // settled profile, so on a hard load they start beside getUser rather than after the
+  // guards below; the views observe the same cached queries.
+  const { canReadAccount } = useUserInfo();
+  api.sparring.getUserChallenges.useQuery(undefined, {
+    staleTime: 5000,
+    enabled: canReadAccount,
+  });
+  api.pvpRank.getCurrentSeason.useQuery(undefined, { enabled: canReadAccount });
 
   // The tutorial's arena step fights the Academy Dummy in the Arena mode
   const { currentStep } = useTutorialStep();

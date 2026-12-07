@@ -21,6 +21,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 export function SparringMode() {
   const {
     data: userData,
+    canReadAccount,
     pusher,
     prepareUserUpdate,
     updateUser,
@@ -37,7 +38,7 @@ export function SparringMode() {
 
   const { data: challenges } = api.sparring.getUserChallenges.useQuery(undefined, {
     staleTime: 5000,
-    enabled: !!userData,
+    enabled: canReadAccount,
   });
 
   const { mutate: create, isPending: isCreating } = useCreateSparChallenge();

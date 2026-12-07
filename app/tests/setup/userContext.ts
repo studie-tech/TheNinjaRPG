@@ -11,14 +11,19 @@ type HookValue = { data?: unknown } & Info;
  */
 export const mockUserContextValue = (value: HookValue | (() => unknown)) => {
   // The provider always supplies its cache writers; a test that does not watch them gets no-ops.
-  const read = () =>
-    ({
+  const read = () => {
+    const resolved = ((typeof value === "function" ? value() : value) ??
+      {}) as HookValue;
+    // A mocked character is a signed-in account whose reads may start.
+    return {
       prepareUserUpdate: () => undefined,
       updateUser: async () => true,
-      ...((typeof value === "function" ? value() : value) ?? {}),
-    }) as {
+      canReadAccount: !!resolved.data,
+      ...resolved,
+    } as {
       data?: UserWithRelations;
     } & Info;
+  };
   const full = () => read() as never;
   const select = <T>(pick: (user: NonNullable<UserWithRelations>) => T) => {
     const { data, ...info } = read();

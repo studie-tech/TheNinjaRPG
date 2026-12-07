@@ -459,17 +459,22 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
 
 /** Meals, immunities and every running training or crafting countdown. */
 export const ProfileTimers: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { data: userData, timeDiff } = useUserDataSelector(selectTimers);
+  const {
+    data: userData,
+    timeDiff,
+    canReadAccount,
+  } = useUserDataSelector(selectTimers);
   const [now, setNow] = useState(Date.now);
   const refreshTime = () => setNow(Date.now());
   const utils = api.useUtils();
 
+  // Queued crafts settled by getUser decide which crafting timer runs.
   const { data: sidebarTimers } = api.profile.getSidebarTimers.useQuery(undefined, {
     enabled: !!userData,
   });
   const trainingJutsu = sidebarTimers?.jutsuTraining;
   const { data: timedBuffs } = api.raids.getUserRaidBuffs.useQuery(undefined, {
-    enabled: !!userData,
+    enabled: canReadAccount,
   });
   // Server only returns unexpired buffs; Countdown handles expiry + refetch
   const mealBuffs = timedBuffs?.buffs.filter((buff) => buff.itemId) ?? [];

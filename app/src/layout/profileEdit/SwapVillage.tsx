@@ -18,6 +18,7 @@ export const SwapVillage: React.FC = () => {
   // State
   const {
     data: userData,
+    canReadAccount,
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({ reputationPoints: u.reputationPoints }));
@@ -27,7 +28,7 @@ export const SwapVillage: React.FC = () => {
 
   // Fetch data
   const { data, isFetching } = api.village.getAll.useQuery(undefined, {
-    enabled: !!userData,
+    enabled: canReadAccount,
     placeholderData: (previousData) => previousData,
   });
   const villages = data

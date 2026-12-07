@@ -127,8 +127,11 @@ const Logbook: React.FC = () => {
  * ```
  */
 export const LogbookAchievements: React.FC = () => {
-  const { data: userData, achievementProgress } =
-    useRequiredUserDataSelector(selectQuestProgress);
+  const {
+    data: userData,
+    achievementProgress,
+    canReadAccount,
+  } = useRequiredUserDataSelector(selectQuestProgress);
   const [activeElement, setActiveElement] = useState<string>("");
 
   // Achievement definitions are the same for every player and change only when staff edit
@@ -150,7 +153,7 @@ export const LogbookAchievements: React.FC = () => {
     isLoading,
     refetch,
   } = api.quests.getAchievementCatalogue.useQuery(undefined, {
-    enabled: !!userData,
+    enabled: canReadAccount,
     staleTime: CATALOGUE_REFRESH_MS,
     refetchInterval: CATALOGUE_REFRESH_MS,
   });
