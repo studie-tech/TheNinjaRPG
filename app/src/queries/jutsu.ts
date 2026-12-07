@@ -254,24 +254,47 @@ export const listJutsuForGetAllNames = (
   });
 
 /**
- * Build the `jutsu` listing for `getAll`, using predicates on `jutsuType`. `favoriteIds` come
- * first, then the opening active/queued IDs, then with an `ownerId` that player's jutsu.
- * The owned block keeps catalogue order, so training levels never move rows across offset
- * pages; only a newly owned jutsu shifts them, which callers mark stale.
+ * Build the `jutsu` listing for `getAll` as revisions, whose complete definitions the
+ * router attaches from `jutsuDefinitions`. Uses predicates on `jutsuType`. `favoriteIds`
+ * come first, then the opening active/queued IDs, then with an `ownerId` that player's
+ * jutsu. The owned block keeps catalogue order, so training levels never move rows across
+ * offset pages; only a newly owned jutsu shifts them, which callers mark stale.
+ */
+export const listJutsuRevisionsForGetAll = (
+  client: Pick<DrizzleClient, "query">,
+  ...listing: GetAllListing
+) =>
+  client.query.jutsu.findMany({
+    ...getAllListingConfig(...listing),
+    columns: { id: true },
+    extras: (table) => ({ revision: jutsuRevisionSql(table).as("revision") }),
+  });
+
+/**
+ * Build the `getAll` listing of `listJutsuRevisionsForGetAll` with complete definitions,
+ * when a concurrent edit prevents hydration.
  */
 export const listJutsuForGetAll = (
   client: Pick<DrizzleClient, "query">,
+  ...listing: GetAllListing
+) => client.query.jutsu.findMany(getAllListingConfig(...listing));
+
+type GetAllListing = [
   baseFilters: (undefined | SQL<unknown>)[],
   input: { hideAi?: undefined | false | true; limit: number },
   skip: number,
-  priority: { ownerId?: string; favoriteIds?: string[]; trainingIds?: string[] } = {},
+  priority?: { ownerId?: string; favoriteIds?: string[]; trainingIds?: string[] },
+];
+
+const getAllListingConfig = (
+  ...[baseFilters, input, skip, priority = {}]: GetAllListing
 ) => {
   const { ownerId, favoriteIds, trainingIds } = priority;
   const owned = sql.identifier("ownedJutsu");
-  return client.query.jutsu.findMany({
+  return {
     where: and(...baseFilters, ...(input.hideAi ? [ne(jutsu.jutsuType, "AI")] : [])),
     // The id breaks updatedAt ties for deterministic offset pages.
-    orderBy: (table) => [
+    orderBy: (table: (typeof jutsu)["_"]["columns"]) => [
       ...(favoriteIds?.length ? [desc(inArray(table.id, favoriteIds))] : []),
       ...(trainingIds?.length ? [desc(inArray(table.id, trainingIds))] : []),
       ...(ownerId
@@ -286,15 +309,9 @@ export const listJutsuForGetAll = (
       asc(table.id),
     ],
     offset: skip,
-    with: {
-      bloodline: {
-        columns: {
-          name: true,
-        },
-      },
-    },
+    with: { bloodline: { columns: { name: true } } },
     limit: input.limit,
-  });
+  } as const;
 };
 
 /** Build the `jutsuLoadout` insert for `insertMissing`, updating duplicate keys. */

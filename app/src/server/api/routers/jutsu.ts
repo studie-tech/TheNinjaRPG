@@ -173,6 +173,7 @@ import {
   listJutsuForUpdate,
   listJutsuForUpdate2,
   listJutsuReskinForGetReskinsForJutsu,
+  listJutsuRevisionsForGetAll,
   listPetSpeciesForUpdate,
   listQuestForGetJutsuRelations,
   listSkillTreeForGetJutsuRelations,
@@ -546,11 +547,23 @@ export const jutsuRouter = createTRPCRouter({
       ];
 
       const ownerId = input.ownedFirst ? (ctx.userId ?? undefined) : undefined;
-      const results = await listJutsuForGetAll(ctx.drizzle, baseFilters, input, skip, {
+      const priority = {
         ownerId,
         favoriteIds: input.favoriteIds,
         trainingIds: input.trainingIds,
-      });
+      };
+      // Rows carry revisions, and their definitions come from the shared cache.
+      const revisions = await listJutsuRevisionsForGetAll(
+        ctx.drizzle,
+        baseFilters,
+        input,
+        skip,
+        priority,
+      );
+      const definitions = await jutsuDefinitions.hydrate(ctx.drizzle, revisions);
+      const results = definitions
+        ? revisions.map((row) => definitions(row))
+        : await listJutsuForGetAll(ctx.drizzle, baseFilters, input, skip, priority);
 
       // Post-filter to ensure constraints are satisfied within the same effect
       const filtered = filterByEffectConstraints(results, input);
