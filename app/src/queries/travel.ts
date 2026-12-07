@@ -37,6 +37,7 @@ import { fetchSector } from "@/queries/village";
 import { listVillageDutyPatrols } from "@/queries/villageDuty";
 import { activeWarAllyWhere, activeWarMercenaryWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
+import { scopedRead } from "@/server/requestScope";
 import {
   completedQuestHistoryRelation,
   userQuestHistoryRelation,
@@ -107,7 +108,7 @@ export const fetchSectorWindowData = (
       with: sectorUserRelations,
     }),
     // Structures arrive as revisions; the router resolves them from cached definitions.
-    findSectorVillageWith(client, sector, structureRevisionRelation),
+    findSectorVillageRevisions(client, sector),
     fetchSector(client, sector),
     fetchOverworldSectorPlacements(client).then((placements) => {
       const window = new Set(
@@ -429,6 +430,18 @@ export const findSectorVillage = (
   client: Pick<DrizzleClient, "query">,
   sector: number,
 ) => findSectorVillageWith(client, sector, true);
+
+/**
+ * Read a sector's village with structure revisions once per request, so the sector snapshot
+ * and the structure read batched beside it share one statement.
+ */
+export const findSectorVillageRevisions = (
+  client: Pick<DrizzleClient, "query">,
+  sector: number,
+) =>
+  scopedRead(`sectorVillageRevisions:${sector}`, () =>
+    findSectorVillageWith(client, sector, structureRevisionRelation),
+  );
 
 /** Build the sector village read, with whole structure rows or their revisions. */
 const findSectorVillageWith = <

@@ -38,6 +38,7 @@ import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
@@ -507,7 +508,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     startedAt: data?.patrolShiftAt,
     revision: data?.patrolRevision,
   });
-  const villageData = data?.village;
+  const villageStructures = useSectorStructures(
+    sector,
+    data?.villageRevision,
+    props.isActive,
+  );
   /** Combines player records and overworld AIs for the shared sector-user rendering path. */
   const fetchedUsers = useMemo(() => {
     if (data?.users === undefined) return undefined;
@@ -578,11 +583,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const structures = useMemo(
     () =>
       withSectorShrine(
-        [...(villageData?.structures ?? []), ...dungeonStructures],
+        [...(villageStructures ?? []), ...dungeonStructures],
         sectorMap,
         props.tile.t,
       ),
-    [villageData?.structures, sectorMap, props.tile.t, dungeonStructures],
+    [villageStructures, sectorMap, props.tile.t, dungeonStructures],
   );
   structuresRef.current = structures;
 
@@ -2379,7 +2384,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
       updateCurrentStructure();
     }
-  }, [userData, villageData, structures]);
+  }, [userData, villageStructures, structures]);
 
   const updateCurrentStructure = () => {
     const userData = userRef.current;

@@ -433,7 +433,7 @@ describeWithDatabase("war mercenary contracts", () => {
       });
       expect(shrine.warData).toEqual(sectorData.warData);
       expect(shrine.sectorData).toEqual(sectorData.sectorData);
-      expect(shrine.isHome).toBe(!!sectorData.village);
+      expect(shrine.isHome).toBe(!!sectorData.villageRevision);
     }
     const kage = callerForDatabase(warRouter, "kage", db);
     expect(

@@ -130,7 +130,7 @@ it("leaves the snapshot untouched without arrivals or when the viewer cannot sco
   expect(addSectorArrivals(current, [], new Map())).toBe(current);
   const guarded = {
     users: [],
-    village: null,
+    villageRevision: null,
     sectorData: null,
     warData: null,
     overworldAis: [],
