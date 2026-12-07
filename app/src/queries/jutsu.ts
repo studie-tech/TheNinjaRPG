@@ -255,8 +255,9 @@ export const listJutsuForGetAllNames = (
 
 /**
  * Build the `jutsu` listing for `getAll`, using predicates on `jutsuType`. `favoriteIds` come
- * first, then the opening active/queued IDs, then with an `ownerId` that player's jutsu by
- * level. Callers reconcile cached pages when training changes ownership levels.
+ * first, then the opening active/queued IDs, then with an `ownerId` that player's jutsu.
+ * The owned block keeps catalogue order, so training levels never move rows across offset
+ * pages; only a newly owned jutsu shifts them, which callers mark stale.
  */
 export const listJutsuForGetAll = (
   client: Pick<DrizzleClient, "query">,
@@ -277,7 +278,7 @@ export const listJutsuForGetAll = (
         ? [
             desc(
               // Relational queries re-alias table columns, so the subquery names its own.
-              sql`(select ${owned}.${sql.identifier("level")} from ${userJutsu} ${owned} where ${owned}.${sql.identifier("userId")} = ${ownerId} and ${owned}.${sql.identifier("jutsuId")} = ${table.id})`,
+              sql`exists (select 1 from ${userJutsu} ${owned} where ${owned}.${sql.identifier("userId")} = ${ownerId} and ${owned}.${sql.identifier("jutsuId")} = ${table.id})`,
             ),
           ]
         : []),

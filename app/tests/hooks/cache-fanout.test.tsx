@@ -235,9 +235,13 @@ it("recovers the dependent timer after the ownership baseline rejects a training
   expect(t.client.getQueryData(t.keys[3]!)).toEqual(t.values[3]);
 });
 
-it.each(["start", "cancel"])(
-  "reconciles owned-first offset pages after training %s without refreshing other catalogues",
-  async (action) => {
+it.each([
+  ["start", false],
+  ["cancel", true],
+  ["unknown outcome", true],
+] as const)(
+  "keeps loaded owned-first pages after training %s, marking them stale only when ownership may grow",
+  async (action, marksStale) => {
     const t = setup(),
       hook = t.view.result.current.training;
     const queryKey = getQueryKey(
@@ -246,7 +250,7 @@ it.each(["start", "cancel"])(
       "infinite",
     );
     const ordinaryKey = getQueryKey(api.jutsu.getAll, { limit: 1 }, "infinite");
-    let order = ["high", "active"];
+    const order = ["owned", "other"];
     const queryFn = vi.fn(async ({ pageParam }: { pageParam: number }) => ({
       data: [order[pageParam]],
       nextCursor: pageParam + 1 < order.length ? pageParam + 1 : undefined,
@@ -263,21 +267,24 @@ it.each(["start", "cancel"])(
       pages: [{ data: ["ordinary"] }],
       pageParams: [0],
     });
-    order = ["active", "high"];
     await act(async () =>
       action === "start"
         ? hook.updateTraining(
             { success: true, message: "Training", trainingUpdate: t.training },
             hook.prepareTrainingUpdate(),
           )
-        : hook.refreshTraining(),
+        : action === "cancel"
+          ? hook.refreshTraining()
+          : hook.updateTraining(undefined, hook.prepareTrainingUpdate()),
     );
+    // A newly learned jutsu rereads the catalogue on its next mount, never during the action.
+    expect(t.client.getQueryState(queryKey)?.isInvalidated).toBe(marksStale);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(t.client.getQueryState(ordinaryKey)?.isInvalidated).toBe(false);
     await observer.fetchNextPage();
     expect(
       observer.getCurrentResult().data?.pages.flatMap((page) => page.data),
-    ).toEqual(["active", "high"]);
-    expect(queryFn).toHaveBeenCalledTimes(3);
-    expect(t.client.getQueryState(ordinaryKey)?.isInvalidated).toBe(false);
+    ).toEqual(["owned", "other"]);
   },
 );
 

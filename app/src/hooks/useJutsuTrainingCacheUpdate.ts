@@ -26,15 +26,16 @@ export const useJutsuTrainingCacheUpdate = () => {
     queue: queue.prepareUpdate(),
     timers: timers.prepareUpdate(),
   });
-  /** Settle successors before refreshing ownership, timers and level-ordered catalogue pages. */
+  /** Settle successors before refreshing ownership and timers. */
   const refreshTraining = async () => {
     // serial-invalidation-ok: the queue read starts successors before dependent recovery.
     await utils.jutsu.getTrainingQueue.invalidate();
     await Promise.all([
       utils.jutsu.getUserJutsus.invalidate(),
       utils.profile.getSidebarTimers.invalidate(),
-      // Offset pages must share the same ownership levels after a start or cancellation.
-      utils.jutsu.getAll.invalidate({ ownedFirst: true }),
+      // A newly learned jutsu joins the owned block and shifts later offset pages. Loaded
+      // rows re-sort locally, so the catalogue rereads on its next mount, not now.
+      utils.jutsu.getAll.invalidate({ ownedFirst: true }, { refetchType: "none" }),
     ]);
   };
   /** Preserve queue settlement ordering when learned jutsus, successors or uncertain writes require reads. */
@@ -65,8 +66,6 @@ export const useJutsuTrainingCacheUpdate = () => {
         : undefined,
       snapshot.timers,
     );
-    // A local ownership patch cannot reorder rows beyond the loaded catalogue pages.
-    await utils.jutsu.getAll.invalidate({ ownedFirst: true });
   };
   return { prepareTrainingUpdate, updateTraining, refreshTraining };
 };

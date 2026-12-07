@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 it.each(["success", "uncertain response", "rejected"])(
-  "reconciles granted ownership and owned-first catalogue pages: %s",
+  "reconciles granted ownership and marks owned-first catalogue pages stale without rereading them: %s",
   async (outcome) => {
     const client = new QueryClient({
       defaultOptions: {
@@ -169,6 +169,8 @@ it.each(["success", "uncertain response", "rejected"])(
       expect(client.getQueryState(key)?.isInvalidated).toBe(shouldReconcile);
     for (const key of [ordinaryKey, otherPublicKey, ...catalogues])
       expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    // The claim marks the catalogue stale without rereading it while it is shown.
+    expect(requests).not.toContain("jutsu.getAll");
     // Ownership views must recover on return even with an infinite stale time.
     const owned = renderHook(() => testApi.jutsu.getUserJutsus.useQuery({}), {
       wrapper,
