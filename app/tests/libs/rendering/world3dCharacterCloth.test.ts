@@ -1,8 +1,9 @@
-import { expect, it } from "bun:test";
+import { expect, it, vi } from "bun:test";
 import {
   AnimationClip,
   AnimationMixer,
   Bone,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Group,
@@ -14,9 +15,15 @@ import {
   QuaternionKeyframeTrack,
   Skeleton,
   SkinnedMesh,
+  Triangle,
   Vector3,
 } from "three";
-import { extendCharacterClothRig } from "@/libs/rendering/world3d/characterCloth";
+import {
+  extendCharacterClothRig,
+  isCharacterClothReady,
+  prepareCharacterCloth,
+} from "@/libs/rendering/world3d/characterCloth";
+import { createCharacterClothContacts } from "@/libs/rendering/world3d/characterClothContacts";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
@@ -69,11 +76,17 @@ it.each([93, 127])(
   },
 );
 
-const fixture = (support?: [number, number, number][], gravity = 1) => {
+const fixture = (
+  support?: [number, number, number][],
+  gravity = 1,
+  contacts = false,
+  armour = false,
+  fixedSeam = 0,
+) => {
   const root = new Group(),
     back = new Bone(),
     tail = new Bone();
-  back.name = "back";
+  back.name = contacts ? "spine_03" : "back";
   back.position.y = 1;
   tail.name = "cloth_cape_tail";
   tail.userData.characterCloth = {
@@ -83,14 +96,29 @@ const fixture = (support?: [number, number, number][], gravity = 1) => {
     sway: 0.04,
     radius: 0.02,
     support,
+    collideWithBody: contacts,
   };
+  if (contacts) tail.position.z = -0.3;
   back.add(tail);
   root.add(back);
   root.updateMatrixWorld(true);
   const geometry = new BufferGeometry();
   geometry.setAttribute(
     "position",
-    new BufferAttribute(new Float32Array([-0.1, 1, 0, 0.1, 1, 0, 0, 0.4, 0]), 3),
+    new BufferAttribute(
+      new Float32Array([
+        -0.1,
+        1,
+        fixedSeam ? -0.2 : contacts ? -0.3 : 0,
+        0.1,
+        1,
+        fixedSeam ? -0.2 : contacts ? -0.3 : 0,
+        0,
+        0.4,
+        contacts ? -0.3 : 0,
+      ]),
+      3,
+    ),
   );
   geometry.setAttribute(
     "normal",
@@ -98,11 +126,43 @@ const fixture = (support?: [number, number, number][], gravity = 1) => {
   );
   geometry.setAttribute(
     "skinIndex",
-    new BufferAttribute(new Uint16Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+    new BufferAttribute(
+      new Uint16Array([
+        fixedSeam ? 0 : 1,
+        1,
+        0,
+        0,
+        fixedSeam ? 0 : 1,
+        1,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+      ]),
+      4,
+    ),
   );
   geometry.setAttribute(
     "skinWeight",
-    new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+    new BufferAttribute(
+      new Float32Array([
+        fixedSeam || 1,
+        fixedSeam ? 1 - fixedSeam : 0,
+        0,
+        0,
+        fixedSeam || 1,
+        fixedSeam ? 1 - fixedSeam : 0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+      ]),
+      4,
+    ),
   );
   const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial());
   root.add(mesh);
@@ -110,18 +170,42 @@ const fixture = (support?: [number, number, number][], gravity = 1) => {
   const template = new Group(),
     targetBack = new Bone(),
     templateMesh = new SkinnedMesh(geometry.clone(), mesh.material);
-  targetBack.name = "back";
+  targetBack.name = back.name;
+  if (contacts) {
+    templateMesh.geometry.dispose();
+    templateMesh.geometry = new BoxGeometry(0.4, 0.7, 0.4).translate(0, 0.75, 0);
+    const count = templateMesh.geometry.getAttribute("position").count;
+    templateMesh.geometry.setAttribute(
+      "skinIndex",
+      new BufferAttribute(new Uint16Array(count * 4), 4),
+    );
+    templateMesh.geometry.setAttribute(
+      "skinWeight",
+      new BufferAttribute(
+        Float32Array.from(Array.from({ length: count }, () => [1, 0, 0, 0]).flat()),
+        4,
+      ),
+    );
+  }
   targetBack.position.y = 1;
   template.add(targetBack, templateMesh);
   template.updateMatrixWorld(true);
   templateMesh.bind(new Skeleton([targetBack]), new Matrix4());
   const pieces = [{ root, meshes: [mesh], attachments: [] }];
+  const armourMesh = armour
+    ? new SkinnedMesh(templateMesh.geometry.clone().scale(1, 1, 1.3), mesh.material)
+    : undefined;
+  if (armourMesh) {
+    root.add(armourMesh);
+    armourMesh.bind(new Skeleton([back]), new Matrix4());
+    pieces.push({ root, meshes: [armourMesh], attachments: [] });
+  }
   const model = createCharacterModel(template, pieces);
   const turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2),
     die = new AnimationClip("die", 1, [
-      new NumberKeyframeTrack("back.position[y]", [0, 1], [1, 0.25]),
+      new NumberKeyframeTrack(`${back.name}.position[y]`, [0, 1], [1, 0.25]),
       new QuaternionKeyframeTrack(
-        "back.quaternion",
+        `${back.name}.quaternion`,
         [0, 1],
         [0, 0, 0, 1, ...turn.toArray()],
       ),
@@ -135,9 +219,17 @@ const fixture = (support?: [number, number, number][], gravity = 1) => {
     action.clampWhenFinished = true;
     action.play();
     mixer.setTime(time);
+    const body = model.skeleton.bones
+      .filter((bone) => !bone.userData.characterCloth)
+      .map((bone) => [
+        ...bone.position.toArray(),
+        ...bone.quaternion.toArray(),
+        ...bone.scale.toArray(),
+      ]);
     sampleCharacterEquipment(model.root, mixer, clip, time);
     model.root.updateMatrixWorld(true);
     model.skeleton.update();
+    return body;
   };
   const end = () =>
     new Vector3(0, -0.6, 0).applyMatrix4(
@@ -152,6 +244,8 @@ const fixture = (support?: [number, number, number][], gravity = 1) => {
     mesh.material.dispose();
     mesh.skeleton.dispose();
     templateMesh.skeleton.dispose();
+    armourMesh?.geometry.dispose();
+    armourMesh?.skeleton.dispose();
   };
   return {
     root,
@@ -161,6 +255,7 @@ const fixture = (support?: [number, number, number][], gravity = 1) => {
     targetBack,
     mesh,
     model,
+    mixer,
     die,
     walk,
     sample,
@@ -296,4 +391,360 @@ it("rejects undeclared or conflicting secondary joints before accepting their ge
     ]),
   ).toThrow();
   f.dispose();
+});
+
+it("stops a falling cape on hidden body anatomy rather than letting it tunnel beneath the torso", () => {
+  const f = fixture(undefined, 1, true);
+  try {
+    f.sample(f.die, 1);
+    expect(f.end().y).toBeGreaterThan(0.469);
+    const contact = f.end().toArray();
+    f.sample(f.walk, 0.25);
+    f.sample(f.die, 1);
+    expect(f.end().toArray()).toEqual(contact);
+    expect(f.targetBack.quaternion.toArray()).toEqual([0, 0, 0, 1]);
+    const atlas = createCharacterPoseAtlas(f.model, [f.die]);
+    const row = atlas.sample("die", 1, false),
+      data = atlas.texture.image.data as Float32Array;
+    f.sample(f.die, 1);
+    expect([
+      ...data.slice(
+        row.x * atlas.texture.image.width * 4,
+        row.x * atlas.texture.image.width * 4 + f.model.skeleton.boneMatrices!.length,
+      ),
+    ]).toEqual([...f.model.skeleton.boneMatrices!]);
+    atlas.dispose();
+    f.model.root.position.set(4, 3, -2);
+    f.model.root.rotation.y = 2.4;
+    f.model.root.scale.setScalar(2);
+    f.sample(f.die, 1);
+    expect(f.end().y).toBeGreaterThan(3.938);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("includes the worn armour's thickness in cloth contacts", () => {
+  const f = fixture(undefined, 1, true, true);
+  try {
+    f.sample(f.die, 1);
+    expect(f.end().y).toBeGreaterThan(0.529);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("keeps a cloth point on its authored side when the animated body initially surrounds it", () => {
+  const root = new Group(),
+    bone = new Bone(),
+    geometry = new BoxGeometry(2, 2, 2);
+  bone.name = "spine_03";
+  root.add(bone);
+  root.updateMatrixWorld(true);
+  const count = geometry.getAttribute("position").count,
+    skeleton = new Skeleton([bone]);
+  geometry.setAttribute(
+    "skinIndex",
+    new BufferAttribute(new Uint16Array(count * 4), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(
+      Float32Array.from(Array.from({ length: count }, () => [1, 0, 0, 0]).flat()),
+      4,
+    ),
+  );
+  try {
+    const contacts = createCharacterClothContacts(root, [{ geometry, skeleton }]),
+      target = new Vector3(0, 0, 2);
+    contacts.update();
+    contacts.project(new Vector3(), target, new Vector3(0, 0, -2), 0.01);
+    expect(target.z).toBeLessThan(-1.01);
+    expect(target.x).toBe(0);
+    expect(target.y).toBe(0);
+  } finally {
+    geometry.dispose();
+    skeleton.dispose();
+  }
+});
+
+it.each([0, 2.4])(
+  "stops a limb passing between fabric controls under yaw %s",
+  (yaw) => {
+    const f = fixture(undefined, 1, true);
+    try {
+      f.template.position.set(4, 3, -2);
+      f.template.rotation.y = yaw;
+      f.template.scale.setScalar(2);
+      f.template.updateMatrixWorld(true);
+      const body = f.template.children.find((node) => node instanceof SkinnedMesh)!;
+      const contacts = createCharacterClothContacts(f.template, [body]);
+      contacts.update();
+      const triangle = new Triangle(
+          new Vector3(-1, 0, 0),
+          new Vector3(1, 0, 0),
+          new Vector3(0, 2, 0),
+        ),
+        previous = triangle.clone();
+      for (const point of [previous.a, previous.b, previous.c]) point.z = -0.5;
+      for (const face of [triangle, previous])
+        for (const point of [face.a, face.b, face.c])
+          point.applyMatrix4(f.template.matrixWorld);
+      // Every control clears the torso, but the fabric spanning them intersects it.
+      for (const [index, point] of [triangle.a, triangle.b, triangle.c].entries()) {
+        const start = [previous.a, previous.b, previous.c][index]!,
+          target = point.clone();
+        contacts.project(start, target, point, 0.02);
+        expect(target.toArray()).toEqual(point.toArray());
+      }
+      const before = triangle.clone(),
+        hit = contacts.projectTriangle(triangle, previous, 0.02);
+      expect(hit).toBeDefined();
+      expect(hit!.barycentric.x + hit!.barycentric.y + hit!.barycentric.z).toBeCloseTo(
+        1,
+        6,
+      );
+      const correction = hit!.correction.clone();
+      expect(
+        correction.clone().applyQuaternion(f.template.quaternion.clone().invert()).z,
+      ).toBeLessThan(-0.4);
+      expect(triangle).toEqual(before);
+      for (const point of [triangle.a, triangle.b, triangle.c]) point.add(correction);
+      expect(contacts.projectTriangle(triangle, previous, 0.02)).toBeUndefined();
+    } finally {
+      f.dispose();
+    }
+  },
+);
+
+it("resolves a small torso-corner contact without ejecting the entire fabric plane", () => {
+  const f = fixture(undefined, 1, true);
+  try {
+    const body = f.template.children.find((node) => node instanceof SkinnedMesh)!,
+      contacts = createCharacterClothContacts(f.template, [body]),
+      triangle = new Triangle(
+        new Vector3(0.18, 1.08, -0.18),
+        new Vector3(0.3, 1.3, -0.18),
+        new Vector3(0.3, 1.08, -0.3),
+      ),
+      previous = triangle.clone();
+    for (const point of [previous.a, previous.b, previous.c]) point.z -= 0.06;
+    contacts.update();
+    const hit = contacts.projectTriangle(triangle, previous, 0.02);
+    expect(hit).toBeDefined();
+    const correction = hit!.correction.clone();
+    expect(correction.length()).toBeLessThan(0.05);
+    for (const point of [triangle.a, triangle.b, triangle.c]) point.add(correction);
+    expect(contacts.projectTriangle(triangle, previous, 0.02)).toBeUndefined();
+  } finally {
+    f.dispose();
+  }
+});
+
+it.each([1, 0.9])(
+  "keeps a garment seam with body weight %s from launching a free cloth control",
+  (weight) => {
+    const f = fixture(undefined, 1, true, false, weight);
+    try {
+      f.sample(f.walk, 0);
+      const first = f.end().clone();
+      for (let frame = 0; frame <= 128; frame++) {
+        f.sample(f.walk, frame / 128);
+        expect(f.end().distanceTo(first)).toBeLessThan(0.001);
+        expect(f.end().distanceTo(new Vector3(0, 1, -0.3))).toBeCloseTo(0.6, 3);
+      }
+    } finally {
+      f.dispose();
+    }
+  },
+);
+
+it("builds a cloth cache without advancing the caller's body pose or clock and samples backwards deterministically", () => {
+  const f = fixture(undefined, 1, true);
+  try {
+    f.model.root.position.set(4, 3, -2);
+    f.model.root.rotation.set(0, 2.4, 0);
+    f.model.root.scale.setScalar(2);
+    const before = f.sample(f.die, 0.5);
+    const body = f.model.skeleton.bones[0]!;
+    expect(
+      f.model.skeleton.bones
+        .filter((bone) => !bone.userData.characterCloth)
+        .map((bone) => [
+          ...bone.position.toArray(),
+          ...bone.quaternion.toArray(),
+          ...bone.scale.toArray(),
+        ]),
+    ).toEqual(before);
+    expect(body.position.y).toBeCloseTo(0.625, 6);
+    expect(
+      body.quaternion
+        .clone()
+        .normalize()
+        .angleTo(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 4)),
+    ).toBeLessThan(1e-6);
+    expect(f.mixer.time).toBe(0.5);
+    expect(f.model.root.position.toArray()).toEqual([4, 3, -2]);
+    expect(f.model.root.rotation.toArray()).toEqual([0, 2.4, 0, "XYZ"]);
+    expect(f.model.root.scale.toArray()).toEqual([2, 2, 2]);
+    const middle = f.end().toArray();
+    f.sample(f.die, 0.9);
+    f.sample(f.die, 0.5);
+    expect(f.end().toArray()).toEqual(middle);
+    expect(f.mixer.time).toBe(0.5);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("reuses the solved trajectory when the same garment clip is sampled again", () => {
+  const f = fixture(undefined, 1, true),
+    spy = vi.spyOn(AnimationMixer.prototype, "setTime");
+  try {
+    f.sample(f.die, 0.5);
+    const first = spy.mock.calls.length;
+    expect(first).toBeGreaterThan(60);
+    f.sample(f.die, 0.6);
+    // Only the caller's ordinary body sample runs; the garment's fixed-step solve is reused.
+    expect(spy.mock.calls.length - first).toBe(1);
+  } finally {
+    spy.mockRestore();
+    f.dispose();
+  }
+});
+
+it("prepares motion in separate tasks while the ready actor keeps its pose and clock", async () => {
+  const f = fixture(undefined, 1, true),
+    reference = fixture(undefined, 1, true);
+  f.model.root.rotation.y = 2.4;
+  f.sample(f.walk, 0.25);
+  const rotation = f.model.root.rotation.toArray();
+  let time = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => (time += 2));
+  try {
+    const pending = prepareCharacterCloth(f.model.root, [f.die]);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(isCharacterClothReady(f.model.root, f.die)).toBe(false);
+    const body = f.model.skeleton.bones[0]!;
+    expect(body.position.y).toBe(1);
+    expect(f.mixer.time).toBe(0.25);
+    f.sample(f.walk, 0.7);
+    await pending;
+    expect(isCharacterClothReady(f.model.root, f.die)).toBe(true);
+    expect(body.position.y).toBe(1);
+    expect(f.mixer.time).toBe(0.7);
+    expect(f.model.root.rotation.toArray()).toEqual(rotation);
+    const probe = vi.spyOn(AnimationMixer.prototype, "setTime");
+    try {
+      f.sample(f.die, 0.5);
+      expect(probe).toHaveBeenCalledTimes(1);
+    } finally {
+      probe.mockRestore();
+    }
+    reference.sample(reference.die, 0.5);
+    expect(
+      f.model.skeleton.bones.map((b) => [
+        ...b.position.toArray(),
+        ...b.quaternion.toArray(),
+      ]),
+    ).toEqual(
+      reference.model.skeleton.bones.map((b) => [
+        ...b.position.toArray(),
+        ...b.quaternion.toArray(),
+      ]),
+    );
+  } finally {
+    clock.mockRestore();
+    f.dispose();
+    reference.dispose();
+  }
+});
+
+it("cancels pending garment preparation when the actor is disposed", async () => {
+  const f = fixture(undefined, 1, true);
+  let time = 0,
+    disposed = false;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => (time += 2));
+  try {
+    const result = prepareCharacterCloth(f.model.root, [f.die]).catch((error) => error);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(isCharacterClothReady(f.model.root, f.die)).toBe(false);
+    f.dispose();
+    disposed = true;
+    expect(await result).toMatchObject({ name: "AbortError" });
+  } finally {
+    clock.mockRestore();
+    if (!disposed) f.dispose();
+  }
+});
+
+it("lets a direct sampler finish pending preparation without solving the same motion twice", async () => {
+  const f = fixture(undefined, 1, true);
+  let time = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => (time += 2));
+  try {
+    const pending = prepareCharacterCloth(f.model.root, [f.die]);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(isCharacterClothReady(f.model.root, f.die)).toBe(false);
+    const action = vi.spyOn(AnimationMixer.prototype, "clipAction");
+    try {
+      f.sample(f.die, 0.5);
+      expect(action).toHaveBeenCalledTimes(1);
+    } finally {
+      action.mockRestore();
+    }
+    await pending;
+    expect(isCharacterClothReady(f.model.root, f.die)).toBe(true);
+    const first = f.end().toArray();
+    f.sample(f.die, 0.8);
+    f.sample(f.die, 0.5);
+    expect(f.end().toArray()).toEqual(first);
+  } finally {
+    clock.mockRestore();
+    f.dispose();
+  }
+});
+
+it("recovers garment preparation after an invalid motion without changing the displayed actor", async () => {
+  const f = fixture(undefined, 1, true);
+  try {
+    const invalid = new AnimationClip("invalid", 0, []);
+    await expect(prepareCharacterCloth(f.model.root, [invalid])).rejects.toThrow(
+      "sampling budget",
+    );
+    expect(isCharacterClothReady(f.model.root, invalid)).toBe(false);
+    expect(f.model.skeleton.bones[0]!.position.y).toBe(1);
+    await prepareCharacterCloth(f.model.root, [f.die]);
+    expect(isCharacterClothReady(f.model.root, f.die)).toBe(true);
+    f.sample(f.die, 1);
+    expect(f.end().y).toBeGreaterThan(0.469);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("retains material shader hooks when enabling deformed fabric normals", () => {
+  const f = fixture(undefined, 1, true),
+    hook = vi.fn(() => {});
+  f.mesh.material.onBeforeCompile = hook;
+  const model = createCharacterModel(f.template, [
+    { root: f.root, meshes: [f.mesh], attachments: [] },
+  ]);
+  try {
+    let fabric: MeshStandardMaterial | undefined;
+    model.root.traverseVisible((node) => {
+      if (node instanceof SkinnedMesh && node.material instanceof MeshStandardMaterial)
+        fabric = node.material;
+    });
+    expect(fabric?.flatShading).toBe(true);
+    fabric?.onBeforeCompile(
+      { uniforms: {}, vertexShader: "", fragmentShader: "" } as never,
+      {} as never,
+    );
+    expect(hook).toHaveBeenCalledTimes(1);
+    expect(f.mesh.material.flatShading).toBe(false);
+  } finally {
+    model.dispose();
+    f.dispose();
+  }
 });

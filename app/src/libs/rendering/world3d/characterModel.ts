@@ -38,11 +38,13 @@ export const createCharacterModel = (
   root.updateMatrixWorld(true);
   let base: SkinnedMesh | undefined;
   const templateSkins = new Set<Skeleton>();
+  const templateMeshes: SkinnedMesh[] = [];
   root.traverse((object) => {
     if (object instanceof Mesh) object.visible = false;
     if (object instanceof SkinnedMesh) {
       base ??= object;
       templateSkins.add(object.skeleton);
+      templateMeshes.push(object);
     }
   });
   if (!base) throw new Error("Character model needs a canonical skeleton");
@@ -63,12 +65,19 @@ export const createCharacterModel = (
   const owned: ReturnType<typeof characterPartGeometry>[] = [];
   const colored = new Map<CharacterModelColors, Map<Material, Material>>();
   const releaseColors: (() => void)[] = [];
+  const fabricMaterials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   let batch: ReturnType<typeof batchCharacterMeshes> | undefined;
   let releaseSkinning: (() => void) | undefined;
   let releaseLighting: (() => void) | undefined;
   let releaseFlames: (() => void) | undefined;
   let releaseEquipment: (() => void) | undefined;
   const heldSockets: Object3D[] = [];
+  const needsContacts = cloth.some(
+    (bone) => bone.userData.characterCloth.collideWithBody,
+  );
+  const body: { geometry: SkinnedMesh["geometry"]; skeleton: Skeleton }[] = [];
+  const contactGeometry: ReturnType<typeof characterPartGeometry>[] = [];
+  const fabricMeshes: SkinnedMesh[] = [];
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -80,7 +89,9 @@ export const createCharacterModel = (
     batch?.dispose();
     releaseSkinning?.();
     for (const geometry of owned) geometry.dispose();
+    for (const geometry of contactGeometry) geometry.dispose();
     for (const release of releaseColors) release();
+    for (const material of fabricMaterials.values()) material.dispose();
     skeleton.dispose();
   };
   const material = (source: Material, colors?: CharacterModelColors) => {
@@ -101,11 +112,36 @@ export const createCharacterModel = (
     }
     return result;
   };
-  const materials = (source: Material | Material[], colors?: CharacterModelColors) =>
+  const fabricMaterial = (source: Material, fabric: boolean) => {
+    if (!fabric || !(source instanceof MeshStandardMaterial)) return source;
+    let derived = fabricMaterials.get(source);
+    if (!derived) {
+      derived = source.clone();
+      // Deformed fabric uses its rendered surface normal, rather than a bind-pose normal.
+      derived.flatShading = true;
+      derived.onBeforeCompile = source.onBeforeCompile;
+      derived.onBeforeRender = source.onBeforeRender;
+      derived.customProgramCacheKey = source.customProgramCacheKey;
+      fabricMaterials.set(source, derived);
+    }
+    return derived;
+  };
+  const materials = (
+    source: Material | Material[],
+    colors?: CharacterModelColors,
+    fabric = false,
+  ) =>
     Array.isArray(source)
-      ? source.map((entry) => material(entry, colors))
-      : material(source, colors);
+      ? source.map((entry) => fabricMaterial(material(entry, colors), fabric))
+      : fabricMaterial(material(source, colors), fabric);
   try {
+    // Hidden base anatomy remains solid even when covered by selected clothing.
+    if (needsContacts)
+      for (const mesh of templateMeshes) {
+        const geometry = characterPartGeometry(mesh, root, skeleton);
+        contactGeometry.push(geometry);
+        body.push({ geometry, skeleton });
+      }
     for (const piece of pieces) {
       for (const source of piece.meshes) {
         const geometry = characterPartGeometry(source, piece.root, skeleton);
@@ -113,12 +149,29 @@ export const createCharacterModel = (
         if (piece.hiddenRegions?.size)
           maskCharacterRegions(geometry, piece.hiddenRegions);
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
+        if (
+          needsContacts &&
+          !source.skeleton.bones.some((bone) => bone.userData.characterCloth)
+        )
+          body.push({ geometry, skeleton });
         const mesh = new SkinnedMesh(
           geometry,
-          materials(source.material, piece.colors),
+          materials(
+            source.material,
+            piece.colors,
+            source.skeleton.bones.some(
+              (bone) => bone.userData.characterCloth?.collideWithBody,
+            ),
+          ),
         );
         outfit.add(mesh);
         mesh.bind(skeleton, new Matrix4());
+        if (
+          source.skeleton.bones.some(
+            (bone) => bone.userData.characterCloth?.collideWithBody,
+          )
+        )
+          fabricMeshes.push(mesh);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
       }
@@ -147,7 +200,16 @@ export const createCharacterModel = (
     batch = batchCharacterMeshes(outfit);
     releaseSkinning = configureCharacterSkinning(outfit);
     releaseFlames = configureCharacterFlames(root);
-    releaseEquipment = configureCharacterEquipment(root, heldSockets, cloth);
+    releaseEquipment = configureCharacterEquipment(
+      root,
+      heldSockets,
+      cloth,
+      body,
+      fabricMeshes,
+    );
+    // Contact volumes retain bounds, not a second copy of the hidden body's vertices.
+    for (const geometry of contactGeometry) geometry.dispose();
+    contactGeometry.length = 0;
     releaseLighting = configureWorldCloudMaterials(root);
     return { root, skeleton, dispose };
   } catch (error) {

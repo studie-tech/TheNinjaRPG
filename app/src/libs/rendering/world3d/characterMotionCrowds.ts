@@ -2,6 +2,7 @@ import type { AnimationClip, Camera, Matrix4 } from "three";
 import { Group } from "three";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -75,20 +76,19 @@ export const createCharacterMotionCrowds = async (
           (other) =>
             !geometry.selected.has(other) && model.matchesAnimationLayout(other),
         );
-        const crowd = createCharacterCrowd(
-          model,
-          [
-            ...new Map(
-              matching.map((other) => {
-                const clip = family.clips.get(other);
-                if (!clip) throw new Error("Character crowd motion is unavailable");
-                return [clip.name, clip] as const;
-              }),
-            ).values(),
-          ],
-          capacity,
-          { effects: true },
-        );
+        const clips = [
+          ...new Map(
+            matching.map((other) => {
+              const clip = family.clips.get(other);
+              if (!clip) throw new Error("Character crowd motion is unavailable");
+              return [clip.name, clip] as const;
+            }),
+          ).values(),
+        ];
+        await prepareCharacterCloth(model.root, clips);
+        request.throwIfAborted();
+        if (disposed) throw new Error("Character crowd was disposed");
+        const crowd = createCharacterCrowd(model, clips, capacity, { effects: true });
         geometry.crowds.push(crowd);
         for (const other of matching) geometry.selected.set(other, crowd);
       }

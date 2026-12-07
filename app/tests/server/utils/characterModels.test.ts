@@ -539,3 +539,55 @@ it("inspects every detail resource and rejects lost dyes, rigs or body coverage"
     "preserve body coverage",
   );
 });
+
+it("keeps cloth distance constraints within the garment's declared joints", () => {
+  const data = {
+    ...document(),
+    nodes: [
+      { name: "Outfit", mesh: 0, skin: 0, children: [1] },
+      {
+        name: "cloth_cape_root",
+        children: [2],
+        extras: { characterCloth: { length: 0.2, neighbors: ["cloth_cape_tip"] } },
+      },
+      {
+        name: "cloth_cape_tip",
+        extras: { characterCloth: { length: 0.2, neighbors: [] as string[] } },
+      },
+    ],
+    skins: [{ joints: [1, 2] }],
+  };
+  expect(() => validateCharacterModelDocument(glb(data), variant)).not.toThrow();
+  data.nodes[1]!.extras!.characterCloth.neighbors = ["cloth_missing"];
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "another declared garment joint",
+  );
+  data.nodes[1]!.extras!.characterCloth.neighbors = ["cloth_cape_root"];
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "another declared garment joint",
+  );
+});
+
+it("bounds dense cloth panels while accepting a full vertex-control grid", () => {
+  const panel = (count: number) => ({
+    ...document(),
+    nodes: [
+      {
+        name: "Outfit",
+        mesh: 0,
+        skin: 0,
+        children: Array.from({ length: count }, (_, i) => i + 1),
+      },
+      ...Array.from({ length: count }, (_, i) => ({
+        name: `cloth_panel_${i}`,
+        extras: { characterCloth: { length: 0.1 } },
+      })),
+    ],
+    skins: [{ joints: Array.from({ length: count }, (_, i) => i + 1) }],
+  });
+  expect(() => validateCharacterModelDocument(glb(panel(25)), variant)).not.toThrow();
+  expect(() => validateCharacterModelDocument(glb(panel(32)), variant)).not.toThrow();
+  expect(() => validateCharacterModelDocument(glb(panel(33)), variant)).toThrow(
+    "at most 32 secondary cloth joints",
+  );
+});

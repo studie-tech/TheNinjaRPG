@@ -22,24 +22,41 @@ export const characterFlameValidator = z.object({
 });
 
 /** Local negative-Y links keep secondary cloth motion bounded and independent of the body rig. */
-export const characterClothValidator = z.object({
-  length: z.number().positive().max(2),
-  stiffness: z.number().min(0).max(1).default(0.25),
-  gravity: z.number().min(0).max(1).default(1),
-  sway: z.number().min(0).max(0.35).default(0.06),
-  radius: z.number().min(0.005).max(0.25).default(0.02),
-  support: z
-    .array(
-      z.tuple([
-        z.number().min(-4).max(4),
-        z.number().min(-4).max(4),
-        z.number().min(-4).max(4),
-      ]),
-    )
-    .min(1)
-    .max(128)
-    .optional(),
-});
+export const characterClothValidator = z
+  .object({
+    length: z.number().positive().max(2),
+    stiffness: z.number().min(0).max(1).default(0.25),
+    gravity: z.number().min(0).max(1).default(1),
+    sway: z.number().min(0).max(0.35).default(0.06),
+    radius: z.number().min(0.005).max(0.25).default(0.02),
+    collideWithBody: z.boolean().default(false),
+    // Distance constraints preserve a panel's width and shear across its control chains.
+    neighbors: z
+      .array(z.string().regex(/^cloth_[a-z0-9_]{1,48}$/))
+      .max(8)
+      .default([]),
+    support: z
+      .array(
+        z.tuple([
+          z.number().min(-4).max(4),
+          z.number().min(-4).max(4),
+          z.number().min(-4).max(4),
+        ]),
+      )
+      .min(1)
+      .max(128)
+      .optional(),
+  })
+  .refine(
+    ({ collideWithBody, support, length }) =>
+      !collideWithBody ||
+      !support ||
+      (support.length === 1 &&
+        support[0]?.[0] === 0 &&
+        support[0]?.[2] === 0 &&
+        Math.abs((support[0]?.[1] ?? Infinity) + length) < 1e-6),
+    "Simulated cloth needs one negative-Y tip per joint; distance constraints connect panel tips.",
+  );
 
 const resource = z.object({
   url: characterMediaUrlValidator,

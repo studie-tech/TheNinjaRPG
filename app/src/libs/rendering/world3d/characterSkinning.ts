@@ -128,20 +128,30 @@ const skinAttributes = [
   ["skinIndex1", "skinWeight1"],
 ] as const;
 
-function applyCharacterBoneTransform(
+/** Sample the complete skin for rendering or raw physical contacts before optional floor projection. */
+export function applyCharacterBoneTransform(
   this: SkinnedMesh,
   index: number,
   target: Vector3,
+  projectFloor?: boolean,
 ): Vector3;
-function applyCharacterBoneTransform(
+export function applyCharacterBoneTransform(
   this: SkinnedMesh,
   index: number,
   target: Vector4,
+  projectFloor?: boolean,
 ): Vector4;
-function applyCharacterBoneTransform(
+export function applyCharacterBoneTransform(
   this: SkinnedMesh,
   index: number,
   target: Vector3 | Vector4,
+  projectFloor?: boolean,
+): Vector3 | Vector4;
+export function applyCharacterBoneTransform(
+  this: SkinnedMesh,
+  index: number,
+  target: Vector3 | Vector4,
+  projectFloor = true,
 ): Vector3 | Vector4 {
   const isDirection = target instanceof Vector4;
   base.set(target.x, target.y, target.z, isDirection ? target.w : 1);
@@ -167,6 +177,6 @@ function applyCharacterBoneTransform(
   target.applyMatrix4(this.bindMatrixInverse);
   // Cloth rests on the upright actor's local ground in GPU, bounds and picking paths alike.
   const floor = this.geometry.getAttribute("_cloth_floor")?.getX(index) ?? 0;
-  if (!isDirection && floor > 0) target.y = Math.max(target.y, floor);
+  if (projectFloor && !isDirection && floor > 0) target.y = Math.max(target.y, floor);
   return target;
 }

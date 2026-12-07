@@ -312,9 +312,15 @@ export const validateCharacterModelDocument = (
   const clothNodes = nodes.flatMap((node, index) =>
     node.extras?.characterCloth ? [{ node, index }] : [],
   );
-  if (clothNodes.length > 16)
-    throw new Error("A character design must use at most 16 secondary cloth joints");
+  // A five-column cape needs 25 controls; assembled characters retain their 128-joint limit.
+  if (clothNodes.length > 32)
+    throw new Error("A character design must use at most 32 secondary cloth joints");
   const jointNodes = new Set(skins.flatMap((skin) => skin.joints));
+  const clothNames = new Set(clothNodes.map(({ node }) => node.name));
+  for (const { node } of clothNodes)
+    for (const name of node.extras?.characterCloth?.neighbors ?? [])
+      if (name === node.name || !clothNames.has(name))
+        throw new Error("Cloth constraints need another declared garment joint");
   for (const { node, index } of clothNodes)
     if (
       !/^cloth_[a-z0-9_]{1,48}$/.test(node.name ?? "") ||
