@@ -105,10 +105,10 @@ const TrpcClientProvider = (props: {
           // SuperJSON decodes fresh Date objects on every fetch; reuse equal ones so an
           // unchanged poll keeps its data identity and does not re-render observers.
           structuralSharing: shareUserCache,
-          // React Query's default (3 retries within ~7s) would resend a rate-limited
-          // read straight back into the same limiter window.
-          retry: (failureCount, error) =>
-            !isRateLimitedTrpcError(error) && failureCount < 3,
+          // The transport's retry link is the only retry layer: it resends transient
+          // failures and never deterministic answers (bad input, not found, forbidden,
+          // rate limits). A second layer here would multiply its attempts.
+          retry: false,
         },
         mutations: {
           // A caller's onError replaces this fallback, preserving its recovery UX.
@@ -131,11 +131,6 @@ const TrpcClientProvider = (props: {
         },
       }),
     });
-    // fetchQuery skips retries only while no retry default exists; keep that for
-    // imperative reads (fetch, prefetch, ensureData) now that observers have one.
-    const fetchQuery = queryClient.fetchQuery.bind(queryClient);
-    queryClient.fetchQuery = ((options) =>
-      fetchQuery({ retry: false, ...options })) as typeof queryClient.fetchQuery;
     trackQuestDiscoveryReads(queryClient);
     return { queryClient, queryMetricsTracker: createQueryMetricsTracker(queryClient) };
   });
@@ -158,8 +153,8 @@ const TrpcClientProvider = (props: {
         removedProcedureReloadLink,
         retryLink({
           retry({ error, op, attempts }) {
-            // Only retry queries, up to 3 times
-            if (op.type !== "query" || attempts > 3) return false;
+            // Only retry queries: three attempts in all, within about six seconds
+            if (op.type !== "query" || attempts > 2) return false;
             if (
               error.message === SESSION_CHANGED_MESSAGE ||
               error.message === SESSION_EXPIRED_MESSAGE
@@ -174,8 +169,8 @@ const TrpcClientProvider = (props: {
               (error.data as { code?: string }).code === "INTERNAL_SERVER_ERROR"
             );
           },
-          // Double every attempt, with max of 30 seconds (starting at 1 second)
-          retryDelayMs: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+          // Wait 2 s, then 4 s
+          retryDelayMs: (attemptIndex) => 1000 * 2 ** attemptIndex,
         }),
         loggerLink({
           enabled: shouldLogTrpcOperation,
@@ -220,11 +215,6 @@ const TrpcClientProvider = (props: {
 };
 
 export default TrpcClientProvider;
-
-/** A limiter rejection clears only once its window slides; retrying sooner cannot succeed. */
-const isRateLimitedTrpcError = (error: unknown) =>
-  error instanceof TRPCClientError &&
-  (error.data as { code?: string } | undefined)?.code === "TOO_MANY_REQUESTS";
 
 /** Route actionable request failures to existing recovery dialogs or toasts after settling pending work. */
 const handleTrpcError = (

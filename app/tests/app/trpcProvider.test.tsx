@@ -1057,8 +1057,8 @@ it.each([true, false])(
         retry: false,
       }),
     ]);
-    expect(fetch).toHaveBeenCalledTimes(recover ? 2 : 4);
-    expect(delays).toEqual(recover ? [2_000] : [2_000, 4_000, 8_000]);
+    expect(fetch).toHaveBeenCalledTimes(recover ? 2 : 3);
+    expect(delays).toEqual(recover ? [2_000] : [2_000, 4_000]);
     expect(settled[0]?.status).toBe(recover ? "fulfilled" : "rejected");
     expect(queryClient.isFetching()).toBe(0);
     expect(toastMessages()).toEqual(
@@ -1076,16 +1076,16 @@ it.each([
   {
     name: "a query's server error",
     data: { code: "INTERNAL_SERVER_ERROR" },
-    fetches: 4,
+    fetches: 3,
   },
-  { name: "a query's error without data", fetches: 4 },
+  { name: "a query's error without data", fetches: 3 },
   { name: "a query's rejected input", data: { code: "BAD_REQUEST" }, fetches: 1 },
   { name: "a query's error with empty data", data: {}, fetches: 1 },
   {
     name: "a query's transient message despite its code",
     message: "Failed to fetch",
     data: { code: "BAD_REQUEST" },
-    fetches: 4,
+    fetches: 3,
   },
   { name: "a changed session", message: SESSION_CHANGED_MESSAGE, fetches: 1 },
   { name: "an expired session", message: SESSION_EXPIRED_MESSAGE, fetches: 1 },
@@ -1120,6 +1120,49 @@ it.each([
   ).rejects.toBeInstanceOf(TRPCClientError);
   expect(fetch).toHaveBeenCalledTimes(fetches);
 });
+
+it.each([
+  { code: "INTERNAL_SERVER_ERROR", fetches: 3 },
+  { code: "NOT_FOUND", fetches: 1 },
+  { code: "FORBIDDEN", fetches: 1 },
+  { code: "BAD_REQUEST", fetches: 1 },
+])(
+  "settles an observed query's $code after $fetches request(s)",
+  async ({ code, fetches }) => {
+    // Observers carry the provider's defaults, so only the transport layer may retry.
+    const retryLink = trpcClient.retryLink;
+    vi.spyOn(trpcClient, "retryLink").mockImplementation((options) =>
+      retryLink({ ...options, retryDelayMs: () => 0 }),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Sentry, "captureException").mockImplementation(() => "");
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json([
+        {
+          error: superjson.serialize({
+            message: "Failed",
+            code: -32603,
+            data: { code },
+          }),
+        },
+      ]),
+    );
+    const { trpc } = mountProvider(session("a"));
+    const observer = new QueryObserver(queryClient, {
+      queryKey: getQueryKey(testApi.misc.getSetting, { name: code }, "query"),
+      queryFn: () => trpc.misc.getSetting.query({ name: code }),
+      retryDelay: 0,
+    });
+    await new Promise<void>((resolve) => {
+      const unsubscribe = observer.subscribe((result) => {
+        if (result.status !== "error") return;
+        unsubscribe();
+        resolve();
+      });
+    });
+    expect(fetch).toHaveBeenCalledTimes(fetches);
+  },
+);
 
 it("leaves endpoint recovery feedback to the feature callback", async () => {
   const notice = "This action checked you out of the hospital for free.";
