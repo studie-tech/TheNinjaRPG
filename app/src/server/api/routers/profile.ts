@@ -3047,10 +3047,10 @@ const fetchUpdatedUserOnce = async (
     /** Reject outside actions before queue settlement, regeneration or quest consequences. */
     rejectIsolatedPyramid?: boolean;
     /**
-     * Return due passive regeneration as `passiveSettlement` instead of writing it, for a caller
-     * that commits it in its own `claimUserSnapshot`. The user carries the settled pools with its
-     * stored `updatedAt`, so the caller writes absolute pool values. Queue progress, element
-     * initialization and a changed IP still settle in their own write first.
+     * Return an awake actor's due regeneration as `passiveSettlement` instead of writing it,
+     * for a caller that commits it in its own `claimUserSnapshot`. The user carries the settled
+     * pools with its stored `updatedAt`, so the caller writes absolute pool values. Sleeping
+     * actors, queue progress, element initialization and a changed IP settle in their own write.
      */
     deferPassiveSettlement?: boolean;
   },
@@ -3664,8 +3664,10 @@ const fetchUpdatedUserOnce = async (
         curEnergy: user.curEnergy,
         regenAt: user.regenAt,
       };
+      // Sleeping recovery must persist before action readiness builds its snapshot guards.
       const defersSettlement =
         props.deferPassiveSettlement &&
+        user.status === "AWAKE" &&
         !queuedTraining &&
         !queuedMastery &&
         !hasMissingElements &&

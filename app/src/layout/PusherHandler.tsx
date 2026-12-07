@@ -166,8 +166,9 @@ export const usePusherHandler = (
       let profileInboxRevision: number | undefined;
       // pusher-js loads after hydration, and only for a signed-in player.
       let pusher: Pusher | undefined;
+      let accountChannel: ReturnType<Pusher["subscribe"]> | undefined;
       let isCancelled = false;
-      // The socket that had already sent its subscriptions when the latest profile read
+      // The socket with an active account subscription when the latest profile read
       // began, and when the read behind the cached profile began.
       let profileReadSocket: string | undefined;
       let profileSnapshotSocket: string | undefined;
@@ -176,7 +177,7 @@ export const usePusherHandler = (
         if (event.query.queryHash === profileHash && event.action.type === "fetch") {
           profileInboxRevision = inboxReadRevision;
           profileReadSocket =
-            pusher?.connection.state === "connected"
+            accountChannel?.subscribed && pusher?.connection.state === "connected"
               ? pusher.connection.socket_id
               : undefined;
         }
@@ -242,13 +243,13 @@ export const usePusherHandler = (
       const subscribe = (pusher: Pusher) => {
         // Listening on userId channel
         const channel = pusher.subscribe(userId);
+        accountChannel = channel;
         channel.bind("pusher:subscription_succeeded", async () => {
           if (isCancelled || notificationSession.current !== session) return;
           const socket = pusher.connection.socket_id;
           // A snapshot read before subscription can miss events during the client download
           // or a reconnect. Join initial loading, then reconcile unless the profile was read
-          // after this socket sent its subscriptions: such a read crosses the API and the
-          // database, while the subscription only travels to the socket server.
+          // with this account channel subscribed on the same socket.
           const profile = await utils.profile.getUser
             .fetch(undefined, {
               staleTime: Infinity,

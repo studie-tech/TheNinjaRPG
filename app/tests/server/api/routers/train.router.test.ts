@@ -1304,6 +1304,29 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
     expect(after.offence).toBeGreaterThan(before.offence);
   });
 
+  it("settles sleeping regeneration before auto-waking for instant training", async () => {
+    await trainee({
+      status: "ASLEEP",
+      autoWakeUp: true,
+      level: 2,
+      curEnergy: 0,
+      regeneration: 10,
+      regenAt: minutesAgo(2),
+    });
+    const before = await readUser();
+    const result = await (await caller()).startTraining({ stat: "offence", energy: 5 });
+    expect(result).toMatchObject({
+      success: true,
+      actionNotice: "This action woke you up.",
+    });
+    const after = await readUser();
+    expect(after.status).toBe("AWAKE");
+    expect(after.regenAt.getTime()).toBeGreaterThan(before.regenAt.getTime());
+    expect(after.curEnergy).toBeGreaterThan(0);
+    expect(after.offence).toBeGreaterThan(before.offence);
+    expect(await readLogs()).toHaveLength(1);
+  });
+
   it("rejects a deferred settlement when its stored pools changed without a new snapshot", async () => {
     await trainee({ level: 2, curEnergy: 0, regeneration: 10, regenAt: minutesAgo(2) });
     const database = await getTestDatabase();

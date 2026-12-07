@@ -110,17 +110,42 @@ it("uses a profile request started after subscription without another refresh", 
   expect(test.reads()).toBe(2);
 });
 
-it("skips recovery for a profile read after the socket connected, and recovers after a reconnect", async () => {
+it("recovers admission after a pre-subscription profile snapshot misses a battle event", async () => {
+  const options = {
+    refreshUser: { status: "AWAKE", battleId: undefined as string | undefined },
+  };
+  const test = await mount(options);
+  await act(async () => test.finish());
+  await test.view.findByText("Profile loaded");
+  // The transport is connected, but the account subscription is not installed yet.
+  await act(async () => test.qc.refetchQueries({ queryKey: test.key }));
+  expect(test.reads()).toBe(2);
+  // Admission commits while the socket server cannot deliver its event to this account.
+  options.refreshUser = { status: "BATTLE", battleId: "missed-during-subscribe" };
+  await act(async () => test.subscribed());
+  expect(test.reads()).toBe(3);
+  expect(test.qc.getQueryData(test.key)).toMatchObject({
+    userData: { status: "BATTLE", battleId: "missed-during-subscribe" },
+  });
+  expect(routing.pushToCombat).toHaveBeenCalledWith(
+    navigation.useRouter(),
+    "missed-during-subscribe",
+  );
+});
+
+it("skips recovery for a profile read after account subscription, and recovers after a reconnect", async () => {
   const test = await mount();
   await act(async () => test.finish());
   await test.view.findByText("Profile loaded");
-  await act(async () => test.qc.refetchQueries({ queryKey: test.key }));
-  expect(test.reads()).toBe(2);
   await act(async () => test.subscribed());
   expect(test.reads()).toBe(2);
-  test.reconnect("startup-notifications-reconnected");
+  await act(async () => test.qc.refetchQueries({ queryKey: test.key }));
+  expect(test.reads()).toBe(3);
   await act(async () => test.subscribed());
   expect(test.reads()).toBe(3);
+  test.reconnect("startup-notifications-reconnected");
+  await act(async () => test.subscribed());
+  expect(test.reads()).toBe(4);
 });
 
 it("keeps one connection while the profile adds and changes membership channels", async () => {
@@ -406,8 +431,12 @@ async function mount(
   let receive!: (data: object) => Promise<void>;
   let subscribed!: () => Promise<void>;
   const connection = { socket_id: "startup-notifications", state: "connected" };
+  const accountChannel = { subscribed: false };
   const socket = {
     subscribe: vi.fn((channel: string) => ({
+      get subscribed() {
+        return channel === "player" && accountChannel.subscribed;
+      },
       bind: (event: string, handler: typeof receive) => {
         if (channel !== "player") return;
         if (event === "event") receive = handler;
@@ -503,12 +532,16 @@ async function mount(
     /** Replace the transport as pusher-js does after a dropped connection. */
     reconnect: (socketId: string) => {
       connection.socket_id = socketId;
+      accountChannel.subscribed = false;
     },
     rerender: () => view.rerender(<Page />),
     showToast,
     reads: () => reads,
     receive: (data: object) => receive(data),
-    subscribed: () => subscribed(),
+    subscribed: () => {
+      accountChannel.subscribed = true;
+      return subscribed();
+    },
     finish: () => finish(),
     finishRefresh: () => finishRefresh(),
     fail: () => fail(),
