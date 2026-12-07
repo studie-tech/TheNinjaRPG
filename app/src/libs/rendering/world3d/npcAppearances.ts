@@ -4,6 +4,10 @@ import type { SpriteAppearance } from "@/validators/characterSprites";
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
     {
+      appearance: fieldNinjaAppearance({ sheath: true }),
+      files: ["ai-sprite-20261018-k39_BaK1sl9v5XJtCSVE9-main-1f2ace64b05b.webp"],
+    },
+    {
       appearance: fieldNinjaAppearance({ shinWraps: "blue" }),
       files: ["ai-sprite-20261018--OLzmohHbypVgSE2uc2vk-main-894aae1672d4.webp"],
     },
@@ -2470,12 +2474,14 @@ function fieldNinjaAppearance({
   shinWraps = "white",
   scarf,
   knife = false,
+  sheath = false,
 }: {
   top?: string;
   wristWraps?: string;
   shinWraps?: string;
   scarf?: string;
   knife?: boolean;
+  sheath?: boolean;
 } = {}): SpriteAppearance {
   return {
     version: 1,
@@ -2540,6 +2546,21 @@ function fieldNinjaAppearance({
               profile: "dagger",
               color: "gray",
               materialColors: { metal: "gray", trim: "black" },
+            },
+          ]
+        : []),
+      ...(sheath
+        ? [
+            {
+              slot: "SHEATH",
+              profile: "hip-sheathed-knife",
+              color: "black",
+              materialColors: {
+                cloth: "black",
+                leather: "black",
+                metal: "gray",
+                trim: "brown",
+              },
             },
           ]
         : []),
