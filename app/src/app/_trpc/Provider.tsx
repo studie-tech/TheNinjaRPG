@@ -23,7 +23,7 @@ import superjson from "superjson";
 import type { AppRouter } from "@/api/root";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/components/ui/use-toast";
-import { trackQuestDiscoveryReads } from "@/hooks/useQuestStartCacheUpdate";
+import { trackQuestDiscoveryReads } from "@/hooks/questDiscoveryReads";
 import { BOTID_BLOCKED_MESSAGE, BOTID_RELOAD_REQUIRED_MESSAGE } from "@/libs/botid";
 import {
   BUILD_ID_HEADER,

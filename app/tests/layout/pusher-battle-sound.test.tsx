@@ -150,6 +150,7 @@ async function mount(sfxOn = true) {
       bind: (_event: string, handler: typeof receive) => {
         if (channel === "player") receive = handler;
       },
+      unbind: () => undefined,
     }),
     unsubscribe: vi.fn(),
     disconnect: vi.fn(),

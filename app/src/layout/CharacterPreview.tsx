@@ -32,7 +32,7 @@ export const CharacterPreview = ({
   catalog,
   appearance,
   allowHeadZoom = false,
-  resolution = "preview",
+  resolution,
   inspection,
 }: {
   user: SpriteUser;
@@ -42,6 +42,7 @@ export const CharacterPreview = ({
   className?: string;
   label?: string;
   allowHeadZoom?: boolean;
+  /** Defaults to detailed artwork, or gameplay artwork on touch and low-memory devices. */
   resolution?: "gameplay" | "preview";
   inspection?: CharacterPreviewInspection;
 }) => {
@@ -69,7 +70,7 @@ export const CharacterPreview = ({
         characterResolution: resolution,
       });
     },
-    `${resolution}:${rendererAttempt}`,
+    `${resolution ?? "device"}:${rendererAttempt}`,
   );
   const { scene: sceneRef, isReady } = preview;
   useEffect(() => {

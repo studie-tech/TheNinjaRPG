@@ -760,3 +760,23 @@ const boostEligibleShrineCondition = (now: Date) =>
     eq(sector.shrineLevel, SHRINE_BOOST_REQUIRED_LEVEL),
     or(isNull(sector.boostLockedUntil), lte(sector.boostLockedUntil, now)),
   );
+
+/** Build the viewer lookup for `getShrineBattles`: the village that decides the viewer's war side. */
+export const findUserDataForGetShrineBattles = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { villageId: true },
+  });
+
+/** Build the viewer lookup for `getBoostTemplate`: village membership and staff role. */
+export const findUserDataForGetBoostTemplate = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { villageId: true, role: true },
+  });

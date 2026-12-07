@@ -8,6 +8,7 @@ import type { LayeredCharacter } from "@/libs/rendering/primitives/character";
 import * as character from "@/libs/rendering/primitives/character";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
+import { CHARACTER_PREVIEW_SETTLE_MS } from "@/libs/rendering/scenes/characterPreview";
 import * as telemetry from "@/libs/rendering/telemetry";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import { defaultSpriteWardrobe } from "@/validators/spriteWardrobe";
@@ -137,6 +138,10 @@ describe("character preview", () => {
   it("freezes preview sprites without mutating the source frame or rebuilding the renderer", async () => {
     const view = render(<CharacterPreview user={{}} />);
     await waitFor(() => expect(rotateButton(view).disabled).toBe(false));
+    // A new appearance holds the figure still until edits pause.
+    await new Promise((resolve) =>
+      setTimeout(resolve, CHARACTER_PREVIEW_SETTLE_MS + 50),
+    );
     const frame = { now: 1000, delta: 0.1, reducedMotion: false };
     visualEffects.spriteAnimations = false;
     update(frame);

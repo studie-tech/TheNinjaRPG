@@ -4,7 +4,7 @@ import { Download, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
 import { isBrowserAuthPath } from "@/libs/native/deepLink";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { usePublicPathname } from "@/utils/routing";
 import { useUserDataSelector } from "@/utils/UserContext";
 

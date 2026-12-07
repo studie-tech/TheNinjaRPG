@@ -237,6 +237,7 @@ describeWithDatabase("kessen duels", () => {
   restoreEnvAfterEach("CRON_SECRET");
   let triggerSpy: ReturnType<typeof spyOn>;
 
+  // Resetting the duel tables and full catalog needs headroom on shared SQL runners.
   beforeEach(async () => {
     process.env.CRON_SECRET = "kessen-cron";
     pushes.length = 0;
@@ -299,7 +300,7 @@ describeWithDatabase("kessen duels", () => {
         npcWinsToday: {},
       })),
     );
-  });
+  }, 20_000);
 
   afterEach(() => triggerSpy.mockRestore());
 

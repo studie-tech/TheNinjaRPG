@@ -58,6 +58,8 @@ describeWithDatabase("creator trial achievement migration", () => {
     });
     expect(after as unknown).toEqual({
       ...before,
+      // The stored revision follows the content the migration rewrites.
+      revision: expect.any(String),
       content: {
         ...original!.content,
         objectives: [

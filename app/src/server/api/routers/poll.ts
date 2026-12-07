@@ -12,6 +12,7 @@ import {
   findPollOptionForAddOption,
   findPollOptionForDeletePollOption,
   findPollOptionForVote,
+  findUserDataForGetUserVote,
   insertActionLogForAddOption,
   insertActionLogForClosePoll,
   insertActionLogForCreatePoll,
@@ -33,9 +34,11 @@ import {
   errorResponse,
   protectedProcedure,
   publicProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import { invalidateOpenPolls } from "@/server/utils/caches/openPolls";
 import { offsetPage } from "@/server/utils/pagination";
+import { missingUserMessage } from "@/server/utils/sentry";
 import {
   canAddNonCustomPollOptions,
   canClosePolls,
@@ -280,9 +283,13 @@ export const pollRouter = createTRPCRouter({
   getUserVote: protectedProcedure
     .input(z.object({ pollId: z.string() }))
     .query(async ({ ctx, input }) => {
-      // fetchUser rejects callers without a character
-      await fetchUser(ctx.drizzle, ctx.userId);
-      return await fetchUserVote(ctx.drizzle, ctx.userId, input.pollId);
+      const [user, vote] = await Promise.all([
+        findUserDataForGetUserVote(ctx.drizzle, ctx),
+        fetchUserVote(ctx.drizzle, ctx.userId, input.pollId),
+      ]);
+      // Callers without a character are rejected
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      return vote;
     }),
 
   // Retract a vote from a poll

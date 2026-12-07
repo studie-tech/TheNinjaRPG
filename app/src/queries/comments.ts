@@ -486,6 +486,57 @@ export const findUserDataForSendTypingIndicator = (
     columns: { username: true, role: true },
   });
 
+/** Build the reader lookup for `getConversationComments`: the role that grants conversation access. */
+export const findUserDataForGetConversationComments = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { role: true },
+  });
+
+/**
+ * Build the author lookup for `createConversationComment`: identity, compose restrictions
+ * and the quest data the onboarding task reads.
+ */
+export const findUserDataForCreateConversationComment = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: {
+      userId: true,
+      username: true,
+      role: true,
+      isBanned: true,
+      isSilenced: true,
+      level: true,
+      questData: true,
+    },
+  });
+
+/** Build the reactor lookup for `reactConversationComment`. */
+export const findUserDataForReactConversationComment = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { username: true, role: true, isBanned: true, isSilenced: true },
+  });
+
+/** Build the lookup of the character staff ask to post as, for conversation and forum replies. */
+export const findUserDataForPostAsSender = (
+  client: Pick<DrizzleClient, "query">,
+  senderId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, senderId),
+    columns: { userId: true, username: true, isAi: true },
+  });
+
 /** Build the `conversationComment` lookup for `editConversationComment`, using predicates on `id` and `userId`. */
 export const findConversationCommentForEditConversationComment = (
   client: Pick<DrizzleClient, "query">,

@@ -9,6 +9,7 @@ import { forumWriteSnapshotMatches, getForumContext } from "@/libs/forum";
 import { forumBoardPermissions } from "@/libs/forumAccess";
 import { forumMentionNames, hasForumContent } from "@/libs/forumContent";
 import { deferModeration } from "@/libs/moderation/defer";
+import { findUserDataForPostAsSender } from "@/queries/comments";
 import {
   fetchThread,
   findForumPost,
@@ -31,11 +32,11 @@ import {
   rewindForumReads,
   updateForumPost,
 } from "@/queries/forum";
-import { fetchUser } from "@/queries/profile";
-import { errorResponse } from "@/server/api/trpc";
+import { errorResponse, serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { sendPushToUsers } from "@/server/utils/push";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { processMentions } from "@/utils/chat";
 import { moderateUserText } from "@/utils/profanity";
 import type { MutateCommentSchema } from "@/validators/comments";
@@ -46,13 +47,17 @@ export const createForumReply = async (
   userId: string,
   input: MutateCommentSchema,
 ) => {
-  const [context, thread, user, sender, moderated] = await Promise.all([
+  const [context, thread, sender, moderated] = await Promise.all([
     getForumContext(db, userId),
     fetchThread(db, input.object_id),
-    fetchUser(db, userId),
-    input.senderId ? fetchUser(db, input.senderId) : null,
+    input.senderId ? findUserDataForPostAsSender(db, input.senderId) : null,
     moderateUserText(input.comment),
   ]);
+  // The forum context already carries the author's identity, role and level.
+  const user = context.actor;
+  if (!user) throw serverError("NOT_FOUND", missingUserMessage(userId));
+  if (input.senderId && !sender)
+    throw serverError("NOT_FOUND", missingUserMessage(input.senderId));
   const board = context.boards.find((b) => b.id === thread?.boardId);
   if (!thread || thread.deletedAt || !thread.isApproved || !board?.permissions.read)
     return errorResponse("Topic not found");

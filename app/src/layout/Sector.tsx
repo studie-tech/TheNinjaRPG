@@ -110,6 +110,7 @@ import {
 } from "@/libs/sector-map/crossing";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
+import type { WithUnpackedMap } from "@/libs/sector-map/packing";
 import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -129,15 +130,18 @@ import {
   reportableQuestNotifications,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
+  SECTOR_POLL_MS,
+  SECTOR_POLL_RETRY_MS,
+  SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
 import {
   announceTutorialLayout,
   getMapConversationObjectiveIds,
-  isTutorialActive,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
   TUTORIAL_OBJECTIVE_MARKER_ID,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
 import { isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
@@ -482,9 +486,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           users: data.users?.filter((user) => user.userId !== profile?.userId),
         };
       },
-      // Recover missed presence events only while the sector is visible.
-      refetchInterval: props.isActive ? 10_000 : false,
-      // A confirmed movement patch is fresh for the same window as the presence poll.
+      // Only the visible sector polls, and sooner after a failed read.
+      refetchInterval: (query) =>
+        props.isActive
+          ? query.state.status === "error"
+            ? SECTOR_POLL_RETRY_MS
+            : SECTOR_POLL_MS
+          : false,
+      // A confirmed movement patch stays fresh across a refocus or remount this soon after it.
       staleTime: 10_000,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: props.isActive,
@@ -587,7 +596,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const {
     data: publicLocations = [],
     updatePublicLocations,
-    recoverPublicLocations,
+    onContentSubscribed: recoverPublicLocations,
   } = usePublicQuestLocations(timeDiff, props.isActive);
   // Read current handlers without restarting the subscription when scene activity changes.
   const contentHandlers = useRef({
@@ -1851,7 +1860,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     onSuccess: async (data, _variables, revision) => {
       document.body.style.cursor = "default";
       if (data.success) {
-        if (data.battleId) loadBattle(data.battleId);
+        if (data.battleId) loadBattle(data.battleId, data.battle);
         showActionReadinessToast(data);
         await updateUser(data, { revision, refetch: false });
       } else {
@@ -2017,9 +2026,21 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             void updateUsersList(data, !isActiveRef.current);
           }
         },
+        // Events published while the socket was away are lost; reread the snapshot unless it
+        // is already loading or was just loaded, as it is when this subscription first opens.
+        "pusher:subscription_succeeded": () =>
+          void utils.travel.getSectorData.invalidate(
+            { sector: props.sector },
+            {
+              refetchType: isActiveRef.current ? "active" : "none",
+              predicate: (query) =>
+                query.state.fetchStatus === "idle" &&
+                Date.now() - query.state.dataUpdatedAt >= SECTOR_SNAPSHOT_FRESH_MS,
+            },
+          ),
       });
     }
-  }, [pusher, props.sector]);
+  }, [pusher, props.sector, utils]);
 
   useEffect(() => {
     showUsersRef.current = showActive;
@@ -3252,8 +3273,9 @@ const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
 const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
   !!step?.elementIds?.includes(TUTORIAL_OBJECTIVE_MARKER_ID);
 
-type SectorWindowEntry =
-  RouterOutputs["worldMap"]["getSectorWindow"]["sectors"][number];
+type SectorWindowEntry = WithUnpackedMap<
+  RouterOutputs["worldMap"]["getPackedSectorWindow"]["sectors"][number]
+>;
 
 type NpcDialog = NonNullable<
   RouterOutputs["overworldAi"]["interactWithOverworldAi"]["dialog"]

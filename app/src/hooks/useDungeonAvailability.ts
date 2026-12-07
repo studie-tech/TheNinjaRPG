@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getVisibleDungeonEntrances } from "@/deltas/dungeonDiscovery";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { isRecentlyRead } from "@/utils/queryCache";
 
 /** Bind admission reconciliation to the sector selected before a dungeon action starts. */
 export const useDungeonAvailabilityCache = (sector: number) => {
@@ -29,6 +31,7 @@ export const useDungeonAvailability = (
 ) => {
   const { prepareAvailabilityUpdate, refreshAvailability } =
     useDungeonAvailabilityCache(sector);
+  const client = useQueryClient();
   const available = api.coop.dungeon.getAvailable.useQuery(
     { sector },
     {
@@ -74,11 +77,14 @@ export const useDungeonAvailability = (
         else read();
       },
       onContentSubscribed: () => {
+        // A running or recent read covers the gap; polling bounds the rest.
+        const key = getQueryKey(api.coop.dungeon.getAvailable, { sector }, "query");
+        if (isRecentlyRead(client, key)) return;
         clear();
         read();
       },
     };
-  }, [enabled, refresh]);
+  }, [enabled, refresh, client, sector]);
   useEffect(() => () => signals.clear(), [signals]);
   const data = useMemo(
     () =>

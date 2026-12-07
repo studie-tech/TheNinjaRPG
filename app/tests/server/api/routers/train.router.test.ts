@@ -1262,6 +1262,131 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
     expect(await readLogs()).toHaveLength(1);
   });
 
+  it("commits due regeneration and the spend in the training claim alone", async () => {
+    await trainee({
+      level: 2,
+      curEnergy: 0,
+      curHealth: 0,
+      curChakra: 0,
+      curStamina: 0,
+      regeneration: 10,
+      regenAt: minutesAgo(2),
+    });
+    const database = await getTestDatabase();
+    const before = await readUser();
+    const userUpdates = (statements: string[]) =>
+      statements.filter((statement) => statement.startsWith("update `UserData`"));
+    const deferred = await recordQueries(() =>
+      fetchUpdatedUser({
+        client: database,
+        userId: USER_ID,
+        forceRegen: true,
+        deferPassiveSettlement: true,
+      }),
+    );
+    const settled = deferred.result.user!;
+    expect(userUpdates(deferred.statements)).toHaveLength(0);
+    expect(deferred.result.passiveSettlement).toBeDefined();
+    expect(settled.curEnergy).toBeGreaterThan(5);
+    expect(settled.updatedAt).toEqual(before.updatedAt);
+    expect(await readUser()).toEqual(before);
+
+    const { result, statements } = await recordQueries(async () =>
+      (await caller()).startTraining({ stat: "offence", energy: 5 }),
+    );
+    expect(result.success).toBe(true);
+    expect(userUpdates(statements)).toHaveLength(1);
+    const after = await readUser();
+    expect(after.curEnergy).toBeCloseTo(settled.curEnergy - 5);
+    expect(after.curHealth).toBe(settled.curHealth);
+    expect(after.curChakra).toBe(settled.curChakra);
+    expect(after.regenAt).toEqual(settled.regenAt);
+    expect(after.offence).toBeGreaterThan(before.offence);
+  });
+
+  it("settles sleeping regeneration before auto-waking for instant training", async () => {
+    await trainee({
+      status: "ASLEEP",
+      autoWakeUp: true,
+      level: 2,
+      curEnergy: 0,
+      regeneration: 10,
+      regenAt: minutesAgo(2),
+    });
+    const before = await readUser();
+    const result = await (await caller()).startTraining({ stat: "offence", energy: 5 });
+    expect(result).toMatchObject({
+      success: true,
+      actionNotice: "This action woke you up.",
+    });
+    const after = await readUser();
+    expect(after.status).toBe("AWAKE");
+    expect(after.regenAt.getTime()).toBeGreaterThan(before.regenAt.getTime());
+    expect(after.curEnergy).toBeGreaterThan(0);
+    expect(after.offence).toBeGreaterThan(before.offence);
+    expect(await readLogs()).toHaveLength(1);
+  });
+
+  it("rejects a deferred settlement when its stored pools changed without a new snapshot", async () => {
+    await trainee({ level: 2, curEnergy: 0, regeneration: 10, regenAt: minutesAgo(2) });
+    const database = await getTestDatabase();
+    const before = await readUser();
+    const raced = beforeStatements(
+      database,
+      userData,
+      [
+        () =>
+          database
+            .update(userData)
+            .set({ curHealth: 1 })
+            .where(eq(userData.userId, USER_ID)),
+      ],
+      { when: (set) => "offence" in set },
+    );
+    const api = callerForDatabase(trainRouter, USER_ID, raced);
+    const result = await api.startTraining({ stat: "offence", energy: 5 });
+    expect(result.success).toBe(false);
+    const after = await readUser();
+    expect(after.curHealth).toBe(1);
+    expect(after.curEnergy).toBe(before.curEnergy);
+    expect(after.regenAt).toEqual(before.regenAt);
+    expect(after.offence).toBe(before.offence);
+    expect(await readLogs()).toHaveLength(0);
+  });
+
+  it("credits regeneration once when a profile refresh settles it before the training claim", async () => {
+    await trainee({ level: 2, curEnergy: 0, regeneration: 10, regenAt: minutesAgo(2) });
+    const database = await getTestDatabase();
+    let refreshed: Awaited<ReturnType<typeof fetchUpdatedUser>> | undefined;
+    const raced = beforeStatements(
+      database,
+      userData,
+      [
+        async () => {
+          refreshed = await fetchUpdatedUser({
+            client: database,
+            userId: USER_ID,
+            forceRegen: true,
+          });
+        },
+      ],
+      { when: (set) => "offence" in set },
+    );
+    const before = await readUser();
+    const api = callerForDatabase(trainRouter, USER_ID, raced);
+    expect((await api.startTraining({ stat: "offence", energy: 5 })).success).toBe(
+      false,
+    );
+    const after = await readUser();
+    expect(after.curEnergy).toBe(refreshed!.user!.curEnergy);
+    expect(after.curEnergy).toBeGreaterThan(5);
+    expect(after.offence).toBe(before.offence);
+    expect(
+      (await (await caller()).startTraining({ stat: "offence", energy: 5 })).success,
+    ).toBe(true);
+    expect((await readUser()).curEnergy).toBeCloseTo(after.curEnergy - 5);
+  });
+
   it("does not let a delayed profile refresh restore Energy already spent on training", async () => {
     await trainee({ curEnergy: 10, regeneration: 0 });
     const database = await getTestDatabase();

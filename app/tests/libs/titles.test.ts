@@ -12,8 +12,8 @@ import {
   getTimedRegenerationGain,
   getTimedRegenerationPeriods,
 } from "@/libs/timedBuffs";
-import { regenerationBuffs } from "@/libs/titles";
-import { IncreaseRegenerationTag } from "@/validators/combat";
+import { regenerationBuffs, titleCombatTag } from "@/libs/titles";
+import { IncreaseMasteryTag, IncreaseRegenerationTag } from "@/validators/combat";
 import { hasReward, ObjectiveReward } from "@/validators/rewards";
 import { TitleEffectSchema, TitleValidator } from "@/validators/title";
 import { makeUser } from "../setup/combat";
@@ -59,6 +59,22 @@ describe("permanent title bonuses", () => {
         archived: false,
       }).success,
     ).toBe(false);
+  });
+
+  it("builds the same combat tags the tag schemas parse", () => {
+    const self = { calculation: "static", powerPerLevel: 0, target: "SELF" } as const;
+    const mastery = {
+      type: "increasemastery" as const,
+      power: 4,
+      masteryTypes: ["Taijutsu" as const, "Sage" as const],
+    };
+    const regeneration = { type: "increaseregeneration" as const, power: 6 };
+    expect(titleCombatTag(mastery)).toStrictEqual(
+      IncreaseMasteryTag.parse({ ...mastery, ...self }),
+    );
+    expect(titleCombatTag(regeneration)).toStrictEqual(
+      IncreaseRegenerationTag.parse({ ...regeneration, ...self }),
+    );
   });
 
   it("adds all owned mastery bonuses independently of the active label without modifying stored stats", () => {

@@ -12,7 +12,6 @@ import type { GuidedLessonMark } from "@/layout/tutorial/guidedLesson";
 import type { StoryRole } from "@/libs/storyScene";
 import {
   GENIN_QUEST_OBJECTIVES,
-  isTutorialActive,
   STARTER_QUEST_OBJECTIVES,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_CAPTURE_SECTOR,
@@ -22,6 +21,7 @@ import {
   type TutorialObjectiveRef,
   type TutorialTrigger,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 
 export const TUTORIAL_CHAPTERS = [
   { id: "arrival", title: "A Violet Flash" },

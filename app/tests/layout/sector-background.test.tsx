@@ -13,6 +13,9 @@ import {
   isSectorPresenceStatus,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
+  SECTOR_POLL_MS,
+  SECTOR_POLL_RETRY_MS,
+  SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -63,6 +66,17 @@ const bindSectorVisit = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(visitStart, visitEnd))} }`,
 );
+const channelStart = source.indexOf("  // Listen to websocket events for this sector");
+const channelEnd = source.indexOf(
+  "  useEffect(() => {\n    showUsersRef",
+  channelStart,
+);
+if (channelStart < 0 || channelEnd < 0)
+  throw new Error("Missing sector channel binding");
+const bindSectorChannel = new Function(
+  "scope",
+  `with (scope) { ${transpiler.transformSync(source.slice(channelStart, channelEnd))} }`,
+);
 const clients: QueryClient[] = [];
 let now: number;
 beforeEach(() => {
@@ -110,8 +124,12 @@ const setup = (
   observeParent = false,
   arrivalRead?: (userIds: string[]) => Promise<unknown[]>,
 ) => {
-  let generation = 0;
+  let generation = 0,
+    isFailing = false;
+  let channel: Record<string, (data?: unknown) => void> = {};
   const read = vi.fn((path: string, input?: unknown) => {
+    if (path === "travel.getSectorData" && isFailing)
+      throw new Error("Sector read failed");
     if (path === "travel.getSectorData")
       return {
         users: [],
@@ -168,6 +186,8 @@ const setup = (
         timeDiff: 0,
         useVillageDutyPursuit,
         useDungeonAvailability,
+        SECTOR_POLL_MS,
+        SECTOR_POLL_RETRY_MS,
       }) as RouterOutputs["travel"]["getSectorData"];
       const { updateUsersList: updateRemote, cancelArrival } = presenceMerge({
         userRef: { current: { userId: "actor" } },
@@ -195,6 +215,24 @@ const setup = (
         updateUsersList: (data: unknown) => Promise<void>;
         cancelArrival: (userId: string) => void;
       };
+      bindSectorChannel({
+        useEffect,
+        pusher: {},
+        props,
+        utils,
+        isActiveRef: { current: props.isActive },
+        userRef: { current: { userId: "actor" } },
+        updateUsersList: updateRemote,
+        cancelArrival,
+        SECTOR_SNAPSHOT_FRESH_MS,
+        subscribeSharedChannel: (
+          _pusher: unknown,
+          _channel: string,
+          handlers: typeof channel,
+        ) => {
+          channel = handlers;
+        },
+      });
       return { data, updateRemote, cancelArrival, arrivals: arrivalsRef.current };
     },
     { wrapper, initialProps: { isActive, sector: 3 } },
@@ -206,6 +244,13 @@ const setup = (
     calls: (path: string) => read.mock.calls.filter(([value]) => value === path).length,
     change: () => {
       generation++;
+    },
+    fail: (value: boolean) => {
+      isFailing = value;
+    },
+    reconnect: async () => {
+      await act(async () => channel["pusher:subscription_succeeded"]?.());
+      await settle();
     },
   };
 };
@@ -249,12 +294,50 @@ it("catches up once on stale activation, polls while visible and pauses again on
   expect(test.result.current.data.patrolRevision).toBe(1);
   expect(test.calls("villageDuty.patrol")).toBe(2);
   expect(test.calls("coop.dungeon.getAvailable")).toBe(2);
-  await advance(10_000);
+  await advance(SECTOR_POLL_MS - 1000);
+  expect(test.calls("travel.getSectorData")).toBe(2);
+  await advance(1000);
   expect(test.calls("travel.getSectorData")).toBe(3);
   test.rerender({ isActive: false, sector: 3 });
   test.rerender({ isActive: true, sector: 3 });
   await settle();
   expect(test.calls("travel.getSectorData")).toBe(3);
+});
+
+it("rereads a visible sector after a socket reconnect, but not when its subscription first opens", async () => {
+  const test = setup(true);
+  await settle();
+  await test.reconnect();
+  expect(test.calls("travel.getSectorData")).toBe(1);
+  await advance(SECTOR_SNAPSHOT_FRESH_MS);
+  await test.reconnect();
+  expect(test.calls("travel.getSectorData")).toBe(2);
+  test.rerender({ isActive: false, sector: 3 });
+  await advance(SECTOR_SNAPSHOT_FRESH_MS);
+  await test.reconnect();
+  expect(test.calls("travel.getSectorData")).toBe(2);
+  // The hidden sector was marked stale, so showing it again catches up once.
+  test.rerender({ isActive: true, sector: 3 });
+  await settle();
+  expect(test.calls("travel.getSectorData")).toBe(3);
+});
+
+it("polls a failed visible sector sooner until a read succeeds", async () => {
+  const test = setup(true);
+  await settle();
+  expect(test.calls("travel.getSectorData")).toBe(1);
+  test.fail(true);
+  await advance(SECTOR_POLL_MS);
+  expect(test.calls("travel.getSectorData")).toBe(2);
+  await advance(SECTOR_POLL_RETRY_MS);
+  expect(test.calls("travel.getSectorData")).toBe(3);
+  test.fail(false);
+  await advance(SECTOR_POLL_RETRY_MS);
+  expect(test.calls("travel.getSectorData")).toBe(4);
+  await advance(SECTOR_POLL_RETRY_MS);
+  expect(test.calls("travel.getSectorData")).toBe(4);
+  await advance(SECTOR_POLL_MS - SECTOR_POLL_RETRY_MS);
+  expect(test.calls("travel.getSectorData")).toBe(5);
 });
 
 it("defers unknown hidden presence and resolves visible arrivals without a sector reread", async () => {

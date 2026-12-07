@@ -303,7 +303,8 @@ export const createGameRenderer = async (options: {
         measuredAt = pacedAt = null;
         return;
       }
-      characterComposites.flush();
+      // Poses beyond this frame's compositing budget are drawn on the next one.
+      if (characterComposites.flush()) dirty = true;
       renderer.render({ container: stage });
       presentedAt = now;
       // Slower and on-demand frames follow their own cadence; only full-rate intervals are pacing.

@@ -187,6 +187,25 @@ describe("jutsu-specific Bloodright", () => {
     ).toMatchObject({ power: 35 });
     expect(result.other).toBeUndefined();
   });
+  it("resolves lineage from a catalog holding only jutsu with a parent link", () => {
+    const evolved = {
+      ...identity("evolved", "source"),
+      effects: [HealTag.parse({}), DamageTag.parse({ power: 30 })],
+    };
+    const variant = {
+      ...identity("variant", null, "evolved"),
+      effects: evolved.effects,
+    };
+    const other = { ...identity("other"), effects: [damage] };
+    const jutsus = [source, evolved, variant, other];
+    const full = buildBloodrightChanges(jutsus, [option], jutsus);
+    const linked = jutsus.filter(
+      (entry) => entry.parentJutsuId || entry.reskinParentJutsuId,
+    );
+    expect(linked.map((entry) => entry.id)).toEqual(["evolved", "variant"]);
+    expect(buildBloodrightChanges(jutsus, [option], linked)).toEqual(full);
+    expect(Object.keys(full).sort()).toEqual(["evolved", "source", "variant"]);
+  });
   it("does not guess which duplicate descendant tag is the intended target", () => {
     expect(
       inheritBloodrightChanges(

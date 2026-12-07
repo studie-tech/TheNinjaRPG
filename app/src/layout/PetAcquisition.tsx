@@ -44,9 +44,9 @@ import { showMutationToast } from "@/libs/toast";
 import {
   getStarterQuestProgress,
   isStarterObjectiveSatisfied,
-  isTutorialActive,
   STARTER_QUEST_OBJECTIVES,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useRequiredUserData } from "@/utils/UserContext";
 import { acquirePetSchema } from "@/validators/pets";
 

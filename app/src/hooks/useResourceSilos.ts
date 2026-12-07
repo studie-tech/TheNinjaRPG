@@ -49,7 +49,8 @@ export const useResourceSilo = () => {
     Promise.all([
       invalidateInventory(),
       utils.jutsu.getUserJutsus.invalidate(),
-      utils.jutsu.getAll.invalidate({ ownedFirst: true }),
+      // Granted jutsu re-sort among loaded rows; the catalogue rereads on its next mount.
+      utils.jutsu.getAll.invalidate({ ownedFirst: true }, { refetchType: "none" }),
       utils.bloodline.getUserHistoricBloodlines.invalidate(),
       userId ? utils.profile.getPublicUser.invalidate({ userId }) : undefined,
     ]);

@@ -23,7 +23,7 @@ export const getKageSlots = (windows: KageWindow[], earliest: Date, days = 28) =
   );
 
 /** Return a user-facing ineligibility reason, or null, shared by admission, nomination and launch. */
-export const getKageEligibility = (user: UserData, villageId: string) => {
+export const getKageEligibility = (user: KageEligibilityUser, villageId: string) => {
   if (user.villageId !== villageId || user.isOutlaw)
     return "You must belong to this village";
   if (user.isBanned || user.isAi) return "Your character cannot join the queue";
@@ -42,7 +42,7 @@ export const getKageEligibility = (user: UserData, villageId: string) => {
  * @param user - The user data.
  * @returns The number of days the user has been in their village.
  */
-const getDaysInVillage = (user: UserData) => {
+const getDaysInVillage = (user: Pick<UserData, "joinedVillageAt">) => {
   if (!user.joinedVillageAt) return 0;
   const joinDate = new Date(user.joinedVillageAt);
   return Math.floor((Date.now() - joinDate.getTime()) / (1000 * 3600 * 24));
@@ -85,3 +85,16 @@ export const getKageSetupDeadline = (
   if (sameTenure && state.setupDueAt) return new Date(state.setupDueAt);
   return initialKageSetupDeadline(v);
 };
+
+/** Character attributes read by `getKageEligibility`. */
+export type KageEligibilityUser = Pick<
+  UserData,
+  | "villageId"
+  | "isOutlaw"
+  | "isBanned"
+  | "isAi"
+  | "anbuId"
+  | "rank"
+  | "villagePrestige"
+  | "joinedVillageAt"
+>;

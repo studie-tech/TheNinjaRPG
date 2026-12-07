@@ -14,6 +14,14 @@ import {
 } from "@/drizzle/constants";
 import type { MasteryStatSource } from "@/libs/mastery";
 
+/** Disciplines a player raises by assigning experience points. */
+export const assignableMasteryNames = [
+  "ninjutsuMastery",
+  "genjutsuMastery",
+  "taijutsuMastery",
+  "bukijutsuMastery",
+] as const;
+
 /** Read a discipline's persisted rank; missing entries start at NONE. */
 export const getMasteryRank = (
   user: MasteryProgressionSource,

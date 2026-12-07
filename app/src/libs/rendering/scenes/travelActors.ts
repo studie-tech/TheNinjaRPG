@@ -35,6 +35,7 @@ import { animationTextureUrl } from "@/libs/rendering/animationTextures";
 import { textureOpaqueFrame } from "@/libs/rendering/assets";
 import { characterMapDetail } from "@/libs/rendering/characterDetail";
 import { CHARACTER_PIXELS_PER_UNIT } from "@/libs/rendering/characterFrame";
+import { MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import type { LayeredCharacter } from "@/libs/rendering/primitives/character";
 import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
 import {
@@ -96,6 +97,10 @@ export const createTravelActors = (
       : WORLD_DETAIL.travelCharacters,
   );
   let characterDemand = 0;
+  /** Whether the last animated frame moved an actor within the camera's view. */
+  let isMovingOnScreen = false;
+  /** Fastest artwork loop within the camera's view on the last animated frame. */
+  let clipFrameRate = 0;
   const records = new Map<string, ActorRecord>();
   const byRoot = new Map<Container, ActorRecord>();
   const appearanceParts = new Map<
@@ -170,6 +175,13 @@ export const createTravelActors = (
   let paintedOriginY = container.y;
   let lastDepthSortAt = Number.NEGATIVE_INFINITY;
   let lastActorSortAt = Number.NEGATIVE_INFINITY;
+  /** Whether an actor standing at a point can paint inside the camera's view. */
+  const isOnScreen = (x: number, y: number, width: number, height: number) =>
+    !viewport ||
+    (x + width * 2 >= viewport.minX &&
+      x - width <= viewport.maxX &&
+      y + height * 2.4 >= viewport.minY &&
+      y - height <= viewport.maxY);
   const membership = (x: number, y: number, width: number, height: number) => {
     const bounds = viewport;
     const within = (reach: number) =>
@@ -181,14 +193,7 @@ export const createTravelActors = (
     return {
       visible: within(LOAD_TILES),
       retained: within(RETAIN_TILES),
-      onScreen:
-        !bounds ||
-        boundsOverlap(bounds, {
-          minX: x - width,
-          maxX: x + width * 2,
-          minY: y - height,
-          maxY: y + height * 2.4,
-        }),
+      onScreen: isOnScreen(x, y, width, height),
     };
   };
   /** Moving pursuits cross visibility boundaries independently of the static camera cache. */
@@ -446,7 +451,7 @@ export const createTravelActors = (
             ? recipe.key
             : (recipe.user?.userId ?? ""),
         character: undefined,
-        loops: false,
+        loopFrameRate: 0,
         tile: previous?.tile ?? recipe.tile,
         path: previous?.path ?? [],
         x: previous?.x ?? -recipe.tile.center.x + recipe.offset.x,
@@ -534,8 +539,13 @@ export const createTravelActors = (
           if (scope.isDisposed()) return;
           record.art = art;
           record.character = art.entries.find((entry) => entry.character)?.character;
-          record.loops = art.entries.some(
-            (entry) => entry.description.loop || entry.description.walk,
+          record.loopFrameRate = Math.max(
+            0,
+            ...art.entries.flatMap(({ description }) =>
+              [description.loop, description.walk].map((loop) =>
+                loop ? 1000 / Math.max(1, loop.clip.frameDurationMs) : 0,
+              ),
+            ),
           );
           const avatar = art.entries.find(
             (entry) => entry.description.kind === "avatar",
@@ -831,15 +841,24 @@ export const createTravelActors = (
     frame: GameFrame,
     movements?: ReadonlyMap<string, TravelActorMovement>,
     continuous = true,
+    /** The rate the scene requested for the interval ending at this frame. */
+    frameRate = MAX_FRAME_RATE,
   ) => {
     actorMovements = movements;
+    isMovingOnScreen = false;
+    clipFrameRate = 0;
     const movingKey = movingVisibilityKey();
     if (movingKey !== pursuitVisibilityKey) {
       pursuitVisibilityKey = movingKey;
       refreshVisibility();
     }
     if (
-      characterBudget.sample(frame.now, continuous, characterDemand) &&
+      characterBudget.sample(
+        frame.now,
+        continuous,
+        characterDemand,
+        1000 / frameRate,
+      ) &&
       sourceSnapshot
     ) {
       selectionKey = null;
@@ -932,9 +951,17 @@ export const createTravelActors = (
         moving && !frame.reducedMotion ? "walk" : "idle",
         record.facing,
       );
-      if (record.loops)
+      if (record.loopFrameRate)
         record.art?.animateLoops(frame, { moving, heading: record.heading });
       if (record.cast) paintCast(record);
+      if (
+        (moving || record.loopFrameRate) &&
+        root.visible &&
+        isOnScreen(record.x, record.y, record.tile.width, record.tile.height)
+      ) {
+        if (moving) isMovingOnScreen = true;
+        clipFrameRate = Math.max(clipFrameRate, record.loopFrameRate);
+      }
       root.position.set(record.x + (recipe.questId ? wobble : 0), record.y);
       if (record.retainedFigure && !record.retainedFigure.root.destroyed) {
         record.retainedFigure.root.position.copyFrom(root.position);
@@ -1102,6 +1129,9 @@ export const createTravelActors = (
     },
     hit,
     animate,
+    /** A walk within view needs every frame; idle figures and loops play at their own rates. */
+    isMoving: () => isMovingOnScreen,
+    clipFrameRate: () => clipFrameRate,
     /** Sun direction for shared player and NPC silhouettes; null hides them at night or when shadows are off. */
     setSun: (light: CastLight | null, includeNpcs = true) => {
       sun = light;
@@ -1892,8 +1922,8 @@ type ActorRecord = {
   /** The loaded layered character, posed every frame. */
   character: LayeredCharacter | undefined;
   retainedFigure?: ActorRecord;
-  /** Whether the loaded art has idle or walk loops to play. */
-  loops: boolean;
+  /** Fastest idle or walk loop of the loaded art, in frames per second; zero without loops. */
+  loopFrameRate: number;
   /** Ground effects positioned with the actor from their own render groups. */
   effects: { shadows: Container; lights: Container } | null;
   /** Player controls currently outside the scene graph. */

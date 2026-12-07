@@ -26,6 +26,7 @@ import { useMapAssetLibrary } from "@/hooks/useMapAssetLibrary";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { unpackSectorEntry, type WithUnpackedMap } from "@/libs/sector-map/packing";
 import {
   findNearestWalkableCoordinate,
   isReachableCoordinate,
@@ -39,7 +40,8 @@ import {
   optimisticGlobalTravelStart,
   resolveGlobeJourney,
 } from "@/libs/travel";
-import { getTutorialObjectiveSector, isTutorialActive } from "@/libs/tutorial";
+import { getTutorialObjectiveSector } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { MINUTE_S } from "@/utils/time";
 import {
   selectUserWithoutPosition,
@@ -219,15 +221,24 @@ export function useTravelSession(isInteractive = true) {
   const assembledEpochRef = useRef(-1);
   const [assembled, setAssembled] = useState<{
     center: number;
-    sectors: RouterOutputs["worldMap"]["getSectorWindow"]["sectors"];
+    sectors: WindowSectorEntry[];
   } | null>(null);
   // Sector needing a full bootstrap window fetch (initial load, global travel)
   const [bootSector, setBootSector] = useState<number | null>(null);
   // Outlives a typical battle, so returning reassembles the window without a download;
   // older windows are released and refetched, which also picks up republished maps.
-  const { data: bootWindow } = api.worldMap.getSectorWindow.useQuery(
+  const { data: packedBootWindow } = api.worldMap.getPackedSectorWindow.useQuery(
     { sector: bootSector ?? 0 },
     { enabled: bootSector !== null, gcTime: BOOT_WINDOW_RETENTION_MS },
+  );
+  // Unpacked once per response, so a return to a cached window reuses its maps
+  const bootWindow = useMemo(
+    () =>
+      packedBootWindow && {
+        ...packedBootWindow,
+        sectors: packedBootWindow.sectors.map(unpackSectorEntry),
+      },
+    [packedBootWindow],
   );
 
   // Re-ingest a cached bootstrap on return; walking may have pruned its outer sectors.
@@ -310,7 +321,7 @@ export function useTravelSession(isInteractive = true) {
     const missingLayout = cardinals.some((c) => !layouts.has(c));
     const missingSector = [...union].some((s) => !store.has(s));
     if (!missingLayout && !missingSector) return;
-    void utils.worldMap.getSectorEntries
+    void utils.worldMap.getPackedSectorEntries
       .fetch({ center, known: [...store.keys()] })
       .then((ring) => {
         for (const layout of ring.windowLayouts) {
@@ -318,7 +329,7 @@ export function useTravelSession(isInteractive = true) {
         }
         for (const entry of ring.entries) {
           if (!sectorStoreRef.current.has(entry.sector)) {
-            sectorStoreRef.current.set(entry.sector, entry);
+            sectorStoreRef.current.set(entry.sector, unpackSectorEntry(entry));
           }
         }
         for (const sector of ring.missingSectors) {
@@ -974,11 +985,16 @@ const showTutorialDestinationToast = (destination: string | undefined) =>
   });
 
 /** A stored per-sector window entry (position within a window comes from the layout) */
-type StoredSectorEntry =
-  RouterOutputs["worldMap"]["getSectorEntries"]["entries"][number];
+type StoredSectorEntry = WithUnpackedMap<
+  RouterOutputs["worldMap"]["getPackedSectorEntries"]["entries"][number]
+>;
+/** A stored entry placed in the visible window */
+type WindowSectorEntry = WithUnpackedMap<
+  RouterOutputs["worldMap"]["getPackedSectorWindow"]["sectors"][number]
+>;
 /** One sector's dx/dy placement within a specific window */
 type WindowLayoutEntry =
-  RouterOutputs["worldMap"]["getSectorWindow"]["windowLayouts"][number]["entries"][number];
+  RouterOutputs["worldMap"]["getPackedSectorWindow"]["windowLayouts"][number]["entries"][number];
 type ConfirmedTravelAdmission = NonNullable<
   RouterOutputs["travel"]["startGlobalMove"]["data"]
 > & { userId: string };

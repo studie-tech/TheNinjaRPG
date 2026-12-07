@@ -56,7 +56,7 @@ import { calcMedninRank } from "@/libs/hospital";
 import { experienceToNextLevel, formatPvpWinRate, showUserRank } from "@/libs/profile";
 import { getRankedRank } from "@/libs/ranked_pvp";
 import { getSageMasteryDisplayRank } from "@/libs/sageMode";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import {
   getVillageLoyaltyDays,
   getVillageLoyaltyTierDescription,

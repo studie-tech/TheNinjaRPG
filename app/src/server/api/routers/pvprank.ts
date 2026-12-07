@@ -38,7 +38,9 @@ import {
   fetchUserRankedQueue,
   findRankedLoadoutByUserId,
   findRankedSeasonById,
+  findUserDataForEnterRankedSeason,
   findUserDataForLeaveRankedPvpQueue,
+  findUserDataForRankedQueueStatus,
   insertLogQueueLengthsForCheckRankedPvpMatches,
   insertLogRankedPicksForCheckRankedPvpMatches,
   insertRankedLoadoutForGetRankedLoadout,
@@ -78,6 +80,7 @@ import {
   fetchSanninRankedPlayers,
 } from "@/server/utils/ranked";
 import { notifyRankedQueueChanged } from "@/server/utils/rankedQueue";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { canAwardReputation, canChangeContent } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
@@ -349,9 +352,10 @@ export const pvpRankRouter = createTRPCRouter({
     .query(async ({ ctx }) => {
       // Query
       const [user, queueEntry] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForRankedQueueStatus(ctx.drizzle, ctx),
         fetchUserRankedQueue(ctx.drizzle, ctx.userId),
       ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // Reconcile stale rows without deleting a join that claimed QUEUED after this read.
       if (user.status !== "QUEUED" && queueEntry) {
         await deleteUserRankedQueueRow(ctx.drizzle, ctx.userId, true);
@@ -432,7 +436,8 @@ export const pvpRankRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx }) => {
       // Query
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      const user = await findUserDataForEnterRankedSeason(ctx.drizzle, ctx);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // Guard
       if (!hasRequiredRank(user.rank, RANKED_REQUIRED_RANK)) {
         return errorResponse(
@@ -579,7 +584,8 @@ export const pvpRankRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx }) => {
       // Query
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      const user = await findUserDataForRankedQueueStatus(ctx.drizzle, ctx);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // Guard
       if (user.status !== "QUEUED") {
         return errorResponse("Not in the queue");

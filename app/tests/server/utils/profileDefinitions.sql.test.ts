@@ -97,7 +97,7 @@ describeWithDatabase("profile quest definitions", () => {
     // the definitions.
     expect(cold.statements).toHaveLength(2);
     expect(cold.statements[0]).toContain(
-      "(select json_array(`id`, `raidBossCurrentHealth`, `raidStartedAt`, `raidEndsAt`, `raidCaptureDeadline`, `raidGracePeriodEnd`, SHA2(JSON_ARRAY(",
+      "(select json_array(`id`, `raidBossCurrentHealth`, `raidStartedAt`, `raidEndsAt`, `raidCaptureDeadline`, `raidGracePeriodEnd`, `revision`) from (select * from `Quest`",
     );
     expect(cold.statements[1]).toMatch(/from `Quest` where `Quest`.`id` in/i);
 

@@ -4,7 +4,7 @@
 import type { SQL } from "drizzle-orm";
 import { and, count, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { actionLog, poll, pollOption, userPollVote } from "@/drizzle/schema";
+import { actionLog, poll, pollOption, userData, userPollVote } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { clampActionLogText } from "@/utils/actionLog";
 import type { PollOptionSchema } from "@/validators/poll";
@@ -356,3 +356,13 @@ export const selectUserPollVoteForGetVoteCountsForPolls = (
     .from(userPollVote)
     .where(inArray(userPollVote.pollId, pollIds))
     .groupBy(userPollVote.pollId, userPollVote.optionId);
+
+/** Build the character lookup that admits `getUserVote` callers. */
+export const findUserDataForGetUserVote = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { userId: true },
+  });

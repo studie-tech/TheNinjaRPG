@@ -33,6 +33,37 @@ import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { hasNoHuntingBattle } from "@/server/utils/concurrency";
 import { getNextUserSnapshotAt } from "@/utils/time";
 
+/**
+ * Build the `userData` lookup for `buildFarmState`: farming progress, the federal perk
+ * inputs and the stored attributes `getActivityBonuses` combines with mastery sources.
+ */
+export const findUserDataForBuildFarmState = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: {
+      userId: true,
+      level: true,
+      rank: true,
+      isAi: true,
+      bloodlineId: true,
+      ninjutsuMastery: true,
+      genjutsuMastery: true,
+      taijutsuMastery: true,
+      bukijutsuMastery: true,
+      bloodlineMastery: true,
+      sageMastery: true,
+      staffAccount: true,
+      federalStatus: true,
+      farmingExperience: true,
+      farmCurrency: true,
+      farmPlotsPurchased: true,
+      farmExtractorsOwned: true,
+    },
+  });
+
 /** Load a seed and its yield definition; a missing seed leaves seedItem undefined and yieldItem null. */
 export const fetchFarmSeedAndYield = async (
   client: DrizzleClient,

@@ -13,6 +13,7 @@ import {
   UserStatuses,
 } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserQueue, UserRaidBuff } from "@/drizzle/schema";
+import type { ReturnedBattle } from "@/libs/combat/types";
 import type {
   AchievementProgress,
   UserWithRelations,
@@ -401,6 +402,15 @@ export const userDeltaResponseSchema = baseServerResponse.extend({
 });
 
 export type UserDeltaResponse = z.infer<typeof userDeltaResponseSchema>;
+
+/**
+ * A battle start: the claimed battle and, when the procedure requests it, the battle
+ * masked for the starting player, which seeds their battle query (see `useCombatEntry`).
+ */
+export const battleStartResponseSchema = userDeltaResponseSchema.extend({
+  battleId: z.string().optional(),
+  battle: z.custom<ReturnedBattle>().optional(),
+});
 
 export type UserCachePatch = z.infer<typeof userPatchSchema>;
 export type UserExpected = z.infer<typeof userExpectedSchema>;

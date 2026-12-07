@@ -1,8 +1,10 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { isRecentlyRead } from "@/utils/queryCache";
 import { nextUtcDayAt, periodStart } from "@/utils/time";
 import { MAP_LOCATION_REFRESH_MS } from "@/validators/mapLocation";
 
@@ -52,8 +54,9 @@ export const usePublicQuestLocations = (timeDiff: number, isActive = true) => {
     refetchOnWindowFocus: isActive ? "always" : false,
     refetchOnReconnect: isActive ? "always" : false,
   });
-  const current = useRef({ input, cache, timeDiff, isActive });
-  current.current = { input, cache, timeDiff, isActive };
+  const client = useQueryClient();
+  const current = useRef({ key, input, cache, timeDiff, isActive, needsRecovery });
+  current.current = { key, input, cache, timeDiff, isActive, needsRecovery };
   const wasActive = useRef(isActive);
   const { refetch } = query;
 
@@ -83,6 +86,13 @@ export const usePublicQuestLocations = (timeDiff: number, isActive = true) => {
       });
   }, [updatePublicLocations]);
 
+  /** Recover a subscription gap unless an active read is running or recent; polling bounds the rest. */
+  const onContentSubscribed = useCallback(() => {
+    const { key, isActive, needsRecovery } = current.current;
+    if (isActive && !needsRecovery && isRecentlyRead(client, key)) return;
+    recoverPublicLocations();
+  }, [client, recoverPublicLocations]);
+
   useEffect(() => {
     const resumed = isActive && !wasActive.current;
     wasActive.current = isActive;
@@ -106,5 +116,10 @@ export const usePublicQuestLocations = (timeDiff: number, isActive = true) => {
     timeDiff,
     isActive,
   );
-  return { ...query, updatePublicLocations, recoverPublicLocations };
+  return {
+    ...query,
+    updatePublicLocations,
+    recoverPublicLocations,
+    onContentSubscribed,
+  };
 };

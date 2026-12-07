@@ -17,6 +17,7 @@ import {
   executeResultForSetDefenseAi,
   executeResultForWithdrawDefense,
   findKageDefendedChallengesForWithdrawDefense,
+  findUserDataForKageEligibility,
   findVillageForSetDefenseAi,
   findVillageForWithdrawDefense,
   insertKageDefendedChallengesForJoinDefenseQueue,
@@ -26,7 +27,7 @@ import {
   updateKageDefendedChallengesForCheckInDefense,
   updateKageDefendedChallengesForRescheduleDefense2,
 } from "@/queries/kageDefense";
-import { fetchAllGameSettings, findUserById } from "@/queries/profile";
+import { fetchAllGameSettings } from "@/queries/profile";
 import { initiateBattle } from "@/routers/combat";
 import {
   baseServerResponse,
@@ -85,7 +86,7 @@ export const kageDefenseProcedures = {
     .query(async ({ ctx, input }) => {
       const [hall, user] = await Promise.all([
         getKageDefensePublic(ctx.drizzle, input.villageId),
-        findUserById(ctx.drizzle, ctx.userId),
+        findUserDataForKageEligibility(ctx.drizzle, ctx),
       ]);
       return {
         hall,
@@ -129,7 +130,7 @@ export const kageDefenseProcedures = {
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       return withKageHall(ctx.drizzle, input.villageId, async (tx, hall) => {
-        const user = await findUserById(tx, ctx.userId);
+        const user = await findUserDataForKageEligibility(tx, ctx);
         if (!user) return errorResponse("Character not found");
         if (hall.rows.some((r) => r.match.userId === ctx.userId))
           return errorResponse("You already have an active queue entry");

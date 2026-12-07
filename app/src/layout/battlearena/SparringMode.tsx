@@ -49,7 +49,7 @@ export function SparringMode() {
         return prepareUserUpdate();
       },
       onSuccess: async (data, _variables, revision) => {
-        if (data.success && data.battleId) loadBattle(data.battleId);
+        if (data.success && data.battleId) loadBattle(data.battleId, data.battle);
         showMutationToast(data, { hideSuccess: true });
         if (data.userRecovery || (data.success && data.battleId))
           await updateUser(data, { revision, refetch: false });

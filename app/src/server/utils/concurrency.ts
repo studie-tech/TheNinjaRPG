@@ -41,9 +41,14 @@ type ClaimUserSnapshotParams = {
   set?: Record<string, unknown>;
   /** Recovery is committed atomically with the endpoint's existing account claim. */
   readiness?: ActionReadinessWrite;
+  /** Passive regeneration `fetchUpdatedUser` deferred to this claim; see `deferPassiveSettlement`. */
+  passiveSettlement?: ActionReadinessWrite;
 };
 
-/** CAS on `user.updatedAt`; endpoint-supplied recovery shares the same guarded write and final action fields take precedence. */
+/**
+ * CAS on `user.updatedAt`; a deferred passive settlement and endpoint-supplied recovery share the
+ * same guarded write, recovery overrides the settlement and final action fields take precedence.
+ */
 export const claimUserSnapshot = async ({
   client,
   userId,
@@ -51,15 +56,16 @@ export const claimUserSnapshot = async ({
   where = [],
   set = {},
   readiness,
+  passiveSettlement,
 }: ClaimUserSnapshotParams) => {
   const claimedAt = getNextUserSnapshotAt(updatedAt);
   const result = await updateUserDataForClaimUserSnapshot(
     client,
     claimedAt,
-    { ...readiness?.set, ...set },
+    { ...passiveSettlement?.set, ...readiness?.set, ...set },
     userId,
     updatedAt,
-    [...where, readiness?.where],
+    [...where, readiness?.where, passiveSettlement?.where],
   );
 
   return {

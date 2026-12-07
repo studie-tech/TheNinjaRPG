@@ -11,7 +11,14 @@ import {
   getServiceSubmittedInventory,
   getSubmittedServiceRequests,
 } from "@/deltas/craftingServices";
-import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import {
+  getServiceReconciliation,
+  type ServiceReconciliationAttempt,
+} from "@/hooks/craftingServiceReconciliation";
+import {
+  invalidateInventoryViews,
+  useInventoryCacheUpdate,
+} from "@/hooks/useInventoryCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useUserData } from "@/utils/UserContext";
 
@@ -236,14 +243,38 @@ export const useCraftingServiceReconciliation = (
 ) => {
   const client = useQueryClient();
   const utils = api.useUtils();
-  const { invalidateInventory } = useInventoryCacheUpdate();
+  const mountedGeneration = useRef(getServiceReconciliation(client).generation);
+  const attempted = useRef<ServiceReconciliationAttempt>(undefined);
+  // Create the reconciler on invocation so React Compiler keeps ref reads outside render.
+  const reconciler = () =>
+    createServiceReconciler({
+      client,
+      utils,
+      refreshUser,
+      mountedGeneration,
+      attempted,
+    });
+  return {
+    reconcileServiceRequests: (
+      data: RouterOutputs["occupation"]["getServiceRequests"],
+    ) => reconciler().reconcileServiceRequests(data),
+    refreshServiceViews: () => reconciler().refreshServiceViews(),
+  };
+};
+
+/**
+ * Settle receipts against the client's shared reconciliation state. The observer keeps its
+ * mount generation and last attempt in refs, so a handler that loads this module after
+ * mounting reconciles exactly as one bound at mount.
+ */
+export const createServiceReconciler = ({
+  client,
+  utils,
+  refreshUser,
+  mountedGeneration,
+  attempted,
+}: ServiceReconcilerInput) => {
   const reconciliation = getServiceReconciliation(client);
-  const mountedGeneration = useRef(reconciliation.generation);
-  const attempted = useRef<{
-    client: QueryClient;
-    signature: string;
-    revision: number;
-  }>(undefined);
   const reconcileServiceRequests = (
     data: RouterOutputs["occupation"]["getServiceRequests"],
   ): Promise<boolean> => {
@@ -327,7 +358,7 @@ export const useCraftingServiceReconciliation = (
           async () => {
             // Queue settlement may create output after the profile's captured time.
             await queue;
-            await invalidateInventory({ throwOnError: true });
+            await invalidateInventoryViews(utils, { throwOnError: true });
           },
         ],
         ["queue", () => queue],
@@ -388,29 +419,10 @@ export const useCraftingServiceReconciliation = (
   return { reconcileServiceRequests, refreshServiceViews };
 };
 
-// Receipt cache data alone cannot establish that profile settlement succeeded. Keep
-// that watermark across observers, scoped to the authenticated client's lifetime.
-const serviceReconciliations = new WeakMap<
-  QueryClient,
-  {
-    open: Set<string>;
-    generation: number;
-    succeeded?: string;
-    inFlight: Map<string, Promise<boolean>>;
-    work?: {
-      signature: string;
-      revision: number;
-      profile: boolean;
-      completed: Set<string>;
-    };
-  }
->();
-
-const getServiceReconciliation = (client: QueryClient) => {
-  let reconciliation = serviceReconciliations.get(client);
-  if (!reconciliation) {
-    reconciliation = { open: new Set(), generation: 0, inFlight: new Map() };
-    serviceReconciliations.set(client, reconciliation);
-  }
-  return reconciliation;
+type ServiceReconcilerInput = {
+  client: QueryClient;
+  utils: ReturnType<typeof api.useUtils>;
+  refreshUser?: () => Promise<unknown>;
+  mountedGeneration: { current: number };
+  attempted: { current: ServiceReconciliationAttempt | undefined };
 };

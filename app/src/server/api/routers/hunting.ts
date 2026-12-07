@@ -58,7 +58,10 @@ import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
 import { getRandomElement } from "@/utils/array";
 import { canChangeContent } from "@/utils/permissions";
 import { huntingHabitatSchema } from "@/validators/hunting";
-import { userDeltaResponseSchema } from "@/validators/userCache";
+import {
+  battleStartResponseSchema,
+  userDeltaResponseSchema,
+} from "@/validators/userCache";
 
 /** An omitted ID creates a habitat; an existing ID updates the same authored definition. */
 const saveHuntingHabitatSchema = z.object({
@@ -481,7 +484,7 @@ export const huntingRouter = createTRPCRouter({
   start: protectedProcedure
     .use(ratelimitMiddleware)
     .input(huntingIdSchema.extend({ originSocketId: z.string().max(128).optional() }))
-    .output(userDeltaResponseSchema.extend({ battleId: z.string().optional() }))
+    .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const [initialUser, actionSettings, session, progressRows, materials] =
         await Promise.all([
@@ -541,6 +544,7 @@ export const huntingRouter = createTRPCRouter({
         {
           client: ctx.drizzle,
           cacheUserId: ctx.userId,
+          returnBattle: true,
           originSocketId: input.originSocketId,
           actionReadiness: readiness,
           userIds: [ctx.userId],

@@ -19,7 +19,7 @@ import { BattleSetupControls } from "@/layout/battlearena/BattleSetupPanel";
 import Image from "@/layout/Image";
 import { type ArenaMode, rankedProgress, sparExamProgress } from "@/libs/battleArena";
 import { cn } from "@/libs/shadui";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Every arena mode as a card with its current status and a way in. */

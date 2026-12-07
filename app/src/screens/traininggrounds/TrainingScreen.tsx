@@ -1180,8 +1180,8 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   );
   const { data: trainingQueue, isError: isQueueUnavailable } =
     api.jutsu.getTrainingQueue.useQuery(undefined);
-  // Keep priorities fixed across offset pages; later favorite/training changes re-sort
-  // loaded rows locally. Ownership-level changes reconcile the catalogue in the cache hook.
+  // Keep priorities fixed across offset pages; later favorite, training and level changes
+  // re-sort loaded rows locally. Newly owned jutsu mark the catalogue stale in the cache hook.
   const [listPriorities, setListPriorities] = useState<{
     favoriteIds: string[];
     trainingIds: string[];
@@ -2067,10 +2067,13 @@ const buildTrainableJutsuTiles = (input: {
     for (const id of uj.ancestorIds) evolvedAncestorIds.add(id);
   }
 
-  // Filtering jutsus
+  // Filtering jutsus. A jutsu learned after the opening pages shifts later offset pages
+  // by one, so a row can arrive twice until the catalogue rereads.
+  const seenJutsuIds = new Set<string>();
   const alljutsus =
     pages
       ?.flatMap((page) => page.data)
+      .filter((j) => !seenJutsuIds.has(j.id) && seenJutsuIds.add(j.id))
       .filter((j) => {
         if (j.parentJutsuId)
           return (

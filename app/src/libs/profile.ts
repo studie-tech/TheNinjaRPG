@@ -46,7 +46,7 @@ import {
   type MasteryBuffUser,
   wornGearTags,
 } from "@/libs/mastery";
-import { masteryGainRoom } from "@/libs/masteryProgression";
+import { assignableMasteryNames, masteryGainRoom } from "@/libs/masteryProgression";
 import { getPvpBoost } from "@/libs/pvpExperience";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
@@ -57,7 +57,6 @@ import { getVillageLoyaltyBonuses, percentageMultiplier } from "@/libs/villageLo
 import { capitalizeFirstLetter } from "@/utils/string";
 import { getStrucBoost } from "@/utils/village";
 import type { AssignableUserStats } from "@/validators/combat";
-import { assignableMasteryNames } from "@/validators/user";
 
 /**
  * Total experience needed to leave a level: `levelUpBlock` lets a user at level L level up

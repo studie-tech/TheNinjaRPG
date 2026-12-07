@@ -157,29 +157,38 @@ export const usePusherHandler = (
         "query",
       );
       const inboxHash = hashKey(inboxKey);
-      const profileHash = hashKey(getQueryKey(api.profile.getUser, undefined, "query"));
+      const profileKey = getQueryKey(api.profile.getUser, undefined, "query");
+      const profileHash = hashKey(profileKey);
       // A list read resets inbox news, even when its observer unmounts before delivery.
       // Successful server reads establish ordering without comparing client and server clocks.
       let inboxAcknowledged = queryClient.getQueryData(inboxKey) !== undefined;
       let inboxReadRevision = 0;
       let profileInboxRevision: number | undefined;
-      let hasSubscribedProfileRead = false;
+      // pusher-js loads after hydration, and only for a signed-in player.
+      let pusher: Pusher | undefined;
+      let accountChannel: ReturnType<Pusher["subscribe"]> | undefined;
+      let isCancelled = false;
+      // The socket with an active account subscription when the latest profile read
+      // began, and when the read behind the cached profile began.
+      let profileReadSocket: string | undefined;
+      let profileSnapshotSocket: string | undefined;
       const unsubscribeInboxReads = queryClient.getQueryCache().subscribe((event) => {
         if (event.type !== "updated") return;
         if (event.query.queryHash === profileHash && event.action.type === "fetch") {
           profileInboxRevision = inboxReadRevision;
-          hasSubscribedProfileRead = true;
+          profileReadSocket =
+            accountChannel?.subscribed && pusher?.connection.state === "connected"
+              ? pusher.connection.socket_id
+              : undefined;
         }
         if (event.action.type !== "success" || event.action.manual) return;
         if (event.query.queryHash === inboxHash) {
           inboxAcknowledged = true;
           inboxReadRevision += 1;
-        } else if (
-          event.query.queryHash === profileHash &&
-          profileInboxRevision === inboxReadRevision
-        ) {
+        } else if (event.query.queryHash === profileHash) {
+          profileSnapshotSocket = profileReadSocket;
           // A profile response can supersede only acknowledgements known when its read began.
-          inboxAcknowledged = false;
+          if (profileInboxRevision === inboxReadRevision) inboxAcknowledged = false;
         }
       });
       /** Whether a visible inbox list observes the conversation listing. */
@@ -230,15 +239,17 @@ export const usePusherHandler = (
         pushToCombat(router, battleId);
         void utils.combat.getBattle.invalidate();
       };
-      /** Bind the account's channels once the client has loaded. */
+      /** Bind the account's channel once the client has loaded. */
       const subscribe = (pusher: Pusher) => {
         // Listening on userId channel
         const channel = pusher.subscribe(userId);
+        accountChannel = channel;
         channel.bind("pusher:subscription_succeeded", async () => {
           if (isCancelled || notificationSession.current !== session) return;
-          hasSubscribedProfileRead = false;
-          // A snapshot read before subscription can miss events during the client download.
-          // Join initial loading, then reconcile unless a read already began after binding.
+          const socket = pusher.connection.socket_id;
+          // A snapshot read before subscription can miss events during the client download
+          // or a reconnect. Join initial loading, then reconcile unless the profile was read
+          // with this account channel subscribed on the same socket.
           const profile = await utils.profile.getUser
             .fetch(undefined, {
               staleTime: Infinity,
@@ -252,7 +263,9 @@ export const usePusherHandler = (
             isCancelled ||
             notificationSession.current !== session ||
             profile.userData?.userId !== userId ||
-            hasSubscribedProfileRead
+            profileSnapshotSocket === socket ||
+            (profileReadSocket === socket &&
+              queryClient.getQueryState(profileKey)?.fetchStatus === "fetching")
           )
             return;
           try {
@@ -547,46 +560,7 @@ export const usePusherHandler = (
             }
           }
         });
-        // Listen on clanId channel
-        if (clanId) {
-          const clanChannel = pusher.subscribe(clanId);
-          clanChannel.bind("event", (data: UserEvent) => {
-            if (data.type === "userMessage") {
-              showMutationToast({
-                success: true,
-                message: data.message ?? "You have a new message",
-                duration: data.duration,
-                title: "Notification!",
-                action: routeToastAction(
-                  "To Arena",
-                  data.route ?? "/battlearena",
-                  data.routeText ?? "To Profile",
-                ),
-              });
-            }
-          });
-        }
-        // Listen on village channel
-        if (villageId) {
-          const villageChannel = pusher.subscribe(`village-${villageId}`);
-          villageChannel.bind("event", (data: UserEvent) => {
-            if (data.type === "villageAlert") {
-              showMutationToast({
-                success: true,
-                message: data.message ?? "Village alert!",
-                duration: data.duration,
-                title: "Village Notification!",
-                action: data.route
-                  ? routeToastAction("Action", data.route, data.routeText ?? "Go")
-                  : undefined,
-              });
-            }
-          });
-        }
       };
-      // pusher-js loads after hydration, and only for a signed-in player.
-      let pusher: Pusher | undefined;
-      let isCancelled = false;
       let retryTimer: ReturnType<typeof setTimeout> | undefined;
       let failedAttempts = 0;
       const connect = (PusherClient: typeof Pusher) => {
@@ -640,21 +614,59 @@ export const usePusherHandler = (
         for (const unsubscribe of pendingBattleSubscriptions) unsubscribe();
         if (!pusher) return;
         pusher.unsubscribe(userId);
-        if (clanId) pusher.unsubscribe(clanId);
-        if (villageId) pusher.unsubscribe(`village-${villageId}`);
         pusher.disconnect();
+        setPusher(undefined);
       };
     }
-  }, [
-    userId,
-    clanId,
-    villageId,
-    router,
-    utils,
-    queryClient,
-    store,
-    refreshEventTournamentNotices,
-  ]);
+  }, [userId, router, utils, queryClient, store, refreshEventTournamentNotices]);
+
+  // Membership channels follow the profile on the account's existing connection.
+  useEffect(() => {
+    if (!pusher || !clanId) return;
+    const channel = pusher.subscribe(clanId);
+    const onEvent = (data: UserEvent) => {
+      if (data.type !== "userMessage") return;
+      showMutationToast({
+        success: true,
+        message: data.message ?? "You have a new message",
+        duration: data.duration,
+        title: "Notification!",
+        action: routeToastAction(
+          "To Arena",
+          data.route ?? "/battlearena",
+          data.routeText ?? "To Profile",
+        ),
+      });
+    };
+    channel.bind("event", onEvent);
+    return () => {
+      channel.unbind("event", onEvent);
+      pusher.unsubscribe(clanId);
+    };
+  }, [pusher, clanId]);
+
+  useEffect(() => {
+    if (!pusher || !villageId) return;
+    const name = `village-${villageId}`;
+    const channel = pusher.subscribe(name);
+    const onEvent = (data: UserEvent) => {
+      if (data.type !== "villageAlert") return;
+      showMutationToast({
+        success: true,
+        message: data.message ?? "Village alert!",
+        duration: data.duration,
+        title: "Village Notification!",
+        action: data.route
+          ? routeToastAction("Action", data.route, data.routeText ?? "Go")
+          : undefined,
+      });
+    };
+    channel.bind("event", onEvent);
+    return () => {
+      channel.unbind("event", onEvent);
+      pusher.unsubscribe(name);
+    };
+  }, [pusher, villageId]);
 
   return pusher;
 };

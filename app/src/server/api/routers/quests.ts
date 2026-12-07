@@ -59,6 +59,7 @@ import {
   getQuestTargetSectorsToCheck,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
+import { toQuestListing } from "@/libs/quest/listing";
 import {
   filterMissionHallQuests,
   getMissionHallSettings,
@@ -383,9 +384,6 @@ export const questsRouter = createTRPCRouter({
         }),
         listCarriedItemsForQuestEntry(ctx.drizzle, ctx),
       ]);
-      events.forEach((r) => {
-        controlShownQuestLocationInformation(r);
-      });
       const available = events.filter(
         (e) => isAvailableUserQuests(e, user, true).check,
       );
@@ -395,7 +393,7 @@ export const questsRouter = createTRPCRouter({
         inventory,
       );
       return available.map((entry) => ({
-        ...entry,
+        ...toQuestListing(entry),
         entryRequirements: getQuestEntryStock(entry.content, inventory, named),
       }));
     }),
@@ -446,9 +444,6 @@ export const questsRouter = createTRPCRouter({
         }),
         listCarriedItemsForQuestEntry(ctx.drizzle, ctx),
       ]);
-      quests.forEach((r) => {
-        controlShownQuestLocationInformation(r);
-      });
       const available = quests.filter(
         (e) => isAvailableUserQuests(e, user, true).check,
       );
@@ -458,7 +453,7 @@ export const questsRouter = createTRPCRouter({
         inventory,
       );
       return available.map((entry) => ({
-        ...entry,
+        ...toQuestListing(entry),
         entryRequirements: getQuestEntryStock(entry.content, inventory, named),
       }));
     }),

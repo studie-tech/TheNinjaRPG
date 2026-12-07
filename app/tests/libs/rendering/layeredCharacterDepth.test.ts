@@ -1,7 +1,10 @@
 import { expect, it, vi } from "bun:test";
-import { BufferImageSource, Texture } from "pixi.js";
+import { BufferImageSource, type Renderer, type Sprite, Texture } from "pixi.js";
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
-import type { CompositeCell } from "@/libs/rendering/characterComposites";
+import {
+  type CompositeCell,
+  createCharacterComposites,
+} from "@/libs/rendering/characterComposites";
 import { createLayeredCharacter } from "@/libs/rendering/primitives/character";
 import type { GameRenderer } from "@/libs/rendering/runtime";
 import type { SpriteAppearance } from "@/validators/characterSprites";
@@ -294,6 +297,83 @@ it("shares intensity textures across colours while keeping distinct cached poses
   } finally {
     fetch.mockRestore();
     for (const cleanup of cleanups) cleanup();
+    colour.destroy(true);
+    depth.destroy(true);
+  }
+});
+
+it("keeps showing the previous composited pose until the compositor draws the next one", async () => {
+  // Two frames side by side: standing, then walking.
+  const pixels = new Uint8Array(256 * 128 * 4);
+  pixels.set([128, 0, 0, 255], (63 * 256 + 63) * 4);
+  pixels.set([0, 128, 0, 255], (63 * 256 + 191) * 4);
+  const colour = new Texture({
+    source: new BufferImageSource({ resource: pixels, width: 256, height: 128 }),
+  });
+  const depth = new Texture({
+    source: new BufferImageSource({
+      resource: pixels.slice(),
+      width: 256,
+      height: 128,
+    }),
+  });
+  const sheet = { image: "colour", depth: "depth", z: 1, layout: 0 };
+  const catalog: CharacterCatalog = {
+    entries: { "body/male/light/blue": [{ ...sheet, travel: sheet }] },
+    palettes: [],
+    layouts: [
+      {
+        cell: 128,
+        columns: 2,
+        pixelsPerUnit: 128,
+        clips: { stand: [[0], [0], [0], [0]], walk: [[1], [1], [1], [1]] },
+      },
+    ],
+    designs: {
+      body: {
+        category: "body",
+        replacementSlots: [],
+        defaultColor: "light",
+        defaultEyes: "blue",
+      },
+    },
+  };
+  const composites = createCharacterComposites(
+    { render: vi.fn() } as unknown as Renderer,
+    { cellSize: 128, pixelsPerUnit: 128, pageSize: 256 },
+  );
+  const cleanups: (() => void)[] = [];
+  const game = {
+    characterCatalog: catalog,
+    signal: new AbortController().signal,
+    isDisposed: () => false,
+    own: (cleanup: () => void) => cleanups.push(cleanup),
+    assets: {
+      texture: vi.fn(async (url: string) => (url === "colour" ? colour : depth)),
+    },
+    characterComposites: composites,
+  } as unknown as GameRenderer;
+  try {
+    const actor = await createLayeredCharacter(game, {
+      version: 1,
+      body: "male",
+      layers: [{ profile: "body", slot: "body", color: "light" }],
+    });
+    const body = actor.sprite.children[0] as Sprite;
+    // A new figure stays empty rather than showing whatever its cell held before.
+    expect(body.texture).toBe(Texture.EMPTY);
+    composites.flush();
+    const standing = body.texture;
+    expect(standing).not.toBe(Texture.EMPTY);
+    expect(actor.render({ now: 0, delta: 0, reducedMotion: true }, "walk")).toBe(true);
+    expect(composites.stats().frames).toBe(2);
+    expect(body.texture).toBe(standing);
+    composites.flush();
+    expect(body.texture).not.toBe(standing);
+    expect(composites.stats().idle).toBe(1);
+  } finally {
+    for (const cleanup of cleanups) cleanup();
+    composites.destroy();
     colour.destroy(true);
     depth.destroy(true);
   }

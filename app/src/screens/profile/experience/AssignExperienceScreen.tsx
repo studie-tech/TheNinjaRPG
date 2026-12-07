@@ -11,7 +11,7 @@ import DistributeStatsForm from "@/layout/StatsDistributionForm";
 import { experienceAssignmentBlockMessage, levelUpBlockMessage } from "@/libs/profile";
 import { getStoryDockItem } from "@/libs/storyGuidance";
 import { showMutationToast } from "@/libs/toast";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Render the profile experience screen independently of its route adapter. */

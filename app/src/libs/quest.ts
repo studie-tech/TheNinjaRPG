@@ -33,7 +33,7 @@ import {
 } from "@/libs/questRun";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { findNearestReachableCoordinate } from "@/libs/sector-map/validation";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { getRandomElement, isInArray, shuffle } from "@/utils/array";
 import { getUnique } from "@/utils/grouping";
@@ -148,6 +148,7 @@ export const isMockQuestHistoryRow = (row: { id: string; questId: string }): boo
  * Strip in-memory-only achievement trackers before persisting `UserData.questData`, except
  * instantiated locations, completed collection goals and event counters that must survive reloads.
  * Mock rows from `mockAchievementHistoryEntries` use `id === questId`; real `QuestHistory.id` is a nanoid.
+ * A kept placeholder tracker's `startAt` is set to now, in place, when it is first saved.
  * @param preserveUnloadedTrackers Keep omitted progress in sparse reads; loaded orphan rows still allow cleanup.
  */
 export const filterQuestTrackersForDbPersist = (
@@ -172,10 +173,10 @@ export const filterQuestTrackersForDbPersist = (
       .filter(
         (uq) => uq.quest?.questType === "achievement" && isMockQuestHistoryRow(uq),
       )
-      .map((uq) => [uq.questId, uq.quest]),
+      .map((uq) => [uq.questId, uq]),
   );
   const persistedTrackers = trackers.filter((tracker) => {
-    const achievement = inMemoryOnlyAchievements.get(tracker.id);
+    const achievement = inMemoryOnlyAchievements.get(tracker.id)?.quest;
     return (
       !achievement ||
       // Keep rolled targets and their reachability checks so hydration converges.
@@ -198,7 +199,23 @@ export const filterQuestTrackersForDbPersist = (
       )
     );
   });
+  // A placeholder tracker carries the placeholder's fixed date; its first save starts the clock.
+  // The tracker is stamped in place so the response that saves it shows the stored start.
+  const now = new Date().toISOString();
+  for (const tracker of persistedTrackers) {
+    const placeholder = inMemoryOnlyAchievements.get(tracker.id);
+    if (placeholder && tracker.startAt === placeholderStartAt(placeholder))
+      tracker.startAt = now;
+  }
   return [...persistedTrackers, ...unloadedTrackers];
+};
+
+/** The fixed tracker start of a mock achievement row, when it carries a valid date. */
+const placeholderStartAt = (row: { startedAt?: Date | string | null }) => {
+  const startedAt = row.startedAt ? new Date(row.startedAt) : undefined;
+  return startedAt && !Number.isNaN(startedAt.getTime())
+    ? startedAt.toISOString()
+    : undefined;
 };
 
 /**
@@ -555,15 +572,24 @@ export const getNewTrackers = (
   const questIdsUpdated: string[] = [];
   const consequences: QuestConsequence[] = [];
   const trackers = activeQuests.map((quest) => {
+    const existingTracker = questData.find((tracker) => tracker.id === quest.id);
+    const placeholder =
+      quest.questType === "achievement"
+        ? user.userQuests.find(
+            (entry) => entry.questId === quest.id && isMockQuestHistoryRow(entry),
+          )
+        : undefined;
     const isInMemoryOnlyAchievement =
-      quest.questType === "achievement" &&
-      user.userQuests.some(
-        (entry) => entry.questId === quest.id && isMockQuestHistoryRow(entry),
-      ) &&
-      !questData.some((tracker) => tracker.id === quest.id);
-    // Get the quest tracker for this quest, or create it
+      !!placeholder &&
+      (!existingTracker || existingTracker.startAt === placeholderStartAt(placeholder));
+    // Get the quest tracker for this quest, or create it. A placeholder's tracker starts at the
+    // placeholder's fixed date, so an unchanged user projects identical trackers on every read.
     const questTracker =
-      questData.find((q) => q.id === quest.id) ?? QuestTracker.parse({ id: quest.id });
+      existingTracker ??
+      QuestTracker.parse({
+        id: quest.id,
+        startAt: placeholder && placeholderStartAt(placeholder),
+      });
     if (questTracker.party && questTracker.failed) {
       consequences.push({ type: "fail_quest", ids: [quest.id] });
       notifications.push(`Your quest team failed: ${quest.name}`);
@@ -1436,8 +1462,10 @@ const evaluatePassiveGoalValue = (
   } else if (task === "reputation_points") {
     status.value = user.reputationPointsTotal;
   } else if (task === "minutes_passed") {
-    const minutes = Math.floor(secondsPassed(new Date(questTracker.startAt)) / 60);
-    status.value = minutes;
+    // An unstarted achievement's clock begins when its tracker is first persisted.
+    status.value = isInMemoryOnlyAchievement
+      ? 0
+      : Math.floor(secondsPassed(new Date(questTracker.startAt)) / 60);
   } else if (task.includes("missions_total") || task.includes("crimes_total")) {
     const type = task.includes("missions") ? "mission" : "crime";
     const rank = task.split("_")[0]?.toUpperCase() as LetterRank;

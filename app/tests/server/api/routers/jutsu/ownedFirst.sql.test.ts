@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
 import { jutsu, userData, userJutsu } from "@/drizzle/schema";
 import { listJutsuForGetAll } from "@/queries/jutsu";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
@@ -64,9 +65,19 @@ describeWithDatabase("jutsu catalogue with the player's jutsu first", () => {
     return seen;
   };
 
-  it("pages the player's jutsu first, highest level first, then the rest without repeats", async () => {
+  it("pages the player's jutsu first in catalogue order, then the rest without repeats", async () => {
     expect(await pages({ ownedFirst: true })).toEqual([
-      ["j5", "j4"],
+      ["j4", "j5"],
+      ["j1", "j2"],
+      ["j3"],
+    ]);
+  });
+
+  it("keeps offset pages in place when training changes an owned level", async () => {
+    const db = await getTestDatabase();
+    await db.update(userJutsu).set({ level: 20 }).where(eq(userJutsu.id, "owned-j5"));
+    expect(await pages({ ownedFirst: true })).toEqual([
+      ["j4", "j5"],
       ["j1", "j2"],
       ["j3"],
     ]);

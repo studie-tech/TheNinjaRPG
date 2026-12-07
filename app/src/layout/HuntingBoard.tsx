@@ -98,7 +98,7 @@ export function HuntingBoard({
       showActionReadinessToast(result);
       setMessage(result.message);
       if (result.success && "battleId" in result && result.battleId) {
-        if (!onStarted) loadBattle(result.battleId);
+        if (!onStarted) loadBattle(result.battleId, result.battle);
         // Clear the previous result before publishing the new battle, as arena starts do.
         onStarted?.();
         await updateUser(result, { revision });

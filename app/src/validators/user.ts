@@ -14,18 +14,11 @@ import {
 } from "@/drizzle/constants";
 
 import { elementalGainRoom } from "@/libs/elementalMastery";
-import { masteryGainRoom } from "@/libs/masteryProgression";
+import { assignableMasteryNames, masteryGainRoom } from "@/libs/masteryProgression";
 import type { UserWithRelations } from "@/routers/profile";
 import { createStatSchema } from "@/validators/combat";
 import { dashboardContentPrioritySchema } from "@/validators/dashboard";
 import { genders, usernameSchema } from "@/validators/register";
-
-export const assignableMasteryNames = [
-  "ninjutsuMastery",
-  "genjutsuMastery",
-  "taijutsuMastery",
-  "bukijutsuMastery",
-] as const;
 
 /**
  * Validate allocatable gains against remaining stat, mastery and elemental room.

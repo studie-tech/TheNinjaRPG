@@ -6,9 +6,11 @@ import { dirname, join, relative } from "node:path";
  * The shell layout and everything it imports statically load on every page, signed in or
  * not, so these modules are kept behind dynamic imports that load only where they are
  * used: the frames a variant does not render, the signed-in sidebar and live updates, the
- * HTML parser, the tutorial and combat rules, and, on the server, the tRPC router and the
- * upload router. A static import of one of them from the shell's graph fails here, with
- * the chain that reaches it.
+ * HTML parser, the tutorial and combat rules, the zod schemas of combat tags and quest
+ * objectives, the quest engine, the Kessen card engine and, on the server, the tRPC router
+ * and the upload router. Constructing those schemas alone costs tens of milliseconds of
+ * main-thread time on every hard load. A static import of one of them from the shell's
+ * graph fails here, with the chain that reaches it.
  */
 const APP_ROOT = join(import.meta.dirname, "../..");
 const SHELL_LAYOUT = join(APP_ROOT, "src/app/[shell]/layout.tsx");
@@ -31,6 +33,12 @@ const DEFERRED_FILES = [
   "src/utils/parse.ts",
   "src/hooks/tutorial.tsx",
   "src/libs/combat/actions.ts",
+  "src/validators/combat.ts",
+  "src/validators/objectives.ts",
+  "src/libs/objectives.ts",
+  "src/libs/quest.ts",
+  "src/libs/kessen/deck.ts",
+  "src/libs/kessen/engine.ts",
   "src/server/api/root.ts",
   "src/app/api/uploadthing/core.ts",
 ];

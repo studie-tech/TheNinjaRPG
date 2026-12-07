@@ -109,6 +109,7 @@ import { stillInBattle } from "@/libs/combat/inBattle";
 import {
   applyForcedLoadouts,
   buildQueuedTrainingLogs,
+  buildStoredExtraState,
   getAttackRestriction,
   prepareVillageDutyDefender,
   projectQuestParty,
@@ -116,7 +117,7 @@ import {
   settleQueuedBattleTraining,
 } from "@/libs/combat/initiation";
 import { BATTLE_LOG_PAGE_SIZE } from "@/libs/combat/log";
-import { maskBattle } from "@/libs/combat/masking";
+import { maskBattle, maskStartedBattle } from "@/libs/combat/masking";
 import { refreshMasteries, resetMasteriesToBase } from "@/libs/combat/mastery";
 import {
   allocateBattleSpawnLocations,
@@ -284,6 +285,7 @@ import {
   fetchBloodlineJutsuReskins,
   fetchJutsuLoadouts,
   listJutsuByIds,
+  selectInjectableJutsuRevisions,
 } from "@/queries/jutsu";
 import { fetchAllGameSettings } from "@/queries/profile";
 import { fetchQuestEntryInventory, listVisibleRaidQuests } from "@/queries/quests";
@@ -321,6 +323,7 @@ import {
 import { commitBattleAdmission, runBattleWrites } from "@/server/utils/battleAdmission";
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBattlefieldAssets } from "@/server/utils/caches/battlefieldAssets";
+import { jutsuDefinitions } from "@/server/utils/caches/jutsuDefinitions";
 import { announcePvpBattle } from "@/server/utils/challengeMatch";
 import { combatCompletionStore } from "@/server/utils/combatCompletion";
 import { settleCookingExperience } from "@/server/utils/cooking";
@@ -371,7 +374,10 @@ import type {
   UserDelta,
   UserDeltaResponse,
 } from "@/validators/userCache";
-import { userDeltaResponseSchema } from "@/validators/userCache";
+import {
+  battleStartResponseSchema,
+  userDeltaResponseSchema,
+} from "@/validators/userCache";
 import { fetchUpdatedUser } from "./profile";
 
 // Pusher instance
@@ -1152,7 +1158,7 @@ export const combatRouter = createTRPCRouter({
         originSocketId: z.string().max(128).optional(),
       }),
     )
-    .output(userDeltaResponseSchema.extend({ battleId: z.string().optional() }))
+    .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Get information; initiateBattle settles the participants and the actor's readiness.
       const [stored, selectedAI, sectorVillage] = await Promise.all([
@@ -1183,6 +1189,7 @@ export const combatRouter = createTRPCRouter({
             targetIds: [selectedAI.userId],
             client: ctx.drizzle,
             actionUserId: ctx.userId,
+            returnBattle: true,
             requiresUserRefresh,
             originSocketId: input.originSocketId,
             targetStatDistribution: input.stats ?? undefined,
@@ -1216,7 +1223,7 @@ export const combatRouter = createTRPCRouter({
         originSocketId: z.string().max(128).optional(),
       }),
     )
-    .output(userDeltaResponseSchema.extend({ battleId: z.string().optional() }))
+    .output(battleStartResponseSchema)
     .mutation(async ({ input, ctx }) => {
       return await initiateBattle(
         {
@@ -1227,6 +1234,7 @@ export const combatRouter = createTRPCRouter({
           targetIds: [input.userId],
           client: ctx.drizzle,
           actionUserId: ctx.userId,
+          returnBattle: true,
           originSocketId: input.originSocketId,
           biome: input.asset || "default",
         },
@@ -1813,7 +1821,7 @@ export const combatRouter = createTRPCRouter({
         originSocketId: z.string().max(128).optional(),
       }),
     )
-    .output(userDeltaResponseSchema.extend({ battleId: z.string().optional() }))
+    .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Get information (use fetchActiveWars to get village relations with sectors)
       const [stored, activeWars, sectorData, shrineAis, isHome] = await Promise.all([
@@ -1913,6 +1921,7 @@ export const combatRouter = createTRPCRouter({
           forceDefenderVillageId: shrineOwnerVillageId,
           client: ctx.drizzle,
           actionUserId: ctx.userId,
+          returnBattle: true,
           requiresUserRefresh,
           originSocketId: input.originSocketId,
           biome: "default",
@@ -2111,6 +2120,11 @@ export const initiateBattle = async (
     client: DrizzleClient;
     /** Session actor whose bounded admission update may be returned to the caller. */
     cacheUserId?: string;
+    /**
+     * Return the battle masked for the action actor, so the caller's client enters combat
+     * without reading it again. Only for callers whose session user is that actor.
+     */
+    returnBattle?: boolean;
     /** Explicit actor eligible for recovery, prepared from the existing participant preload. */
     actionUserId?: string;
     /** The initiating tab reconciles its mutation response; other tabs still receive admission. */
@@ -2331,7 +2345,7 @@ export const initiateBattle = async (
       ? listUserItemForInitiateBattle(client, userIds, targetIds, itemIds)
       : [],
     // Fetch all jutsus that can be injected in battle
-    listJutsuForInitiateBattle2(client),
+    fetchInjectableJutsus(client),
     // Fetch raid quest data for boss HP (if applicable)
     battleType === "RAID" && info.raidQuestId
       ? findQuestForInitiateBattle(client, { raidQuestId: info.raidQuestId })
@@ -3617,6 +3631,8 @@ export const initiateBattle = async (
   )
     extraState.resourceSiloWindowId = siloWindow.id;
 
+  // The battle as stored; a start that requests it returns it masked for its actor.
+  let startedBattle: CompleteBattle | undefined;
   /**
    * Persist the preloaded battle and return the participant claim and any settled failure.
    * Dungeon floors, first payments, event launches and hunts pass their transaction, whose
@@ -3646,42 +3662,43 @@ export const initiateBattle = async (
       rewardScaling,
       forceKeepPools: info.forceKeepPools ?? false,
     };
-    // Each write is started by its runner: an async helper such as createAction sends its
-    // statement as soon as it is called, which would overlap the others on a transaction.
-    const results = await runBattleWrites(client, [
-      () =>
-        insertBattleForCreateBattle(
-          client,
-          battleId,
-          battleType,
-          background,
-          usersState,
-          userEffects,
-          groundEffects,
-          gridSize,
-          extraState,
+    const storedBattle: CompleteBattle = {
+      ...initialBattle,
+      extraState: buildStoredExtraState(
+        extraState,
+        {
           profileCacheSnapshots,
           pvpExperienceScaling,
-          previousBattleResults,
+          energyRewardEligible: (previousBattleResults?.[0]?.count ?? 0) === 0,
           energyRegeneration,
           energyRegenerationPeriods,
           energyCapacity,
-          injectableJutsus,
           dmgConfig,
           sharedCooldowns,
           settings,
           initialDurability,
-          info,
-          territoryWarEvent,
-          territoryCompetitors,
+          hunting: info.hunting,
+          questBattleSource: info.questBattleSource,
+          warCamp: info.warCamp,
+          territoryWar: territoryWarEvent
+            ? { id: territoryWarEvent.id, competitors: territoryCompetitors }
+            : undefined,
+          raidQuestId: info.raidQuestId,
           raidInitialBossHp,
-          raidParticipations,
+          raidStartBattleCount: Object.fromEntries(
+            raidParticipations.map((p) => [p.userId, p.battleCount]),
+          ),
           sectorExclusiveRaids,
-          rankedTopPlayersLP,
-          rewardScaling,
-          startTime,
-          activeUserId,
-        ),
+          topPlayersLP: rankedTopPlayersLP,
+        },
+        injectableJutsus,
+      ),
+    };
+    startedBattle = storedBattle;
+    // Each write is started by its runner: an async helper such as createAction sends its
+    // statement as soon as it is called, which would overlap the others on a transaction.
+    const results = await runBattleWrites(client, [
+      () => insertBattleForCreateBattle(client, storedBattle),
       () =>
         insertBattleHistoryForCreateBattle(
           client,
@@ -4019,6 +4036,9 @@ export const initiateBattle = async (
       success: true,
       message: "You have attacked",
       battleId,
+      ...(info.returnBattle && actionActor && startedBattle
+        ? { battle: maskStartedBattle(startedBattle, actionActor.userId) }
+        : {}),
       requiresUserRefresh,
       ...userUpdate,
     },
@@ -4027,6 +4047,19 @@ export const initiateBattle = async (
     client,
     actionReadiness?.userRecovery?.activity,
   );
+};
+
+/**
+ * Jutsu that can be injected in battle, with definitions from `jutsuDefinitions`. Each
+ * call decodes its own copies, so battle state may merge them freely. A definition edited
+ * between the revision read and hydration falls back to reading the complete rows.
+ */
+const fetchInjectableJutsus = async (client: DrizzleClient) => {
+  const revisions = await selectInjectableJutsuRevisions(client);
+  const definitions = await jutsuDefinitions.hydrate(client, revisions);
+  return definitions
+    ? revisions.map((revision) => definitions(revision))
+    : await listJutsuForInitiateBattle2(client);
 };
 
 const summonCycleCause = Symbol("summonCycle");

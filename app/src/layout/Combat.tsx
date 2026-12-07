@@ -69,11 +69,8 @@ import {
   createCombatScene,
 } from "@/libs/rendering/scenes/combat";
 import { showMutationToast } from "@/libs/toast";
-import {
-  announceTutorialLayout,
-  isTutorialActive,
-  TUTORIAL_COMBAT_TILE_ID,
-} from "@/libs/tutorial";
+import { announceTutorialLayout, TUTORIAL_COMBAT_TILE_ID } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 import { secondsFromNow } from "@/utils/time";

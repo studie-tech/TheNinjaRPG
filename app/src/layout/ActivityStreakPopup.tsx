@@ -15,7 +15,7 @@ import {
   shouldFetchActivityStreaksForPopup,
 } from "@/libs/activityStreak";
 import { isBrowserAuthPath } from "@/libs/native/deepLink";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { usePublicPathname } from "@/utils/routing";
 import { getDateKey, nextUtcDayAt } from "@/utils/time";
 import { blockingPopupOpenAtom, useUserDataSelector } from "@/utils/UserContext";

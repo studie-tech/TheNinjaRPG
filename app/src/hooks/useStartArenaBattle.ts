@@ -26,7 +26,7 @@ export const useStartArenaBattle = (
     },
     onSuccess: async (result, _variables, revision) => {
       if (result.success && result.battleId) {
-        loadBattle(result.battleId);
+        loadBattle(result.battleId, result.battle);
         await updateUser(result, { revision, refetch: false });
         pushToCombat(router, result.battleId);
         onStarted(result);

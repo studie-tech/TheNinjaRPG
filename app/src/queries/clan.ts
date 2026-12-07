@@ -1399,3 +1399,23 @@ const clanLeadershipCondition = (userId: string) =>
     eq(clan.coLeader2, userId),
     eq(clan.coLeader3, userId),
   );
+
+/** Build the viewer lookup for `get`: the memberships that may view a clan. */
+export const findUserDataForGetClan = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { villageId: true, clanId: true, isOutlaw: true },
+  });
+
+/** Build the viewer lookup for `getAll`: the village whose clans may be listed. */
+export const findUserDataForGetAllClans = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { villageId: true },
+  });

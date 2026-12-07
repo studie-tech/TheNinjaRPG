@@ -4,26 +4,12 @@ import {
   TUTORIAL_ARENA_DUMMY_ID,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STARTER_QUEST_ID,
-  TUTORIAL_STEPS_COUNT,
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { getActiveObjective } from "@/libs/objectives";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { QuestTrackerType } from "@/validators/objectives";
-
-/**
- * True while the tutorial still has a step left to show. A switched-off
- * tutorial has no current step, and a step index past the last step means the
- * player finished it. Kept here rather than in the tutorial hook so that code
- * outside the tutorial (e.g. auto-opening popups that must not cover it) can
- * ask the question without pulling in the whole step list.
- */
-export const isTutorialActive = (
-  user?: { tutorialOn?: boolean | null; tutorialStep?: number | null } | null,
-) =>
-  !!user &&
-  user.tutorialOn !== false &&
-  (user.tutorialStep ?? 0) < TUTORIAL_STEPS_COUNT;
 
 /**
  * Game actions a tutorial step can wait for. Pages report the action through

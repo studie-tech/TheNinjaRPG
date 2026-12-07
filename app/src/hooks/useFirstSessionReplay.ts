@@ -7,7 +7,7 @@ import {
   startSessionReplay,
   stopSessionReplay,
 } from "@/libs/sessionReplayRecorder";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 
 /**
  * Records a first-time player's first session (see `@/libs/sessionReplay`) and marks this

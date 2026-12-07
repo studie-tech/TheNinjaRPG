@@ -27,7 +27,9 @@ import type {
 /**
  * One renderer previews every appearance shown during its lifetime. Each appearance loads
  * in its own scope while the previous figure stays on screen; only the latest request
- * replaces it. Frames present only when the figure's pose changes.
+ * replaces it. Frames present only when the figure's pose changes. Each change holds the
+ * figure still until changes pause, so rapid edits composite one pose apiece; without an
+ * explicit resolution, touch and low-memory devices preview at gameplay resolution.
  */
 export const createCharacterPreviewScene = async (options: {
   mount: HTMLElement;
@@ -35,10 +37,16 @@ export const createCharacterPreviewScene = async (options: {
   onError: (error: unknown) => void;
   characterResolution?: "gameplay" | "preview";
 }) => {
+  const characterResolution =
+    options.characterResolution ??
+    preferredCharacterPreviewResolution({
+      isCoarsePointer: window.matchMedia?.("(pointer: coarse)").matches ?? false,
+      memory: (navigator as { deviceMemory?: number }).deviceMemory,
+    });
   const game = await createGameRenderer({
     ...options,
     surface: "character-preview",
-    characterResolution: options.characterResolution ?? "preview",
+    characterResolution,
     width: CHARACTER_PREVIEW_WIDTH,
     height: () => CHARACTER_PREVIEW_HEIGHT,
   });
@@ -55,6 +63,8 @@ export const createCharacterPreviewScene = async (options: {
   let loading: ReturnType<typeof createRenderScope> | null = null;
   let request = 0;
   let inspection: CharacterPreviewInspection | undefined;
+  const motionHold = createMotionHold(CHARACTER_PREVIEW_SETTLE_MS, game.invalidate);
+  game.own(motionHold.dispose);
   game.setUpdate((frame) => {
     if (!shown) return false;
     if (inspection) {
@@ -75,11 +85,14 @@ export const createCharacterPreviewScene = async (options: {
         elapsed,
       );
     }
-    const still = frame.reducedMotion || !game.visualEffects.spriteAnimations;
+    const still =
+      frame.reducedMotion ||
+      !game.visualEffects.spriteAnimations ||
+      motionHold.isHeld();
     // A frozen figure changes only on invalidation: a turn, a new appearance or a setting.
     game.setAnimating(!still);
     return shown.actor.render(
-      game.visualEffects.spriteAnimations ? frame : { ...frame, reducedMotion: true },
+      still ? { ...frame, reducedMotion: true } : frame,
       shown.animation,
       direction,
     );
@@ -97,6 +110,7 @@ export const createCharacterPreviewScene = async (options: {
       focus: "body" | "head" = "body",
     ) => {
       const id = ++request;
+      motionHold.hold();
       loading?.dispose();
       let scope = createRenderScope(game);
       loading = scope;
@@ -109,7 +123,7 @@ export const createCharacterPreviewScene = async (options: {
         }
         // A failed detailed-media request leaves the complete gameplay artwork available.
         scope.characterCatalog =
-          options.characterResolution === "gameplay"
+          characterResolution === "gameplay"
             ? base
             : await loadCharacterPreviewCatalog(
                 base,
@@ -204,10 +218,47 @@ export const createCharacterPreviewScene = async (options: {
     rotate: () => {
       const order = [2, 3, 5, 0, 4, 1] as const;
       direction = order[(order.indexOf(direction) + 1) % order.length] ?? 2;
+      motionHold.hold();
       game.invalidate();
     },
   };
 };
+
+/**
+ * Detailed 640 px poses take over a second of main thread per edit on phones and low-memory
+ * devices; gameplay-resolution figures cost a fraction of that.
+ */
+export const preferredCharacterPreviewResolution = (device: {
+  isCoarsePointer: boolean;
+  memory?: number;
+}): "gameplay" | "preview" =>
+  device.isCoarsePointer || (device.memory ?? Infinity) <= 4 ? "gameplay" : "preview";
+
+/**
+ * Keeps a figure still while changes keep arriving; `wake` runs once they pause for `delay`
+ * milliseconds, so animation starts only for the appearance the player settles on.
+ */
+export const createMotionHold = (delay: number, wake: () => void) => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const dispose = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+  return {
+    hold: () => {
+      dispose();
+      timer = setTimeout(() => {
+        timer = null;
+        wake();
+      }, delay);
+    },
+    isHeld: () => timer !== null,
+    dispose,
+  };
+};
+
+/** Appearance edits closer together than this keep the preview still. */
+export const CHARACTER_PREVIEW_SETTLE_MS = 300;
 
 export type CharacterPreviewScene = Awaited<
   ReturnType<typeof createCharacterPreviewScene>

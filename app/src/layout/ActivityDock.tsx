@@ -46,11 +46,11 @@ import { getQuestsTabLesson, type QuestsTabLesson } from "@/libs/questsTabLesson
 import { cn } from "@/libs/shadui";
 import { getDockAttentionKey } from "@/libs/storyGuidance";
 import {
-  isTutorialActive,
   isUsableHighlightRect,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_LAYOUT_EVENT,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
 import { usePublicPathname } from "@/utils/routing";

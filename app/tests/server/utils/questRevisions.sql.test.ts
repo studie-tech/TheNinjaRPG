@@ -63,7 +63,8 @@ describeWithDatabase("revision-keyed quest reads", () => {
     const cold = await read();
     expect(cold.result).toEqual(joined);
     expect(cold.statements).toHaveLength(2);
-    expect(cold.statements[0]).toContain("SHA2(JSON_ARRAY(");
+    expect(cold.statements[0]).toContain("`raidGracePeriodEnd`, `revision`)");
+    expect(cold.statements[0]).not.toContain("SHA2(");
 
     const warm = await read();
     expect(warm.result).toEqual(joined);
@@ -139,7 +140,7 @@ describeWithDatabase("revision-keyed quest reads", () => {
     );
     // Revisions, the edit, the definitions that no longer match, and the joined read.
     expect(statements).toHaveLength(4);
-    expect(statements[3]).not.toContain("SHA2(JSON_ARRAY(");
+    expect(statements[3]).toContain("`Quest`.`content`");
     expect(result).toEqual(await joinedDiscovery());
     expect(result[0]?.name).toBe("Raced");
   });
@@ -181,7 +182,8 @@ describeWithDatabase("revision-keyed quest reads", () => {
       );
       expect(projected).toEqual(expected);
       expect(statements).toHaveLength(pass === "cold" ? 2 : 1);
-      expect(statements[0]).toContain("SHA2(JSON_ARRAY(");
+      expect(statements[0]).toContain("`Quest`.`revision`");
+      expect(statements[0]).not.toContain("`Quest`.`content`");
     }
   });
 });

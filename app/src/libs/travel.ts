@@ -225,6 +225,18 @@ export const SECTOR_ARRIVAL_BATCH_LIMIT = 50;
 /** How long a viewer gathers a burst of sector arrivals into one read. */
 export const SECTOR_ARRIVAL_BATCH_MS = 250;
 
+/**
+ * The visible sector's safety poll. Presence arrives by socket and a reconnected subscription
+ * rereads the sector, so the poll catches battle markers, wars and patrols that send no event.
+ */
+export const SECTOR_POLL_MS = 30_000;
+
+/** The sector safety poll after a failed read, so a transient error does not hold stale markers. */
+export const SECTOR_POLL_RETRY_MS = 10_000;
+
+/** A sector snapshot read this recently already holds what a reconnected subscription missed. */
+export const SECTOR_SNAPSHOT_FRESH_MS = 5_000;
+
 /** Whether a sector broadcast's status can add its player to the sector map. */
 export const isSectorPresenceStatus = (status: string | undefined) =>
   (SECTOR_PRESENCE_STATUSES as readonly (string | undefined)[]).includes(status);
