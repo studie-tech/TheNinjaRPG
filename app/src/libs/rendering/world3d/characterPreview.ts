@@ -57,6 +57,7 @@ export const createCharacterModelPreviewScene = async (options: {
     elapsed = 0,
     request = 0;
   let disposed = false;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribeFrame: (() => void) | undefined,
     presentedAt = -Infinity,
     dirty = true;
@@ -80,6 +81,7 @@ export const createCharacterModelPreviewScene = async (options: {
         effects.spriteAnimations &&
         !motion.matches &&
         shown.animation !== "stand" &&
+        (inspection !== undefined || settleTimer === undefined) &&
         (!inspection || inspection.playing);
       if (playing && last) elapsed += Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
@@ -157,9 +159,20 @@ export const createCharacterModelPreviewScene = async (options: {
     shown.actor.dispose();
     shown = undefined;
   };
+  // Keep the figure still while appearance edits or turns continue, then resume on demand.
+  const holdMotion = () => {
+    if (disposed) return;
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      settleTimer = undefined;
+      invalidate();
+    }, 300);
+    invalidate();
+  };
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    clearTimeout(settleTimer);
     request++;
     pending?.abort();
     releaseShown();
@@ -186,6 +199,7 @@ export const createCharacterModelPreviewScene = async (options: {
       focus: "body" | "head" = "body",
     ) => {
       const id = ++request;
+      holdMotion();
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
@@ -268,7 +282,7 @@ export const createCharacterModelPreviewScene = async (options: {
     rotate: () => {
       const order = [2, 3, 5, 0, 4, 1] as const;
       direction = order[(order.indexOf(direction) + 1) % order.length] ?? 2;
-      invalidate();
+      holdMotion();
     },
   };
 };
