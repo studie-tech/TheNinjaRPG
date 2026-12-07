@@ -488,7 +488,7 @@ export const staffRouter = createTRPCRouter({
         deleteBattleQueueMembersForUser(ctx.drizzle, input.userId),
         // Clean up ranked PVP queue
         deleteRankedQueueForUser(ctx.drizzle, input.userId).then(async (result) => {
-          await notifyRankedQueueChanged(result.rowsAffected);
+          await notifyRankedQueueChanged(ctx.drizzle, result.rowsAffected);
         }),
       ]);
       // Clean up empty teams or stuck claiming states if user was in a team

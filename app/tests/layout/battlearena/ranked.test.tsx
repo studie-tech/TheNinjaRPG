@@ -13,6 +13,8 @@ import {
 import { mockUserContextValue } from "../../setup/userContext";
 
 const mutations: Record<string, ReturnType<typeof vi.fn>> = {};
+const mutationOptions: Record<string, { onSuccess?: (data: never) => void }> = {};
+let updateQueueStatus: ReturnType<typeof vi.fn>;
 let user: Record<string, unknown>;
 let inQueue = false;
 let season: unknown;
@@ -36,16 +38,17 @@ beforeEach(() => {
   ]) {
     mutations[name] = vi.fn();
   }
-  const useMutation = (name: string) => () => ({
-    mutate: mutations[name],
-    isPending: false,
-  });
+  const useMutation = (name: string) => (options: (typeof mutationOptions)[string]) => {
+    mutationOptions[name] = options;
+    return { mutate: mutations[name], isPending: false };
+  };
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
     pvpRank: {
       getRankedPvpQueue: {
-        useQuery: () => ({ data: { inQueue, queueCount: 4, createdAt: new Date() } }),
+        useQuery: () => ({ data: { inQueue, createdAt: new Date() } }),
       },
+      getRankedQueueCount: { useQuery: () => ({ data: 4 }) },
       getCurrentTopPlayers: {
         useQuery: () => ({
           data: [1200, 1190, 1180, 1170, 1160, 1150, 1140, 1130, 1120, 1110],
@@ -75,6 +78,10 @@ beforeEach(() => {
   vi.spyOn(queueCount, "useRankedQueueCountCache").mockReturnValue({
     refreshRankedQueueCount: vi.fn(),
   } as never);
+  updateQueueStatus = vi.fn();
+  vi.spyOn(queueCount, "useRankedQueueStatusUpdate").mockReturnValue(
+    updateQueueStatus as never,
+  );
   vi.spyOn(pvpRank, "RankedLoadoutSelector").mockImplementation(() => (
     <p>Ranked loadout picker</p>
   ));
@@ -115,6 +122,24 @@ it("queues and leaves the queue", () => {
   expect(screen.getByText(/Waiting for an opponent/)).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Leave queue" }));
   expect(mutations.leaveRankedPvpQueue).toHaveBeenCalled();
+});
+
+it("shows the shared queue count beside the queue button", () => {
+  render(<RankedMode />);
+  expect(screen.getByText(/4 players in queue/)).toBeDefined();
+});
+
+it("applies a match check's queue membership without re-reading the queue", () => {
+  inQueue = true;
+  render(<RankedMode />);
+  act(() =>
+    mutationOptions.checkRankedPvpMatches?.onSuccess?.({
+      success: false,
+      message: "",
+      inQueue: false,
+    } as never),
+  );
+  expect(updateQueueStatus).toHaveBeenCalledWith(false);
 });
 
 it("refuses to queue during a battle", () => {

@@ -102,7 +102,10 @@ const setup = (initial?: number, defer = false) => {
   };
   const socket = { subscribe: vi.fn(() => channel), unsubscribe: vi.fn() };
   const pusher = socket as unknown as Pusher;
-  const emit = (event: string) => handlers.get(event)?.forEach((handler) => handler());
+  const emit = (event: string, payload?: unknown) =>
+    handlers
+      .get(event)
+      ?.forEach((handler) => (handler as (data?: unknown) => void)(payload));
   const wrapper = ({ children }: { children: ReactNode }) => (
     <api.Provider client={trpc} queryClient={client}>
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -311,4 +314,23 @@ it("keeps local mutation recovery immediate during a remote-event throttle windo
   expect(clock.pending()).toBe(1);
   await act(async () => view.result.current.cache.refreshRankedQueueCount());
   await waitFor(() => expect(view.result.current.count.data).toBe(2));
+});
+
+it("applies pushed counts without reads, keeps the newest and reads only for a countless push", async () => {
+  const t = setup();
+  const view = renderHook(() => useRankedQueueCount(true, t.pusher), {
+    wrapper: t.wrapper,
+  });
+  await waitFor(() => expect(view.result.current.data).toBe(0));
+  await act(async () => t.emit("updated", { count: 3, at: 20 }));
+  await waitFor(() => expect(view.result.current.data).toBe(3));
+  // A late delivery of an earlier write is ignored.
+  await act(async () => t.emit("updated", { count: 1, at: 10 }));
+  expect(view.result.current.data).toBe(3);
+  expect(t.reads()).toBe(1);
+  // A writer whose count read failed still signals; observers read the count themselves.
+  t.setCount(5);
+  await act(async () => t.emit("updated", {}));
+  await waitFor(() => expect(view.result.current.data).toBe(5));
+  expect(t.reads()).toBe(2);
 });

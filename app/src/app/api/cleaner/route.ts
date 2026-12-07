@@ -265,7 +265,7 @@ export async function GET(request: Request) {
       drizzleDB,
       rangeCleanupBatchSize,
     );
-    await notifyRankedQueueChanged(expiredRankedRows.rowsAffected);
+    await notifyRankedQueueChanged(drizzleDB, expiredRankedRows.rowsAffected);
 
     // Clear war kills older than 30 days
     await deleteWarKillForGET(drizzleDB, rangeCleanupBatchSize);

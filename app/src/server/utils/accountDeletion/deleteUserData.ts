@@ -339,7 +339,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     ),
     deleteBattleQueueMembersForUser(client, userId),
     deleteRankedQueueForUser(client, userId).then(async (result) => {
-      await notifyRankedQueueChanged(result.rowsAffected);
+      await notifyRankedQueueChanged(client, result.rowsAffected);
     }),
     deleteUserRankedRewards(client, userId),
     deleteKageDefendedChallengesForDeleteUserInternal(client, userId),

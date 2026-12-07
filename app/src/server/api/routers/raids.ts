@@ -683,7 +683,7 @@ export const raidsRouter = createTRPCRouter({
           : []),
         // Clear ranked PVP queue — being in it sets status to QUEUED which blocks raid joining
         deleteRankedQueueForUser(ctx.drizzle, userId).then(async (result) => {
-          await notifyRankedQueueChanged(result.rowsAffected);
+          await notifyRankedQueueChanged(ctx.drizzle, result.rowsAffected);
         }),
         // Cancel spar requests the user sent
         updateUserRequestForReadyToQueue(ctx.drizzle, userId),
