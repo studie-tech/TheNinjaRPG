@@ -1,6 +1,10 @@
 import { AnimationMixer, Group, LoopOnce, LoopRepeat } from "three";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import {
+  isCharacterClothReady,
+  prepareCharacterCloth,
+} from "@/libs/rendering/world3d/characterCloth";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
@@ -166,7 +170,19 @@ export const createCharacterModelMotion = async (options: {
   /** Start independent clip/layout reads together; their bounded caches handle repeated frame requests. */
   const prepare = async (animation: CharacterAnimationName) => {
     if (disposed) return;
-    await Promise.all([loadClip(animation), loadLayout(animation)]);
+    try {
+      await Promise.all([loadClip(animation), loadLayout(animation)]);
+      const clip = clips.get(animation)?.clip;
+      if (!clip || disposed || failed(animation)) return;
+      await Promise.all(
+        models
+          .filter((record) => record.model.matchesAnimationLayout(animation))
+          .map((record) => prepareCharacterCloth(record.model.root, [clip])),
+      );
+      if (!disposed) options.invalidate();
+    } catch (error) {
+      fail(animation, error);
+    }
   };
   try {
     options.signal.throwIfAborted();
@@ -184,11 +200,19 @@ export const createCharacterModelMotion = async (options: {
         loading = undefined;
       },
       /** A failed optional motion is settled so its cue can finish using the retained actor. */
-      readyFor: (animation: CharacterAnimationName) =>
-        !disposed &&
-        (failed(animation) ||
-          (!!clips.get(animation)?.clip &&
-            models.some((record) => record.model.matchesAnimationLayout(animation)))),
+      readyFor: (animation: CharacterAnimationName) => {
+        const clip = clips.get(animation)?.clip;
+        return (
+          !disposed &&
+          (failed(animation) ||
+            (!!clip &&
+              models.some(
+                (record) =>
+                  record.model.matchesAnimationLayout(animation) &&
+                  isCharacterClothReady(record.model.root, clip),
+              )))
+        );
+      },
       duration: (animation: CharacterAnimationName) =>
         clips.get(animation)?.clip?.duration ?? 0,
       hasMissingAnimations: () =>
@@ -198,7 +222,9 @@ export const createCharacterModelMotion = async (options: {
         if (disposed || failed(animation)) return false;
         const clip = clips.get(animation)?.clip;
         const compatible = (record: (typeof models)[number]) =>
-          record.model.matchesAnimationLayout(animation);
+          !!clip &&
+          record.model.matchesAnimationLayout(animation) &&
+          isCharacterClothReady(record.model.root, clip);
         const preferred = models.find(
           (record) => compatible(record) && record.model.matchesDetail(detail),
         );
