@@ -110,6 +110,8 @@ const makeClient = (
         }),
       }),
     }),
+    // Forum replies are stored by one guarded INSERT ... SELECT.
+    execute: () => write(forumPost),
     insert: (table: Table) => ({ values: () => write(table) }),
     update: (table: Table) => ({ set: () => ({ where: () => write(table) }) }),
     selectDistinct: () => ({
@@ -263,7 +265,7 @@ describe("posting moderation scheduling", () => {
     expect(defer).toHaveBeenCalledTimes(1);
   });
 
-  it.each([cases[0]!])(
+  it.each([cases[0]!, cases[2]!])(
     "still schedules a scan for saved $name content when a counter write fails",
     async ({ run, table }) => {
       const db = makeClient(async (target) => {
@@ -275,7 +277,7 @@ describe("posting moderation scheduling", () => {
     },
   );
 
-  it.each([cases[2]!, cases[4]!])(
+  it.each([cases[4]!])(
     "does not schedule moderation when atomic $name storage fails",
     async ({ run, table }) => {
       const db = makeClient(async (target) => {
