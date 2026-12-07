@@ -199,6 +199,48 @@ describe("combat replay director", () => {
     expect(playback.logVersion()).toBeUndefined();
   });
 
+  it("plays an announced action's windup only after its announcement", () => {
+    const announced: number[] = [];
+    const playback = createCombatPlayback(battle(1), {
+      announce: (frame, now) => {
+        announced.push(now);
+        return frame.cueId ? 750 : 0;
+      },
+    });
+    const next = battle(2, { usersState: [fighter(40, cue("a"))] });
+    next.playback = [
+      step(2, [{ userId: "foe", curHealth: 40, spriteAction: cue("a") }]),
+    ];
+    playback.receive(next);
+    const shown = (now: number, progress = 0) =>
+      playback.tick({ ...idle, now, cue: () => progress }).usersState[0]!;
+
+    // The field holds still while the announcement reads; the cue has not started.
+    expect(shown(0).spriteAction).toBeUndefined();
+    expect(announced).toEqual([0]);
+    expect(playback.isPlaying()).toBe(true);
+    expect(playback.logVersion()).toBe(1);
+    expect(shown(749, 1).spriteAction).toBeUndefined();
+    expect(shown(749, 1).curHealth).toBe(100);
+    // Then the strike plays and lands as before, timed from its own start.
+    const windup = shown(750);
+    expect(windup.spriteAction?.id).toBe("a");
+    expect(windup.curHealth).toBe(100);
+    expect(shown(800, 0.5).curHealth).toBe(40);
+    expect(playback.logVersion()).toBe(2);
+    expect(announced).toEqual([0]);
+  });
+
+  it("does not hold actions without an announcement", () => {
+    const playback = createCombatPlayback(battle(1), { announce: () => 0 });
+    const next = battle(2, { usersState: [fighter(100, cue("a"))] });
+    next.playback = [step(2, [{ userId: "foe", spriteAction: cue("a") }])];
+    playback.receive(next);
+    expect(
+      playback.tick({ ...idle, now: 0, cue: () => 0 }).usersState[0]?.spriteAction?.id,
+    ).toBe("a");
+  });
+
   it("queues a later response behind the actions still replaying", () => {
     const playback = createCombatPlayback(battle(1));
     const first = battle(2, { usersState: [fighter(100, cue("a"))] });

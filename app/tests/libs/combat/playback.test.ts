@@ -94,6 +94,27 @@ describe("combat playback recording", () => {
     expect(recorder.steps[0]?.users[0]?.spriteAction?.id).toBe("second-cue");
   });
 
+  it("carries the action's public details to the frame that plays it", () => {
+    const previous = setup();
+    const before = structuredClone(previous);
+    const recorder = createCombatPlaybackRecorder(previous);
+    user(previous, "foe").spriteAction = slash;
+    const action = {
+      name: "Chidori",
+      image: "chidori.png",
+      type: "jutsu" as const,
+      apCost: 60,
+    };
+    recorder.record(previous, 10, "foe", [], action);
+    expect(recorder.steps[0]?.action).toEqual(action);
+    const next = asReturned({ ...previous, version: 11 });
+    next.playback = recorder.steps;
+    expect(buildPlaybackFrames(asReturned(before), next)[0]?.action).toEqual(action);
+    // Hidden actions are never captured, so their steps carry no details.
+    recorder.record(previous, 11, "foe", []);
+    expect(recorder.steps[1]).not.toHaveProperty("action");
+  });
+
   it("exposes only public fields, so every viewer can receive the same steps", () => {
     const { steps } = walkThenStrike();
     const allowed = new Set<string>([...publicState, "userId"]);

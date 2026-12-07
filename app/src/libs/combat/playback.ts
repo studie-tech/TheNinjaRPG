@@ -1,3 +1,4 @@
+import type { BattleReplayAction } from "@/libs/combat/replay";
 import { isSummonTemplate } from "@/libs/combat/summon";
 import type {
   ActionEffect,
@@ -56,6 +57,8 @@ export type CombatPlaybackStep = {
   removedEffectIds: string[];
   /** Health lines this action's log entry reports, in order; absent when not recorded. */
   hits?: LoggedHealth[];
+  /** The public name, art, type and AP cost of the action; absent when it is hidden. */
+  action?: BattleReplayAction;
 };
 
 /** One replayed action: the actor winds up in `windup`, and `battle` lands at the strike. */
@@ -70,6 +73,8 @@ export type CombatPlaybackFrame = {
   battle: ReturnedBattle;
   /** Health lines logged by the actions this frame lands, which its numbers show. */
   hits?: LoggedHealth[];
+  /** Public details of the action this frame plays, for its announcement. */
+  action?: BattleReplayAction;
 };
 
 /** How hard a hit reads, by the share of the fighter's health it took. */
@@ -147,6 +152,8 @@ export const createCombatPlaybackRecorder = (battle: CompleteBattle) => {
       actorId: string,
       /** The action's log lines; their health tags become the step's numbers. */
       logged?: ActionEffect[],
+      /** Public action details only: callers pass what the replay record may disclose. */
+      action?: BattleReplayAction,
     ) => {
       const nextUsers = new Map(
         fighters(state).map((user) => [user.userId, values(user)]),
@@ -173,6 +180,7 @@ export const createCombatPlaybackRecorder = (battle: CompleteBattle) => {
         addedEffectIds: [...nextEffects].filter((id) => !effects.has(id)),
         removedEffectIds: [...effects].filter((id) => !nextEffects.has(id)),
         ...(logged ? { hits: loggedHealth(logged) } : {}),
+        ...(action ? { action } : {}),
       });
       users = nextUsers;
       effects = nextEffects;
@@ -269,6 +277,7 @@ export const buildPlaybackFrames = (
         ...(cue && actor ? { cueId: cue.id, windup: windupOf(before, actor) } : {}),
         battle: index === steps.length - 1 ? next : viewOf(next, users, effects),
         hits: step.hits,
+        ...(step.action ? { action: step.action } : {}),
       }),
       isWalk: !cue && isWalkStep(step),
     };

@@ -930,6 +930,7 @@ export const combatRouter = createTRPCRouter({
             newBattle.version + nActions,
             performedByUserId ?? actor.userId,
             actionEffects,
+            replayAction,
           );
           nActions += 1;
         }
