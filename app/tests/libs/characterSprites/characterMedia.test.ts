@@ -7,9 +7,9 @@ import {
 } from "@/libs/characterSprites/catalog";
 import {
   acquireCharacterMedia,
-  decodeCharacterMedia,
   shadeCharacterMedia,
 } from "@/libs/characterSprites/characterMedia";
+import { decodeCharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
 import { readCharacterMediaJson } from "@/libs/characterSprites/media";
 import {
   packCharacterCatalog,
