@@ -1,4 +1,5 @@
 import { expect, it, vi } from "bun:test";
+import { STRIKE_ANNOUNCEMENT_LEAD_MS } from "@/libs/rendering/combatPresentation";
 import { createWorldCombatPresentation } from "@/libs/rendering/world3d/combatPresentation";
 
 it("keeps public action text readable on a phone, below audio controls and inert to pointer input", () => {
@@ -24,7 +25,10 @@ it("keeps public action text readable on a phone, below audio controls and inert
   expect(ribbon.style.pointerEvents).toBe("none");
   expect(ribbon.textContent).toBe("<img src=x>Wind strikeRound 3 · 30 AP");
   expect(ribbon.querySelector("img")).toBeNull();
-  presentation.animate(1900, true, 320, 400, 48);
+  presentation.animate(100 + STRIKE_ANNOUNCEMENT_LEAD_MS, false, 320, 400, 48);
+  expect(ribbon.style.display).toBe("block");
+  expect(Number(ribbon.style.opacity)).toBeGreaterThan(0.5);
+  presentation.animate(100 + STRIKE_ANNOUNCEMENT_LEAD_MS + 150, true, 320, 400, 48);
   expect(ribbon.style.display).toBe("none");
   expect(presentation.isPlaying()).toBe(false);
   presentation.dispose();
