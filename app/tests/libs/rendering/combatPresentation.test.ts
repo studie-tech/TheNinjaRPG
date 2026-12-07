@@ -58,8 +58,15 @@ describe("combat presentation cues", () => {
     });
   });
 
-  it("names a live action from its own public record, with its type and AP cost", () => {
-    const action = { name: "Chidori", image: "chidori.png", type: "jutsu", apCost: 60 };
+  it("names a live action from its own public record, with its type, round and AP cost", () => {
+    // The action ended round 3, so the frame already shows round 4.
+    const action = {
+      name: "Chidori",
+      image: "chidori.png",
+      type: "jutsu",
+      apCost: 60,
+      round: 3,
+    };
     expect(
       combatStrikeAnnouncement({
         ...frame(fighter({ spriteAction: { ...strike, animation: "spellcast" } })),
@@ -70,7 +77,7 @@ describe("combat presentation cues", () => {
       name: "ANBU Member",
       detail: "Chidori",
       side: "left",
-      context: "Jutsu · Round 4 · 60 AP",
+      context: "Jutsu · Round 3 · 60 AP",
     });
     // A hidden actor never discloses its action, whatever the frame carries.
     expect(

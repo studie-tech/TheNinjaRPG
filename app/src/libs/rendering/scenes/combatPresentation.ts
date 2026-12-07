@@ -59,7 +59,8 @@ export const combatStrikeAnnouncement = (
       ? performed
       : undefined;
   const action = frame.action ?? recorded;
-  const round = recorded?.round ?? frame.windup?.round;
+  // A round-ending action's frames already show the next round.
+  const round = recorded?.round ?? frame.action?.round ?? frame.windup?.round;
   const context = [
     action?.type && `${action.type.charAt(0).toUpperCase()}${action.type.slice(1)}`,
     round !== undefined && `Round ${round}`,

@@ -104,6 +104,7 @@ describe("combat playback recording", () => {
       image: "chidori.png",
       type: "jutsu" as const,
       apCost: 60,
+      round: 4,
     };
     recorder.record(previous, 10, "foe", [], action);
     expect(recorder.steps[0]?.action).toEqual(action);

@@ -57,9 +57,12 @@ export type CombatPlaybackStep = {
   removedEffectIds: string[];
   /** Health lines this action's log entry reports, in order; absent when not recorded. */
   hits?: LoggedHealth[];
-  /** The public name, art, type and AP cost of the action; absent when it is hidden. */
-  action?: BattleReplayAction;
+  /** The public name, art, type, AP cost and round of the action; absent when it is hidden. */
+  action?: CombatPlaybackAction;
 };
+
+/** A performed action's public replay details and the round it was performed in. */
+export type CombatPlaybackAction = BattleReplayAction & { round: number };
 
 /** One replayed action: the actor winds up in `windup`, and `battle` lands at the strike. */
 export type CombatPlaybackFrame = {
@@ -74,7 +77,7 @@ export type CombatPlaybackFrame = {
   /** Health lines logged by the actions this frame lands, which its numbers show. */
   hits?: LoggedHealth[];
   /** Public details of the action this frame plays, for its announcement. */
-  action?: BattleReplayAction;
+  action?: CombatPlaybackAction;
 };
 
 /** How hard a hit reads, by the share of the fighter's health it took. */
@@ -153,7 +156,7 @@ export const createCombatPlaybackRecorder = (battle: CompleteBattle) => {
       /** The action's log lines; their health tags become the step's numbers. */
       logged?: ActionEffect[],
       /** Public action details only: callers pass what the replay record may disclose. */
-      action?: BattleReplayAction,
+      action?: CombatPlaybackAction,
     ) => {
       const nextUsers = new Map(
         fighters(state).map((user) => [user.userId, values(user)]),
