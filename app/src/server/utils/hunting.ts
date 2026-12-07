@@ -94,7 +94,7 @@ export const settleHuntingBattle = async (
               meta.materialStacks[material.itemId] ?? 1,
             ).map((quantity) => ({ itemId: material.itemId, quantity })),
           ),
-          { preloaded: meta.grantStacks ?? [] },
+          { preloaded: meta.grantStacks ?? [], inTransaction: true },
         );
       return playerResult;
     }),

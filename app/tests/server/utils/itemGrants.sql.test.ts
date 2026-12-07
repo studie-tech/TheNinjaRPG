@@ -227,6 +227,26 @@ describeWithDatabase("granted items join compatible backpack stacks", () => {
     expect(Math.max(...quantities)).toBeLessThanOrEqual(100);
   });
 
+  it("tops up the stacks of several items in one grant, in grant order", async () => {
+    await insertUserItems([
+      { id: "ore-1", userId: PLAYER, itemId: "ore", quantity: 95 },
+      { id: "ore-2", userId: PLAYER, itemId: "ore", quantity: 40 },
+      { id: "pill-1", userId: PLAYER, itemId: "pill", quantity: 5 },
+    ]);
+    const result = await grant([
+      { itemId: "pill", quantity: 3 },
+      { itemId: "ore", quantity: 10 },
+    ]);
+    expect(await stacks()).toEqual([45, 100]);
+    expect(await stacks("pill")).toEqual([8]);
+    expect(result.unstacked).toEqual([]);
+    expect(result.stacks).toEqual([
+      { id: "pill-1", itemId: "pill", quantity: 8 },
+      { id: "ore-1", itemId: "ore", quantity: 100 },
+      { id: "ore-2", itemId: "ore", quantity: 45 },
+    ]);
+  });
+
   it("runs inside a transaction", async () => {
     await insertUserItems([
       { id: "existing", userId: PLAYER, itemId: "ore", quantity: 10 },

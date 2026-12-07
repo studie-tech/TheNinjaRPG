@@ -332,6 +332,7 @@ export const updateRewards = async (info: {
         client,
         user.userId,
         itemsToInsert.map(({ id, quantity }) => ({ itemId: id, quantity })),
+        { inTransaction },
       ),
     () => badges.length > 0 && insertUserBadgeForUpdateRewards(client, badges, user),
     () =>
