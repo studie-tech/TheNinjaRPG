@@ -17,6 +17,7 @@ import { getDailyPetOptions } from "@/libs/pets/catalogue";
 import * as toast from "@/libs/toast";
 import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
 import * as UserContext from "@/utils/UserContext";
+import { petGenerationStatus } from "../libs/pets/helpers/generation";
 import { initialPetSpecies } from "../libs/pets/helpers/species";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
@@ -108,6 +109,8 @@ it("keeps a successful adoption intact while its claimed species leaves the dail
       return acquire(input as RouterInputs["pets"]["acquirePet"]);
     if (path === "pets.generateAppearance")
       return generate(input as RouterInputs["pets"]["generateAppearance"]);
+    if (path === "pets.getGenerationStatus")
+      return petGenerationStatus(claimed ? [claimed] : []);
     if (path !== "pets.getPet") throw new Error(`Unexpected procedure ${path}`);
     return {
       pet: claimed,
@@ -250,6 +253,8 @@ for (const collectionUnavailable of [false, true]) {
           return acquire(input as RouterInputs["pets"]["acquirePet"]);
         if (path === "pets.generateAppearance")
           return generate(input as RouterInputs["pets"]["generateAppearance"]);
+        if (path === "pets.getGenerationStatus")
+          return petGenerationStatus([active, ...(claimed ? [claimed] : [])]);
         if (path !== "pets.getPet") throw new Error(`Unexpected procedure ${path}`);
         if (claimed && !allowCollectionRead) throw new Error("Collection unavailable");
         const selected =
@@ -1022,6 +1027,11 @@ function renderAcquisition(
       () =>
         ({ op }) =>
           observable((observer) => {
+            if (op.path === "pets.getGenerationStatus") {
+              observer.next({ result: { data: petGenerationStatus(data.pets) } });
+              observer.complete();
+              return;
+            }
             if (op.path !== "pets.getPet") {
               mutations(op.path, op.input);
               if (mutate) {

@@ -50,6 +50,7 @@ import {
 import { IncreaseStatTag } from "@/validators/combat";
 import type { PetTask } from "@/validators/petTasks";
 import { petJutsuFixture, petSkillFixture } from "../libs/pets/helpers/abilities";
+import { petGenerationStatus } from "../libs/pets/helpers/generation";
 import { petSpeciesFixture } from "../libs/pets/helpers/species";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
@@ -96,6 +97,7 @@ let saveAbilities: ReturnType<typeof vi.fn>;
 let feed: ReturnType<typeof vi.fn>;
 let saveAi: ReturnType<typeof vi.fn>;
 let getPet: ReturnType<typeof vi.fn>;
+let getGenerationStatus: ReturnType<typeof vi.fn>;
 let getUser: ReturnType<typeof vi.fn>;
 let unlockSlot: ReturnType<typeof vi.fn>;
 let generate: ReturnType<typeof vi.fn>;
@@ -233,6 +235,7 @@ beforeEach(() => {
   feed = vi.fn(() => ({ success: true, message: "Fed" }));
   saveAi = vi.fn(() => ({ success: true, message: "Rules saved" }));
   getPet = vi.fn(() => data);
+  getGenerationStatus = vi.fn(() => petGenerationStatus(data.pets));
   getUser = vi.fn(() => ({ userData: owner }));
   unlockSlot = vi.fn(() => ({ success: true, message: "Slot unlocked" }));
   generate = vi.fn(() => ({ success: false, message: "Please retry your image." }));
@@ -335,6 +338,7 @@ const mount = (strictMode = false) => {
     if (path === "pets.getPet") {
       return getPet(input);
     }
+    if (path === "pets.getGenerationStatus") return getGenerationStatus();
     if (path === "pets.updatePet") return update(input);
     if (path === "pets.unlockSlot") return unlockSlot(input);
     if (path === "pets.updateAbilities") return saveAbilities(input);
@@ -1280,16 +1284,6 @@ it("polls a server-side cosmetic replacement while keeping accepted art and care
     pets: [pending],
     generationRetryAt: new Date(Date.now() + 60000),
   };
-  getPet.mockImplementation(() => {
-    const snapshot = data;
-    data = {
-      ...data,
-      pet: { ...pending, generationStatus: "READY" },
-      pets: [{ ...pending, generationStatus: "READY" }],
-      generationRetryAt: null,
-    };
-    return snapshot;
-  });
   const view = mount();
   await advanceClock(0);
   expect(view.getByRole("img", { name: "Miso" })).toBeDefined();
@@ -1299,12 +1293,22 @@ it("polls a server-side cosmetic replacement while keeping accepted art and care
     "Creating appearance... Your current appearance stays usable.",
   );
   expect(view.queryByRole("button", { name: "Regenerate appearance" })).toBeNull();
+  // Unchanged progress polls only the slim status, never the full companion view.
+  await advanceClock(3000);
+  expect(getGenerationStatus).toHaveBeenCalledTimes(2);
+  expect(getPet).toHaveBeenCalledTimes(1);
+  const ready = { ...pending, generationStatus: "READY" as const };
+  data = { ...data, pet: ready, pets: [ready], generationRetryAt: null };
   await advanceClock(2990);
   expect(getPet).toHaveBeenCalledTimes(1);
   expect(view.queryByRole("button", { name: "Regenerate appearance" })).toBeNull();
   await advanceClock(10);
+  await advanceClock(0);
   expect(view.getByRole("button", { name: "Regenerate appearance" })).toBeDefined();
   expect(getPet).toHaveBeenCalledTimes(2);
+  // Finished artwork stops the poll.
+  await advanceClock(6000);
+  expect(getGenerationStatus).toHaveBeenCalledTimes(3);
 });
 
 it.each(["REPUTATION", "SEICHI_SILVER"] as const)(

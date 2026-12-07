@@ -78,9 +78,11 @@ import {
   executeResultForUpdateOwnedPet,
   fetchPetAbilities,
   fetchPetOwner,
+  fetchPetViewer,
   findUserItemForFeedPet,
   insertUserPet,
   insertUserUploadForGenerateAppearance,
+  listPetGenerationStatus,
   listPetSpeciesForGetPet,
   listStaffPetPotentials,
   listUserItemForGetPet,
@@ -246,7 +248,7 @@ export const petsRouter = createTRPCRouter({
         user: initialUser,
         pet,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -293,7 +295,7 @@ export const petsRouter = createTRPCRouter({
         pet,
         pets,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -362,8 +364,6 @@ export const petsRouter = createTRPCRouter({
       const { user: initialUser, settings } = await fetchPetOwner(
         ctx.drizzle,
         ctx.userId,
-        undefined,
-        true,
       );
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
@@ -425,7 +425,7 @@ export const petsRouter = createTRPCRouter({
         pet,
         pets,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -485,7 +485,7 @@ export const petsRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const [{ user: initialUser, pet, settings }, abilities] = await Promise.all([
-        fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true),
+        fetchPetOwner(ctx.drizzle, ctx.userId, input.petId),
         fetchPetAbilities(ctx.drizzle, ctx.userId),
       ]);
       if (!initialUser) return errorResponse("User not found");
@@ -533,7 +533,7 @@ export const petsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const [{ user: initialUser, pet, settings }, meal] = await Promise.all([
-        fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true),
+        fetchPetOwner(ctx.drizzle, ctx.userId, input.petId),
         findUserItemForFeedPet(ctx.drizzle, input, ctx),
       ]);
       if (!initialUser) return errorResponse("User not found");
@@ -617,17 +617,22 @@ export const petsRouter = createTRPCRouter({
 
   /** Return the owner's collection without exposing server-only generation tokens. */
   getCollection: protectedProcedure.query(async ({ ctx }) => {
-    const { user, pets } = await fetchPetOwner(ctx.drizzle, ctx.userId);
+    const { user, pets } = await fetchPetViewer(ctx.drizzle, ctx.userId);
     if (!user) throw serverError("NOT_FOUND", "User not found");
     return { pets: pets.map(omitGenerationToken), activePetId: user.activePetId };
   }),
+
+  /** Artwork progress of the owner's companions, polled while a portrait is generating. */
+  getGenerationStatus: protectedProcedure.query(({ ctx }) =>
+    listPetGenerationStatus(ctx.drizzle, ctx.userId),
+  ),
 
   /** Assemble companion progression, abilities, meals and daily sanctuary choices. */
   getPet: protectedProcedure
     .input(petSelectionSchema.optional())
     .query(async ({ ctx, input }) => {
       const [{ user, pet, pets }, abilities, species, meals] = await Promise.all([
-        fetchPetOwner(ctx.drizzle, ctx.userId, input?.petId),
+        fetchPetViewer(ctx.drizzle, ctx.userId, input?.petId),
         fetchPetAbilities(ctx.drizzle, ctx.userId),
         listPetSpeciesForGetPet(ctx.drizzle),
         listUserItemForGetPet(ctx.drizzle, ctx),
@@ -731,7 +736,7 @@ export const petsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const [{ user: initialUser, pets, settings }, species, jutsus] =
         await Promise.all([
-          fetchPetOwner(ctx.drizzle, ctx.userId, undefined, true),
+          fetchPetOwner(ctx.drizzle, ctx.userId),
           listPetSpeciesForGetPet(ctx.drizzle),
           listVisiblePetJutsu(ctx.drizzle),
         ]);
@@ -879,7 +884,7 @@ export const petsRouter = createTRPCRouter({
         user: initialUser,
         pet,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -972,7 +977,7 @@ export const petsRouter = createTRPCRouter({
         user: initialUser,
         pet,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -1015,7 +1020,7 @@ export const petsRouter = createTRPCRouter({
         user: initialUser,
         pet,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -1080,7 +1085,7 @@ export const petsRouter = createTRPCRouter({
         user: initialUser,
         pet,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -1168,7 +1173,7 @@ export const petsRouter = createTRPCRouter({
         user: initialUser,
         pet,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -1221,7 +1226,7 @@ export const petsRouter = createTRPCRouter({
         user: initialUser,
         pet,
         settings,
-      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId, true);
+      } = await fetchPetOwner(ctx.drizzle, ctx.userId, input.petId);
       const provider = getPetArtProvider(settings);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
@@ -1415,7 +1420,7 @@ const omitGenerationToken = <T extends UserPet>({
 });
 
 /** Sanctuary adoption requires an eligible, awake player at its current location. */
-const acquisitionBlockMessage = (user: UserData) => {
+const acquisitionBlockMessage = (user: PetOwnerState) => {
   if (user.isBanned) return "You are banned";
   if (user.status !== "AWAKE" || user.battleId)
     return "You must be awake and out of combat to adopt a companion.";
@@ -1428,7 +1433,7 @@ const acquisitionBlockMessage = (user: UserData) => {
 
 /** Reject expected ownership and combat-state restrictions before any write. */
 const petMutationBlockMessage = (
-  user: UserData | undefined,
+  user: PetOwnerState | undefined,
   pet: UserPet | undefined,
 ) => {
   if (!user) return "User not found";
@@ -1443,7 +1448,7 @@ const petMutationBlockMessage = (
 
 /** Why a companion cannot be fed right now, ahead of any meal checks. */
 const petFeedBlockMessage = (
-  user: UserData | undefined,
+  user: PetOwnerState | undefined,
   pet: UserPet | undefined,
   now: Date,
 ) => {
@@ -1527,3 +1532,9 @@ const updateOwnedPetOnce = async (
   );
   return result.rowsAffected > 0 ? now : undefined;
 };
+
+/** Owner state the adoption, care and evolution guards read. */
+type PetOwnerState = Pick<
+  UserData,
+  "isBanned" | "status" | "battleId" | "isAi" | "rank" | "sector" | "petTask"
+>;

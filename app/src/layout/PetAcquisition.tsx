@@ -19,6 +19,7 @@ import {
   PetPaymentCurrencies,
   type PetPaymentCurrency,
 } from "@/drizzle/constants";
+import { usePetGenerationPoll } from "@/hooks/usePetGenerationPoll";
 import { usePetMutationFeedback } from "@/hooks/usePetMutationFeedback";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -86,11 +87,11 @@ export function PetAcquisition() {
       enabled: !!userData,
       staleTime: 0,
       refetchOnMount: "always",
-      refetchInterval: (query) =>
-        isAcquiring || query.state.data?.pet?.generationStatus === "GENERATING"
-          ? 3000
-          : false,
     },
+  );
+  usePetGenerationPoll(
+    isAcquiring || data?.pet?.generationStatus === "GENERATING",
+    data?.pets,
   );
   const dayKey = data?.dayKey;
   const {

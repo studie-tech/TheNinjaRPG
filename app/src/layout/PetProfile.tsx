@@ -52,6 +52,7 @@ import {
 } from "@/drizzle/constants";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePetCacheUpdate } from "@/hooks/usePetCacheUpdate";
+import { usePetGenerationPoll } from "@/hooks/usePetGenerationPoll";
 import { usePetMutationFeedback } from "@/hooks/usePetMutationFeedback";
 import { useSectorVillage } from "@/hooks/useSectorVillage";
 import AiProfileEdit from "@/layout/AiProfileEdit";
@@ -154,13 +155,13 @@ export function PetProfile() {
     enabled: !!userData,
     staleTime: 0,
     refetchOnMount: "always",
-    refetchInterval: (query) =>
-      generatingPetIds.length > 0 ||
-      isEvolving ||
-      query.state.data?.pets.some((entry) => entry.generationStatus === "GENERATING")
-        ? 3000
-        : false,
   });
+  usePetGenerationPoll(
+    generatingPetIds.length > 0 ||
+      isEvolving ||
+      !!data?.pets.some((entry) => entry.generationStatus === "GENERATING"),
+    data?.pets,
+  );
   const { preparePetUpdate, updatePet, prepareSettingsUpdate, updateSettings } =
     usePetCacheUpdate(petInput, { prepareUserUpdate, updateUser });
   const { prepareInventoryUpdate, updateInventory, invalidateInventory } =
