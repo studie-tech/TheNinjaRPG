@@ -10,7 +10,11 @@ import { getBackgroundColor } from "@/libs/rendering/biomes";
 import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
 import { nextCombatHoverCursor } from "@/libs/rendering/combatHover";
-import { combatPresentationEvents } from "@/libs/rendering/combatPresentation";
+import {
+  combatKnockouts,
+  combatStrikeAnnouncement,
+  STRIKE_ANNOUNCEMENT_LEAD_MS,
+} from "@/libs/rendering/combatPresentation";
 import { findTransformation } from "@/libs/rendering/combatTransformation";
 import {
   AMBIENT_FRAME_RATE,
@@ -94,7 +98,18 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
     const firstEffects = new Promise<void>((resolve) => {
       settleEffects = resolve;
     });
-    const playback = createCombatPlayback(initial.battle);
+    const playback = createCombatPlayback(initial.battle, {
+      announce: (frame, now) => {
+        if (combatKnockouts(presented.battle, playback.presented()).length) return 0;
+        const event = combatStrikeAnnouncement(
+          frame,
+          options.getSnapshot().presentationAction,
+        );
+        return event && presentation.show([event], now)
+          ? STRIKE_ANNOUNCEMENT_LEAD_MS
+          : 0;
+      },
+    });
     const optionalFailure = (error: unknown) =>
       reportRendererFailure(error, {
         surface: options.surface ?? "combat",
@@ -442,11 +457,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       if (instant) presentation.clear();
       let landedKnockout = false;
       if (!instant && shown !== presented.battle) {
-        const announcements = combatPresentationEvents(
-          presented.battle,
-          shown,
-          snapshot.presentationAction,
-        );
+        const announcements = combatKnockouts(presented.battle, shown);
         landedKnockout = announcements.some((event) => event.kind === "knockout");
         presentation.show(announcements, clock);
       }

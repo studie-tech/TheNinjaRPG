@@ -1,5 +1,8 @@
 import { NUMBER_FONT_FAMILY } from "@/libs/rendering/combatFeedbackStyle";
-import type { CombatAnnouncement } from "@/libs/rendering/combatPresentation";
+import {
+  type CombatAnnouncement,
+  STRIKE_ANNOUNCEMENT_LIFE_MS,
+} from "@/libs/rendering/combatPresentation";
 
 /** Camera-independent public action ribbons share the battle clock without another renderer or texture upload. */
 export const createWorldCombatPresentation = (overlay: HTMLElement) => {
@@ -49,8 +52,12 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
           event.kind !== "knockout" &&
           now < active.at + active.life)
       )
-        return;
-      active = { event, at: now, life: event.kind === "knockout" ? 1400 : 1800 };
+        return false;
+      active = {
+        event,
+        at: now,
+        life: event.kind === "knockout" ? 1400 : STRIKE_ANNOUNCEMENT_LIFE_MS,
+      };
       measuredWidth = 0;
       lowerPlacement = false;
       title.textContent = event.name;
@@ -59,6 +66,7 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
           ? "Defeated"
           : event.detail;
       context.textContent = event.context ?? "";
+      return true;
     },
     /** Sample pause, seek and reduced motion explicitly; no CSS timer can outlive the replay. */
     animate: (

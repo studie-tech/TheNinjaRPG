@@ -359,6 +359,7 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
   f.cue(0);
   const next = structuredClone(f.state.battle);
   next.version = 2;
+  next.round = 4;
   next.usersState[0]!.spriteAction = {
     id: "strike",
     animation: "slash",
@@ -370,6 +371,8 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
     {
       version: 2,
       actorId: "attacker",
+      round: 3,
+      action: { name: "Wind strike", image: "wind.png", type: "jutsu", apCost: 30 },
       userIds: ["attacker", "target"],
       users: [
         { userId: "attacker", spriteAction: next.usersState[0]!.spriteAction },
@@ -387,8 +390,24 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
     f.options.onPresent.mock.calls.at(-1)?.[0].battle.usersState[1]?.curHealth,
   ).toBe(100);
   expect(f.numbers.show).not.toHaveBeenCalled();
+  const ribbon = f.options.mount.querySelector<HTMLElement>(
+    "[data-combat-announcement]",
+  )!;
+  expect(ribbon.textContent).toContain("Wind strikeJutsu · Round 3 · 30 AP");
+  expect(ribbon.style.display).toBe("block");
+  for (let ms = 300; ms <= 900; ms += 100) f.advance(ms);
+  expect(
+    f.actor.sync.mock.calls.at(-1)?.[0].battle.usersState[0]?.spriteAction,
+  ).toBeUndefined();
+  f.advance(1000);
+  expect(
+    f.actor.sync.mock.calls.at(-1)?.[0].battle.usersState[0]?.spriteAction?.id,
+  ).toBe("strike");
+  expect(
+    f.options.onPresent.mock.calls.at(-1)?.[0].battle.usersState[1]?.curHealth,
+  ).toBe(100);
   f.cue(1);
-  f.advance(300);
+  f.advance(1100);
   expect(
     f.options.onPresent.mock.calls.at(-1)?.[0].battle.usersState[1]?.curHealth,
   ).toBe(60);
@@ -396,7 +415,7 @@ it("holds health and feedback until the shared replay's strike cue lands, and sk
     expect.objectContaining({ userId: "target", amount: -40 }),
   );
   field.seek();
-  f.advance(400);
+  f.advance(1200);
   expect(f.actor.snap).toHaveBeenCalledWith(true);
   expect(f.numbers.reset).toHaveBeenCalled();
   expect(f.numbers.show).toHaveBeenCalledTimes(1);
