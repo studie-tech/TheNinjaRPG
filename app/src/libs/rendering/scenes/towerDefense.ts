@@ -21,6 +21,7 @@ import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { characterFacing } from "@/libs/characterSprites/catalog";
 import { assetAnimationClip, sampleAnimationClip } from "@/libs/rendering/animation";
 import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
+import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
 import { createClipTextures } from "@/libs/rendering/primitives/animation";
 import {
   createLayeredCharacter,
@@ -885,9 +886,15 @@ export const createTowerDefenseScene = async (options: {
       screenFlash.tint = shake.overlay?.color ?? 0xffffff;
       screenFlash.alpha = shake.overlay?.alpha ?? 0;
       // A finished run never changes, so the field rests under the results once its
-      // closing effects have played; a resize or tap still redraws it.
+      // closing effects have played; a resize or tap still redraws it. A draft holds the
+      // run still, so the field under it keeps only its ambient motion.
       if (state.over) overSince ??= now;
-      game.setAnimating(overSince === null || now - overSince < GAME_OVER_SETTLE_MS);
+      game.setAnimating(
+        overSince === null || now - overSince < GAME_OVER_SETTLE_MS,
+        state.offer && !state.over
+          ? waitingFrameRate(frame.reducedMotion)
+          : MAX_FRAME_RATE,
+      );
     });
 
     // Gaps are kept per event kind, so a cue shared by two kinds (incoming darts and a
@@ -1941,7 +1948,11 @@ export const createTowerDefenseScene = async (options: {
       }
     };
 
-    return { dispose: game.dispose };
+    return {
+      dispose: game.dispose,
+      /** A paused run keeps its last frame on screen and draws nothing until it resumes. */
+      setPaused: game.setPaused,
+    };
   } catch (error) {
     game.dispose();
     throw error;

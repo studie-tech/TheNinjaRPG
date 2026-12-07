@@ -235,6 +235,7 @@ export const TowerDefensePlayfield = (props: {
                   onFrame={run.advance}
                   playSound={props.playSound}
                   getView={getView}
+                  paused={run.paused}
                   onTap={onTap}
                 />
               )

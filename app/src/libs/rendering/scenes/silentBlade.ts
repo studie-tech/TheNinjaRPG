@@ -9,6 +9,7 @@ import {
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { characterFacing } from "@/libs/characterSprites/catalog";
 import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
+import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
 import {
   createLayeredCharacter,
   type LayeredCharacter,
@@ -648,9 +649,15 @@ export const createSilentBladeScene = async (options: {
       pointers.clear();
       if (view.started) drawPointers(state, clampedX, clampedY, now);
 
+      // Before the contract begins nothing moves in the camp but its ambient motion.
       if (state.over) overSince ??= now;
       else overSince = null;
-      game.setAnimating(overSince === null || now - overSince < GAME_OVER_SETTLE_MS);
+      game.setAnimating(
+        overSince === null || now - overSince < GAME_OVER_SETTLE_MS,
+        view.started || state.over
+          ? MAX_FRAME_RATE
+          : waitingFrameRate(frame.reducedMotion),
+      );
     });
 
     /** An outlaw's body, facing, alarm sign, suspicion meter and target mark. */
@@ -1014,7 +1021,11 @@ export const createSilentBladeScene = async (options: {
       }
     };
 
-    return { dispose: game.dispose };
+    return {
+      dispose: game.dispose,
+      /** A paused run keeps its last frame on screen and draws nothing until it resumes. */
+      setPaused: game.setPaused,
+    };
   } catch (error) {
     game.dispose();
     throw error;

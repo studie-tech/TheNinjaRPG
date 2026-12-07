@@ -145,6 +145,7 @@ export const ChakraStormPlayfield = (props: {
                 onFrame={advance}
                 playSound={props.playSound}
                 getView={getView}
+                paused={run.paused}
               />
             )
           )}

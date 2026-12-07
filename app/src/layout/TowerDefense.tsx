@@ -20,7 +20,7 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
     latest.current = props;
   });
   const loadCharacterCatalog = useCharacterCatalogLoader();
-  const { error } = useGameScene(
+  const { scene, error, isReady } = useGameScene(
     "tower-defense",
     mount,
     async (element, signal, onError) =>
@@ -41,6 +41,11 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
       }),
     props.runId,
   );
+  // A paused run keeps its last frame on screen and draws nothing until it resumes.
+  const { paused } = props;
+  useEffect(() => {
+    if (isReady) scene.current?.setPaused(paused);
+  }, [isReady, paused, scene]);
   if (error) return <WebGlError />;
   // The box sets the canvas size: 5:4 within the page, or the whole stage in full screen.
   return (
@@ -67,6 +72,8 @@ interface TowerDefenseArenaProps {
   onFrame: (delta: number) => void;
   playSound: (cue: TdSfx, volume: number) => void;
   getView: () => TowerDefenseSceneView;
+  /** The run is paused: the canvas holds its last frame. */
+  paused: boolean;
   onTap: (
     point: { x: number; y: number },
     hit: { enemyId?: number; lootId?: number },

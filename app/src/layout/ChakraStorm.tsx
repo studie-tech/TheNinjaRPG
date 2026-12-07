@@ -19,7 +19,7 @@ const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
     latest.current = props;
   });
   const loadCharacterCatalog = useCharacterCatalogLoader();
-  const { error } = useGameScene(
+  const { scene, error, isReady } = useGameScene(
     "chakra-storm",
     mount,
     async (element, signal, onError) =>
@@ -38,6 +38,11 @@ const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
       }),
     props.runId,
   );
+  // A paused run keeps its last frame on screen and draws nothing until it resumes.
+  const { paused } = props;
+  useEffect(() => {
+    if (isReady) scene.current?.setPaused(paused);
+  }, [isReady, paused, scene]);
   if (error) return <WebGlError />;
   return (
     <div
@@ -57,4 +62,6 @@ interface ChakraStormArenaProps {
   onFrame: (delta: number) => void;
   playSound: (cue: CsSfx, volume: number) => void;
   getView: () => ChakraStormSceneView;
+  /** The run is paused: the canvas holds its last frame. */
+  paused: boolean;
 }

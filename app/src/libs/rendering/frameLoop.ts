@@ -4,6 +4,12 @@ export const MAX_FRAME_RATE = 60;
 export const AMBIENT_FRAME_RATE = 30;
 /** While motion is frozen and only clock-driven lighting or late artwork can change the picture. */
 export const STILL_FRAME_RATE = 1;
+/**
+ * A minigame waiting on the player (a draft, a briefing) holds its run still: the field
+ * keeps its ambient motion, which reduced motion freezes.
+ */
+export const waitingFrameRate = (reducedMotion: boolean) =>
+  reducedMotion ? STILL_FRAME_RATE : AMBIENT_FRAME_RATE;
 /** Assumed until measured so initial frames use a paced interval on high-refresh displays. */
 const DEFAULT_REFRESH_MS = 1000 / 120;
 /** Consecutive callback gaps sampled for the refresh estimate; longer gaps are stalls, not vsyncs. */

@@ -18,7 +18,7 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
     latest.current = props;
   });
   const loadCharacterCatalog = useCharacterCatalogLoader();
-  const { error } = useGameScene(
+  const { scene, error, isReady } = useGameScene(
     "silent-blade",
     mount,
     async (element, signal, onError) =>
@@ -35,6 +35,11 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
       }),
     props.runId,
   );
+  // A paused run keeps its last frame on screen and draws nothing until it resumes.
+  const { paused } = props;
+  useEffect(() => {
+    if (isReady) scene.current?.setPaused(paused);
+  }, [isReady, paused, scene]);
   if (error) return <WebGlError />;
   return (
     <div
@@ -54,4 +59,6 @@ interface SilentBladeArenaProps {
   onFrame: (delta: number) => void;
   playSound: (cue: SbSfx, volume: number) => void;
   getView: () => SilentBladeSceneView;
+  /** The run is paused: the canvas holds its last frame. */
+  paused: boolean;
 }
