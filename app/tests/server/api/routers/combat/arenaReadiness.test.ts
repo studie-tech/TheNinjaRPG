@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import * as Sentry from "@sentry/nextjs";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { inferProcedureInput } from "@trpc/server";
 import { eq } from "drizzle-orm";
@@ -338,6 +339,25 @@ describeWithDatabase("arena readiness reads", () => {
       stop();
       cache.clear();
     }
+  });
+
+  it("publishes the started battle after the response and reports a failed publication", async () => {
+    const client = await getTestDatabase();
+    const trigger = vi
+      .spyOn(Pusher.prototype, "trigger")
+      .mockRejectedValue(new Error("pusher down"));
+    const report = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+    const result = await launch(client);
+    expect(result.success).toBe(true);
+    expect((await storedBattle(client))?.battleType).toBe("ARENA");
+    expect(trigger).toHaveBeenCalledWith(
+      userId,
+      "event",
+      expect.objectContaining({ type: "battle", battleId: result.battleId }),
+    );
+    expect(report).toHaveBeenCalledWith(expect.any(Error), {
+      tags: { source: "battlePublication" },
+    });
   });
 
   it("omits display alerts and reads achievements once across readiness and battle preload", async () => {
