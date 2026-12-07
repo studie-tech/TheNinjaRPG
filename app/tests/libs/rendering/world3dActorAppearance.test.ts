@@ -36,6 +36,27 @@ it("uses the native training rig for the reviewed duplicate dummy artwork", () =
   ]);
 });
 
+it("keeps the painted target figure distinct from the practice figure and player avatars", () => {
+  const image =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rSKiAHdA6JYDzYjhsthAW-main-70c6f7159393.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: `${image}?width=128` });
+  expect(look?.layers).toEqual([
+    { slot: "body", profile: "probe-dummy", color: "brown" },
+  ]);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps the guard's skin, tusks, armour and cape colours independent for its exact NPC art", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEVd7ueLfKL5D7TAFe29bymSaPCIQ846MdzGg",
