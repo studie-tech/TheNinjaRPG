@@ -12,6 +12,8 @@ import {
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
+import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -68,7 +70,10 @@ const renderDialogStep = (
   /** A finished training objective before the dialog, with its reward claimed or not. */
   trainingCollected?: boolean,
   tutorialOn = false,
+  /** The conversation's objective, and the saved lesson the tutorial is on. */
+  lesson: { dialogId?: string; tutorialStep?: number } = {},
 ) => {
+  const dialogId = lesson.dialogId ?? "greet";
   const training = trainingCollected !== undefined;
   mockUserContextValue({
     data: {
@@ -77,7 +82,7 @@ const renderDialogStep = (
       status: "AWAKE",
       dailyMissions: 0,
       tutorialOn,
-      tutorialStep: 5,
+      tutorialStep: lesson.tutorialStep ?? 5,
     },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
@@ -97,12 +102,12 @@ const renderDialogStep = (
                 task: "stats_trained",
                 value: 1,
                 reward_exp: 1000,
-                nextObjectiveId: "greet",
+                nextObjectiveId: dialogId,
               },
             ]
           : []),
         {
-          id: "greet",
+          id: dialogId,
           task: "dialog",
           description: "Hello there",
           overworldPlacementId,
@@ -133,7 +138,7 @@ const renderDialogStep = (
                   done: true,
                   collected: trainingCollected,
                   value: 1,
-                  selectedNextObjectiveId: "greet",
+                  selectedNextObjectiveId: dialogId,
                 },
               ]
             : [],
@@ -184,9 +189,21 @@ describe("logbook dialog steps", () => {
     ).toBeTruthy();
     expect(container.querySelectorAll("#tutorial-objective-claim")).toHaveLength(1);
     cleanup();
+    // The lesson the trials are on does not tell this conversation, so it waits for it.
     renderDialogStep(undefined, true, true);
     expect(screen.queryByText("Final quest rewards")).toBeNull();
     expect(screen.getByText("Hello there")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tell me more" })).toBeNull();
+    expect(screen.getByText(/tutorial picks this conversation up/)).toBeTruthy();
+  });
+
+  it("answers a trials conversation in the logbook at the lesson that tells it", () => {
+    renderDialogStep(undefined, true, true, {
+      dialogId: STARTER_QUEST_OBJECTIVES.accept,
+      tutorialStep: TUTORIAL_STEPS.findIndex(
+        (step) => step.id === "academy-accept-trials",
+      ),
+    });
     expect(screen.getByRole("button", { name: "Tell me more" })).toBeTruthy();
   });
 

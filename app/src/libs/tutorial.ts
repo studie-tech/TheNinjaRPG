@@ -3,6 +3,7 @@ import {
   MAP_WAKE_ISLAND_SECTOR,
   TUTORIAL_ARENA_DUMMY_ID,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
+  TUTORIAL_JUTSU_ID,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
@@ -228,6 +229,38 @@ export const isTutorialGuidedBattle = (
 
 export const isTutorialJutsuPickStep = (step?: { id?: string } | null) =>
   step?.id === TUTORIAL_JUTSU_PICK_STEP_ID;
+
+/**
+ * Whether the first-jutsu lesson holds this jutsu back: it teaches one technique, and
+ * another would take the training slot it needs until that training ended.
+ */
+export const isJutsuAheadOfLesson = (
+  step: { id?: string } | null | undefined,
+  jutsuId: string | undefined,
+) => isTutorialJutsuPickStep(step) && !!jutsuId && jutsuId !== TUTORIAL_JUTSU_ID;
+
+/**
+ * Whether a conversation of the trials' quests waits for the lesson that tells it. While the
+ * tutorial runs, each is answered at its lesson; answering ahead from the logbook would finish
+ * chapters the player never played.
+ */
+export const isDialogAheadOfLesson = (input: {
+  tutorialActive: boolean;
+  questId: string;
+  objectiveId: string;
+  lessonStep?: {
+    advanceOn?: TutorialTrigger;
+    objectiveId?: TutorialObjectiveRef;
+  } | null;
+}) =>
+  input.tutorialActive &&
+  (input.questId === TUTORIAL_STARTER_QUEST_ID ||
+    input.questId === TUTORIAL_GENIN_EXAM_QUEST_ID) &&
+  !(
+    input.lessonStep?.advanceOn === "questDialog" &&
+    input.lessonStep.objectiveId !== undefined &&
+    toObjectiveIds(input.lessonStep.objectiveId).includes(input.objectiveId)
+  );
 
 export const isTutorialItemBuyStep = (step?: { id?: string } | null) =>
   step?.id === TUTORIAL_ITEM_BUY_STEP_ID;
