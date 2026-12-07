@@ -1,5 +1,6 @@
 import { ArrowRight, HeartPulse, Shield, Swords, Zap } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { BattleOutcome } from "@/drizzle/constants";
 import AvatarImage from "@/layout/Avatar";
 import { BattleOutcomeLabel } from "@/layout/BattleOutcomeLabel";
@@ -155,6 +156,7 @@ export const ReplayNextRound = ({
   );
 };
 
+/** Keep each fighter's effect selection local while replay frames update its status. */
 const FighterPanel = ({
   battle,
   user,
@@ -173,6 +175,10 @@ const FighterPanel = ({
   const ap = actionPointsAfterAction(user, battle).availableActionPoints;
   const modifiers = replayDamageModifiers(battle, user.userId);
   const effects = replayFighterEffects(battle, user.userId);
+  const effectViews = [
+    ["active", "Active", effects.active],
+    ["passive", "Passive", effects.passive],
+  ] as const;
   return (
     <section
       aria-label={`${user.username} status`}
@@ -241,52 +247,71 @@ const FighterPanel = ({
         <ModifierBar label="Deals" values={modifiers.deals} />
         <ModifierBar label="Takes" values={modifiers.takes} />
       </div>
-      <div className="space-y-3">
-        {(
-          [
-            ["Buffs", effects.buffs],
-            ["Debuffs", effects.debuffs],
-            ["Other effects", effects.other],
-          ] as const
-        ).map(
-          ([label, rows]) =>
-            (label !== "Other effects" || rows.length > 0) && (
-              <section
-                key={label}
-                aria-label={`${user.username} ${label.toLowerCase()}`}
+      <Tabs defaultValue="active">
+        <TabsList aria-label={`${user.username} effects`} className="grid grid-cols-2">
+          {effectViews.map(([value, label, rows]) => {
+            const count = rows.buffs.length + rows.debuffs.length + rows.other.length;
+            return (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="min-h-[40px] px-1 text-xs"
+                aria-label={`${label} effects (${count})`}
               >
-                <h4
-                  className={cn(
-                    "mb-1 flex items-center gap-1 text-xs font-semibold",
-                    label === "Buffs"
-                      ? "text-green-600 dark:text-green-400"
-                      : label === "Debuffs"
-                        ? "text-red-600 dark:text-red-400"
-                        : "text-muted-foreground",
-                  )}
-                >
-                  {label === "Buffs" ? (
-                    <Shield aria-hidden className="size-3" />
-                  ) : (
-                    <Swords aria-hidden className="size-3" />
-                  )}
-                  {label}
-                </h4>
-                {rows.length ? (
-                  <ul className="space-y-1">
-                    {rows.map((effect) => (
-                      <li key={effect.id}>
-                        <EffectRow effect={effect} battle={battle} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-muted-foreground text-xs">None</p>
-                )}
-              </section>
-            ),
-        )}
-      </div>
+                {label} ({count})
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+        {effectViews.map(([value, , group]) => (
+          <TabsContent key={value} value={value} className="space-y-3">
+            {(
+              [
+                ["Buffs", group.buffs],
+                ["Debuffs", group.debuffs],
+                ["Other effects", group.other],
+              ] as const
+            ).map(
+              ([label, rows]) =>
+                (label !== "Other effects" || rows.length > 0) && (
+                  <section
+                    key={label}
+                    aria-label={`${user.username} ${label.toLowerCase()}`}
+                  >
+                    <h4
+                      className={cn(
+                        "mb-1 flex items-center gap-1 text-xs font-semibold",
+                        label === "Buffs"
+                          ? "text-green-600 dark:text-green-400"
+                          : label === "Debuffs"
+                            ? "text-red-600 dark:text-red-400"
+                            : "text-muted-foreground",
+                      )}
+                    >
+                      {label === "Buffs" ? (
+                        <Shield aria-hidden className="size-3" />
+                      ) : (
+                        <Swords aria-hidden className="size-3" />
+                      )}
+                      {label}
+                    </h4>
+                    {rows.length ? (
+                      <ul className="space-y-1">
+                        {rows.map((effect) => (
+                          <li key={effect.id}>
+                            <EffectRow effect={effect} battle={battle} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-muted-foreground text-xs">None</p>
+                    )}
+                  </section>
+                ),
+            )}
+          </TabsContent>
+        ))}
+      </Tabs>
       {(battle.usersEffects.some((effect) => effect.targetId === user.userId) ||
         (user.diffuseDamage?.length ?? 0) > 0) && (
         <details className="mt-3 text-xs">

@@ -1,3 +1,4 @@
+import { PRE_BATTLE_SOURCE_TYPES } from "@/drizzle/constants";
 import type { BattleAction } from "@/drizzle/schema";
 import { getDefaultBasicActions } from "@/libs/combat/actions";
 import { getEffectMagnitude } from "@/libs/combat/power";
@@ -28,25 +29,47 @@ const PRESENTATION_ONLY = new Set([
   "activatesagemode",
 ]);
 
-/** Classify the effects in this frame, without inspecting future actions or simulating combat. */
+/** Innate and equipment sources stay passive regardless of their recorded duration. */
+const PASSIVE_EFFECT_SOURCES = new Set([...PRE_BATTLE_SOURCE_TYPES, "bloodline"]);
+
+/** Group this frame's effects by source and polarity without simulating future actions. */
 export const replayFighterEffects = (battle: ReturnedBattle, userId: string) => {
-  const effects = battle.usersEffects.filter(
-    (effect) =>
-      effect.targetId === userId &&
-      isEffectActive(effect) &&
-      !PRESENTATION_ONLY.has(effect.type),
-  );
-  const isActivated = (effect: UserEffect) =>
-    hasEffectActivated(effect) || (effect.type === "seal" && !effect.isNew);
-  const active = effects.filter(isActivated);
-  return {
-    buffs: active.filter(isPositiveUserEffect),
-    debuffs: active.filter(isNegativeUserEffect),
-    other: active.filter(
-      (effect) => !isPositiveUserEffect(effect) && !isNegativeUserEffect(effect),
-    ),
-    pending: effects.filter((effect) => !isActivated(effect)),
+  const groups = {
+    active: {
+      buffs: [] as UserEffect[],
+      debuffs: [] as UserEffect[],
+      other: [] as UserEffect[],
+    },
+    passive: {
+      buffs: [] as UserEffect[],
+      debuffs: [] as UserEffect[],
+      other: [] as UserEffect[],
+    },
+    pending: [] as UserEffect[],
   };
+  for (const effect of battle.usersEffects) {
+    if (
+      effect.targetId !== userId ||
+      !isEffectActive(effect) ||
+      PRESENTATION_ONLY.has(effect.type)
+    )
+      continue;
+    if (!hasEffectActivated(effect) && !(effect.type === "seal" && !effect.isNew)) {
+      groups.pending.push(effect);
+      continue;
+    }
+    const group =
+      effect.fromType && PASSIVE_EFFECT_SOURCES.has(effect.fromType)
+        ? groups.passive
+        : groups.active;
+    const polarity = isPositiveUserEffect(effect)
+      ? "buffs"
+      : isNegativeUserEffect(effect)
+        ? "debuffs"
+        : "other";
+    group[polarity].push(effect);
+  }
+  return groups;
 };
 
 /** Percentage-point totals describe active modifiers, never a predicted damage multiplier. */

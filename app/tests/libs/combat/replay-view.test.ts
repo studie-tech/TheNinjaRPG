@@ -138,10 +138,90 @@ it("keeps delayed, expired, sealed and instant effects distinct without reading 
     usersEffects: [active, delayed, instant, expired, foe],
   });
   const groups = replayFighterEffects(battle, "hero");
-  expect(groups.buffs.map((e) => e.id)).toEqual(["active", "instant"]);
+  expect(groups.active.buffs.map((e) => e.id)).toEqual(["active", "instant"]);
   expect(groups.pending.map((e) => e.id)).toEqual(["delayed"]);
-  expect(groups.debuffs).toEqual([]);
+  expect(groups.active.debuffs).toEqual([]);
   expect(battle.usersEffects).toHaveLength(5);
+});
+
+it("separates recorded passive sources from casts regardless of duration", () => {
+  const base = makeEffect(
+    "increaseheal",
+    { power: 20, calculation: "percentage", rounds: 30 },
+    { targetId: "hero", isNew: false, castThisRound: false },
+  );
+  const passiveSources = [
+    "armor",
+    "accessory",
+    "keystone",
+    "bloodline",
+    "skill",
+    "village",
+    "ranked",
+    "elementalMastery",
+  ] as const;
+  const activeSources = [
+    "jutsu",
+    "item",
+    "basic",
+    "sageMode",
+    "sageModeAfter",
+    "quest",
+    undefined,
+  ] as const;
+  const effects = [
+    ...passiveSources.map((fromType, index) => ({
+      ...base,
+      id: fromType,
+      fromType,
+      rounds: index ? 1 : 30,
+    })),
+    ...activeSources.map((fromType) => ({
+      ...base,
+      id: fromType ?? "unknown",
+      fromType,
+    })),
+    { ...base, id: "expired", fromType: "armor" as const, rounds: 0 },
+    { ...base, id: "foe", targetId: "foe" },
+    makeEffect(
+      "visual",
+      { rounds: 30 },
+      { id: "visual", targetId: "hero", fromType: "armor", isNew: false },
+    ),
+    { ...base, id: "pending-passive", fromType: "armor" as const, isNew: true },
+    makeEffect(
+      "decreaseheal",
+      { rounds: 2 },
+      {
+        id: "passive-debuff",
+        targetId: "hero",
+        fromType: "bloodline",
+        isNew: false,
+        castThisRound: false,
+      },
+    ),
+    makeEffect(
+      "clearprevent",
+      { rounds: 2 },
+      {
+        id: "passive-other",
+        targetId: "hero",
+        fromType: "armor",
+        isNew: false,
+        castThisRound: false,
+      },
+    ),
+  ];
+  const battle = makeCompleteBattle({ usersEffects: effects });
+  const groups = replayFighterEffects(battle, "hero");
+  expect(groups.passive.buffs.map(({ id }) => id)).toEqual([...passiveSources]);
+  expect(groups.active.buffs.map(({ id }) => id)).toEqual(
+    activeSources.map((source) => source ?? "unknown"),
+  );
+  expect(groups.passive.debuffs.map(({ id }) => id)).toEqual(["passive-debuff"]);
+  expect(groups.passive.other.map(({ id }) => id)).toEqual(["passive-other"]);
+  expect(groups.pending.map(({ id }) => id)).toEqual(["pending-passive"]);
+  expect(battle.usersEffects).toBe(effects);
 });
 
 it("totals active percentage points with frozen gear and preserves conditional scopes", () => {
@@ -336,7 +416,7 @@ it("classifies a resolved casting-round seal as current while other delayed effe
     makeCompleteBattle({ usersEffects: [seal, delayed, freshSeal] }),
     "hero",
   );
-  expect(groups.debuffs.map(({ id }) => id)).toEqual(["resolved-seal"]);
+  expect(groups.active.debuffs.map(({ id }) => id)).toEqual(["resolved-seal"]);
   expect(groups.pending.map(({ id }) => id)).toEqual(["delayed", "unresolved-seal"]);
 });
 
