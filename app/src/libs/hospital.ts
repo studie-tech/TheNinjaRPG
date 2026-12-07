@@ -14,9 +14,10 @@ import {
   MEDNIN_MIN_RANK,
   MEDNIN_REQUIRED_EXP,
 } from "@/drizzle/constants";
-import type { UserData, VillageStructure } from "@/drizzle/schema";
+import type { UserData } from "@/drizzle/schema";
 import { hasRequiredRank } from "@/libs/rank";
 import { secondsFromDate } from "@/utils/time";
+import type { ProfileVillageStructure } from "@/utils/village";
 import { getStrucBoost } from "@/utils/village";
 
 /**
@@ -51,7 +52,7 @@ export const calcHealFinish = (info: {
 /** Heal finish for a user whose loaded village carries its own hospital structures. */
 export const calcUserHealFinish = (
   user: Pick<UserData, "regenAt"> & {
-    village?: { structures?: VillageStructure[] } | null;
+    village?: { structures?: ProfileVillageStructure[] } | null;
   },
   timeDiff?: number,
 ) =>

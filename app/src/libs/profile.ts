@@ -33,7 +33,6 @@ import type {
   UserData,
   UserTitle,
   Village,
-  VillageStructure,
 } from "@/drizzle/schema";
 import {
   type ElementalMasterySource,
@@ -55,6 +54,7 @@ import { regenerationBuffs } from "@/libs/titles";
 import { getReducedGainsDays } from "@/libs/train";
 import { getVillageLoyaltyBonuses, percentageMultiplier } from "@/libs/villageLoyalty";
 import { capitalizeFirstLetter } from "@/utils/string";
+import type { ProfileVillageStructure } from "@/utils/village";
 import { getStrucBoost } from "@/utils/village";
 import type { AssignableUserStats } from "@/validators/combat";
 
@@ -538,7 +538,7 @@ export const calcActiveUserRegen = (
     titles?: Pick<UserTitle, "effects" | "createdAt">[];
     clan?: Clan | null;
     bloodline?: Bloodline | null;
-    village?: (Village & { structures?: VillageStructure[] }) | null;
+    village?: (Village & { structures?: ProfileVillageStructure[] }) | null;
   },
   settings: GameSetting[],
   includeTimedBuffs = true,

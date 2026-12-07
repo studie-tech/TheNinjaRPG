@@ -22,11 +22,48 @@ import type { UserWithRelations } from "@/routers/profile";
 import { findVillageUserRelationship } from "@/utils/alliance";
 import { getUserFederalStatus } from "@/utils/paypal";
 
-/** A village with the relations that sector and structure checks read. */
+/**
+ * Structure columns that only the sector map and village pages read, from their own
+ * queries. Structure art (`worldArt`) is most of a village's profile payload.
+ */
+const PROFILE_OMITTED_STRUCTURE_COLUMNS = [
+  "worldArt",
+  "hasPage",
+  "showInVillagePage",
+  "curSp",
+  "maxSp",
+] as const;
+type ProfileOmittedStructureColumn = (typeof PROFILE_OMITTED_STRUCTURE_COLUMNS)[number];
+
+/**
+ * A village structure as the profile's own village carries it: names, routes, access,
+ * levels and the menu's image and map position. Sector queries return the omitted columns.
+ */
+export type ProfileVillageStructure = Omit<
+  VillageStructure,
+  ProfileOmittedStructureColumn
+> &
+  Partial<Pick<VillageStructure, ProfileOmittedStructureColumn>>;
+
+/** The structure without its art, hit points and page flags, for `profile.getUser`. */
+export const toProfileVillageStructure = (
+  structure: VillageStructure,
+): ProfileVillageStructure => {
+  const profileStructure: Partial<VillageStructure> = { ...structure };
+  for (const column of PROFILE_OMITTED_STRUCTURE_COLUMNS) {
+    Reflect.deleteProperty(profileStructure, column);
+  }
+  return profileStructure as ProfileVillageStructure;
+};
+
+/**
+ * A village with the relations that sector and structure checks read. The player's own
+ * village comes from the profile, so its structures carry the profile's columns only.
+ */
 export type SectorVillage = Village & {
   relationshipA: VillageAlliance[];
   relationshipB: VillageAlliance[];
-  structures: VillageStructure[];
+  structures: ProfileVillageStructure[];
 };
 
 /**

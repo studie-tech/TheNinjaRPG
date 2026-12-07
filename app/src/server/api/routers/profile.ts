@@ -74,7 +74,6 @@ import {
   userData,
   type Village,
   type VillageAlliance,
-  type VillageStructure,
 } from "@/drizzle/schema";
 import { getReskinnedBloodline } from "@/libs/bloodline";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
@@ -422,7 +421,12 @@ import {
   secondsFromNow,
   secondsPassed,
 } from "@/utils/time";
-import { countBoostingShrines, getShrineBoost } from "@/utils/village";
+import {
+  countBoostingShrines,
+  getShrineBoost,
+  type ProfileVillageStructure,
+  toProfileVillageStructure,
+} from "@/utils/village";
 import { insertAiSchema } from "@/validators/aiInput";
 import { mutateContentSchema } from "@/validators/comments";
 import { experienceAwardSchema, idSchema } from "@/validators/misc";
@@ -1483,6 +1487,11 @@ export const profileRouter = createTRPCRouter({
         userData: user
           ? {
               ...user,
+              // Structure art and map placement reach the client through the sector query.
+              village: user.village && {
+                ...user.village,
+                structures: user.village.structures.map(toProfileVillageStructure),
+              },
               pvpBoost: getPvpBoost(user, settings),
               activeDungeonRunId:
                 activeDungeon && activeDungeon.status !== "ENDED"
@@ -4221,7 +4230,7 @@ export type UserWithRelations =
       })[];
       village?:
         | (Village & {
-            structures?: VillageStructure[];
+            structures?: ProfileVillageStructure[];
             relationshipA?: VillageAlliance[];
             relationshipB?: VillageAlliance[];
             sectors?: { sector: number }[];

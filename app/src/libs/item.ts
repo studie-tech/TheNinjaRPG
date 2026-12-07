@@ -30,7 +30,6 @@ import type {
   UserItem,
   UserItemWithItem,
   UserItemWithRelations,
-  VillageStructure,
 } from "@/drizzle/schema";
 import { type Fortification, fortifiedEffects, hasFortification } from "@/libs/fortify";
 import type {
@@ -42,6 +41,7 @@ import { gearMissingMastery, missingMasteryRequirement } from "@/libs/mastery";
 import { healItemDiscountPerc } from "@/libs/shop";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { getUserFederalStatus } from "@/utils/paypal";
+import type { ProfileVillageStructure } from "@/utils/village";
 import { getStrucBoost } from "@/utils/village";
 import type { ZodAllTags } from "@/validators/combat";
 import type { FurnitureData, FurnitureVariantData } from "@/validators/itemFurniture";
@@ -339,7 +339,7 @@ export const calcMaxItems = (user: UserData) =>
 export const calcItemSellingPrice = (
   user: UserData,
   useritem: UserItemWithItem | undefined,
-  structures: VillageStructure[] | undefined,
+  structures: ProfileVillageStructure[] | undefined,
 ) => {
   if (!useritem) return 0;
   if (useritem.item.itemType === "CARD") {
