@@ -7,6 +7,14 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [{ slot: "body", profile: "probe-dummy", color: "brown" }],
+      },
+      files: ["ai-sprite-20261018-rSKiAHdA6JYDzYjhsthAW-main-70c6f7159393.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },
