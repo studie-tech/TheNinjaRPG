@@ -7,6 +7,7 @@ import {
   battle,
   battleHistory,
   combatSharedCooldown,
+  jutsu,
   jutsuEquipLimit,
   userData,
 } from "@/drizzle/schema";
@@ -238,7 +239,10 @@ export const fakeInitiationClient = (
             ? [{ count: historyCount }]
             : table === userData
               ? [{ average: 0 }]
-              : otherRows;
+              : // No jutsu is injectable in these battles.
+                table === jutsu
+                ? []
+                : otherRows;
         const builder = {
           innerJoin: () => builder,
           where: (predicate: SQL) => {

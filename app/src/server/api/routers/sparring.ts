@@ -31,7 +31,7 @@ import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { cleanRankedProhibitedSelections } from "@/server/utils/ranked";
 import { getMessagingRestriction } from "@/utils/permissions";
 import { idSchema } from "@/validators/misc";
-import { userDeltaResponseSchema } from "@/validators/userCache";
+import { battleStartResponseSchema } from "@/validators/userCache";
 
 const pusher = getServerPusher();
 
@@ -95,7 +95,7 @@ export const sparringRouter = createTRPCRouter({
   acceptChallenge: protectedProcedure
     .meta({ mcp: { description: "Accept a sparring challenge" } })
     .input(idSchema.extend({ originSocketId: z.string().max(128).optional() }))
-    .output(userDeltaResponseSchema.extend({ battleId: z.string().optional() }))
+    .output(battleStartResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
       let [challenge, user, jutsuEquipLimits, settings] = await Promise.all([
@@ -174,6 +174,7 @@ export const sparringRouter = createTRPCRouter({
           targetIds: [challenge.senderId],
           client: ctx.drizzle,
           actionUserId: ctx.userId,
+          returnBattle: true,
           originSocketId: input.originSocketId,
           sparAnnouncement: {
             spectatable: !!challenge.spectatable,

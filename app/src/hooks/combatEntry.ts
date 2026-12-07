@@ -1,7 +1,9 @@
 import { useCallback } from "react";
 import { api } from "@/app/_trpc/client";
+import { getCombatStateUpdate } from "@/deltas/combat";
 import { fetchCharacterSceneCatalog } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
+import type { ReturnedBattle } from "@/libs/combat/types";
 
 /** The battlefield scene, shared by the pages that render it and the battle starts that warm it. */
 export const loadCombat = () => import("@/layout/Combat");
@@ -15,8 +17,9 @@ export const loadCombat = () => import("@/layout/Combat");
  * a refused start only costs the download.
  *
  * `loadBattle` belongs at the start of the success handler, before the profile update that
- * enables the page's own battle query. It requests the battle under the page's query key, so
- * the page finds it loading or loaded when it mounts, instead of asking only after it renders.
+ * enables the page's own battle query. A start that returns the battle masked for the player
+ * fills the page's query with it; otherwise it requests the battle under that key, so the page
+ * finds it loading or loaded when it mounts, instead of asking only after it renders.
  */
 export const useCombatEntry = () => {
   const router = useNavigationRouter();
@@ -32,7 +35,19 @@ export const useCombatEntry = () => {
     );
   }, [router, utils]);
   const loadBattle = useCallback(
-    (battleId: string) => void utils.combat.getBattle.prefetch({ battleId }),
+    (battleId: string, battle?: ReturnedBattle) => {
+      if (battle?.id !== battleId) {
+        void utils.combat.getBattle.prefetch({ battleId });
+        return;
+      }
+      utils.combat.getBattle.setData({ battleId }, (current) =>
+        getCombatStateUpdate(
+          current ?? { battle: null, result: null },
+          { battle, result: null },
+          battleId,
+        ),
+      );
+    },
     [utils],
   );
   return { prepareCombatEntry, loadBattle };

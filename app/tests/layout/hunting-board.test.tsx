@@ -301,7 +301,7 @@ it.each([false, true])(
         expect(loadBattle).not.toHaveBeenCalled();
         expect(onStarted).toHaveBeenCalledTimes(1);
       } else {
-        expect(loadBattle).toHaveBeenCalledWith("next-hunt-battle");
+        expect(loadBattle).toHaveBeenCalledWith("next-hunt-battle", undefined);
       }
       await Promise.resolve();
       expect(invalidate).toHaveBeenCalledTimes(2);

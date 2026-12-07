@@ -9,6 +9,8 @@ import {
   userData,
   userJutsu,
 } from "@/drizzle/schema";
+import { maskBattle } from "@/libs/combat/masking";
+import type { ReturnedBattle } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { fetchBattle } from "@/queries/combat";
 import { initiateBattle } from "@/server/api/routers/combat";
@@ -105,6 +107,65 @@ describeWithDatabase("stored battle catalogs", () => {
       expect(row).not.toHaveProperty("requiredSkillId");
     }
     expect(jutsus.gated?.requiredNinjutsuMastery).toBe(10);
+  });
+
+  it("returns a requesting actor the battle exactly as their first read would mask it", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      { userId: "player", username: "Player", rank: "JONIN", level: 50 },
+      {
+        userId: "ai",
+        username: "AI",
+        isAi: true,
+        inArena: true,
+        rank: "JONIN",
+        level: 50,
+      },
+    ]);
+    await db.insert(aiProfile).values({
+      id: "Default",
+      userId: "ai",
+      includeDefaultRules: false,
+      rules: [{ conditions: [], action: ActionEndTurn.parse({}) }],
+    });
+    await db
+      .insert(jutsu)
+      .values([
+        jutsuRow("owned"),
+        jutsuRow("injectable", { injectableInBattle: true }),
+      ]);
+    await db
+      .insert(userJutsu)
+      .values([
+        { id: "owned-jutsu", userId: "player", jutsuId: "owned", equipped: true },
+      ]);
+    const result = await initiateBattle(
+      {
+        client: db,
+        userIds: ["player"],
+        targetIds: ["ai"],
+        actionUserId: "player",
+        returnBattle: true,
+      },
+      "ARENA",
+    );
+    expect(result.success).toBe(true);
+    const { battle: returned } = result as { battle?: ReturnedBattle };
+    const stored = (await fetchBattle(db, returned?.id ?? ""))!;
+    expect(returned).toEqual(maskBattle(stored, "player"));
+    expect(Object.keys(returned?.extraState.jutsus ?? {})).toContain("owned");
+    // Without the request the response carries only the battle's id.
+    await db.delete(battle);
+    await db
+      .update(userData)
+      .set({ status: "AWAKE", battleId: null })
+      .where(eq(userData.userId, "player"));
+    const plain = await initiateBattle(
+      { client: db, userIds: ["player"], targetIds: ["ai"], actionUserId: "player" },
+      "ARENA",
+    );
+    expect(plain.success).toBe(true);
+    expect(plain).not.toHaveProperty("battle");
   });
 
   it("loads a row that keeps every catalog as JSON exactly as its compressed form", async () => {

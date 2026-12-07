@@ -1517,6 +1517,16 @@ export const selectUserJutsuWithDefinitionsForFetchUserJutsus = (
     Bloodline: bloodline,
   });
 
+/**
+ * Build the `jutsu` selection of injectable-in-battle jutsu as revisions, whose complete
+ * definitions `initiateBattle` attaches from `jutsuDefinitions`.
+ */
+export const selectInjectableJutsuRevisions = (client: Pick<DrizzleClient, "select">) =>
+  client
+    .select({ id: jutsu.id, revision: jutsuRevisionSql() })
+    .from(jutsu)
+    .where(eq(jutsu.injectableInBattle, true));
+
 /** Build the `jutsu` selection of complete definitions and their revisions for `jutsuDefinitions`. */
 export const selectJutsuDefinitions = (
   client: Pick<DrizzleClient, "select">,

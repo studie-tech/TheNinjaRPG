@@ -4,6 +4,7 @@ import {
   battle,
   combatSharedCooldown,
   item,
+  jutsu,
   jutsuEquipLimit,
   userData,
   userItem,
@@ -123,7 +124,12 @@ it.each([true, false])(
             where: () => builder,
             then: (resolve: (value: unknown) => unknown) =>
               Promise.resolve(
-                table === userData ? [{ average: 0 }] : [{ count: 0 }],
+                table === userData
+                  ? [{ average: 0 }]
+                  : // No jutsu is injectable in these battles.
+                    table === jutsu
+                    ? []
+                    : [{ count: 0 }],
               ).then(resolve),
           };
           return builder;

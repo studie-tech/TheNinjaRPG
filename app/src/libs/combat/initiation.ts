@@ -5,16 +5,24 @@ import {
   ELITE_JONIN_BRACKET,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   REGEN_SECONDS,
+  SAGE_MODE_ACTIVATION_JUTSU_ID,
 } from "@/drizzle/constants";
-import type { GameSetting, RankedLoadout, VillageAlliance } from "@/drizzle/schema";
+import type {
+  GameSetting,
+  Jutsu,
+  RankedLoadout,
+  VillageAlliance,
+} from "@/drizzle/schema";
 import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
+import { compactBattleCatalogs } from "@/libs/combat/catalog";
 import { occupiesCombatTile } from "@/libs/combat/footprint";
 import type {
   BattleUserState,
   CombatQueryUser,
+  ExtraState,
   GroundEffect,
 } from "@/libs/combat/types";
 import { inertUserItemColumns } from "@/libs/combat/util";
@@ -28,6 +36,7 @@ import {
 } from "@/libs/profile";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { projectPartyTracker, questPartyHelperAttemptId } from "@/libs/questParty";
+import { SAGE_MODE_ACTIVATION_JUTSU } from "@/libs/sageMode";
 import { getTimedRegenerationGain } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
 import { applyMasteryTrainingGains, settleQueuedTraining } from "@/libs/train";
@@ -492,3 +501,23 @@ export const prepareVillageDutyDefender = (
       : resolveSpriteAppearance(copy),
   };
 };
+
+/**
+ * The extraState a new battle stores: its preloaded state with the rules and receipts
+ * shared by every fighter, and a jutsu catalog that also holds every injectable jutsu and
+ * the sage mode activation, compacted as `fetchBattle` later returns it.
+ */
+export const buildStoredExtraState = (
+  extraState: ExtraState,
+  shared: Partial<Omit<ExtraState, "jutsus">>,
+  injectableJutsus: Jutsu[],
+): ExtraState =>
+  compactBattleCatalogs({
+    ...extraState,
+    ...shared,
+    jutsus: {
+      ...extraState.jutsus,
+      ...Object.fromEntries(injectableJutsus.map((jutsu) => [jutsu.id, jutsu])),
+      [SAGE_MODE_ACTIVATION_JUTSU_ID]: SAGE_MODE_ACTIVATION_JUTSU,
+    },
+  });

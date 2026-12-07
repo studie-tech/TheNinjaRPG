@@ -34,6 +34,26 @@ export const maskBattle = (battle: Battle, userId: string): ReturnedBattle => ({
 });
 
 /**
+ * A new battle masked for one viewer in the form `getBattle` reads it back: the stored
+ * JSON columns carry no Date objects or undefined values.
+ */
+export const maskStartedBattle = (battle: Battle, userId: string): ReturnedBattle => {
+  const masked = maskBattle(battle, userId);
+  const stored: Pick<
+    ReturnedBattle,
+    "usersState" | "usersEffects" | "groundEffects" | "extraState"
+  > = JSON.parse(
+    JSON.stringify({
+      usersState: masked.usersState,
+      usersEffects: masked.usersEffects,
+      groundEffects: masked.groundEffects,
+      extraState: masked.extraState,
+    }),
+  );
+  return { ...masked, ...stored };
+};
+
+/**
  * Masks user state to hide private information from other players.
  * Returns public state for opponents and full state for the session user.
  */

@@ -1860,7 +1860,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     onSuccess: async (data, _variables, revision) => {
       document.body.style.cursor = "default";
       if (data.success) {
-        if (data.battleId) loadBattle(data.battleId);
+        if (data.battleId) loadBattle(data.battleId, data.battle);
         showActionReadinessToast(data);
         await updateUser(data, { revision, refetch: false });
       } else {

@@ -30,14 +30,12 @@ import {
 } from "drizzle-orm";
 import { type AnyMySqlColumn, alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
-import type { CombatCacheSnapshot } from "@/deltas/combat";
 import {
   BATTLE_ARENA_HEAL_COST,
   type BattleDataEntryType,
   type BattleOutcome,
   type BattleType,
   type BattleTypes,
-  type CombatBiome,
   type CombatStatName,
   CombatStatNames,
   ELITE_JONIN_JUTSU_ADVANCED_XP_TO_LEVEL,
@@ -57,7 +55,6 @@ import {
   MasteryNames,
   PoolTypes,
   PRACTICE_BATTLE_TYPES,
-  SAGE_MODE_ACTIVATION_JUTSU_ID,
   STEALTH_POST_COMBAT_COOLDOWN_SECONDS,
   type TimedMasteryName,
   type TrainingSpeed,
@@ -110,7 +107,6 @@ import {
 } from "@/drizzle/schema";
 import { matchBloodrightSnapshot } from "@/libs/bloodright";
 import type { CaravanBattleState } from "@/libs/caravan";
-import { compactBattleCatalogs } from "@/libs/combat/catalog";
 import type { QueuedBattleTraining } from "@/libs/combat/initiation";
 import { petsAllowedInBattle } from "@/libs/combat/pets";
 import { sendsToHospital } from "@/libs/combat/settlement";
@@ -120,9 +116,6 @@ import type { DungeonBattleState } from "@/libs/dungeon";
 import { fetchDmgConfig } from "@/libs/gamesettings";
 import { withMercenaryParticipation } from "@/libs/objectiveWar";
 import { petExperienceGainSql } from "@/libs/pets/experience";
-import { SAGE_MODE_ACTIVATION_JUTSU } from "@/libs/sageMode";
-import type { TerritoryCompetitor } from "@/libs/territoryWar";
-import type { RegenerationPeriod } from "@/libs/timedBuffs";
 import {
   leaveCombatStatus,
   withoutCaravanEscort,
@@ -882,7 +875,10 @@ export const listUserItemForInitiateBattle = (
     },
   });
 
-/** Build the `jutsu` listing for `initiateBattle`, using predicates on `injectableInBattle`. */
+/**
+ * Build the `jutsu` listing for `initiateBattle`, using predicates on `injectableInBattle`,
+ * when a concurrent edit prevents hydrating them from `jutsuDefinitions`.
+ */
 export const listJutsuForInitiateBattle2 = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({ where: eq(jutsu.injectableInBattle, true) });
 
@@ -967,102 +963,30 @@ export const listJutsuForInitiateBattle3 = (
       ),
   });
 
-/** Build the `battle` insert for `createBattle`. */
+/**
+ * Build the `battle` insert for `createBattle`, from the battle exactly as it is stored:
+ * its extraState already holds the shared catalogs (see `buildStoredExtraState`).
+ */
 export const insertBattleForCreateBattle = (
   client: Pick<DrizzleClient, "insert">,
-  battleId: string,
-  battleType: BattleType,
-  background: CombatBiome,
-  usersState: import("@/libs/combat/types").BattleUserState[],
-  userEffects: import("@/libs/combat/types").UserEffect[],
-  groundEffects: import("@/libs/combat/types").BattleEffect[],
-  gridSize: { width: number; height: number },
-  extraState: import("@/libs/combat/types").ExtraState,
-  profileCacheSnapshots: { [k: string]: CombatCacheSnapshot },
-  pvpExperienceScaling: undefined | number,
-  previousBattleResults: null | { count: number }[],
-  energyRegeneration: { [k: string]: number },
-  energyRegenerationPeriods: { [k: string]: RegenerationPeriod[] },
-  energyCapacity: { [k: string]: number },
-  injectableJutsus: import("@/drizzle/schema").Jutsu[],
-  dmgConfig: import("@/libs/combat/constants").DmgConfig,
-  sharedCooldowns: Record<string, number>,
-  settings: import("@/drizzle/schema").GameSetting[],
-  initialDurability: Record<string, Record<string, number>>,
-  info: {
-    hunting?: undefined | import("@/validators/hunting").HuntingBattleState;
-    questBattleSource?: undefined | { questId: string; objectiveId: string };
-    warCamp?: undefined | import("@/drizzle/schema").WarCamp;
-    raidQuestId?: undefined | string;
-    forceKeepPools?: undefined | false | true;
-  },
-  territoryWarEvent:
-    | undefined
-    | null
-    | import("@/drizzle/schema").TerritoryWar
-    | import("@/drizzle/schema").TerritoryWar,
-  territoryCompetitors: { [k: string]: TerritoryCompetitor },
-  raidInitialBossHp: undefined | number,
-  raidParticipations:
-    | never[]
-    | Pick<import("@/drizzle/schema").RaidParticipation, "userId" | "battleCount">[],
-  sectorExclusiveRaids: never[] | import("@/drizzle/schema").Quest[],
-  rankedTopPlayersLP: number[],
-  rewardScaling: number,
-  startTime: Date,
-  activeUserId: undefined | string,
+  stored: CompleteBattle,
 ) =>
   client.insert(battle).values({
-    id: battleId,
-    battleType: battleType,
-    background: background,
-    usersState: usersState,
-    usersEffects: userEffects,
-    groundEffects: groundEffects,
-    width: gridSize.width,
-    height: gridSize.height,
-    ...packBattleExtraState(
-      compactBattleCatalogs({
-        ...extraState,
-        profileCacheSnapshots,
-        pvpExperienceScaling,
-        energyRewardEligible: (previousBattleResults?.[0]?.count ?? 0) === 0,
-        energyRegeneration,
-        energyRegenerationPeriods,
-        energyCapacity,
-        jutsus: {
-          ...extraState.jutsus,
-          ...Object.fromEntries(injectableJutsus.map((j) => [j.id, j])),
-          [SAGE_MODE_ACTIVATION_JUTSU_ID]: SAGE_MODE_ACTIVATION_JUTSU,
-        },
-        dmgConfig: dmgConfig,
-        sharedCooldowns,
-        settings: settings,
-        initialDurability: initialDurability,
-        hunting: info.hunting,
-        questBattleSource: info.questBattleSource,
-        warCamp: info.warCamp,
-        territoryWar: territoryWarEvent
-          ? {
-              id: territoryWarEvent.id,
-              competitors: territoryCompetitors,
-            }
-          : undefined,
-        raidQuestId: info.raidQuestId,
-        raidInitialBossHp: raidInitialBossHp,
-        raidStartBattleCount: Object.fromEntries(
-          raidParticipations.map((p) => [p.userId, p.battleCount]),
-        ),
-        sectorExclusiveRaids: sectorExclusiveRaids,
-        topPlayersLP: rankedTopPlayersLP,
-      }),
-    ),
-    rewardScaling: rewardScaling,
-    createdAt: startTime,
-    updatedAt: startTime,
-    roundStartAt: startTime,
-    activeUserId: activeUserId,
-    forceKeepPools: info.forceKeepPools ?? false,
+    id: stored.id,
+    battleType: stored.battleType,
+    background: stored.background,
+    usersState: stored.usersState,
+    usersEffects: stored.usersEffects,
+    groundEffects: stored.groundEffects,
+    width: stored.width,
+    height: stored.height,
+    ...packBattleExtraState(stored.extraState),
+    rewardScaling: stored.rewardScaling,
+    createdAt: stored.createdAt,
+    updatedAt: stored.updatedAt,
+    roundStartAt: stored.roundStartAt,
+    activeUserId: stored.activeUserId,
+    forceKeepPools: stored.forceKeepPools,
   });
 
 /**
