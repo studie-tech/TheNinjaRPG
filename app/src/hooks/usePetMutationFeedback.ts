@@ -33,6 +33,24 @@ export const usePetMutationFeedback = ({
     onOwnerUpdate?.(result);
     await Promise.all([invalidatePetData(), updateUser(result, { revision })]);
   };
+  /**
+   * Finish a pet action whose confirmed result patches the views it captured; a rejection
+   * may follow a changed snapshot, so it reloads them.
+   */
+  const finishPetAction = async (
+    result: UserDeltaResponse,
+    revision: number | undefined,
+    reconcile: () => Promise<void>,
+    hideSuccess = true,
+  ) => {
+    setMessage(result.success ? null : result.message);
+    showMutationToast(result, { hideSuccess, hideError: true });
+    onOwnerUpdate?.(result);
+    await Promise.all([
+      result.success ? reconcile() : invalidatePetData(),
+      updateUser(result, { revision }),
+    ]);
+  };
   const failMutation = async (cause: { message: string }) => {
     setMessage(cause.message);
     // A failed response can follow a committed write; reload before offering it again.
@@ -48,5 +66,11 @@ export const usePetMutationFeedback = ({
     variables: unknown,
     revision: number | undefined,
   ) => finish(result, variables, revision, true);
-  return { invalidatePetData, finishMutation, finishQuietMutation, failMutation };
+  return {
+    invalidatePetData,
+    finishMutation,
+    finishQuietMutation,
+    finishPetAction,
+    failMutation,
+  };
 };

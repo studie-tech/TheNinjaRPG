@@ -4,12 +4,16 @@ import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import {
   getAssignedPetCollection,
   getAssignedPetExperience,
+  getPetActionCollection,
+  getPetActionView,
   getSavedPetSettings,
   getSavedPetSettingsCollection,
   getSavedPetSettingsOwnerPatch,
+  type PetActionUpdate,
 } from "@/deltas/pets";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import type { useUserInfo } from "@/utils/UserContext";
+import type { InventoryQuantityChange } from "@/validators/inventory";
 
 /** Reconcile committed companion settings and XP across the initiating pet view and shared collection. */
 export const usePetCacheUpdate = (
@@ -47,6 +51,29 @@ export const usePetCacheUpdate = (
       ),
     ]);
   };
+  /**
+   * Reconcile a confirmed care, selection, loadout, evolution or release action in the
+   * captured views; other pet views and unknown revisions are refetched.
+   */
+  const updatePetAction = async (
+    update: PetActionUpdate | undefined,
+    snapshot: ReturnType<typeof preparePetUpdate>,
+    inventoryChanges?: InventoryQuantityChange[],
+  ) => {
+    await Promise.all([
+      utils.pets.getPet.invalidate(undefined, {
+        predicate: (query) => hashKey(query.queryKey) !== hashKey(snapshot.pet.key),
+      }),
+      pet.updateCache(
+        (current) => getPetActionView(current, update, inventoryChanges),
+        snapshot.pet,
+      ),
+      collection.updateCache(
+        (current) => getPetActionCollection(current, update),
+        snapshot.collection,
+      ),
+    ]);
+  };
   /** Capture account and pet caches together before a deterministic settings save. */
   const prepareSettingsUpdate = () => ({
     user: userCache.prepareUserUpdate(),
@@ -80,5 +107,11 @@ export const usePetCacheUpdate = (
       ),
     ]);
   };
-  return { preparePetUpdate, updatePet, prepareSettingsUpdate, updateSettings };
+  return {
+    preparePetUpdate,
+    updatePet,
+    updatePetAction,
+    prepareSettingsUpdate,
+    updateSettings,
+  };
 };

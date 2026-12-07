@@ -4,11 +4,16 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
   getAcquirePetUserUpdate,
+  getActivatedPetUpdate,
   getActivatePetUserUpdate,
   getAssignExperienceUserUpdate,
+  getFedPetUpdate,
   getFeedPetUserUpdate,
+  getRankedUpPetUpdate,
+  getReleasedPetUpdate,
   getReleasePetUserUpdate,
   getRevealedPetPotentialUserUpdate,
+  getSavedPetAbilitiesUpdate,
   getSavedPetSettingsUpdate,
   getTransferPetExperienceUpdate,
   getUnchangedPetUserUpdate,
@@ -35,6 +40,7 @@ import {
   PET_SANCTUARY_NAME,
   PET_SEICHI_SILVER_COST,
   PetGenders,
+  PetGenerationStatuses,
   type PetPaymentCurrency,
   PetSpawnPositions,
 } from "@/drizzle/constants";
@@ -173,6 +179,46 @@ const petSettingsResponseSchema = userDeltaResponseSchema.extend({
       spawnPosition: z.enum(PetSpawnPositions),
       aiRules: z.array(AiRule),
       includeDefaultRules: z.boolean(),
+    })
+    .optional(),
+});
+
+/** Care, selection, loadout, evolution and release responses expose only committed pet columns. */
+const petActionResponseSchema = userDeltaResponseSchema.extend({
+  petUpdate: z
+    .object({
+      pets: z.array(
+        z.object({
+          id: z.string(),
+          previousRevision: z.number(),
+          patch: z.object({
+            revision: z.number(),
+            updatedAt: z.date(),
+            storedExperience: z.number().optional(),
+            lastFedAt: z.date().nullable().optional(),
+            jutsuIds: z.array(z.string()).optional(),
+            skillIds: z.array(z.string()).optional(),
+            rank: z.number().optional(),
+            generationAttempts: z.number().optional(),
+            generationStatus: z.enum(PetGenerationStatuses).optional(),
+            generationStartedAt: z.date().nullable().optional(),
+          }),
+        }),
+      ),
+      activePetId: z.string().nullable().optional(),
+      releasedPetId: z.string().optional(),
+      view: z
+        .object({
+          petId: z.string(),
+          canFeed: z.boolean().optional(),
+          feedAvailableAt: z.date().nullable().optional(),
+          unusedExperienceGained: z.number().optional(),
+          canRankUp: z.boolean().optional(),
+          rankUpReason: z.string().nullable().optional(),
+          remainingGenerations: z.number().optional(),
+          generationRetryAt: z.date().nullable().optional(),
+        })
+        .optional(),
     })
     .optional(),
 });
@@ -418,7 +464,7 @@ export const petsRouter = createTRPCRouter({
   /** Move both unused XP banks with their companions when changing the active selection. */
   activatePet: protectedProcedure
     .input(petSelectionSchema)
-    .output(userDeltaResponseSchema)
+    .output(petActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const {
         user: initialUser,
@@ -472,6 +518,12 @@ export const petsRouter = createTRPCRouter({
                 userUpdatedAt: user.updatedAt,
                 now,
               }),
+              petUpdate: getActivatedPetUpdate({
+                pet,
+                previous,
+                ownerPetExperience: settledPetExperience(user, readiness),
+                now,
+              }),
             },
             readiness,
             ctx.drizzle,
@@ -482,7 +534,7 @@ export const petsRouter = createTRPCRouter({
   /** Equip published pet jutsus and activated skills within the companion's rarity-based slots. */
   updateAbilities: protectedProcedure
     .input(updatePetAbilitiesSchema)
-    .output(userDeltaResponseSchema)
+    .output(petActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const [{ user: initialUser, pet, settings }, abilities] = await Promise.all([
         fetchPetOwner(ctx.drizzle, ctx.userId, input.petId),
@@ -516,6 +568,7 @@ export const petsRouter = createTRPCRouter({
               success: true,
               message: "Companion abilities updated.",
               ...getUnchangedPetUserUpdate(),
+              petUpdate: getSavedPetAbilitiesUpdate(pet, input, changed),
             },
             readiness,
             ctx.drizzle,
@@ -527,7 +580,7 @@ export const petsRouter = createTRPCRouter({
   feedPet: protectedProcedure
     .input(feedPetSchema)
     .output(
-      userDeltaResponseSchema.extend({
+      petActionResponseSchema.extend({
         inventoryChanges: z.array(inventoryQuantityChangeSchema).optional(),
       }),
     )
@@ -609,6 +662,11 @@ export const petsRouter = createTRPCRouter({
             questData,
           ),
           message: `${pet.name} enjoyed its meal and gained ${experience.toLocaleString("en-US")} companion experience.`,
+          // A queued award settled by the same statement leaves the pet bank to a refetch.
+          petUpdate:
+            readiness.set.petExperience === undefined
+              ? getFedPetUpdate({ pet, isActive, experience, now })
+              : undefined,
         },
         readiness,
         ctx.drizzle,
@@ -878,7 +936,7 @@ export const petsRouter = createTRPCRouter({
   /** Remove an owned companion and discard only its own unused XP bank. */
   releasePet: protectedProcedure
     .input(petSelectionSchema)
-    .output(userDeltaResponseSchema)
+    .output(petActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const {
         user: initialUser,
@@ -924,6 +982,7 @@ export const petsRouter = createTRPCRouter({
               ? {
                   success: true,
                   ...getUnchangedPetUserUpdate(),
+                  petUpdate: getReleasedPetUpdate(pet, false),
                   message:
                     "Your companion returned to the sanctuary. Its progress and unused experience were removed.",
                 }
@@ -955,6 +1014,7 @@ export const petsRouter = createTRPCRouter({
               {
                 success: true,
                 ...getReleasePetUserUpdate(),
+                petUpdate: getReleasedPetUpdate(pet, true),
                 message:
                   "Your companion returned to the sanctuary. Its progress and unused experience were removed.",
               },
@@ -1167,7 +1227,7 @@ export const petsRouter = createTRPCRouter({
   /** Evolve an eligible companion for free and require art for its new rank. */
   rankUp: protectedProcedure
     .input(petSelectionSchema)
-    .output(userDeltaResponseSchema)
+    .output(petActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const {
         user: initialUser,
@@ -1203,6 +1263,7 @@ export const petsRouter = createTRPCRouter({
             {
               success: true,
               ...getUnchangedPetUserUpdate(),
+              petUpdate: getRankedUpPetUpdate(pet, user, changed),
               message: `Your companion is now ${next.name}. Generate its evolved appearance to continue training.`,
             },
             readiness,
@@ -1531,6 +1592,16 @@ const updateOwnedPetOnce = async (
     readiness,
   );
   return result.rowsAffected > 0 ? now : undefined;
+};
+
+/**
+ * The owner XP bank a guarded statement leaves unchanged, or undefined when the statement
+ * also settles a queued award whose amount only the database knows.
+ */
+const settledPetExperience = (user: UserData, readiness: ActionReadinessWrite) => {
+  const queued = readiness.set.petExperience;
+  if (queued === undefined) return user.petExperience;
+  return typeof queued === "number" ? queued : undefined;
 };
 
 /** Owner state the adoption, care and evolution guards read. */

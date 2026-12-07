@@ -16,6 +16,7 @@ import * as client from "@/app/_trpc/client";
 import * as toastUi from "@/components/ui/use-toast";
 import {
   getAssignExperienceUserUpdate,
+  getFedPetUpdate,
   getSavedPetSettingsUpdate,
 } from "@/deltas/pets";
 import type { UserPatch, UserUpdateOptions } from "@/deltas/profile";
@@ -1838,7 +1839,12 @@ it.each([false, true])(
   },
 );
 
-it("reads the pet bank once after feeding and takes the meal from the cached inventory", async () => {
+it("reconciles a meal in the pet view, collection and inventory without reading them again", async () => {
+  const collectionKey = getQueryKey(testApi.pets.getCollection, undefined, "query");
+  queryClient.setQueryData(collectionKey, {
+    pets: data.pets,
+    activePetId: data.activePetId,
+  });
   const cachedOwner = observeProfileCache();
   const inventoryKey = getQueryKey(testApi.item.getUserItems, undefined, "query");
   const other = { id: "other", itemId: "tea", quantity: 1 };
@@ -1846,12 +1852,19 @@ it("reads the pet bank once after feeding and takes the meal from the cached inv
     { id: "meal", itemId: "rice", quantity: 2 },
     other,
   ]);
+  const fedAt = new Date();
   feed.mockImplementation(() => ({
     success: true,
     message: "Companion gained 500 companion experience.",
     userPatch: { updatedAt: new Date(owner.updatedAt.getTime() + 1000) },
     userDelta: { petExperience: 500 },
     inventoryChanges: [{ id: "meal", itemId: "rice", beforeQuantity: 2, quantity: 1 }],
+    petUpdate: getFedPetUpdate({
+      pet: data.pet!,
+      isActive: true,
+      experience: 500,
+      now: fedAt,
+    }),
   }));
   const view = mount();
   await view.findAllByRole("button", { name: "Feed one meal" });
@@ -1870,8 +1883,20 @@ it("reads the pet bank once after feeding and takes the meal from the cached inv
     expect(cachedOwner()?.petExperience).toBe(owner.petExperience + 500),
   );
   await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-  // The confirmed owner update does not repeat the pet-bank read the mutation started.
-  expect(getPet).toHaveBeenCalledTimes(1);
+  // The confirmed meal patches the pet views instead of reading them again.
+  expect(getPet).not.toHaveBeenCalled();
+  expect(queryClient.getQueryState(collectionKey)?.isInvalidated).toBe(false);
+  const fed = queryClient.getQueryData<PetView>(
+    getQueryKey(testApi.pets.getPet, { petId: "companion" }, "query"),
+  );
+  expect(fed).toMatchObject({
+    canFeed: false,
+    unusedExperience: data.unusedExperience + 500,
+    pet: { revision: 1 },
+    feedMeals: [{ id: "meal", quantity: 1 }],
+  });
+  expect(fed?.pet?.lastFedAt).toEqual(fedAt);
+  expect(await view.findByText(/Next meal available in/)).toBeDefined();
   expect(queryClient.getQueryData(inventoryKey)).toEqual([
     { id: "meal", itemId: "rice", quantity: 1 },
     other,
