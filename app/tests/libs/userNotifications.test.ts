@@ -113,7 +113,7 @@ describe("getUserFactionNotifications", () => {
     ]);
   });
 
-  it("labels village wars and raids for direct parties and supporters alike", () => {
+  it("names the opposing village in wars and raids for direct parties and supporters", () => {
     const type = "VILLAGE_WAR";
     const allies = [{ villageId: "home", supportVillageId: "friend" }];
     expect(
@@ -148,12 +148,9 @@ describe("getUserFactionNotifications", () => {
         ],
       }),
     ).toEqual(
-      [
-        "At war: attacking Home",
-        "At war: defending vs Foe",
-        "Supporting Friend attacking Foe",
-        "Supporting Friend defending vs another village",
-      ].map((name) => ({ href: "/townhall", name, color: "red", alwaysShow: true })),
+      ["War vs Home", "War vs Foe", "War vs Foe", "War vs another village"].map(
+        (name) => ({ href: "/townhall", name, color: "red", alwaysShow: true }),
+      ),
     );
   });
 
@@ -202,7 +199,7 @@ describe("getUserFactionNotifications", () => {
     ).toEqual([
       "Shrine under attack (Sector 4)",
       "Sector under attack (Sector 7)",
-      "At war: defending vs Foe",
+      "War vs Foe",
       "Raid (Sector 1)",
     ]);
   });

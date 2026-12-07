@@ -102,21 +102,11 @@ export const getUserFactionNotifications = (
       (w) => (w.type === "VILLAGE_WAR" || w.type === "WAR_RAID") && !!warSideOf(w),
     ) ?? [];
   for (const w of villageWars) {
-    const isAttacker = w.attackerVillageId === user?.villageId;
-    const isDefender = w.defenderVillageId === user?.villageId;
-    const isAttackerAlly = warSideOf(w) === w.attackerVillageId;
-    const defenderName = w.defenderVillage?.name ?? "another village";
-    const attackerName = w.attackerVillage?.name ?? "another village";
-    const label = isAttacker
-      ? `At war: attacking ${defenderName}`
-      : isDefender
-        ? `At war: defending vs ${attackerName}`
-        : isAttackerAlly
-          ? `Supporting ${attackerName} attacking ${defenderName}`
-          : `Supporting ${defenderName} defending vs ${attackerName}`;
+    const opponent =
+      warSideOf(w) === w.attackerVillageId ? w.defenderVillage : w.attackerVillage;
     notifications.push({
       href: "/townhall",
-      name: label,
+      name: `War vs ${opponent?.name ?? "another village"}`,
       color: "red",
       alwaysShow: true,
     });
