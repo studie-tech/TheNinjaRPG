@@ -5,6 +5,36 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the student's training clothes, open toes and single knife on its exact authored art", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-CCxiEpGjKR-8vj92Q5uPP-main-b704895cdf3b.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "legs")).toMatchObject({
+    profile: "training-wrap-trousers",
+    materialColors: { cloth: "blue", trim: "black", leather: "black" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "feet")?.profile).toBe(
+    "open-toe-training-sandals",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe("dagger");
+  expect(look?.layers.find((layer) => layer.slot === "FACE")?.profile).toBe(
+    "round-spectacles",
+  );
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps reviewed sprite identities on their shared native outfits without matching filename patterns", () => {
   const live =
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-97U7ui81xEMFFVz1Isn-z-main-17401b3d5ba7.webp",
