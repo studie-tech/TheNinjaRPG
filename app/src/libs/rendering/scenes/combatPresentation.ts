@@ -1,4 +1,5 @@
 import { Container, Graphics, Text } from "pixi.js";
+import type { CombatPlaybackFrame } from "@/libs/combat/playback";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { getEffectiveCurPool } from "@/libs/combat/util";
 import { NUMBER_FONT_FAMILY } from "@/libs/rendering/scenes/combatFeedback";
@@ -14,58 +15,77 @@ const STRIKE_LABELS: Partial<Record<CharacterAnimationName, string>> = {
   crossbow: "Ranged attack",
 };
 
-/** Public cues only: a replay must not disclose an opponent's hidden action or loadout. */
-export const combatPresentationEvents = (
+/** Knockouts the field has just reached; strikes are announced as their action starts. */
+export const combatKnockouts = (
   previous: ReturnedBattle,
   next: ReturnedBattle,
-  performed?: CombatPresentationAction,
 ): CombatAnnouncement[] => {
   if (previous.id !== next.id) return [];
   return next.usersState.flatMap((user): CombatAnnouncement[] => {
     const before = previous.usersState.find((row) => row.userId === user.userId);
     if (!before || user.hidden) return [];
-    if (
-      !user.isSummon &&
+    return !user.isSummon &&
       !user.risesAgain &&
       !user.fledBattle &&
       getEffectiveCurPool(before, "Health") > 0 &&
       getEffectiveCurPool(user, "Health") <= 0
-    )
-      return [
-        { kind: "knockout", name: user.username, detail: "K.O.", side: user.direction },
-      ];
-    const cue = user.spriteAction;
-    const detail = cue && STRIKE_LABELS[cue.animation];
-    if (!cue || !detail || cue.id === before.spriteAction?.id) return [];
-    // Only the recorded action belonging to this cue can describe it during windup.
-    const action =
-      performed?.actorId === user.userId && performed.cueId === cue.id
-        ? performed
-        : undefined;
-    const context = [
-      action?.type && `${action.type.charAt(0).toUpperCase()}${action.type.slice(1)}`,
-      (action?.round ?? next.round) !== undefined &&
-        `Round ${action?.round ?? next.round}`,
-      action?.apCost !== undefined && `${action.apCost} AP`,
-      action?.target && `Target ${action.target}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    return [
-      {
-        kind: "strike",
-        name: user.username,
-        detail: action?.name ?? detail,
-        side: user.direction,
-        ...(context ? { context } : {}),
-      },
-    ];
+      ? [
+          {
+            kind: "knockout",
+            name: user.username,
+            detail: "K.O.",
+            side: user.direction,
+          },
+        ]
+      : [];
   });
 };
 
 /**
- * A screen-space attack ribbon and knockout punctuation. It stays clear of the field's
- * centre during attacks, fits long names on phones and never intercepts game input.
+ * Public cues only: a replay must not disclose an opponent's hidden action or loadout.
+ * The action's own public record names it; otherwise only a recorded action bound to the
+ * same actor and cue may, and the animation's generic label is the last resort.
+ */
+export const combatStrikeAnnouncement = (
+  frame: Pick<CombatPlaybackFrame, "actorId" | "cueId" | "windup" | "action" | "round">,
+  performed?: CombatPresentationAction,
+): CombatAnnouncement | undefined => {
+  const user = frame.windup?.usersState.find((row) => row.userId === frame.actorId);
+  const cue = user?.spriteAction;
+  const label = cue && STRIKE_LABELS[cue.animation];
+  if (!user || user.hidden || !cue || !label || cue.id !== frame.cueId) return;
+  const recorded =
+    performed?.actorId === user.userId && performed.cueId === cue.id
+      ? performed
+      : undefined;
+  const action = frame.action ?? recorded;
+  // A round-ending action's frames already show the next round.
+  const round = recorded?.round ?? frame.round ?? frame.windup?.round;
+  const context = [
+    action?.type && `${action.type.charAt(0).toUpperCase()}${action.type.slice(1)}`,
+    round !== undefined && `Round ${round}`,
+    action?.apCost !== undefined && `${action.apCost} AP`,
+    recorded?.target && `Target ${recorded.target}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    kind: "strike",
+    name: user.username,
+    detail: action?.name || label,
+    side: user.direction,
+    ...(context ? { context } : {}),
+  };
+};
+
+/** How long an action's announcement plays before its fighter winds up. */
+export const STRIKE_ANNOUNCEMENT_LEAD_MS = 750;
+/** The ribbon fades out as the windup begins, so it never covers the animation. */
+const STRIKE_ANNOUNCEMENT_LIFE_MS = STRIKE_ANNOUNCEMENT_LEAD_MS + 150;
+
+/**
+ * A screen-space attack ribbon and knockout punctuation. Attacks are announced before they
+ * play, long names fit on phones, and the ribbon never intercepts game input.
  */
 export const createCombatPresentation = () => {
   const container = new Container({ label: "combat-presentation", eventMode: "none" });
@@ -131,8 +151,12 @@ export const createCombatPresentation = () => {
           event.kind !== "knockout" &&
           now < active.at + active.life)
       )
-        return;
-      active = { event, at: now, life: event.kind === "knockout" ? 1400 : 1800 };
+        return false;
+      active = {
+        event,
+        at: now,
+        life: event.kind === "knockout" ? 1400 : STRIKE_ANNOUNCEMENT_LIFE_MS,
+      };
       title.text = event.name;
       detail.text = announcementDetail(event);
       context.text = event.context ?? "";
@@ -140,6 +164,7 @@ export const createCombatPresentation = () => {
       detail.style.fontSize = event.kind === "knockout" ? 13 : 20;
       detail.style.lineHeight = event.kind === "knockout" ? 16 : 23;
       fittedWidth = 0;
+      return true;
     },
     animate: (
       now: number,

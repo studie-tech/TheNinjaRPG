@@ -14,7 +14,16 @@ const MAX_QUEUED_FRAMES = 8;
  * Decides which battle the field shows while committed actions replay in order. Rendering
  * lags the live battle, which stays authoritative for input and is always the final state.
  */
-export const createCombatPlayback = (initial: ReturnedBattle) => {
+export const createCombatPlayback = (
+  initial: ReturnedBattle,
+  options: {
+    /**
+     * Called as an action starts; returns how long its announcement leads the windup.
+     * The field holds its previous state meanwhile, so the announcement never covers it.
+     */
+    announce?: (frame: CombatPlaybackFrame, now: number) => number;
+  } = {},
+) => {
   let latest = initial;
   let presented = initial;
   let queue: CombatPlaybackFrame[] = [];
@@ -26,6 +35,8 @@ export const createCombatPlayback = (initial: ReturnedBattle) => {
         landedAt: number;
         cueAt?: number;
         travelling: boolean;
+        /** The announcement plays first; the windup starts at this scene time. */
+        leadUntil?: number;
       }
     | undefined;
   /** Log rows above this version belong to actions the field has not reached. */
@@ -44,16 +55,29 @@ export const createCombatPlayback = (initial: ReturnedBattle) => {
   };
 
   const start = (frame: CombatPlaybackFrame, now: number) => {
+    const lead = Math.max(0, options.announce?.(frame, now) ?? 0);
     current = {
       frame,
       landed: !frame.windup && !frame.travel,
       startedAt: now,
       landedAt: now,
       travelling: !frame.windup && !!frame.travel,
+      ...(lead > 0 && frame.windup ? { leadUntil: now + lead } : {}),
     };
-    presented = frame.windup ?? frame.travel ?? frame.battle;
     logVersion = current.landed ? frame.version : frame.version - 1;
+    if (current.leadUntil !== undefined) return;
+    presented = frame.windup ?? frame.travel ?? frame.battle;
     if (current.landed) record(frame);
+  };
+  /** The announcement has resolved; the actor now winds up from the timing origin. */
+  const release = (now: number) => {
+    if (!current || current.leadUntil === undefined || now < current.leadUntil)
+      return false;
+    current.leadUntil = undefined;
+    current.startedAt = now;
+    current.landedAt = now;
+    presented = current.frame.windup ?? current.frame.battle;
+    return true;
   };
   const land = (now: number) => {
     if (!current) return;
@@ -109,6 +133,8 @@ export const createCombatPlayback = (initial: ReturnedBattle) => {
         if (current || queue.length) finish();
         return presented;
       }
+      // The renderer reads the windup's cue only after this tick presents it.
+      if (release(now) || current?.leadUntil !== undefined) return presented;
       if (current && now - current.startedAt >= FRAME_TIMEOUT_MS) {
         land(now);
         current = undefined;

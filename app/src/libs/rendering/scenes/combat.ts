@@ -58,8 +58,10 @@ import { createCombatFeedback } from "@/libs/rendering/scenes/combatFeedback";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
 import {
   type CombatPresentationAction,
-  combatPresentationEvents,
+  combatKnockouts,
+  combatStrikeAnnouncement,
   createCombatPresentation,
+  STRIKE_ANNOUNCEMENT_LEAD_MS,
 } from "@/libs/rendering/scenes/combatPresentation";
 import { prepareCombatTerrain } from "@/libs/rendering/scenes/combatTerrain";
 import {
@@ -499,7 +501,21 @@ export const createCombatScene = async (options: {
       transform();
       invalidateHighlights();
     });
-    const playback = createCombatPlayback(initial.battle);
+    // An action's announcement plays first; its fighter winds up as the ribbon leaves.
+    const playback = createCombatPlayback(initial.battle, {
+      announce: (frame, now) => {
+        // A knockout landed by the previous action takes the ribbon; its strike waits for nothing.
+        if (combatKnockouts(lastPresented.battle, playback.presented()).length)
+          return 0;
+        const event = combatStrikeAnnouncement(
+          frame,
+          options.getSnapshot().presentationAction,
+        );
+        return event && presentation.show([event], now)
+          ? STRIKE_ANNOUNCEMENT_LEAD_MS
+          : 0;
+      },
+    });
     let lastFrameAt = 0;
     let lastPresented: CombatPresented = { battle: initial.battle };
     /** Future effect art downloads behind the fighters and effects already on the field. */
@@ -771,11 +787,7 @@ export const createCombatScene = async (options: {
             });
       let landedKnockout = false;
       if (!instant && presented !== lastPresented.battle) {
-        const announcements = combatPresentationEvents(
-          lastPresented.battle,
-          presented,
-          snapshot.presentationAction,
-        );
+        const announcements = combatKnockouts(lastPresented.battle, presented);
         landedKnockout = announcements.some((event) => event.kind === "knockout");
         presentation.show(announcements, clock);
       }

@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { DOMAdapter, Text } from "pixi.js";
+import {
+  buildPlaybackFrames,
+  createCombatPlaybackRecorder,
+} from "@/libs/combat/playback";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import {
-  combatPresentationEvents,
+  combatKnockouts,
+  combatStrikeAnnouncement,
   createCombatPresentation,
+  STRIKE_ANNOUNCEMENT_LEAD_MS,
 } from "@/libs/rendering/scenes/combatPresentation";
+import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
 beforeEach(() => {
   vi.spyOn(DOMAdapter.get(), "getCanvasRenderingContext2D").mockReturnValue(
@@ -34,14 +41,77 @@ const fighter = (overrides: Partial<ReturnedUserState> = {}) =>
     ...overrides,
   }) as ReturnedUserState;
 const battle = (user = fighter(), id = "battle") =>
-  ({ id, usersState: [user] }) as ReturnedBattle;
+  ({ id, round: 4, usersState: [user] }) as ReturnedBattle;
 const strike = { id: "cue", animation: "slash", longitude: 0, latitude: 0 } as const;
+const frame = (
+  user = fighter({ spriteAction: strike }),
+  cueId: string = strike.id,
+) => ({
+  actorId: user.userId,
+  cueId,
+  windup: battle(user),
+});
 
 describe("combat presentation cues", () => {
   it("announces the public identity and animation without requiring action metadata", () => {
+    expect(combatStrikeAnnouncement(frame())).toEqual({
+      kind: "strike",
+      name: "ANBU Member",
+      detail: "Slash",
+      side: "left",
+      context: "Round 4",
+    });
+  });
+
+  it("names a live action from its own public record, with its type, round and AP cost", () => {
+    // The action ended round 3, so the frame already shows round 4.
+    const action = {
+      name: "Chidori",
+      image: "chidori.png",
+      type: "jutsu",
+      apCost: 60,
+    };
     expect(
-      combatPresentationEvents(battle(), battle(fighter({ spriteAction: strike }))),
-    ).toEqual([{ kind: "strike", name: "ANBU Member", detail: "Slash", side: "left" }]);
+      combatStrikeAnnouncement({
+        ...frame(fighter({ spriteAction: { ...strike, animation: "spellcast" } })),
+        action,
+        round: 3,
+      } as never),
+    ).toEqual({
+      kind: "strike",
+      name: "ANBU Member",
+      detail: "Chidori",
+      side: "left",
+      context: "Jutsu · Round 3 · 60 AP",
+    });
+    // A hidden actor never discloses its action, whatever the frame carries.
+    expect(
+      combatStrikeAnnouncement({
+        ...frame(fighter({ spriteAction: strike, hidden: true })),
+        action,
+        round: 3,
+      } as never),
+    ).toBeUndefined();
+  });
+
+  it("keeps a hidden round-ending action's performed round without disclosing its details", () => {
+    const before = makeCompleteBattle({
+      round: 3,
+      usersState: [makeBattleUser("fighter", { username: "ANBU Member" })],
+    });
+    const recorder = createCombatPlaybackRecorder(before);
+    const after = structuredClone(before);
+    after.round = 4;
+    after.version += 1;
+    after.usersState[0]!.spriteAction = { ...strike, animation: "spellcast" };
+    // Hidden actions supply no public metadata, but their performed round is public.
+    recorder.record(after, before.version, "fighter", [], undefined, before.round);
+    const next = { ...after, playback: recorder.steps } as unknown as ReturnedBattle;
+    const [played] = buildPlaybackFrames(before as unknown as ReturnedBattle, next);
+    expect(recorder.steps[0]?.action).toBeUndefined();
+    expect(played?.action).toBeUndefined();
+    expect(combatStrikeAnnouncement(played!)?.context).toBe("Round 3");
+    expect(combatStrikeAnnouncement(played!)?.detail).toBe("Casting");
   });
 
   it("uses the recorded move, round, AP and tile only for its matching public actor and cue", () => {
@@ -49,39 +119,32 @@ describe("combat presentation cues", () => {
       actorId: "fighter",
       cueId: strike.id,
       name: "Dragon King's Impact",
-      round: 4,
+      round: 7,
       type: "jutsu",
       apCost: 40,
       target: "E5",
     };
-    const next = battle(fighter({ spriteAction: strike }));
-    expect(combatPresentationEvents(battle(), next, performed)).toEqual([
-      {
-        kind: "strike",
-        name: "ANBU Member",
-        detail: "Dragon King's Impact",
-        side: "left",
-        context: "Jutsu · Round 4 · 40 AP · Target E5",
-      },
-    ]);
+    expect(combatStrikeAnnouncement(frame(), performed)).toEqual({
+      kind: "strike",
+      name: "ANBU Member",
+      detail: "Dragon King's Impact",
+      side: "left",
+      context: "Jutsu · Round 7 · 40 AP · Target E5",
+    });
     for (const mismatch of [{ actorId: "other" }, { cueId: "queued-cue" }]) {
       expect(
-        combatPresentationEvents(battle(), next, { ...performed, ...mismatch }),
-      ).toEqual([
-        { kind: "strike", name: "ANBU Member", detail: "Slash", side: "left" },
-      ]);
+        combatStrikeAnnouncement(frame(), { ...performed, ...mismatch })?.detail,
+      ).toBe("Slash");
     }
     expect(
-      combatPresentationEvents(
-        battle(),
-        battle(fighter({ spriteAction: strike, hidden: true })),
+      combatStrikeAnnouncement(
+        frame(fighter({ spriteAction: strike, hidden: true })),
         performed,
       ),
-    ).toEqual([]);
+    ).toBeUndefined();
     expect(
-      combatPresentationEvents(battle(), next, { ...performed, apCost: undefined })[0]
-        ?.context,
-    ).toBe("Jutsu · Round 4 · Target E5");
+      combatStrikeAnnouncement(frame(), { ...performed, apCost: undefined })?.context,
+    ).toBe("Jutsu · Round 7 · Target E5");
   });
 
   it("fits long move names to two readable lines on phone fields and retains the cue long enough to read", () => {
@@ -111,40 +174,31 @@ describe("combat presentation cues", () => {
     expect(context!.width + context!.x).toBeLessThan(280);
     expect(context!.scale.x).toBeGreaterThanOrEqual(1);
     expect(presentation.container.eventMode).toBe("none");
-    presentation.animate(1500, false, 280, 190);
+    // The ribbon outlasts its lead only by its fade, so the animation plays unobstructed.
+    presentation.animate(STRIKE_ANNOUNCEMENT_LEAD_MS, false, 280, 190);
     expect(presentation.isPlaying()).toBe(true);
-    presentation.animate(1800, false, 280, 190);
+    expect(presentation.container.alpha).toBeGreaterThan(0.5);
+    presentation.animate(STRIKE_ANNOUNCEMENT_LEAD_MS + 150, false, 280, 190);
     expect(presentation.isPlaying()).toBe(false);
     presentation.dispose();
   });
 
-  it("does not repeat a delivered cue on refresh or announce an idle or walking fighter", () => {
-    const shown = battle(fighter({ spriteAction: strike }));
-    expect(combatPresentationEvents(shown, structuredClone(shown))).toEqual([]);
+  it("does not announce an idle or walking fighter, or a frame for another cue", () => {
     for (const animation of ["idle", "walk"] as const)
       expect(
-        combatPresentationEvents(
-          battle(),
-          battle(fighter({ spriteAction: { ...strike, animation } })),
+        combatStrikeAnnouncement(
+          frame(fighter({ spriteAction: { ...strike, animation } })),
         ),
-      ).toEqual([]);
-  });
-
-  it("announces repeated attacks when each has a new cue", () => {
-    expect(
-      combatPresentationEvents(
-        battle(fighter({ spriteAction: strike })),
-        battle(fighter({ spriteAction: { ...strike, id: "next" } })),
-      ),
-    ).toHaveLength(1);
+      ).toBeUndefined();
+    expect(combatStrikeAnnouncement(frame(undefined, "stale"))).toBeUndefined();
   });
 
   it("announces a knockout only when health crosses zero", () => {
     const defeated = battle(fighter({ curHealth: 0, spriteAction: strike }));
-    expect(combatPresentationEvents(battle(), defeated)).toEqual([
+    expect(combatKnockouts(battle(), defeated)).toEqual([
       { kind: "knockout", name: "ANBU Member", detail: "K.O.", side: "left" },
     ]);
-    expect(combatPresentationEvents(defeated, structuredClone(defeated))).toEqual([]);
+    expect(combatKnockouts(defeated, structuredClone(defeated))).toEqual([]);
   });
 
   it("keeps summon losses local and does not call fleeing or a boss's next form a knockout", () => {
@@ -154,44 +208,32 @@ describe("combat presentation cues", () => {
       { isSummon: true },
     ])
       expect(
-        combatPresentationEvents(
-          battle(),
-          battle(fighter({ curHealth: 0, ...overrides })),
-        ),
+        combatKnockouts(battle(), battle(fighter({ curHealth: 0, ...overrides }))),
       ).toEqual([]);
   });
 
   it("does not announce hidden fighters", () => {
     expect(
-      combatPresentationEvents(
-        battle(),
-        battle(fighter({ hidden: true, spriteAction: strike })),
-      ),
+      combatKnockouts(battle(), battle(fighter({ hidden: true, curHealth: 0 }))),
     ).toEqual([]);
   });
 
   it("does not announce existing deaths when loading another battle or a new fighter", () => {
     expect(
-      combatPresentationEvents(battle(), battle(fighter({ curHealth: 0 }), "other")),
+      combatKnockouts(battle(), battle(fighter({ curHealth: 0 }), "other")),
     ).toEqual([]);
     expect(
-      combatPresentationEvents(
-        battle(),
-        battle(fighter({ userId: "new", curHealth: 0 })),
-      ),
+      combatKnockouts(battle(), battle(fighter({ userId: "new", curHealth: 0 }))),
     ).toEqual([]);
   });
 
   it("keeps a knockout through subsequent strikes, then releases the result hold", () => {
     const presentation = createCombatPresentation();
     presentation.show(
-      combatPresentationEvents(battle(), battle(fighter({ curHealth: 0 }))),
+      combatKnockouts(battle(), battle(fighter({ curHealth: 0 }))),
       100,
     );
-    presentation.show(
-      combatPresentationEvents(battle(), battle(fighter({ spriteAction: strike }))),
-      200,
-    );
+    presentation.show([combatStrikeAnnouncement(frame())!], 200);
     expect(presentation.isFinishing()).toBe(true);
     // Expiration does not require the text or its textures to have rendered.
     presentation.animate(1500, false, 650, 400);
@@ -203,10 +245,7 @@ describe("combat presentation cues", () => {
 
   it("releases a knockout when the scene catches up offscreen", () => {
     const presentation = createCombatPresentation();
-    presentation.show(
-      combatPresentationEvents(battle(), battle(fighter({ curHealth: 0 }))),
-      0,
-    );
+    presentation.show(combatKnockouts(battle(), battle(fighter({ curHealth: 0 }))), 0);
     presentation.clear();
     expect(presentation.isFinishing()).toBe(false);
     expect(presentation.isPlaying()).toBe(false);
