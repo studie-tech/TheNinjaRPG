@@ -25,6 +25,7 @@ const originalMatchMedia = globalThis.matchMedia;
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   globalThis.matchMedia = originalMatchMedia;
 });
@@ -267,6 +268,47 @@ it("seeks backwards after a completed fall and stops frame callbacks for paused 
   expect(f.frames.size).toBe(0);
   f.scene.dispose();
   f.owner.abort();
+  expect(f.actor.dispose).toHaveBeenCalledTimes(1);
+  expect(f.game.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("holds rapid appearance edits and turns still, then resumes without continuously rendering the pause", async () => {
+  vi.useFakeTimers();
+  const f = await fixture();
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "walk");
+  f.tick(1000);
+  expect(f.actor.root.position.x).toBe(0);
+  expect(f.frames.size).toBe(0);
+  vi.advanceTimersByTime(200);
+  await f.scene.show({ version: 1, body: "female", layers: [] }, "walk");
+  f.tick(1200);
+  vi.advanceTimersByTime(200);
+  f.scene.rotate();
+  f.tick(1400);
+  expect(f.actor.root.rotation.y).toBeCloseTo(Math.PI / 3);
+  expect(f.actor.root.position.x).toBe(0);
+  expect(f.frames.size).toBe(0);
+  vi.advanceTimersByTime(299);
+  expect(f.frames.size).toBe(0);
+  vi.advanceTimersByTime(1);
+  expect(f.frames.size).toBe(1);
+  f.tick(1700);
+  f.tick(1800);
+  expect(f.actor.root.position.x).toBeCloseTo(0.1);
+  expect(f.errors).not.toHaveBeenCalled();
+});
+
+it("keeps explicit inspection running during an edit hold and cancels its pending wake on disposal", async () => {
+  vi.useFakeTimers();
+  const f = await fixture();
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "walk");
+  f.scene.setInspection({ direction: 3, playing: true, time: 0, origin: 1000 });
+  f.tick(1200);
+  expect(f.actor.root.position.x).toBeCloseTo(0.2);
+  expect(f.frames.size).toBe(1);
+  f.scene.dispose();
+  vi.advanceTimersByTime(1000);
+  expect(f.frames.size).toBe(0);
   expect(f.actor.dispose).toHaveBeenCalledTimes(1);
   expect(f.game.dispose).toHaveBeenCalledTimes(1);
 });
