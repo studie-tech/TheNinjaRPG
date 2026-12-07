@@ -129,6 +129,7 @@ export const createTravelScene = async (options: {
   const game = await createGameRenderer({
     ...options,
     surface: "travel",
+    characterCrowd: true,
     backgroundAlpha: 0.5,
     height: (width) =>
       options.mount.closest<HTMLElement>("[data-travel-viewport]")?.clientHeight ||

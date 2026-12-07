@@ -3,6 +3,7 @@ import { Container, type Renderer, Sprite } from "pixi.js";
 import {
   type CompositeCell,
   createCharacterComposites,
+  createCharacterRasterCache,
 } from "@/libs/rendering/characterComposites";
 import {
   CHARACTER_COMPOSITE_CELL,
@@ -23,7 +24,7 @@ it("retains distinct native poses for a 100-player crowd without evicting visibl
   for (const rig of rigs) rig.destroy();
 });
 
-it("uploads a rasterized pose once, shares it, and redraws it after a context reset", () => {
+it("uploads a rasterized pose once, shares it, and redraws it from the CPU pose after a context reset", () => {
   const sources: Sprite[] = [];
   const render = vi.fn(({ container }: { container: Container }) => {
     for (const holder of container.children)
@@ -36,6 +37,7 @@ it("uploads a rasterized pose once, shares it, and redraws it after a context re
     pixelsPerUnit: 2,
     pageSize: 4,
     maxPages: 1,
+    rasters: createCharacterRasterCache(),
   });
   const rig = new Container(),
     other = new Container();
@@ -53,7 +55,8 @@ it("uploads a rasterized pose once, shares it, and redraws it after a context re
   cache.reset();
   cache.acquire("same", rig, rasterize);
   cache.flush();
-  expect(rasterize).toHaveBeenCalledTimes(2);
+  expect(render).toHaveBeenCalledTimes(2);
+  expect(rasterize).toHaveBeenCalledTimes(1);
   cache.release(cell);
   cache.release(cell);
   cache.destroy();
@@ -67,6 +70,7 @@ it("removes failed rasterization work and permits the actor to request its pose 
     cellSize: 2,
     pixelsPerUnit: 2,
     pageSize: 4,
+    rasters: createCharacterRasterCache(),
   });
   const rig = new Container();
   const failed = cache.acquire("broken", rig, () => new Uint8Array(4))!;
@@ -115,7 +119,7 @@ it("reuses cropped poses after GPU eviction while preserving translucent edge pi
     cellSize: 4,
     pageSize: 4,
     maxPages: 1,
-    rasterBudget: 32,
+    rasters: createCharacterRasterCache(32),
   });
   const rig = new Container();
   const pixels = new Uint8Array(64);
@@ -144,7 +148,6 @@ it("reuses cropped poses after GPU eviction while preserving translucent edge pi
   expect(cache.stats().rasterBytes).toBe(8);
   cache.release(cell);
   cache.destroy();
-  expect(cache.stats().rasterBytes).toBe(0);
   rig.destroy();
 });
 
@@ -153,7 +156,7 @@ it("evicts cropped CPU poses within their byte budget", () => {
     cellSize: 2,
     pageSize: 2,
     maxPages: 1,
-    rasterBudget: 4,
+    rasters: createCharacterRasterCache(4),
   });
   const rig = new Container(),
     rasterize = vi.fn(
@@ -178,6 +181,7 @@ it("spreads CPU poses across frames within the flush budget, drawing figures wit
     pageSize: 8,
     rasterMsPerFlush: 4,
     now: () => clock,
+    rasters: createCharacterRasterCache(),
   });
   const rasterizeIn = (ms: number) => () => {
     clock += ms;
@@ -219,6 +223,7 @@ it("drops a deferred pose its rig has moved past and reports only the pose it sh
     pageSize: 8,
     rasterMsPerFlush: 4,
     now: () => clock,
+    rasters: createCharacterRasterCache(),
   });
   const rasterize = vi.fn(() => {
     clock += 10;
@@ -240,4 +245,66 @@ it("drops a deferred pose its rig has moved past and reports only the pose it sh
   cache.destroy();
   first.destroy();
   second.destroy();
+});
+
+it("lets the next compositor reuse CPU poses of the same geometry", () => {
+  const rasters = createCharacterRasterCache();
+  const create = (cellSize: number) =>
+    createCharacterComposites({ render: vi.fn() } as unknown as Renderer, {
+      cellSize,
+      pixelsPerUnit: 2,
+      pageSize: 4,
+      rasters,
+    });
+  const rig = new Container();
+  const rasterize = vi.fn((size: number) => new Uint8Array(size * size * 4).fill(255));
+  const first = create(2);
+  first.acquire("pose", rig, () => rasterize(2));
+  first.flush();
+  first.destroy();
+  const next = create(2);
+  const cell = next.acquire("pose", rig, () => rasterize(2))!;
+  next.flush();
+  expect(cell.isPending).toBe(false);
+  expect(rasterize).toHaveBeenCalledTimes(1);
+  next.destroy();
+  // A compositor of another cell size draws its own pose.
+  const larger = create(4);
+  larger.acquire("pose", rig, () => rasterize(4));
+  larger.flush();
+  expect(rasterize).toHaveBeenCalledTimes(2);
+  larger.destroy();
+  rig.destroy();
+});
+
+it("recycles idle frames past its soft page limit and grows only while every frame is shown", () => {
+  const cache = createCharacterComposites({ render: vi.fn() } as unknown as Renderer, {
+    cellSize: 2,
+    pixelsPerUnit: 2,
+    pageSize: 4,
+    softPages: 1,
+    maxPages: 3,
+    rasters: createCharacterRasterCache(),
+  });
+  const rasterize = () => new Uint8Array(16).fill(255);
+  const rigs = Array.from({ length: 4 }, () => new Container());
+  // One rig steps through ten poses, releasing each: one page serves the whole cycle.
+  let shown = cache.acquire("step-0", rigs[0]!, rasterize)!;
+  for (let step = 1; step < 10; step++) {
+    cache.flush();
+    const next = cache.acquire(`step-${step}`, rigs[0]!, rasterize)!;
+    cache.release(shown);
+    shown = next;
+  }
+  cache.flush();
+  expect(cache.stats().pages).toBe(1);
+  // Four poses on screen at once fill the page; a fifth needs another one.
+  const held = rigs.slice(1).map((rig, index) => cache.acquire(`held-${index}`, rig))!;
+  expect(held.every(Boolean)).toBe(true);
+  expect(cache.stats().pages).toBe(1);
+  const extra = new Container();
+  expect(cache.acquire("held-extra", extra)).not.toBeNull();
+  expect(cache.stats().pages).toBe(2);
+  cache.destroy();
+  for (const rig of [...rigs, extra]) rig.destroy();
 });

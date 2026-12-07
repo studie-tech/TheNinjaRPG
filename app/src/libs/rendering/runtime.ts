@@ -12,6 +12,7 @@ import { createCharacterComposites } from "@/libs/rendering/characterComposites"
 import {
   CHARACTER_COMPOSITE_CELL,
   CHARACTER_COMPOSITE_PAGE_SIZE,
+  CHARACTER_COMPOSITE_SOFT_PAGES,
   CHARACTER_PIXELS_PER_UNIT,
   CHARACTER_PREVIEW_COMPOSITE_CELL,
   CHARACTER_PREVIEW_COMPOSITE_MAX_PAGES,
@@ -63,6 +64,11 @@ export const createGameRenderer = async (options: {
   characterCatalog?: CharacterCatalog;
   /** Detailed character portraits own their compositor; gameplay keeps its native density. */
   characterResolution?: "gameplay" | "preview";
+  /**
+   * Crowded scenes (travel) grow their composite atlas to its full page limit before recycling
+   * idle frames; others recycle after CHARACTER_COMPOSITE_SOFT_PAGES.
+   */
+  characterCrowd?: boolean;
   /** Labels this renderer in failure reports and frame metrics. */
   surface: RendererSurface;
   mount: HTMLElement;
@@ -176,6 +182,7 @@ export const createGameRenderer = async (options: {
     ...(options.characterResolution === "preview"
       ? { maxPages: CHARACTER_PREVIEW_COMPOSITE_MAX_PAGES }
       : {}),
+    ...(options.characterCrowd ? {} : { softPages: CHARACTER_COMPOSITE_SOFT_PAGES }),
   });
   const canvas = renderer.canvas as HTMLCanvasElement;
   canvas.style.display = "block";
