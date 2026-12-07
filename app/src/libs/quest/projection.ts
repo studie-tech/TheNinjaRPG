@@ -104,7 +104,9 @@ export const mockAchievementHistoryEntries = (
       questVersion: null,
       quest: a,
       endAt: null,
-      startedAt: new Date(),
+      // A fixed date keeps unchanged profiles deep-equal between reads, so the client cache
+      // shares them; quest trackers treat a placeholder's clock as not yet started.
+      startedAt: new Date(a.createdAt),
       /** `id` is the quest id here (placeholder); real `QuestHistory.id` is a nanoid ≠ `questId`. */
     }));
 };
