@@ -4229,7 +4229,7 @@ export const processUsersForBattle = async (
     settings: GameSetting[];
     relations: VillageAlliance[];
     wars: BattleWar[];
-    villages: Village[];
+    villages: Pick<Village, "id" | "sector">[];
     defaultProfile: AiProfile;
     battleType: BattleType;
     hide: boolean;

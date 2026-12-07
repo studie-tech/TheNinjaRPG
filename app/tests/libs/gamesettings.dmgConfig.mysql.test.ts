@@ -2,7 +2,11 @@ import { beforeEach, expect, it } from "bun:test";
 import { DMG_SETTING_DEFAULTS } from "@/drizzle/constants";
 import { gameSetting } from "@/drizzle/schema";
 import { dmgConfig } from "@/libs/combat/constants";
-import { fetchDmgConfig, updateDmgConfig } from "@/libs/gamesettings";
+import {
+  dmgConfigFromSettings,
+  fetchDmgConfig,
+  updateDmgConfig,
+} from "@/libs/gamesettings";
 import { fetchGameSettings } from "@/server/utils/caches/gameSettings";
 import {
   describeWithDatabase,
@@ -49,5 +53,19 @@ describeWithDatabase("fetchDmgConfig", () => {
       (await fetchGameSettings(database)).find((row) => row.name === "DMG_CURVE")
         ?.value,
     ).toBe(config.curve);
+    expect(dmgConfigFromSettings(await fetchGameSettings(database))).toEqual(config);
+  });
+
+  it("reads the config from a settings list only while every row exists", async () => {
+    const database = await getTestDatabase();
+    await database
+      .insert(gameSetting)
+      .values({ id: "curve", name: "DMG_CURVE", value: 7, time: new Date() });
+    expect(dmgConfigFromSettings(await fetchGameSettings(database))).toBeUndefined();
+    await fetchDmgConfig(database);
+    expect(dmgConfigFromSettings(await database.select().from(gameSetting))).toEqual({
+      ...dmgConfig,
+      curve: 7,
+    });
   });
 });

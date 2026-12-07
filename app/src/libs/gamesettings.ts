@@ -258,6 +258,16 @@ export const fetchDmgConfig = async (client: DrizzleClient): Promise<DmgConfig> 
   ) as DmgConfig;
 };
 
+/** The DMG config held in a settings list, or undefined while any of its rows is missing. */
+export const dmgConfigFromSettings = (
+  settings: Pick<GameSetting, "name" | "value">[],
+): DmgConfig | undefined => {
+  const values = new Map(settings.map(({ name, value }) => [name, value]));
+  const entries = dmgConfigSettings().map(([key, name]) => [key, values.get(name)]);
+  if (entries.some(([, value]) => value === undefined)) return undefined;
+  return Object.fromEntries(entries) as DmgConfig;
+};
+
 /** Saves every DMG config value to its gameSetting row. */
 export const updateDmgConfig = (client: DrizzleClient, config: DmgConfig) =>
   Promise.all(

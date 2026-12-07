@@ -18,7 +18,6 @@ import {
   is,
   isNotNull,
   isNull,
-  like,
   lt,
   lte,
   ne,
@@ -76,7 +75,6 @@ import {
   dataBattleAction,
   dungeonMember,
   dungeonRun,
-  gameSetting,
   huntingProgress,
   huntingSession,
   item,
@@ -113,7 +111,7 @@ import { sendsToHospital } from "@/libs/combat/settlement";
 import type { ActionEffect, CombatResult, CompleteBattle } from "@/libs/combat/types";
 import { getPoolKeys, getVillage } from "@/libs/combat/util";
 import type { DungeonBattleState } from "@/libs/dungeon";
-import { fetchDmgConfig } from "@/libs/gamesettings";
+import { dmgConfigFromSettings, fetchDmgConfig } from "@/libs/gamesettings";
 import { withMercenaryParticipation } from "@/libs/objectiveWar";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import {
@@ -148,6 +146,7 @@ import {
   packBattleExtraState,
   unpackBattleExtraState,
 } from "@/server/utils/battleStorage";
+import { fetchGameSettings } from "@/server/utils/caches/gameSettings";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { battleClaimRollbackStatus } from "@/server/utils/concurrency";
 import {
@@ -198,10 +197,9 @@ export const fetchBattleEssentials = async (
   const [
     defaultProfile,
     activeWars,
-    settings,
+    gameSettings,
     villages,
     relations,
-    dmgConfig,
     sharedCooldownRows,
     jutsuEquipLimits,
     pvpAverage,
@@ -222,46 +220,50 @@ export const fetchBattleEssentials = async (
         defenderVillage: { columns: { name: true, sector: true } },
       },
     }),
-    // Fetch game settings
+    // Multipliers, war boosts and the damage formula come from the cached settings list
+    fetchGameSettings(client),
+    // Battles read only a village's identity, sector and PvP protection
     client
-      .select()
-      .from(gameSetting)
-      .where(
-        or(
-          inArray(gameSetting.name, [
-            "battleExpMultiplier",
-            "jutsuExpMultiplier",
-            "itemExpMultiplier",
-            "regenGainMultiplier",
-            "trainingGainMultiplier",
-          ]),
-          like(gameSetting.name, "war-%-train"),
-          like(gameSetting.name, "war-%-regen"),
-        ),
-      ),
-    // Fetch villages
-    client.select().from(village),
+      .select({
+        id: village.id,
+        sector: village.sector,
+        pvpDisabled: village.pvpDisabled,
+      })
+      .from(village),
     // Fetch village alliances
     client.select().from(villageAlliance),
-    // Fetch damage formula config
-    fetchDmgConfig(client),
     fetchSharedCooldowns(client),
     preloadedJutsuEquipLimits ?? fetchJutsuEquipLimits(client),
     fetchPvpExperienceAverage(client),
   ]);
+  const settings = gameSettings.filter(({ name }) => isBattleSetting(name));
   return {
     defaultProfile,
     activeWars: withMercenaryParticipation(activeWars),
     settings: [...settings, pvpAverage],
     villages,
     relations,
-    dmgConfig,
+    // A database without some damage settings gets their defaults inserted once.
+    dmgConfig: dmgConfigFromSettings(gameSettings) ?? (await fetchDmgConfig(client)),
     jutsuEquipLimits,
     sharedCooldowns: Object.fromEntries(
       sharedCooldownRows.map(({ tag, rounds }) => [tag, rounds]),
     ),
   };
 };
+
+/** Global multipliers a battle carries for its rewards and regeneration. */
+const BATTLE_MULTIPLIER_SETTINGS = new Set([
+  "battleExpMultiplier",
+  "jutsuExpMultiplier",
+  "itemExpMultiplier",
+  "regenGainMultiplier",
+  "trainingGainMultiplier",
+]);
+
+/** Whether a game setting is a battle multiplier or a war training/regeneration boost. */
+const isBattleSetting = (name: string) =>
+  BATTLE_MULTIPLIER_SETTINGS.has(name) || /^war-.*-(train|regen)$/.test(name);
 
 /** Table alias for defender joins, keeping its columns distinct from other participants. */
 const defender = alias(userData, "defender");
