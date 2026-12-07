@@ -20,6 +20,7 @@ import {
   userData,
   userItem,
   village,
+  villageStructure,
   villageWarehouse,
   war,
   warehouseDepositLedger,
@@ -28,7 +29,49 @@ import {
   warehouseStock,
 } from "@/drizzle/schema";
 import type { CargoLine } from "@/libs/caravan";
+import { serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { missingUserMessage } from "@/server/utils/sentry";
+
+/**
+ * The trade screens' viewer: the profile fields their rules read, with the village row in
+ * the same statement. Throws NOT_FOUND for a missing user, as `fetchUser` does.
+ */
+export const findTradeViewer = async <
+  VillageRelation extends
+    | true
+    | {
+        columns?: Partial<Record<keyof typeof village.$inferSelect, true>>;
+        with?: { structures: true | { orderBy: SQL } };
+      },
+>(
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+  villageRelation: VillageRelation,
+) => {
+  const viewer = await client.query.userData.findFirst({
+    columns: {
+      userId: true,
+      villageId: true,
+      clanId: true,
+      joinedVillageAt: true,
+      anbuId: true,
+      isOutlaw: true,
+      isBanned: true,
+      isElder: true,
+      isAi: true,
+    },
+    where: eq(userData.userId, userId),
+    with: { village: villageRelation },
+  });
+  if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(userId));
+  return viewer;
+};
+
+/** The village a Warehouse screen reads: the whole row, with structures as `fetchVillage` orders them. */
+export const warehouseVillageRelation = {
+  with: { structures: { orderBy: desc(villageStructure.name) } },
+};
 
 /** A village or settlement that can own Warehouse items, with its type. */
 export const findWarehouseVillage = (
