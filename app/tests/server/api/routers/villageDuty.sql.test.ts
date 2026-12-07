@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
 import {
   IMG_AVATAR_DEFAULT,
@@ -739,6 +740,8 @@ describeWithDatabase("village duty hourly patrol", () => {
     async (battleType, copyWins, rotated, repeats) => {
       const db = await getTestDatabase();
       vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+      // The losing poll finds the battle gone; no receipt is pending for these battle types.
+      vi.spyOn(Redis.prototype, "mget").mockResolvedValue([null, null]);
       await insertDefaultAiProfile();
       await db
         .insert(village)

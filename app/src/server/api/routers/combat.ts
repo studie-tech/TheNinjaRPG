@@ -549,6 +549,7 @@ export const combatRouter = createTRPCRouter({
               description: "Battlefield advances.",
               replay: replay.record(settledBattle, fetchedVersion),
             });
+          runAfterResponse(() => combatCompletionStore().expect(settledBattle, result));
           const claim = await updateBattle(
             ctx.drizzle,
             result,
@@ -1139,6 +1140,8 @@ export const combatRouter = createTRPCRouter({
           // updateBattle returns the authoritative battleOver — it covers raid
           // boss defeats where surviving teammates exist as friends, which the
           // simple friendsLeft + targetsLeft check would miss.
+          // A tab that finds the battle gone waits for this claim's receipt.
+          runAfterResponse(() => combatCompletionStore().expect(newBattle, result));
           const claim = await updateBattle(
             db,
             result,
