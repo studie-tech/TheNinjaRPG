@@ -136,11 +136,11 @@ import {
 import {
   announceTutorialLayout,
   getMapConversationObjectiveIds,
-  isTutorialActive,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
   TUTORIAL_OBJECTIVE_MARKER_ID,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
 import { isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";

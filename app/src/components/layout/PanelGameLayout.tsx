@@ -18,7 +18,7 @@ import Loader from "@/layout/Loader";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { type GameFrameProps, GameLayout } from "./GameLayout";
 import { CHAT_BUTTON_LAYER, MobileSidebarStack } from "./shared/LayoutChrome";
 import { MobileNotificationsPopover } from "./shared/LayoutNotifications";

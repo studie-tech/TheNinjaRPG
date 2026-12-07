@@ -39,7 +39,8 @@ import {
   optimisticGlobalTravelStart,
   resolveGlobeJourney,
 } from "@/libs/travel";
-import { getTutorialObjectiveSector, isTutorialActive } from "@/libs/tutorial";
+import { getTutorialObjectiveSector } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { MINUTE_S } from "@/utils/time";
 import {
   selectUserWithoutPosition,

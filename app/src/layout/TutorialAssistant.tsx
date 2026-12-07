@@ -113,7 +113,6 @@ import {
   getTutorialStrandedBattleStepId,
   getTutorialTripPhase,
   hasOutgrownTutorial,
-  isTutorialActive,
   isTutorialJutsuPickStep,
   isTutorialPageMatch,
   isUsableHighlightRect,
@@ -122,6 +121,7 @@ import {
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
   toObjectiveIds,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { TutorialStepConfig } from "@/libs/tutorialSteps";
 import {
   lessonReadingSeconds,

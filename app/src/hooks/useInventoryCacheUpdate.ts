@@ -59,12 +59,8 @@ export const useInventoryCacheUpdate = () => {
     ]);
   };
   /** Recover both views, optionally exposing active refetch failures to retrying controllers. */
-  const invalidateInventory = async (options?: InvalidateOptions) => {
-    await Promise.all([
-      utils.item.getUserItems.invalidate(undefined, undefined, options),
-      utils.item.getUserItemsWithVariants.invalidate(undefined, undefined, options),
-    ]);
-  };
+  const invalidateInventory = (options?: InvalidateOptions) =>
+    invalidateInventoryViews(utils, options);
   /** Item types of cached stacks, read when a mutation starts and before it removes them. */
   const cachedItemTypes = (userItemIds: readonly string[]) =>
     [
@@ -84,4 +80,15 @@ export const useInventoryCacheUpdate = () => {
     cachedItemTypes,
     reconcileCardMoves,
   };
+};
+
+/** Refetch both inventory views, optionally exposing active refetch failures. */
+export const invalidateInventoryViews = async (
+  utils: ReturnType<typeof api.useUtils>,
+  options?: InvalidateOptions,
+) => {
+  await Promise.all([
+    utils.item.getUserItems.invalidate(undefined, undefined, options),
+    utils.item.getUserItemsWithVariants.invalidate(undefined, undefined, options),
+  ]);
 };

@@ -1,7 +1,7 @@
 import { KAGE_DEFENSE_REMINDER_HOURS } from "@/drizzle/constants";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import { getWarSide } from "@/libs/objectiveWar";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import { getKageSetupDeadline } from "@/utils/kage";
 

@@ -1,4 +1,4 @@
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 
 /**

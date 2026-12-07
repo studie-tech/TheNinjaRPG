@@ -31,7 +31,6 @@ import {
   getTutorialTripPhase,
   hasOutgrownTutorial,
   isStarterObjectiveSatisfied,
-  isTutorialActive,
   isTutorialCaptureStep,
   isTutorialGuidedBattle,
   isTutorialItemBuyStep,
@@ -51,6 +50,7 @@ import {
   TUTORIAL_WAKE_TRAVEL_STEP_ID,
   TutorialTriggers,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
 
 /**

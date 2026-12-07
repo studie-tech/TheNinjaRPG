@@ -33,7 +33,7 @@ import {
 } from "@/libs/questRun";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { findNearestReachableCoordinate } from "@/libs/sector-map/validation";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { UserWithRelations } from "@/routers/profile";
 import { getRandomElement, isInArray, shuffle } from "@/utils/array";
 import { getUnique } from "@/utils/grouping";

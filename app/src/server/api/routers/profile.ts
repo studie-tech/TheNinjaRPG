@@ -102,7 +102,10 @@ import {
   type MasterySources,
   type MasteryStatSource,
 } from "@/libs/mastery";
-import { allocateMasteryGains } from "@/libs/masteryProgression";
+import {
+  allocateMasteryGains,
+  assignableMasteryNames,
+} from "@/libs/masteryProgression";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import { deferModeration } from "@/libs/moderation/defer";
 import { validateUserUpdateReason } from "@/libs/moderator";
@@ -449,7 +452,6 @@ import {
   starterClothingValidator,
 } from "@/validators/spriteWardrobe";
 import {
-  assignableMasteryNames,
   createAssignedExperienceSchema,
   getPublicUsersSchema,
   tavernColorChangeSchema,

@@ -13,7 +13,7 @@ import {
 import type { VillageAlliance } from "@/drizzle/schema";
 import { getServerPusher } from "@/libs/pusher";
 import { hasRequiredRank } from "@/libs/rank";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { fetchUser, findUserById } from "@/queries/profile";
 import { deleteRequests, fetchRequests, insertRequest } from "@/queries/sparring";
 import {

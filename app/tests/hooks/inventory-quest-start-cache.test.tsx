@@ -8,11 +8,9 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import * as appClient from "@/app/_trpc/client";
 import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import { quest, questHistory, userData } from "@/drizzle/schema";
+import { trackQuestDiscoveryReads } from "@/hooks/questDiscoveryReads";
 import { useItemConsumptionCacheUpdate } from "@/hooks/useItemConsumptionCacheUpdate";
-import {
-  trackQuestDiscoveryReads,
-  useQuestStartCacheUpdate,
-} from "@/hooks/useQuestStartCacheUpdate";
+import { useQuestStartCacheUpdate } from "@/hooks/useQuestStartCacheUpdate";
 import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import { trainRouter } from "@/server/api/routers/train";

@@ -3,7 +3,7 @@
 import { type RefObject, useEffect, useState } from "react";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { usePublicPathname } from "@/utils/routing";
 import { safeLocalStorageRemoveItem } from "@/utils/storage";
 import { useUserDataSelector } from "@/utils/UserContext";

@@ -2,7 +2,7 @@ import { atom, useAtom } from "jotai";
 import { useEffect, useMemo } from "react";
 import { getMorningShift } from "@/libs/dayNight";
 import type { WorldSky, WorldWeather } from "@/libs/rendering/worldWeather";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 
 /**
  * The sky over the maps and battles of a player in the tutorial, or null for everyone else:

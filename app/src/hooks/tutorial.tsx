@@ -22,13 +22,13 @@ import {
   getTutorialCombatCoaching,
   getTutorialCombatGuidance,
   getTutorialStepPath,
-  isTutorialActive,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_COMBAT_TILE_ID,
   type TutorialCombatCoaching,
   type TutorialCombatGuidance,
   type TutorialTrigger,
 } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
 import { getTutorialWay, type TutorialWay } from "@/libs/tutorialWay";
 import { usePublicPathname } from "@/utils/routing";

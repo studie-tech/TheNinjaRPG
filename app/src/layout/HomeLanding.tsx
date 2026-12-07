@@ -11,7 +11,7 @@ import Loader from "@/layout/Loader";
 import Welcome from "@/layout/Welcome";
 import { readCampaignSource, storeLandingAttribution } from "@/libs/campaignSource";
 import { nativeHomeRedirectAtom } from "@/libs/native/homeRedirect";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /**

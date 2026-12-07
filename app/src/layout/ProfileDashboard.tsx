@@ -84,7 +84,7 @@ import { sbElusiveTaken } from "@/libs/silentBlade/progress";
 import { getStoryDockItem, isSystemUnlocked } from "@/libs/storyGuidance";
 import { tdDailyDutyDone, tdDailyReward } from "@/libs/towerDefense/balance";
 import { getMasteryTrainingState, masteryTrainingEndsAt } from "@/libs/train";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { moveItem } from "@/utils/array";
 import { calculatePercent } from "@/utils/math";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";

@@ -74,7 +74,7 @@ import {
   findLandingNear,
   SECTOR_ARRIVAL_BATCH_LIMIT,
 } from "@/libs/travel";
-import { isTutorialActive } from "@/libs/tutorial";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { villageDutyPatrols } from "@/libs/villageDuty";
 import { getMapDisguise } from "@/libs/war";
 import {
