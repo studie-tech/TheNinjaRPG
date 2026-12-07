@@ -67,6 +67,7 @@ const byImage = new Map<string, SpriteAppearance>(
       files: [
         "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-main-5ef5c0a7c909.webp",
         "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-thumbnail-be6944d77933.png",
+        "ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp",
       ],
     },
     ...worldNpcAppearances,

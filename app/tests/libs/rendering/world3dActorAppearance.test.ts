@@ -5,6 +5,37 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps reviewed sprite identities on their shared native outfits without matching filename patterns", () => {
+  const live =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-97U7ui81xEMFFVz1Isn-z-main-17401b3d5ba7.webp",
+    original =
+      "https://uploadthing.b-cdn.net/f/061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: original });
+  expect(look).toBeDefined();
+  expect(resolveWorldActorAppearance({ isAi: true, avatar: `${live}?width=128` })).toBe(
+    look,
+  );
+  expect(resolveWorldActorAppearance({ avatar: live })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: live.replace("97U7ui81xEMFFVz1Isn-z", "another-template"),
+    }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: live, spriteAppearance: player }),
+  ).toBe(player);
+});
+
+it("uses the native training rig for the reviewed duplicate dummy artwork", () => {
+  const avatar =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp";
+  expect(resolveWorldActorAppearance({ isAi: true, avatar })?.layers).toEqual([
+    { slot: "body", profile: "training-dummy", color: "brown" },
+  ]);
+});
+
 it("keeps the guard's skin, tusks, armour and cape colours independent for its exact NPC art", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEVd7ueLfKL5D7TAFe29bymSaPCIQ846MdzGg",

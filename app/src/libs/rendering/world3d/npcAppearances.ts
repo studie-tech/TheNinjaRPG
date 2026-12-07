@@ -79,7 +79,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJ2HlPwhynMXlcRpYmJ5do0zKw4Qx6PVEtBa9b"],
+      files: [
+        "Hzww9EQvYURJ2HlPwhynMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+        "ai-sprite-20261018-7GYw-Bj5wEPth1WvJB5RI-main-11abb3c5ac23.webp",
+      ],
     },
     {
       appearance: {
@@ -122,6 +125,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJHzcxhkQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
         "Hzww9EQvYURJtxxDnnmUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+        "ai-sprite-20261018-7T_S65RAV7gVg9AsfKlMK-main-56947ece2205.webp",
       ],
     },
     {
@@ -207,6 +211,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJCmmHx0H26OYrIJuNP1pvSyz29edFtKbngjRc",
         "Hzww9EQvYURJHoa5isQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        "ai-sprite-20261019-v3-8Zb-tCyDv56qXWMtYR52O-main-863a4993bae9.webp",
       ],
     },
     {
@@ -217,7 +222,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-hard", color: "light", eyes: "brown" },
           { slot: "hair", profile: "hair-short", color: "black" },
-          { slot: "legs", profile: "pants", color: "blue" },
+          { slot: "legs", profile: "pants", color: "black" },
           {
             slot: "feet",
             profile: "boots",
@@ -233,14 +238,17 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               metal: "black",
               leather: "black",
               secondary: "black",
-              wraps: "blue",
+              wraps: "black",
             },
           },
           { slot: "BELT", profile: "sash", color: "black" },
           { slot: "HAND", profile: "gloves", color: "black" },
         ],
       },
-      files: ["Hzww9EQvYURJFz3mToG2iOewJtjGzvNcmEX3TBnoSfMDZPH4"],
+      files: [
+        "Hzww9EQvYURJFz3mToG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+        "ai-sprite-20261018-0u86UviUkzLpJqHkHAGjG-main-792eeac07064.webp",
+      ],
     },
     {
       appearance: {
@@ -313,7 +321,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           { slot: "HAND", profile: "gloves", color: "black" },
         ],
       },
-      files: ["Hzww9EQvYURJOyy9xQVHevxIThUauQkGJEBY3D2cPqy8f5sp"],
+      files: [
+        "Hzww9EQvYURJOyy9xQVHevxIThUauQkGJEBY3D2cPqy8f5sp",
+        "ai-sprite-20261019-v3-5B27WnJCI4qoym-T5QeQ3-main-574318727ff0.webp",
+      ],
     },
     {
       appearance: {
@@ -357,7 +368,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJUWiiuGPILCIhwPniJ69VxpvAbTDWkOyGzS8r"],
+      files: [
+        "Hzww9EQvYURJUWiiuGPILCIhwPniJ69VxpvAbTDWkOyGzS8r",
+        "ai-sprite-20261018-74xF0NHo17yxa4NbdcCeq-main-816efed564b3.webp",
+      ],
     },
     {
       appearance: {
@@ -391,7 +405,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           { slot: "BACK", profile: "backwear-a82035900a", color: "red" },
         ],
       },
-      files: ["Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r"],
+      files: [
+        "Hzww9EQvYURJUWvGOYUILCIhwPniJ69VxpvAbTDWkOyGzS8r",
+        "ai-sprite-20261018-57HSSIgFAuUiFFzJH8n7g-main-d7f03e1523e0.webp",
+      ],
     },
     {
       appearance: {
@@ -435,7 +452,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
+      files: [
+        "Hzww9EQvYURJQDFel1jhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "ai-sprite-20261018-C87dej_zb3p1JcpkoFsjn-main-3bbf8e324534.webp",
+      ],
     },
     {
       appearance: {
@@ -468,7 +488,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           { slot: "BELT", profile: "sash", color: "green" },
         ],
       },
-      files: ["Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM"],
+      files: [
+        "Hzww9EQvYURJUWX1a0ILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
+        "ai-sprite-20261018-9dixqe9EOZgFA0_-qo0oB-main-289c0f06daef.webp",
+      ],
     },
     {
       appearance: {
@@ -509,7 +532,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png"],
+      files: [
+        "061acfd1-d3c6-4cf7-b055-46483e03b4c4-9b12xj.png",
+        "ai-sprite-20261018-97U7ui81xEMFFVz1Isn-z-main-17401b3d5ba7.webp",
+      ],
     },
     {
       appearance: {
@@ -553,7 +579,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJ6sTnvrDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH"],
+      files: [
+        "Hzww9EQvYURJ6sTnvrDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
+        "ai-sprite-20261018-CDrv0pENw8HPXzrHEhzv--main-8b8a7ce920e0.webp",
+      ],
     },
     {
       appearance: {
@@ -627,7 +656,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           { slot: "HAND", profile: "gloves", color: "blue" },
         ],
       },
-      files: ["Hzww9EQvYURJpHUDxtbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D"],
+      files: [
+        "Hzww9EQvYURJpHUDxtbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+        "ai-sprite-20261018-1NPyinrS1ihiYlZK9dtjK-main-f426cec29ce3.webp",
+      ],
     },
     {
       appearance: {
@@ -665,7 +697,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJQNreYGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
+      files: [
+        "Hzww9EQvYURJQNreYGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "ai-sprite-20261018-8qER-JhOO0qVwLt6h_4YC-main-4f2d3c2b1cf7.webp",
+      ],
     },
     {
       appearance: {
@@ -694,11 +729,14 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "black",
             },
           },
-          { slot: "bandana", profile: "bandana", color: "green" },
+          { slot: "bandana", profile: "bandana", color: "brown" },
           { slot: "BELT", profile: "sash", color: "brown" },
         ],
       },
-      files: ["Hzww9EQvYURJv4LkhhEmSnXwslYEpV1yOeNL8gMtqhjPdf36"],
+      files: [
+        "Hzww9EQvYURJv4LkhhEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+        "ai-sprite-20261018-68rxfOxV_k6fD8QetaMBe-main-6c7a0c968a66.webp",
+      ],
     },
     {
       appearance: {
@@ -999,6 +1037,11 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         "Hzww9EQvYURJ2rVyuJnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
         "Hzww9EQvYURJYiZTrMOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
         "Hzww9EQvYURJzutuUjlemvaQu94EYJs8HpxVzofny6iPtbgC",
+        "ai-sprite-20261018-1pU-t1n_dwfGIq0Ho74Wi-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-1X8NoFSiiKkVMaoNGm31m-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-aaPEcvVH2uAOqE_ckEhHz-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-s-XOrHp2hHdEMZxBVzszH-main-dd3cf5911dfb.webp",
+        "ai-sprite-20261018-SzTGAACDnLgHadF64PUfW-main-dd3cf5911dfb.webp",
       ],
     },
     {
@@ -1090,6 +1133,14 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       files: [
         "Hzww9EQvYURJeCmP948yV3OvUJQExAi0bGoIZDF74LqSnHRd",
         "Hzww9EQvYURJrJzcGqhuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
+        "ai-sprite-20261018-A3E3wKFqOZ0e9o1SquwCm-main-319c60ea1924.webp",
+        "ai-sprite-20261018-aYqqS2pD0H1hPGS97DO06-main-319c60ea1924.webp",
+        "ai-sprite-20261018-GpWTTkyhQT9bUIZVKQsFd-main-319c60ea1924.webp",
+        "ai-sprite-20261018-i3rNym7JgAeB482Oczviy-main-319c60ea1924.webp",
+        "ai-sprite-20261018-jxVMlt-LhCfyt-bFu3V7X-main-319c60ea1924.webp",
+        "ai-sprite-20261018-KQapdHD7S1eXPzZ_9pRzs-main-319c60ea1924.webp",
+        "ai-sprite-20261018-W_8Om9rVIdCegbltmXvHQ-main-319c60ea1924.webp",
+        "ai-sprite-20261018-zy5IqBD_qGmivUr8abWEY-main-319c60ea1924.webp",
       ],
     },
     {
@@ -1175,7 +1226,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJ8BzIa3Ykkp45TvAnoIBa0rtCf1lbyXYjVKQ2"],
+      files: [
+        "Hzww9EQvYURJ8BzIa3Ykkp45TvAnoIBa0rtCf1lbyXYjVKQ2",
+        "ai-sprite-20261018-3_REzav8wh6sUuSm-2cCo-main-9e9b113b14b6.webp",
+      ],
     },
     {
       appearance: {
@@ -1285,7 +1339,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJhItWPDMfUBdnwAX5LTajlNc4mrgzi0RJtqpM"],
+      files: [
+        "Hzww9EQvYURJhItWPDMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+        "ai-sprite-20261018-yXORSbA5ulnF4oR0iuscw-main-4af745206253.webp",
+        "ai-sprite-20261018-3U0KRTg2ko93OlyezMrQS-main-1da9dbd91b29.webp",
+        "ai-sprite-20261018-aCZRjRc1Iemx41nkjwA94-main-1da9dbd91b29.webp",
+      ],
     },
     {
       appearance: {
@@ -1405,7 +1464,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJdwDwY0P62PI3ciLaYzgVX8FopBADxSrGmvQl"],
+      files: [
+        "Hzww9EQvYURJdwDwY0P62PI3ciLaYzgVX8FopBADxSrGmvQl",
+        "ai-sprite-20261018-7WY2QmiPnbWnir7RPS1X9-main-eee0b1ddac58.webp",
+      ],
     },
     {
       appearance: {
@@ -1455,7 +1517,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJtxNzH9GUYJDfpFXWm3nrcPluEtIZqyLkaSV1"],
+      files: [
+        "Hzww9EQvYURJtxNzH9GUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
+        "ai-sprite-20261018-BLXFQ_tLkytd8fMAA9rMX-main-c4c32bd2bb06.webp",
+      ],
     },
     {
       appearance: {
@@ -1562,7 +1627,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJVRemPkOF2veAXohUuE59nTQHRJIYjtiG18aF"],
+      files: [
+        "Hzww9EQvYURJVRemPkOF2veAXohUuE59nTQHRJIYjtiG18aF",
+        "ai-sprite-20261019-v3-7oiYCe2ls73QiFhQVRnEf-main-fe5b2d202b62.webp",
+      ],
     },
     {
       appearance: {
@@ -1669,7 +1737,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJvWQ2jpEmSnXwslYEpV1yOeNL8gMtqhjPdf36"],
+      files: [
+        "Hzww9EQvYURJvWQ2jpEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+        "ai-sprite-20261018-4cS42hlE24BN8IPse-jLu-main-c8c892adcf3a.webp",
+      ],
     },
     {
       appearance: {
@@ -1767,7 +1838,13 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJuJlo2UCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b"],
+      files: [
+        "Hzww9EQvYURJuJlo2UCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "ai-sprite-20261019-v3-3K5S1f3bguURTXtIArEkD-main-3d4685f5ea89.webp",
+        "ai-sprite-20261019-v3-PdsZeCsshdcStNSl8YlVk-main-3d4685f5ea89.webp",
+        "ai-sprite-20261019-v3-rMzJyw8eU1EoIDu0C5yei-main-3d4685f5ea89.webp",
+        "ai-sprite-20261019-v3-V8QVNzhZv2V2WXY4npulZ-main-3d4685f5ea89.webp",
+      ],
     },
     {
       appearance: {
@@ -1795,7 +1872,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA"],
+      files: [
+        "Hzww9EQvYURJnd9XELmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+        "ai-sprite-20261018--QvAUrUMI0K76iUf648i5-main-96850d8fd29b.webp",
+      ],
     },
     {
       appearance: {
@@ -1870,7 +1950,13 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6"],
+      files: [
+        "Hzww9EQvYURJ73xeseXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+        "ai-sprite-20261018-76agufMNnRmDMqFvfCNhC-main-f66abae157c0.webp",
+        "ai-sprite-20261018-qbpVUXSCQ43qrxTBVCGhk-main-f66abae157c0.webp",
+        "ai-sprite-20261018-VidPR8ZOB0NFHfVkAqNKn-main-f66abae157c0.webp",
+        "ai-sprite-20261018-y5NvXwqU9D7_28loEi9Cf-main-f66abae157c0.webp",
+      ],
     },
     {
       appearance: {
@@ -1988,16 +2074,19 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
     },
     ...[
       {
-        file: "Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        files: [
+          "Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+          "ai-sprite-20261018-3-2jbHJN_4IjEs4765e91-main-d5ad27158537.webp",
+        ],
         cloth: "tide-blue",
         leather: "tide-dark",
       },
       {
-        file: "6f97b680-fc1b-4e9d-b91d-21910e19ab02-j1ku28.webp",
+        files: ["6f97b680-fc1b-4e9d-b91d-21910e19ab02-j1ku28.webp"],
         cloth: "tide-white",
         leather: "tide-blue",
       },
-    ].map(({ file, cloth, leather }) => ({
+    ].map(({ files, cloth, leather }) => ({
       appearance: {
         version: 1,
         body: "male",
@@ -2041,7 +2130,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       } satisfies SpriteAppearance,
-      files: [file],
+      files,
     })),
     {
       appearance: {
@@ -2082,7 +2171,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJQPyaAVjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
+      files: [
+        "Hzww9EQvYURJQPyaAVjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        "ai-sprite-20261018-2ejpsLOsXHp1CnPb6XMw_-main-87ccfc756f51.webp",
+      ],
     },
     {
       appearance: {
@@ -2124,7 +2216,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJ4pHKQYlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3"],
+      files: [
+        "Hzww9EQvYURJ4pHKQYlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+        "ai-sprite-20261018-CGwy1W4e2ZGtJkwe6QB1_-main-fc20df96a425.webp",
+      ],
     },
     {
       appearance: {
@@ -2171,7 +2266,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJEl5yapLfKL5D7TAFe29bymSaPCIQ846MdzGg"],
+      files: [
+        "Hzww9EQvYURJEl5yapLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+        "ai-sprite-20261018-0MvpXaR7OYFP9nDzHkggp-main-bbe8005eb36a.webp",
+      ],
     },
     {
       appearance: {
@@ -2179,7 +2277,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         body: "male",
         layers: [{ slot: "body", profile: "magma-body", color: "original" }],
       },
-      files: ["184710dd-a52e-4a52-93d6-39dcab9c1012-3opsc9.webp"],
+      files: [
+        "184710dd-a52e-4a52-93d6-39dcab9c1012-3opsc9.webp",
+        "ai-sprite-20261019-v3-bK524DZpr62sl3pSSUMud-main-204290f43936.webp",
+      ],
     },
     {
       appearance: {
@@ -2227,6 +2328,9 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
         ],
       },
-      files: ["Hzww9EQvYURJEVd7ueLfKL5D7TAFe29bymSaPCIQ846MdzGg"],
+      files: [
+        "Hzww9EQvYURJEVd7ueLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+        "ai-sprite-20261018-6Epsi6Q6XFmZi2XnV2EUg-main-4df3e91dcac1.webp",
+      ],
     },
   ];
