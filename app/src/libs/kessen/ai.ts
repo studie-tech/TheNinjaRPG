@@ -48,7 +48,7 @@ import type {
  * Version of the AI's decisions; the pinned AI fingerprint in
  * `tests/libs/kessen/replay.test.ts` fails on any decision change until this is bumped.
  */
-export const KESSEN_AI_VERSION = 2;
+export const KESSEN_AI_VERSION = 3;
 
 /** AI strength tiers, weakest first (`KESSEN_AI_TIER_SPECS`). */
 export const KESSEN_AI_TIERS = ["GENIN", "CHUNIN", "JONIN", "KAGE"] as const;
@@ -188,7 +188,9 @@ export const KESSEN_AI_TIER_SPECS: Readonly<Record<KessenAiTier, KessenAiTierSpe
     jitter: 0,
     fullRules: true,
     planDepth: 3,
-    samples: 80,
+    // Kage replies run inside the player's request: more samples cost proportionally
+    // more time without winning measurably more games head-to-head.
+    samples: 48,
     rolloutCandidates: 5,
     rolloutCap: 1,
     halving: true,
