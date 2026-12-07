@@ -10,6 +10,7 @@ import {
 } from "react";
 import * as client from "@/app/_trpc/client";
 import * as dialog from "@/components/ui/dialog";
+import * as boardCache from "@/hooks/useBountyBoardCacheUpdate";
 import BountyBoard from "@/layout/BountyBoard";
 import * as Image from "@/layout/Image";
 import * as UserSearchSelect from "@/layout/UserSearchSelect";
@@ -80,6 +81,8 @@ const dialogStubs = {
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
 };
 const updateUser = vi.fn(async () => undefined);
+const updateBoard = vi.fn(async () => undefined);
+const boardSnapshot = { board: { key: ["board"], revision: 1 }, filter: {} };
 let addMoney: ReturnType<typeof vi.fn>;
 let succeedAddMoney: (amountRyo: number) => Promise<void>;
 
@@ -87,7 +90,6 @@ beforeEach(() => {
   addMoney = vi.fn();
   const idle = { useMutation: () => ({ mutate: vi.fn(), isPending: false }) };
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({ bounty: { board: { invalidate: async () => undefined } } }),
     bounty: {
       board: {
         useInfiniteQuery: () => ({
@@ -105,17 +107,31 @@ beforeEach(() => {
       removeAllTrackers: idle,
       addMoney: {
         useMutation: (options: {
-          onSuccess: (data: object, variables: { amountRyo: number }) => Promise<void>;
+          onMutate: () => object;
+          onSuccess: (
+            data: object,
+            variables: { amountRyo: number },
+            context: object,
+          ) => Promise<void>;
         }) => {
           succeedAddMoney = (amountRyo) =>
-            options.onSuccess({ success: true, message: "Added" }, { amountRyo });
+            options.onSuccess(
+              { success: true, message: "Added", userDelta: { money: -amountRyo } },
+              { amountRyo },
+              options.onMutate(),
+            );
           return { mutate: addMoney, isPending: false };
         },
       },
     },
   });
   updateUser.mockClear();
-  mockUserContextValue({ updateUser } as never);
+  updateBoard.mockClear();
+  mockUserContextValue({ updateUser, prepareUserUpdate: () => 7 } as never);
+  vi.spyOn(boardCache, "useBountyBoardCacheUpdate").mockReturnValue({
+    prepareBoardUpdate: () => boardSnapshot,
+    updateBoard,
+  } as never);
   vi.spyOn(toast, "showMutationToast").mockImplementation(() => undefined);
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   for (const [name, stub] of Object.entries(dialogStubs)) {
@@ -166,5 +182,7 @@ it("closes the dialog on dismissal and after a successful top-up", async () => {
   expect(addMoney).toHaveBeenCalledWith({ bountyId: "b1", amountRyo: 300 });
   await act(() => succeedAddMoney(300));
   expect(view.queryByRole("dialog")).toBeNull();
-  expect(updateUser).toHaveBeenCalledWith({ money: 4700 });
+  const confirmed = { success: true, message: "Added", userDelta: { money: -300 } };
+  expect(updateUser).toHaveBeenCalledWith(confirmed, { revision: 7 });
+  expect(updateBoard).toHaveBeenCalledWith(confirmed, boardSnapshot);
 });

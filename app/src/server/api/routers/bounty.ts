@@ -1,6 +1,17 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
+  getAddMoneyBountyBoardChange,
+  getBountyDebitUserUpdate,
+  getCollectBountyBoardChange,
+  getCollectBountyUserUpdate,
+  getRemoveAllTrackersBountyBoardChange,
+  getRetractBountyBoardChange,
+  getRetractBountyUserUpdate,
+  getSignupBountyBoardChange,
+  getStopTrackingBountyBoardChange,
+} from "@/deltas/bounty";
+import {
   BOUNTY_MAX_HUNTERS,
   BOUNTY_MIN_AMOUNT,
   BOUNTY_STATUSES,
@@ -33,7 +44,6 @@ import {
 } from "@/queries/bounty";
 import { debitUserMoney, fetchUser, incrementUserMoney } from "@/queries/profile";
 import {
-  baseServerResponse,
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
@@ -43,6 +53,7 @@ import type { DrizzleClient } from "@/server/db";
 import { missingUserMessage } from "@/server/utils/sentry";
 import { canSeeHiddenBountyInfo } from "@/utils/permissions";
 import { addBountyMoneySchema, createBountySchema } from "@/validators/bounty";
+import { userDeltaResponseSchema } from "@/validators/userCache";
 
 const signupBountySchema = z.object({
   bountyId: z.string().min(1),
@@ -60,6 +71,20 @@ const bountyBoardFilterSchema = z.object({
 
 const collectBountySchema = z.object({
   bountyId: z.string().min(1),
+});
+
+/** A bounty action's confirmed profile delta and its change to the bounty's board row. */
+const bountyActionResponseSchema = userDeltaResponseSchema.extend({
+  bountyChange: z
+    .object({
+      id: z.string(),
+      hunters: z.union([z.literal(1), z.literal(-1), z.null()]).optional(),
+      youSignedUp: z.boolean().optional(),
+      addedRyo: z.number().optional(),
+      status: z.enum(BOUNTY_STATUSES).optional(),
+      collectedAt: z.date().optional(),
+    })
+    .optional(),
 });
 
 export const bountyRouter = createTRPCRouter({
@@ -125,7 +150,7 @@ export const bountyRouter = createTRPCRouter({
   create: protectedProcedure
     .meta({ mcp: { description: "Create bounty on target user" } })
     .input(createBountySchema)
-    .output(baseServerResponse)
+    .output(bountyActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const { amountRyo } = input;
       // Query
@@ -161,13 +186,17 @@ export const bountyRouter = createTRPCRouter({
         insertBountyForCreate(ctx.drizzle, bountyId, targetUserId, ctx, amountRyo),
         insertBountyContribution(ctx.drizzle, bountyId, ctx.userId, amountRyo),
       ]);
-      return { success: true, message: "Bounty created" };
+      return {
+        success: true,
+        message: "Bounty created",
+        ...getBountyDebitUserUpdate(input),
+      };
     }),
 
   signup: protectedProcedure
     .meta({ mcp: { description: "Sign up to track a bounty" } })
     .input(signupBountySchema)
-    .output(baseServerResponse)
+    .output(bountyActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Query
       const { bountyId } = input;
@@ -202,13 +231,17 @@ export const bountyRouter = createTRPCRouter({
 
       // Sign up for the bounty hunt
       await insertBountySignupForSignup(ctx.drizzle, bountyId, ctx);
-      return { success: true, message: "Tracking this bounty" };
+      return {
+        success: true,
+        message: "Tracking this bounty",
+        ...getSignupBountyBoardChange({ bountyId }),
+      };
     }),
 
   stopTracking: protectedProcedure
     .meta({ mcp: { description: "Stop tracking a bounty" } })
     .input(z.object({ bountyId: z.string() }))
-    .output(baseServerResponse)
+    .output(bountyActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Query
       const [curBounty, userSignup] = await Promise.all([
@@ -223,13 +256,17 @@ export const bountyRouter = createTRPCRouter({
 
       // Stop tracking the bounty
       await deleteBountySignupForStopTracking(ctx.drizzle, userSignup);
-      return { success: true, message: "Stopped tracking bounty" };
+      return {
+        success: true,
+        message: "Stopped tracking bounty",
+        ...getStopTrackingBountyBoardChange(input),
+      };
     }),
 
   collect: protectedProcedure
     .meta({ mcp: { description: "Collect bounty reward after kill" } })
     .input(collectBountySchema)
-    .output(baseServerResponse)
+    .output(bountyActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const { bountyId } = input;
 
@@ -247,20 +284,31 @@ export const bountyRouter = createTRPCRouter({
       if (!hunterSignup) return errorResponse("Not signed up for this bounty");
 
       // Claim the payout once; concurrent collects lose this compare-and-swap
-      const claim = await updateBountyForCollect(ctx.drizzle, bountyId, ctx.userId);
+      const collectedAt = new Date();
+      const claim = await updateBountyForCollect(
+        ctx.drizzle,
+        bountyId,
+        ctx.userId,
+        collectedAt,
+      );
       if (claim.rowsAffected !== 1) return errorResponse("Bounty already collected");
       await Promise.all([
         deleteBountySignups(ctx.drizzle, bountyId),
         incrementUserMoney(ctx.drizzle, curBounty.amountRyo, ctx.userId),
       ]);
 
-      return { success: true, message: "Bounty claimed successfully" };
+      return {
+        success: true,
+        message: "Bounty claimed successfully",
+        ...getCollectBountyUserUpdate(curBounty),
+        ...getCollectBountyBoardChange({ bountyId, collectedAt }),
+      };
     }),
 
   addMoney: protectedProcedure
     .meta({ mcp: { description: "Add ryo to existing bounty" } })
     .input(addBountyMoneySchema)
-    .output(baseServerResponse)
+    .output(bountyActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Query
       const [curBounty, user] = await Promise.all([
@@ -296,13 +344,15 @@ export const bountyRouter = createTRPCRouter({
       return {
         success: true,
         message: `Added ${input.amountRyo.toLocaleString()} Ryo to bounty`,
+        ...getBountyDebitUserUpdate(input),
+        ...getAddMoneyBountyBoardChange(input),
       };
     }),
 
   retract: protectedProcedure
     .meta({ mcp: { description: "Retract bounty and get refund" } })
     .input(retractBountySchema)
-    .output(baseServerResponse)
+    .output(bountyActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Query
       const curBounty = await findBountyById(ctx.drizzle, input.bountyId);
@@ -314,16 +364,21 @@ export const bountyRouter = createTRPCRouter({
       // First disable the bounty and check the result
       const result = await updateBountyForRetract(ctx.drizzle, input, ctx);
       if (result?.rowsAffected === 0) return errorResponse("Bounty not found");
-      await Promise.all([
+      const [, refund] = await Promise.all([
         deleteBountySignups(ctx.drizzle, input.bountyId),
         refundBountyContributions(ctx.drizzle, input.bountyId),
       ]);
-      return { success: true, message: "Bounty retracted successfully" };
+      return {
+        success: true,
+        message: "Bounty retracted successfully",
+        ...getRetractBountyUserUpdate({ userId: ctx.userId, ...refund }),
+        ...getRetractBountyBoardChange(input),
+      };
     }),
 
   removeAllTrackers: protectedProcedure
     .input(z.object({ bountyId: z.string() }))
-    .output(baseServerResponse)
+    .output(bountyActionResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Query - fetch bounty with hunters and user in parallel
       const [curBountyWithHunters, user] = await Promise.all([
@@ -356,6 +411,7 @@ export const bountyRouter = createTRPCRouter({
       return {
         success: true,
         message: `Removed ${hunters.length} hunters from bounty tracking`,
+        ...getRemoveAllTrackersBountyBoardChange(input),
       };
     }),
 
@@ -391,21 +447,27 @@ export const bountyRouter = createTRPCRouter({
 /**
  * Refund every contribution of a bounty that has already left the OPEN state. Contributions
  * are read after that transition so late ones are included. Safe to repeat, so the hourly
- * cron resumes a pass that stopped partway.
+ * cron resumes a pass that stopped partway. Returns the contributions read and those this
+ * pass paid.
  */
 export const refundBountyContributions = async (
   client: DrizzleClient,
   bountyId: string,
 ) => {
   const contributions = await listBountyContributions(client, bountyId);
-  await Promise.all(
+  const paid = await Promise.all(
     contributions.map((contribution) => refundContribution(client, contribution)),
   );
+  return {
+    contributions,
+    refunded: contributions.filter((_, index) => paid[index]),
+  };
 };
 
 /**
  * Refund one contribution, then remove it. Only the refunder that zeroes the row pays and
- * deletes it; a row found at 0 was paid by a pass that stopped before its delete.
+ * deletes it; a row found at 0 was paid by a pass that stopped before its delete. Resolves
+ * whether this call paid the contributor.
  */
 const refundContribution = async (
   client: DrizzleClient,
@@ -413,7 +475,8 @@ const refundContribution = async (
 ) => {
   if (contribution.amountRyo > 0) {
     const refund = await refundBountyContribution(client, contribution);
-    if (refund.rowsAffected === 0) return;
+    if (refund.rowsAffected === 0) return false;
   }
   await deleteBountyContribution(client, contribution.id);
+  return contribution.amountRyo > 0;
 };

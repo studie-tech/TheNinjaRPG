@@ -38,6 +38,7 @@ import {
   type BountyStatus,
   IMG_BUILDING_MISSIONHALL,
 } from "@/drizzle/constants";
+import { useBountyBoardCacheUpdate } from "@/hooks/useBountyBoardCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { FormErrorSummary } from "@/layout/FormErrorSummary";
@@ -64,9 +65,15 @@ interface BountyBoardProps {
 
 export default function BountyBoard({ userData }: BountyBoardProps) {
   const actionFeedback = useMutationFeedback();
-  const util = api.useUtils();
-  const { updateUser } = useRequiredUserInfo();
+  const { updateUser, prepareUserUpdate } = useRequiredUserInfo();
   const [bountyStatus, setBountyStatus] = useState<BountyStatus | "all">("OPEN");
+  const boardFilter = { limit: 20, status: bountyStatus };
+  const { prepareBoardUpdate, updateBoard } = useBountyBoardCacheUpdate(boardFilter);
+  /** Capture the profile and the shown board filter before sending an action. */
+  const prepareUpdates = () => ({
+    user: prepareUserUpdate(),
+    board: prepareBoardUpdate(),
+  });
   const [addingMoneyTo, setAddingMoneyTo] = useState<string | null>(null);
   const [addMoneyAmount, setAddMoneyAmount] = useState<number>(0);
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
@@ -96,15 +103,9 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
 
   // Query
   const { data, isLoading, isFetching, hasNextPage, fetchNextPage } =
-    api.bounty.board.useInfiniteQuery(
-      {
-        limit: 20,
-        status: bountyStatus,
-      },
-      {
-        getNextPageParam: (lastPage) => lastPage.nextCursor,
-      },
-    );
+    api.bounty.board.useInfiniteQuery(boardFilter, {
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+    });
 
   // Flatten all pages data
   const allBounties = data?.pages.flatMap((page) => page.data) ?? [];
@@ -118,69 +119,85 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   };
 
   // Mutations
+  // Confirmed actions patch the shown board pages and the balance they changed; a rejected
+  // action reads the shown filter again, since its rows were stale.
   const { mutate: createBounty, isPending: isCreating } = api.bounty.create.useMutation(
     {
-      onSuccess: async (resp) => {
+      onMutate: prepareUpdates,
+      onSuccess: async (resp, _variables, context) => {
         showMutationToast(resp, { hideSuccess: true });
         if (resp.success) {
-          await util.bounty.board.invalidate();
           form.reset();
           userSearchForm.reset();
+          await Promise.all([
+            updateUser(resp, { revision: context.user }),
+            updateBoard(resp, context.board),
+          ]);
         }
       },
     },
   );
 
   const { mutate: signup, isPending: isSigningup } = api.bounty.signup.useMutation({
-    onSuccess: async (d) => {
+    onMutate: prepareUpdates,
+    onSuccess: async (d, _variables, context) => {
       showMutationToast(d, { hideSuccess: true });
-      await util.bounty.board.invalidate();
+      await updateBoard(d, context.board);
     },
   });
 
   const { mutate: collectBounty, isPending: isCollecting } =
     api.bounty.collect.useMutation({
-      onSuccess: async (d) => {
+      onMutate: prepareUpdates,
+      onSuccess: async (d, _variables, context) => {
         showMutationToast(d);
-        await util.bounty.board.invalidate();
+        await Promise.all([
+          d.success && updateUser(d, { revision: context.user }),
+          updateBoard(d, context.board),
+        ]);
       },
     });
 
   const { mutate: retractBounty, isPending: isRetracting } =
     api.bounty.retract.useMutation({
-      onSuccess: async (d) => {
+      onMutate: prepareUpdates,
+      onSuccess: async (d, _variables, context) => {
         showMutationToast(d, { hideSuccess: true });
-        await util.bounty.board.invalidate();
+        await Promise.all([
+          d.success && updateUser(d, { revision: context.user }),
+          updateBoard(d, context.board),
+        ]);
       },
     });
 
   const { mutate: stopTracking, isPending: isStoppingTracking } =
     api.bounty.stopTracking.useMutation({
-      onSuccess: async (d) => {
+      onMutate: prepareUpdates,
+      onSuccess: async (d, _variables, context) => {
         showMutationToast(d, { hideSuccess: true });
-        await util.bounty.board.invalidate();
+        await updateBoard(d, context.board);
       },
     });
 
   const { mutate: addMoney, isPending: isAddingMoney } =
     api.bounty.addMoney.useMutation({
-      onSuccess: async (data, variables) => {
+      onMutate: prepareUpdates,
+      onSuccess: async (data, _variables, context) => {
         showMutationToast(data, { hideSuccess: true });
-        if (data.success) {
-          closeAddMoney();
-          await util.bounty.board.invalidate();
-          await updateUser({ money: userData.money - variables.amountRyo });
-        }
+        if (data.success) closeAddMoney();
+        await Promise.all([
+          data.success && updateUser(data, { revision: context.user }),
+          updateBoard(data, context.board),
+        ]);
       },
     });
 
   const { mutate: removeAllTrackers, isPending: isRemovingTrackers } =
     api.bounty.removeAllTrackers.useMutation({
-      onSuccess: async (data) => {
+      onMutate: prepareUpdates,
+      onSuccess: async (data, _variables, context) => {
         actionFeedback.report(data);
-        if (data.success) {
-          await util.bounty.board.invalidate();
-        }
+        await updateBoard(data, context.board);
       },
     });
 
