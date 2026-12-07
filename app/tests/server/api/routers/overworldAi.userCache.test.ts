@@ -134,6 +134,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
       "utils",
       "openRewardChoice",
       "invalidateInventory",
+      "sector",
       `${factory}\nreturn callbacks();`,
     )(
       () => prepareUserUpdate(cache, key),
@@ -147,6 +148,7 @@ describeWithDatabase("overworld interaction profile updates", () => {
       },
       vi.fn(),
       vi.fn(async () => undefined),
+      0,
     ) as {
       onMutate: () => number | undefined;
       onSuccess: (

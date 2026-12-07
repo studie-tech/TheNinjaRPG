@@ -1921,8 +1921,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ]);
         }
         if (!data.success || (!data.battleId && !data.dialog)) {
-          // Placements and public quest locations can change with the interaction.
-          await utils.travel.getSectorData.invalidate();
+          // Placements and public quest locations can change with the interaction. The
+          // server rechecks the next interaction, so the controls need not wait for this read.
+          void utils.travel.getSectorData.invalidate({ sector });
         }
         if (data.rewardChoicePending) {
           void openRewardChoice();
