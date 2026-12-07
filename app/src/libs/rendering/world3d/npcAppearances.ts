@@ -1986,7 +1986,18 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["Hzww9EQvYURJ2HWlrxcnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b"],
     },
-    {
+    ...[
+      {
+        file: "Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
+        cloth: "tide-blue",
+        leather: "tide-dark",
+      },
+      {
+        file: "6f97b680-fc1b-4e9d-b91d-21910e19ab02-j1ku28.webp",
+        cloth: "tide-white",
+        leather: "tide-blue",
+      },
+    ].map(({ file, cloth, leather }) => ({
       appearance: {
         version: 1,
         body: "male",
@@ -2020,18 +2031,18 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           {
             slot: "CHEST",
             profile: "tide-robe",
-            color: "tide-blue",
+            color: cloth,
             materialColors: {
-              cloth: "tide-blue",
+              cloth,
               secondary: "tide-light",
               trim: "tide-gold",
-              leather: "tide-dark",
+              leather,
             },
           },
         ],
-      },
-      files: ["Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2"],
-    },
+      } satisfies SpriteAppearance,
+      files: [file],
+    })),
     {
       appearance: {
         version: 1,
