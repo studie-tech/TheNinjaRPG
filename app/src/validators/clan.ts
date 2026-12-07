@@ -71,14 +71,14 @@ export type FactionColorEditSchema = z.infer<typeof factionColorEditSchema>;
  * @param clanData - The clan object to check against.
  * @returns A boolean indicating whether the user is a clan co-leader.
  */
-export const checkCoLeader = (userId: string, clanData?: Clan | null) => {
+export const checkCoLeader = (userId: string, clanData?: ClanSeats | null) => {
   return [clanData?.coLeader1, clanData?.coLeader2, clanData?.coLeader3].includes(
     userId,
   );
 };
 
 /** Whether the user holds the leader or a co-leader seat. */
-export const checkClanLeadership = (userId: string, clanData?: Clan | null) =>
+export const checkClanLeadership = (userId: string, clanData?: ClanSeats | null) =>
   clanData?.leaderId === userId || checkCoLeader(userId, clanData);
 
 /**
@@ -107,3 +107,6 @@ export const getClanSearchSchema = (maxClans: number) =>
       .max(maxClans),
   });
 export type ClanSearchSchema = z.infer<ReturnType<typeof getClanSearchSchema>>;
+
+/** The leadership seats read by the clan leadership checks. */
+type ClanSeats = Pick<Clan, "leaderId" | "coLeader1" | "coLeader2" | "coLeader3">;

@@ -67,6 +67,7 @@ import {
   deleteWarForRemoveFromClan2,
   deleteWarKillForRemoveFromClan,
   deleteWarKillForRemoveFromClan2,
+  executeAcceptClanRequest,
   executeResultForClanDonate,
   executeResultForToBank,
   executeResultForUpgradeHideoutToStronghold,
@@ -76,6 +77,8 @@ import {
   fetchClanBattles,
   fetchClanByName,
   fetchClans,
+  findCallerClanForAcceptRequest,
+  findClanRequestForAcceptRequest,
   findMpvpBattleQueueForHasClanBattleJoin,
   findUserDataForGetAllClans,
   findUserDataForGetClan,
@@ -111,7 +114,6 @@ import {
   updateClanForPurchaseHideout,
   updateClanForRemoveFromClan,
   updateMpvpBattleQueueForInitiateClanBattle,
-  updateUserDataForAcceptRequest,
   updateUserDataForChallengeClan,
   updateUserDataForCreateClan,
   updateUserDataForEditClanColor,
@@ -667,25 +669,24 @@ export const clanRouter = createTRPCRouter({
     .input(idSchema)
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      // Fetch
+      // Fetch: the caller's clan follows their own membership, so leader changes are seen
       const [request, user] = await Promise.all([
-        fetchRequest(ctx.drizzle, input.id, "CLAN"),
-        fetchUser(ctx.drizzle, ctx.userId),
+        findClanRequestForAcceptRequest(ctx.drizzle, input.id),
+        findCallerClanForAcceptRequest(ctx.drizzle, ctx.userId),
       ]);
+      if (!request) throw serverError("NOT_FOUND", "Request not found");
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // Derived
       const groupLabel = user.isOutlaw ? "faction" : "clan";
       const locationLabel = user.isOutlaw ? "syndicate" : "village";
+      const fetchedClan = user.clan;
+      const requester = request.sender;
       // Guards
       if (!user.clanId) return errorResponse(`Not in a ${groupLabel}`);
-      // Secondary fetches using user's clanId (resilient to leader changes)
-      const [fetchedClan, requester] = await Promise.all([
-        fetchClan(ctx.drizzle, user.clanId),
-        findUserById(ctx.drizzle, request.senderId),
-      ]);
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
       if (!requester) return errorResponse("Requester not found");
-      const nMembers = fetchedClan.members.length;
-      if (nMembers >= CLAN_MAX_MEMBERS) return errorResponse(`${groupLabel} is full`);
+      if (Number(fetchedClan.memberCount) >= CLAN_MAX_MEMBERS)
+        return errorResponse(`${groupLabel} is full`);
       if (!checkClanLeadership(user.userId, fetchedClan)) {
         return errorResponse(
           `Only ${groupLabel} leader or co-leaders can accept requests`,
@@ -711,31 +712,18 @@ export const clanRouter = createTRPCRouter({
       if (!hasRequiredRank(requester.rank, CLAN_RANK_REQUIREMENT)) {
         return errorResponse(`Rank must be at least ${CLAN_RANK_REQUIREMENT}`);
       }
-      // Mutate: claim the request first, then join only while the requester is clanless
-      const claim = await updateRequestState(
-        ctx.drizzle,
-        input.id,
-        "ACCEPTED",
-        "CLAN",
-        undefined,
-        "PENDING",
-      );
-      if (!claim.success) return claim;
-      const joined = await updateUserDataForAcceptRequest(
-        ctx.drizzle,
-        fetchedClan,
-        requester,
-      );
-      if (joined.rowsAffected === 0) {
-        await updateRequestState(
-          ctx.drizzle,
-          input.id,
-          "PENDING",
-          "CLAN",
-          undefined,
-          "ACCEPTED",
+      // Mutate: the request, the requester and the clan's capacity change together or not at all
+      const accepted = await executeAcceptClanRequest(ctx.drizzle, {
+        requestId: request.id,
+        leaderId: fetchedClan.leaderId,
+        requesterId: requester.userId,
+        clanId: fetchedClan.id,
+        hideoutVillageId: fetchedClan.hasHideout ? fetchedClan.villageId : null,
+      });
+      if (accepted.rowsAffected !== 2) {
+        return errorResponse(
+          `The request changed or the ${groupLabel} is full. Refresh and try again`,
         );
-        return errorResponse(`Requester already in a ${groupLabel}`);
       }
       if (fetchedClan.hasHideout)
         await syncStrongholdMembership(ctx.drizzle, fetchedClan.villageId);
