@@ -2,6 +2,7 @@ import { expect, it } from "bun:test";
 import {
   getTerritoryWarNotice,
   getTerritoryWarNoticePollInterval,
+  TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS,
 } from "@/deltas/territoryWar";
 import { TERRITORY_WAR_INTERVAL_HOURS } from "@/drizzle/constants";
 import type { territoryWar } from "@/drizzle/schema";
@@ -18,27 +19,35 @@ const event: typeof territoryWar.$inferSelect = {
   resolvedAt: null,
 };
 
+it("keeps the fallback poll at five minutes so pushes carry openings", () => {
+  expect(TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS).toBe(5 * 60_000);
+});
+
 it("keeps discovery active without a known event or after a missed opening", () => {
   expect(getTerritoryWarNotice(undefined, now)).toEqual({
     event: null,
     nextStartsAt: null,
   });
-  expect(getTerritoryWarNoticePollInterval(undefined, now)).toBe(30_000);
+  expect(getTerritoryWarNoticePollInterval(undefined, now)).toBe(
+    TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS,
+  );
   expect(
     getTerritoryWarNoticePollInterval({ event: null, nextStartsAt: null }, now),
-  ).toBe(30_000);
+  ).toBe(TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS);
   expect(
     getTerritoryWarNoticePollInterval(
       { event: null, nextStartsAt: new Date(now) },
       now,
     ),
-  ).toBe(30_000);
+  ).toBe(TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS);
 });
 
 it("retains active-event polling and derives the quiet window from an early victory", () => {
   const active = getTerritoryWarNotice(event, now);
   expect(active).toEqual({ event, nextStartsAt: null });
-  expect(getTerritoryWarNoticePollInterval(active, now)).toBe(30_000);
+  expect(getTerritoryWarNoticePollInterval(active, now)).toBe(
+    TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS,
+  );
   const resolvedAt = new Date(now - 1000);
   const closed = getTerritoryWarNotice({ ...event, resolvedAt }, now);
   expect(closed).toEqual({
@@ -53,7 +62,9 @@ it("retains active-event polling and derives the quiet window from an early vict
 it("keeps checking an unresolved expiry until its actual resolution is durable", () => {
   const expired = getTerritoryWarNotice({ ...event, endsAt: new Date(now) }, now);
   expect(expired).toEqual({ event: null, nextStartsAt: null });
-  expect(getTerritoryWarNoticePollInterval(expired, now)).toBe(30_000);
+  expect(getTerritoryWarNoticePollInterval(expired, now)).toBe(
+    TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS,
+  );
 });
 
 it("waits for the opening of a future event without showing its notice early", () => {

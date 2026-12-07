@@ -143,6 +143,7 @@ import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlE
 import { purgeRaidChatMembership } from "@/server/utils/raidChat";
 import { logError } from "@/server/utils/sentry";
 import {
+  notifyTerritoryWarChanged,
   settleTerritoryWarCombat,
   territoryWarAwards,
 } from "@/server/utils/territoryWar";
@@ -271,6 +272,8 @@ export const updateBattle = async (
 
   // Only the successful version claim may proceed to rewards and cleanup.
   // Ordinary settlement writes are not atomic with this claim; failures can leave partial settlement.
+  // An early Territory War victory is announced once its transaction has committed.
+  let resolvedTerritoryWar = false;
   if (battleOver) {
     const deleteBattle = (database: DrizzleClient) =>
       deleteBattleIfVersionMatches(database, newBattle, fetchedVersion);
@@ -292,7 +295,10 @@ export const updateBattle = async (
               // unanswered ambush's loss. Retrying the claim after rollback preserves
               // credit without delivering it twice.
               if (newBattle.extraState.territoryWar)
-                await settleTerritoryWarCombat(database, newBattle);
+                resolvedTerritoryWar = await settleTerritoryWarCombat(
+                  database,
+                  newBattle,
+                );
               if (newBattle.extraState.tournamentGameId)
                 await updateTournament(database, newBattle, result, userId);
               if (newBattle.extraState.kageMatch)
@@ -319,7 +325,10 @@ export const updateBattle = async (
             // MySQL cannot UPDATE Battle and INSERT missing receipt/score rows in one
             // statement. The version claim and receipt make whole-transaction retries safe.
             if (updated.rowsAffected === 1)
-              await settleTerritoryWarCombat(database, newBattle);
+              resolvedTerritoryWar = await settleTerritoryWarCombat(
+                database,
+                newBattle,
+              );
             return updated;
           })
         : updateBattleState(client),
@@ -328,6 +337,7 @@ export const updateBattle = async (
       return null;
     }
   }
+  if (resolvedTerritoryWar) await notifyTerritoryWarChanged();
 
   const finishBattle = async () => {
     if (battleOver) {

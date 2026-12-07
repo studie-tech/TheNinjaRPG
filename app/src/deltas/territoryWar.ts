@@ -24,11 +24,21 @@ export const getTerritoryWarNotice = (
   };
 };
 
-/** Keep discovery polling only when an event can be active or its opening is unknown. */
+/** Fallback discovery poll while an event can be active or its opening is unknown. */
+export const TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS = 5 * 60_000;
+
+/**
+ * Poll only when an event can be active or its opening is unknown. Openings and early
+ * victories are pushed, and clients refresh at each known deadline, so this slow poll only
+ * recovers a push lost by a tab without a working socket.
+ */
 export const getTerritoryWarNoticePollInterval = (
   notice: ReturnType<typeof getTerritoryWarNotice> | undefined,
   now: number,
-) => (notice?.nextStartsAt && notice.nextStartsAt.getTime() > now ? false : 30_000);
+) =>
+  notice?.nextStartsAt && notice.nextStartsAt.getTime() > now
+    ? false
+    : TERRITORY_WAR_NOTICE_FALLBACK_POLL_MS;
 
 /** Confirm that creating a territory-war team has no profile balance changes. */
 export const getCreateTeamUserUpdate = () => ({
