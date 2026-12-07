@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { item, quest, questHistory, userData, userItem } from "@/drizzle/schema";
+import { getQuestRewardSummary } from "@/libs/objectives";
 import { questsRouter } from "@/server/api/routers/quests";
 import { ObjectiveReward } from "@/validators/rewards";
 import {
@@ -32,7 +33,7 @@ describeWithDatabase("allianceBuilding entry stock", () => {
         maxCompletes: 10,
         content: {
           objectives: [],
-          reward: ObjectiveReward.parse({}),
+          reward: ObjectiveReward.parse({ reward_money: 100 }),
           entryItems: [{ ids: ["ticket"], number: 2 }],
           sceneBackground: "",
           sceneCharacters: [],
@@ -53,6 +54,17 @@ describeWithDatabase("allianceBuilding entry stock", () => {
     expect(hall.map((entry) => entry.entryRequirements)).toEqual([
       [{ itemId: "ticket", quantity: 2, name: "Event Ticket", owned: 3 }],
     ]);
+  });
+
+  it("lists quests without their objectives, keeping the reward they summarize", async () => {
+    const db = await getTestDatabase();
+    const stored = await db.query.quest.findFirst({ where: eq(quest.id, "paid") });
+    const quests = await callerFor(questsRouter, "hero");
+    const [listed] = await quests.allianceBuilding({ level: 50, rank: ["D"] });
+    expect(listed?.content).not.toHaveProperty("objectives");
+    expect(listed?.content.reward).toEqual(stored!.content.reward);
+    expect(listed?.rewardSummary).toEqual(getQuestRewardSummary(stored!.content));
+    expect(listed?.rewardSummary).not.toBeUndefined();
   });
 
   it("reports a missing item as zero owned, named from the catalogue", async () => {

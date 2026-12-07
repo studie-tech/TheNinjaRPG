@@ -39,6 +39,7 @@ import { isKessenPackId, KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { cardTextPlain, type KESSEN_TERMS, ROW_LABELS } from "@/libs/kessen/text";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { getQuestRewardSummary } from "@/libs/objectives";
+import type { QuestListing } from "@/libs/quest/projection";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
@@ -103,6 +104,7 @@ export interface ItemWithEffectsProps {
       })
     | Jutsu
     | Quest
+    | QuestListing
     | GameAsset
     | GenericObject;
   hideDetails?: boolean;
@@ -431,7 +433,11 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
 
   // Define rewards from quests if they are there
   const rewardSummary =
-    "content" in item && item.content ? getQuestRewardSummary(item.content) : undefined;
+    "rewardSummary" in item
+      ? (item.rewardSummary ?? undefined)
+      : "content" in item && item.content
+        ? getQuestRewardSummary(item.content)
+        : undefined;
   return (
     <div className="mb-3 flex flex-row items-center rounded-lg border bg-popover p-2 align-middle shadow-sm">
       {!hideImage && <div className="mx-3 hidden basis-1/3 md:block">{image}</div>}
