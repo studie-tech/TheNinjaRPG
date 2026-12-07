@@ -1,6 +1,5 @@
 import { gt } from "drizzle-orm";
 import { escapeText } from "entities";
-import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
   ActiveBanStates,
@@ -33,8 +32,8 @@ import {
   insertHistoricalAvatarForUpdateUserAvatar,
   insertReportLogForClearNindo,
   insertReportLogForUpdateUserAvatar,
+  insertUserReport,
   insertUserReportDecisionComment,
-  insertUserReportForInsertUserReport,
   insertUserReviewForUpsertStaffReview,
   listReviewedStaff,
   listStaffReviewFeedback,
@@ -374,26 +373,24 @@ export const reportsRouter = createTRPCRouter({
       });
       // Save evidence before optional AI enrichment so provider failures cannot lose a human report.
       // Mutate
-      const reportId = nanoid();
-      await Promise.all([
-        insertUserReportForInsertUserReport(ctx.drizzle, reportId, {
-          userId: ctx.userId,
-          reportedUserId: reportedUserId,
-          system: input.system,
-          infraction: infraction,
-          reason: input.reason,
-          aiInterpretation: "",
-          predictedStatus: null,
-          additionalContext: context,
-        }),
-        ...(input.system === "forum_comment"
-          ? [markForumPostReported(ctx.drizzle, input.system_id)]
-          : input.system === "conversation_comment"
-            ? [markConversationCommentReported(ctx.drizzle, input.system_id)]
-            : input.system === "battle_log"
-              ? [updateBattleActionForCreate(ctx.drizzle, input)]
-              : []),
-      ]);
+      // The source is flagged only once its report exists, so a failed insert never blocks re-reporting.
+      const reportId = await insertUserReport(ctx.drizzle, {
+        userId: ctx.userId,
+        reportedUserId: reportedUserId,
+        system: input.system,
+        infraction: infraction,
+        reason: input.reason,
+        aiInterpretation: "",
+        predictedStatus: null,
+        additionalContext: context,
+      });
+      if (input.system === "forum_comment") {
+        await markForumPostReported(ctx.drizzle, input.system_id);
+      } else if (input.system === "conversation_comment") {
+        await markConversationCommentReported(ctx.drizzle, input.system_id);
+      } else if (input.system === "battle_log") {
+        await updateBattleActionForCreate(ctx.drizzle, input);
+      }
       deferReportPrediction(ctx.drizzle, evidence, reportId);
       // Return
       return {
