@@ -25,8 +25,7 @@ import { hasRequiredRank } from "@/libs/rank";
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import {
   executeResultForUserHeal,
-  findUserDataForGetHospitalizedUsers,
-  listUserDataForGetHospitalizedUsers,
+  listHospitalizedUsers,
   updateUserDataForNpcHeal,
   updateUserDataForUserHeal,
 } from "@/queries/hospital";
@@ -51,8 +50,8 @@ import {
   getUserRegenerationGain,
   userRegenerationGainSql,
 } from "@/server/utils/regeneration";
-import { flushSafe, missingUserMessage } from "@/server/utils/sentry";
-import { findRelationship, getAlliedVillageIds } from "@/utils/alliance";
+import { flushSafe } from "@/server/utils/sentry";
+import { findRelationship } from "@/utils/alliance";
 import { secondsFromDate } from "@/utils/time";
 import { getStrucBoost } from "@/utils/village";
 import { healerAfterHealSchema } from "@/validators/hospital";
@@ -89,20 +88,7 @@ export const hospitalRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Get hospitalized users in current sector" },
     })
-    .query(async ({ ctx }) => {
-      // Query
-      const [user, alliances] = await Promise.all([
-        findUserDataForGetHospitalizedUsers(ctx.drizzle, ctx.userId),
-        fetchAlliances(ctx.drizzle),
-      ]);
-      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
-      // Return filtered data
-      return await listUserDataForGetHospitalizedUsers(
-        ctx.drizzle,
-        user,
-        getAlliedVillageIds(alliances, user.villageId),
-      );
-    }),
+    .query(({ ctx }) => listHospitalizedUsers(ctx.drizzle, ctx.userId)),
   /** Deliver allowed healing pools with their chakra payment and medical progress. */
   userHeal: protectedProcedure
     .meta({ mcp: { description: "Heal another user using chakra" } })

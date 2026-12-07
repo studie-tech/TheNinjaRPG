@@ -14,7 +14,7 @@ import {
   SENSEI_MAX_STUDENT_LEVEL,
 } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
-import { userData } from "@/drizzle/schema";
+import { userData, village, villageAlliance } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
 import { regenTicksSql, userRegenerationGainSql } from "@/server/utils/regeneration";
@@ -23,52 +23,64 @@ import { getNextUserSnapshotAt, secondsFromNow } from "@/utils/time";
 /** Table alias for recipient joins, keeping its columns distinct from other participants. */
 const recipient = alias(userData, "recipient");
 
-/** Build the caller lookup for `getHospitalizedUsers`, projecting the fields its listing filters on. */
-export const findUserDataForGetHospitalizedUsers = (
-  client: Pick<DrizzleClient, "query">,
+/** The healer whose sector and village select the patients in `listHospitalizedUsers`. */
+const viewer = alias(userData, "hospital_viewer");
+
+/**
+ * List the patients a healer can reach in one statement: hurt players in a healable state
+ * in the healer's sector, from the healer's own village or one allied with it through the
+ * alliance system, or village-less patients for a village-less healer. Matches the
+ * `getAlliedVillageIds` rule `userHeal` applies.
+ */
+export const listHospitalizedUsers = (
+  client: Pick<DrizzleClient, "select">,
   userId: string,
 ) =>
-  client.query.userData.findFirst({
-    columns: { sector: true, villageId: true },
-    where: eq(userData.userId, userId),
-  });
-
-/** Build the `userData` listing for `getHospitalizedUsers`, including predicates on `sector`, `villageId`, `status`. */
-export const listUserDataForGetHospitalizedUsers = (
-  client: Pick<DrizzleClient, "query">,
-  user: { sector: number; villageId: null | string },
-  uniqueVillageIds: string[],
-) =>
-  client.query.userData.findMany({
-    columns: {
-      userId: true,
-      avatar: true,
-      username: true,
-      curHealth: true,
-      maxHealth: true,
-      regeneration: true,
-      regenAt: true,
-      level: true,
-      status: true,
-      sector: true,
-      longitude: true,
-      latitude: true,
-      rank: true,
-      isElder: true,
-      isOutlaw: true,
-    },
-    where: and(
-      eq(userData.sector, user.sector),
-      user.villageId
-        ? inArray(userData.villageId, uniqueVillageIds)
-        : isNull(userData.villageId),
-      or(...MEDNIN_HEALABLE_STATES.map((s) => eq(userData.status, s))),
-      lt(userData.curHealth, userData.maxHealth),
-      gte(userData.updatedAt, secondsFromNow(-36000)),
-    ),
-    limit: 10,
-    orderBy: [asc(userData.updatedAt), asc(userData.userId)],
-  });
+  client
+    .select({
+      userId: userData.userId,
+      avatar: userData.avatar,
+      username: userData.username,
+      curHealth: userData.curHealth,
+      maxHealth: userData.maxHealth,
+      regeneration: userData.regeneration,
+      regenAt: userData.regenAt,
+      level: userData.level,
+      status: userData.status,
+      sector: userData.sector,
+      longitude: userData.longitude,
+      latitude: userData.latitude,
+      rank: userData.rank,
+      isElder: userData.isElder,
+      isOutlaw: userData.isOutlaw,
+    })
+    .from(userData)
+    .innerJoin(
+      viewer,
+      and(eq(viewer.userId, userId), eq(viewer.sector, userData.sector)),
+    )
+    .where(
+      and(
+        or(
+          and(isNull(viewer.villageId), isNull(userData.villageId)),
+          eq(userData.villageId, viewer.villageId),
+          sql`EXISTS (SELECT 1 FROM ${villageAlliance}
+            INNER JOIN ${village} alliance_a ON alliance_a.id = ${villageAlliance.villageIdA}
+            INNER JOIN ${village} alliance_b ON alliance_b.id = ${villageAlliance.villageIdB}
+            WHERE ${villageAlliance.status} = 'ALLY'
+              AND alliance_a.allianceSystem = TRUE AND alliance_b.allianceSystem = TRUE
+              AND ((${villageAlliance.villageIdA} = ${viewer.villageId}
+                  AND ${villageAlliance.villageIdB} = ${userData.villageId})
+                OR (${villageAlliance.villageIdB} = ${viewer.villageId}
+                  AND ${villageAlliance.villageIdA} = ${userData.villageId})))`,
+        ),
+        inArray(userData.status, [...MEDNIN_HEALABLE_STATES]),
+        lt(userData.curHealth, userData.maxHealth),
+        gte(userData.updatedAt, secondsFromNow(-36000)),
+      ),
+    )
+    .limit(10)
+    .orderBy(asc(userData.updatedAt), asc(userData.userId));
 
 /** Execute the database statement for `userHeal`. */
 export const executeResultForUserHeal = (

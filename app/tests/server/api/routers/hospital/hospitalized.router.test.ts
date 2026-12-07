@@ -65,12 +65,49 @@ describeWithDatabase("hospital.getHospitalizedUsers", () => {
         curHealth: 0,
         maxHealth: 100,
       },
+      {
+        userId: "hospitalized-villager",
+        username: "Villager",
+        villageId: VILLAGE_ID,
+        sector: 1,
+        status: "HOSPITALIZED",
+        curHealth: 0,
+        maxHealth: 100,
+      },
+      {
+        userId: "hospitalized-elsewhere",
+        username: "Elsewhere",
+        villageId: VILLAGE_ID,
+        sector: 2,
+        status: "HOSPITALIZED",
+        curHealth: 0,
+        maxHealth: 100,
+      },
+      { userId: "hospitalized-rogue", username: "Rogue", villageId: null, sector: 1 },
+      {
+        userId: "hospitalized-loner",
+        username: "Loner",
+        villageId: null,
+        sector: 1,
+        status: "HOSPITALIZED",
+        curHealth: 0,
+        maxHealth: 100,
+      },
     ]);
   });
 
   it("lists the patients userHeal can reach", async () => {
     const api = await callerFor(hospitalRouter, HEALER_ID);
     const patients = await api.getHospitalizedUsers();
-    expect(patients.map((p) => p.userId)).toEqual(["hospitalized-ally"]);
+    expect(patients.map((p) => p.userId).sort()).toEqual([
+      "hospitalized-ally",
+      "hospitalized-villager",
+    ]);
+  });
+
+  it("lists only village-less patients for a village-less healer", async () => {
+    const api = await callerFor(hospitalRouter, "hospitalized-rogue");
+    const patients = await api.getHospitalizedUsers();
+    expect(patients.map((p) => p.userId)).toEqual(["hospitalized-loner"]);
   });
 });
