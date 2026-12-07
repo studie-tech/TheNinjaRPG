@@ -55,7 +55,7 @@ const frames = createFrameLoop(
 
 /**
  * Owns the renderer, frame subscription, input listeners and texture leases together.
- * Abort or dispose releases them once; a healthy scene renderer is parked for its surface's
+ * Abort or dispose releases them once; a healthy scene renderer is parked for the
  * next scene (see releaseRenderer). Initialization rejects; frame failures dispose
  * the scene and call onError. Hidden/offscreen canvases suspend their frame subscription.
  * Scenes request at most MAX_FRAME_RATE; whole-refresh pacing can present above that target.
@@ -106,11 +106,11 @@ export const createGameRenderer = async (options: {
     });
   // The context's backbuffer is transparent exactly when the background is.
   const isAlpha = backgroundAlpha < 1;
-  const parked = isScene ? takeParkedRenderer(options.surface, isAlpha) : null;
+  const parked = isScene ? takeParkedRenderer(isAlpha) : null;
   const renderer = parked ?? new WebGLRenderer();
-  /** Parks a healthy scene renderer for its surface's next scene; previews' callers restyle their canvas. */
+  /** Parks a healthy scene renderer for the next scene; previews' callers restyle their canvas. */
   const release = (isReusable: boolean) => {
-    if (isScene) releaseRenderer(options.surface, renderer, isAlpha, isReusable);
+    if (isScene) releaseRenderer(renderer, isAlpha, isReusable);
     else renderer.destroy({ removeView: true });
   };
   try {
