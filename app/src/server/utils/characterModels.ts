@@ -2,10 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import type { BufferGeometry, Material, Skeleton } from "three";
 import { z } from "zod";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { readCharacterImage } from "@/libs/characterSprites/import";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
-import { readCharacterClothSettings } from "@/libs/rendering/world3d/characterCloth";
 import { readWorldMediaResource } from "@/libs/rendering/world3d/mediaResource";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { chunkArray } from "@/utils/array";
@@ -171,8 +171,28 @@ export const validateCharacterModelResources = async (
     ];
     for (const row of rows) {
       const expected = surfaces.get(canonicalJson(row));
+      for (const variant of levels(row)) {
+        const cloth = surfaces.get(canonicalJson(variant))?.cloth;
+        if (cloth && variant.attachments.length)
+          throw new Error("Baked garments cannot use rigid hand attachments.");
+        if (
+          cloth &&
+          Object.entries(cloth.sources).some(
+            ([name, digest]) =>
+              digest !==
+              (model.variants[body].animations ?? motionReferences[body])[
+                name as keyof typeof cloth.sources
+              ].sha256,
+          )
+        )
+          throw new Error("Baked cloth does not match the character's body motions.");
+      }
       for (const reduced of levels(row).slice(1)) {
         const actual = surfaces.get(canonicalJson(reduced));
+        if (actual?.cloth?.signature !== expected?.cloth?.signature)
+          throw new Error(
+            "Character detail levels must preserve baked garment motion.",
+          );
         if (canonicalJson(actual?.rigs) !== canonicalJson(expected?.rigs))
           throw new Error("Character detail levels must preserve the source rig.");
         if (canonicalJson(actual?.coverage) !== canonicalJson(expected?.coverage))
@@ -628,10 +648,14 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
     { GLTFLoader },
     { MeshoptDecoder },
     { Mesh, SkinnedMesh, MeshStandardMaterial, LoadingManager },
+    { readCharacterClothSettings },
+    { readCharacterClothMotions },
   ] = await Promise.all([
     import("three/addons/loaders/GLTFLoader.js"),
     import("three/addons/libs/meshopt_decoder.module.js"),
     import("three"),
+    import("@/libs/rendering/world3d/characterCloth"),
+    import("@/libs/rendering/world3d/characterClothMotions"),
   ]);
   const material = new MeshStandardMaterial(),
     manager = new LoadingManager();
@@ -654,6 +678,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
     geometries = new Set<BufferGeometry>(),
     shaded = new Set<Material>();
   try {
+    const cloth = readCharacterClothMotions(loaded);
     if (animation) {
       const clip = loaded.animations[0];
       if (
@@ -772,6 +797,26 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
     )
       throw new Error("The model has an invalid cloth region.");
     return {
+      cloth: cloth
+        ? {
+            sources: cloth.sources,
+            signature: createHash("sha256")
+              .update(
+                canonicalJson(
+                  cloth.clips.map((clip) => ({
+                    name: clip.name,
+                    duration: clip.duration,
+                    tracks: clip.tracks.map((track) => ({
+                      name: track.name,
+                      times: [...track.times],
+                      values: [...track.values],
+                    })),
+                  })),
+                ),
+              )
+              .digest("hex"),
+          }
+        : undefined,
       materials: [...materials].map((id) => characterMaterials[id - 1]!).sort(),
       regions: [...regions].sort(),
       rigs: [...rigs].sort(),
