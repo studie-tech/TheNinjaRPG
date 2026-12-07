@@ -45,10 +45,9 @@ export const MapLocationPreview = ({
     [id, sector, longitude, latitude, assetId, scale],
   );
   const center = data?.sectors.find((entry) => entry.sector === location.sector);
-  const packedMap = center?.map;
   const map = useMemo(
-    () => (packedMap ? unpackSectorMap(packedMap) : undefined),
-    [packedMap],
+    () => (center ? unpackSectorMap(center.map) : undefined),
+    [center],
   );
   const asset = assets.find((entry) => entry.id === location.assetId);
   const collisions =
