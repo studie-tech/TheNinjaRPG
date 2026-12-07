@@ -551,3 +551,58 @@ it.each([
     "light",
   );
 });
+
+it.each([
+  ["ai-sprite-20261018--OLzmohHbypVgSE2uc2vk-main-894aae1672d4.webp", false, null],
+  ["ai-sprite-20261018-1hWItxdiMIDC8IWOsDQ0d-main-498d624d99dc.webp", false, null],
+  ["ai-sprite-20261018-4BtEg_Y_S6feRX2t0Hk5p-main-847e2c5f1525.webp", false, "blue"],
+  ["ai-sprite-20261018-a0aW--enMMeCkrdtq9WBF-main-d343b5b3f241.webp", false, "blue"],
+  ["ai-sprite-20261018-DLo5FmA4_ApytoDvB1yKf-main-34ce4519e321.webp", true, null],
+  ["ai-sprite-20261018-J0qawUtTaCQ5VuX_LqWT_-main-a2c58e1ce993.webp", false, null],
+  ["ai-sprite-20261018-RDjBjfdMyxSGAeP_FomvB-main-83ade87802f4.webp", true, "black"],
+  ["ai-sprite-20261018-rH4BhUTsiQA2PjUqqjueY-main-f31b44f8385a.webp", false, null],
+  ["ai-sprite-20261018-RNgpE8mdc6O-Sd2iH4Q00-main-d6f2f9ebc9ac.webp", true, null],
+  ["ai-sprite-20261018-RR6OfD7LM1qROoWCQq6hg-main-9e537af4b87a.webp", true, null],
+  ["ai-sprite-20261018-SWSUdkqrTTBpDKGH1w2yq-main-e71ba5ce8a2e.webp", false, null],
+  ["ai-sprite-20261018-USYQilNC5mu6XS6b2w22M-main-d505396d7bcc.webp", false, null],
+] as const)(
+  "keeps field clothing and held equipment scoped to authored art %s",
+  (file, hasKnife, scarf) => {
+    const image = `https://uploadthing.b-cdn.net/f/${file}`;
+    const look = resolveWorldActorAppearance({
+      isAi: true,
+      avatar: `${image}?width=128`,
+    });
+    expect(look?.body).toBe("male");
+    expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(
+      "field-wrap-top",
+    );
+    expect(look?.layers.find((layer) => layer.slot === "legs")?.profile).toBe(
+      "field-wrap-trousers",
+    );
+    expect(look?.layers.find((layer) => layer.slot === "BELT")?.profile).toBe(
+      "field-sash-pouch",
+    );
+    expect(look?.layers.find((layer) => layer.slot === "HAND")?.profile).toBe(
+      "fingerless-gloves",
+    );
+    expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
+      hasKnife ? "dagger" : undefined,
+    );
+    expect(look?.layers.find((layer) => layer.slot === "NECKLACE")?.color).toBe(
+      scarf ?? undefined,
+    );
+    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+    ).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Female" });
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image,
+        spriteAppearance: player,
+      }),
+    ).toBe(player);
+  },
+);
