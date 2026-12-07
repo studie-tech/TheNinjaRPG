@@ -129,6 +129,9 @@ import {
   reportableQuestNotifications,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
+  SECTOR_POLL_MS,
+  SECTOR_POLL_RETRY_MS,
+  SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
 import {
   announceTutorialLayout,
@@ -482,9 +485,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           users: data.users?.filter((user) => user.userId !== profile?.userId),
         };
       },
-      // Recover missed presence events only while the sector is visible.
-      refetchInterval: props.isActive ? 10_000 : false,
-      // A confirmed movement patch is fresh for the same window as the presence poll.
+      // Only the visible sector polls, and sooner after a failed read.
+      refetchInterval: (query) =>
+        props.isActive
+          ? query.state.status === "error"
+            ? SECTOR_POLL_RETRY_MS
+            : SECTOR_POLL_MS
+          : false,
+      // A confirmed movement patch stays fresh across a refocus or remount this soon after it.
       staleTime: 10_000,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: props.isActive,
@@ -2017,9 +2025,21 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             void updateUsersList(data, !isActiveRef.current);
           }
         },
+        // Events published while the socket was away are lost; reread the snapshot unless it
+        // is already loading or was just loaded, as it is when this subscription first opens.
+        "pusher:subscription_succeeded": () =>
+          void utils.travel.getSectorData.invalidate(
+            { sector: props.sector },
+            {
+              refetchType: isActiveRef.current ? "active" : "none",
+              predicate: (query) =>
+                query.state.fetchStatus === "idle" &&
+                Date.now() - query.state.dataUpdatedAt >= SECTOR_SNAPSHOT_FRESH_MS,
+            },
+          ),
       });
     }
-  }, [pusher, props.sector]);
+  }, [pusher, props.sector, utils]);
 
   useEffect(() => {
     showUsersRef.current = showActive;
