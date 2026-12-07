@@ -1,7 +1,7 @@
 /**
  * Database access for bloodright; authorization and transaction scopes stay in callers.
  */
-import { and, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { UserRole } from "@/drizzle/constants";
 import { SKILL_RESET_STAFF_RELATED_MSG } from "@/drizzle/constants";
@@ -28,10 +28,15 @@ export const findBloodrightOption = (
     with: { jutsu: true },
   });
 
-/** Preload jutsu lineage for evolution and mechanics-reskin inheritance. */
+/**
+ * Preload jutsu lineage for evolution and mechanics-reskin inheritance. Only jutsu
+ * with a parent link are returned: the ancestor walk treats a missing entry the same
+ * as one without parents.
+ */
 export const listBloodrightJutsuIdentities = (client: Pick<DrizzleClient, "query">) =>
   client.query.jutsu.findMany({
     columns: { id: true, parentJutsuId: true, reskinParentJutsuId: true },
+    where: or(isNotNull(jutsu.parentJutsuId), isNotNull(jutsu.reskinParentJutsuId)),
   });
 
 /** Preload every participating bloodline's jutsu, including unequipped lobby choices. */
