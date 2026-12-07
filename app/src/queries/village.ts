@@ -208,6 +208,16 @@ export const fetchVillage = async (client: DrizzleClient, villageId: string) => 
   });
 };
 
+/** Build the lookup of a village's current Kage and the start of their tenure. */
+export const findVillageLeadership = (
+  client: Pick<DrizzleClient, "query">,
+  villageId: string,
+) =>
+  client.query.village.findFirst({
+    where: eq(village.id, villageId),
+    columns: { id: true, kageId: true, leaderUpdatedAt: true },
+  });
+
 /**
  * Fetches a sector village from the database.
  *

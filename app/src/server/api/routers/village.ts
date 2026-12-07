@@ -26,6 +26,7 @@ import {
   fetchVillage,
   fetchVillages,
   findVillageKickActor,
+  findVillageLeadership,
   insertActionLogForRestoreStructurePoints,
   insertNotificationForDeclareEnemy,
   insertSectorReleaseLog,
@@ -132,6 +133,15 @@ export const villageRouter = createTRPCRouter({
 
       // Return
       return { villageData, sectorCount, defendedChallenges };
+    }),
+  // Current Kage and tenure start, for views that poll leadership without the structures
+  getLeadership: publicProcedure
+    .meta({ mcp: { description: "Get a village's current Kage and tenure start" } })
+    .input(idSchema)
+    .query(async ({ ctx, input }) => {
+      const leadership = await findVillageLeadership(ctx.drizzle, input.id);
+      if (!leadership) throw serverError("NOT_FOUND", "Village not found");
+      return leadership;
     }),
   // Get sector ownership
   getSectorOwnerships: protectedProcedure
