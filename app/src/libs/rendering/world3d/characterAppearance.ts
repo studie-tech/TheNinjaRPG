@@ -1,11 +1,20 @@
 import { SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import {
   spriteBodyPartMasks,
   visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
-import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
+import {
+  acquireCharacterModelAnimation,
+  type CharacterModelMotionSources,
+} from "@/libs/rendering/world3d/characterAnimation";
 import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
+import {
+  composeCharacterClothMotion,
+  readCharacterClothMotions,
+  validateCharacterClothMotionSources,
+} from "@/libs/rendering/world3d/characterClothMotions";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
 import {
   type CharacterModelPiece,
@@ -121,29 +130,47 @@ export const loadCharacterModelAppearance = async (
     const variants = [rig, ...plan.map((piece) => piece.variant)];
     const media = (variant: typeof rig, level: CharacterModelDetail) =>
       (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
-    const [base, clip, pieces] = await Promise.all([
+    const [base, clips, pieces] = await Promise.all([
       load(media(rig, detail)),
-      Promise.all(animations.values()).then(() => animations.get(requestedAnimation)!),
+      Promise.all(animations.values()),
       Promise.all(
         plan.map(async (piece) => {
           const model = await load(media(piece.variant, detail));
           signal.throwIfAborted();
-          return characterModelPiece(model, piece);
+          const cloth = readCharacterClothMotions(model);
+          if (cloth && piece.variant.attachments.length)
+            throw new Error("Baked garments cannot use rigid hand attachments.");
+          validateCharacterClothMotionSources(
+            cloth,
+            custom?.animations ?? motionReferences[appearance.body],
+          );
+          return { piece: characterModelPiece(model, piece), cloth };
         }),
       ),
     ]);
     signal.throwIfAborted();
-    actor = createCharacterModel(base.scene, pieces);
+    const additions = pieces.flatMap(({ cloth }) => cloth?.clips ?? []);
+    const composed = clips.map((clip) => composeCharacterClothMotion(clip, additions));
+    const animationSources: CharacterModelMotionSources | undefined = additions.length
+      ? {
+          motions: custom?.animations ?? motionReferences[appearance.body],
+          cloth: additions,
+        }
+      : custom?.animations;
+    actor = createCharacterModel(
+      base.scene,
+      pieces.map(({ piece }) => piece),
+    );
     signal.throwIfAborted();
-    await prepareCharacterCloth(actor.root, await Promise.all(animations.values()));
+    await prepareCharacterCloth(actor.root, composed);
     signal.throwIfAborted();
     const layouts = new Map<CharacterAnimationName, boolean>([
       [requestedAnimation, true],
     ]);
     return {
       ...actor,
-      clip,
-      ...(custom?.animations ? { animationSources: custom.animations } : {}),
+      clip: composed[0]!,
+      ...(animationSources ? { animationSources } : {}),
       dispose,
       /** Missing tiers share full geometry without rebuilding it on every zoom update. */
       matchesDetail: (next: CharacterModelDetail) =>

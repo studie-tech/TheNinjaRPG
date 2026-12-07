@@ -73,7 +73,9 @@ export const createCharacterModel = (
   let releaseEquipment: (() => void) | undefined;
   const heldSockets: Object3D[] = [];
   const needsContacts = cloth.some(
-    (bone) => bone.userData.characterCloth.collideWithBody,
+    (bone) =>
+      bone.userData.characterCloth.collideWithBody &&
+      !bone.userData.characterCloth.animationOnly,
   );
   const body: { geometry: SkinnedMesh["geometry"]; skeleton: Skeleton }[] = [];
   const contactGeometry: ReturnType<typeof characterPartGeometry>[] = [];
@@ -151,7 +153,11 @@ export const createCharacterModel = (
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (
           needsContacts &&
-          !source.skeleton.bones.some((bone) => bone.userData.characterCloth)
+          !source.skeleton.bones.some(
+            (bone) =>
+              bone.userData.characterCloth &&
+              !bone.userData.characterCloth.animationOnly,
+          )
         )
           body.push({ geometry, skeleton });
         const mesh = new SkinnedMesh(
@@ -168,7 +174,9 @@ export const createCharacterModel = (
         mesh.bind(skeleton, new Matrix4());
         if (
           source.skeleton.bones.some(
-            (bone) => bone.userData.characterCloth?.collideWithBody,
+            (bone) =>
+              bone.userData.characterCloth?.collideWithBody &&
+              !bone.userData.characterCloth.animationOnly,
           )
         )
           fabricMeshes.push(mesh);

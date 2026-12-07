@@ -6,8 +6,10 @@ import {
   BufferGeometry,
   Group,
   MeshStandardMaterial,
+  QuaternionKeyframeTrack,
   Skeleton,
   SkinnedMesh,
+  VectorKeyframeTrack,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
@@ -17,6 +19,7 @@ import * as media from "@/libs/rendering/world3d/modelMedia";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 import type { SpriteAppearance } from "@/validators/characterSprites";
+import { characterAnimationNames } from "@/validators/characterSprites";
 import { deferred } from "../../setup/deferred";
 import {
   nativeCharacterAnimations,
@@ -80,6 +83,7 @@ const setup = () => {
     return {
       resource: Promise.resolve({
         scene: root,
+        animations: [],
         parser: {
           associations: new Map([[part, { nodes: 0 }]]),
           json: { nodes: [{ name: "Outfit" }] },
@@ -108,6 +112,70 @@ const setup = () => {
     mediaRead,
   };
 };
+
+it("carries baked garment additions alongside custom body sources and releases failed source guards", async () => {
+  const f = setup(),
+    motions = nativeCharacterAnimations();
+  f.body.variants.female.animations = motions;
+  const shirt = f.shirt.variants.female.main[0]!;
+  shirt.media = { ...shirt.media, url: `${shirt.media.url}-baked-shirt` };
+  const root = new Group(),
+    part = new Group(),
+    bone = new Bone();
+  part.name = "Outfit";
+  bone.name = "cloth_shirt";
+  bone.userData.characterCloth = { length: 0.4, animationOnly: true };
+  root.add(part, bone);
+  root.userData.characterClothMotionSources = Object.fromEntries(
+    Object.entries(motions).map(([name, ref]) => [name, ref.sha256]),
+  );
+  const garment = {
+    scene: root,
+    animations: characterAnimationNames
+      .filter((name) => name !== "stand")
+      .map(
+        (name) =>
+          new AnimationClip(`cloth:${name}`, 1, [
+            new VectorKeyframeTrack("cloth_shirt.position", [0, 1], [0, 0, 0, 0, 0, 0]),
+            new QuaternionKeyframeTrack(
+              "cloth_shirt.quaternion",
+              [0, 1],
+              [0, 0, 0, 1, 0, 0, 0, 1],
+            ),
+          ]),
+      ),
+    parser: {
+      associations: new Map([[part, { nodes: 0 }]]),
+      json: { nodes: [{ name: "Outfit" }] },
+    },
+  } as unknown as GLTF;
+  const original = f.mediaRead.getMockImplementation()!;
+  const release = vi.fn();
+  f.mediaRead.mockImplementation((reference) =>
+    reference.url === shirt.media.url
+      ? { resource: Promise.resolve(garment), release }
+      : original(reference),
+  );
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+  );
+  expect(actor.clip.tracks).toHaveLength(2);
+  expect(actor.animationSources).toEqual({ motions, cloth: garment.animations });
+  actor.dispose();
+  expect(release).toHaveBeenCalledTimes(1);
+  f.body.variants.female.animations = {
+    ...motions,
+    walk: { ...motions.walk, sha256: "f".repeat(64) },
+  };
+  await expect(
+    loadCharacterModelAppearance(appearance, "walk", new AbortController().signal),
+  ).rejects.toThrow("does not match");
+  expect(release).toHaveBeenCalledTimes(2);
+  expect(f.releases.every((fn) => fn.mock.calls.length > 0)).toBe(true);
+});
+
 it("loads saved native sources without consulting deployment geometry and releases every lease", async () => {
   const f = setup();
   const actor = await loadCharacterModelAppearance(
@@ -166,6 +234,7 @@ it("assembles a custom body on its own reduced rig without loading canonical or 
   f.mediaRead.mockImplementation(() => ({
     resource: Promise.resolve({
       scene: root,
+      animations: [],
       parser: {
         associations: new Map([[mesh, { nodes: 0 }]]),
         json: { nodes: [{ name: "Outfit" }] },

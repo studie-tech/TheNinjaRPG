@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import {
   validateCharacterModelDocument,
   validateCharacterModelResources,
@@ -128,6 +129,130 @@ const validateZonedModel = (
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
   return validateCharacterModelResources(model, null);
 };
+
+/** Real embedded tracks exercise importer, source guards and tier compatibility before publication. */
+const bakedClothResources = (
+  options: { stale?: boolean; missingMotion?: boolean; tierDrift?: boolean } = {},
+) => {
+  const model = nativeCharacterModel(),
+    payloads = new Map<string, Uint8Array>();
+  const make = (body: "male" | "female", reduced = false) => {
+    const raw = zonedModel([1, 1, 1], "cloth_skirt");
+    const length = new DataView(raw.buffer).getUint32(12, true);
+    const data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+    const original = raw.subarray(28 + length);
+    const arrays = [
+      ["SCALAR", new Float32Array([0, 0.5, 1])],
+      [
+        "VEC3",
+        new Float32Array([
+          0,
+          0,
+          0,
+          reduced && options.tierDrift ? 0.2 : 0.1,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ]),
+      ],
+      ["VEC4", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1])],
+    ] as const;
+    const binary = new Uint8Array(
+      original.length + arrays.reduce((sum, [, array]) => sum + array.byteLength, 0),
+    );
+    binary.set(original);
+    let offset = original.length;
+    const accessors = arrays.map(([type, array]) => {
+      binary.set(new Uint8Array(array.buffer), offset);
+      const bufferView = data.bufferViews.length;
+      data.bufferViews.push({
+        buffer: 0,
+        byteOffset: offset,
+        byteLength: array.byteLength,
+      });
+      const accessor = data.accessors.length;
+      data.accessors.push({
+        bufferView,
+        componentType: 5126,
+        count: 3,
+        type,
+        ...(type === "SCALAR" ? { min: [0], max: [1] } : {}),
+      });
+      offset += array.byteLength;
+      return accessor;
+    });
+    data.nodes[1].extras = { characterCloth: { length: 0.4, animationOnly: true } };
+    data.nodes.push({ name: "root", children: [1] });
+    data.scenes[0].nodes = [0, 2];
+    data.scenes[0].extras = {
+      characterClothMotionSources: Object.fromEntries(
+        Object.entries(motionReferences[body]).map(([name, ref]) => [
+          name,
+          options.stale ? "f".repeat(64) : ref.sha256,
+        ]),
+      ),
+    };
+    data.animations = Object.keys(motionReferences[body])
+      .filter((name) => !options.missingMotion || name !== "walk")
+      .map((name) => ({
+        name: `cloth:${name}`,
+        samplers: [
+          { input: accessors[0], output: accessors[1] },
+          { input: accessors[0], output: accessors[2] },
+        ],
+        channels: [
+          { sampler: 0, target: { node: 1, path: "translation" } },
+          { sampler: 1, target: { node: 1, path: "rotation" } },
+        ],
+      }));
+    data.buffers[0].byteLength = binary.byteLength;
+    const decoded = glb(data, binary),
+      bytes = gzipSync(decoded);
+    const url = `https://uploadthing.b-cdn.net/f/cloth-${body}-${reduced ? "medium" : "full"}`;
+    payloads.set(url, bytes);
+    return {
+      url,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+      decodedBytes: decoded.length,
+    };
+  };
+  for (const body of ["male", "female"] as const) {
+    const variant = model.variants[body].main[0]!;
+    variant.media = make(body);
+    variant.detail = { medium: make(body, true) };
+  }
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const bytes = payloads.get(String(input));
+    if (!bytes) throw new Error("Unexpected model resource");
+    return new Response(new Uint8Array(bytes).buffer);
+  });
+  return model;
+};
+
+it("publishes complete revision-matched garment motions without adding presentation payload", async () => {
+  const model = await validateCharacterModelResources(bakedClothResources(), null);
+  expect(Object.keys(model.presentation.surfaces.male).sort()).toEqual([
+    "materials",
+    "regions",
+  ]);
+  expect(model.presentation.surfaces.male.regions).toEqual([1]);
+});
+
+it.each([
+  [{ stale: true }, "does not match"],
+  [{ missingMotion: true }, "every character motion"],
+  [{ tierDrift: true }, "preserve baked garment motion"],
+] as const)(
+  "rejects invalid baked garment publication %j",
+  async (options, message) => {
+    await expect(
+      validateCharacterModelResources(bakedClothResources(options), null),
+    ).rejects.toThrow(message);
+  },
+);
 
 /** Small real motion buffers exercise publication validation without downloading production clips. */
 const customBodyResources = (motion?: {
