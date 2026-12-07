@@ -4,6 +4,48 @@ import type { SpriteAppearance } from "@/validators/characterSprites";
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
     {
+      appearance: fieldNinjaAppearance({ shinWraps: "blue" }),
+      files: ["ai-sprite-20261018--OLzmohHbypVgSE2uc2vk-main-894aae1672d4.webp"],
+    },
+    {
+      appearance: fieldNinjaAppearance({}),
+      files: [
+        "ai-sprite-20261018-1hWItxdiMIDC8IWOsDQ0d-main-498d624d99dc.webp",
+        "ai-sprite-20261018-USYQilNC5mu6XS6b2w22M-main-d505396d7bcc.webp",
+      ],
+    },
+    {
+      appearance: fieldNinjaAppearance({ scarf: "blue", shinWraps: "blue" }),
+      files: [
+        "ai-sprite-20261018-4BtEg_Y_S6feRX2t0Hk5p-main-847e2c5f1525.webp",
+        "ai-sprite-20261018-a0aW--enMMeCkrdtq9WBF-main-d343b5b3f241.webp",
+      ],
+    },
+    {
+      appearance: fieldNinjaAppearance({ knife: true }),
+      files: [
+        "ai-sprite-20261018-DLo5FmA4_ApytoDvB1yKf-main-34ce4519e321.webp",
+        "ai-sprite-20261018-RNgpE8mdc6O-Sd2iH4Q00-main-d6f2f9ebc9ac.webp",
+        "ai-sprite-20261018-RR6OfD7LM1qROoWCQq6hg-main-9e537af4b87a.webp",
+      ],
+    },
+    {
+      appearance: fieldNinjaAppearance({ shinWraps: "blue", wristWraps: "blue" }),
+      files: ["ai-sprite-20261018-J0qawUtTaCQ5VuX_LqWT_-main-a2c58e1ce993.webp"],
+    },
+    {
+      appearance: fieldNinjaAppearance({ knife: true, scarf: "black" }),
+      files: ["ai-sprite-20261018-RDjBjfdMyxSGAeP_FomvB-main-83ade87802f4.webp"],
+    },
+    {
+      appearance: fieldNinjaAppearance({ shinWraps: "blue", top: "blue" }),
+      files: ["ai-sprite-20261018-rH4BhUTsiQA2PjUqqjueY-main-f31b44f8385a.webp"],
+    },
+    {
+      appearance: fieldNinjaAppearance({ top: "blue" }),
+      files: ["ai-sprite-20261018-SWSUdkqrTTBpDKGH1w2yq-main-e71ba5ce8a2e.webp"],
+    },
+    {
       appearance: {
         version: 1,
         body: "male",
@@ -2420,3 +2462,87 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       ],
     },
   ];
+
+/** Keep field clothing, wraps and held equipment independently selectable on authored NPCs. */
+function fieldNinjaAppearance({
+  top = "slate",
+  wristWraps = "white",
+  shinWraps = "white",
+  scarf,
+  knife = false,
+}: {
+  top?: string;
+  wristWraps?: string;
+  shinWraps?: string;
+  scarf?: string;
+  knife?: boolean;
+} = {}): SpriteAppearance {
+  return {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "head", profile: "head-soft", color: "light", eyes: "black" },
+      { slot: "hair", profile: "hair-low-spikes", color: "black" },
+      {
+        slot: "legs",
+        profile: "field-wrap-trousers",
+        color: "blue",
+        materialColors: { cloth: "blue", secondary: "blue", trim: shinWraps },
+      },
+      {
+        slot: "feet",
+        profile: "open-toe-training-sandals",
+        color: shinWraps,
+        materialColors: { cloth: shinWraps, leather: "black" },
+      },
+      {
+        slot: "CHEST",
+        profile: "field-wrap-top",
+        color: top,
+        materialColors: {
+          cloth: top,
+          secondary: top,
+          trim: top,
+          leather: wristWraps,
+          gem: "black",
+        },
+      },
+      {
+        slot: "BELT",
+        profile: "field-sash-pouch",
+        color: top,
+        materialColors: {
+          cloth: top,
+          leather: "brown",
+          secondary: "brown",
+          metal: "gold",
+          trim: "gray",
+        },
+      },
+      {
+        slot: "bandana",
+        profile: "headband",
+        color: "black",
+        materialColors: { cloth: "black", secondary: "black" },
+      },
+      {
+        slot: "HAND",
+        profile: "fingerless-gloves",
+        color: "black",
+        materialColors: { leather: "black" },
+      },
+      ...(scarf ? [{ slot: "NECKLACE", profile: "scarf", color: scarf }] : []),
+      ...(knife
+        ? [
+            {
+              slot: "HAND_1",
+              profile: "dagger",
+              color: "gray",
+              materialColors: { metal: "gray", trim: "black" },
+            },
+          ]
+        : []),
+    ],
+  };
+}
