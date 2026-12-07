@@ -559,6 +559,7 @@ it.each([
   ["ai-sprite-20261018-a0aW--enMMeCkrdtq9WBF-main-d343b5b3f241.webp", false, "blue"],
   ["ai-sprite-20261018-DLo5FmA4_ApytoDvB1yKf-main-34ce4519e321.webp", true, null],
   ["ai-sprite-20261018-J0qawUtTaCQ5VuX_LqWT_-main-a2c58e1ce993.webp", false, null],
+  ["ai-sprite-20261018-k39_BaK1sl9v5XJtCSVE9-main-1f2ace64b05b.webp", false, null],
   ["ai-sprite-20261018-RDjBjfdMyxSGAeP_FomvB-main-83ade87802f4.webp", true, "black"],
   ["ai-sprite-20261018-rH4BhUTsiQA2PjUqqjueY-main-f31b44f8385a.webp", false, null],
   ["ai-sprite-20261018-RNgpE8mdc6O-Sd2iH4Q00-main-d6f2f9ebc9ac.webp", true, null],
@@ -588,6 +589,11 @@ it.each([
     );
     expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
       hasKnife ? "dagger" : undefined,
+    );
+    expect(look?.layers.find((layer) => layer.slot === "SHEATH")?.profile).toBe(
+      file === "ai-sprite-20261018-k39_BaK1sl9v5XJtCSVE9-main-1f2ace64b05b.webp"
+        ? "hip-sheathed-knife"
+        : undefined,
     );
     expect(look?.layers.find((layer) => layer.slot === "NECKLACE")?.color).toBe(
       scarf ?? undefined,
