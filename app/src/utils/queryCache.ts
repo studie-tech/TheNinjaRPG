@@ -9,6 +9,23 @@ export type QueryUpdateOptions = {
 };
 export type QueryCacheUpdate<T> = (current: T) => T | undefined;
 
+/** Age below which a read makes a socket subscription's catch-up read redundant. */
+const SUBSCRIPTION_RECOVERY_FRESH_MS = 30_000;
+
+/**
+ * Whether a query is being read or was read recently enough that a socket
+ * (re)subscription can skip its catch-up read; the query's polling bounds what remains.
+ */
+export const isRecentlyRead = (client: QueryClient, key: QueryKey) => {
+  const state = client.getQueryState(key);
+  if (!state || state.status === "error" || state.isInvalidated) return false;
+  return (
+    state.fetchStatus === "fetching" ||
+    (state.status === "success" &&
+      Date.now() - state.dataUpdatedAt < SUBSCRIPTION_RECOVERY_FRESH_MS)
+  );
+};
+
 /** Capture only settled data; pending reads may reconcile another mutation. */
 export const prepareQueryUpdate = <T>(
   client: QueryClient,

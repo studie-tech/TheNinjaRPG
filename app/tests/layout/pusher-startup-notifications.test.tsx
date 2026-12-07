@@ -110,6 +110,39 @@ it("uses a profile request started after subscription without another refresh", 
   expect(test.reads()).toBe(2);
 });
 
+it("skips recovery for a profile read after the socket connected, and recovers after a reconnect", async () => {
+  const test = await mount();
+  await act(async () => test.finish());
+  await test.view.findByText("Profile loaded");
+  await act(async () => test.qc.refetchQueries({ queryKey: test.key }));
+  expect(test.reads()).toBe(2);
+  await act(async () => test.subscribed());
+  expect(test.reads()).toBe(2);
+  test.reconnect("startup-notifications-reconnected");
+  await act(async () => test.subscribed());
+  expect(test.reads()).toBe(3);
+});
+
+it("keeps one connection while the profile adds and changes membership channels", async () => {
+  const test = await mount();
+  const channels = () => test.socket.subscribe.mock.calls.map(([name]) => name);
+  expect(test.construct).toHaveBeenCalledTimes(1);
+  expect(channels()).toEqual(["player"]);
+  await act(async () => test.finish());
+  await test.view.findByText("Profile loaded");
+  expect(channels()).toEqual(["player", "clan", "village-village"]);
+  await act(async () =>
+    test.qc.setQueryData(test.key, (old: { userData: object } | undefined) =>
+      old ? { ...old, userData: { ...old.userData, clanId: "other-clan" } } : old,
+    ),
+  );
+  await waitFor(() => expect(test.socket.unsubscribe).toHaveBeenCalledWith("clan"));
+  expect(test.socket.unsubscribe).not.toHaveBeenCalledWith("village-village");
+  expect(channels()).toEqual(["player", "clan", "village-village", "other-clan"]);
+  expect(test.construct).toHaveBeenCalledTimes(1);
+  expect(test.socket.disconnect).not.toHaveBeenCalled();
+});
+
 it.each(["unmount", "account switch"])(
   "ignores a delayed subscription success after %s",
   async (change) => {
@@ -372,19 +405,24 @@ async function mount(
 ) {
   let receive!: (data: object) => Promise<void>;
   let subscribed!: () => Promise<void>;
-  vi.spyOn(Pusher, "default").mockImplementation((() => ({
-    subscribe: (channel: string) => ({
+  const connection = { socket_id: "startup-notifications", state: "connected" };
+  const socket = {
+    subscribe: vi.fn((channel: string) => ({
       bind: (event: string, handler: typeof receive) => {
         if (channel !== "player") return;
         if (event === "event") receive = handler;
         else if (event === "pusher:subscription_succeeded")
           subscribed = handler as typeof subscribed;
       },
-    }),
+      unbind: () => undefined,
+    })),
     unsubscribe: vi.fn(),
     disconnect: vi.fn(),
-    connection: { socket_id: "startup-notifications" },
-  })) as never);
+    connection,
+  };
+  const construct = vi
+    .spyOn(Pusher, "default")
+    .mockImplementation((() => socket) as never);
   const showToast = vi.spyOn(toast, "showMutationToast").mockImplementation(() => {});
   showToast.mockClear();
   const qc = new QueryClient({
@@ -460,6 +498,12 @@ async function mount(
     qc,
     view,
     key,
+    socket,
+    construct,
+    /** Replace the transport as pusher-js does after a dropped connection. */
+    reconnect: (socketId: string) => {
+      connection.socket_id = socketId;
+    },
     rerender: () => view.rerender(<Page />),
     showToast,
     reads: () => reads,

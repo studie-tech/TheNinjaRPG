@@ -190,6 +190,11 @@ it("recovers missed events on subscription confirmation and skips signed-out or 
   view.rerender({ enabled: true });
   await waitFor(() => expect(view.result.current.data).toBe(0));
   t.setCount(3);
+  // A read this recent, like the one that shows a returning page, covers the gap.
+  await act(async () => t.emit("pusher:subscription_succeeded"));
+  expect(t.reads()).toBe(1);
+  const later = Date.now() + 30_000;
+  vi.spyOn(Date, "now").mockImplementation(() => later);
   await act(async () => t.emit("pusher:subscription_succeeded"));
   await waitFor(() => expect(view.result.current.data).toBe(3));
   view.rerender({ enabled: false });

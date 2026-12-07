@@ -335,6 +335,20 @@ it("carries newer edit revisions and stable callbacks without another channel su
   expect(t.read).toHaveBeenCalledTimes(2);
 });
 
+it("skips subscription recovery after a recent active read and recovers once it ages", async () => {
+  const t = setup();
+  await settle();
+  t.setName("Recovered");
+  await act(async () => t.view.result.current.onContentSubscribed());
+  await settle();
+  expect(t.read).toHaveBeenCalledTimes(1);
+  await advance(30_000);
+  await act(async () => t.view.result.current.onContentSubscribed());
+  await settle();
+  expect(t.read).toHaveBeenCalledTimes(2);
+  expect(t.view.result.current.data?.[0]?.name).toBe("Recovered");
+});
+
 it("rejects an older in-flight reply after subscription recovery", async () => {
   const t = setup(0, true);
   await settle();

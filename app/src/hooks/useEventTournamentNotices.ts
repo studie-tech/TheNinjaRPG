@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import type Pusher from "pusher-js";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -8,6 +9,7 @@ import {
 } from "@/deltas/tournament";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { isRecentlyRead } from "@/utils/queryCache";
 
 /** Reconcile tournament notices after a confirmed event change, including a pending cold read. */
 export const useEventTournamentNoticeCache = () => {
@@ -39,6 +41,7 @@ export const useEventTournamentNotices = ({
   userId: string | null | undefined;
 }) => {
   const { refreshEventTournamentNotices } = useEventTournamentNoticeCache();
+  const client = useQueryClient();
   const notices = api.tournament.getEventNotices.useQuery(undefined, {
     enabled: enabled && isPageActive,
     staleTime: 0,
@@ -72,12 +75,16 @@ export const useEventTournamentNotices = ({
     // PusherHandler owns this user subscription. Its confirmation also follows
     // reconnects and closes the initial notice-read/subscription gap.
     const channel = pusher.channel(userId);
-    const recover = () => void refreshEventTournamentNotices();
+    const key = getQueryKey(api.tournament.getEventNotices, undefined, "query");
+    const recover = () => {
+      // A running or recent read covers the gap; the discovery interval bounds the rest.
+      if (!isRecentlyRead(client, key)) void refreshEventTournamentNotices();
+    };
     channel?.bind("pusher:subscription_succeeded", recover);
     return () => {
       channel?.unbind("pusher:subscription_succeeded", recover);
     };
-  }, [enabled, isPageActive, pusher, userId, refreshEventTournamentNotices]);
+  }, [enabled, isPageActive, pusher, userId, client, refreshEventTournamentNotices]);
   // Reject a prompt that expires in flight or during a failed deadline refresh.
   return enabled
     ? getVisibleEventTournamentNotices(

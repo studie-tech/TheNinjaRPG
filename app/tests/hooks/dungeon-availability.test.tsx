@@ -245,6 +245,11 @@ it("recovers missed updates on subscription, focus and network reconnect", async
   const tab = setup();
   await settle();
   tab.set([entrance()]);
+  // A read this recent already covers the subscription gap.
+  await act(async () => tab.result.current.onContentSubscribed());
+  await settle();
+  expect(tab.read).toHaveBeenCalledTimes(1);
+  await advance(30_000);
   await act(async () => tab.result.current.onContentSubscribed());
   await settle();
   expect(tab.result.current.data).toHaveLength(1);

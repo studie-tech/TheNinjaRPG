@@ -208,6 +208,11 @@ it("refreshes after subscription confirmation, browser focus and network reconne
   const tab = setup();
   await settle();
   tab.set(notice());
+  // A read this recent already covers the subscription gap.
+  await act(async () => tab.reconnect());
+  await settle();
+  expect(tab.read).toHaveBeenCalledTimes(1);
+  await advance(30_000);
   await act(async () => tab.reconnect());
   await settle();
   expect(tab.result.current.notices).toHaveLength(1);

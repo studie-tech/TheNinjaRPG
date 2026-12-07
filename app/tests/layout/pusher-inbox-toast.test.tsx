@@ -51,6 +51,7 @@ afterEach(() => {
 it("suppresses the inbox toast from the page the user is on, not the one they subscribed on", async () => {
   let receiveEvent!: (data: UserEvent) => Promise<void>;
   vi.spyOn(Pusher, "default").mockImplementation((() => ({
+    connection: { socket_id: "inbox-tab" },
     subscribe: () => ({
       bind: (_event: string, handler: typeof receiveEvent) => {
         receiveEvent = handler;
@@ -126,6 +127,7 @@ it("suppresses the inbox toast from the page the user is on, not the one they su
 it("counts a delivered private message in the cached profile without rereading it", async () => {
   let receiveEvent!: (data: UserEvent) => Promise<void>;
   vi.spyOn(Pusher, "default").mockImplementation((() => ({
+    connection: { socket_id: "inbox-tab" },
     subscribe: () => ({
       bind: (_event: string, handler: typeof receiveEvent) => {
         receiveEvent = handler;
@@ -243,6 +245,7 @@ it("counts a delivered private message in the cached profile without rereading i
 it("counts only public conversation pings as Tavern notifications", async () => {
   let receiveEvent!: (data: UserEvent) => Promise<void>;
   vi.spyOn(Pusher, "default").mockImplementation((() => ({
+    connection: { socket_id: "inbox-tab" },
     subscribe: () => ({
       bind: (_event: string, handler: typeof receiveEvent) => {
         receiveEvent = handler;
@@ -293,6 +296,7 @@ it("counts only public conversation pings as Tavern notifications", async () => 
 it("keeps the notification list when a battle event finds the derived combat entry", async () => {
   let receiveEvent!: (data: UserEvent) => Promise<void>;
   vi.spyOn(Pusher, "default").mockImplementation((() => ({
+    connection: { socket_id: "inbox-tab" },
     subscribe: () => ({
       bind: (_event: string, handler: typeof receiveEvent) => {
         receiveEvent = handler;
@@ -564,6 +568,7 @@ it.each([
 it("refreshes cached inventory and service views when an inbox event delivers completed work", async () => {
   let receiveEvent!: (data: UserEvent) => Promise<void>;
   vi.spyOn(Pusher, "default").mockImplementation((() => ({
+    connection: { socket_id: "inbox-tab" },
     subscribe: () => ({
       bind: (_event: string, handler: typeof receiveEvent) => {
         receiveEvent = handler;
@@ -623,6 +628,7 @@ it.each<[CaravanNoticeView[]]>([
 ])("refreshes only the views a caravan notice names: %p", async (refresh) => {
   let receiveEvent!: (data: UserEvent) => Promise<void>;
   vi.spyOn(Pusher, "default").mockImplementation((() => ({
+    connection: { socket_id: "inbox-tab" },
     subscribe: () => ({
       bind: (_event: string, handler: typeof receiveEvent) => {
         receiveEvent = handler;
@@ -676,6 +682,7 @@ it.each(["confirmed", "confirmed-late", "failed", "acknowledged", "list-in-fligh
   async (outcome) => {
     let receiveEvent!: (data: UserEvent) => Promise<void>;
     vi.spyOn(Pusher, "default").mockImplementation((() => ({
+      connection: { socket_id: "inbox-tab" },
       subscribe: () => ({
         bind: (event: string, handler: typeof receiveEvent) => {
           if (event === "event") receiveEvent = handler;

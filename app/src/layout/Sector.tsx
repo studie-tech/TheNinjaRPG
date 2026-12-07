@@ -587,7 +587,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const {
     data: publicLocations = [],
     updatePublicLocations,
-    recoverPublicLocations,
+    onContentSubscribed: recoverPublicLocations,
   } = usePublicQuestLocations(timeDiff, props.isActive);
   // Read current handlers without restarting the subscription when scene activity changes.
   const contentHandlers = useRef({

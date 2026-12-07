@@ -1,8 +1,10 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import type Pusher from "pusher-js";
 import { useCallback, useEffect, useMemo } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { isRecentlyRead } from "@/utils/queryCache";
 
 /** Reconcile the shared count after a confirmed queue change, including an in-flight cold read. */
 export const useRankedQueueCountCache = () => {
@@ -22,6 +24,7 @@ export const useRankedQueueCountCache = () => {
 /** Observe queue changes on the existing socket; foreground reads recover missed or failed pushes. */
 export const useRankedQueueCount = (enabled: boolean, pusher: Pusher | undefined) => {
   const { refreshRankedQueueCount } = useRankedQueueCountCache();
+  const client = useQueryClient();
   const count = api.pvpRank.getRankedQueueCount.useQuery(undefined, {
     enabled,
     staleTime: 0,
@@ -53,6 +56,9 @@ export const useRankedQueueCount = (enabled: boolean, pusher: Pusher | undefined
     };
     /** Reconcile a connection gap immediately and replace any pending trailing read. */
     const recover = () => {
+      // A running or recent read, such as the one that shows a returning page, covers the gap.
+      const key = getQueryKey(api.pvpRank.getRankedQueueCount, undefined, "query");
+      if (isRecentlyRead(client, key)) return;
       if (pendingRefresh !== undefined) clearTimeout(pendingRefresh);
       refresh();
     };
@@ -66,6 +72,6 @@ export const useRankedQueueCount = (enabled: boolean, pusher: Pusher | undefined
       channel.unbind("pusher:subscription_succeeded", recover);
       pusher.unsubscribe("ranked-queue");
     };
-  }, [enabled, pusher, refreshRankedQueueCount]);
+  }, [enabled, pusher, client, refreshRankedQueueCount]);
   return count;
 };
