@@ -5,6 +5,45 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the guard's skin, tusks, armour and cape colours independent for its exact NPC art", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEVd7ueLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+    expected = resolveWorldActorAppearance({ isNpc: true, avatar: image });
+  expect(expected?.layers.find((layer) => layer.slot === "body")).toEqual({
+    slot: "body",
+    profile: "guard-body",
+    color: "moss",
+  });
+  expect(expected?.layers.find((layer) => layer.slot === "head")).toMatchObject({
+    profile: "guard-head",
+    color: "moss",
+    eyes: "yellow",
+    materialColors: { trim: "ivory" },
+  });
+  expect(expected?.layers.find((layer) => layer.slot === "BACK")).toMatchObject({
+    profile: "guard-cowl",
+    materialColors: { cloth: "umber", secondary: "lining" },
+  });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatarLight: `${image.replace("uploadthing.b-cdn.net", "ui0arpl8sm.ufs.sh")}?width=128`,
+    }),
+  ).toBe(expected);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      spriteAppearance: player,
+      isAi: true,
+      avatar: image,
+    }),
+  ).toBe(player);
+});
+
 it("selects the custom molten rig only for its authored NPC media", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/184710dd-a52e-4a52-93d6-39dcab9c1012-3opsc9.webp",

@@ -2181,4 +2181,52 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       },
       files: ["184710dd-a52e-4a52-93d6-39dcab9c1012-3opsc9.webp"],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          { slot: "body", profile: "guard-body", color: "moss" },
+          {
+            slot: "head",
+            profile: "guard-head",
+            color: "moss",
+            eyes: "yellow",
+            materialColors: { trim: "ivory" },
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+            materialColors: { cloth: "black", leather: "brown", secondary: "black" },
+          },
+          ...(
+            [
+              ["CHEST", "plate"],
+              ["ARMS", "armarmour"],
+              ["LEGS", "legarmour"],
+              ["feet", "footarmour"],
+            ] as const
+          ).map(([slot, profile]) => ({
+            slot,
+            profile,
+            color: "black",
+            materialColors: {
+              metal: "black",
+              leather: "brown",
+              cloth: "black",
+              trim: "black",
+              gem: "black",
+            },
+          })),
+          {
+            slot: "BACK",
+            profile: "guard-cowl",
+            color: "umber",
+            materialColors: { cloth: "umber", secondary: "lining" },
+          },
+        ],
+      },
+      files: ["Hzww9EQvYURJEVd7ueLfKL5D7TAFe29bymSaPCIQ846MdzGg"],
+    },
   ];
