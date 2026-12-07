@@ -626,13 +626,12 @@ export const shrineRouter = createTRPCRouter({
       // battles stop showing up in the lobby UI before the cron deletes them.
       const shrineLobbyStaleBefore = shrineLobbyFreshAfter();
       // Fetch all battles with FIFO ordering (oldest first)
-      const [battles, activeWars, viewer] = await Promise.all([
+      const [battles, viewer] = await Promise.all([
         listMpvpBattleQueueForGetShrineBattles(
           ctx.drizzle,
           input,
           shrineLobbyStaleBefore,
         ),
-        fetchActiveWars(ctx.drizzle),
         findUserDataForGetShrineBattles(ctx.drizzle, ctx),
       ]);
       if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
@@ -647,6 +646,9 @@ export const shrineRouter = createTRPCRouter({
       if (emptyBattleIds.length > 0) {
         void deleteMpvpBattleQueueForGetShrineBattles(ctx.drizzle, emptyBattleIds);
       }
+      // The lobby is polled and usually empty; wars only label sides of listed battles.
+      if (nonEmptyBattles.length === 0) return [];
+      const activeWars = await fetchActiveWars(ctx.drizzle);
 
       return nonEmptyBattles.map((entry) => {
         const activeWar = findObjectiveWarForSector(activeWars, entry.sector);

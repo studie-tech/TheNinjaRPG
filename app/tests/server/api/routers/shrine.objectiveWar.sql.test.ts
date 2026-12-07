@@ -32,6 +32,7 @@ import {
   callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
+  recordQueries,
   resetTables,
 } from "../../../setup/testDatabase";
 
@@ -202,6 +203,26 @@ describeWithDatabase("shrine lobby objective war eligibility", () => {
       }
     },
   );
+
+  it("reads wars only when the polled lobby lists a battle", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(mpvpBattleQueue)
+      .set({ createdAt: new Date() })
+      .where(eq(mpvpBattleQueue.id, lobbyId));
+    const hero = callerForDatabase(shrineRouter, "hero", db);
+    const empty = await recordQueries(() =>
+      hero.getShrineBattles({ sectorNumber: 999 }),
+    );
+    expect(empty.result).toEqual([]);
+    expect(empty.statements.some((statement) => /`War`/.test(statement))).toBe(false);
+    const listed = await recordQueries(() =>
+      hero.getShrineBattles({ sectorNumber: 101 }),
+    );
+    expect(listed.result.map(({ id }) => id)).toEqual([lobbyId]);
+    expect(listed.result[0]?.viewerSide).toBe("ATTACKER");
+    expect(listed.statements.some((statement) => /`War`/.test(statement))).toBe(true);
+  });
 
   it("releases the lobby when battle setup throws", async () => {
     const db = await getTestDatabase();
