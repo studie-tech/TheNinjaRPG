@@ -65,7 +65,9 @@ import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { showMutationToast, showRewardToast } from "@/libs/toast";
+import { isDialogAheadOfLesson } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
 import { parseHtml } from "@/utils/parse";
 import { canAbandonQuestType, getContentRole } from "@/utils/permissions";
@@ -473,6 +475,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     autoWakeUp: u.autoWakeUp,
     battleId: u.battleId,
     tutorialActive: isTutorialActive(u),
+    tutorialStep: u.tutorialStep,
   }));
   const { userQuest, tracker, hideTitle, showScene } = props;
   const quest = userQuest.quest;
@@ -526,6 +529,14 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const holdsDialogForClaim =
     activeObjective?.task === "dialog" &&
     hasUnclaimedPredecessorReward(quest, tracker, activeObjective.id);
+  const isAnsweredInLesson =
+    activeObjective?.task === "dialog" &&
+    isDialogAheadOfLesson({
+      tutorialActive: !!userData?.tutorialActive,
+      questId: quest.id,
+      objectiveId: activeObjective.id,
+      lessonStep: TUTORIAL_STEPS[userData?.tutorialStep ?? -1],
+    });
   // An older reward still waiting, such as an opening level check, leads the entry, so
   // the claim comes before the conversation's next answer and the answer before the
   // objectives already behind the player.
@@ -896,6 +907,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
         {/* Dialog options */}
         {canProgress &&
           !holdsDialogForClaim &&
+          !isAnsweredInLesson &&
           activeObjective?.task === "dialog" &&
           // Placement-bound dialog choices are only actionable at their NPC. The Sector dialog
           // renders them after the server verifies the player's authoritative placement tile.
@@ -933,6 +945,18 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                   ))}
               </div>
             </div>
+          )}
+        {canProgress &&
+          !holdsDialogForClaim &&
+          isAnsweredInLesson &&
+          activeObjective?.task === "dialog" &&
+          !activeObjective.overworldPlacementId && (
+            <p
+              role="status"
+              className={cn("font-semibold text-orange-500", showScene ? "px-3" : "")}
+            >
+              Your tutorial picks this conversation up when you get there.
+            </p>
           )}
         {/* Placement-bound dialog: point the player to the NPC instead of showing nothing. */}
         {canProgress &&

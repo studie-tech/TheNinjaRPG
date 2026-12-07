@@ -154,7 +154,7 @@ import {
   trainEfficiency,
   trainingEnergyMessage,
 } from "@/libs/train";
-import { isTutorialJutsuPickStep } from "@/libs/tutorial";
+import { isJutsuAheadOfLesson, isTutorialJutsuPickStep } from "@/libs/tutorial";
 import type { UserWithRelations } from "@/routers/profile";
 import { isInArray } from "@/utils/array";
 import { getQueueTotalCapacity, getQueueWaitingSlots } from "@/utils/paypal";
@@ -1420,7 +1420,9 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   const okBloodline = checkJutsuBloodline(jutsu, userData);
   const canAfford = cost && userData.money >= cost;
   const isCapped = level >= JUTSU_LEVEL_CAP;
+  const isAheadOfLesson = isJutsuAheadOfLesson(currentStep, jutsu?.id);
   const canTrain =
+    !isAheadOfLesson &&
     okRank &&
     okVillage &&
     okBloodline &&
@@ -1432,7 +1434,9 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
   // Label for proceed button
   let proceed_label: string | undefined;
   if (!isPending && !isCapped) {
-    if (!Number.isFinite(levelCount)) {
+    if (isAheadOfLesson) {
+      proceed_label = `Learn ${tutorialJutsu?.name ?? "the highlighted jutsu"} first`;
+    } else if (!Number.isFinite(levelCount)) {
       proceed_label = "Enter a number of levels";
     } else if (!canAfford) {
       proceed_label = `Need ${formatAmount(cost - userData.money)} more ryo`;
@@ -1563,7 +1567,8 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
           </div>
           {isOpen && jutsu && (
             <Modal
-              id="tutorial-traininggrounds-trainJutsu"
+              // The lesson points at this confirm only for the jutsu it teaches.
+              id={isAheadOfLesson ? undefined : "tutorial-traininggrounds-trainJutsu"}
               title={level === 0 ? `Learn ${jutsu.name}` : `Train ${jutsu.name}`}
               proceed_label={proceed_label}
               proceedDisabled={!Number.isFinite(levelCount)}

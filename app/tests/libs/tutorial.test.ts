@@ -6,6 +6,7 @@ import {
   BLACKSTEEL_PROCTOR_AI_ID,
   TUTORIAL_ARENA_DUMMY_ID,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
+  TUTORIAL_JUTSU_ID,
   TUTORIAL_STARTER_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
 } from "@/drizzle/constants";
@@ -30,6 +31,8 @@ import {
   getTutorialTakeQuestId,
   getTutorialTripPhase,
   hasOutgrownTutorial,
+  isDialogAheadOfLesson,
+  isJutsuAheadOfLesson,
   isStarterObjectiveSatisfied,
   isTutorialCaptureStep,
   isTutorialGuidedBattle,
@@ -1391,5 +1394,44 @@ describe("map conversation objectives", () => {
     expect(getMapConversationObjectiveIds(step("exam-proctor-retry"))).toEqual([]);
     expect(getMapConversationObjectiveIds(step("genin-debrief"))).toEqual([]);
     expect(getMapConversationObjectiveIds(undefined)).toEqual([]);
+  });
+});
+
+describe("lessons that hold the player back", () => {
+  const step = (id: string) => TUTORIAL_STEPS.find((entry) => entry.id === id)!;
+
+  it("holds back every jutsu but the lesson's own while the first jutsu is taught", () => {
+    const pick = step("tools-train-jutsu");
+    expect(isJutsuAheadOfLesson(pick, "another-jutsu")).toBe(true);
+    expect(isJutsuAheadOfLesson(pick, TUTORIAL_JUTSU_ID)).toBe(false);
+    expect(isJutsuAheadOfLesson(step("tools-jutsu-check"), "another-jutsu")).toBe(
+      false,
+    );
+  });
+
+  it("keeps a trials conversation for the lesson that tells it", () => {
+    const ahead = (lesson: string, objectiveId: string, tutorialActive = true) =>
+      isDialogAheadOfLesson({
+        tutorialActive,
+        questId: TUTORIAL_STARTER_QUEST_ID,
+        objectiveId,
+        lessonStep: step(lesson),
+      });
+    // Handing over the pup belongs to the sanctuary, not the trip there.
+    expect(ahead("bond-travel-wake", STARTER_QUEST_OBJECTIVES.sanctuary)).toBe(true);
+    expect(ahead("bond-return-pup", STARTER_QUEST_OBJECTIVES.sanctuary)).toBe(false);
+    // The academy's answers are given in the logbook at their own lessons.
+    expect(ahead("academy-accept-trials", STARTER_QUEST_OBJECTIVES.accept)).toBe(false);
+    expect(ahead("bond-travel-wake", STARTER_QUEST_OBJECTIVES.sanctuary, false)).toBe(
+      false,
+    );
+    expect(
+      isDialogAheadOfLesson({
+        tutorialActive: true,
+        questId: "another-quest",
+        objectiveId: STARTER_QUEST_OBJECTIVES.sanctuary,
+        lessonStep: step("bond-travel-wake"),
+      }),
+    ).toBe(false);
   });
 });
