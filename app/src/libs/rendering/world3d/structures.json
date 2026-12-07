@@ -2966,10 +2966,10 @@
       },
       "overlays": [
         {
-          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJT4HMEc5IU29dZYJPoOKSh5vmlqatMub3EigH",
-          "bytes": 5505,
-          "sha256": "95a93907d708d19795e40425cb0620324c99655c32c0390094156c3a52d149e4",
-          "decodedBytes": 8228
+          "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYftGYnOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
+          "bytes": 12237,
+          "sha256": "7849721d40c1c1f4f89cf39d32ffbfeb6ecbf12c73a5679f6d3ba77549066ddc",
+          "decodedBytes": 16896
         }
       ]
     },
