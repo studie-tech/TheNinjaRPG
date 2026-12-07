@@ -695,6 +695,10 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
           node.geometry.getAttribute("_dye_region") ??
           node.geometry.getAttribute("_body_region");
       const natural = node.geometry.getAttribute("_body_region");
+      const weights = ["skinWeight", "weights_1"].flatMap((name) => {
+        const attribute = node.geometry.getAttribute(name);
+        return attribute ? [attribute] : [];
+      });
       const flameOrigins = node.geometry.getAttribute("_flame_origin"),
         flameHeights = node.geometry.getAttribute("_flame_height");
       if (
@@ -710,6 +714,13 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
       if (region && (region.itemSize !== 1 || region.count !== position.count))
         throw new Error("Cloth regions must label each model vertex.");
       for (let i = 0; i < position.count; i++) {
+        // Invalid influences can pass glTF decoding but fail when fitted shadow bounds are built.
+        for (const attribute of weights)
+          for (let component = 0; component < attribute.itemSize; component++) {
+            const weight = attribute.getComponent(i, component);
+            if (!Number.isFinite(weight) || weight < 0)
+              throw new Error("Model skin weights must be finite and nonnegative.");
+          }
         if (flameOrigins && flameHeights)
           characterFlameValidator.parse({
             origin: [flameOrigins.getX(i), flameOrigins.getY(i), flameOrigins.getZ(i)],

@@ -47,12 +47,23 @@ const zonedModel = (
   jointName = "root",
   coverage = 0,
   emitters?: { origins: number[]; heights: number[] },
+  skin?: { primary?: number[]; additional?: number[] },
 ) => {
   const arrays = [
     ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
     ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
     ["JOINTS_0", "VEC4", new Uint16Array(12)],
-    ["WEIGHTS_0", "VEC4", new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])],
+    [
+      "WEIGHTS_0",
+      "VEC4",
+      new Float32Array(skin?.primary ?? [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+    ],
+    ...(skin?.additional
+      ? ([
+          ["JOINTS_1", "VEC4", new Uint16Array(12)],
+          ["WEIGHTS_1", "VEC4", new Float32Array(skin.additional)],
+        ] as const)
+      : []),
     ["_SURFACE", "SCALAR", new Float32Array(3).fill(4)],
     ["_BODY_REGION", "SCALAR", new Float32Array(3).fill(coverage)],
     ["_DYE_CHANNEL", "SCALAR", new Float32Array(3).fill(1)],
@@ -480,6 +491,31 @@ it("preserves the role of core designs used by player appearance recipes", async
     "keep their role",
   );
 });
+
+it.each(["primary", "additional"] as const)(
+  "rejects negative and nonfinite %s skin influences before publishing geometry",
+  async (set) => {
+    for (const value of [-0.00001, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const model = nativeCharacterModel(),
+        weights = [1, value, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+        raw = zonedModel([0, 0, 0], "root", 0, undefined, { [set]: weights }),
+        packed = gzipSync(raw),
+        reference = {
+          url: "https://uploadthing.b-cdn.net/f/invalid-influences",
+          sha256: createHash("sha256").update(packed).digest("hex"),
+          bytes: packed.length,
+          decodedBytes: raw.length,
+        };
+      for (const body of ["male", "female"] as const)
+        model.variants[body].main[0]!.media = reference;
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(packed));
+      await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+        "skin weights must be finite and nonnegative",
+      );
+      vi.restoreAllMocks();
+    }
+  },
+);
 
 it("inspects every detail resource and rejects lost dyes, rigs or body coverage", async () => {
   const model = nativeCharacterModel(),
