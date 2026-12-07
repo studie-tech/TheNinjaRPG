@@ -143,8 +143,9 @@ import type {
   ActionReadinessWrite,
 } from "@/server/utils/actionReadiness";
 import {
+  findHeldBattleCatalogs,
   packBattleExtraState,
-  unpackBattleExtraState,
+  unpackHeldBattleExtraState,
 } from "@/server/utils/battleStorage";
 import { fetchGameSettings } from "@/server/utils/caches/gameSettings";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
@@ -169,18 +170,36 @@ import type { JutsuEquipLimit } from "@/validators/jutsuEquipLimit";
 
 /** Load the complete battle state by ID or return null; the read does not advance combat. */
 export const fetchBattle = async (client: DrizzleClient, battleId: string) => {
+  const held = findHeldBattleCatalogs(battleId);
   const result = await client.query.battle.findFirst({
+    columns: { catalogs: false },
+    extras: (table) => ({
+      catalogsRevision: sql<string | null>`SHA2(${table.catalogs}, 256)`.as(
+        "catalogsRevision",
+      ),
+      // The catalogs only when they differ from the copy this instance holds.
+      storedCatalogs: (held
+        ? sql<Uint8Array | null>`IF(SHA2(${table.catalogs}, 256) = ${held.revision}, NULL, ${table.catalogs})`
+        : sql<Uint8Array | null>`${table.catalogs}`
+      ).as("storedCatalogs"),
+    }),
     where: eq(battle.id, battleId),
   });
   if (!result) {
     return null;
   }
-  const { catalogs } = result;
+  const { catalogsRevision, storedCatalogs } = result;
   // The freshly read row is reshaped in place rather than copied.
-  const row: Partial<Pick<typeof result, "catalogs">> &
-    Omit<typeof result, "catalogs"> = result;
-  delete row.catalogs;
-  row.extraState = unpackBattleExtraState(row.extraState, catalogs);
+  const row: Partial<Pick<typeof result, "catalogsRevision" | "storedCatalogs">> &
+    Omit<typeof result, "catalogsRevision" | "storedCatalogs"> = result;
+  delete row.catalogsRevision;
+  delete row.storedCatalogs;
+  row.extraState = unpackHeldBattleExtraState(
+    battleId,
+    row.extraState,
+    { revision: catalogsRevision, catalogs: storedCatalogs },
+    held,
+  );
   return row as CompleteBattle;
 };
 

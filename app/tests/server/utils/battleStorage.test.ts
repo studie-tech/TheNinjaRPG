@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { gzipSync } from "node:zlib";
 import type { ExtraState } from "@/libs/combat/types";
 import {
+  findHeldBattleCatalogs,
   packBattleExtraState,
   unpackBattleExtraState,
+  unpackHeldBattleExtraState,
 } from "@/server/utils/battleStorage";
 
 const extraState = {
@@ -55,6 +57,73 @@ describe("battle storage", () => {
     const json = { ...stored.extraState, settings: [] } as ExtraState;
     expect(unpackBattleExtraState(json, stored.catalogs).settings).toEqual([]);
   });
+  it("holds a battle's decoded catalogs so a read with a matching revision omits them", () => {
+    const stored = packBattleExtraState(extraState, true);
+    const json = JSON.parse(JSON.stringify(stored.extraState)) as ExtraState;
+    const expected = JSON.parse(JSON.stringify(extraState));
+    expect(findHeldBattleCatalogs("held-battle")).toBeUndefined();
+    const first = unpackHeldBattleExtraState(
+      "held-battle",
+      json,
+      { revision: "r1", catalogs: stored.catalogs },
+      undefined,
+    );
+    expect(first).toEqual(expected);
+    const held = findHeldBattleCatalogs("held-battle");
+    expect(held?.revision).toBe("r1");
+    // Each read parses its own copy, so changing one never reaches the next.
+    first.jutsus.j1!.name = "Changed";
+    const second = unpackHeldBattleExtraState(
+      "held-battle",
+      json,
+      { revision: "r1", catalogs: null },
+      held,
+    );
+    expect(second).toEqual(expected);
+  });
+
+  it("replaces held catalogs when the row's revision changed", () => {
+    const stored = packBattleExtraState(extraState, true);
+    const changed = packBattleExtraState({ ...extraState, settings: [] }, true);
+    const json = JSON.parse(JSON.stringify(stored.extraState)) as ExtraState;
+    unpackHeldBattleExtraState(
+      "changed-battle",
+      json,
+      { revision: "r1", catalogs: stored.catalogs },
+      undefined,
+    );
+    const next = unpackHeldBattleExtraState(
+      "changed-battle",
+      json,
+      { revision: "r2", catalogs: changed.catalogs },
+      findHeldBattleCatalogs("changed-battle"),
+    );
+    expect(next.settings).toEqual([]);
+    expect(findHeldBattleCatalogs("changed-battle")?.revision).toBe("r2");
+  });
+
+  it("rejects a read that omitted catalogs this instance does not hold", () => {
+    expect(() =>
+      unpackHeldBattleExtraState(
+        "unknown-battle",
+        extraState,
+        { revision: "r1", catalogs: null },
+        undefined,
+      ),
+    ).toThrow();
+  });
+
+  it("returns rows without stored catalogs unchanged", () => {
+    expect(
+      unpackHeldBattleExtraState(
+        "json-battle",
+        extraState,
+        { revision: null, catalogs: null },
+        undefined,
+      ),
+    ).toBe(extraState);
+  });
+
   it("decodes frozen Elder rank contracts without changing title or description strings", () => {
     const catalogs = {
       profileCacheSnapshots: { hero: { rank: "ELDER" } },

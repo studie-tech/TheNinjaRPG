@@ -570,6 +570,16 @@ export const makeCompleteBattle = (
 };
 
 /**
+ * The row `fetchBattle` reads for a stored battle whose extraState already holds its
+ * catalogs: an independent snapshot plus the catalog revision extras, with none stored.
+ */
+export const readStoredBattle = <T extends object>(stored: T) => ({
+  ...structuredClone(stored),
+  catalogsRevision: null,
+  storedCatalogs: null,
+});
+
+/**
  * COMBAT battle for injected-jutsu tests (`handleInjectedJutsus`,
  * `availableUserActions`). Pass any injectable jutsu map on `extraState.jutsus`;
  * this is not tied to a single feature catalog.
