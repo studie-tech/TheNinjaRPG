@@ -5,17 +5,22 @@ import { usePageActive } from "@/hooks/usePageActive";
 import Link from "@/layout/Link";
 import { useUserDataSelector } from "@/utils/UserContext";
 
-/** Persistent ready-check prompt also reaches participants away from the tournament page. */
+/**
+ * Persistent ready-check prompt also reaches participants away from the tournament page.
+ * Only event participants (seated or invited, as getUser reports) read notices; an
+ * invitation or substitution pushes a profile refresh that reveals the new seat.
+ */
 export const EventTournamentNotice = () => {
   const {
     data: user,
+    isEventParticipant,
     timeDiff,
     pusher,
     userId,
   } = useUserDataSelector((user) => user.userId);
   const isPageActive = usePageActive();
   const data = useEventTournamentNotices({
-    enabled: !!user,
+    enabled: !!user && isEventParticipant,
     isPageActive,
     timeDiff,
     pusher,

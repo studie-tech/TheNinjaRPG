@@ -217,12 +217,20 @@ it("refreshes after subscription confirmation, browser focus and network reconne
   await settle();
   expect(tab.result.current.notices).toHaveLength(1);
   tab.set([]);
-  await act(async () => {
-    focusManager.setFocused(false);
-    focusManager.setFocused(true);
-  });
+  const focus = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  // Focus and reconnect skip a read made in the last 30 seconds.
+  await focus();
+  await settle();
+  expect(tab.read).toHaveBeenCalledTimes(2);
+  now += 30_000;
+  await focus();
   await settle();
   expect(tab.result.current.notices).toEqual([]);
+  now += 30_000;
   await act(async () => {
     onlineManager.setOnline(false);
     onlineManager.setOnline(true);
