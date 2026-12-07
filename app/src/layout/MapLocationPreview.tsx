@@ -46,7 +46,10 @@ export const MapLocationPreview = ({
   );
   const center = data?.sectors.find((entry) => entry.sector === location.sector);
   const packedMap = center?.map;
-  const map = packedMap ? unpackSectorMap(packedMap) : undefined;
+  const map = useMemo(
+    () => (packedMap ? unpackSectorMap(packedMap) : undefined),
+    [packedMap],
+  );
   const asset = assets.find((entry) => entry.id === location.assetId);
   const collisions =
     center?.structures.filter(
