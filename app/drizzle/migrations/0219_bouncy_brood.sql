@@ -2807,3 +2807,6 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('probe-dummy','Probe dummy','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEmBGiHLfKL5D7TAFe29bymSaPCIQ846MdzGg','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcqhGwlSnxBpQqGNDcTHbLmYz8uXAl3oa54ti","sha256":"d38ef53d01849304a799e540f99efb0635dac732dc510dc6321c73592bf40a44","bytes":2760,"category":"body","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Round frames retain visible eyes and the shared face attachment.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('round-spectacles', 'Round spectacles', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpihW6hbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAF4eDsoZUC4muiGcQNzjfEndY5y1w20B8hTW","sha256":"18da6070033a470adc0e22263146a6c3526e984cdd8dd807737f92326c98778b","bytes":1446,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
