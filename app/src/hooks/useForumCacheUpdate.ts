@@ -4,7 +4,7 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { applyForumReaction, type ForumReactionChange } from "@/deltas/forum";
 import { FORUM_THREAD_POSTS_PER_PAGE } from "@/drizzle/constants";
 
-/** Bind confirmed reactions to the thread captured by each mutation's callback. */
+/** Bind reaction patches, applied before the mutation and reverted on rejection, to the thread. */
 export const useForumCacheUpdate = (threadId: string) => {
   const utils = api.useUtils();
   const client = useQueryClient();
