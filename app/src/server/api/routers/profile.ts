@@ -264,19 +264,14 @@ import {
   listUserItemsByUserId,
   listUserJutsuByUserId,
   listUserPetForGetPetImageGenerationForStaff,
-  selectContentProposalForGetUser,
-  selectFarmPlotCountsForGetUser,
   selectQuestForFetchQuestBootstrap,
   selectQuestHistoryForWhere,
-  selectStaffApplicationForGetUser,
-  selectSupportTicketForGetUser,
   selectUserDataForCountOnlineUsers,
   selectUserDataForLevelUp,
   selectUserItemForExpressTrials,
   selectUserItemForGetSidebarTimers,
   selectUserItemImbuementForGetSidebarTimers,
   selectUserJutsuForFetchJutsuTimers,
-  selectUserReportForGetUser,
   USER_SEARCH_LIMIT,
   updateQuestHistoryForExpressTrials,
   updateQuestHistoryForFetchUpdatedUserOnce,
@@ -408,13 +403,11 @@ import {
   canEditUsername,
   canEditVillage,
   canInteractWithPolls,
-  canModerate,
   canOnlyEditSelf,
   canPromoteUsersToStaff,
   canResetPetImageGeneration,
   canSeeIps,
   canSeeSecretData,
-  getApprovalGroup,
   getBanOrSilenceRestriction,
   isRestrictedToSelf,
   isStaffRole,
@@ -1135,7 +1128,6 @@ export const profileRouter = createTRPCRouter({
     })
     .query(async ({ ctx }) => {
       const now = new Date();
-      const currentDayCycleStartedAt = new Date(getWorldCyclePosition(now).cycleStart);
       /** Reconcile the same profile shape before and after an expiry refresh signal. */
       const fetchUser = () =>
         fetchUpdatedUser({
@@ -1150,14 +1142,12 @@ export const profileRouter = createTRPCRouter({
       // Query
       const [
         initialUser,
-        farmPlotCounts,
         questInvitations,
         tournamentNoticeState,
         activeDungeonRuns,
         unansweredSurveys,
       ] = await Promise.all([
         fetchUser(),
-        selectFarmPlotCountsForGetUser(ctx.drizzle, ctx, now, currentDayCycleStartedAt),
         listQuestInvitations(ctx.drizzle, ctx),
         fetchEventNoticeState(ctx.drizzle, ctx.userId),
         findActiveDungeonRun(ctx.drizzle, ctx.userId),
@@ -1177,9 +1167,10 @@ export const profileRouter = createTRPCRouter({
         };
         activeDungeon = refreshedRuns[0]?.run;
       }
-      const { user, settings, toastMessages, hasUnvotedPolls } = updatedUser;
-      const readyFarmPlots = farmPlotCounts[0]?.ready ?? 0;
-      const waterableFarmPlots = farmPlotCounts[0]?.waterable ?? 0;
+      const { user, settings, toastMessages, hasUnvotedPolls, alertCounts } =
+        updatedUser;
+      const readyFarmPlots = alertCounts?.readyFarmPlots ?? 0;
+      const waterableFarmPlots = alertCounts?.waterableFarmPlots ?? 0;
       // Ship achievement progress on its own; the definitions come from the catalogue query
       let achievementProgress: AchievementProgress[] = [];
       if (user) {
@@ -1190,30 +1181,14 @@ export const profileRouter = createTRPCRouter({
         user.userQuests = split.userQuests;
         achievementProgress = split.achievementProgress;
       }
-      // The dungeon queue claim, staff counts and announcement feed depend only on the
-      // settled profile and run, so they share one wave; the announcement claim follows it.
-      const isModerator = !!user && canModerate(user.role);
-      const approvalGroup = user ? getApprovalGroup(user.role) : null;
-      const canReviewContent = !!user && canChangeContent(user.role);
-      const [
-        dungeonClaim,
-        reportCounts,
-        ticketCounts,
-        applicationCounts,
-        reviewCounts,
-        unreadAnnouncements,
-      ] = await Promise.all([
+      // The dungeon queue claim and announcement feed depend only on the settled profile
+      // and run, so they share one wave; the announcement claim follows it.
+      const [dungeonClaim, unreadAnnouncements] = await Promise.all([
         user?.status === "AWAKE" &&
         activeDungeon &&
         ["LOBBY", "BETWEEN", "PAUSED"].includes(activeDungeon.status)
           ? claimDungeonQueue(ctx.drizzle, ctx.userId, activeDungeon.id)
           : null,
-        isModerator ? selectUserReportForGetUser(ctx.drizzle) : null,
-        isModerator ? selectSupportTicketForGetUser(ctx.drizzle) : null,
-        approvalGroup && user
-          ? selectStaffApplicationForGetUser(ctx.drizzle, approvalGroup, user)
-          : null,
-        canReviewContent ? selectContentProposalForGetUser(ctx.drizzle) : null,
         user ? listUserAnnouncements(ctx.drizzle, user) : [],
       ]);
       if (user && dungeonClaim?.rowsAffected === 1) user.status = "QUEUED";
@@ -1380,9 +1355,10 @@ export const profileRouter = createTRPCRouter({
           });
         }
 
-        // Moderation, application and content review counts for staff.
-        if (isModerator || approvalGroup || canReviewContent) {
-          const userReports = reportCounts?.[0]?.count ?? 0;
+        // Moderation, application and content review counts for staff; the profile read
+        // counts only the queues the role shows.
+        {
+          const userReports = alertCounts?.userReports ?? 0;
           if (userReports > 0) {
             notifications.push({
               href: "/reports",
@@ -1391,7 +1367,7 @@ export const profileRouter = createTRPCRouter({
               notificationCount: userReports,
             });
           }
-          const userTickets = ticketCounts?.[0]?.count ?? 0;
+          const userTickets = alertCounts?.supportTickets ?? 0;
           if (userTickets > 0) {
             notifications.push({
               href: "/support",
@@ -1401,7 +1377,7 @@ export const profileRouter = createTRPCRouter({
             });
           }
 
-          const adminAppCount = applicationCounts?.[0]?.count ?? 0;
+          const adminAppCount = alertCounts?.staffApplications ?? 0;
           if (adminAppCount > 0) {
             notifications.push({
               href: "/manual/staff/applications",
@@ -1410,7 +1386,7 @@ export const profileRouter = createTRPCRouter({
               notificationCount: adminAppCount,
             });
           }
-          const reviewCount = reviewCounts?.[0]?.count ?? 0;
+          const reviewCount = alertCounts?.contentProposals ?? 0;
           if (reviewCount > 0) {
             notifications.push({
               href: "/manual/review",
@@ -3099,8 +3075,17 @@ const fetchUpdatedUserOnce = async (
   ] = await Promise.all([
     achievementsRead,
     fetchAllGameSettings(client),
-    // Tier/exam candidates and rolled bloodlines are columns of the opening profile read.
-    fetchProgressionProfileUser(client, userId),
+    // Tier/exam candidates, rolled bloodlines and alert counts are columns of the
+    // opening profile read.
+    fetchProgressionProfileUser(client, userId, {
+      alerts: includeNotifications
+        ? {
+            now,
+            currentDayCycleStartedAt: new Date(getWorldCyclePosition(now).cycleStart),
+          }
+        : undefined,
+      isolation: props.rejectIsolatedPyramid,
+    }),
     includeNotifications ? fetchHasUnvotedPolls(client, userId, now) : [],
     fetchAllActiveWars(client),
     includeNotifications
@@ -3116,10 +3101,16 @@ const fetchUpdatedUserOnce = async (
   ]);
   const fetchedUser = progressionRead?.user;
   const questBootstrap = progressionRead?.questBootstrap ?? [];
+  const alertCounts = progressionRead?.alertCounts ?? null;
   const publishedAchievementIds = publishedAchievementsOf(achievements).map(
     (entry) => entry.id,
   );
-  if (props.rejectIsolatedPyramid && getIsolatedPyramid(fetchedUser)) {
+  // Persisted history decides, as in the isolation middleware: hidden content and
+  // discarded trackers leave no loaded entry.
+  if (
+    props.rejectIsolatedPyramid &&
+    (progressionRead?.hasIsolatedPyramid || getIsolatedPyramid(fetchedUser))
+  ) {
     return {
       user: undefined,
       isPyramidIsolated: true,
@@ -3127,6 +3118,7 @@ const fetchUpdatedUserOnce = async (
       publishedAchievementIds,
       progressionQuestCandidates: [],
       questBootstrap,
+      alertCounts,
       requiresProgressionRefresh: false,
       toastMessages: [],
       hasUnvotedPolls,
@@ -3426,6 +3418,7 @@ const fetchUpdatedUserOnce = async (
       publishedAchievementIds,
       progressionQuestCandidates,
       questBootstrap,
+      alertCounts,
       requiresProgressionRefresh: true,
       requiresUserRefresh: true,
       toastMessages: ["Quest team progress will update on your next request."],
@@ -3856,6 +3849,7 @@ const fetchUpdatedUserOnce = async (
       publishedAchievementIds,
       progressionQuestCandidates,
       questBootstrap,
+      alertCounts,
       requiresProgressionRefresh:
         requiresProgressionRefresh ||
         toastMessages.length > 0 ||
@@ -3878,6 +3872,7 @@ const fetchUpdatedUserOnce = async (
       publishedAchievementIds,
       progressionQuestCandidates,
       questBootstrap,
+      alertCounts,
       requiresProgressionRefresh:
         requiresProgressionRefresh || toastMessages.length > 0,
       toastMessages,

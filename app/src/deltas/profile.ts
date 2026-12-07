@@ -518,7 +518,11 @@ export const getUseUnusedExperiencePointsUserUpdate = ({
   resultClaimedAt: Date;
   user: Omit<
     NonNullable<Awaited<ReturnType<typeof findProfileUserWithDefinitions>>>,
-    "userQuests" | "questBootstrap" | "rolledBloodlineIds"
+    | "userQuests"
+    | "questBootstrap"
+    | "rolledBloodlineIds"
+    | "alertCounts"
+    | "hasIsolatedPyramid"
   >;
 }) => {
   if (hasEnergyQueue(user)) return {};

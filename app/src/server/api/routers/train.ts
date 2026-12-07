@@ -30,6 +30,7 @@ import {
   getNewTrackers,
   hasOpenTask,
 } from "@/libs/quest";
+import { ISOLATED_PYRAMID_MESSAGE } from "@/libs/questRun";
 import {
   getEnergyQueue,
   getMasteryQueue,
@@ -343,13 +344,16 @@ export const trainRouter = createTRPCRouter({
         requiresProgressionRefresh,
         publishedAchievementIds,
         passiveSettlement,
+        isPyramidIsolated,
       } = await fetchUpdatedUser({
         client: ctx.drizzle,
         userId: ctx.userId,
         userIp: ctx.userIp,
         forceRegen: true,
         deferPassiveSettlement: true,
+        rejectIsolatedPyramid: true,
       });
+      if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);

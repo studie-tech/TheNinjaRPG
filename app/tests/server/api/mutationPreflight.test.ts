@@ -16,6 +16,7 @@ import { fetchUserItems } from "@/server/api/routers/item";
 import { miscRouter } from "@/server/api/routers/misc";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
+import { trainRouter } from "@/server/api/routers/train";
 import { travelRouter } from "@/server/api/routers/travel";
 import type { DrizzleClient } from "@/server/db";
 import { deferred } from "../../setup/deferred";
@@ -70,7 +71,9 @@ describe("self-guarded Pyramid mutations", () => {
     }
     const profile = source("server/api/routers/profile.ts");
     expect(
-      profile.indexOf("props.rejectIsolatedPyramid && getIsolatedPyramid(fetchedUser)"),
+      profile.indexOf(
+        "progressionRead?.hasIsolatedPyramid || getIsolatedPyramid(fetchedUser)",
+      ),
     ).toBeLessThan(profile.indexOf("await settleDueTimedQueues("));
     const combat = procedureSource("combat", "performAction");
     expect(combat).toContain(".use(deferredRatelimitMiddleware)");
@@ -176,6 +179,50 @@ describe("self-guarded Pyramid mutations", () => {
       expect(refreshed.craftingItemsChanged).toBe(false);
     },
   );
+
+  it("rejects training from persisted history that the snapshot does not show", async () => {
+    const write = vi.fn(() => {
+      throw new Error("Unexpected profile write");
+    });
+    const emptyRows = () => {
+      const rows = Promise.resolve([]);
+      return Object.assign(rows, {
+        from: () => rows,
+        where: () => rows,
+        leftJoin: () => rows,
+        innerJoin: () => rows,
+        limit: () => rows,
+      });
+    };
+    // The run's history row exists, but no loaded entry reveals it.
+    const snapshot = {
+      hasIsolatedPyramid: true,
+      userQuests: [],
+      queue: [{ kind: "TRAINING", position: 0 }],
+      questData: [],
+      votes: null,
+    };
+    const db = {
+      select: emptyRows,
+      query: {
+        userData: { findFirst: async () => snapshot },
+        bloodline: { findMany: async () => [] },
+        bloodlineRolls: { findMany: async () => [] },
+        war: { findMany: async () => [] },
+        mpvpBattleQueue: { findMany: async () => [] },
+        quest: { findMany: async () => [] },
+      },
+      insert: write,
+      update: write,
+      delete: write,
+    };
+    const result = await caller(trainRouter, db).startTraining({
+      stat: "offence",
+      energy: 10,
+    });
+    expect(result).toMatchObject({ success: false, message: ISOLATED_PYRAMID_MESSAGE });
+    expect(write).not.toHaveBeenCalled();
+  });
 
   it.each([false, true])(
     "repairs stale inventory only after authorization (allowed: %s)",

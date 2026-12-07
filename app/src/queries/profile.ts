@@ -38,7 +38,6 @@ import {
   KAGE_PRESTIGE_REQUIREMENT,
   ONLINE_WINDOW_MINUTES,
   STRONGEST_USERS_COUNT,
-  type StaffApprovalGroup,
   type TavernColorPreset,
   type TimedMasteryName,
   type TrainingSpeed,
@@ -51,7 +50,6 @@ import {
   abEvent,
   actionLog,
   battleHistory,
-  contentProposal,
   craftingServiceRequest,
   farmPlot,
   historicalIp,
@@ -67,9 +65,6 @@ import {
   raidParticipation,
   recruitmentRewards,
   sageMode,
-  staffApplication,
-  staffApplicationApproval,
-  supportTicket,
   territoryWar,
   trainingLog,
   type UserRank,
@@ -83,7 +78,6 @@ import {
   userPet,
   userPollVote,
   userQueue,
-  userReport,
   userSkill,
   userUpload,
   userVote,
@@ -127,7 +121,12 @@ import { missingUserMessage } from "@/server/utils/sentry";
 import { territoryWarBoostWindowsSql } from "@/server/utils/territoryWar";
 import { displayTitleSql } from "@/server/utils/titleDisplay";
 import { clampActionLogText } from "@/utils/actionLog";
-import { canChangeContent, getContentRole } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canModerate,
+  getApprovalGroup,
+  getContentRole,
+} from "@/utils/permissions";
 import { periodStart, secondsFromNow } from "@/utils/time";
 import type { GetPublicUsersSchema, TavernColorChangeSchema } from "@/validators/user";
 
@@ -954,39 +953,6 @@ export const insertRecruitmentRewardsForLevelUp = (
   });
 
 /**
- * Count the caller's planted plots for `getUser` in one statement: those ready to harvest,
- * and those still growing that have not been watered since `currentDayCycleStartedAt`.
- */
-export const selectFarmPlotCountsForGetUser = (
-  client: Pick<DrizzleClient, "select">,
-  ctx: { userId: string },
-  now: Date,
-  currentDayCycleStartedAt: Date,
-) =>
-  client
-    .select({
-      ready:
-        sql<number>`COUNT(CASE WHEN ${lte(farmPlot.finishAt, now)} THEN 1 END)`.mapWith(
-          Number,
-        ),
-      waterable: sql<number>`COUNT(CASE WHEN ${and(
-        gt(farmPlot.finishAt, now),
-        or(
-          isNull(farmPlot.lastWateredAt),
-          lt(farmPlot.lastWateredAt, currentDayCycleStartedAt),
-        ),
-      )} THEN 1 END)`.mapWith(Number),
-    })
-    .from(farmPlot)
-    .where(
-      and(
-        eq(farmPlot.userId, ctx.userId),
-        isNotNull(farmPlot.seedItemId),
-        isNotNull(farmPlot.finishAt),
-      ),
-    );
-
-/**
  * Build the `questParty` listing of the caller's invitations for `getUser`, with the
  * tracker its invitation filter reads, using predicates on `invitedUserIds`.
  * `questRevisionRelation` reads each quest's revision for `withQuestDefinitions`; `true`
@@ -1004,54 +970,6 @@ export const listQuestPartyForGetUser = <
     where: sql`JSON_CONTAINS(${questParty.invitedUserIds}, JSON_QUOTE(${ctx.userId}))`,
     with: { quest: questRelation },
   });
-
-/** Build the `userReport` selection for `getUser`, using predicates on `status`. */
-export const selectUserReportForGetUser = (client: Pick<DrizzleClient, "select">) =>
-  client
-    .select({ count: count() })
-    .from(userReport)
-    .innerJoin(userData, eq(userData.userId, userReport.reportedUserId))
-    .where(inArray(userReport.status, ["UNVIEWED", "BAN_ESCALATED"]));
-
-/** Build the `supportTicket` selection for `getUser`, using predicates on `status`. */
-export const selectSupportTicketForGetUser = (client: Pick<DrizzleClient, "select">) =>
-  client
-    .select({ count: count() })
-    .from(supportTicket)
-    .where(inArray(supportTicket.status, ["OPEN", "IN_PROGRESS", "WAITING_FOR_STAFF"]));
-
-/** Build the `staffApplication` selection for `getUser`, using predicates on `state` and `applicationId`. */
-export const selectStaffApplicationForGetUser = (
-  client: Pick<DrizzleClient, "select">,
-  approvalGroup: StaffApprovalGroup,
-  user: { userId: string },
-) =>
-  client
-    .select({ count: count() })
-    .from(staffApplication)
-    .leftJoin(
-      staffApplicationApproval,
-      and(
-        eq(staffApplication.id, staffApplicationApproval.applicationId),
-        eq(staffApplicationApproval.group, approvalGroup),
-        eq(staffApplicationApproval.approverUserId, user.userId),
-      ),
-    )
-    .where(
-      and(
-        eq(staffApplication.state, "PENDING"),
-        isNull(staffApplicationApproval.applicationId),
-      ),
-    );
-
-/** Build the `contentProposal` selection for `getUser`, using predicates on `status`. */
-export const selectContentProposalForGetUser = (
-  client: Pick<DrizzleClient, "select">,
-) =>
-  client
-    .select({ count: count() })
-    .from(contentProposal)
-    .where(eq(contentProposal.status, "PENDING"));
 
 /** Claim only the loaded announcement counters so competing delivery or new feedback cannot be erased. */
 export const claimUserAnnouncements = (
@@ -2185,15 +2103,25 @@ export const insertUserItemForApplyUserContentChanges = (
 export const findUserDataForQueryUpdatedUser = (
   client: Pick<DrizzleClient, "query">,
   userId: string,
-  withProgressionReads = false,
-) => findProfileUser(client, userId, definitionRevisions, withProgressionReads);
+  reads: ProfileReads = {},
+) => findProfileUser(client, userId, definitionRevisions, reads);
 
 /** Read one joined snapshot when a concurrent definition edit prevents cache hydration. */
 export const findProfileUserWithDefinitions = (
   client: Pick<DrizzleClient, "query">,
   userId: string,
-  withProgressionReads = false,
-) => findProfileUser(client, userId, joinedDefinitions, withProgressionReads);
+  reads: ProfileReads = {},
+) => findProfileUser(client, userId, joinedDefinitions, reads);
+
+/** Opt-in columns of the profile read; each is null unless requested. */
+export type ProfileReads = {
+  /** Select `questBootstrap` and `rolledBloodlineIds`. */
+  progression?: boolean;
+  /** Select `alertCounts` as of this time and day-cycle start. */
+  alerts?: { now: Date; currentDayCycleStartedAt: Date };
+  /** Select `hasIsolatedPyramid`. */
+  isolation?: boolean;
+};
 
 /** Build the `userData` lookup for `queryUpdatedUser`, including predicates on `userId`, `equipped`, `quantity`. */
 const findProfileUser = <
@@ -2208,8 +2136,7 @@ const findProfileUser = <
     item: ItemRelation;
     structure: StructureRelation;
   },
-  /** Also select `questBootstrap` and `rolledBloodlineIds`; otherwise both are null. */
-  withProgressionReads: boolean,
+  reads: ProfileReads,
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, userId),
@@ -2219,14 +2146,22 @@ const findProfileUser = <
       ),
       ...activityCompletionExtras(table.userId),
       displayTitle: displayTitleSql(table).as("displayTitle"),
-      questBootstrap: (withProgressionReads
+      questBootstrap: (reads.progression
         ? questBootstrapSql(table.userId)
         : sql<QuestBootstrapCandidate[] | null>`NULL`
       ).as("questBootstrap"),
-      rolledBloodlineIds: (withProgressionReads
+      rolledBloodlineIds: (reads.progression
         ? rolledBloodlineIdsSql(table.userId)
         : sql<string[] | null>`NULL`
       ).as("rolledBloodlineIds"),
+      alertCounts: (reads.alerts
+        ? alertCountsSql(table, reads.alerts)
+        : sql<ProfileAlertCounts | null>`NULL`
+      ).as("alertCounts"),
+      hasIsolatedPyramid: (reads.isolation
+        ? isolatedPyramidSql(table.userId)
+        : sql<number | string | null>`NULL`
+      ).as("hasIsolatedPyramid"),
     }),
     with: {
       attributes: true,
@@ -2350,6 +2285,92 @@ const rolledBloodlineIdsSql = (userIdColumn: AnyMySqlColumn) =>
       AND collection_roll.bloodlineId IS NOT NULL), JSON_ARRAY())`.mapWith(
     parseJsonColumn<string[]>,
   );
+
+/**
+ * The profile's display-only alert counts: the player's planted farm plots that are ready
+ * to harvest or still growing and unwatered this day cycle, and, for staff whose role
+ * shows them, the open moderation, support, application and content review queues.
+ */
+export type ProfileAlertCounts = {
+  readyFarmPlots: number;
+  waterableFarmPlots: number;
+  userReports: number | null;
+  supportTickets: number | null;
+  staffApplications: number | null;
+  contentProposals: number | null;
+};
+
+/** The roles whose staff alerts the profile counts, with the approval group of each. */
+const MODERATOR_ROLES = UserRoles.filter(canModerate);
+const CONTENT_REVIEWER_ROLES = UserRoles.filter(canChangeContent);
+const APPROVAL_GROUP_ROLES = UserRoles.flatMap((role) => {
+  const group = getApprovalGroup(role);
+  return group ? [{ role, group }] : [];
+});
+
+/** A SQL list of string literals, bound as parameters. */
+const sqlList = (values: readonly string[]) =>
+  sql.join(
+    values.map((value) => sql`${value}`),
+    sql`, `,
+  );
+
+/**
+ * `ProfileAlertCounts` as a profile column, with the predicates of the farm and staff
+ * alert reads. A staff queue is counted only when the outer role shows it; the other
+ * roles never run its subquery.
+ */
+const alertCountsSql = (
+  table: (typeof userData)["_"]["columns"],
+  { now, currentDayCycleStartedAt }: NonNullable<ProfileReads["alerts"]>,
+) => {
+  const role = outerColumn(table.role);
+  const userId = outerColumn(table.userId);
+  const at = sql.param(now, farmPlot.finishAt);
+  const cycleStart = sql.param(currentDayCycleStartedAt, farmPlot.lastWateredAt);
+  const plantedPlots = sql`FROM FarmPlot alert_plot WHERE alert_plot.userId = ${userId}
+    AND alert_plot.seedItemId IS NOT NULL AND alert_plot.finishAt IS NOT NULL`;
+  const approvalGroup = sql`CASE ${role} ${sql.join(
+    APPROVAL_GROUP_ROLES.map((entry) => sql`WHEN ${entry.role} THEN ${entry.group}`),
+    sql` `,
+  )} END`;
+  return sql<ProfileAlertCounts>`JSON_OBJECT(
+    'readyFarmPlots', (SELECT COUNT(*) ${plantedPlots} AND alert_plot.finishAt <= ${at}),
+    'waterableFarmPlots', (SELECT COUNT(*) ${plantedPlots} AND alert_plot.finishAt > ${at}
+      AND (alert_plot.lastWateredAt IS NULL OR alert_plot.lastWateredAt < ${cycleStart})),
+    'userReports', CASE WHEN ${role} IN (${sqlList(MODERATOR_ROLES)}) THEN (
+      SELECT COUNT(*) FROM UserReport alert_report
+      INNER JOIN UserData alert_reported ON alert_reported.userId = alert_report.reportedUserId
+      WHERE alert_report.status IN ('UNVIEWED', 'BAN_ESCALATED')) END,
+    'supportTickets', CASE WHEN ${role} IN (${sqlList(MODERATOR_ROLES)}) THEN (
+      SELECT COUNT(*) FROM SupportTicket alert_ticket
+      WHERE alert_ticket.status IN ('OPEN', 'IN_PROGRESS', 'WAITING_FOR_STAFF')) END,
+    'staffApplications', CASE WHEN ${role} IN (${sqlList(
+      APPROVAL_GROUP_ROLES.map((entry) => entry.role),
+    )}) THEN (
+      SELECT COUNT(*) FROM StaffApplication alert_application
+      WHERE alert_application.state = 'PENDING' AND NOT EXISTS (
+        SELECT 1 FROM StaffApplicationApproval alert_approval
+        WHERE alert_approval.applicationId = alert_application.id
+          AND alert_approval.\`group\` = ${approvalGroup}
+          AND alert_approval.approverUserId = ${userId})) END,
+    'contentProposals', CASE WHEN ${role} IN (${sqlList(CONTENT_REVIEWER_ROLES)}) THEN (
+      SELECT COUNT(*) FROM ContentProposal alert_proposal
+      WHERE alert_proposal.status = 'PENDING') END
+  )`.mapWith(parseJsonColumn<ProfileAlertCounts>);
+};
+
+/**
+ * `fetchIsolatedPyramid` as a profile column: whether persisted history holds an open
+ * isolated run, including runs whose quest is hidden or whose tracker was discarded.
+ * Relational extras return the raw 0 or 1, as a number or a string.
+ */
+const isolatedPyramidSql = (userIdColumn: AnyMySqlColumn) =>
+  sql<number | string>`EXISTS (SELECT 1 FROM QuestHistory isolated_run
+    WHERE isolated_run.userId = ${outerColumn(userIdColumn)}
+      AND isolated_run.isolated = TRUE
+      AND isolated_run.${sql.identifier(questHistory.endAt.name)} IS NULL
+      AND isolated_run.completed = 0)`;
 
 /** Relational extras strip column qualifiers; identifiers keep the outer user alias. */
 const outerColumn = (column: AnyMySqlColumn) =>

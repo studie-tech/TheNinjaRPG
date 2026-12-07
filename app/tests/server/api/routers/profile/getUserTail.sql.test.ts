@@ -8,6 +8,8 @@ import {
   jutsu,
   jutsuLoadout,
   notification,
+  staffApplication,
+  staffApplicationApproval,
   survey,
   surveyResponse,
   userData,
@@ -50,6 +52,8 @@ describeWithDatabase("profile read notification waves", () => {
       jutsu,
       jutsuLoadout,
       userJutsu,
+      staffApplication,
+      staffApplicationApproval,
     );
     await insertUsers(
       [STAFF_ID, PLAYER_ID].map((userId) => ({
@@ -166,14 +170,14 @@ describeWithDatabase("profile read notification waves", () => {
     },
   );
 
-  it("claims a dungeon queue and reads announcements in the staff count wave", async () => {
+  it("claims a dungeon queue and reads announcements in one wave after the profile read", async () => {
     const quiet = await readProfile(STAFF_ID);
     await seedLobby(STAFF_ID);
     await setUnread(STAFF_ID, announcementIds);
     const busy = await readProfile(STAFF_ID);
 
-    // Only the guarded announcement claim follows the shared wave.
-    expect(busy.roundTrips - quiet.roundTrips).toBe(1);
+    // The queue claim and the feed share one wave; the guarded announcement claim follows it.
+    expect(busy.roundTrips - quiet.roundTrips).toBe(2);
     expect(busy.result.userData?.status).toBe("QUEUED");
     const names = busy.result.notifications.map((link) => link.name);
     expect(names[0]).toBe("Active Dungeon Squad");
@@ -210,7 +214,7 @@ describeWithDatabase("profile read notification waves", () => {
     );
   });
 
-  it("counts ready and unwatered plots in one statement", async () => {
+  it("counts ready and unwatered plots in the profile read", async () => {
     const db = await getTestDatabase();
     const now = Date.now();
     const cycleStart = getWorldCyclePosition(new Date(now)).cycleStart;
@@ -258,8 +262,53 @@ describeWithDatabase("profile read notification waves", () => {
       expect.objectContaining({ name: "3 farm plants are ready to water" }),
     );
     expect(
-      statements.filter((statement) => /from `FarmPlot`/i.test(statement)),
-    ).toHaveLength(1);
+      statements.filter((statement) => /from `?FarmPlot`?/i.test(statement)),
+    ).toEqual([expect.stringMatching(/^select `userId`/)]);
+  });
+
+  it("counts the staff queues a role shows in the profile read", async () => {
+    const db = await getTestDatabase();
+    await db.insert(staffApplication).values(
+      ["reviewed", "waiting", "decided"].map((id) => ({
+        id,
+        applicantUserId: PLAYER_ID,
+        targetRole: "MODERATOR" as const,
+        conversationId: id,
+        state: id === "decided" ? ("APPROVED" as const) : ("PENDING" as const),
+      })),
+    );
+    await db.insert(staffApplicationApproval).values([
+      // This approver's own vote, and another approver's vote, which still leaves it waiting.
+      {
+        id: "own",
+        applicationId: "reviewed",
+        approverUserId: STAFF_ID,
+        group: "CODING-ADMIN",
+      },
+      {
+        id: "other",
+        applicationId: "waiting",
+        approverUserId: PLAYER_ID,
+        group: "CODING-ADMIN",
+      },
+    ]);
+
+    const staff = await readProfile(STAFF_ID);
+    const player = await readProfile(PLAYER_ID);
+
+    expect(staff.result.notifications).toContainEqual(
+      expect.objectContaining({ name: "Applications (1)", notificationCount: 1 }),
+    );
+    expect(
+      player.result.notifications.some((link) => link.name.startsWith("Applications")),
+    ).toBe(false);
+    for (const { statements } of [staff, player]) {
+      expect(
+        statements.filter((statement) =>
+          /StaffApplication|ContentProposal/.test(statement),
+        ),
+      ).toEqual([expect.stringMatching(/^select `userId`/)]);
+    }
   });
 });
 
