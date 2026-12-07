@@ -1,8 +1,9 @@
-import { hashKey } from "@tanstack/react-query";
+import { hashKey, type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
-import { getEquippedJutsus } from "@/deltas/jutsu";
+import { getEquippedJutsus, getLoadoutEquippedJutsus } from "@/deltas/jutsu";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
+import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
 import type { UserJutsuFilteringSchema } from "@/validators/jutsu";
 
 /** Bind jutsu equipment reconciliation to the initiating filter and refresh other memberships. */
@@ -37,6 +38,56 @@ export const useJutsuCacheUpdate = (input: UserJutsuFilteringSchema) => {
       snapshot,
     );
   return { prepareJutsuUpdate, updateJutsus, updateJutsuRows };
+};
+
+/** Bind a loadout selection's confirmed equipment to every loaded jutsu list. */
+export const useLoadoutJutsusCacheUpdate = () => {
+  const client = useQueryClient();
+  const listings = () =>
+    client
+      .getQueryCache()
+      .findAll({ queryKey: getQueryKey(api.jutsu.getUserJutsus, undefined, "query") });
+  /** Capture each loaded list's revision before the selection can change equipment. */
+  const prepareLoadoutJutsusUpdate = () =>
+    new Map(
+      listings().map((query) => [
+        query.queryHash,
+        prepareQueryUpdate<UserJutsus>(client, query.queryKey),
+      ]),
+    );
+  /** Patch the equip flags of each list; a list without a captured revision is read again. */
+  const updateLoadoutJutsus = (
+    equippedJutsuIds: string[] | undefined,
+    snapshot: ReturnType<typeof prepareLoadoutJutsusUpdate>,
+  ) =>
+    Promise.all(
+      listings().map((query) =>
+        updateQueryCache<UserJutsus>(
+          client,
+          query.queryKey,
+          equippedJutsuIds
+            ? (rows) =>
+                getLoadoutEquippedJutsus(
+                  rows,
+                  equippedJutsuIds,
+                  getUserJutsusInput(query.queryKey),
+                )
+            : undefined,
+          { revision: snapshot.get(query.queryHash) },
+        ),
+      ),
+    );
+  return { prepareLoadoutJutsusUpdate, updateLoadoutJutsus };
+};
+
+/** The filter a `getUserJutsus` query key was read with. */
+const getUserJutsusInput = (key: QueryKey): UserJutsuFilteringSchema => {
+  const meta = key[1];
+  return (
+    (meta && typeof meta === "object" && "input" in meta
+      ? (meta.input as UserJutsuFilteringSchema | undefined)
+      : undefined) ?? {}
+  );
 };
 
 type UserJutsus = RouterOutputs["jutsu"]["getUserJutsus"];
