@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "cac1b0ac-474d-4a5f-a20a-59aebeafc6d1",
+  "id": "984b32d9-0c32-4cc1-96c4-67bb196f7ebb",
   "prevId": "ac1bf092-50db-4bee-bf68-c282c36ae9be",
   "tables": {
     "AbEvent": {
@@ -14405,6 +14405,17 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "generated": {
+            "as": "SHA2(JSON_ARRAY(\n        `name`, `image`, `description`, `successDescription`, `questRank`,\n        `medicalRank`, `huntingRank`, `gatheringRank`, `petTaskMinutes`,\n        `requiredLevel`, `requiredFarmingLevel`, `prerequisiteQuestId`,\n        `tierLevel`, `questType`, `content`, `hidden`,\n        `consecutiveObjectives`, `teamEnabled`, `teamMaxPlayers`,\n        `publicLocations`, `requiredVillage`, `requiredBloodlineId`,\n        `requiredSageModeId`, `requiredSageRank`, `requiredNinjutsuMastery`,\n        `requiredGenjutsuMastery`, `requiredTaijutsuMastery`,\n        `requiredBukijutsuMastery`, `requiredBloodlineMastery`,\n        `requiredSageMastery`, `maxLevel`, `maxAttempts`, `maxCompletes`,\n        `retryDelay`, `attemptDelay`, `createdAt`, `updatedAt`, `endsAt`,\n        `startsAt`, `raidMaxPlayers`, `raidBossMaxHealth`\n      ), 256)",
+            "type": "stored"
+          }
         }
       },
       "indexes": {
@@ -21411,14 +21422,6 @@
         },
         "isSkillTreeImmune": {
           "name": "isSkillTreeImmune",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "preventPuppet": {
-          "name": "preventPuppet",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
