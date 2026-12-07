@@ -73,10 +73,10 @@
       "decodedBytes": 46172
     },
     "die": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhLGKutMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
-      "sha256": "da833b5faf8d4a14da224305eac5e00c5869884d0690e2dd0b7707c2d3febfa7",
-      "bytes": 22238,
-      "decodedBytes": 55472
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeHZfUCyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "f57e7ddc70ee4cba2a79a3387c8c34f50ec7521eccc3a39c98105b55438de1f1",
+      "bytes": 22411,
+      "decodedBytes": 56184
     }
   },
   "female": {
@@ -153,10 +153,10 @@
       "decodedBytes": 46176
     },
     "die": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxIton3UYJDfpFXWm3nrcPluEtIZqyLkaSV1",
-      "sha256": "077919fb90db17dde36a57adea6c5ef77b6892cf475bafd50c4ecec40b762e58",
-      "bytes": 22240,
-      "decodedBytes": 55476
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJD2QqylzEwoh0WXMnscL279N8ayVQUCbRzS3p",
+      "sha256": "dc1f1fcfcf527ea72cb0ab90e2f3e1c25d2a9f2d0fe8b9873bc2c0bb950b6a24",
+      "bytes": 22417,
+      "decodedBytes": 56192
     }
   }
 }
