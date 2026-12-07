@@ -249,43 +249,48 @@ it("keeps court clothing, headwear and staff dyes independent", () => {
   });
 });
 
-it("keeps the elder's robe, headpiece, natural hair and trident dyes independent", () => {
-  const image =
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
-    appearance = resolveWorldActorAppearance({ isAi: true, avatar: image });
-  expect(
-    appearance?.layers.find((layer) => layer.profile === "tide-robe")?.materialColors,
-  ).toEqual({
-    cloth: "tide-blue",
-    secondary: "tide-light",
-    trim: "tide-gold",
-    leather: "tide-dark",
-  });
-  expect(
-    appearance?.layers.find((layer) => layer.profile === "tide-trident")
-      ?.materialColors,
-  ).toEqual({
-    wood: "tide-dark",
-    metal: "silver",
-    trim: "tide-gold",
-    gem: "tide-light",
-  });
-  expect(appearance?.layers.find((layer) => layer.slot === "hair")?.color).toBe(
-    "white",
-  );
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
-  expect(
-    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
-  ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Male" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
-});
+it.each([
+  ["Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2", "tide-blue", "tide-dark"],
+  ["6f97b680-fc1b-4e9d-b91d-21910e19ab02-j1ku28.webp", "tide-white", "tide-blue"],
+])(
+  "keeps the authored elder outfit and dyes independent: %s",
+  (file, cloth, leather) => {
+    const image = `https://uploadthing.b-cdn.net/f/${file}`,
+      appearance = resolveWorldActorAppearance({ isAi: true, avatar: image });
+    expect(
+      appearance?.layers.find((layer) => layer.profile === "tide-robe")?.materialColors,
+    ).toEqual({
+      cloth,
+      secondary: "tide-light",
+      trim: "tide-gold",
+      leather,
+    });
+    expect(
+      appearance?.layers.find((layer) => layer.profile === "tide-trident")
+        ?.materialColors,
+    ).toEqual({
+      wood: "tide-dark",
+      metal: "silver",
+      trim: "tide-gold",
+      gem: "tide-light",
+    });
+    expect(appearance?.layers.find((layer) => layer.slot === "hair")?.color).toBe(
+      "white",
+    );
+    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
+    ).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Male" });
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image,
+        spriteAppearance: player,
+      }),
+    ).toBe(player);
+  },
+);
 
 it("keeps the flutist's wrap, instrument and gourd dyes separate", () => {
   const image =
