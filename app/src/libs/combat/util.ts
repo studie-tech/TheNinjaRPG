@@ -1409,7 +1409,10 @@ export const isValidMove = (info: {
       // Opponent = different direction/team from active allegiance owner
       if (opponent && !areBattleAllies(opponent, allegianceOwner)) return true;
     } else if (action.target === "OTHER_USER") {
-      if (opponent && opponent.userId !== allegianceOwner.userId) return true;
+      const excludedUserId = areBattleAllies(user, allegianceOwner)
+        ? userId
+        : allegianceOwner.userId;
+      if (opponent && opponent.userId !== excludedUserId) return true;
     } else if (action.target === "ALLY") {
       // Ally = same direction/team as active allegiance owner
       if (opponent && areBattleAllies(opponent, allegianceOwner)) return true;

@@ -1017,7 +1017,7 @@ export const PuppetTag = z.object({
   ...PowerAttributes,
   type: tagType("puppet"),
   description: msg(
-    "Take control of an opponent like a puppet, spending up to the configured control AP using their jutsu, items, and movement. Can be cleansed and prevented with debuff prevent.",
+    "Take control of another combatant like a puppet, spending up to the configured control AP using their jutsu, items, and movement. Can be cleansed and prevented with debuff prevent.",
   ),
   rounds: z.coerce.number().int().min(1).max(20).prefault(1),
   apControl: z.coerce.number().int().min(10).max(100).prefault(50),

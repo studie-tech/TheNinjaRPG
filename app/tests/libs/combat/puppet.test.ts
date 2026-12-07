@@ -356,6 +356,104 @@ describe("puppet application, counterplay, and caps", () => {
     );
   });
 
+  it("allows puppeting an ally and controlling them against enemies without self-hitting", () => {
+    spyOn(Math, "random").mockReturnValue(0.0);
+    const hit = castPuppet({
+      targetOverrides: { direction: "left" },
+      power: 100,
+      apControl: 50,
+      rounds: 2,
+    });
+    expect(hit.newBattle.usersEffects.some((e) => e.type === "puppet")).toBe(true);
+
+    // Controlling a puppeted ally keeps enemies as OPPONENT and excludes self on OTHER_USER
+    const fireball = makeCombatJutsu({ actionCostPerc: 20 });
+    const puppeteer = makeBattleUser("p1", {
+      username: "Puppeteer",
+      direction: "left",
+      longitude: 1,
+      latitude: 1,
+    });
+    const ally = makeBattleUser("a2", {
+      username: "Teammate",
+      direction: "left",
+      longitude: 2,
+      latitude: 1,
+      actionPoints: 100,
+      jutsus: [makeJutsuRef(fireball.id)],
+    });
+    const enemy = makeBattleUser("e1", {
+      username: "Enemy",
+      direction: "right",
+      longitude: 3,
+      latitude: 1,
+      curHealth: 5000,
+      maxHealth: 5000,
+    });
+    const battle = makeBattleFixture({
+      round: 2,
+      activeUserId: "a2",
+      usersState: [puppeteer, ally, enemy],
+      usersEffects: [
+        makeUserEffect(
+          "puppet",
+          { power: 100, apControl: 40, rounds: 2 },
+          {
+            id: "ally-puppet",
+            creatorId: "p1",
+            targetId: "a2",
+            createdRound: 1,
+            isNew: false,
+            castThisRound: false,
+          },
+        ),
+      ],
+      extraState: { jutsus: { [fireball.id]: fireball } },
+    });
+    const grid = getBattleGrid(1, battle);
+    const actions = availableUserActions(battle, "a2", true, true);
+    const basicAttack = actions.find((a) => a.id === "basicAttack")!;
+    const allyTile = grid.getHex({ col: ally.longitude, row: ally.latitude })!;
+    const enemyTile = grid.getHex({ col: enemy.longitude, row: enemy.latitude })!;
+
+    expect(
+      validateActionTarget({
+        user: ally,
+        battle,
+        action: basicAttack,
+        target: allyTile,
+        grid,
+        timeDiff: 0,
+        precomputedUserId: "a2",
+        precomputedActions: actions,
+        sessionUserId: "p1",
+      }).isValid,
+    ).toBe(false);
+    expect(
+      validateActionTarget({
+        user: ally,
+        battle,
+        action: basicAttack,
+        target: enemyTile,
+        grid,
+        timeDiff: 0,
+        precomputedUserId: "a2",
+        precomputedActions: actions,
+        sessionUserId: "p1",
+      }).isValid,
+    ).toBe(true);
+
+    const res = performBattleAction({
+      battle,
+      action: basicAttack,
+      grid,
+      actorId: "a2",
+      longitude: enemy.longitude,
+      latitude: enemy.latitude,
+    });
+    expect(res.newBattle.usersState[2]!.curHealth).toBeLessThan(5000);
+  });
+
   it("is blocked on AI with preventPuppet enabled", () => {
     spyOn(Math, "random").mockReturnValue(0.0);
     const res = castPuppet({

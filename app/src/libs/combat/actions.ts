@@ -1460,10 +1460,11 @@ export const getTargetUser = (
           occupiesCombatTile(u, tile.col, tile.row),
       );
     } else if (target === "OTHER_USER") {
+      const excludedUserId = areBattleAllies(user, allegianceOwner)
+        ? user.userId
+        : allegianceOwner.userId;
       result = users.find(
-        (u) =>
-          u.userId !== allegianceOwner.userId &&
-          occupiesCombatTile(u, tile.col, tile.row),
+        (u) => u.userId !== excludedUserId && occupiesCombatTile(u, tile.col, tile.row),
       );
     } else if (target === "CHARACTER") {
       result = users.find((u) => occupiesCombatTile(u, tile.col, tile.row));

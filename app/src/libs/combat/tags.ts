@@ -39,7 +39,6 @@ import {
 } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { storeMasteryBases } from "@/libs/combat/mastery";
-import { areBattleAllies } from "@/libs/combat/participants";
 import { getPotencyDescription } from "@/libs/combat/potency";
 import { getEffectPower } from "@/libs/combat/power";
 import {
@@ -2563,18 +2562,6 @@ export const puppet = (
   // Check debuff prevention
   const { pass } = preventCheck(usersEffects, "debuffprevent", target, effect);
   if (!pass) return preventResponse(effect, target, "cannot be debuffed");
-
-  const allegianceSource =
-    (effect.puppeteerId
-      ? battle.usersState.find((u) => u.userId === effect.puppeteerId)
-      : undefined) ?? caster;
-  if (areBattleAllies(allegianceSource, target)) {
-    effect.rounds = 0;
-    return {
-      txt: `${caster.username} cannot puppet an ally`,
-      color: "blue",
-    };
-  }
 
   const resolved = resolvePuppetCreator(battle.usersState, caster.userId);
   if (!resolved) {
