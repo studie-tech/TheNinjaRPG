@@ -1473,6 +1473,49 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
     ).toMatchObject({ money: 19_000_000, farmingExperience: 0 });
   });
 
+  it("refunds every seed stack debited beside a bulk plot write that falls short", async () => {
+    await farmer();
+    await giveItem("seed-a", "seed-1", 1);
+    await giveItem("seed-b", "seed-1", 1);
+    const database = await getTestDatabase();
+    await database.insert(farmPlot).values(
+      [0, 1].map((slotIndex) => ({
+        id: `short-plot-${slotIndex}`,
+        userId: "farm-user",
+        slotIndex,
+      })),
+    );
+    // Another device plants the second plot just before this request's plot write.
+    const raced = beforeStatements(
+      database,
+      farmPlot,
+      [
+        () =>
+          database
+            .update(farmPlot)
+            .set({ seedItemId: "seed-1", plantedAt: new Date(), finishAt: new Date() })
+            .where(eq(farmPlot.id, "short-plot-1")),
+      ],
+      { operations: ["update"] },
+    );
+    const result = await callerForDatabase(
+      farmingRouter,
+      "farm-user",
+      raced,
+    ).plantAllEmpty({ seedItemId: "seed-1" });
+    expect(result.success).toBe(false);
+    expect(result.message).toBe("Could not plant all — please try again");
+    const seeds = await database.query.userItem.findMany({
+      where: eq(userItem.itemId, "seed-1"),
+    });
+    expect(seeds.reduce((sum, row) => sum + row.quantity, 0)).toBe(2);
+    expect(
+      await database.query.farmPlot.findFirst({
+        where: eq(farmPlot.id, "short-plot-0"),
+      }),
+    ).toMatchObject({ seedItemId: null, plantedAt: null, finishAt: null });
+  });
+
   for (const action of ["extract", "fertilize", "sell"] as const) {
     it.each(["plain", "fortified", "race"] as const)(
       `${action} preserves Fortify state for a %s crop`,

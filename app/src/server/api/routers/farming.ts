@@ -1376,6 +1376,11 @@ const getAvailableFarmItemStacks = (
       isEquippableUserItem(stack, now),
   );
 
+/**
+ * Debit `quantity` across the stacks, in their order, with one guarded write per stack
+ * running together. Returns the debits to refund on a later failure, or null after
+ * refunding a partial debit. A write that throws refunds the others before rethrowing.
+ */
 const consumeFarmItemQuantity = async (
   client: DrizzleClient,
   userId: string,
@@ -1383,49 +1388,55 @@ const consumeFarmItemQuantity = async (
   quantity: number,
 ) => {
   let remaining = quantity;
-  const consumed: { stack: (typeof stacks)[number]; quantity: number }[] = [];
+  const debits: { stack: (typeof stacks)[number]; quantity: number }[] = [];
   for (const stack of stacks) {
     if (remaining <= 0) break;
     const stackQuantity = Math.min(remaining, stack.quantity);
-    const success = await updateUserItemQuantityAtomically({
-      client,
-      userId,
-      userItemId: stack.id,
-      expectedQuantity: stack.quantity,
-      nextQuantity: stack.quantity - stackQuantity,
-      where: [isNull(userItem.fortification)],
-    });
-    if (!success) {
-      await Promise.all(
-        consumed.map(({ stack: consumedStack, quantity: consumedQuantity }) =>
-          refundUserItemQuantityAtomically({
-            client,
-            itemSnapshot: consumedStack,
-            quantity: consumedQuantity,
-          }),
-        ),
-      );
-      return false;
-    }
-    consumed.push({ stack, quantity: stackQuantity });
+    debits.push({ stack, quantity: stackQuantity });
     remaining -= stackQuantity;
   }
-  if (remaining === 0) return true;
-  await Promise.all(
-    consumed.map(({ stack, quantity: consumedQuantity }) =>
-      refundUserItemQuantityAtomically({
+  if (remaining > 0) return null;
+  const settled = await Promise.allSettled(
+    debits.map(({ stack, quantity: stackQuantity }) =>
+      updateUserItemQuantityAtomically({
         client,
-        itemSnapshot: stack,
-        quantity: consumedQuantity,
+        userId,
+        userItemId: stack.id,
+        expectedQuantity: stack.quantity,
+        nextQuantity: stack.quantity - stackQuantity,
+        where: [isNull(userItem.fortification)],
       }),
     ),
   );
-  return false;
+  const results = settled.map(
+    (result) => result.status === "fulfilled" && result.value,
+  );
+  if (results.every(Boolean)) return debits;
+  await refundFarmItemDebits(
+    client,
+    debits.filter((_, index) => results[index]),
+  );
+  const failure = settled.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+  return null;
 };
 
+/** Return debited quantities to their stacks. */
+const refundFarmItemDebits = (
+  client: DrizzleClient,
+  debits: NonNullable<Awaited<ReturnType<typeof consumeFarmItemQuantity>>>,
+) =>
+  Promise.all(
+    debits.map(({ stack, quantity }) =>
+      refundUserItemQuantityAtomically({ client, itemSnapshot: stack, quantity }),
+    ),
+  );
+
 /**
- * Plant the plots and debit their seeds. A plot write that falls short or a failed debit
- * clears the plots this request planted; a plot write that missed every row has none to clear.
+ * Plant the plots and debit their seeds together. A plot write that falls short or a failed
+ * debit clears the plots this request planted and refunds the seeds it took; a plot write
+ * that missed every row has none to clear. A write that throws undoes the other side and
+ * rethrows.
  */
 const plantFarmPlots = async (
   client: DrizzleClient,
@@ -1436,31 +1447,23 @@ const plantFarmPlots = async (
   now: Date,
   finishAt: Date,
 ) => {
-  const planted = await updateFarmPlotsForPlant(
-    client,
-    seedItemId,
-    now,
-    finishAt,
-    { userId },
-    plotIds,
-  );
-  if (planted.rowsAffected !== plotIds.length) {
-    if (planted.rowsAffected > 0) {
-      await rollbackBulkPlant(client, userId, plotIds, seedItemId, now);
-    }
-    return "plotsChanged" as const;
-  }
-  const consumed = await consumeFarmItemQuantity(
-    client,
-    userId,
-    seedStacks,
-    plotIds.length,
-  );
-  if (!consumed) {
-    await rollbackBulkPlant(client, userId, plotIds, seedItemId, now);
-    return "seedsChanged" as const;
-  }
-  return "planted" as const;
+  const [plantResult, debitResult] = await Promise.allSettled([
+    updateFarmPlotsForPlant(client, seedItemId, now, finishAt, { userId }, plotIds),
+    consumeFarmItemQuantity(client, userId, seedStacks, plotIds.length),
+  ]);
+  const plantedRows =
+    plantResult.status === "fulfilled" ? plantResult.value.rowsAffected : undefined;
+  const debits = debitResult.status === "fulfilled" ? debitResult.value : null;
+  const isPlanted = plantedRows === plotIds.length;
+  if (isPlanted && debits) return "planted" as const;
+  // A thrown plot write may still have planted rows; the rollback clears only this request's.
+  await Promise.all([
+    plantedRows !== 0 && rollbackBulkPlant(client, userId, plotIds, seedItemId, now),
+    debits && refundFarmItemDebits(client, debits),
+  ]);
+  if (plantResult.status === "rejected") throw plantResult.reason;
+  if (debitResult.status === "rejected") throw debitResult.reason;
+  return isPlanted ? ("seedsChanged" as const) : ("plotsChanged" as const);
 };
 
 /** Claim watering with recovery; awake plots keep their independent timeline guards. */
@@ -1517,7 +1520,7 @@ const waterFarmPlots = async (
   return { wateredCount: results.filter(Boolean).length };
 };
 
-/** Fertilize every plot from one stack, all or nothing. */
+/** Fertilize every plot from one stack, all or nothing; the plots and the stack update together. */
 const fertilizeFarmPlots = async (
   client: DrizzleClient,
   userId: string,
@@ -1525,36 +1528,42 @@ const fertilizeFarmPlots = async (
   stack: FarmUserItems[number],
   now: Date,
 ) => {
-  const updates = await Promise.all(
-    plots.map(async ({ id, seedItemId, finishAt }) => {
-      if (!seedItemId || !finishAt) return false;
-      const result = await updateFarmPlotForFertilize(
-        client,
-        applyFertilizerReduction(finishAt, stack.item.farmTimeReductionSeconds, now),
-        now,
-        { id, seedItemId, finishAt },
-        { userId },
-      );
-      return result.rowsAffected === 1;
+  const [updateResult, consumeResult] = await Promise.allSettled([
+    Promise.all(
+      plots.map(async ({ id, seedItemId, finishAt }) => {
+        if (!seedItemId || !finishAt) return false;
+        const result = await updateFarmPlotForFertilize(
+          client,
+          applyFertilizerReduction(finishAt, stack.item.farmTimeReductionSeconds, now),
+          now,
+          { id, seedItemId, finishAt },
+          { userId },
+        );
+        return result.rowsAffected === 1;
+      }),
+    ),
+    updateUserItemQuantityAtomically({
+      client,
+      userId,
+      userItemId: stack.id,
+      expectedQuantity: stack.quantity,
+      nextQuantity: stack.quantity - plots.length,
+      where: [isNull(userItem.fortification)],
     }),
-  );
-  if (updates.some((updated) => !updated)) {
-    if (updates.some(Boolean)) await rollbackBulkFertilizer(client, userId, plots, now);
-    return "plotsChanged" as const;
-  }
-  const consumed = await updateUserItemQuantityAtomically({
-    client,
-    userId,
-    userItemId: stack.id,
-    expectedQuantity: stack.quantity,
-    nextQuantity: stack.quantity - plots.length,
-    where: [isNull(userItem.fortification)],
-  });
-  if (!consumed) {
-    await rollbackBulkFertilizer(client, userId, plots, now);
-    return "stackChanged" as const;
-  }
-  return "fertilized" as const;
+  ]);
+  const updates = updateResult.status === "fulfilled" ? updateResult.value : undefined;
+  const consumed = consumeResult.status === "fulfilled" && consumeResult.value;
+  const isFertilized = !!updates?.every(Boolean);
+  if (isFertilized && consumed) return "fertilized" as const;
+  // A thrown plot write may still have fertilized rows; the rollback clears only this request's.
+  await Promise.all([
+    (!updates || updates.some(Boolean)) &&
+      rollbackBulkFertilizer(client, userId, plots, now),
+    consumed && refundFarmItemDebits(client, [{ stack, quantity: plots.length }]),
+  ]);
+  if (updateResult.status === "rejected") throw updateResult.reason;
+  if (consumeResult.status === "rejected") throw consumeResult.reason;
+  return isFertilized ? ("stackChanged" as const) : ("plotsChanged" as const);
 };
 
 /** Claim plots with account eligibility/recovery, then grant produce and its earned progress. */
