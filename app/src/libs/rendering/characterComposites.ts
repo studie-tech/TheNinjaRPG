@@ -18,6 +18,11 @@ import { stabilizeNearestTexture } from "@/libs/rendering/assets";
  * that pose; new ones are drawn by `flush` in one pass per page before the scene renders. Pages
  * are added on demand up to `maxPages`; after that the least recently shown frame no actor is
  * displaying is redrawn with the new pose.
+ *
+ * CPU-composited poses cost several milliseconds each (tens on slow phones), so one flush
+ * rasterizes only until `rasterMsPerFlush` is spent and leaves the rest for later frames. A
+ * cell `isPending` until it is drawn; its actors keep their previous frame meanwhile and hear
+ * of it through `onDrawn`. Actors that have never shown a frame are composited first.
  */
 export const createCharacterComposites = (
   renderer: Renderer,
@@ -28,6 +33,9 @@ export const createCharacterComposites = (
     pixelsPerUnit?: number;
     /** Cropped CPU poses survive GPU cell eviction without retaining transparent overscan. */
     rasterBudget?: number;
+    /** CPU compositing time one flush may spend; its first rasterization always runs. */
+    rasterMsPerFlush?: number;
+    now?: () => number;
   } = {},
 ) => {
   const cellSize = options.cellSize ?? COMPOSITE_CELL;
@@ -35,6 +43,8 @@ export const createCharacterComposites = (
   const pageSize = options.pageSize ?? COMPOSITE_PAGE_SIZE;
   const maxPages = options.maxPages ?? COMPOSITE_MAX_PAGES;
   const rasterBudget = options.rasterBudget ?? 16 * 1024 * 1024;
+  const rasterMsPerFlush = options.rasterMsPerFlush ?? COMPOSITE_RASTER_MS_PER_FLUSH;
+  const now = options.now ?? (() => performance.now());
   const rasters = new Map<string, CroppedCharacterRaster>();
   let rasterBytes = 0;
   const columns = Math.floor(pageSize / cellSize);
@@ -46,6 +56,9 @@ export const createCharacterComposites = (
   /** Each rig's latest requested pose, so a frame is only drawn from a rig still in that pose. */
   const rigKeys = new WeakMap<Container, string>();
   const rasterizers = new WeakMap<Container, () => Uint8Array>();
+  const drawnListeners = new WeakMap<Container, (cell: CompositeCell) => void>();
+  /** Rigs that have shown a drawn frame; the others are composited first. */
+  const drawnRigs = new WeakSet<Container>();
   const pending = new Map<CompositeCell, Set<Container>>();
   const pass = new Container();
   const slots: { erase: Sprite; holder: Container }[] = [];
@@ -74,6 +87,7 @@ export const createCharacterComposites = (
           y,
           key: null,
           users: 0,
+          isPending: false,
           texture: stabilizeNearestTexture(
             new Texture({
               source: page.source,
@@ -90,6 +104,7 @@ export const createCharacterComposites = (
   const unmap = (cell: CompositeCell) => {
     if (cell.key !== null && byKey.get(cell.key) === cell) byKey.delete(cell.key);
     cell.key = null;
+    cell.isPending = false;
     pending.delete(cell);
     if (!cell.users) {
       idle.delete(cell);
@@ -115,14 +130,22 @@ export const createCharacterComposites = (
     /** Incremented whenever every cell's content is lost; displayed frames must be requested again. */
     epoch: () => epoch,
     /**
-     * The cell holding `key`, drawn from `rig` at the next flush when it is new. The caller
-     * displays it until it releases it. Null when every cell is on screen.
+     * The cell holding `key`, drawn from `rig` by a coming flush while it `isPending`; `onDrawn`
+     * then receives it if the rig still shows that pose. The caller displays it until it
+     * releases it. Null when every cell is on screen.
      */
-    acquire: (key: string, rig: Container, rasterize?: () => Uint8Array) => {
+    acquire: (
+      key: string,
+      rig: Container,
+      rasterize?: () => Uint8Array,
+      onDrawn?: (cell: CompositeCell) => void,
+    ) => {
       if (destroyed) return null;
       rigKeys.set(rig, key);
       if (rasterize) rasterizers.set(rig, rasterize);
       else rasterizers.delete(rig);
+      if (onDrawn) drawnListeners.set(rig, onDrawn);
+      else drawnListeners.delete(rig);
       let cell: CompositeCell | null | undefined = byKey.get(key);
       if (cell) {
         if (!cell.users++) idle.delete(cell);
@@ -133,6 +156,7 @@ export const createCharacterComposites = (
       if (!cell) return null;
       cell.key = key;
       cell.users = 1;
+      cell.isPending = true;
       byKey.set(key, cell);
       pending.set(cell, new Set([rig]));
       return cell;
@@ -147,10 +171,13 @@ export const createCharacterComposites = (
       // Most recently shown frames are evicted last.
       idle.add(cell);
     },
-    /** Draw this frame's new poses into their pages; rigs leave the pass afterwards. */
+    /**
+     * Draw this frame's new poses into their pages; rigs leave the pass afterwards. Returns
+     * whether poses wait for a later frame.
+     */
     flush: () => {
-      if (destroyed || !pending.size) return;
-      const byPage = new Map<RenderTexture, [CompositeCell, Container][]>();
+      if (destroyed || !pending.size) return false;
+      const ready: [CompositeCell, Container, Set<Container>][] = [];
       for (const [cell, rigs] of pending) {
         let source: Container | undefined;
         for (const rig of rigs)
@@ -158,30 +185,60 @@ export const createCharacterComposites = (
             source = rig;
             break;
           }
-        if (!source) {
-          // No rig still shows this pose; whoever displays the cell will request it again.
-          pending.delete(cell);
-          unmap(cell);
-          continue;
-        }
-        const list = byPage.get(cell.page) ?? [];
-        list.push([cell, source]);
-        byPage.set(cell.page, list);
+        // No rig still shows this pose; whoever displays the cell will request it again.
+        if (source) ready.push([cell, source, rigs]);
+        else unmap(cell);
       }
-      pending.clear();
-      for (const [page, cells] of byPage) {
-        // A rig appears once per pass; identical outfits in one frame share one cell already.
-        const used = new Set<Container>();
+      // A figure with nothing on screen yet appears before others change pose.
+      ready.sort(([, a], [, b]) => Number(drawnRigs.has(a)) - Number(drawnRigs.has(b)));
+      const byPage = new Map<RenderTexture, Drawing[]>();
+      // A rig appears once per pass; identical outfits in one frame share one cell already.
+      const used = new Set<Container>();
+      const startedAt = now();
+      let hasRasterized = false;
+      try {
+        for (const [cell, rig, rigs] of ready) {
+          if (used.has(rig)) {
+            unmap(cell);
+            continue;
+          }
+          const rasterize = rasterizers.get(rig);
+          let raster: CroppedCharacterRaster | undefined;
+          if (rasterize) {
+            raster = rasters.get(cell.key!);
+            if (raster) rasters.delete(cell.key!);
+            else {
+              // Over budget, the pose stays pending for the next frame.
+              if (hasRasterized && now() - startedAt >= rasterMsPerFlush) continue;
+              hasRasterized = true;
+              raster = cropCharacterRaster(rasterize(), cellSize);
+              rasterBytes += raster.pixels.byteLength;
+            }
+            if (raster.pixels.byteLength <= rasterBudget) {
+              rasters.set(cell.key!, raster);
+              while (rasterBytes > rasterBudget || rasters.size > 2048) {
+                const oldest = rasters.keys().next().value!;
+                rasterBytes -= rasters.get(oldest)!.pixels.byteLength;
+                rasters.delete(oldest);
+              }
+            } else rasterBytes -= raster.pixels.byteLength;
+          }
+          used.add(rig);
+          pending.delete(cell);
+          const list = byPage.get(cell.page) ?? [];
+          list.push({ cell, rig, rigs, raster });
+          byPage.set(cell.page, list);
+        }
+      } catch (error) {
+        for (const [cell] of ready) if (cell.key !== null) unmap(cell);
+        throw error;
+      }
+      for (const [page, drawings] of byPage) {
         const holders: Container[] = [];
         const temporary: Sprite[] = [];
         let index = 0;
         try {
-          for (const [cell, rig] of cells) {
-            if (used.has(rig)) {
-              unmap(cell);
-              continue;
-            }
-            used.add(rig);
+          for (const { cell, rig, raster } of drawings) {
             let slot = slots[index];
             if (!slot) {
               const erase = new Sprite(Texture.WHITE);
@@ -199,20 +256,7 @@ export const createCharacterComposites = (
             pass.addChildAt(slot.erase, 0);
             pass.addChild(slot.holder);
             holders.push(slot.holder);
-            const rasterize = rasterizers.get(rig);
-            if (rasterize) {
-              const held = rasters.get(cell.key!);
-              const raster = held ?? cropCharacterRaster(rasterize(), cellSize);
-              if (held) rasters.delete(cell.key!);
-              if (raster.pixels.byteLength <= rasterBudget) {
-                if (!held) rasterBytes += raster.pixels.byteLength;
-                rasters.set(cell.key!, raster);
-                while (rasterBytes > rasterBudget || rasters.size > 2048) {
-                  const oldest = rasters.keys().next().value!;
-                  rasterBytes -= rasters.get(oldest)!.pixels.byteLength;
-                  rasters.delete(oldest);
-                }
-              }
+            if (raster) {
               const texture = new Texture({
                 source: new BufferImageSource({
                   resource: raster.pixels,
@@ -234,7 +278,9 @@ export const createCharacterComposites = (
           }
           renderer.render({ container: pass, target: page, clear: false });
         } catch (error) {
-          for (const [cell] of cells) if (cell.key !== null) unmap(cell);
+          // Nothing waits on a cell this flush will no longer draw.
+          for (const list of byPage.values())
+            for (const { cell } of list) if (cell.isPending) unmap(cell);
           throw error;
         } finally {
           for (const holder of holders) holder.removeChildren();
@@ -242,7 +288,16 @@ export const createCharacterComposites = (
             sprite.destroy({ texture: true, textureSource: true });
           pass.removeChildren();
         }
+        for (const { cell, rigs } of drawings) {
+          cell.isPending = false;
+          for (const rig of rigs)
+            if (!rig.destroyed && rigKeys.get(rig) === cell.key) {
+              drawnRigs.add(rig);
+              drawnListeners.get(rig)?.(cell);
+            }
+        }
       }
+      return pending.size > 0;
     },
     /** After a lost context every page is blank again; displayed actors redraw on their next frame. */
     reset: () => {
@@ -289,6 +344,8 @@ export type CompositeCell = {
   key: string | null;
   /** Actors displaying this cell; only unused cells are redrawn. */
   users: number;
+  /** Requested but not yet drawn; until then it holds nothing or an earlier pose. */
+  isPending: boolean;
   texture: Texture;
 };
 
@@ -323,6 +380,14 @@ const cropCharacterRaster = (
   return { pixels: cropped, x: left, y: top, width, height };
 };
 
+type Drawing = {
+  cell: CompositeCell;
+  rig: Container;
+  /** Actors waiting for the cell, told once it is drawn. */
+  rigs: Set<Container>;
+  raster?: CroppedCharacterRaster;
+};
+
 type CroppedCharacterRaster = {
   pixels: Uint8Array;
   x: number;
@@ -335,5 +400,10 @@ type CroppedCharacterRaster = {
 export const COMPOSITE_CELL = 64;
 /** 4 MB pages hold 256 frames each (about two dozen walking characters); every WebGL device supports the size. */
 export const COMPOSITE_PAGE_SIZE = 1024;
+/**
+ * A CPU pose costs about 6.5 ms on a desktop and 30-40 ms on a slow phone: slow devices
+ * composite one per frame, fast ones whatever fits before the scene's own draw.
+ */
+export const COMPOSITE_RASTER_MS_PER_FLUSH = 4;
 /** Default pages use 32 MiB; each renderer can supply native frame and page dimensions. */
 export const COMPOSITE_MAX_PAGES = 8;

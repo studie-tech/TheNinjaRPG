@@ -162,18 +162,32 @@ export const createLayeredCharacter = async (
   let shown: CompositeCell | null = null,
     shownEpoch = -1,
     poseKey = "";
+  /** The requested frame while the compositor has yet to draw it. */
+  let awaited: CompositeCell | null = null,
+    awaitedEpoch = -1;
   let rasterize: (() => Uint8Array) | undefined;
+  const display = (cell: CompositeCell) => {
+    if (cell !== awaited || !body) return;
+    awaited = null;
+    if (shown) composites?.release(shown);
+    shown = cell;
+    shownEpoch = awaitedEpoch;
+    body.texture = cell.texture;
+  };
   /** Show the composited frame of the rig's current pose, requesting it when new or lost. */
   const present = () => {
     if (!composites || !body) return false;
-    if (shown?.key === poseKey && shownEpoch === composites.epoch()) return false;
-    const next = composites.acquire(poseKey, rig, rasterize);
+    const epoch = composites.epoch();
+    if (!awaited && shown?.key === poseKey && shownEpoch === epoch) return false;
+    if (awaited?.key === poseKey && awaitedEpoch === epoch) return false;
+    const next = composites.acquire(poseKey, rig, rasterize, display);
+    if (awaited) composites.release(awaited);
+    awaited = next;
+    awaitedEpoch = epoch;
     // A full atlas keeps the previous frame on screen rather than a blank figure.
     if (!next) return false;
-    if (shown) composites.release(shown);
-    shown = next;
-    shownEpoch = composites.epoch();
-    body.texture = next.texture;
+    // A frame still to be drawn replaces the previous one once it is.
+    if (!next.isPending) display(next);
     return true;
   };
   const heldLayers = [
@@ -698,7 +712,8 @@ export const createLayeredCharacter = async (
     if (mode === "combat") for (const scope of sheetScopes.values()) scope.dispose();
     sheetScopes.clear();
     if (shown) composites?.release(shown);
-    shown = null;
+    if (awaited) composites?.release(awaited);
+    shown = awaited = null;
     if (rig !== sprite && !rig.destroyed)
       rig.destroy({ children: true, texture: false, textureSource: false });
     if (!sprite.destroyed)
