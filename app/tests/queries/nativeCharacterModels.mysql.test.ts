@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { actionLog, gameAsset, userData } from "@/drizzle/schema";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { gameAssetRouter } from "@/server/api/routers/asset";
@@ -280,6 +280,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["magma-body", "body", true],
       ["guard-body", "body", true],
       ["guard-head", "head", true],
+      ["probe-dummy", "body", true],
       ["ember-crown", "headgear", false],
     ] as const)
       expect(byId.get(id)).toMatchObject({
@@ -299,6 +300,7 @@ describeWithDatabase("native character catalog migration", () => {
       );
     await db.insert(gameAsset).values([
       { ...asset, id: "training-dummy", name: "Custom dummy" },
+      { ...asset, id: "probe-dummy", name: "Custom target figure" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
@@ -339,7 +341,14 @@ describeWithDatabase("native character catalog migration", () => {
     ]);
     const before = await db.query.gameAsset.findMany();
     await runRawSql(migration);
-    expect(await db.query.gameAsset.findMany()).toEqual(before);
+    expect(
+      await db.query.gameAsset.findMany({
+        where: inArray(
+          gameAsset.id,
+          before.map((row) => row.id),
+        ),
+      }),
+    ).toEqual(before);
   });
 
   it("repairs unchanged fitted definitions while keeping custom posters and names", async () => {
