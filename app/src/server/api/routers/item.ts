@@ -602,18 +602,17 @@ export const itemRouter = createTRPCRouter({
     .meta({ mcp: { description: "Get all item names and images" } })
     .query(async ({ ctx }) => {
       // Hidden items only for content staff; signed-out callers skip the role lookup.
-      const allowHidden = await fetchCanListHiddenContent(ctx.drizzle, ctx.userId);
-      const items = await listItemForGetAllNames(ctx.drizzle, allowHidden);
-      return items.map(({ bloodlineId, effects, ...entry }) => ({
-        ...entry,
-        /** Distinguish weighted caches from other reward consumables in content selectors. */
-        isCache: effects.some(isWeightedCacheEffect),
-        isRestrictedCacheReward: isRestrictedCacheReward({ bloodlineId, effects }),
-        /** Variant bindings let content selectors offer only compatible unlock tokens. */
-        unlockVariantIds: effects.flatMap((effect) =>
-          effect.type === "unlockitemvariant" ? [effect.variantId] : [],
-        ),
-      }));
+      const [allowHidden, items] = await Promise.all([
+        fetchCanListHiddenContent(ctx.drizzle, ctx.userId),
+        listItemForGetAllNames(ctx.drizzle),
+      ]);
+      // `isCache` distinguishes weighted caches from other reward consumables, and variant
+      // bindings let content selectors offer only compatible unlock tokens.
+      return items.flatMap(({ hidden, unlockVariantIds, ...entry }) =>
+        hidden && !allowHidden
+          ? []
+          : [{ ...entry, unlockVariantIds: unlockVariantIds ?? [] }],
+      );
     }),
   getBloodlineItemNames: publicProcedure
     .meta({

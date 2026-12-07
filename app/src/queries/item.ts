@@ -378,26 +378,60 @@ export type UserItemMergeBucketRow = Pick<
 >;
 
 /**
- * Build the `item` listing for `getAllNames`. Hidden items are included only when
- * `allowHidden` (content staff, `fetchCanListHiddenContent`).
+ * Build the `item` listing for `getAllNames`, hidden items included and marked so the
+ * caller can drop them while it checks the viewer's role. The effect facts content
+ * selectors need are derived in SQL, so effects never leave the database: `isCache` as
+ * `isWeightedCacheEffect`, `isRestrictedCacheReward` as the function of that name, and
+ * `unlockVariantIds` from unlock-variant effects.
  */
-export const listItemForGetAllNames = (
-  client: Pick<DrizzleClient, "query">,
-  allowHidden: boolean,
-) =>
-  client.query.item.findMany({
-    where: allowHidden ? undefined : eq(item.hidden, false),
-    columns: {
-      id: true,
-      name: true,
-      image: true,
-      canBeHunted: true,
-      canBeGathered: true,
-      bloodlineId: true,
-      effects: true,
-    },
-    orderBy: (table, { asc }) => [asc(table.name)],
-  });
+export const listItemForGetAllNames = (client: Pick<DrizzleClient, "select">) => {
+  const effects = sql`JSON_TABLE(${item.effects}, '$[*]' COLUMNS(
+    type VARCHAR(64) PATH '$.type',
+    rewardMode VARCHAR(64) PATH '$.rewardMode',
+    reputation DOUBLE PATH '$.reward_reputation',
+    bloodlines JSON PATH '$.reward_bloodlines',
+    variantId VARCHAR(191) PATH '$.variantId'
+  )) AS effect`;
+  return client
+    .select({
+      id: item.id,
+      name: item.name,
+      image: item.image,
+      canBeHunted: item.canBeHunted,
+      canBeGathered: item.canBeGathered,
+      hidden: item.hidden,
+      isCache: sql<boolean>`EXISTS (
+        SELECT 1 FROM ${effects}
+        WHERE effect.type = 'noncombatconsumereward' AND effect.rewardMode = 'weightedCache'
+      )`.mapWith(isSqlTrue),
+      isRestrictedCacheReward: sql<boolean>`(
+        COALESCE(${item.bloodlineId}, '') <> '' OR EXISTS (
+          SELECT 1 FROM ${effects}
+          WHERE effect.type = 'rollbloodline' OR (
+            effect.type = 'noncombatconsumereward'
+            AND COALESCE(effect.rewardMode, '') <> 'weightedCache'
+            AND (
+              COALESCE(effect.reputation, 0) <> 0
+              OR COALESCE(JSON_LENGTH(effect.bloodlines), 0) > 0
+            )
+          )
+        )
+      )`.mapWith(isSqlTrue),
+      unlockVariantIds: sql<(string | null)[] | null>`(
+        SELECT JSON_ARRAYAGG(effect.variantId) FROM ${effects}
+        WHERE effect.type = 'unlockitemvariant'
+      )`.mapWith(parseSqlJsonList),
+    })
+    .from(item)
+    .orderBy(asc(item.name));
+};
+
+/** A boolean SQL expression's value, which drivers return as a number or a digit string. */
+const isSqlTrue = (value: unknown) => Number(value) === 1;
+
+/** A JSON array aggregate, which drivers return parsed or as text. */
+const parseSqlJsonList = (value: unknown): (string | null)[] =>
+  typeof value === "string" ? JSON.parse(value) : (value as (string | null)[]);
 
 /** Build the `item` listing for `getBloodlineItemNames`, selecting only `id` and `name`, using the configured predicates. */
 export const listItemForGetBloodlineItemNames = (
