@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import { Moderations } from "openai/resources/moderations";
 import { GET as runIndexer } from "@/app/api/indexer/route";
@@ -19,6 +20,7 @@ import * as reportSearch from "@/libs/moderation/reportSearch";
 import * as moderator from "@/libs/moderator";
 import { forumRouter } from "@/routers/forum";
 import { reportsRouter } from "@/server/api/routers/reports";
+import { afterTasks } from "../../../../setup/after";
 import { insertUsers } from "../../../../setup/factories";
 import { unflaggedModeration } from "../../../../setup/moderation";
 import { resetServerModuleStubs, stubCronAuth } from "../../../../setup/serverModules";
@@ -115,11 +117,42 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     expect(stored?.predictionModel).toBe("gpt-4o-mini");
     expect(stored?.promptVersion).toBe("evidence-v1");
     expect(decide.mock.calls[0]![2]?.excludeReportId).toBe(stored?.id);
+    expect(stored?.infraction).toMatchObject({ id: "target-post", threadId: "thread" });
+    expect(stored?.infraction).not.toHaveProperty("thread");
+  });
+
+  it("answers the player with the report saved before the prediction runs", async () => {
+    const db = await getTestDatabase();
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { createReport: "REPORT_CLEARED", reasoning: "Ordinary conversation" },
+      aiInterpretation: "Source summary",
+    });
+    const tasks: Array<() => unknown> = [];
+    const caller = reportsRouter.createCaller({
+      drizzle: db,
+      userId: "reporter",
+    } as Parameters<typeof reportsRouter.createCaller>[0]);
+    const result = await afterTasks.run(tasks, () => caller.create(reportInput));
+    expect(result.success).toBe(true);
+    expect(decide).not.toHaveBeenCalled();
+    expect(tasks).toHaveLength(1);
+    const saved = await db.query.userReport.findFirst();
+    expect(saved?.aiInterpretation).toBe("");
+    expect(saved?.predictedAt).toBeNull();
+    expect(
+      (await db.query.forumPost.findFirst({ where: eq(forumPost.id, "target-post") }))
+        ?.isReported,
+    ).toBe(true);
+    for (const task of tasks) await task();
+    const predicted = await db.query.userReport.findFirst();
+    expect(predicted?.aiInterpretation).toBe("Source summary");
+    expect(predicted?.predictedStatus).toBe("REPORT_CLEARED");
   });
 
   it("saves a human report before a failed provider, without inventing a prediction", async () => {
     const db = await getTestDatabase();
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+    vi.spyOn(Sentry, "flush").mockResolvedValue(true);
     vi.spyOn(moderator, "generateModerationDecision").mockImplementation(async () => {
       expect(await db.query.userReport.findFirst()).toBeDefined();
       throw new Error("provider unavailable");
@@ -131,6 +164,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     const stored = await db.query.userReport.findFirst();
     expect(stored?.predictedStatus).toBeNull();
     expect(stored?.predictedAt).toBeNull();
+    expect(capture).toHaveBeenCalledTimes(1);
     expect(
       (await db.query.forumPost.findFirst({ where: eq(forumPost.id, "target-post") }))
         ?.isReported,

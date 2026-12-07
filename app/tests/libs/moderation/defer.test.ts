@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
 import * as next from "next/server";
-import { deferModeration } from "@/libs/moderation/defer";
+import { deferModeration, deferReportPrediction } from "@/libs/moderation/defer";
+import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import * as moderator from "@/libs/moderator";
+import * as reportQueries from "@/queries/reports";
 import type { DrizzleClient } from "@/server/db";
 import { deferred } from "../../setup/deferred";
 
@@ -84,5 +86,46 @@ describe("deferred moderation", () => {
     release(true);
     await expect(callback).resolves.toBeUndefined();
     expect(settled).toBe(true);
+  });
+});
+
+describe("deferred report prediction", () => {
+  const evidence = { surface: "forum_comment" } as ModerationEvidence;
+  const prediction = {
+    decision: { createReport: "REPORT_CLEARED" as const, reasoning: "Ordinary" },
+    aiInterpretation: "Summary",
+  };
+
+  it("predicts and stores only once the after callback runs", async () => {
+    const decide = vi
+      .spyOn(moderator, "generateModerationDecision")
+      .mockResolvedValue(prediction);
+    const store = vi
+      .spyOn(reportQueries, "updateUserReportForCreate")
+      .mockReturnValue(Promise.resolve() as never);
+    expect(deferReportPrediction(client, evidence, "report")).toBeUndefined();
+    expect(decide).not.toHaveBeenCalled();
+    expect(callbacks).toHaveLength(1);
+    await callbacks[0]!();
+    expect(decide).toHaveBeenCalledWith(client, evidence, {
+      excludeReportId: "report",
+    });
+    expect(store).toHaveBeenCalledWith(client, prediction, "report");
+  });
+
+  it("reports a failed prediction to Sentry and flushes without rejecting", async () => {
+    const failure = new Error("Provider unavailable");
+    vi.spyOn(moderator, "generateModerationDecision").mockRejectedValue(failure);
+    const store = vi.spyOn(reportQueries, "updateUserReportForCreate");
+    const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+    const flush = vi.spyOn(Sentry, "flush").mockResolvedValue(true);
+    deferReportPrediction(client, evidence, "report");
+    await expect(Promise.resolve(callbacks[0]!())).resolves.toBeUndefined();
+    expect(store).not.toHaveBeenCalled();
+    expect(capture).toHaveBeenCalledWith(failure, {
+      tags: { source: "deferredReportPrediction", surface: "forum_comment" },
+      extra: { reportId: "report" },
+    });
+    expect(flush).toHaveBeenCalledWith(5000);
   });
 });

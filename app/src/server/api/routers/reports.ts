@@ -1,5 +1,6 @@
 import { gt } from "drizzle-orm";
 import { escapeText } from "entities";
+import { nanoid } from "nanoid";
 import { z } from "zod";
 import {
   ActiveBanStates,
@@ -9,16 +10,16 @@ import {
   REPORT_TIMEOUT_HOURS,
 } from "@/drizzle/constants";
 import type { UserReport } from "@/drizzle/schema";
-import { getForumContext, resolveForumPost } from "@/libs/forum";
+import { findReadableForumPost, getForumContext } from "@/libs/forum";
+import { deferReportPrediction } from "@/libs/moderation/defer";
 import { buildModerationEvidence } from "@/libs/moderation/evidence";
 import { getRelatedReports } from "@/libs/moderation/reportSearch";
 import { buildModBotStats } from "@/libs/moderation/stats";
-import { generateModerationDecision, getAdditionalContext } from "@/libs/moderator";
+import { getAdditionalContext } from "@/libs/moderator";
 import { getServerPusher } from "@/libs/pusher";
 import { buildStaffReviewOverview } from "@/libs/staffReviews";
 import { findConversationCommentById } from "@/queries/comments";
 import { fetchImage } from "@/queries/conceptart";
-import { findForumPost } from "@/queries/forum";
 import {
   markConversationCommentReported,
   markForumPostReported,
@@ -32,8 +33,8 @@ import {
   insertHistoricalAvatarForUpdateUserAvatar,
   insertReportLogForClearNindo,
   insertReportLogForUpdateUserAvatar,
-  insertUserReport,
   insertUserReportDecisionComment,
+  insertUserReportForInsertUserReport,
   insertUserReviewForUpsertStaffReview,
   listReviewedStaff,
   listStaffReviewFeedback,
@@ -58,7 +59,6 @@ import {
   updateUserDataForTradeBan,
   updateUserDataForUpdateUserAvatar,
   updateUserDataForWarn,
-  updateUserReportForCreate,
   updateUserReportForEscalate,
 } from "@/queries/reports";
 import { createUserAvatar } from "@/routers/avatar";
@@ -284,26 +284,18 @@ export const reportsRouter = createTRPCRouter({
         switch (system) {
           case "forum_comment": {
             // Authorize the current destination before including post content or nearby evidence.
-            const forumAccess = await getForumContext(ctx.drizzle, ctx.userId);
-            const readable = await resolveForumPost(
+            const post = await findReadableForumPost(
               ctx.drizzle,
               input.system_id,
-              forumAccess,
+              getForumContext(ctx.drizzle, ctx.userId),
             );
-            if (!readable) return { infraction: undefined, context: [] };
-            const forumPostData = await findForumPost(ctx.drizzle, input.system_id);
-            if (
-              !forumPostData ||
-              forumPostData.threadId !== readable.threadId ||
-              forumPostData.deletedAt ||
-              !forumPostData.isApproved
-            )
-              return { infraction: undefined, context: [] };
+            if (!post) return { infraction: undefined, context: [] };
+            const { thread, ...forumPostData } = post;
             const threadContext = await getAdditionalContext(
               ctx.drizzle,
               system,
-              forumPostData?.createdAt,
-              readable.threadId,
+              forumPostData.createdAt,
+              thread.id,
             );
             return { infraction: forumPostData, context: threadContext };
           }
@@ -382,31 +374,27 @@ export const reportsRouter = createTRPCRouter({
       });
       // Save evidence before optional AI enrichment so provider failures cannot lose a human report.
       // Mutate
-      const reportId = await insertUserReport(ctx.drizzle, {
-        userId: ctx.userId,
-        reportedUserId: reportedUserId,
-        system: input.system,
-        infraction: infraction,
-        reason: input.reason,
-        aiInterpretation: "",
-        predictedStatus: null,
-        additionalContext: context,
-      });
-      if (input.system === "forum_comment") {
-        await markForumPostReported(ctx.drizzle, input.system_id);
-      } else if (input.system === "conversation_comment") {
-        await markConversationCommentReported(ctx.drizzle, input.system_id);
-      } else if (input.system === "battle_log") {
-        await updateBattleActionForCreate(ctx.drizzle, input);
-      }
-      try {
-        const prediction = await generateModerationDecision(ctx.drizzle, evidence, {
-          excludeReportId: reportId,
-        });
-        await updateUserReportForCreate(ctx.drizzle, prediction, reportId);
-      } catch (error) {
-        console.error("Could not enrich saved report with AI prediction", error);
-      }
+      const reportId = nanoid();
+      await Promise.all([
+        insertUserReportForInsertUserReport(ctx.drizzle, reportId, {
+          userId: ctx.userId,
+          reportedUserId: reportedUserId,
+          system: input.system,
+          infraction: infraction,
+          reason: input.reason,
+          aiInterpretation: "",
+          predictedStatus: null,
+          additionalContext: context,
+        }),
+        ...(input.system === "forum_comment"
+          ? [markForumPostReported(ctx.drizzle, input.system_id)]
+          : input.system === "conversation_comment"
+            ? [markConversationCommentReported(ctx.drizzle, input.system_id)]
+            : input.system === "battle_log"
+              ? [updateBattleActionForCreate(ctx.drizzle, input)]
+              : []),
+      ]);
+      deferReportPrediction(ctx.drizzle, evidence, reportId);
       // Return
       return {
         success: true,

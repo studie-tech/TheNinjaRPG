@@ -1,6 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
-import { moderateContent } from "@/libs/moderator";
+import type { ModerationEvidence } from "@/libs/moderation/evidence";
+import { generateModerationDecision, moderateContent } from "@/libs/moderator";
+import { updateUserReportForCreate } from "@/queries/reports";
 import type { DrizzleClient } from "@/server/db";
 import { flushSafe } from "@/server/utils/sentry";
 
@@ -18,6 +20,28 @@ export const deferModeration = (
       Sentry.captureException(error, {
         tags: { source: "deferredModeration", relationType: snapshot.relationType },
         extra: { relationId: snapshot.relationId },
+      });
+      await flushSafe();
+    }
+  });
+};
+
+/** Schedule only after the report is saved; staff review it whether or not the prediction arrives. */
+export const deferReportPrediction = (
+  client: DrizzleClient,
+  evidence: ModerationEvidence,
+  reportId: string,
+) => {
+  after(async () => {
+    try {
+      const prediction = await generateModerationDecision(client, evidence, {
+        excludeReportId: reportId,
+      });
+      await updateUserReportForCreate(client, prediction, reportId);
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: { source: "deferredReportPrediction", surface: evidence.surface },
+        extra: { reportId },
       });
       await flushSafe();
     }
