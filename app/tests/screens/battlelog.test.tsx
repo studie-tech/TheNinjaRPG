@@ -530,10 +530,11 @@ it("opens Replay and Log tabs without loading interactive combat", async () => {
   await waitFor(() =>
     expect(view.getByRole("region", { name: "Action timeline" })).toBeTruthy(),
   );
-  expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-    "Replay",
-    "Log",
-  ]);
+  expect(
+    within(view.getByRole("tablist", { name: "Battle view" }))
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent),
+  ).toEqual(["Replay", "Log"]);
   expect(view.getByText("Battle start")).toBeTruthy();
   expect(view.getByRole("button", { name: "Play replay" })).toBeTruthy();
   expect(reads).not.toContain("combat.getBattle");
@@ -1001,10 +1002,11 @@ it("shows recorded results on fighter cards and keeps the header free of outcome
   expect(
     within(view.getByRole("region", { name: "Opponent status" })).getByText("Lost"),
   ).toBeTruthy();
-  expect(view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-    "Replay",
-    "Log",
-  ]);
+  expect(
+    within(view.getByRole("tablist", { name: "Battle view" }))
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent),
+  ).toEqual(["Replay", "Log"]);
 });
 
 it("follows the newest saved action when entering an ongoing battle", async () => {
