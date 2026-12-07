@@ -16,6 +16,7 @@ import {
   village,
 } from "@/drizzle/schema";
 import { clampHomeFurniturePlacement } from "@/libs/home";
+import { fetchHomeFurnitureUser } from "@/queries/home";
 import { homeRouter } from "@/server/api/routers/home";
 import { itemRouter } from "@/server/api/routers/item";
 import { createStarterHomeItems } from "@/server/utils/homeFurniture";
@@ -293,6 +294,13 @@ describeWithDatabase("owned furniture persistence", () => {
       ).toBe(change !== "state");
     },
   );
+
+  it("reads only the owner's furniture rows for a home view", async () => {
+    const owner = await fetchHomeFurnitureUser(await getTestDatabase(), userId);
+    expect(owner?.items.map(({ itemId }) => itemId)).not.toContain("material");
+    expect(owner?.items.every(({ item }) => item.itemType === "FURNITURE")).toBe(true);
+    expect(owner?.items.map(({ id }) => id)).toContain("cabinet-a");
+  });
 
   it("does not store a row that enters auction escrow after the inventory read", async () => {
     const db = await getTestDatabase();
