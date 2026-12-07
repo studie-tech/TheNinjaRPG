@@ -16,15 +16,29 @@ const recording = () =>
 
 it("keeps each recorded outcome on its fighter regardless of side or replay position", () => {
   const view = render(
-    <ReplayFighters battle={recording()} outcomes={{ rival: "Won", hero: "Lost" }} />,
+    <ReplayFighters
+      battle={recording()}
+      outcomes={{ rival: "Won", hero: "Lost" }}
+      compact
+    />,
   );
   const hero = within(view.getByRole("region", { name: "Hero status" }));
   const rival = within(view.getByRole("region", { name: "Rival status" }));
   expect(hero.getByLabelText("Hero final result: Lost")).toBeTruthy();
   expect(hero.queryByText("Won")).toBeNull();
   expect(rival.getByLabelText("Rival final result: Won")).toBeTruthy();
-  expect(hero.getByText("Current turn")).toBeTruthy();
+  expect(hero.getByLabelText("Hero current turn")).toBeTruthy();
+  expect(hero.queryByText("Current turn")).toBeNull();
   expect(hero.getByText("Final:")).toBeTruthy();
+  view.rerender(
+    <ReplayFighters
+      battle={{ ...recording(), activeUserId: "rival" }}
+      outcomes={{ rival: "Won", hero: "Lost" }}
+      compact
+    />,
+  );
+  expect(hero.queryByLabelText("Hero current turn")).toBeNull();
+  expect(rival.getByLabelText("Rival current turn")).toBeTruthy();
 });
 
 it("leaves unknown results blank and does not give a summon its owner's result", () => {
@@ -77,7 +91,7 @@ it("preserves draws and fled results instead of inferring wins or losses", () =>
   );
   expect(view.getByLabelText("Hero final result: Draw")).toBeTruthy();
   expect(view.getByLabelText("Rival final result: Fled")).toBeTruthy();
-  expect(view.queryByText("Current turn")).toBeNull();
+  expect(view.queryByLabelText(/current turn/)).toBeNull();
 });
 
 it("keeps independent effect selections and inclusive modifier bars through replay frames", () => {

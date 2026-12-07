@@ -1,4 +1,4 @@
-import { ArrowRight, HeartPulse, Shield, Swords, Zap } from "lucide-react";
+import { ArrowRight, HeartPulse, Play, Shield, Swords, Zap } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { BattleOutcome } from "@/drizzle/constants";
@@ -189,15 +189,28 @@ const FighterPanel = ({
       )}
     >
       <div className="mb-2 flex min-w-0 items-center gap-2">
-        <AvatarImage
-          href={user.avatar ?? null}
-          alt={`${user.username} portrait`}
-          size={48}
-          className={cn(
-            "m-0 shrink-0 rounded-md border-current",
-            compact ? "size-8 w-8" : "size-12 w-12",
+        <div className="relative shrink-0">
+          <AvatarImage
+            href={user.avatar ?? null}
+            alt={`${user.username} portrait`}
+            size={48}
+            className={cn(
+              "m-0 rounded-md border-current",
+              compact ? "size-8 w-8" : "size-12 w-12",
+            )}
+          />
+          {/* The turn marker overlays the portrait so it cannot change header height. */}
+          {!isFinished && battle.activeUserId === user.userId && (
+            <span
+              role="img"
+              aria-label={`${user.username} current turn`}
+              title="Current turn"
+              className="bg-primary text-primary-foreground border-background absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border"
+            >
+              <Play aria-hidden className="size-2.5 fill-current" />
+            </span>
           )}
-        />
+        </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-1">
             <h3 className="truncate font-semibold" title={user.username}>
@@ -217,9 +230,6 @@ const FighterPanel = ({
             HP
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs empty:hidden">
-            {!isFinished && battle.activeUserId === user.userId && (
-              <span className="text-muted-foreground">Current turn</span>
-            )}
             {outcome && (
               <span
                 role="img"
