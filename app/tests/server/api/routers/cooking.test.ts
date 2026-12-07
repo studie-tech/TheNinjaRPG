@@ -36,11 +36,7 @@ import {
   insertUserVotes,
 } from "../../../setup/factories";
 import { queueEnergy } from "../../../setup/queues";
-import {
-  beforeStatements,
-  beforeTransaction,
-  failStatements,
-} from "../../../setup/statements";
+import { beforeStatements, failStatements } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -141,12 +137,13 @@ describeWithDatabase("Cooking production and consumption", () => {
     async (quantity) => {
       const db = await getTestDatabase();
       await db.update(userItem).set({ quantity }).where(eq(userItem.id, "rice-stack"));
-      const listing = beforeTransaction(db, () =>
-        db
-          .update(userItem)
-          .set({ isInAuction: true })
-          .where(eq(userItem.id, "rice-stack")),
-      );
+      const listing = beforeStatements(db, userItem, [
+        () =>
+          db
+            .update(userItem)
+            .set({ isInAuction: true })
+            .where(eq(userItem.id, "rice-stack")),
+      ]);
       const before = await readUser();
 
       const result = await callerForDatabase(
@@ -169,6 +166,39 @@ describeWithDatabase("Cooking production and consumption", () => {
       expect((await readUser())?.updatedAt).toEqual(before?.updatedAt);
     },
   );
+
+  it("returns the taken materials when the profile changes before the craft claims it", async () => {
+    const db = await getTestDatabase();
+    const changed = beforeStatements(
+      db,
+      userData,
+      [
+        () =>
+          db
+            .update(userData)
+            .set({ updatedAt: new Date(Date.now() + 60_000) })
+            .where(eq(userData.userId, userId)),
+      ],
+      { when: (values) => "craftingExperience" in values },
+    );
+
+    const result = await callerForDatabase(occupationRouter, userId, changed).craftItem(
+      {
+        itemId: "meal",
+        quantity: 1,
+      },
+    );
+
+    expect(result).toMatchObject({
+      success: false,
+      message: "Could not start crafting — state changed, please try again",
+    });
+    expect(await materials()).toMatchObject([{ id: "rice-stack", quantity: 20 }]);
+    expect(
+      await db.query.userItem.findMany({ where: eq(userItem.itemId, "meal") }),
+    ).toEqual([]);
+    expect(await db.query.userCookingJob.findMany()).toEqual([]);
+  });
 
   it("returns active cooking receipts and queued rows without a getUser refetch", async () => {
     const db = await getTestDatabase();
