@@ -2810,3 +2810,6 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 
 -- Round frames retain visible eyes and the shared face attachment.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('round-spectacles', 'Round spectacles', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpihW6hbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgrVyncU9cpECTimBdjaqbNn7vQsxGR1wLk4t","sha256":"3b1219bda4b8822254be47e16c8554afe6fcdc7d4d23647a337c99885dc7ae22","bytes":1467,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+
+-- Training tops share the body rig and expose separate fabric, collar, cuff and wrist-wrap dyes.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('student-wrap-top', 'Wrap training top', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZOBbWLKaYQrBIUTu69nkMxWmS4ah0O7LVCp8', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJneatlgmojJ0EqeDCvBrNmZaXVdY97gSpOWiA","sha256":"07e0a5b9301cadd8ccf978d5c27eb6d6d30368fd779e00df243d344c15ce33f3","bytes":1758,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
