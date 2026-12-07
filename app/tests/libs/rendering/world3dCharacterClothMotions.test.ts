@@ -1,0 +1,230 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  AnimationClip,
+  AnimationMixer,
+  Bone,
+  Group,
+  LoopOnce,
+  QuaternionKeyframeTrack,
+  VectorKeyframeTrack,
+} from "three";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
+import {
+  configureCharacterCloth,
+  isCharacterClothReady,
+  prepareCharacterCloth,
+  sampleCharacterCloth,
+} from "@/libs/rendering/world3d/characterCloth";
+import {
+  composeCharacterClothMotion,
+  readCharacterClothMotions,
+  validateCharacterClothMotionSources,
+} from "@/libs/rendering/world3d/characterClothMotions";
+import * as media from "@/libs/rendering/world3d/modelMedia";
+import { characterAnimationNames } from "@/validators/characterSprites";
+import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
+
+afterEach(() => vi.restoreAllMocks());
+
+const fixture = (joint = "cloth_skirt") => {
+  const scene = new Group(),
+    bone = new Bone();
+  bone.name = joint;
+  bone.userData.characterCloth = {
+    length: 0.4,
+    collideWithBody: true,
+    animationOnly: true,
+  };
+  scene.add(bone);
+  const motions = nativeCharacterAnimations();
+  scene.userData.characterClothMotionSources = Object.fromEntries(
+    Object.entries(motions).map(([name, reference]) => [name, reference.sha256]),
+  );
+  const animations = characterAnimationNames
+    .filter((name) => name !== "stand")
+    .map(
+      (name) =>
+        new AnimationClip(`cloth:${name}`, 1, [
+          new VectorKeyframeTrack(
+            `${joint}.position`,
+            [0, 0.5, 1],
+            [0, 0, 0, 0.02, 0.01, 0.03, 0, 0, 0],
+          ),
+          new QuaternionKeyframeTrack(
+            `${joint}.quaternion`,
+            [0, 1],
+            [0, 0, 0, 1, 0, 0, 0, 1],
+          ),
+        ]),
+    );
+  return { model: { scene, animations } as unknown as GLTF, bone, motions };
+};
+
+it.each(["male", "female"] as const)(
+  "composes every lazy %s motion through the same lease path as portraits, gameplay and crowds",
+  async (body) => {
+    const f = fixture(),
+      cloth = readCharacterClothMotions(f.model)!;
+    const release = vi.fn();
+    const acquire = vi
+      .spyOn(media, "acquireModelMedia")
+      .mockImplementation((reference) => {
+        const name = reference.url.split("custom-motion-")[1]!;
+        return {
+          resource: Promise.resolve({
+            animations: [new AnimationClip(name, 1, [])],
+          } as unknown as GLTF),
+          release,
+        };
+      });
+    for (const name of characterAnimationNames) {
+      const key = name === "stand" ? "idle" : name === "thrust" ? "slash" : name;
+      const lease = acquireCharacterModelAnimation(body, name, {
+        motions: f.motions,
+        cloth: cloth.clips,
+      });
+      const clip = await lease.resource;
+      expect(acquire).toHaveBeenLastCalledWith(f.motions[key]);
+      expect(clip.name).toBe(key);
+      expect(clip.tracks).toHaveLength(2);
+      lease.release();
+    }
+    expect(release).toHaveBeenCalledTimes(characterAnimationNames.length);
+    const plain = acquireCharacterModelAnimation(body, "walk", f.motions);
+    expect((await plain.resource).tracks).toHaveLength(0);
+    plain.release();
+  },
+);
+
+it("keeps body clips unchanged for ordinary clothing and caches palette-independent compositions", () => {
+  const first = fixture(),
+    second = fixture("cloth_cape");
+  const base = new AnimationClip("walk", 1, [
+    new VectorKeyframeTrack("hip.position", [0, 1], [0, 1, 0, 0, 1, 0]),
+  ]);
+  const a = readCharacterClothMotions(first.model)!,
+    b = readCharacterClothMotions(second.model)!;
+  validateCharacterClothMotionSources(a, first.motions);
+  expect(composeCharacterClothMotion(base, [])).toBe(base);
+  const together = composeCharacterClothMotion(base, [...a.clips, ...b.clips]);
+  expect(together).toBe(
+    composeCharacterClothMotion(base, [...b.clips, ...a.clips, ...a.clips]),
+  );
+  expect(together.name).toBe("walk");
+  expect(together.duration).toBe(base.duration);
+  expect(together.tracks).toHaveLength(5);
+  expect(base.tracks).toHaveLength(1);
+  expect(composeCharacterClothMotion(base, a.clips)).not.toBe(together);
+});
+
+it("does not reset or prepare baked controls when an actor seeks backwards or samples a fall", async () => {
+  const f = fixture(),
+    scene = f.model.scene;
+  const release = configureCharacterCloth(scene, [f.bone]);
+  const base = new AnimationClip("die", 1, []);
+  const clip = composeCharacterClothMotion(
+    base,
+    readCharacterClothMotions(f.model)!.clips,
+  );
+  await prepareCharacterCloth(scene, [clip]);
+  expect(isCharacterClothReady(scene, clip)).toBe(true);
+  const mixer = new AnimationMixer(scene);
+  const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+  for (const time of [0.5, 0.9, 0.5, 0, 1, 0.5]) {
+    action.reset().play();
+    mixer.setTime(time);
+    const before = f.bone.position.clone();
+    sampleCharacterCloth(scene, clip, time);
+    expect(f.bone.position.equals(before)).toBe(true);
+    if (time === 0.5) expect(f.bone.position.x).toBeCloseTo(0.02, 6);
+  }
+  release();
+  mixer.stopAllAction();
+  mixer.uncacheRoot(scene);
+});
+
+it("rejects stale body bakes, duration changes and pieces writing the same control", () => {
+  const f = fixture(),
+    cloth = readCharacterClothMotions(f.model)!;
+  expect(() =>
+    validateCharacterClothMotionSources(cloth, {
+      ...f.motions,
+      walk: { ...f.motions.walk, sha256: "b".repeat(64) },
+    }),
+  ).toThrow("does not match");
+  expect(() =>
+    composeCharacterClothMotion(new AnimationClip("walk", 2, []), cloth.clips),
+  ).toThrow("duration");
+  const duplicate = fixture();
+  expect(() =>
+    composeCharacterClothMotion(new AnimationClip("walk", 1, []), [
+      ...cloth.clips,
+      ...duplicate.model.animations,
+    ]),
+  ).toThrow("same joint");
+});
+
+it.each([
+  ["missing motion", (f: ReturnType<typeof fixture>) => f.model.animations.pop()],
+  [
+    "duplicate motion",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[1]!.name = f.model.animations[0]!.name;
+    },
+  ],
+  [
+    "unowned joint",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[0]!.tracks[0]!.name = "cloth_elsewhere.position";
+    },
+  ],
+  [
+    "body joint",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[0]!.tracks[0]!.name = "hand_r.position";
+    },
+  ],
+  [
+    "NaN",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[0]!.tracks[0]!.values[0] = NaN;
+    },
+  ],
+  [
+    "unordered time",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[0]!.tracks[0]!.times[1] = -1;
+    },
+  ],
+  [
+    "partial trajectory",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[0]!.tracks[0]!.times[2] = 0.9;
+    },
+  ],
+  [
+    "invalid rotation",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[0]!.tracks[1]!.values[3] = 2;
+    },
+  ],
+  [
+    "open loop",
+    (f: ReturnType<typeof fixture>) => {
+      f.model.animations[0]!.tracks[0]!.values[6] = 0.02;
+    },
+  ],
+  [
+    "missing motion revision",
+    (f: ReturnType<typeof fixture>) => {
+      delete f.model.scene.userData.characterClothMotionSources;
+    },
+  ],
+] as const)("rejects malformed offline cloth: %s", (_name, corrupt) => {
+  const f = fixture();
+  corrupt(f);
+  expect(() => readCharacterClothMotions(f.model)).toThrow();
+});

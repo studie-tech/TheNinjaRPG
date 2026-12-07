@@ -30,6 +30,8 @@ export const characterClothValidator = z
     sway: z.number().min(0).max(0.35).default(0.06),
     radius: z.number().min(0.005).max(0.25).default(0.02),
     collideWithBody: z.boolean().default(false),
+    /** Offline-solved joints use embedded motion tracks instead of client-side cloth preparation. */
+    animationOnly: z.boolean().default(false),
     // Distance constraints preserve a panel's width and shear across its control chains.
     neighbors: z
       .array(z.string().regex(/^cloth_[a-z0-9_]{1,48}$/))

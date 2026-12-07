@@ -87,6 +87,7 @@ export const configureCharacterCloth = (
   body: readonly { geometry: BufferGeometry; skeleton: Skeleton }[] = [],
   fabric: readonly SkinnedMesh[] = [],
 ) => {
+  bones = bones.filter((bone) => !readCharacterClothSettings(bone).animationOnly);
   if (!bones.length) return () => {};
   root.updateMatrixWorld(true);
   const state: ClothState = {
