@@ -17,7 +17,11 @@ import {
 } from "@/libs/overworldWander";
 import { createBakedVillageLighting } from "@/libs/rendering/bakedVillageLighting";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
-import { MAX_FRAME_RATE, STILL_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import {
+  AMBIENT_FRAME_RATE,
+  MAX_FRAME_RATE,
+  STILL_FRAME_RATE,
+} from "@/libs/rendering/frameLoop";
 import { createMapControls } from "@/libs/rendering/mapControls";
 import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
 import { createHexTerrain } from "@/libs/rendering/primitives/terrain";
@@ -355,6 +359,8 @@ export const createTravelScene = async (options: {
     const wanderWalks = new Map<string, WanderWalk>();
     let wanderSpotsMap: NormalizedSectorMap | undefined;
     let isStill = false;
+    /** The rate the latest frame requested, which paces the interval up to the next one. */
+    let requestedRate = MAX_FRAME_RATE;
     let lastFrameInputs: ReturnType<typeof travelFrameInputs> | null = null;
     let zoomTimer: ReturnType<typeof setTimeout> | null = null;
     let actorSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -900,13 +906,14 @@ export const createTravelScene = async (options: {
         game.visualEffects.dayNight ||
         game.visualEffects.localLights;
       isStill = isPreparing || isFrozen;
-      game.setAnimating(
-        !isPreparing && (!isFrozen || isLit),
-        isFrozen ? STILL_FRAME_RATE : MAX_FRAME_RATE,
-      );
+      const isContinuous = !isPreparing && (!isFrozen || isLit);
+      const pacedRate = requestedRate;
       lastFrameInputs = travelFrameInputs(snapshot);
-      if (isPreparing) return;
-      if (!entry) return;
+      if (isPreparing || !entry) {
+        requestedRate = isFrozen ? STILL_FRAME_RATE : MAX_FRAME_RATE;
+        game.setAnimating(isContinuous, requestedRate);
+        return;
+      }
       movements.clear();
       for (const [userId, step] of snapshot.motionSteps ?? []) {
         const from = sectors.get(step.from.sector),
@@ -1062,6 +1069,7 @@ export const createTravelScene = async (options: {
           facing: to.x < from.x ? 1 : -1,
         });
       }
+      let isGliding = false;
       const tile = entry.grid.getHex({ col: snapshot.col, row: snapshot.row });
       if (tile) {
         const movement = movements.get(snapshot.viewer?.userId ?? "");
@@ -1089,7 +1097,10 @@ export const createTravelScene = async (options: {
           if (Math.hypot(target.x - camera.x, target.y - camera.y) * scale() < 0.1)
             camera = target;
           // A still scene presents only when invalidated, so a glide asks for its next frame.
-          else game.invalidate();
+          else {
+            isGliding = true;
+            game.invalidate();
+          }
         }
       }
       transform();
@@ -1189,7 +1200,7 @@ export const createTravelScene = async (options: {
         !bakedLighting,
       );
       // Zoom can reclassify foreground scenery before actor contact order is resolved.
-      actors.animate(frame, movements, !isStill);
+      actors.animate(frame, movements, !isStill, pacedRate);
       revealViewer(frame, snapshot.viewer?.userId);
       sceneryScale = scale();
       const pointer = controls.pointer();
@@ -1315,6 +1326,17 @@ export const createTravelScene = async (options: {
         rendered.art.setLighting(snapshot.brightness);
       }
       actors.setLighting(snapshot.brightness);
+      requestedRate = travelFrameRate({
+        isFrozen,
+        isMoving:
+          actors.isMoving() ||
+          isGliding ||
+          controls.dragging() ||
+          revealed.size > 0 ||
+          weather.isFalling(),
+        clipFrameRate: actors.clipFrameRate(),
+      });
+      game.setAnimating(isContinuous, requestedRate);
     });
     await updateWindow(true);
     // A crossing delivers the new window, its dungeons and its quest placements separately;
@@ -1460,6 +1482,22 @@ type WanderWalk = {
   via: WanderPoint | null;
 };
 
+/**
+ * Standing still, the map plays only slow decorative motion (wind, water, idle loops), so it
+ * presents at the ambient rate or a faster visible loop's own rate. Walks on screen, camera
+ * glides, drags, scenery fades and falling weather present at the full rate; frozen motion
+ * leaves only lighting. Invalidations (zoom, ref updates, loaded artwork) still present at once.
+ */
+export const travelFrameRate = (state: {
+  isFrozen: boolean;
+  isMoving: boolean;
+  clipFrameRate: number;
+}) =>
+  state.isFrozen
+    ? STILL_FRAME_RATE
+    : state.isMoving
+      ? MAX_FRAME_RATE
+      : Math.max(AMBIENT_FRAME_RATE, state.clipFrameRate);
 /** Position along a walk, through `via` when the direct line was blocked. */
 const alongWalk = (
   from: { x: number; y: number },

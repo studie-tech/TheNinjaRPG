@@ -10,7 +10,11 @@ import {
 import { SECTOR_WALK_STEP_MS, WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as bakedLighting from "@/libs/rendering/bakedVillageLighting";
-import { MAX_FRAME_RATE, STILL_FRAME_RATE } from "@/libs/rendering/frameLoop";
+import {
+  AMBIENT_FRAME_RATE,
+  MAX_FRAME_RATE,
+  STILL_FRAME_RATE,
+} from "@/libs/rendering/frameLoop";
 import * as maskedTextures from "@/libs/rendering/maskedTextures";
 import * as terrain from "@/libs/rendering/primitives/terrain";
 import * as runtime from "@/libs/rendering/runtime";
@@ -18,6 +22,7 @@ import {
   createTravelScene,
   type TravelSnapshot,
   type TravelWindowEntry,
+  travelFrameRate,
 } from "@/libs/rendering/scenes/travel";
 import * as travelActors from "@/libs/rendering/scenes/travelActors";
 import { createTravelActors } from "@/libs/rendering/scenes/travelActors";
@@ -245,6 +250,47 @@ afterEach(() => {
 const standingOffsetFor = (tile: { height: number }, terrace: number) =>
   terrace * terrainElevation.LAND_STEP * tile.height;
 
+describe("travel frame pacing", () => {
+  const still = { isFrozen: false, isMoving: false, clipFrameRate: 0 };
+  it("presents an idle map at the ambient rate, or faster for a quicker loop in view", () => {
+    expect(travelFrameRate(still)).toBe(AMBIENT_FRAME_RATE);
+    expect(travelFrameRate({ ...still, clipFrameRate: 12 })).toBe(AMBIENT_FRAME_RATE);
+    expect(travelFrameRate({ ...still, clipFrameRate: 48 })).toBe(48);
+  });
+  it("presents every frame while something moves, and only lighting while frozen", () => {
+    expect(travelFrameRate({ ...still, isMoving: true })).toBe(MAX_FRAME_RATE);
+    expect(travelFrameRate({ ...still, isFrozen: true, clipFrameRate: 48 })).toBe(
+      STILL_FRAME_RATE,
+    );
+  });
+  it("returns to the full rate for a walk on screen and settles once it ends", async () => {
+    const { game, state, advance } = await sceneFixture();
+    advance(frame(1000, false));
+    advance(frame(1100, false));
+    expect(game.setAnimating).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
+    state.motionSteps = new Map<string, travelActors.TravelMotionStep>([
+      [
+        "self",
+        {
+          from: { sector: 724, x: 4, y: 4 },
+          to: { sector: 724, x: 5, y: 4 },
+          startedAt: 1100,
+          direction: "horizontal",
+          facing: 1,
+        },
+      ],
+    ]);
+    advance(frame(1200, false));
+    expect(game.setAnimating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
+    state.motionSteps = undefined;
+    state.col = 5;
+    state.actorRevision++;
+    // The figure finishes its step, then the camera glides after it a sixtieth of a second per frame.
+    for (let now = 1300; now < 12_000; now += 100) advance(frame(now, false));
+    expect(game.setAnimating).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
+  });
+});
+
 describe("still travel rendering", () => {
   it.each([1024, 390])(
     "passes transparent building clicks to the ground at a %spx canvas width",
@@ -335,13 +381,14 @@ describe("still travel rendering", () => {
     advance(frame(1000, false));
     expect(isAnimating(game)).toBe(false);
     for (const [effect, rate] of [
+      // Falling rain needs every frame; wind sway alone is ambient motion.
       ["weather", MAX_FRAME_RATE],
-      ["wind", MAX_FRAME_RATE],
+      ["wind", AMBIENT_FRAME_RATE],
       // Frozen motion leaves lighting, which follows the world clock.
       ["sunlight", STILL_FRAME_RATE],
       ["dayNight", STILL_FRAME_RATE],
       ["localLights", STILL_FRAME_RATE],
-      ["spriteAnimations", MAX_FRAME_RATE],
+      ["spriteAnimations", AMBIENT_FRAME_RATE],
     ] as const) {
       game.visualEffects[effect] = true;
       advance(frame(1100, false));

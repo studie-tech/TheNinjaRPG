@@ -26,6 +26,29 @@ describe("travel character budget", () => {
     for (let now = 9100; now < 40_000; now += 1000 / 60) budget.sample(now);
     expect(budget.limit).toBe(100);
   });
+  it("keeps the crowd on an idle map paced at the ambient rate", () => {
+    const budget = createTravelCharacterBudget(100);
+    for (let now = 0; now < 20_000; now += 1000 / 30)
+      budget.sample(now, true, 100, 1000 / 30);
+    expect(budget.limit).toBe(100);
+  });
+  it("sheds bodies when ambient-paced frames run slow", () => {
+    const budget = createTravelCharacterBudget(100);
+    for (let now = 0; now < 2100; now += 60) budget.sample(now, true, 100, 1000 / 30);
+    expect(budget.limit).toBe(96);
+  });
+  it("earns bodies only from windows presented at the full rate", () => {
+    const budget = createTravelCharacterBudget(32);
+    let now = 0;
+    for (; now < 40_000; now += 1000 / 30) budget.sample(now, true, 100, 1000 / 30);
+    expect(budget.limit).toBe(32);
+    // Invalidated frames present promptly inside an ambient window; the window still is not full rate.
+    for (; now < 80_000; now += 1000 / 60)
+      budget.sample(now, true, 100, Math.floor(now / 500) % 2 ? 1000 / 30 : 1000 / 60);
+    expect(budget.limit).toBe(32);
+    for (; now < 90_000; now += 1000 / 60) budget.sample(now, true, 100);
+    expect(budget.limit).toBe(36);
+  });
   it("reduces a small crowd's body count in the first slow window", () => {
     const budget = createTravelCharacterBudget(100);
     for (let now = 0; now < 2100; now += 1000 / 30) budget.sample(now, true, 25);
