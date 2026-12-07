@@ -10,6 +10,7 @@ import {
   userStreakProgress,
 } from "@/drizzle/schema";
 import { activityStreakRouter } from "@/server/api/routers/activityStreak";
+import { invalidateActiveStreakConfigs } from "@/server/utils/caches/activeStreakConfigs";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { ObjectiveReward } from "@/validators/rewards";
 import { insertUsers } from "../../../../setup/factories";
@@ -237,6 +238,8 @@ describeWithDatabase("completed event pass configuration changes", () => {
       .update(activityStreakConfig)
       .set({ endDate: new Date(Date.now() + 60 * 60 * 1000) })
       .where(eq(activityStreakConfig.id, "pass"));
+    // The streak editor invalidates the cached configurations after every save.
+    await invalidateActiveStreakConfigs();
     expect((await caller.getUserStreaks()).streaks[0]?.canClaimToday).toBe(true);
   });
 });

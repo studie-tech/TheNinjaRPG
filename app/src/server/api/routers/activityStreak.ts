@@ -28,7 +28,6 @@ import {
   findActivityStreakConfigById,
   findActivityStreakConfigForClaimStreakDay,
   findActivityStreakConfigForGetConfig,
-  findActivityStreakConfigForGetUserStreaks,
   findUserStreakProgress,
   insertActionLogForClaimStreakDay,
   insertActivityStreakConfigForCreateConfig,
@@ -58,6 +57,10 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "@/server/api/trpc";
+import {
+  fetchActiveStreakConfigs,
+  invalidateActiveStreakConfigs,
+} from "@/server/utils/caches/activeStreakConfigs";
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { updateRewards } from "@/server/utils/questRewards";
@@ -85,18 +88,26 @@ export const activityStreakRouter = createTRPCRouter({
   getUserStreaks: protectedProcedure
     .meta({ mcp: { description: "Get user's active activity streaks" } })
     .query(async ({ ctx }) => {
-      // Get user's progress entries and active RECURRING config in parallel
-      const [progressEntries, activeRecurring, completionLogs] = await Promise.all([
+      // Get user's progress entries and the active configs in parallel
+      const [progressRows, activeConfigs, completionLogs] = await Promise.all([
         listUserStreakProgressForGetUserStreaks(ctx.drizzle, ctx),
-        findActivityStreakConfigForGetUserStreaks(ctx.drizzle),
+        fetchActiveStreakConfigs(ctx.drizzle),
         listActionLogForGetUserStreaks(ctx.drizzle, ctx),
       ]);
 
       const now = new Date();
+      const activeRecurring = activeConfigs.find(
+        (config) => config.streakType === "RECURRING",
+      );
+      // Progress on inactive configs cannot be claimed, so it has no config here.
+      const progressEntries = progressRows.map((entry) => ({
+        ...entry,
+        config: activeConfigs.find((config) => config.id === entry.configId),
+      }));
 
       // Check if user has progress for the active recurring config
       const hasRecurringProgress = progressEntries.some(
-        (p) => p.config?.streakType === "RECURRING" && p.config.isActive,
+        (p) => p.config?.streakType === "RECURRING",
       );
 
       // Build response - filter out deactivated configs to avoid showing claimable streaks that can't actually be claimed
@@ -107,20 +118,18 @@ export const activityStreakRouter = createTRPCRouter({
           const eventPassCompletedAt = getEventPassCompletionDate(
             completionLogs.filter((log) => log.relatedId === config.id),
           );
+          // Users cannot claim event passes outside their dates
+          if (
+            config.streakType === "EVENT_PASS" &&
+            !isWithinDateRange(config.startDate, config.endDate)
+          )
+            return null;
           const progress = normalizeRecurringStreakProgress(
             entry,
             config,
             now,
             eventPassCompletedAt,
           );
-
-          // Skip deactivated configs and event passes outside their dates - users cannot claim these
-          if (!config.isActive) return null;
-          if (
-            config.streakType === "EVENT_PASS" &&
-            !isWithinDateRange(config.startDate, config.endDate)
-          )
-            return null;
 
           const {
             isPassCompleted,
@@ -169,7 +178,7 @@ export const activityStreakRouter = createTRPCRouter({
             alreadyClaimedToday,
             needsCatchUp,
             nextRewards: nextReward?.rewards ?? null,
-            allRewards: config.rewards.sort((a, b) => a.dayNumber - b.dayNumber),
+            allRewards: config.rewards,
             startedAt: progress.startedAt,
             lastClaimDate: progress.lastClaimDate,
           };
@@ -187,9 +196,7 @@ export const activityStreakRouter = createTRPCRouter({
                 name: activeRecurring.name,
                 image: activeRecurring.image,
                 totalDays: activeRecurring.totalDays,
-                rewards: activeRecurring.rewards.sort(
-                  (a, b) => a.dayNumber - b.dayNumber,
-                ),
+                rewards: activeRecurring.rewards,
               }
             : null,
       };
@@ -375,7 +382,7 @@ export const activityStreakRouter = createTRPCRouter({
                 daysToGo: z.number(),
                 alreadyClaimedToday: z.boolean(),
                 canClaimToday: z.boolean(),
-                nextRewards: z.custom<ObjectiveRewardType>().nullable(),
+                nextRewards: z.custom<Partial<ObjectiveRewardType>>().nullable(),
               })
               .nullable(),
           })
@@ -636,6 +643,7 @@ export const activityStreakRouter = createTRPCRouter({
       if (input.rewards.length > 0) {
         await createRewardsForConfig(ctx.drizzle, configId, input.rewards);
       }
+      await invalidateActiveStreakConfigs();
 
       return { success: true, message: configId };
     }),
@@ -675,6 +683,7 @@ export const activityStreakRouter = createTRPCRouter({
       if (input.rewards.length > 0) {
         await createRewardsForConfig(ctx.drizzle, input.id, input.rewards);
       }
+      await invalidateActiveStreakConfigs();
 
       return { success: true, message: "Configuration updated successfully" };
     }),
@@ -702,6 +711,7 @@ export const activityStreakRouter = createTRPCRouter({
         deleteUserStreakProgressForDeleteConfig(ctx.drizzle, input),
       ]);
       await deleteActivityStreakConfigForDeleteConfig(ctx.drizzle, input);
+      await invalidateActiveStreakConfigs();
 
       return { success: true, message: "Configuration deleted successfully" };
     }),

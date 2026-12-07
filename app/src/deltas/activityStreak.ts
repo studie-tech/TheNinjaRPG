@@ -3,11 +3,16 @@ import type { UserQueueState } from "@/deltas/profile";
 import { getRewardUserDelta } from "@/deltas/quests";
 import { COST_STREAK_CATCHUP_DAY } from "@/drizzle/constants";
 import type { UserStreakProgress } from "@/drizzle/schema";
-import { getStreakTheoreticalMaxDay, isStreakContinuous } from "@/libs/activityStreak";
+import {
+  compactStreakRewards,
+  getStreakTheoreticalMaxDay,
+  isStreakContinuous,
+} from "@/libs/activityStreak";
 import type { postProcessRewards } from "@/libs/quest/rewards";
 import { hasEnergyQueue } from "@/libs/queue";
 import type { findActivityStreakConfigForClaimStreakDay } from "@/queries/activityStreak";
 import { isSameDay } from "@/utils/time";
+import type { ObjectiveRewardType } from "@/validators/rewards";
 
 /** Debit the configured event-pass currencies; withhold the delta while energy work is queued. */
 export const getPurchaseEventPassUserUpdate = ({
@@ -98,9 +103,7 @@ export const getClaimedStreakUpdate = (
             daysToGo: needsCatchUp ? theoreticalMaxDay - currentDay : 0,
             alreadyClaimedToday: true,
             canClaimToday: false,
-            nextRewards:
-              config.rewards.find((reward) => reward.dayNumber === currentDay + 1)
-                ?.rewards ?? null,
+            nextRewards: nextDayRewards(config, currentDay + 1),
           },
   };
 };
@@ -149,4 +152,13 @@ export const getClaimedStreaks = (
   )
     return;
   return { ...current, streaks };
+};
+
+/** A day's rewards in the compact form `getUserStreaks` lists them in. */
+const nextDayRewards = (
+  config: { rewards: { dayNumber: number; rewards: ObjectiveRewardType }[] },
+  dayNumber: number,
+) => {
+  const reward = config.rewards.find((entry) => entry.dayNumber === dayNumber);
+  return reward ? compactStreakRewards(reward.rewards) : null;
 };

@@ -620,9 +620,12 @@ export const getQuestRewardSummary = (content: {
 
 /**
  * Preview direct and packaged rewards while keeping invalid editor drafts recoverable.
+ * Fields left out take their defaults.
  * @returns A comma-separated summary, an invalid-draft message, or null for empty rewards.
  */
-export const getRewardPreview = (reward?: QuestRewardType | null): string | null => {
+export const getRewardPreview = (
+  reward?: Partial<QuestRewardType> | null,
+): string | null => {
   if (!reward) return null;
   const parsed = QuestReward.safeParse(reward);
   if (!parsed.success) return "Correct the invalid reward values before saving";
