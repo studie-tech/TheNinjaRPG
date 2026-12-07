@@ -557,6 +557,10 @@ it("keeps speed, sharing and restart available through playback options", async 
     fireEvent.click(view.getByRole("button", { name: "More playback options" })),
   );
   const options = within(view.getByRole("dialog", { name: "Playback options" }));
+  expect(
+    (options.getByRole("combobox", { name: "Playback speed" }) as HTMLSelectElement)
+      .value,
+  ).toBe("2");
   expect(view.queryByRole("slider")).toBeNull();
   expect(
     view
@@ -1298,7 +1302,7 @@ it("labels the presented action and waits for the final presentation before anno
     callback: () => void,
     delay?: number,
   ) => {
-    if (delay === 3000) {
+    if (delay === 1500) {
       advance = callback;
       return setTimeout(() => {}, 60000);
     }
