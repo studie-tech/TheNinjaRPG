@@ -104,13 +104,15 @@ describe("combat playback recording", () => {
       image: "chidori.png",
       type: "jutsu" as const,
       apCost: 60,
-      round: 4,
     };
-    recorder.record(previous, 10, "foe", [], action);
+    recorder.record(previous, 10, "foe", [], action, 4);
     expect(recorder.steps[0]?.action).toEqual(action);
+    expect(recorder.steps[0]?.round).toBe(4);
     const next = asReturned({ ...previous, version: 11 });
     next.playback = recorder.steps;
-    expect(buildPlaybackFrames(asReturned(before), next)[0]?.action).toEqual(action);
+    const [frame] = buildPlaybackFrames(asReturned(before), next);
+    expect(frame?.action).toEqual(action);
+    expect(frame?.round).toBe(4);
     // Hidden actions are never captured, so their steps carry no details.
     recorder.record(previous, 11, "foe", []);
     expect(recorder.steps[1]).not.toHaveProperty("action");

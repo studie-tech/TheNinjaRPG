@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { DOMAdapter, Text } from "pixi.js";
+import {
+  buildPlaybackFrames,
+  createCombatPlaybackRecorder,
+} from "@/libs/combat/playback";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import {
   combatKnockouts,
@@ -7,6 +11,7 @@ import {
   createCombatPresentation,
   STRIKE_ANNOUNCEMENT_LEAD_MS,
 } from "@/libs/rendering/scenes/combatPresentation";
+import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
 beforeEach(() => {
   vi.spyOn(DOMAdapter.get(), "getCanvasRenderingContext2D").mockReturnValue(
@@ -65,12 +70,12 @@ describe("combat presentation cues", () => {
       image: "chidori.png",
       type: "jutsu",
       apCost: 60,
-      round: 3,
     };
     expect(
       combatStrikeAnnouncement({
         ...frame(fighter({ spriteAction: { ...strike, animation: "spellcast" } })),
         action,
+        round: 3,
       } as never),
     ).toEqual({
       kind: "strike",
@@ -84,8 +89,29 @@ describe("combat presentation cues", () => {
       combatStrikeAnnouncement({
         ...frame(fighter({ spriteAction: strike, hidden: true })),
         action,
+        round: 3,
       } as never),
     ).toBeUndefined();
+  });
+
+  it("keeps a hidden round-ending action's performed round without disclosing its details", () => {
+    const before = makeCompleteBattle({
+      round: 3,
+      usersState: [makeBattleUser("fighter", { username: "ANBU Member" })],
+    });
+    const recorder = createCombatPlaybackRecorder(before);
+    const after = structuredClone(before);
+    after.round = 4;
+    after.version += 1;
+    after.usersState[0]!.spriteAction = { ...strike, animation: "spellcast" };
+    // Hidden actions supply no public metadata, but their performed round is public.
+    recorder.record(after, before.version, "fighter", [], undefined, before.round);
+    const next = { ...after, playback: recorder.steps } as unknown as ReturnedBattle;
+    const [played] = buildPlaybackFrames(before as unknown as ReturnedBattle, next);
+    expect(recorder.steps[0]?.action).toBeUndefined();
+    expect(played?.action).toBeUndefined();
+    expect(combatStrikeAnnouncement(played!)?.context).toBe("Round 3");
+    expect(combatStrikeAnnouncement(played!)?.detail).toBe("Casting");
   });
 
   it("uses the recorded move, round, AP and tile only for its matching public actor and cue", () => {

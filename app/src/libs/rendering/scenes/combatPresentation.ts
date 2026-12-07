@@ -47,7 +47,7 @@ export const combatKnockouts = (
  * same actor and cue may, and the animation's generic label is the last resort.
  */
 export const combatStrikeAnnouncement = (
-  frame: Pick<CombatPlaybackFrame, "actorId" | "cueId" | "windup" | "action">,
+  frame: Pick<CombatPlaybackFrame, "actorId" | "cueId" | "windup" | "action" | "round">,
   performed?: CombatPresentationAction,
 ): CombatAnnouncement | undefined => {
   const user = frame.windup?.usersState.find((row) => row.userId === frame.actorId);
@@ -60,7 +60,7 @@ export const combatStrikeAnnouncement = (
       : undefined;
   const action = frame.action ?? recorded;
   // A round-ending action's frames already show the next round.
-  const round = recorded?.round ?? frame.action?.round ?? frame.windup?.round;
+  const round = recorded?.round ?? frame.round ?? frame.windup?.round;
   const context = [
     action?.type && `${action.type.charAt(0).toUpperCase()}${action.type.slice(1)}`,
     round !== undefined && `Round ${round}`,
