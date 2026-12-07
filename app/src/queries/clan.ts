@@ -6,6 +6,7 @@ import {
   eq,
   exists,
   getTableColumns,
+  getTableName,
   gte,
   inArray,
   isNull,
@@ -170,34 +171,42 @@ export const fetchActiveUserMpvpBattles = async (
 };
 
 /**
- * Fetches clans based on the provided village ID.
- * @param client - The DrizzleClient instance used for querying.
- * @param villageId - The ID of the village to fetch clans for.
- * @returns A promise that resolves to an array of clans.
+ * Build the clan listing of a village, or of a syndicate with every hideout faction: the
+ * ranking columns, the leader's summary, the member count and the settlement type.
  */
-export const fetchClans = async (
-  client: DrizzleClient,
+export const fetchClans = (
+  client: Pick<DrizzleClient, "query">,
   villageId: string,
   isOutlaw?: boolean,
-) => {
-  return await client.query.clan.findMany({
+) =>
+  client.query.clan.findMany({
+    columns: {
+      id: true,
+      name: true,
+      image: true,
+      villageId: true,
+      leaderId: true,
+      activityPoints: true,
+      points: true,
+      pvpActivity: true,
+      hasHideout: true,
+    },
+    // Relational extras strip column qualifiers and decoders: the identifiers keep the
+    // outer clan id distinct from the members' columns, and the count arrives as a string.
+    extras: (table) => ({
+      memberCount: sql<string>`(SELECT COUNT(*) FROM ${userData} clan_member
+        WHERE clan_member.clanId = ${sql.identifier(getTableName(table.id.table))}.${sql.identifier(table.id.name)})`.as(
+        "memberCount",
+      ),
+    }),
     with: {
-      leader: {
-        columns: userSummaryColumns,
-      },
-      founder: {
-        columns: userSummaryColumns,
-      },
-      members: {
-        columns: userSummaryColumns,
-      },
-      village: true,
+      leader: { columns: userSummaryColumns },
+      village: { columns: { type: true } },
     },
     where: isOutlaw
       ? or(eq(clan.villageId, villageId), eq(clan.hasHideout, true))
       : eq(clan.villageId, villageId),
   });
-};
 
 /**
  * Fetches a clan from the database based on the clan ID.

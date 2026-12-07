@@ -505,8 +505,11 @@ export const clanRouter = createTRPCRouter({
       ]);
       // Guard
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
-      if (user.villageId === input.villageId) return fetchedClans;
-      return null;
+      if (user.villageId !== input.villageId) return null;
+      return fetchedClans.map(({ memberCount, ...listed }) => ({
+        ...listed,
+        memberCount: Number(memberCount),
+      }));
     }),
   getAllNames: protectedProcedure
     .meta({ mcp: { description: "Get all clan/faction names" } })

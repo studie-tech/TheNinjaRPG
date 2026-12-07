@@ -23,7 +23,7 @@ export const ClansOverview: React.FC = () => {
   );
   const allClans = data?.map((clan) => ({
     ...clan,
-    memberCount: clan.members.length,
+    memberCount: clan.memberCount,
     clanInfo: <AvatarNameCell avatar={clan.image} name={clan.name} hoverEffect />,
     leaderInfo: clan.leader ? (
       <AvatarNameCell

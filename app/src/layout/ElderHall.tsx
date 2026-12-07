@@ -272,7 +272,7 @@ export const ElderHall: React.FC<{
                       {clan.name}
                     </Link>
                     <div className="text-muted-foreground text-sm">
-                      {clan.members.length} members
+                      {clan.memberCount} members
                     </div>
                   </div>
                 </div>
