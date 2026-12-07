@@ -27,7 +27,6 @@ export const createTravelCharacterBudget = (
     expectedElapsed = 0,
     longestExpected = 0,
     isFullRate = true,
-    frames = 0,
     healthyWindows = 0,
     longestGap = 0;
   return {
@@ -40,7 +39,7 @@ export const createTravelCharacterBudget = (
      */
     sample(now: number, continuous = true, demand = limit, expected = FULL_RATE_MS) {
       const restart = () => {
-        elapsed = expectedElapsed = longestGap = longestExpected = frames = 0;
+        elapsed = expectedElapsed = longestGap = longestExpected = 0;
         isFullRate = true;
       };
       // Intentional on-demand intervals measure invalidation cadence, not rendering capacity.
@@ -72,7 +71,6 @@ export const createTravelCharacterBudget = (
       elapsed += interval;
       expectedElapsed += expected;
       isFullRate &&= expected <= FULL_RATE_MS;
-      frames++;
       // The excluded gap contributes neither time nor a sample to the pacing average.
       const measured = elapsed - longestGap;
       if (measured < 2000) return false;

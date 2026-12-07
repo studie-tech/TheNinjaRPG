@@ -245,6 +245,7 @@ export const useCraftingServiceReconciliation = (
   const utils = api.useUtils();
   const mountedGeneration = useRef(getServiceReconciliation(client).generation);
   const attempted = useRef<ServiceReconciliationAttempt>(undefined);
+  // Create the reconciler on invocation so React Compiler keeps ref reads outside render.
   const reconciler = () =>
     createServiceReconciler({
       client,
