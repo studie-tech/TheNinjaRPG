@@ -40,7 +40,8 @@ describeWithDatabase("element discovery instructions", () => {
     const expected = structuredClone(before);
     expected.content.objectives.find((entry) => entry.id === "c2")!.description =
       objective.description;
-    expect(after).toEqual(expected);
+    // The stored revision follows the rewritten content.
+    expect(after).toEqual({ ...expected, revision: expect.any(String) });
     await runRawSql(migration);
     expect(await readChapter()).toEqual(after);
   });
@@ -65,6 +66,6 @@ describeWithDatabase("element discovery instructions", () => {
       .set({ content: reordered.content })
       .where(eq(quest.id, CHAPTER));
     await runRawSql(migration);
-    expect(await readChapter()).toEqual(reordered);
+    expect(await readChapter()).toEqual({ ...reordered, revision: expect.any(String) });
   });
 });

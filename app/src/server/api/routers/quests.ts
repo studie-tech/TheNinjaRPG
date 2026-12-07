@@ -59,6 +59,7 @@ import {
   getQuestTargetSectorsToCheck,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
+import { toQuestListing } from "@/libs/quest/listing";
 import {
   filterMissionHallQuests,
   getMissionHallSettings,
@@ -74,7 +75,6 @@ import {
 import {
   controlShownQuestLocationInformation,
   getPublicQuestUser,
-  toQuestListing,
 } from "@/libs/quest/projection";
 import {
   type GetRewardResult,

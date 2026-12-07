@@ -39,7 +39,7 @@ import { isKessenPackId, KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { cardTextPlain, type KESSEN_TERMS, ROW_LABELS } from "@/libs/kessen/text";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { getQuestRewardSummary } from "@/libs/objectives";
-import type { QuestListing } from "@/libs/quest/projection";
+import type { QuestListing } from "@/libs/quest/listing";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
