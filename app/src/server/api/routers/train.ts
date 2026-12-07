@@ -342,11 +342,13 @@ export const trainRouter = createTRPCRouter({
         settings,
         requiresProgressionRefresh,
         publishedAchievementIds,
+        passiveSettlement,
       } = await fetchUpdatedUser({
         client: ctx.drizzle,
         userId: ctx.userId,
         userIp: ctx.userIp,
         forceRegen: true,
+        deferPassiveSettlement: true,
       });
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
@@ -369,13 +371,17 @@ export const trainRouter = createTRPCRouter({
       const { trackers, consequences, notifications } = getNewTrackers(user, [
         { task: "stats_trained", increment: amount },
       ]);
+      // Settled Energy is not stored yet, so the spend is written as an absolute balance; the
+      // settlement guards the stored balance it was derived from.
+      const isSettledInMemory = !!passiveSettlement || !!readiness.notice;
       const claim = await claimUserSnapshot({
         client: ctx.drizzle,
         userId: ctx.userId,
         updatedAt: user.updatedAt,
         readiness,
+        passiveSettlement,
         set: {
-          curEnergy: readiness.notice
+          curEnergy: isSettledInMemory
             ? user.curEnergy - spent
             : sql`${userData.curEnergy} - ${spent}`,
           [input.stat]: sql`${userData[input.stat]} + ${amount}`,
@@ -384,11 +390,13 @@ export const trainRouter = createTRPCRouter({
           questData: filterQuestTrackersForDbPersist(trackers, user),
         },
         where: [
-          readiness.notice
-            ? eq(userData.curEnergy, initialUser.curEnergy)
-            : gte(userData.curEnergy, spent),
+          passiveSettlement
+            ? undefined
+            : readiness.notice
+              ? eq(userData.curEnergy, initialUser.curEnergy)
+              : gte(userData.curEnergy, spent),
           // Reject amounts lost to floating-point precision in the stored balance.
-          readiness.notice
+          isSettledInMemory
             ? sql`${user.curEnergy} - ${spent} < ${user.curEnergy}`
             : sql`${userData.curEnergy} - ${spent} < ${userData.curEnergy}`,
           sql`${userData[input.stat]} + ${amount} <= ${cap}`,

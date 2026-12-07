@@ -322,6 +322,7 @@ import type { DrizzleClient } from "@/server/db";
 import { scopedRead } from "@/server/requestScope";
 import { deleteUser } from "@/server/utils/accountDeletion/deleteUserData";
 import {
+  type ActionReadinessWrite,
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
@@ -355,7 +356,10 @@ import {
   fetchProfileUser,
   fetchProgressionProfileUser,
 } from "@/server/utils/profileDefinitions";
-import { buildDerivedUserRegenUpdate } from "@/server/utils/profileRegen";
+import {
+  buildDeferredRegenSettlement,
+  buildDerivedUserRegenUpdate,
+} from "@/server/utils/profileRegen";
 import { insertNextQuest, upsertQuestEntry } from "@/server/utils/questAssignment";
 import {
   fetchAchievementObjectiveJutsus,
@@ -3040,6 +3044,13 @@ const fetchUpdatedUserOnce = async (
     includeAnnouncementsInResponse?: boolean;
     /** Reject outside actions before queue settlement, regeneration or quest consequences. */
     rejectIsolatedPyramid?: boolean;
+    /**
+     * Return due passive regeneration as `passiveSettlement` instead of writing it, for a caller
+     * that commits it in its own `claimUserSnapshot`. The user carries the settled pools with its
+     * stored `updatedAt`, so the caller writes absolute pool values. Queue progress, element
+     * initialization and a changed IP still settle in their own write first.
+     */
+    deferPassiveSettlement?: boolean;
   },
   settlement: {
     startedQueuedJobs: number;
@@ -3060,6 +3071,7 @@ const fetchUpdatedUserOnce = async (
   // Partial mutation responses must reconcile automatic progression beyond passive pools.
   let requiresUserRefresh = Boolean(forceRegen);
   let requiresProgressionRefresh = false;
+  let passiveSettlement: ActionReadinessWrite | undefined;
   const now = new Date();
   // Shrine battle lobbies past this age are effectively dead — attackers
   // had LOBBY_SECONDS to gather, then STALE_LOBBY_SECONDS to initiate; beyond
@@ -3643,6 +3655,19 @@ const fetchUpdatedUserOnce = async (
         queuedTraining || queuedMastery
           ? { ...user, questData: structuredClone(user.questData) }
           : null;
+      const storedPools = {
+        curHealth: user.curHealth,
+        curStamina: user.curStamina,
+        curChakra: user.curChakra,
+        curEnergy: user.curEnergy,
+        regenAt: user.regenAt,
+      };
+      const defersSettlement =
+        props.deferPassiveSettlement &&
+        !queuedTraining &&
+        !queuedMastery &&
+        !hasMissingElements &&
+        !(userIp && user.lastIp !== userIp);
       const regen = regenerationGain(0, ticks);
       // These pools are integer columns; expose the same rounding MySQL persists.
       user.curHealth = Math.round(Math.min(user.curHealth + regen, user.maxHealth));
@@ -3693,43 +3718,54 @@ const fetchUpdatedUserOnce = async (
         requiresUserRefresh = true;
         requiresProgressionRefresh = true;
       }
-      // Persist derived pools and quest data without overwriting village state.
-      try {
-        const persisted = await persistPassiveRegenToDb({
-          client,
-          userId,
+      if (defersSettlement) {
+        // The caller's claim commits the pools against the snapshot that was read.
+        user.updatedAt = originalUpdatedAt;
+        passiveSettlement = buildDeferredRegenSettlement({
           user,
+          stored: storedPools,
           userIp,
-          originalUpdatedAt,
-          queuedTraining,
-          queuedMastery: queuedMastery
-            ? { ...queuedMastery, original: masteryTrainingSession }
-            : null,
+          now,
         });
-        if (!persisted) {
-          // Rebuild achievement placeholders, party projection and derived fields together.
-          // Defer settlement to the next request; the winning state may have moved locations.
-          settlement.hasRejectedPassiveRegen = true;
-          return null;
+      } else {
+        // Persist derived pools and quest data without overwriting village state.
+        try {
+          const persisted = await persistPassiveRegenToDb({
+            client,
+            userId,
+            user,
+            userIp,
+            originalUpdatedAt,
+            queuedTraining,
+            queuedMastery: queuedMastery
+              ? { ...queuedMastery, original: masteryTrainingSession }
+              : null,
+          });
+          if (!persisted) {
+            // Rebuild achievement placeholders, party projection and derived fields together.
+            // Defer settlement to the next request; the winning state may have moved locations.
+            settlement.hasRejectedPassiveRegen = true;
+            return null;
+          }
+          if (
+            user.activePetId &&
+            queuedTraining?.completed.some((entry) => entry.amount > 0)
+          ) {
+            // Live companion eligibility is evaluated by SQL; the loaded pet XP bank is stale after this grant.
+            // Selecting a first companion advances the guarded owner snapshot, so a missing companion grants nothing.
+            user.requiresProgressionRefresh = true;
+          }
+        } catch (error) {
+          requiresProgressionRefresh = true;
+          if (queuedTrainingSnapshot) Object.assign(user, queuedTrainingSnapshot);
+          // Regen is background bookkeeping and is already applied to the returned
+          // in-memory user, so a database blip here must not fail the query that
+          // happened to trigger it. The next request persists it instead.
+          Sentry.captureException(error, {
+            level: "warning",
+            tags: { source: "persistPassiveRegenToDb" },
+          });
         }
-        if (
-          user.activePetId &&
-          queuedTraining?.completed.some((entry) => entry.amount > 0)
-        ) {
-          // Live companion eligibility is evaluated by SQL; the loaded pet XP bank is stale after this grant.
-          // Selecting a first companion advances the guarded owner snapshot, so a missing companion grants nothing.
-          user.requiresProgressionRefresh = true;
-        }
-      } catch (error) {
-        requiresProgressionRefresh = true;
-        if (queuedTrainingSnapshot) Object.assign(user, queuedTrainingSnapshot);
-        // Regen is background bookkeeping and is already applied to the returned
-        // in-memory user, so a database blip here must not fail the query that
-        // happened to trigger it. The next request persists it instead.
-        Sentry.captureException(error, {
-          level: "warning",
-          tags: { source: "persistPassiveRegenToDb" },
-        });
       }
     }
   } else if (user && activityDue) {
@@ -3828,6 +3864,8 @@ const fetchUpdatedUserOnce = async (
       /** Queued jutsu levels or crafts started by this refresh */
       startedQueuedJobs: settlement.startedQueuedJobs,
       craftingItemsChanged: settlement.craftingItemsChanged,
+      /** Due regeneration left for the caller's claim under `deferPassiveSettlement`. */
+      passiveSettlement,
     };
   } else {
     return {
