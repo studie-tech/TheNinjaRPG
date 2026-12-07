@@ -572,18 +572,20 @@ export const getNewTrackers = (
   const questIdsUpdated: string[] = [];
   const consequences: QuestConsequence[] = [];
   const trackers = activeQuests.map((quest) => {
+    const existingTracker = questData.find((tracker) => tracker.id === quest.id);
     const placeholder =
-      quest.questType === "achievement" &&
-      !questData.some((tracker) => tracker.id === quest.id)
+      quest.questType === "achievement"
         ? user.userQuests.find(
             (entry) => entry.questId === quest.id && isMockQuestHistoryRow(entry),
           )
         : undefined;
-    const isInMemoryOnlyAchievement = !!placeholder;
+    const isInMemoryOnlyAchievement =
+      !!placeholder &&
+      (!existingTracker || existingTracker.startAt === placeholderStartAt(placeholder));
     // Get the quest tracker for this quest, or create it. A placeholder's tracker starts at the
     // placeholder's fixed date, so an unchanged user projects identical trackers on every read.
     const questTracker =
-      questData.find((q) => q.id === quest.id) ??
+      existingTracker ??
       QuestTracker.parse({
         id: quest.id,
         startAt: placeholder && placeholderStartAt(placeholder),

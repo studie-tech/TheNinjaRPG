@@ -55,6 +55,26 @@ describe("achievement placeholders", () => {
     });
   });
 
+  it("keeps a projected tracker unstarted when evaluated again for an action", () => {
+    setSystemTime(NOW);
+    const { user, trackers } = project([minutesAchievement]);
+    expect(filterQuestTrackersForDbPersist(trackers, user)).toEqual([]);
+    user.questData = trackers;
+
+    for (let pass = 0; pass < 3; pass++) {
+      setSystemTime(new Date(NOW.getTime() + pass * 90_000));
+      const next = getNewTrackers(user, [{ task: "stats_trained", increment: 10 }]);
+      expect(trackerGoal(next, "minutes", "wait")).toMatchObject({
+        value: 0,
+        done: false,
+      });
+      expect(next.consequences).toEqual([]);
+      expect(next.notifications).toEqual([]);
+      expect(filterQuestTrackersForDbPersist(next.trackers, user)).toEqual([]);
+      user.questData = next.trackers;
+    }
+  });
+
   it("starts a placeholder tracker's clock when it is first persisted", () => {
     setSystemTime(NOW);
     const located = achievement("located", [
