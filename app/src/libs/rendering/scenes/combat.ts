@@ -504,6 +504,9 @@ export const createCombatScene = async (options: {
     // An action's announcement plays first; its fighter winds up as the ribbon leaves.
     const playback = createCombatPlayback(initial.battle, {
       announce: (frame, now) => {
+        // A knockout landed by the previous action takes the ribbon; its strike waits for nothing.
+        if (combatKnockouts(lastPresented.battle, playback.presented()).length)
+          return 0;
         const event = combatStrikeAnnouncement(
           frame,
           options.getSnapshot().presentationAction,

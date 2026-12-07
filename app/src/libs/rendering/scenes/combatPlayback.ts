@@ -71,11 +71,13 @@ export const createCombatPlayback = (
   };
   /** The announcement has resolved; the actor now winds up from the timing origin. */
   const release = (now: number) => {
-    if (!current || current.leadUntil === undefined || now < current.leadUntil) return;
+    if (!current || current.leadUntil === undefined || now < current.leadUntil)
+      return false;
     current.leadUntil = undefined;
     current.startedAt = now;
     current.landedAt = now;
     presented = current.frame.windup ?? current.frame.battle;
+    return true;
   };
   const land = (now: number) => {
     if (!current) return;
@@ -131,8 +133,8 @@ export const createCombatPlayback = (
         if (current || queue.length) finish();
         return presented;
       }
-      release(now);
-      if (current?.leadUntil !== undefined) return presented;
+      // The renderer reads the windup's cue only after this tick presents it.
+      if (release(now) || current?.leadUntil !== undefined) return presented;
       if (current && now - current.startedAt >= FRAME_TIMEOUT_MS) {
         land(now);
         current = undefined;

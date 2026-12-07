@@ -222,10 +222,12 @@ describe("combat replay director", () => {
     expect(playback.logVersion()).toBe(1);
     expect(shown(749, 1).spriteAction).toBeUndefined();
     expect(shown(749, 1).curHealth).toBe(100);
-    // Then the strike plays and lands as before, timed from its own start.
-    const windup = shown(750);
+    // Then the strike plays and lands as before, timed from its own start. The renderer has
+    // not seen the new cue yet, so its stale progress must not land the hit on release.
+    const windup = shown(750, 1);
     expect(windup.spriteAction?.id).toBe("a");
     expect(windup.curHealth).toBe(100);
+    expect(playback.logVersion()).toBe(1);
     expect(shown(800, 0.5).curHealth).toBe(40);
     expect(playback.logVersion()).toBe(2);
     expect(announced).toEqual([0]);
