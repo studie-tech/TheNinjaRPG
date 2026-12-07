@@ -28,6 +28,7 @@ import {
   village,
   war,
 } from "@/drizzle/schema";
+import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
 import { spriteUserRelations } from "@/queries/characterSprites";
 import { structureRevisionRelation } from "@/queries/profile";
@@ -216,12 +217,25 @@ export const listStoryCast = (
     },
   });
 
+/**
+ * The viewer fields `getSectorData` reads: the viewer's own sector entry, visibility and
+ * war checks, and the quest availability that decides which NPC placements it sees.
+ */
+const sectorViewerColumns = {
+  ...sectorUserColumns,
+  ...questAvailabilityUserColumns,
+  isAi: true,
+  questData: true,
+  petTask: true,
+} as const;
+
 /** Build the `userData` lookup for `getSectorData`, using predicates on `userId`. */
 export const findUserDataForGetSectorData = (
   client: Pick<DrizzleClient, "query">,
   ctx: { userId: string },
 ) =>
   client.query.userData.findFirst({
+    columns: sectorViewerColumns,
     where: eq(userData.userId, ctx.userId),
     with: {
       ...spriteUserRelations,

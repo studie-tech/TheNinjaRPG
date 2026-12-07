@@ -32,7 +32,7 @@ const user = {
   gatheringExperience: 0,
   completedQuests: [],
   userQuests: [],
-} as unknown as Parameters<typeof isAvailableUserQuests>[1];
+} as unknown as Parameters<typeof isAvailableUserQuests>[1] & { userId: string };
 
 const candidate = {
   id: "assignment",

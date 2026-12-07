@@ -42,6 +42,45 @@ import { rewardPayloads } from "@/validators/rewardPackages";
 import { hasMasteryPromotion } from "@/validators/rewards";
 
 /**
+ * The profile columns quest availability reads, so a caller can load the player with a
+ * projection instead of the whole row.
+ */
+export const questAvailabilityUserColumns = {
+  rank: true,
+  level: true,
+  offence: true,
+  defence: true,
+  strength: true,
+  speed: true,
+  intelligence: true,
+  willpower: true,
+  ninjutsuMastery: true,
+  genjutsuMastery: true,
+  taijutsuMastery: true,
+  bukijutsuMastery: true,
+  bloodlineMastery: true,
+  sageMastery: true,
+  masteryRanks: true,
+  role: true,
+  playsAsPlayer: true,
+  villageId: true,
+  isOutlaw: true,
+  bloodlineId: true,
+  sageModeId: true,
+  sageMasteryExperience: true,
+  medicalExperience: true,
+  huntingExperience: true,
+  gatheringExperience: true,
+  farmingExperience: true,
+} as const satisfies Partial<Record<keyof UserData, true>>;
+
+/** A player as quest availability reads them. */
+export type QuestAvailabilityUser = Pick<
+  UserData,
+  keyof typeof questAvailabilityUserColumns
+>;
+
+/**
  * Checks whether a quest is currently available to a user, including sage mode
  * (`requiredSageModeId`) and minimum sage mastery rank (`requiredSageRank`).
  *
@@ -80,7 +119,7 @@ export const isAvailableUserQuests = (
     requiredFarmingLevel?: number | null;
     maxLevel?: number | null;
   },
-  user: UserData & {
+  user: QuestAvailabilityUser & {
     completedQuests: { id: string; questId: string; completed?: number }[];
   },
   ignorePreviousAttempts = false,
