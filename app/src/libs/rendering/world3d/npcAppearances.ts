@@ -7,6 +7,84 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-cowlick",
+            color: "brown",
+          },
+          {
+            slot: "FACE",
+            profile: "round-spectacles",
+            color: "black",
+            materialColors: {
+              metal: "black",
+            },
+          },
+          {
+            slot: "legs",
+            profile: "training-wrap-trousers",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "blue",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "student-wrap-top",
+            color: "blue",
+            materialColors: {
+              cloth: "blue",
+              secondary: "blue",
+              trim: "blue",
+              leather: "black",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "sash",
+            color: "black",
+          },
+          {
+            slot: "HAND_1",
+            profile: "dagger",
+            color: "gray",
+            materialColors: {
+              metal: "gray",
+              trim: "black",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-CCxiEpGjKR-8vj92Q5uPP-main-b704895cdf3b.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
         layers: [{ slot: "body", profile: "probe-dummy", color: "brown" }],
       },
       files: ["ai-sprite-20261018-rSKiAHdA6JYDzYjhsthAW-main-70c6f7159393.webp"],

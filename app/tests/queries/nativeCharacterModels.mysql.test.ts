@@ -260,6 +260,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["guard-cowl", "Guard cowl"],
       ["round-spectacles", "Round spectacles"],
       ["student-wrap-top", "Wrap training top"],
+      ["training-wrap-trousers", "Wrapped training trousers"],
+      ["open-toe-training-sandals", "Open-toe training sandals"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -305,6 +307,8 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "probe-dummy", name: "Custom target figure" },
       { ...asset, id: "round-spectacles", name: "Custom spectacles" },
       { ...asset, id: "student-wrap-top", name: "Custom training top" },
+      { ...asset, id: "training-wrap-trousers", name: "Custom training trousers" },
+      { ...asset, id: "open-toe-training-sandals", name: "Custom training sandals" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
