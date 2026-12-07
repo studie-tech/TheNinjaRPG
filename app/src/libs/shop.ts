@@ -9,8 +9,7 @@ import {
   getVillageLoyaltyBonuses,
   type VillageLoyaltyUser,
 } from "@/libs/villageLoyalty";
-import type { ProfileVillageStructure } from "@/utils/village";
-import { getStrucBoost } from "@/utils/village";
+import { type BoostStructure, getStrucBoost } from "@/utils/village";
 
 export const getMaxItemShopPurchaseQuantity = (stackSize: number) =>
   Math.min(stackSize, MAX_ITEM_SHOP_PURCHASE_QUANTITY);
@@ -30,7 +29,7 @@ export const healItemDiscountPerc = (item: Pick<Item, "effects">) =>
  */
 export const getShopDiscounts = (
   user: VillageLoyaltyUser & Pick<UserData, "anbuId">,
-  structures: ProfileVillageStructure[] | undefined,
+  structures: BoostStructure[] | undefined,
   item: Pick<Item, "effects"> | null | undefined,
 ) =>
   [

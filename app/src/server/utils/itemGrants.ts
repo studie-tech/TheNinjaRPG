@@ -1,4 +1,6 @@
 import { nanoid } from "nanoid";
+import { DURABILITY_MAX_DEFAULT } from "@/drizzle/constants";
+import type { Item, UserItem } from "@/drizzle/schema";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
 import {
   insertUserItems,
@@ -107,6 +109,61 @@ export const grantUserItems = async (
   }
   return { unstacked, stacks };
 };
+
+/**
+ * List one item's joinable stacks from an inventory read earlier, in the shape of
+ * `listItemForGrantUserItems`, for callers that pass it as `preloaded`. Applies the same
+ * rules as that listing: carried, unequipped, outside auctions, without variant,
+ * fortification or imbuement, not mid-craft, at full durability, level 1 unless
+ * consumable, and nothing while the owner is in a battle.
+ */
+export const listGrantableStacks = (
+  settings: Pick<Item, "id" | "canStack" | "stackSize" | "itemType">,
+  inventory: GrantableStackCandidate[],
+  owner: { battleId: string | null },
+  now: Date,
+): GrantStackListing => {
+  const stacks = owner.battleId
+    ? []
+    : inventory.filter(
+        (row) =>
+          row.itemId === settings.id &&
+          !row.storedAtHome &&
+          row.equipped === "NONE" &&
+          !row.isInAuction &&
+          row.activeVariantId === null &&
+          row.fortification === null &&
+          row.quantity > 0 &&
+          row.durability === DURABILITY_MAX_DEFAULT &&
+          (row.craftingFinishedAt === null || row.craftingFinishedAt <= now) &&
+          (row.level === 1 || settings.itemType === "CONSUMABLE") &&
+          row.imbuements.length === 0,
+      );
+  const item = {
+    itemId: settings.id,
+    canStack: settings.canStack,
+    stackSize: settings.stackSize,
+  };
+  return stacks.length > 0
+    ? stacks.map((row) => ({ ...item, stackId: row.id, quantity: row.quantity }))
+    : [{ ...item, stackId: null, quantity: null }];
+};
+
+/** An inventory row `listGrantableStacks` checks. */
+type GrantableStackCandidate = Pick<
+  UserItem,
+  | "id"
+  | "itemId"
+  | "quantity"
+  | "storedAtHome"
+  | "equipped"
+  | "isInAuction"
+  | "activeVariantId"
+  | "fortification"
+  | "durability"
+  | "craftingFinishedAt"
+  | "level"
+> & { imbuements: unknown[] };
 
 /** A granted quantity of one item. */
 export type ItemGrant = { itemId: string; quantity: number };

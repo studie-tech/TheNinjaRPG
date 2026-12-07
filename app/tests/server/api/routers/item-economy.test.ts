@@ -10,6 +10,7 @@ import {
   questHistory,
   userData,
   userItem,
+  villageStructure,
 } from "@/drizzle/schema";
 import { auctionRouter } from "@/server/api/routers/auction";
 import { itemRouter } from "@/server/api/routers/item";
@@ -38,12 +39,14 @@ import {
 
 describeWithDatabase("item purchase quotas", () => {
   beforeEach(async () => {
+    // Shop structures left by other suites would discount the prices these tests check.
     await resetTables(
       userItem,
       itemPurchaseCounter,
       questHistory,
       quest,
       item,
+      villageStructure,
       userData,
     );
     await insertUsers([

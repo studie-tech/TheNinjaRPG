@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 import { item, userData, userItem, userItemImbuement } from "@/drizzle/schema";
 import { listItemForGrantUserItems } from "@/queries/item";
-import { grantUserItems } from "@/server/utils/itemGrants";
+import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
 import { insertItems, insertUserItems, insertUsers } from "../../setup/factories";
 import {
   describeWithDatabase,
@@ -257,4 +257,68 @@ describeWithDatabase("granted items join compatible backpack stacks", () => {
     );
     expect(await stacks()).toEqual([13]);
   });
+
+  it.each([null, "battle"])(
+    "lists the same joinable stacks from a loaded inventory as the database does (battle %s)",
+    async (battleId) => {
+      const db = await getTestDatabase();
+      const now = new Date();
+      await db.update(userData).set({ battleId }).where(eq(userData.userId, PLAYER));
+      await insertUserItems(
+        (
+          [
+            ["ore-plain", "ore", {}],
+            ["ore-equipped", "ore", { equipped: "ITEM_1" }],
+            ["ore-home", "ore", { storedAtHome: true }],
+            ["ore-auction", "ore", { isInAuction: true }],
+            ["ore-variant", "ore", { activeVariantId: "variant" }],
+            [
+              "ore-crafting",
+              "ore",
+              { craftingFinishedAt: new Date(Date.now() + 60_000) },
+            ],
+            [
+              "ore-crafted",
+              "ore",
+              { craftingFinishedAt: new Date(Date.now() - 60_000) },
+            ],
+            ["ore-worn", "ore", { durability: 40 }],
+            ["ore-levelled", "ore", { level: 3 }],
+            ["ore-claimed", "ore", { quantity: -10 }],
+            ["ore-imbued", "ore", {}],
+            ["pill-levelled", "pill", { level: 3 }],
+          ] as const
+        ).map(([id, itemId, patch]) => ({
+          id,
+          userId: PLAYER,
+          itemId,
+          quantity: 10,
+          ...patch,
+        })),
+      );
+      await db.insert(userItemImbuement).values({
+        id: "imbue",
+        userItemId: "ore-imbued",
+        imbuementItemId: "pill",
+        craftingFinishedAt: new Date(0),
+      });
+      const [inventory, items, owner] = await Promise.all([
+        db.query.userItem.findMany({
+          where: eq(userItem.userId, PLAYER),
+          with: { imbuements: true },
+        }),
+        db.query.item.findMany(),
+        db.query.userData.findFirst({ where: eq(userData.userId, PLAYER) }),
+      ]);
+      for (const itemId of ["ore", "pill", "sword"]) {
+        const settings = items.find((entry) => entry.id === itemId)!;
+        const listed = await listItemForGrantUserItems(db, PLAYER, [itemId], now);
+        const byId = (a: { stackId: string | null }, b: { stackId: string | null }) =>
+          (a.stackId ?? "").localeCompare(b.stackId ?? "");
+        expect(
+          listGrantableStacks(settings, inventory, owner!, now).sort(byId),
+        ).toEqual(listed.sort(byId));
+      }
+    },
+  );
 });

@@ -52,6 +52,7 @@ import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { addDays } from "@/utils/time";
+import type { BoostStructure } from "@/utils/village";
 
 /** Read expulsion authority and cooldown with the actor's home village in one query. */
 export const findVillageKickActor = (
@@ -298,6 +299,27 @@ export const fetchStructures = async (
     where: eq(villageStructure.villageId, villageId ?? VILLAGE_SYNDICATE_ID),
   });
 };
+
+/** Build the village structure selection of the columns boost calculations read (`BoostStructure`). */
+export const listBoostStructures = (
+  client: Pick<DrizzleClient, "select">,
+  villageId?: string | null,
+) =>
+  client
+    .select(boostStructureColumns)
+    .from(villageStructure)
+    .where(eq(villageStructure.villageId, villageId ?? VILLAGE_SYNDICATE_ID));
+
+const boostStructureColumns = Object.fromEntries(
+  Object.entries(getTableColumns(villageStructure)).filter(
+    ([key]) =>
+      key.endsWith("PerLvl") ||
+      key === "level" ||
+      key === "temporaryLevelBonus" ||
+      key === "temporaryLevelBonusExpiresAt" ||
+      key === "raidBoostExpiresAt",
+  ),
+) as { [Key in keyof BoostStructure]: (typeof villageStructure)[Key] };
 
 /**
  * Counts the number of sectors a village has.
