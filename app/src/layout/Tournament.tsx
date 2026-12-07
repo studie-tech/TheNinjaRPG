@@ -120,10 +120,15 @@ const Tournament: React.FC<TournamentProps> = (props) => {
       if (data.success || data.userRecovery)
         await updateUser(data, { revision, refetch: false });
       actionFeedback.report(data);
-      await utils.tournament.getTournament.invalidate();
       // A match can be joined without a battle starting — the opponent no-showed and this
       // player took the round — so there is nothing to go to combat for
-      if (data.success && data.battleId) pushToCombat(router, data.battleId);
+      if (data.success && data.battleId) {
+        pushToCombat(router, data.battleId);
+        // The bracket refetches when the player returns to it.
+        void utils.tournament.getTournament.invalidate(undefined, {
+          refetchType: "none",
+        });
+      } else await utils.tournament.getTournament.invalidate();
     },
     onError: (error) => {
       showMutationToast({ success: false, message: error.message });

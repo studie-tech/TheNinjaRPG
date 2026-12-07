@@ -55,11 +55,14 @@ export function SparringMode() {
         if (data.userRecovery || (data.success && data.battleId))
           await updateUser(data, { revision, refetch: false });
         if (data.success && data.battleId) {
-          await Promise.all([
-            utils.sparring.getUserChallenges.invalidate(),
-            utils.pvpRank.getRankedLoadout.invalidate(),
-          ]);
           pushToCombat(router, data.battleId);
+          // Both refetch when the player returns to the arena.
+          void utils.sparring.getUserChallenges.invalidate(undefined, {
+            refetchType: "none",
+          });
+          void utils.pvpRank.getRankedLoadout.invalidate(undefined, {
+            refetchType: "none",
+          });
         }
       },
       onError: (error) => {

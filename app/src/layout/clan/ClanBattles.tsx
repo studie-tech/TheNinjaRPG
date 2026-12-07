@@ -290,10 +290,11 @@ export const ClanBattles: React.FC<ClanBattlesProps> = (props) => {
         if (data.success && data.battleId) loadBattle(data.battleId);
         if (data.success || data.userPatch) await updateUser(data, { revision });
         showMutationToast(data, { hideSuccess: true });
-        if (data.success) {
-          await utils.clan.getClanBattles.invalidate();
-          if (data.battleId) pushToCombat(router, data.battleId);
-        }
+        if (data.success && data.battleId) {
+          pushToCombat(router, data.battleId);
+          // The lobby list refetches when the player returns to it.
+          void utils.clan.getClanBattles.invalidate(undefined, { refetchType: "none" });
+        } else if (data.success) await utils.clan.getClanBattles.invalidate();
       },
     });
 

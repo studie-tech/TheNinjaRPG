@@ -26,6 +26,7 @@ import {
   KAGE_DEFENSE_WINDOW_HOURS,
   KAGE_PRESTIGE_COST,
 } from "@/drizzle/constants";
+import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import ContentBox from "@/layout/ContentBox";
@@ -46,6 +47,7 @@ export const KageDefense = ({ user }: { user: NonNullable<UserWithRelations> }) 
   const utils = api.useUtils();
   const router = useRouter();
   const { pusher, prepareUserUpdate, updateUser, timeDiff } = useRequiredUserInfo();
+  const { prepareCombatEntry, loadBattle } = useCombatEntry();
   const [draft, setDraft] = useState<KageWindow[] | null>(null);
   const { methods: nomineeForm, user: nominee } = useUserPicker();
   const nomineeId = nominee?.userId;
@@ -67,18 +69,22 @@ export const KageDefense = ({ user }: { user: NonNullable<UserWithRelations> }) 
     revision: number | undefined,
   ) => {
     showMutationToast(result, { hideSuccess: true, hideError: true });
+    if (result.success && result.battleId) loadBattle(result.battleId);
     if (result.userRecovery || result.battleId)
       await updateUser(result, { revision, refetch: false });
     setMessage(result);
-    if (result.success) {
+    if (result.success && result.battleId) {
+      setDraft(null);
+      pushToCombat(router, result.battleId);
+      // The hall and the village refetch when the player returns to them.
+      void utils.kage.getDefenses.invalidate(undefined, { refetchType: "none" });
+      void utils.village.get.invalidate(undefined, { refetchType: "none" });
+    } else if (result.success) {
       setDraft(null);
       await Promise.all([
         utils.kage.getDefenses.invalidate(),
         utils.village.get.invalidate(),
       ]);
-      if (result.battleId) {
-        pushToCombat(router, result.battleId);
-      }
     }
   };
   const onError = (e: { message: string }) =>
@@ -95,7 +101,10 @@ export const KageDefense = ({ user }: { user: NonNullable<UserWithRelations> }) 
     onError,
   });
   const start = api.kage.startDefense.useMutation({
-    onMutate: prepareUserUpdate,
+    onMutate: () => {
+      prepareCombatEntry();
+      return prepareUserUpdate();
+    },
     onSuccess,
     onError: (error) => {
       onError(error);
