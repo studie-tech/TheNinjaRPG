@@ -1,9 +1,6 @@
 import { inArray } from "drizzle-orm";
 import { quest } from "@/drizzle/schema";
-import { revisionSql } from "@/queries/definitionRevisions";
 import type { DrizzleClient } from "@/server/db";
-
-type QuestColumns = (typeof quest)["_"]["columns"];
 
 /** Quest columns combat writes during a raid; revision reads take them live. */
 const raidStateColumns = {
@@ -16,19 +13,13 @@ const raidStateColumns = {
 } as const;
 
 /**
- * A hash of every quest column but the live raid state. Any write to the definition
- * changes it, whichever path makes the write (editor, migration or console), so it
- * identifies the content a cached definition holds.
+ * The quest relation of a history read that resolves definitions by revision. `revision`
+ * is the stored hash of every other column, so any write to the definition changes it,
+ * whichever path makes the write (editor, migration or console).
  */
-const questRevisionSql = revisionSql(quest, raidStateColumns);
-
-/** The quest relation of a history read that resolves definitions by revision. */
 export const questRevisionRelation = {
-  columns: raidStateColumns,
-  extras: (table: QuestColumns) => ({
-    revision: questRevisionSql(table).as("revision"),
-  }),
-};
+  columns: { ...raidStateColumns, revision: true },
+} as const;
 
 /** The quest columns of a select that resolves definitions by revision. */
 export const questRevisionColumns = {
@@ -38,7 +29,7 @@ export const questRevisionColumns = {
   raidEndsAt: quest.raidEndsAt,
   raidCaptureDeadline: quest.raidCaptureDeadline,
   raidGracePeriodEnd: quest.raidGracePeriodEnd,
-  revision: questRevisionSql(),
+  revision: quest.revision,
 } satisfies Record<keyof typeof raidStateColumns | "revision", unknown>;
 
 /** Build the `quest` selection of complete definitions and their revisions. */
@@ -47,6 +38,6 @@ export const selectQuestRevisionDefinitions = (
   questIds: string[],
 ) =>
   client
-    .select({ definition: quest, revision: questRevisionSql() })
+    .select({ definition: quest, revision: quest.revision })
     .from(quest)
     .where(inArray(quest.id, questIds));

@@ -5263,6 +5263,31 @@ export const quest = mysqlTable(
     raidEndsAt: datetime("raidEndsAt", { mode: "date", fsp: 3 }),
     raidCaptureDeadline: datetime("raidCaptureDeadline", { mode: "date", fsp: 3 }),
     raidGracePeriodEnd: datetime("raidGracePeriodEnd", { mode: "date", fsp: 3 }),
+    /**
+     * Content revision: a hash of every column but the live raid state, which combat writes
+     * during a raid. MySQL recomputes it on every write, whichever path makes it, so revision
+     * reads select it instead of hashing each definition; `questRevisions.test.ts` checks the
+     * column list against the table.
+     */
+    revision: varchar("revision", { length: 64 })
+      .generatedAlwaysAs(
+        sql`SHA2(JSON_ARRAY(
+        \`name\`, \`image\`, \`description\`, \`successDescription\`, \`questRank\`,
+        \`medicalRank\`, \`huntingRank\`, \`gatheringRank\`, \`petTaskMinutes\`,
+        \`requiredLevel\`, \`requiredFarmingLevel\`, \`prerequisiteQuestId\`,
+        \`tierLevel\`, \`questType\`, \`content\`, \`hidden\`,
+        \`consecutiveObjectives\`, \`teamEnabled\`, \`teamMaxPlayers\`,
+        \`publicLocations\`, \`requiredVillage\`, \`requiredBloodlineId\`,
+        \`requiredSageModeId\`, \`requiredSageRank\`, \`requiredNinjutsuMastery\`,
+        \`requiredGenjutsuMastery\`, \`requiredTaijutsuMastery\`,
+        \`requiredBukijutsuMastery\`, \`requiredBloodlineMastery\`,
+        \`requiredSageMastery\`, \`maxLevel\`, \`maxAttempts\`, \`maxCompletes\`,
+        \`retryDelay\`, \`attemptDelay\`, \`createdAt\`, \`updatedAt\`, \`endsAt\`,
+        \`startsAt\`, \`raidMaxPlayers\`, \`raidBossMaxHealth\`
+      ), 256)`,
+        { mode: "stored" },
+      )
+      .notNull(),
   },
   (table) => {
     return {
