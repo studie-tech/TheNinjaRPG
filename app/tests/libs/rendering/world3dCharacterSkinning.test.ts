@@ -12,6 +12,7 @@ import {
   Vector4,
 } from "three";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
+import { applyCharacterBoneTransform } from "@/libs/rendering/world3d/characterSkinning";
 import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
 
 const garment = () => {
@@ -77,6 +78,9 @@ describe("3D eight-influence garments", () => {
       });
       if (!mesh || Array.isArray(mesh.material)) throw new Error("Missing garment");
       expect(mesh.getVertexPosition(0, new Vector3()).y).toBeCloseTo(0.006, 6);
+      expect(
+        applyCharacterBoneTransform.call(mesh, 0, new Vector3(), false).y,
+      ).toBeCloseTo(-2, 6);
       expect(mesh.getVertexPosition(1, new Vector3()).y).toBeCloseTo(-2, 6);
       expect(mesh.applyBoneTransform(0, new Vector4(0, 1, 0, 0)).y).toBe(1);
       mesh.computeBoundingBox();

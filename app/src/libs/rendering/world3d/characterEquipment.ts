@@ -1,4 +1,12 @@
-import type { AnimationClip, AnimationMixer, Bone, Object3D } from "three";
+import type {
+  AnimationClip,
+  AnimationMixer,
+  Bone,
+  BufferGeometry,
+  Object3D,
+  Skeleton,
+  SkinnedMesh,
+} from "three";
 import { Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import {
   configureCharacterCloth,
@@ -14,8 +22,10 @@ export const configureCharacterEquipment = (
   root: Object3D,
   sockets: readonly Object3D[],
   cloth: readonly Bone[] = [],
+  body: readonly { geometry: BufferGeometry; skeleton: Skeleton }[] = [],
+  fabric: readonly SkinnedMesh[] = [],
 ) => {
-  const releaseCloth = configureCharacterCloth(root, cloth);
+  const releaseCloth = configureCharacterCloth(root, cloth, body, fabric);
   if (!sockets.length) return releaseCloth;
   root.updateMatrixWorld(true);
   const states: HeldEquipment[] = [];

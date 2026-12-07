@@ -1,5 +1,13 @@
-import type { AnimationClip, Object3D, SkinnedMesh } from "three";
+import type {
+  AnimationClip,
+  BufferGeometry,
+  Object3D,
+  Skeleton,
+  SkinnedMesh,
+} from "three";
 import { Bone, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+import { createCharacterClothContacts } from "@/libs/rendering/world3d/characterClothContacts";
+import { createCharacterClothSimulation } from "@/libs/rendering/world3d/characterClothSimulation";
 import { canonicalJson } from "@/utils/canonicalJson";
 import { characterClothValidator } from "@/validators/characterModel";
 
@@ -30,7 +38,7 @@ export const extendCharacterClothRig = (
       controllers.add(existing);
       return existing;
     }
-    if (active.has(source) || active.size >= 16 || !source.parent)
+    if (active.has(source) || active.size >= 32 || !source.parent)
       throw new Error("Cloth needs a bounded chain attached to the character rig");
     active.add(source);
     const parent =
@@ -73,9 +81,18 @@ export const extendCharacterClothRig = (
 };
 
 /** Own rest transforms and reusable scratch values for explicit-time cloth sampling. */
-export const configureCharacterCloth = (root: Object3D, bones: readonly Bone[]) => {
+export const configureCharacterCloth = (
+  root: Object3D,
+  bones: readonly Bone[],
+  body: readonly { geometry: BufferGeometry; skeleton: Skeleton }[] = [],
+  fabric: readonly SkinnedMesh[] = [],
+) => {
   if (!bones.length) return () => {};
-  cloth.set(root, {
+  root.updateMatrixWorld(true);
+  const state: ClothState = {
+    contacts: bones.some((bone) => readCharacterClothSettings(bone).collideWithBody)
+      ? createCharacterClothContacts(root, body)
+      : undefined,
     joints: bones.map((bone) => {
       const settings = readCharacterClothSettings(bone);
       return {
@@ -96,12 +113,31 @@ export const configureCharacterCloth = (root: Object3D, bones: readonly Bone[]) 
     end: new Vector3(),
     scale: new Vector3(),
     inverse: new Matrix4(),
-  });
+  };
+  if (state.contacts)
+    state.simulation = createCharacterClothSimulation(
+      root,
+      state.joints.filter((joint) => joint.settings.collideWithBody),
+      state.contacts,
+      fabric,
+    );
+  cloth.set(root, state);
   return () => {
+    state.simulation?.dispose();
     restoreCharacterCloth(root);
     cloth.delete(root);
   };
 };
+
+/** Prepare garment motion before making an actor or optional action available to the scene. */
+export const prepareCharacterCloth = (
+  root: Object3D,
+  clips: readonly AnimationClip[],
+) => cloth.get(root)?.simulation?.prepare(clips) ?? Promise.resolve();
+
+/** Keep a ready actor visible until a replacement garment trajectory is complete. */
+export const isCharacterClothReady = (root: Object3D, clip: AnimationClip) =>
+  cloth.get(root)?.simulation?.ready(clip) ?? true;
 
 /** Restore secondary joints before another pose or backwards seek, without changing body animation. */
 export const restoreCharacterCloth = (root: Object3D) => {
@@ -129,7 +165,9 @@ export const sampleCharacterCloth = (
         : 0,
     phase = ((time % duration) / duration) * Math.PI * 2,
     ground = state.pivot.setFromMatrixPosition(root.matrixWorld).y;
-  for (const { bone, rest, settings, support, phase: offset } of state.joints) {
+  for (const joint of state.joints) {
+    const { bone, rest, settings, support, phase: offset } = joint;
+    if (settings.collideWithBody) continue;
     const parent = bone.parent;
     if (!parent) continue;
     parent.getWorldQuaternion(state.parent).invert();
@@ -171,6 +209,7 @@ export const sampleCharacterCloth = (
       bone.updateMatrixWorld(true);
     }
   }
+  state.simulation?.sample(clip, seconds);
 };
 
 /** Use the same reserved names and uniform link scale during publication and actor assembly. */
@@ -190,6 +229,8 @@ export const readCharacterClothSettings = (bone: Object3D) => {
 };
 
 type ClothState = {
+  contacts?: ReturnType<typeof createCharacterClothContacts>;
+  simulation?: ReturnType<typeof createCharacterClothSimulation>;
   joints: {
     bone: Bone;
     rest: Quaternion;

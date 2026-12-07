@@ -5,6 +5,7 @@ import {
   visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
+import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
 import {
   type CharacterModelPiece,
@@ -133,6 +134,9 @@ export const loadCharacterModelAppearance = async (
     ]);
     signal.throwIfAborted();
     actor = createCharacterModel(base.scene, pieces);
+    signal.throwIfAborted();
+    await prepareCharacterCloth(actor.root, await Promise.all(animations.values()));
+    signal.throwIfAborted();
     const layouts = new Map<CharacterAnimationName, boolean>([
       [requestedAnimation, true],
     ]);
