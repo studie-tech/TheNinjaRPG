@@ -2795,3 +2795,10 @@ ON DUPLICATE KEY UPDATE id=GameAsset.id;
 INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
 VALUES ('magma-body','Magma body','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpoSNQ4NbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQLVADKmojJ0EqeDCvBrNmZaXVdY97gSpOWi","sha256":"1ea69350baf2cfaf103a9fe5ca2879a7c7e195bfc8ab96deb611c6b6cae33630","bytes":2591,"category":"body","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Guard anatomy and clothing preserve existing staff designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('guard-body','Guard body','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HtKj3tnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJx0fcoHWZsq9k0Von5rUfP6OgQ2TyptCKHS4u","sha256":"9b3c76fd06794f27dde7d03099ca649bdb2960ce173aaebde63f72a5e15d3be5","bytes":1360,"category":"body","format":"model"}'),
+('guard-head','Guard head','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5IrUMc797jl4ubX8xrRqTZasyMp2WA5eLGUP','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnMpWXRmojJ0EqeDCvBrNmZaXVdY97gSpOWiA","sha256":"b4d73e388780152638dad2a9d33e78637668667eafca2be935a28427060591b0","bytes":1813,"category":"head","format":"model"}'),
+('guard-cowl','Guard cowl','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmmuuAzHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuQO8rDemvaQu94EYJs8HpxVzofny6iPtbgC","sha256":"95c6ca4c8c01223d441ed5449c3119fb633602d7ad71e09575006ba331311133","bytes":1398,"category":"equipment","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;

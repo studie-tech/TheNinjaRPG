@@ -257,6 +257,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["cinder-sabre", "Cinder sabre"],
       ["ember-raiment", "Ember mantle"],
       ["ember-cleaver", "Ember cleaver"],
+      ["guard-cowl", "Guard cowl"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -277,6 +278,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["cinder-cowl", "headgear", false],
       ["ember-body", "body", true],
       ["magma-body", "body", true],
+      ["guard-body", "body", true],
+      ["guard-head", "head", true],
       ["ember-crown", "headgear", false],
     ] as const)
       expect(byId.get(id)).toMatchObject({
@@ -327,6 +330,9 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "cinder-sabre", name: "Custom cinder sabre" },
       { ...asset, id: "ember-body", name: "Custom ember body" },
       { ...asset, id: "magma-body", name: "Custom molten body" },
+      { ...asset, id: "guard-body", name: "Custom guard body" },
+      { ...asset, id: "guard-head", name: "Custom guard head" },
+      { ...asset, id: "guard-cowl", name: "Custom guard cape" },
       { ...asset, id: "ember-crown", name: "Custom ember crown" },
       { ...asset, id: "ember-raiment", name: "Custom ember mantle" },
       { ...asset, id: "ember-cleaver", name: "Custom ember blade" },
