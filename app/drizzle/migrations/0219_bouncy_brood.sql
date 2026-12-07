@@ -2802,3 +2802,8 @@ VALUES ('guard-body','Guard body','CHARACTER','https://uploadthing.b-cdn.net/f/H
 ('guard-head','Guard head','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5IrUMc797jl4ubX8xrRqTZasyMp2WA5eLGUP','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnMpWXRmojJ0EqeDCvBrNmZaXVdY97gSpOWiA","sha256":"b4d73e388780152638dad2a9d33e78637668667eafca2be935a28427060591b0","bytes":1813,"category":"head","format":"model"}'),
 ('guard-cowl','Guard cowl','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmmuuAzHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap','',FALSE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuQO8rDemvaQu94EYJs8HpxVzofny6iPtbgC","sha256":"95c6ca4c8c01223d441ed5449c3119fb633602d7ad71e09575006ba331311133","bytes":1398,"category":"equipment","format":"model"}')
 ON DUPLICATE KEY UPDATE id=GameAsset.id;
+
+-- Painted target anatomy uses fitted native motions and preserves staff-defined designs.
+INSERT INTO GameAsset (id, name, type, image, url, hidden, licenseDetails, characterConfig, characterManifest)
+VALUES ('probe-dummy','Probe dummy','CHARACTER','https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEmBGiHLfKL5D7TAFe29bymSaPCIQ846MdzGg','',TRUE,'',NULL,'{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcqhGwlSnxBpQqGNDcTHbLmYz8uXAl3oa54ti","sha256":"d38ef53d01849304a799e540f99efb0635dac732dc510dc6321c73592bf40a44","bytes":2760,"category":"body","format":"model"}')
+ON DUPLICATE KEY UPDATE id=GameAsset.id;
