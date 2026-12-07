@@ -66,6 +66,13 @@ export type SectorVillage = Village & {
   structures: ProfileVillageStructure[];
 };
 
+/** The parts of a sector village that decide whether a visitor may use one of its structures. */
+export type StructureAccessVillage = Pick<Village, "id" | "sector" | "type"> & {
+  relationshipA: VillageAlliance[];
+  relationshipB: VillageAlliance[];
+  structures: Pick<VillageStructure, "route" | "allyAccess">[];
+};
+
 /**
  * The player's own village while they stand in its sector, read from the user data that
  * `profile.getUser` already returned. It is the row `travel.getVillageInSector` resolves
@@ -97,9 +104,11 @@ export const getOwnSectorVillage = (
  * @returns A boolean indicating whether the user can access the structure.
  */
 export const canAccessStructure = (
-  userData: NonNullable<UserWithRelations>,
+  userData: Pick<NonNullable<UserWithRelations>, "villageId"> & {
+    village?: { sector: number } | null;
+  },
   structureRoute?: StructureRoute,
-  sectorVillage?: SectorVillage | null,
+  sectorVillage?: StructureAccessVillage | null,
 ) => {
   if (!structureRoute) return true;
   if (!sectorVillage) return false;

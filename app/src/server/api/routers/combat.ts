@@ -248,6 +248,7 @@ import {
   findBattleHistoryForGetBattleHistoryEntry,
   findQuestForInitiateBattle,
   findUserDataForStartArenaBattle,
+  findUserDataForStartArenaBattleActor,
   insertBattleForCreateBattle,
   insertBattleHistoryForCreateBattle,
   insertTrainingLogForInitiateBattle,
@@ -293,7 +294,7 @@ import { fetchQuestEntryInventory, listVisibleRaidQuests } from "@/queries/quest
 import { findSectorWithVillage } from "@/queries/shrine";
 import { fetchUserSkills } from "@/queries/skillTree";
 import { fetchActiveTerritoryWar } from "@/queries/territoryWar";
-import { fetchUserSectorVillage } from "@/queries/village";
+import { fetchUserSectorVillageAccess } from "@/queries/village";
 import {
   claimVillageDutyPatrol,
   fetchVillageDutyHome,
@@ -1245,10 +1246,11 @@ export const combatRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Get information; initiateBattle settles the participants and the actor's readiness.
       const [stored, selectedAI, sectorVillage] = await Promise.all([
-        fetchActionUser(ctx.drizzle, ctx.userId),
+        findUserDataForStartArenaBattleActor(ctx.drizzle, ctx.userId),
         findUserDataForStartArenaBattle(ctx.drizzle, input),
-        fetchUserSectorVillage(ctx.drizzle, ctx.userId),
+        fetchUserSectorVillageAccess(ctx.drizzle, ctx.userId),
       ]);
+      if (!stored) return errorResponse("Attacking user not found");
       const { user, requiresUserRefresh } = await settleBattleGuardMembership(
         ctx.drizzle,
         stored,
@@ -2086,9 +2088,13 @@ export const combatRouter = createTRPCRouter({
  * changes village membership, so that actor is settled through the full profile pipeline
  * first; every other settlement runs in initiateBattle's participant preload.
  */
-const settleBattleGuardMembership = async (
+const settleBattleGuardMembership = async <
+  Stored extends Pick<UserData, "userId" | "isOutlaw" | "villagePrestige"> & {
+    village?: Pick<Village, "type"> | null;
+  },
+>(
   client: DrizzleClient,
-  user: Awaited<ReturnType<typeof fetchActionUser>>,
+  user: Stored,
 ) => {
   if (user.isOutlaw || user.villagePrestige >= 0 || user.village?.type !== "VILLAGE")
     return { user, requiresUserRefresh: false };

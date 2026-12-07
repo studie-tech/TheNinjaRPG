@@ -248,9 +248,16 @@ export const fetchSectorVillage = async (
   return result || null;
 };
 
-/** Fetch the village in a user's current sector, resolving the sector inside the statement. */
-export const fetchUserSectorVillage = async (client: DrizzleClient, userId: string) => {
+/**
+ * Fetch what `canAccessStructure` reads of the village in a user's current sector,
+ * resolving the sector inside the statement.
+ */
+export const fetchUserSectorVillageAccess = async (
+  client: DrizzleClient,
+  userId: string,
+) => {
   const result = await client.query.village.findFirst({
+    columns: { id: true, sector: true, type: true },
     where: inArray(
       village.sector,
       client
@@ -258,7 +265,11 @@ export const fetchUserSectorVillage = async (client: DrizzleClient, userId: stri
         .from(userData)
         .where(eq(userData.userId, userId)),
     ),
-    with: villageRelations,
+    with: {
+      relationshipA: true,
+      relationshipB: true,
+      structures: { columns: { route: true, allyAccess: true } },
+    },
   });
   return result || null;
 };

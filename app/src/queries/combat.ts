@@ -421,12 +421,37 @@ export const updateUserDataForBattleArenaHeal = (
       ),
     );
 
-/** Build the `userData` lookup for `startArenaBattle`, including predicates on `userId`, `isAi`, `isSummon`. */
+/**
+ * Build the actor lookup for `startArenaBattle`: the stored columns its guards read and
+ * the home village fields `canAccessStructure` and `settleBattleGuardMembership` need.
+ * initiateBattle reads and settles the full participant itself.
+ */
+export const findUserDataForStartArenaBattleActor = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    columns: {
+      userId: true,
+      sector: true,
+      villageId: true,
+      isOutlaw: true,
+      isBanned: true,
+      villagePrestige: true,
+      dailyArenaFights: true,
+      defaultAutoCombat: true,
+    },
+    with: { village: { columns: { sector: true, type: true } } },
+    where: eq(userData.userId, userId),
+  });
+
+/** Build the arena opponent lookup for `startArenaBattle`: only an arena AI's id qualifies. */
 export const findUserDataForStartArenaBattle = (
   client: Pick<DrizzleClient, "query">,
   input: { aiId: string },
 ) =>
   client.query.userData.findFirst({
+    columns: { userId: true },
     where: and(
       eq(userData.userId, input.aiId),
       eq(userData.isAi, true),
