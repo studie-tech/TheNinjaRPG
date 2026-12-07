@@ -115,7 +115,7 @@ export const mapAssetRouter = createTRPCRouter({
         updateMapAssetForUpdate(ctx.drizzle, input, entry),
         insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry),
       ]);
-      await notifyMapLocationsChanged();
+      await notifyMapLocationsChanged({ kind: "mapAsset" });
       await callDiscordContent(user.username, entry.name, diff, entry.imageUrl);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
@@ -152,7 +152,7 @@ export const mapAssetRouter = createTRPCRouter({
         deleteMapAssetForDelete(ctx.drizzle, input),
         insertActionLogForDelete(ctx.drizzle, ctx, entry),
       ]);
-      await notifyMapLocationsChanged();
+      await notifyMapLocationsChanged({ kind: "mapAsset" });
       return { success: true, message: `Deleted ${entry.name}` };
     }),
 });

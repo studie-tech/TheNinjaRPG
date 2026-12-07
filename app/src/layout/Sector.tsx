@@ -70,7 +70,11 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { findHex, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, type MapAnchor, TILE_HEX_BOX } from "@/libs/mapAnchors";
-import { getQuestMapLocations, groupMapLocations } from "@/libs/mapLocations";
+import {
+  getMapContentRefresh,
+  getQuestMapLocations,
+  groupMapLocations,
+} from "@/libs/mapLocations";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import {
   arrivalPromptDecision,
@@ -152,7 +156,7 @@ import {
   useRequiredUserDataSelector,
   useUserDataRef,
 } from "@/utils/UserContext";
-import type { MapLocation } from "@/validators/mapLocation";
+import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 
 /**
  * Renders the player's current sector plus its 8 neighbors (the sectorWindow
@@ -619,14 +623,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   useEffect(() => {
     if (!pusher) return;
     const channel = pusher.subscribe("map-content");
-    const update = (event: { revision: number }) => {
+    const update = (event: MapContentEvent) => {
       if (!Number.isSafeInteger(event.revision) || event.revision < 0) return;
-      contentHandlers.current.updatePublicLocations(event.revision);
-      void utils.mapAsset.getAll.invalidate();
-      contentHandlers.current.refreshDungeonEntrances();
-      // Active runs carry their private presentation in the profile snapshot.
-      if (userRef.current?.userQuests.some((entry) => !entry.completed && !entry.endAt))
-        void utils.profile.getUser.invalidate();
+      const refresh = getMapContentRefresh(event, userRef.current?.userQuests);
+      if (refresh.publicLocations)
+        contentHandlers.current.updatePublicLocations(event.revision);
+      if (refresh.mapAssets) void utils.mapAsset.getAll.invalidate();
+      if (refresh.dungeons) contentHandlers.current.refreshDungeonEntrances();
+      if (refresh.profile) void utils.profile.getUser.invalidate();
     };
     /** Recover current public scenery and dungeon availability after subscription reconnects. */
     const recover = () => {

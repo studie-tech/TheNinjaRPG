@@ -478,7 +478,7 @@ export const dungeonRouter = createTRPCRouter({
         insertDungeonForSave(ctx.drizzle, id, content),
         insertActionLogForSave(ctx.drizzle, ctx, id, content),
       ]);
-      await notifyMapLocationsChanged();
+      await notifyMapLocationsChanged({ kind: "dungeon" });
       return { success: true, message: "Dungeon saved.", id };
     }),
   /** Snapshot an available definition and reserve the leader's sole active membership. */

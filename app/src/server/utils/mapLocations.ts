@@ -11,7 +11,12 @@ import {
 } from "@/queries/worldMap";
 import type { DrizzleClient } from "@/server/db";
 import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
-import { MAP_LOCATION_REFRESH_MS, type MapLocation } from "@/validators/mapLocation";
+import {
+  MAP_LOCATION_REFRESH_MS,
+  type MapContentChange,
+  type MapContentEvent,
+  type MapLocation,
+} from "@/validators/mapLocation";
 
 import type { AllObjectivesType } from "@/validators/objectives";
 
@@ -67,11 +72,15 @@ const loadPublicQuests = async (client: DrizzleClient) => {
   return quests;
 };
 
-/** Global event contains no quest details; polling/focus refresh recovers missed notifications. */
-export const notifyMapLocationsChanged = async () => {
-  invalidatePublicQuestLocations();
+/**
+ * Tell travel viewers which kind of map content changed; polling and focus refresh recover
+ * missed notifications.
+ */
+export const notifyMapLocationsChanged = async (change: MapContentChange) => {
+  if (change.kind === "quest") invalidatePublicQuestLocations();
+  const event: MapContentEvent = { revision: Date.now(), ...change };
   try {
-    await getServerPusher().trigger("map-content", "updated", { revision: Date.now() });
+    await getServerPusher().trigger("map-content", "updated", event);
   } catch (error) {
     console.warn("Map content notification failed", error);
   }
