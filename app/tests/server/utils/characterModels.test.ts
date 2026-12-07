@@ -125,6 +125,9 @@ const customBodyResources = (motion?: {
   times?: readonly number[];
   values?: readonly number[];
   external?: boolean;
+  path?: "rotation" | "translation" | "scale";
+  quantized?: boolean;
+  normalized?: boolean;
 }) => {
   const model = nativeCharacterModel("custom-body"),
     payloads = new Map<string, Uint8Array>();
@@ -145,7 +148,8 @@ const customBodyResources = (motion?: {
   for (const name of Object.keys(motions) as (keyof typeof motions)[]) {
     const options = name === "walk" ? motion : undefined;
     const times = new Float32Array(options?.times ?? [0, 1]),
-      values = new Float32Array(options?.values ?? [0, 0, 0, 0, 1, 0]),
+      ValueArray = options?.quantized ? Int16Array : Float32Array,
+      values = new ValueArray(options?.values ?? [0, 0, 0, 0, 1, 0]),
       binary = new Uint8Array(times.byteLength + values.byteLength);
     binary.set(new Uint8Array(times.buffer));
     binary.set(new Uint8Array(values.buffer), times.byteLength);
@@ -171,16 +175,22 @@ const customBodyResources = (motion?: {
             { bufferView: 0, count: times.length, type: "SCALAR", componentType: 5126 },
             {
               bufferView: 1,
-              count: values.length / 3,
-              type: "VEC3",
-              componentType: 5126,
+              count: values.length / (options?.path === "rotation" ? 4 : 3),
+              type: options?.path === "rotation" ? "VEC4" : "VEC3",
+              componentType: options?.quantized ? 5122 : 5126,
+              normalized: options?.normalized,
             },
           ],
           animations: [
             {
               name: options?.name ?? name,
               samplers: [{ input: 0, output: 1, interpolation: "LINEAR" }],
-              channels: [{ sampler: 0, target: { node: 0, path: "translation" } }],
+              channels: [
+                {
+                  sampler: 0,
+                  target: { node: 0, path: options?.path ?? "translation" },
+                },
+              ],
             },
           ],
         },
@@ -210,6 +220,18 @@ it("validates each custom body clip once across shared body variants and reuses 
   expect(f.read).not.toHaveBeenCalled();
 });
 
+it("imports normalized 16-bit rotations while validating shared custom body motions once", async () => {
+  const f = customBodyResources({
+    path: "rotation",
+    quantized: true,
+    normalized: true,
+    values: [0, 0, 0, 32767, 0, 23170, 0, 23170],
+  });
+  const saved = await validateCharacterModelResources(f.model, null);
+  expect(saved.variants.male.animations).toEqual(f.motions);
+  expect(f.read).toHaveBeenCalledTimes(14);
+});
+
 it.each([
   [{ name: "idle" }, "incorrect name"],
   [{ target: "another-body-joint" }, "unique body joints"],
@@ -217,6 +239,12 @@ it.each([
   [{ times: [0, 31] }, "finite ordered keyframes"],
   [{ values: [0, 0, 0, Number.NaN, 1, 0] }, "finite ordered keyframes"],
   [{ external: true }, ""],
+  [
+    { path: "rotation", quantized: true, values: [0, 0, 0, 1, 0, 1, 0, 1] },
+    "unique body joints",
+  ],
+  [{ quantized: true, normalized: true }, "unique body joints"],
+  [{ path: "scale", quantized: true, normalized: true }, "unique body joints"],
 ] as const)(
   "rejects invalid custom body motion %j before publication",
   async (motion, message) => {

@@ -356,7 +356,8 @@ export const validateCharacterModelDocument = (
         node = nodes[channel.target.node],
         input = sampler && accessors[sampler.input],
         output = sampler && accessors[sampler.output],
-        target = `${channel.target.node}:${channel.target.path}`;
+        target = `${channel.target.node}:${channel.target.path}`,
+        rotation = channel.target.path === "rotation";
       if (
         !node?.name ||
         !animation.joints.has(node.name) ||
@@ -368,8 +369,10 @@ export const validateCharacterModelDocument = (
         input.count > 30 * 240 + 1 ||
         input.type !== "SCALAR" ||
         input.componentType !== 5126 ||
-        output.componentType !== 5126 ||
-        output.type !== (channel.target.path === "rotation" ? "VEC4" : "VEC3")
+        // Shared clips quantize quaternions; time, translation and scale retain floats.
+        (output.componentType !== 5126 &&
+          !(rotation && output.componentType === 5122 && output.normalized)) ||
+        output.type !== (rotation ? "VEC4" : "VEC3")
       )
         throw new Error(
           "The character motion must target unique body joints with bounded keyframes.",
@@ -536,6 +539,7 @@ const modelDocumentValidator = z.object({
         count: z.number().int().positive().max(300_000),
         type: z.string().optional(),
         componentType: modelIndex.optional(),
+        normalized: z.boolean().optional(),
       }),
     )
     .max(4096)
