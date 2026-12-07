@@ -227,14 +227,42 @@ export const listKageDefendedChallengesForStartDefense = (
     where: eq(kageDefendedChallenges.userId, m.userId),
   });
 
-/** Build the `village` lookup for `loadKageDefense`, using predicates on `id`. */
+/**
+ * Combatant attributes the defense hall reads: identity, readiness and the
+ * `getKageEligibility` inputs. The relational and joined reads below select the same set.
+ */
+const kageCombatantColumns = {
+  userId: true,
+  username: true,
+  status: true,
+  villageId: true,
+  isOutlaw: true,
+  isBanned: true,
+  isAi: true,
+  anbuId: true,
+  rank: true,
+  villagePrestige: true,
+  joinedVillageAt: true,
+} as const;
+
+/** Build the caller lookup for `getDefenses` and `joinDefenseQueue` eligibility checks. */
+export const findUserDataForKageEligibility = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: kageCombatantColumns,
+  });
+
+/** Build the `village` lookup for `loadKageDefense`, with the incumbent's combatant columns. */
 export const findVillageForLoadKageDefense = (
   client: Pick<DrizzleClient, "query">,
   villageId: string,
 ) =>
   client.query.village.findFirst({
     where: eq(village.id, villageId),
-    with: { kage: true },
+    with: { kage: { columns: kageCombatantColumns } },
   });
 
 /** Build the `kageDefendedChallenges` selection for `loadKageDefense`, using predicates on `villageId` and `status`. */
@@ -246,7 +274,19 @@ export const selectKageDefendedChallengesForLoadKageDefense = (
   client
     .select({
       match: kageDefendedChallenges,
-      user: userData,
+      user: {
+        userId: userData.userId,
+        username: userData.username,
+        status: userData.status,
+        villageId: userData.villageId,
+        isOutlaw: userData.isOutlaw,
+        isBanned: userData.isBanned,
+        isAi: userData.isAi,
+        anbuId: userData.anbuId,
+        rank: userData.rank,
+        villagePrestige: userData.villagePrestige,
+        joinedVillageAt: userData.joinedVillageAt,
+      } satisfies Record<keyof typeof kageCombatantColumns, unknown>,
       liveBattleId: battle.id,
     })
     .from(kageDefendedChallenges)

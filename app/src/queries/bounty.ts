@@ -367,3 +367,13 @@ export const updateBountyForBountyExpire = (
     .update(bounty)
     .set({ status: "EXPIRED" })
     .where(and(eq(bounty.id, expiredBounty.id), eq(bounty.status, "OPEN")));
+
+/** Build the viewer lookup for `board`: the role and village that decide visible bounties. */
+export const findUserDataForBoard = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, ctx.userId),
+    columns: { role: true, villageId: true },
+  });

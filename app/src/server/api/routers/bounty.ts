@@ -17,6 +17,7 @@ import {
   findBountyForSignup,
   findBountySignup,
   findBountySignupForSignup,
+  findUserDataForBoard,
   insertActionLogForRemoveAllTrackers,
   insertBountyContribution,
   insertBountyForCreate,
@@ -36,8 +37,10 @@ import {
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { canSeeHiddenBountyInfo } from "@/utils/permissions";
 import { addBountyMoneySchema, createBountySchema } from "@/validators/bounty";
 
@@ -71,9 +74,10 @@ export const bountyRouter = createTRPCRouter({
 
       // Fetch user and bounties in parallel for efficiency
       const [currentUser, results] = await Promise.all([
-        fetchUser(ctx.drizzle, userId),
+        findUserDataForBoard(ctx.drizzle, ctx),
         listBountyForBoard(ctx.drizzle, input, limit, offset),
       ]);
+      if (!currentUser) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
 
       const canSeeHiddenInfo = canSeeHiddenBountyInfo(currentUser.role);
 

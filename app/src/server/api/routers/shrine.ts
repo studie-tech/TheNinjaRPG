@@ -49,12 +49,7 @@ import { getServerPusher } from "@/libs/pusher";
 import { createBattleClaimId } from "@/libs/raids";
 import { fetchActiveUserMpvpBattles } from "@/queries/clan";
 import { listUserDataForStartShrineBattle } from "@/queries/combat";
-import {
-  fetchUser,
-  findUserById,
-  queueAwakeUser,
-  wakeQueuedUser,
-} from "@/queries/profile";
+import { findUserById, queueAwakeUser, wakeQueuedUser } from "@/queries/profile";
 import {
   claimBattleQueue,
   deleteQueueById,
@@ -72,7 +67,9 @@ import {
   findSectorByNumber,
   findSectorForPayWeeklyMaintenance,
   findSectorWithVillage,
+  findUserDataForGetBoostTemplate,
   findUserDataForGetSectorShrine,
+  findUserDataForGetShrineBattles,
   findUserDataForJoinShrineBattle,
   findUserDataForUpgradeShrine,
   findVillageForGetBoostTemplate,
@@ -539,9 +536,10 @@ export const shrineRouter = createTRPCRouter({
     .input(getBoostTemplateSchema)
     .query(async ({ ctx, input }) => {
       const [user, targetVillage] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForGetBoostTemplate(ctx.drizzle, ctx),
         findVillageForGetBoostTemplate(ctx.drizzle, input),
       ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
 
       if (!targetVillage) {
         throw serverError("NOT_FOUND", "Village not found");
@@ -635,8 +633,9 @@ export const shrineRouter = createTRPCRouter({
           shrineLobbyStaleBefore,
         ),
         fetchActiveWars(ctx.drizzle),
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForGetShrineBattles(ctx.drizzle, ctx),
       ]);
+      if (!viewer) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
 
       // Filter to non-empty battles and identify empty ones for cleanup
       const nonEmptyBattles = battles.filter((battle) => battle.queue.length > 0);

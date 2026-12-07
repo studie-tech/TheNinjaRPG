@@ -596,3 +596,23 @@ export const findRankedLoadoutForCleanRankedProhibitedSelections = (
   client.query.rankedLoadout.findFirst({
     where: eq(rankedLoadout.id, storedLoadout.id),
   });
+
+/** Build the status lookup `getRankedPvpQueue` and `leaveRankedPvpQueue` reconcile against. */
+export const findUserDataForRankedQueueStatus = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    columns: { status: true },
+    where: eq(userData.userId, ctx.userId),
+  });
+
+/** Build the entry-requirement lookup for `enterRankedSeason`. */
+export const findUserDataForEnterRankedSeason = (
+  client: Pick<DrizzleClient, "query">,
+  ctx: { userId: string },
+) =>
+  client.query.userData.findFirst({
+    columns: { rank: true, rankedLp: true, villagePrestige: true },
+    where: eq(userData.userId, ctx.userId),
+  });

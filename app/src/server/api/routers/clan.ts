@@ -77,6 +77,8 @@ import {
   fetchClanByName,
   fetchClans,
   findMpvpBattleQueueForHasClanBattleJoin,
+  findUserDataForGetAllClans,
+  findUserDataForGetClan,
   findUserDataForGetRequests,
   findVillageForCreateClan,
   insertActionLogForClanDonate,
@@ -135,6 +137,7 @@ import {
   createTRPCRouter,
   errorResponse,
   protectedProcedure,
+  serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
@@ -154,6 +157,7 @@ import {
   fetchPublishedSectorMaps,
   isSectorAvailableForHideout,
 } from "@/server/utils/sectorMap";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { canEditClans } from "@/utils/permissions";
 import { checkForBadWords } from "@/utils/profanity";
 import { secondsFromDate } from "@/utils/time";
@@ -476,10 +480,11 @@ export const clanRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       // Query
       const [user, fetchedClan] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForGetClan(ctx.drizzle, ctx),
         fetchClan(ctx.drizzle, input.clanId),
       ]);
       // Guard
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (
         user.villageId === fetchedClan?.villageId ||
         fetchedClan?.id === user.clanId ||
@@ -495,10 +500,11 @@ export const clanRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       // Fetch
       const [user, fetchedClans] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForGetAllClans(ctx.drizzle, ctx),
         fetchClans(ctx.drizzle, input.villageId, input.isOutlaw),
       ]);
       // Guard
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (user.villageId === input.villageId) return fetchedClans;
       return null;
     }),

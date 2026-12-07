@@ -70,6 +70,7 @@ import {
   fetchFarmShopItems,
   fetchUserExtractions,
   findFarmPlotForPlantSeed,
+  findUserDataForBuildFarmState,
   findUserItemForAwardItemToUser,
   insertFarmExtractionForExtractSeeds,
   insertFarmPlotForBuyShopItem,
@@ -1673,7 +1674,7 @@ const resolveShopEntry = async (
 
 /** Project loaded catalog and farm state into priced entries with level, capacity and stock restrictions. */
 const buildShopEntries = (
-  user: Awaited<ReturnType<typeof fetchUser>>,
+  user: FarmStateUser,
   [farmShopSeeds, farmShopFertilizers]: Awaited<ReturnType<typeof fetchFarmShopItems>>,
   shopYieldById: ReadonlyMap<string, Item>,
   farmingReductionPercent: number,
@@ -1768,7 +1769,10 @@ const buildFarmState = async (
   userId: string,
 ): Promise<FarmStateResponse> => {
   const now = new Date();
-  const userPromise = fetchUser(client, userId);
+  const userPromise = findUserDataForBuildFarmState(client, userId).then((user) => {
+    if (!user) throw new Error("User not found");
+    return user;
+  });
   const extractionsPromise = settleFarmExtractions(client, userId, now);
   const plotsPromise = Promise.all([userPromise, fetchFarmPlots(client, userId)]).then(
     ([user, existingPlots]) =>
@@ -2372,6 +2376,10 @@ const awardItemToUser = async (
   }
   return { inventoryChanges: inserts.length === 0 ? inventoryChanges : undefined };
 };
+
+type FarmStateUser = NonNullable<
+  Awaited<ReturnType<typeof findUserDataForBuildFarmState>>
+>;
 
 type FarmingQuestTask =
   | "seeds_planted"

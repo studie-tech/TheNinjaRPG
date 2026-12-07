@@ -39,7 +39,11 @@ import {
   findConversationCommentForEditConversationComment,
   findConversationForGetConvo,
   findSupportTicketForConversation,
+  findUserDataForCreateConversationComment,
+  findUserDataForGetConversationComments,
   findUserDataForGetUserConversations,
+  findUserDataForPostAsSender,
+  findUserDataForReactConversationComment,
   findUserDataForSendTypingIndicator,
   insertConversationComment,
   insertConversationForCreateConvo,
@@ -81,6 +85,7 @@ import {
   notifyPrivateConversation,
 } from "@/server/utils/push/social";
 import { fetchUserReport } from "@/server/utils/reports";
+import { missingUserMessage } from "@/server/utils/sentry";
 import { getNewReactions, processMentions } from "@/utils/chat";
 import {
   canDeleteComment,
@@ -408,7 +413,7 @@ export const commentsRouter = createTRPCRouter({
       const { skip, cursorAfter } = offsetPage(input);
       // Fetch data
       const [user, convo] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForGetConversationComments(ctx.drizzle, ctx),
         fetchConversation({
           client: ctx.drizzle,
           id: input.convo_id,
@@ -417,6 +422,7 @@ export const commentsRouter = createTRPCRouter({
         }),
       ]);
       // Guard
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       if (!convo || !canViewConversation(convo, ctx.userId, user.role)) {
         return {
           restrictionMessage: null,
@@ -499,11 +505,16 @@ export const commentsRouter = createTRPCRouter({
           userId: ctx.userId,
           includeSupportTicket: true,
         }),
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForCreateConversationComment(ctx.drizzle, ctx),
         fetchComments(ctx.drizzle, input.quoteIds || []),
-        input.senderId ? fetchUser(ctx.drizzle, input.senderId) : null,
+        input.senderId
+          ? findUserDataForPostAsSender(ctx.drizzle, input.senderId)
+          : null,
         checkForBadWords(input.comment),
       ]);
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
+      if (input.senderId && !sender)
+        throw serverError("NOT_FOUND", missingUserMessage(input.senderId));
 
       // Resolve effective poster (allow staff to post as AI)
       const effectiveUserId = resolveSenderId(user, sender);
@@ -710,10 +721,11 @@ export const commentsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Query
       const [user, comment] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
+        findUserDataForReactConversationComment(ctx.drizzle, ctx),
         findConversationCommentById(ctx.drizzle, input.commentId),
       ]);
       // Guard
+      if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       const restriction = getBanOrSilenceRestriction(user);
       if (restriction) return errorResponse(restriction);
       if (!comment) return errorResponse("Comment not found");
