@@ -21,15 +21,14 @@ export const useTypingIndicators = (
   const { mutate: sendTypingIndicator } =
     api.comments.sendTypingIndicator.useMutation();
 
-  // Send typing indicator when user types (debounced)
+  // Announce typing at most once per interval; receivers keep a name for longer than it.
   useEffect(() => {
-    const DEBOUNCE_MS = 2000;
     if (
       userId &&
       conversation?.isPublic &&
       commentValue &&
       commentValue.length > 0 &&
-      Date.now() - lastTypingSentRef.current > DEBOUNCE_MS
+      Date.now() - lastTypingSentRef.current > TYPING_SEND_INTERVAL_MS
     ) {
       lastTypingSentRef.current = Date.now();
       sendTypingIndicator({ conversationId: conversation.id });
@@ -44,7 +43,6 @@ export const useTypingIndicators = (
 
   // Cleanup stale typing indicators every second
   useEffect(() => {
-    const TYPING_TIMEOUT_MS = 3000;
     const interval = setInterval(() => {
       setTypingUsers((prev) => {
         const now = Date.now();
@@ -75,3 +73,8 @@ export const useTypingIndicators = (
 
   return { typingUsers, markTyping };
 };
+
+/** How often a typing player announces it. */
+const TYPING_SEND_INTERVAL_MS = 4000;
+/** How long a typing name stays after its last announcement; longer than the interval. */
+const TYPING_TIMEOUT_MS = 6000;

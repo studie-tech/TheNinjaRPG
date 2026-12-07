@@ -192,7 +192,7 @@ it("keeps quotes within the message limit while removals stay available", async 
   toast.mockRestore();
 });
 
-it("shows other typists, forgets them after a pause, and announces own typing at most every two seconds", async () => {
+it("shows other typists, forgets them after a pause, and announces own typing at most every four seconds", async () => {
   const hook = mount();
   await loaded(hook);
   act(() => receive({ message: "typing", fromId: "peer", username: "Peer" }));
@@ -201,7 +201,13 @@ it("shows other typists, forgets them after a pause, and announces own typing at
     "Peer",
   ]);
   const now = Date.now();
-  const clock = vi.spyOn(Date, "now").mockReturnValue(now + 3500);
+  // A name outlasts the four-second announcement interval, then leaves.
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now + 4500);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+  });
+  expect(hook.result.current.typingUsers.size).toBe(1);
+  clock.mockReturnValue(now + 6500);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 1100));
   });

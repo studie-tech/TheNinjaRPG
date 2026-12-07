@@ -684,6 +684,7 @@ it("clears cached unread markers only after authorized reads, including messages
   expect(singleReadInput).toEqual({
     commentId: "incoming",
     conversationId: "chat",
+    isPublic: false,
     markRead: true,
   });
 });
