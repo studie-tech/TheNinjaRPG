@@ -24,8 +24,13 @@ export const createWorldTerrainMesh = (data: WorldTerrainData) => {
   const releaseWater = live.some(Boolean)
     ? configureWorldWaterMaterial(water)
     : undefined;
-  if (releaseWater)
+  if (releaseWater) {
     water.geometry.setAttribute("waterLive", new BufferAttribute(live, 1, true));
+    water.geometry.setAttribute(
+      "waterShore",
+      new BufferAttribute(data.water.shore, 1, true),
+    );
+  }
   water.visible = data.water.positions.length > 0;
   const originals = [solid.material, water.material];
   const releaseLighting = configureWorldCloudMaterials(container);
