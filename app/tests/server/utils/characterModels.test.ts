@@ -9,6 +9,7 @@ import {
 import { characterModelProfileValidator } from "@/validators/characterModel";
 import {
   nativeCharacterAnimations,
+  nativeCharacterEquipment,
   nativeCharacterModel,
 } from "../../setup/nativeCharacterModel";
 
@@ -48,7 +49,12 @@ const zonedModel = (
   jointName = "root",
   coverage = 0,
   emitters?: { origins: number[]; heights: number[] },
-  skin?: { primary?: number[]; additional?: number[] },
+  skin?: {
+    primary?: number[];
+    additional?: number[];
+    rigid?: boolean;
+    hands?: boolean;
+  },
 ) => {
   const arrays = [
     ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
@@ -88,7 +94,13 @@ const zonedModel = (
   return glb(
     {
       ...document(),
-      nodes: [{ name: "Outfit", mesh: 0, skin: 0 }, { name: jointName }],
+      nodes: [
+        { name: "Outfit", mesh: 0, ...(skin?.rigid ? {} : { skin: 0 }) },
+        { name: jointName, ...(skin?.hands ? { children: [2, 3] } : {}) },
+        ...(skin?.hands ? [{ name: "hand_r" }, { name: "hand_l" }] : []),
+      ],
+      ...(skin?.hands ? { skins: [{ joints: [1, 2, 3] }] } : {}),
+      ...(skin?.rigid ? { skins: [] } : {}),
       scene: 0,
       scenes: [{ nodes: [0, 1] }],
       buffers: [{ byteLength: binary.byteLength }],
@@ -132,7 +144,13 @@ const validateZonedModel = (
 
 /** Real embedded tracks exercise importer, source guards and tier compatibility before publication. */
 const bakedClothResources = (
-  options: { stale?: boolean; missingMotion?: boolean; tierDrift?: boolean } = {},
+  options: {
+    stale?: boolean;
+    missingMotion?: boolean;
+    tierDrift?: boolean;
+    additionalBake?: boolean;
+    variantSourceDrift?: boolean;
+  } = {},
 ) => {
   const model = nativeCharacterModel(),
     payloads = new Map<string, Uint8Array>();
@@ -207,6 +225,14 @@ const bakedClothResources = (
           { sampler: 1, target: { node: 1, path: "rotation" } },
         ],
       }));
+    if (options.additionalBake || options.variantSourceDrift) {
+      const hash = (reduced && options.variantSourceDrift ? "c" : "b").repeat(64);
+      data.scenes[0].extras.characterClothMotionVariants = { walk: [hash] };
+      data.animations.push({
+        ...data.animations.find((clip: { name: string }) => clip.name === "cloth:walk"),
+        name: `cloth:walk:${hash}`,
+      });
+    }
     data.buffers[0].byteLength = binary.byteLength;
     const decoded = glb(data, binary),
       bytes = gzipSync(decoded);
@@ -241,10 +267,20 @@ it("publishes complete revision-matched garment motions without adding presentat
   expect(model.presentation.surfaces.male.regions).toEqual([1]);
 });
 
+it("accepts additional equipment bakes while preserving default source guards", async () => {
+  await expect(
+    validateCharacterModelResources(
+      bakedClothResources({ additionalBake: true }),
+      null,
+    ),
+  ).resolves.toBeDefined();
+});
+
 it.each([
   [{ stale: true }, "does not match"],
   [{ missingMotion: true }, "every character motion"],
   [{ tierDrift: true }, "preserve baked garment motion"],
+  [{ variantSourceDrift: true }, "preserve baked garment motion"],
 ] as const)(
   "rejects invalid baked garment publication %j",
   async (options, message) => {
@@ -344,8 +380,85 @@ const customBodyResources = (motion?: {
     // Copy the referenced bytes without exposing a pooled buffer's larger allocation.
     return new Response(new Uint8Array(bytes));
   });
-  return { model, motions, read };
+  return { model, motions, read, resource };
 };
+
+/** A distinct rigid item and skinned template exercise motion validation independently of geometry ownership. */
+const equipmentResources = (motion?: Parameters<typeof customBodyResources>[0]) => {
+  const f = customBodyResources(motion),
+    rig = f.resource(
+      "equipment-rig",
+      zonedModel([0, 0, 0], "root", 0, undefined, { hands: true }),
+    );
+  for (const body of ["male", "female"] as const)
+    f.model.variants[body].main[0]!.media = rig;
+  const model = nativeCharacterEquipment(f.model),
+    media = f.resource(
+      "weapon",
+      zonedModel([0, 0, 0], "root", 0, undefined, { rigid: true }),
+    );
+  for (const body of ["male", "female"] as const) {
+    const v = model.variants[body];
+    v.main[0]!.media = media;
+    v.offhand![0]!.media = media;
+    v.motionSets!.main.animations = f.motions;
+    v.motionSets!.offhand!.animations = f.motions;
+  }
+  return { ...f, equipment: model };
+};
+
+it("validates equipment clips against their declared body rig and reuses unchanged validation", async () => {
+  const f = equipmentResources();
+  const saved = await validateCharacterModelResources(f.equipment, null);
+  expect(saved.variants.female.motionSets!.offhand!.animations).toEqual(f.motions);
+  expect(
+    f.read.mock.calls.filter(([url]) => String(url).endsWith("custom-walk")),
+  ).toHaveLength(1);
+  f.read.mockClear();
+  await validateCharacterModelResources(saved, saved);
+  expect(f.read).not.toHaveBeenCalled();
+});
+
+it("rejects equipment motion channels outside their declared body rig", async () => {
+  const f = equipmentResources({ target: "unbound" });
+  await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
+    "unique body joints",
+  );
+});
+
+it("rejects equipment attachment bones absent from its declared motion rig", async () => {
+  const f = equipmentResources();
+  f.equipment.variants.male.motionSets!.main.rig.media = f.resource(
+    "rig-without-hands",
+    zonedModel([0, 0, 0]),
+  );
+  await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
+    "attachment joints",
+  );
+});
+
+it("accepts one physical hand with an explicitly absent offhand motion set", async () => {
+  const f = equipmentResources();
+  for (const body of ["male", "female"] as const) {
+    delete f.equipment.variants[body].offhand;
+    f.equipment.variants[body].motionSets!.offhand = undefined;
+  }
+  await expect(
+    validateCharacterModelResources(f.equipment, null),
+  ).resolves.toBeDefined();
+});
+
+it("requires matched hand variants and complete texture-free equipment motion sets", () => {
+  const model = nativeCharacterEquipment(nativeCharacterModel("body"));
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(true);
+  delete model.variants.male.motionSets!.offhand;
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(false);
+  delete model.variants.male.offhand;
+  model.variants.male.motionSets!.offhand = undefined;
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(true);
+  Reflect.deleteProperty(model.variants.female.motionSets!.main.animations, "walk");
+  expect(characterModelProfileValidator.safeParse(model).success).toBe(false);
+});
 
 it("validates each custom body clip once across shared body variants and reuses unchanged validation", async () => {
   const f = customBodyResources();

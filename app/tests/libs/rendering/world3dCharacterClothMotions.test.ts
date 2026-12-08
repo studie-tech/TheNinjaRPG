@@ -118,6 +118,61 @@ it("keeps body clips unchanged for ordinary clothing and caches palette-independ
   expect(composeCharacterClothMotion(base, a.clips)).not.toBe(together);
 });
 
+it("selects an exact equipment bake for initial and lazy clips without altering the default garment", async () => {
+  const f = fixture(),
+    hash = "b".repeat(64),
+    base = f.model.animations.find((clip) => clip.name === "cloth:walk")!;
+  f.model.scene.userData.characterClothMotionVariants = { walk: [hash] };
+  const alternate = new AnimationClip(`cloth:walk:${hash}`, 1, [
+    new VectorKeyframeTrack(
+      "cloth_skirt.position",
+      [0, 0.5, 1],
+      [0, 0, 0, 0.2, 0.3, 0.1, 0, 0, 0],
+    ),
+    base.tracks[1]!,
+  ]);
+  f.model.animations.push(alternate);
+  const cloth = readCharacterClothMotions(f.model)!,
+    motions = { ...f.motions, walk: { ...f.motions.walk, sha256: hash } },
+    selected = validateCharacterClothMotionSources(cloth, motions);
+  expect(validateCharacterClothMotionSources(cloth, f.motions)).toContain(base);
+  const clip = selected.find((clip) => clip.name === "cloth:walk")!;
+  expect(clip).not.toBe(base);
+  expect(clip.tracks[0]).toBe(alternate.tracks[0]);
+  expect(base.tracks[0]!.values[4]).toBeCloseTo(0.01);
+  const release = vi.fn();
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: Promise.resolve({
+      animations: [new AnimationClip("walk", 1, [])],
+    } as unknown as GLTF),
+    release,
+  });
+  const lease = acquireCharacterModelAnimation("female", "walk", {
+    motions,
+    cloth: selected,
+  });
+  expect((await lease.resource).tracks[0]).toBe(alternate.tracks[0]);
+  expect(validateCharacterClothMotionSources(cloth, motions)[1]).toBe(selected[1]);
+  lease.release();
+  expect(release).toHaveBeenCalledTimes(1);
+});
+
+it.each(["missing", "undeclared", "duplicate", "same-source"] as const)(
+  "rejects %s additional garment bakes",
+  (kind) => {
+    const f = fixture(),
+      hash = kind === "same-source" ? f.motions.walk.sha256 : "b".repeat(64),
+      base = f.model.animations.find((c) => c.name === "cloth:walk")!;
+    if (kind !== "undeclared")
+      f.model.scene.userData.characterClothMotionVariants = {
+        walk: kind === "duplicate" ? [hash, hash] : [hash],
+      };
+    if (kind !== "missing")
+      f.model.animations.push(new AnimationClip(`cloth:walk:${hash}`, 1, base.tracks));
+    expect(() => readCharacterClothMotions(f.model)).toThrow();
+  },
+);
+
 it("does not reset or prepare baked controls when an actor seeks backwards or samples a fall", async () => {
   const f = fixture(),
     scene = f.model.scene;

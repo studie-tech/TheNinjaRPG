@@ -24,10 +24,118 @@ import { characterAnimationNames } from "@/validators/characterSprites";
 import { deferred } from "../../setup/deferred";
 import {
   nativeCharacterAnimations,
+  nativeCharacterEquipment,
   nativeCharacterModel,
 } from "../../setup/nativeCharacterModel";
 
 afterEach(() => vi.restoreAllMocks());
+
+it.each([
+  ["male", false],
+  ["male", true],
+  ["female", false],
+  ["female", true],
+] as const)(
+  "keeps the %s body rig while selecting physical-hand equipment motion (left %s)",
+  async (body, mirror) => {
+    const f = setup(),
+      weapon = nativeCharacterEquipment(f.body),
+      selected = weapon.variants[body].motionSets![mirror ? "offhand" : "main"]!;
+    const actor = await loadCharacterModelAppearance(
+      {
+        ...appearance,
+        body,
+        layers: [
+          { profile: "body", slot: "body", color: "light" },
+          { profile: weapon.profile, slot: "HAND_1", color: "gray", mirror },
+        ],
+      },
+      "walk",
+      new AbortController().signal,
+      {
+        profiles: new Map([
+          ["body", f.body],
+          [weapon.profile, weapon],
+        ]),
+      },
+    );
+    expect(actor.animationSources).toBe(selected.animations);
+    expect(f.mediaRead).toHaveBeenNthCalledWith(
+      1,
+      f.body.variants[body].main[0]!.media,
+    );
+    expect(animations.acquireCharacterModelAnimation).toHaveBeenCalledWith(
+      body,
+      "walk",
+      selected.animations,
+    );
+    actor.dispose();
+    expect(f.releases.every((release) => release.mock.calls.length === 1)).toBe(true);
+  },
+);
+
+it("keeps custom body motions when equipment was authored for another rig", async () => {
+  const f = setup(),
+    weapon = nativeCharacterEquipment(f.body),
+    custom = structuredClone(f.body),
+    own = nativeCharacterAnimations();
+  custom.profile = "custom-body";
+  custom.variants.female.main[0]!.media = {
+    ...custom.variants.female.main[0]!.media,
+    sha256: "d".repeat(64),
+  };
+  custom.variants.female.animations = own;
+  const actor = await loadCharacterModelAppearance(
+    {
+      ...appearance,
+      layers: [
+        { profile: custom.profile, slot: "body", color: "light" },
+        { profile: weapon.profile, slot: "HAND_1", color: "gray" },
+      ],
+    },
+    "walk",
+    new AbortController().signal,
+    {
+      profiles: new Map([
+        ["body", f.body],
+        [custom.profile, custom],
+        [weapon.profile, weapon],
+      ]),
+    },
+  );
+  expect(actor.animationSources).toBe(own);
+  expect(f.mediaRead).toHaveBeenNthCalledWith(1, custom.variants.female.main[0]!.media);
+  actor.dispose();
+});
+
+it("gives the primary hand motion priority independently of layer order", async () => {
+  const f = setup(),
+    primary = nativeCharacterEquipment(f.body, "primary"),
+    secondary = nativeCharacterEquipment(f.body, "secondary");
+  const actor = await loadCharacterModelAppearance(
+    {
+      ...appearance,
+      layers: [
+        { profile: "body", slot: "body", color: "light" },
+        { profile: secondary.profile, slot: "HAND_2", color: "gray", mirror: true },
+        { profile: primary.profile, slot: "HAND_1", color: "gray" },
+      ],
+    },
+    "walk",
+    new AbortController().signal,
+    {
+      profiles: new Map([
+        ["body", f.body],
+        [primary.profile, primary],
+        [secondary.profile, secondary],
+      ]),
+    },
+  );
+  expect(actor.animationSources).toBe(
+    primary.variants.female.motionSets!.main.animations,
+  );
+  actor.dispose();
+});
 const reference = (id: string): CharacterManifestReference => ({
   url: `https://uploadthing.b-cdn.net/f/${id}`,
   sha256: (id === "shirt" ? "b" : "a").repeat(64),
@@ -173,68 +281,112 @@ it("selects each physical surface once across repeated or overlapping part roots
   actor.dispose();
 });
 
-it("carries baked garment additions alongside custom body sources and releases failed source guards", async () => {
-  const f = setup(),
-    motions = nativeCharacterAnimations();
-  f.body.variants.female.animations = motions;
-  const shirt = f.shirt.variants.female.main[0]!;
-  shirt.media = { ...shirt.media, url: `${shirt.media.url}-baked-shirt` };
-  const root = new Group(),
-    part = new Group(),
-    bone = new Bone();
-  part.name = "Outfit";
-  bone.name = "cloth_shirt";
-  bone.userData.characterCloth = { length: 0.4, animationOnly: true };
-  root.add(part, bone);
-  root.userData.characterClothMotionSources = Object.fromEntries(
-    Object.entries(motions).map(([name, ref]) => [name, ref.sha256]),
-  );
-  const garment = {
-    scene: root,
-    animations: characterAnimationNames
-      .filter((name) => name !== "stand")
-      .map(
-        (name) =>
-          new AnimationClip(`cloth:${name}`, 1, [
-            new VectorKeyframeTrack("cloth_shirt.position", [0, 1], [0, 0, 0, 0, 0, 0]),
-            new QuaternionKeyframeTrack(
-              "cloth_shirt.quaternion",
-              [0, 1],
-              [0, 0, 0, 1, 0, 0, 0, 1],
-            ),
-          ]),
-      ),
-    parser: {
-      associations: new Map([[part, { nodes: 0 }]]),
-      json: { nodes: [{ name: "Outfit" }] },
-    },
-  } as unknown as GLTF;
-  const original = f.mediaRead.getMockImplementation()!;
-  const release = vi.fn();
-  f.mediaRead.mockImplementation((reference) =>
-    reference.url === shirt.media.url
-      ? { resource: Promise.resolve(garment), release }
-      : original(reference),
-  );
-  const actor = await loadCharacterModelAppearance(
-    appearance,
-    "walk",
-    new AbortController().signal,
-  );
-  expect(actor.clip.tracks).toHaveLength(2);
-  expect(actor.animationSources).toEqual({ motions, cloth: garment.animations });
-  actor.dispose();
-  expect(release).toHaveBeenCalledTimes(1);
-  f.body.variants.female.animations = {
-    ...motions,
-    walk: { ...motions.walk, sha256: "f".repeat(64) },
-  };
-  await expect(
-    loadCharacterModelAppearance(appearance, "walk", new AbortController().signal),
-  ).rejects.toThrow("does not match");
-  expect(release).toHaveBeenCalledTimes(2);
-  expect(f.releases.every((fn) => fn.mock.calls.length > 0)).toBe(true);
-});
+it.each(["body", "equipment"] as const)(
+  "carries exact garment bakes with %s motions and releases failed source guards",
+  async (owner) => {
+    const f = setup(),
+      motions = nativeCharacterAnimations();
+    f.body.variants.female.animations = motions;
+    const weapon = owner === "equipment" ? nativeCharacterEquipment(f.body) : undefined;
+    const selected = weapon
+      ? weapon.variants.female.motionSets!.main
+      : f.body.variants.female;
+    if (weapon)
+      selected.animations = {
+        ...motions,
+        walk: { ...motions.walk, sha256: "b".repeat(64) },
+      };
+    const shirt = f.shirt.variants.female.main[0]!;
+    shirt.media = { ...shirt.media, url: `${shirt.media.url}-baked-shirt` };
+    const root = new Group(),
+      part = new Group(),
+      bone = new Bone();
+    part.name = "Outfit";
+    bone.name = "cloth_shirt";
+    bone.userData.characterCloth = { length: 0.4, animationOnly: true };
+    root.add(part, bone);
+    root.userData.characterClothMotionSources = Object.fromEntries(
+      Object.entries(motions).map(([name, ref]) => [name, ref.sha256]),
+    );
+    const garment = {
+      scene: root,
+      animations: characterAnimationNames
+        .filter((name) => name !== "stand")
+        .map(
+          (name) =>
+            new AnimationClip(`cloth:${name}`, 1, [
+              new VectorKeyframeTrack(
+                "cloth_shirt.position",
+                [0, 1],
+                [0, 0, 0, 0, 0, 0],
+              ),
+              new QuaternionKeyframeTrack(
+                "cloth_shirt.quaternion",
+                [0, 1],
+                [0, 0, 0, 1, 0, 0, 0, 1],
+              ),
+            ]),
+        ),
+      parser: {
+        associations: new Map([[part, { nodes: 0 }]]),
+        json: { nodes: [{ name: "Outfit" }] },
+      },
+    } as unknown as GLTF;
+    const alternate = weapon
+      ? new AnimationClip(`cloth:walk:${selected.animations!.walk.sha256}`, 1, [
+          new VectorKeyframeTrack(
+            "cloth_shirt.position",
+            [0, 0.5, 1],
+            [0, 0, 0, 0.1, 0.2, 0, 0, 0, 0],
+          ),
+          garment.animations[0]!.tracks[1]!,
+        ])
+      : undefined;
+    if (alternate) {
+      root.userData.characterClothMotionVariants = {
+        walk: [selected.animations!.walk.sha256],
+      };
+      garment.animations.push(alternate);
+    }
+    const original = f.mediaRead.getMockImplementation()!;
+    const release = vi.fn();
+    f.mediaRead.mockImplementation((reference) =>
+      reference.url === shirt.media.url
+        ? { resource: Promise.resolve(garment), release }
+        : original(reference),
+    );
+    const definitions = new Map([
+      ["body", f.body],
+      ["shirt", f.shirt],
+    ]);
+    if (weapon) definitions.set(weapon.profile, weapon);
+    const look = {
+      ...appearance,
+      layers: [
+        ...appearance.layers,
+        ...(weapon ? [{ profile: weapon.profile, slot: "HAND_1", color: "gray" }] : []),
+      ],
+    };
+    const load = () =>
+      loadCharacterModelAppearance(look, "walk", new AbortController().signal, {
+        profiles: definitions,
+      });
+    const actor = await load();
+    expect(actor.clip.tracks).toHaveLength(2);
+    expect(actor.animationSources).toMatchObject({ motions: selected.animations });
+    if (alternate) expect(actor.clip.tracks[0]).toBe(alternate.tracks[0]);
+    else expect(actor.animationSources).toEqual({ motions, cloth: garment.animations });
+    actor.dispose();
+    expect(release).toHaveBeenCalledTimes(1);
+    selected.animations = {
+      ...selected.animations!,
+      walk: { ...selected.animations!.walk, sha256: "f".repeat(64) },
+    };
+    await expect(load()).rejects.toThrow("does not match");
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(f.releases.every((fn) => fn.mock.calls.length > 0)).toBe(true);
+  },
+);
 
 it("loads saved native sources without consulting deployment geometry and releases every lease", async () => {
   const f = setup();

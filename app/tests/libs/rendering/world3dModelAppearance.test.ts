@@ -7,6 +7,10 @@ import {
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
+import {
+  nativeCharacterEquipment,
+  nativeCharacterModel,
+} from "../../setup/nativeCharacterModel";
 
 const profile = (
   id: string,
@@ -51,6 +55,26 @@ const profile = (
 };
 
 describe("3D appearance selection", () => {
+  it("reloads motion selection when a thrown item takes priority without changing physical pieces", () => {
+    const body = nativeCharacterModel("body"),
+      primary = nativeCharacterEquipment(body, "sword"),
+      thrown = nativeCharacterEquipment(body, "knife");
+    body.metadata.category = "body";
+    const definitions = new Map([body, primary, thrown].map((p) => [p.profile, p]));
+    const appearance: SpriteAppearance = {
+      version: 1,
+      body: "male",
+      layers: [
+        { profile: "body", slot: "body", color: "light" },
+        { profile: primary.profile, slot: "HAND_1", color: "gray" },
+        { profile: thrown.profile, slot: "THROWN", color: "gray", mirror: true },
+      ],
+    };
+    const walking = characterModelAppearancePlan(appearance, definitions, "walk"),
+      throwing = characterModelAppearancePlan(appearance, definitions, "throw");
+    expect(walking.map((p) => p.variant)).toEqual(throwing.map((p) => p.variant));
+    expect(characterModelLayoutsMatch(walking, throwing)).toBe(false);
+  });
   it("inherits custom identity colours absent from a garment's populated palettes", () => {
     const body = profile("body", { category: "body" }),
       head = profile("head", { category: "head" }),
