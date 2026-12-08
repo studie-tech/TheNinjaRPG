@@ -452,7 +452,6 @@ function WardrobeColors({
                 onChange={(color) =>
                   onChange({
                     materialColors: {
-                      ...layer.materialColors,
                       [channel]: color === "AUTO" ? null : color,
                     },
                   })
