@@ -227,13 +227,15 @@ describeWithDatabase("native character catalog migration", () => {
         );
         continue;
       }
-      expect(row?.characterManifest).toEqual({
-        format: "model",
-        url,
-        sha256,
-        bytes,
-        category,
-      });
+      expect(row?.characterManifest).toEqual(
+        equipmentPublications.find((publication) => publication.id === id)?.next ?? {
+          format: "model",
+          url,
+          sha256,
+          bytes,
+          category,
+        },
+      );
       expect(row?.characterConfig).toBeNull();
       expect(row?.image).toBe(poster);
     }
@@ -287,6 +289,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["segmented-field-vest", "Segmented field vest"],
       ["field-armguards", "Field armguards"],
       ["leaf-spear", "Leaf spear"],
+      ["field-shoulder-guards", "Field shoulder guards"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -363,6 +366,7 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "segmented-field-vest", name: "Custom field vest" },
       { ...asset, id: "field-armguards", name: "Custom armguards" },
       { ...asset, id: "leaf-spear", name: "Custom spear" },
+      { ...asset, id: "field-shoulder-guards", name: "Custom shoulder guards" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
@@ -413,7 +417,7 @@ describeWithDatabase("native character catalog migration", () => {
     ).toEqual(before);
   });
 
-  it("advances exact garment publications without changing staff metadata and is repeatable", async () => {
+  it("advances exact equipment publications without changing staff metadata and is repeatable", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
@@ -457,7 +461,7 @@ describeWithDatabase("native character catalog migration", () => {
     ).toEqual(after);
   });
 
-  it("preserves edited garment URLs, inline designs, other asset types and differently cased IDs", async () => {
+  it("preserves edited equipment URLs, inline designs, other asset types and differently cased IDs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
@@ -468,16 +472,16 @@ describeWithDatabase("native character catalog migration", () => {
       );
     const savedDesigns = equipmentPublications.map((row, index) => ({
       ...asset,
-      id: index === 3 ? row.id.toUpperCase() : row.id,
+      id: index % 4 === 3 ? row.id.toUpperCase() : row.id,
       characterManifest:
-        index === 0
+        index % 4 === 0
           ? {
               ...row.previous,
               url: "https://uploadthing.b-cdn.net/f/staff-equipment-definition.gz",
             }
           : row.previous,
-      characterConfig: index === 1 ? customCharacterConfig("shirt") : null,
-      type: index === 2 ? ("STATIC" as const) : ("CHARACTER" as const),
+      characterConfig: index % 4 === 1 ? customCharacterConfig("shirt") : null,
+      type: index % 4 === 2 ? ("STATIC" as const) : ("CHARACTER" as const),
     }));
     await db.insert(gameAsset).values(savedDesigns);
     const before = await db.query.gameAsset.findMany({ orderBy: gameAsset.id }),
