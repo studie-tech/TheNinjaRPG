@@ -1529,7 +1529,7 @@ const fertilizeFarmPlots = async (
   now: Date,
 ) => {
   const [updateResult, consumeResult] = await Promise.allSettled([
-    Promise.all(
+    Promise.allSettled(
       plots.map(async ({ id, seedItemId, finishAt }) => {
         if (!seedItemId || !finishAt) return false;
         const result = await updateFarmPlotForFertilize(
@@ -1541,7 +1541,11 @@ const fertilizeFarmPlots = async (
         );
         return result.rowsAffected === 1;
       }),
-    ),
+    ).then((results) => {
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+      return results.map((result) => result.status === "fulfilled" && result.value);
+    }),
     updateUserItemQuantityAtomically({
       client,
       userId,
@@ -1555,7 +1559,8 @@ const fertilizeFarmPlots = async (
   const consumed = consumeResult.status === "fulfilled" && consumeResult.value;
   const isFertilized = !!updates?.every(Boolean);
   if (isFertilized && consumed) return "fertilized" as const;
-  // A thrown plot write may still have fertilized rows; the rollback clears only this request's.
+  // Every plot write must settle before compensation, including siblings of a failed write.
+  // The rollback clears only rows fertilized by this request.
   await Promise.all([
     (!updates || updates.some(Boolean)) &&
       rollbackBulkFertilizer(client, userId, plots, now),

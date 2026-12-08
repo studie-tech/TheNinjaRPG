@@ -31,6 +31,7 @@ import { insertItems, insertUserItems, insertUsers } from "../../../setup/factor
 import { validItemInput } from "../../../setup/items";
 import { queueEnergy } from "../../../setup/queues";
 import {
+  aroundStatements,
   beforeStatements,
   failStatements,
   overrideQuery,
@@ -1694,6 +1695,152 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
       .where(eq(userItem.itemId, "seed-1"));
     expect(seeds.reduce((sum, row) => sum + row.quantity, 0)).toBe(0);
   });
+
+  it.each(["throw", "plotChanged", "stackChanged", "success"] as const)(
+    "settles every fertilizer plot before compensation (%s)",
+    async (outcome) => {
+      await farmer();
+      const database = await getTestDatabase();
+      const finishAt = new Date(Date.now() + 3_600_000);
+      await database.insert(item).values(
+        seedItemRow({
+          id: "fert-1",
+          name: "Compost",
+          isFarmSeed: false,
+          isFarmFertilizer: true,
+          farmTimeReductionSeconds: 60,
+          farmYieldItemId: null,
+        }) as never,
+      );
+      await giveItem("ui-fert", "fert-1", 3);
+      await database.insert(farmPlot).values(
+        [0, 1].map((slotIndex) => ({
+          id: `plot-${slotIndex}`,
+          userId: "farm-user",
+          slotIndex,
+          seedItemId: "seed-1",
+          plantedAt: new Date(),
+          finishAt,
+        })) as never,
+      );
+      const delayed = deferred();
+      const release = deferred();
+      const firstSettled = deferred();
+      const debitSettled = deferred();
+      let writes = 0;
+      let compensated = false;
+      const plots = aroundStatements(
+        database,
+        farmPlot,
+        async (run) => {
+          if (++writes === 1) {
+            try {
+              if (outcome === "throw") throw new Error("Fertilizer plot write failed");
+              if (outcome === "plotChanged") {
+                await database
+                  .update(farmPlot)
+                  .set({ finishAt: new Date(finishAt.getTime() + 1000) })
+                  .where(eq(farmPlot.id, "plot-0"));
+              }
+              return await run();
+            } finally {
+              firstSettled.resolve();
+            }
+          }
+          delayed.resolve();
+          await release.promise;
+          return run();
+        },
+        { when: (values) => values.fertilizerApplied === true },
+      );
+      const debits = aroundStatements(
+        plots,
+        userItem,
+        async (run) => {
+          if (outcome === "stackChanged") {
+            await database
+              .update(userItem)
+              .set({ quantity: 2 })
+              .where(eq(userItem.id, "ui-fert"));
+          }
+          const result = await run();
+          debitSettled.resolve();
+          return result;
+        },
+        { when: (values) => values.quantity === 1 },
+      );
+      const client = aroundStatements(
+        debits,
+        farmPlot,
+        async (run) => {
+          compensated = true;
+          return run();
+        },
+        { when: (values) => values.fertilizerApplied === false },
+      );
+      const api = callerForDatabase(farmingRouter, "farm-user", client);
+      let result: Awaited<ReturnType<typeof api.fertilizeAll>> | undefined;
+      let failure: unknown;
+      let finished = false;
+      const pending = api.fertilizeAll({ userItemId: "ui-fert" }).then(
+        (value) => {
+          result = value;
+          finished = true;
+        },
+        (error: unknown) => {
+          failure = error;
+          finished = true;
+        },
+      );
+      try {
+        await Promise.all([
+          delayed.promise,
+          firstSettled.promise,
+          debitSettled.promise,
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(compensated).toBe(false);
+        expect(finished).toBe(false);
+        expect(
+          await database.query.userItem.findFirst({
+            where: eq(userItem.id, "ui-fert"),
+          }),
+        ).toMatchObject({ quantity: outcome === "stackChanged" ? 2 : 1 });
+      } finally {
+        release.resolve();
+        await pending;
+      }
+      if (outcome === "throw") {
+        expect(failure).toMatchObject({ message: "Fertilizer plot write failed" });
+      } else {
+        expect(failure).toBeUndefined();
+        expect(result?.success).toBe(outcome === "success");
+        if (outcome === "success") {
+          expect(result?.inventoryDeltas).toEqual([
+            { itemId: "fert-1", quantityDelta: -2 },
+          ]);
+        }
+      }
+      expect(compensated).toBe(outcome !== "success");
+      expect(
+        await database.query.userItem.findFirst({ where: eq(userItem.id, "ui-fert") }),
+      ).toMatchObject({
+        quantity: outcome === "success" ? 1 : outcome === "stackChanged" ? 2 : 3,
+      });
+      const storedPlots = await database.query.farmPlot.findMany({
+        where: eq(farmPlot.userId, "farm-user"),
+      });
+      for (const plot of storedPlots) {
+        expect(plot.fertilizerApplied).toBe(outcome === "success");
+        if (outcome !== "success") {
+          expect(plot.finishAt?.getTime()).toBe(
+            finishAt.getTime() +
+              (outcome === "plotChanged" && plot.id === "plot-0" ? 1000 : 0),
+          );
+        }
+      }
+    },
+  );
 
   it("fertilizes the first growing plots the fertilizer stack covers when it cannot cover all", async () => {
     await farmer();
