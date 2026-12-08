@@ -156,7 +156,15 @@ function CharacterPlayground({ userId }: { userId: string }) {
     update((current) => ({
       ...current,
       layers: current.layers.map((layer) => {
-        if (layer.slot === slot) return { ...layer, ...change };
+        if (layer.slot === slot)
+          return {
+            ...layer,
+            ...change,
+            // Merge channel deltas against current state so rapid edits retain other dyes.
+            ...(change.materialColors && {
+              materialColors: { ...layer.materialColors, ...change.materialColors },
+            }),
+          };
         // Face and body use one skin tone, including embedded skin on garments.
         if (
           change.color &&
