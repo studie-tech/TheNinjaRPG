@@ -7,7 +7,15 @@ import type {
   Skeleton,
   SkinnedMesh,
 } from "three";
-import { Matrix3, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import {
+  Box3,
+  BufferAttribute,
+  Matrix3,
+  Matrix4,
+  Mesh,
+  Quaternion,
+  Vector3,
+} from "three";
 import {
   configureCharacterCloth,
   restoreCharacterCloth,
@@ -17,7 +25,7 @@ import {
 const equipment = new WeakMap<Object3D, EquipmentState>();
 const up = new Vector3(0, 1, 0);
 
-/** Retain fitted hand sockets and solid geometry for deterministic, actor-owned equipment drops. */
+/** Retain fitted sockets and solid geometry for deterministic, actor-owned equipment drops. */
 export const configureCharacterEquipment = (
   root: Object3D,
   sockets: readonly Object3D[],
@@ -31,7 +39,7 @@ export const configureCharacterEquipment = (
   const states: HeldEquipment[] = [];
   for (const socket of sockets) {
     const parent = socket.parent;
-    if (!parent) throw new Error("Held equipment needs a hand socket");
+    if (!parent) throw new Error("Dropped equipment needs an attachment joint");
     const inverse = socket.matrixWorld.clone().invert(),
       values: number[] = [],
       transform = new Matrix4(),
@@ -95,7 +103,7 @@ export const configureCharacterEquipment = (
 export const characterEquipmentSockets = (root: Object3D) =>
   equipment.get(root)?.states.map((state) => state.socket) ?? [];
 
-/** Return equipment to its fitted hand before a different motion or a backwards seek. */
+/** Return equipment to its fitted joint before a different motion or a backwards seek. */
 export const restoreCharacterEquipment = (root: Object3D) => {
   restoreCharacterCloth(root);
   for (const state of equipment.get(root)?.states ?? []) {
@@ -119,7 +127,7 @@ export const sampleCharacterEquipment = (
   sampleCharacterCloth(root, clip, seconds);
 };
 
-/** Retain authored hand momentum and a solid landing without advancing the caller's clip clock. */
+/** Retain authored joint momentum and a solid landing without advancing the caller's clip clock. */
 const sampleHeldEquipment = (
   root: Object3D,
   mixer: AnimationMixer,
@@ -152,6 +160,21 @@ const sampleHeldEquipment = (
           .multiply(state.local),
       ),
     );
+    let landingJoints: Vector3[] | undefined;
+    if (
+      held.states.some(
+        ({ parent }) => parent.name !== "hand_r" && parent.name !== "hand_l",
+      )
+    ) {
+      mixer.setTime(clip.duration);
+      root.updateMatrixWorld(true);
+      const inverse = root.matrixWorld.clone().invert();
+      landingJoints = held.states.map(({ parent }) =>
+        new Vector3().setFromMatrixPosition(parent.matrixWorld).applyMatrix4(inverse),
+      );
+      action.enabled = true;
+      action.paused = false;
+    }
     mixer.setTime(release);
     root.updateMatrixWorld(true);
     const inverse = root.matrixWorld.clone().invert();
@@ -191,6 +214,15 @@ const sampleHeldEquipment = (
           0.001,
           (2 * (position.y + velocity.y * duration - floor)) / (duration * duration),
         );
+      // Land beside the joint's final pose so the falling figure cannot land on a loose accessory.
+      if (state.parent.name !== "hand_r" && state.parent.name !== "hand_l") {
+        const width = new Box3()
+          .setFromBufferAttribute(new BufferAttribute(state.points, 3))
+          .applyMatrix4(held.matrix)
+          .getSize(new Vector3()).x;
+        const target = (landingJoints?.[index]?.x ?? position.x) + width / 2 + 0.25;
+        velocity.x = Math.max(velocity.x, (target - position.x) / duration);
+      }
       return { position, rotation, resting, scale, duration, floor, velocity, gravity };
     });
     held.frames.set(clip, frames);
