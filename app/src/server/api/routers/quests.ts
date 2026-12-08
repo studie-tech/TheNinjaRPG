@@ -192,6 +192,7 @@ import {
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
 import { invalidateAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
+import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import {
@@ -977,6 +978,8 @@ export const questsRouter = createTRPCRouter({
       if (definitionWrite.rowsAffected === 0)
         return errorResponse("Quest changed while saving. Refresh and try again.");
       await invalidateAchievementCatalogue();
+      // Publishing or unpublishing decides whether players see the NPCs that give this quest.
+      if (entry.hidden !== data.hidden) await invalidateOverworldSectorPlacements();
       await Promise.all([
         // Village Missions retire personal attempts without granting completions
         // or reclassifying completed history as collective progress.

@@ -17,8 +17,14 @@ const STALE_SECTOR = 10;
 const dialect = new MySqlDialect();
 const queryParams = (options: { where: SQL }) =>
   dialect.sqlToQuery(options.where).params;
-const placement = (sector: number, isAi: boolean | null = true) => ({
+/** `pool` lists each pool quest's hidden flag; staff build event quest givers hidden. */
+const placement = (
+  sector: number,
+  isAi: boolean | null = true,
+  pool: boolean[] = [],
+) => ({
   id: `npc-${sector}`,
+  questPool: pool.map((hidden, i) => ({ questId: `pool-${i}`, quest: { hidden } })),
   aiTemplateUserId: "npc",
   interactionType: "FRIENDLY",
   sectorType: "specific",
@@ -50,6 +56,7 @@ const makeCaller = (
     waitForUser?: boolean;
     activeHistory?: unknown[];
     questData?: UserData["questData"];
+    role?: UserData["role"];
   } = {},
 ) => {
   const user = {
@@ -59,7 +66,7 @@ const makeCaller = (
     villageId: null,
     rank: "JONIN",
     questData: options.questData ?? [],
-    role: "USER",
+    role: options.role ?? "USER",
   };
   const userGate = deferred<typeof user>();
   const findUser = vi.fn(() =>
@@ -225,6 +232,62 @@ describe("travel.getSectorData query scheduling", () => {
     expect(result.overworldAis?.map((p) => p.npcPlacementId)).toEqual([
       `npc-${SECTOR}`,
     ]);
+  });
+
+  it.each([
+    ["a player", "USER", [true, true], false],
+    ["event staff", "EVENT", [true, true], true],
+    ["a player once one quest is published", "USER", [true, false], true],
+  ] as const)(
+    "shows a quest giver with only hidden pool quests to %s: %s",
+    async (_who, role, pool, shown) => {
+      const test = makeCaller({
+        role,
+        placements: [placement(SECTOR, true, [...pool])],
+      });
+      const result = await test.caller.getSectorData({ sector: SECTOR });
+      expect(result.overworldAis?.map((p) => p.npcPlacementId)).toEqual(
+        shown ? [`npc-${SECTOR}`] : [],
+      );
+    },
+  );
+
+  it("keeps an unpublished quest giver for a player whose active quest points at it", async () => {
+    const npc = placement(SECTOR, true, [true]);
+    const objective = MoveToObjective.parse({
+      id: "STARTING",
+      task: "move_to_location",
+      overworldPlacementId: npc.id,
+      structureAssetId: "shrine",
+    });
+    const test = makeCaller({
+      placements: [npc],
+      questData: [
+        QuestTracker.parse({
+          id: "bound-quest",
+          goals: [ObjectiveTracker.parse({ id: "STARTING" })],
+        }),
+      ],
+      activeHistory: [
+        {
+          id: "history",
+          questId: "bound-quest",
+          questType: "mission",
+          completed: 0,
+          endAt: null,
+          quest: {
+            id: "bound-quest",
+            questType: "mission",
+            hidden: false,
+            retryDelay: "none",
+            consecutiveObjectives: true,
+            content: { objectives: [objective], reward: {} },
+          },
+        },
+      ],
+    });
+    const result = await test.caller.getSectorData({ sector: SECTOR });
+    expect(result.overworldAis?.map((p) => p.npcPlacementId)).toEqual([npc.id]);
   });
 
   it("loads history for an AI in the neighboring window while withholding remote NPC actions", async () => {

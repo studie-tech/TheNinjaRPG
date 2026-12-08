@@ -265,6 +265,53 @@ describeWithDatabase("overworld interaction profile updates", () => {
     ).toMatchObject({ success: true, userPatch: {} });
   });
 
+  it.each([
+    ["USER", true, "Christmas Tree has nothing for you yet. Check back later."],
+    ["USER", false, "The NPC has nothing available for you right now."],
+    ["EVENT", true, "The NPC has nothing available for you right now."],
+  ] as const)(
+    "explains an empty quest giver to a %s when its pool is hidden=%s",
+    async (role, hidden, message) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ username: "Christmas Tree" })
+        .where(eq(userData.userId, "npc-cache-template"));
+      await db
+        .update(userData)
+        .set({ role })
+        .where(eq(userData.userId, "npc-cache-actor"));
+      await insertQuests([
+        {
+          id: "cache-npc-quest",
+          // NPCs cannot hand out errands, so the quest is ineligible whether published or not.
+          questType: "errand",
+          hidden,
+          content: {
+            objectives: [
+              AllObjectives.parse({ id: "train", task: "stats_trained", value: 50 }),
+            ],
+            reward: ObjectiveReward.parse({}),
+            sceneBackground: "",
+            sceneCharacters: [],
+          },
+        },
+      ]);
+      await db.insert(overworldAiPlacementQuest).values({
+        placementId: "cache-giver",
+        questId: "cache-npc-quest",
+        chance: 100,
+      });
+      const { caller } = await prepared();
+      expect(
+        await caller.interactWithOverworldAi({
+          placementId: "cache-giver",
+          positionVersion: 0,
+        }),
+      ).toMatchObject({ success: true, message, userPatch: {} });
+    },
+  );
+
   it.each([false, true])(
     "reconciles an empty NPC interaction through Sector with deferred ANBU cleanup=%s",
     async (cleanup) => {

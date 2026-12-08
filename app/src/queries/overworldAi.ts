@@ -60,6 +60,11 @@ export const selectActiveSectorPlacements = (client: Pick<DrizzleClient, "query"
           },
         },
       },
+      // Whether the pool is all unpublished decides who sees a quest giver; ids stay server-side.
+      questPool: {
+        columns: { questId: true },
+        with: { quest: { columns: { hidden: true } } },
+      },
     },
   });
 
@@ -116,7 +121,7 @@ export const fetchPlacement = async (client: DrizzleClient, placementId: string)
     },
     with: {
       questPool: { columns: { questId: true, chance: true } },
-      aiTemplate: { columns: { isAi: true } },
+      aiTemplate: { columns: { isAi: true, username: true } },
     },
   });
 

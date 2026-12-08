@@ -35,7 +35,11 @@ import {
   maskWarObjectives,
   withMercenaryParticipation,
 } from "@/libs/objectiveWar";
-import { placementCopiesInSector, placementToSectorUser } from "@/libs/overworldAi";
+import {
+  isPlacementShownToViewer,
+  placementCopiesInSector,
+  placementToSectorUser,
+} from "@/libs/overworldAi";
 import { calcActiveUserRegen, calcMaxEnergy, getEffectiveLevel } from "@/libs/profile";
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { boostPvpGain, getPvpBoost } from "@/libs/pvpExperience";
@@ -155,6 +159,7 @@ import {
 } from "@/server/utils/villageDuty";
 import { canEnterWarCamp, fetchWarCampEntry } from "@/server/utils/warMercenary";
 import { groupBy } from "@/utils/grouping";
+import { canPlayHiddenQuests, getContentRole } from "@/utils/permissions";
 import { regenTicksSince, secondsFromNow } from "@/utils/time";
 import type { QuestTrackerType } from "@/validators/objectives";
 import {
@@ -529,8 +534,19 @@ export const travelRouter = createTRPCRouter({
             villageData?.structures,
           )
         : [];
+      const activeQuests = getUserQuests({ ...user, userQuests, completedQuests });
+      const boundPlacementIds = new Set(
+        activeQuests.flatMap((entry) =>
+          entry.content.objectives.map((objective) => objective.overworldPlacementId),
+        ),
+      );
+      const viewerSees = {
+        canPlayHiddenQuests: canPlayHiddenQuests(getContentRole(user)),
+        boundPlacementIds,
+      };
       const overworldAis = placements.flatMap((p) => {
         if (!p.aiTemplate?.isAi) return [];
+        if (!isPlacementShownToViewer(p, viewerSees)) return [];
         const template = {
           ...p.aiTemplate,
           sheets: snapshotSpriteAnimations(p.aiTemplate.spriteAnimationBindings),
@@ -553,12 +569,6 @@ export const travelRouter = createTRPCRouter({
         );
       });
 
-      const activeQuests = getUserQuests({ ...user, userQuests, completedQuests });
-      const boundPlacementIds = new Set(
-        activeQuests.flatMap((entry) =>
-          entry.content.objectives.map((objective) => objective.overworldPlacementId),
-        ),
-      );
       const questPlacements = placements
         .filter(
           (p) =>
