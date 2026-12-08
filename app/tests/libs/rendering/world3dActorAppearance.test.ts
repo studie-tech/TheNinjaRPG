@@ -6,6 +6,64 @@ const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
 it.each([
+  [
+    "ai-sprite-20261018-cmDVrDjtqNZx0-5drdUFg-main-a806a1211160.webp",
+    "ragged-wrap-tunic",
+    "hair-short",
+    undefined,
+  ],
+  [
+    "ai-sprite-20261018-UrAEVY5QvtQqKs-XB92PX-main-66ecba90b2d4.webp",
+    "field-wrap-top",
+    "hair-low-knot",
+    undefined,
+  ],
+  [
+    "ai-sprite-20261018-wx3d7Kei4hg4oFdyC_RzA-main-6b13f590ed49.webp",
+    "ragged-wrap-tunic",
+    "hair-flowing",
+    "katana",
+  ],
+  [
+    "ai-sprite-20261018-xGoYjB_ZkuHH8WPWRGapd-main-790ad439d27d.webp",
+    "wind-robe",
+    "hairstyle-8ce97878bc",
+    undefined,
+  ],
+] as const)(
+  "keeps field outfits scoped to their authored NPC art %s",
+  (file, top, hair, weapon) => {
+    const image = `https://uploadthing.b-cdn.net/f/${file}`,
+      look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+    expect(look?.body).toBe("male");
+    expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(top);
+    expect(look?.layers.find((layer) => layer.slot === "hair")?.profile).toBe(hair);
+    expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(weapon);
+    expect(look?.layers.find((layer) => layer.slot === "BACK")?.profile).toBe(
+      top === "wind-robe" ? "wind-mantle" : undefined,
+    );
+    expect(
+      resolveWorldActorAppearance({
+        isNpc: true,
+        avatarLight: `https://ui0arpl8sm.ufs.sh/f/${file}?width=128`,
+      }),
+    ).toBe(look);
+    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+    ).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Female" });
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image,
+        spriteAppearance: player,
+      }),
+    ).toBe(player);
+  },
+);
+
+it.each([
   ["ai-sprite-20261018-SJs7nn-cUwy-VtLt_vMwC-main-1ce543afc1c1.webp", "katana", false],
   ["ai-sprite-20261018-2ZF5jMvECgiNBgrr4icqk-main-bed7ec52b7fd.webp", "dagger", true],
 ] as const)(

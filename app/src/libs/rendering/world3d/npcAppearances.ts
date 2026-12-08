@@ -21,6 +21,285 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "hair",
+            profile: "hair-short",
+            color: "gray",
+          },
+          {
+            slot: "legs",
+            profile: "training-wrap-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "ragged-wrap-tunic",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "cloth-wrist-wraps",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "black",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-cmDVrDjtqNZx0-5drdUFg-main-a806a1211160.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-knot",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "training-wrap-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "field-wrap-top",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              secondary: "black",
+              trim: "black",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "cloth-wrist-wraps",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "black",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-UrAEVY5QvtQqKs-XB92PX-main-66ecba90b2d4.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-flowing",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "training-wrap-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "ragged-wrap-tunic",
+            color: "black",
+            materialColors: {
+              cloth: "charcoal",
+              secondary: "black",
+              trim: "black",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "katana",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              leather: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "cloth-wrist-wraps",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "black",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-wx3d7Kei4hg4oFdyC_RzA-main-6b13f590ed49.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hairstyle-8ce97878bc",
+            color: "green",
+          },
+          {
+            slot: "legs",
+            profile: "training-wrap-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "wind-robe",
+            color: "green",
+            materialColors: {
+              cloth: "wind",
+              secondary: "wind-mark",
+              gem: "wind-mark",
+              leather: "black",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "wind-mantle",
+            color: "green",
+            materialColors: {
+              cloth: "wind",
+              secondary: "wind-mark",
+              trim: "wind-edge",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-xGoYjB_ZkuHH8WPWRGapd-main-790ad439d27d.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
             profile: "hair-low-spikes",
             color: "black",
           },
