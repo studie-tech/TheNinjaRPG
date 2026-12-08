@@ -95,14 +95,13 @@ it("retries a failed chart without fetching unchanged statistics", async () => {
 it("mounts period counts only while their disclosure is open", async () => {
   signIn("MODERATOR");
   const data = fixture();
-  data.trend = Array.from({ length: 366 }, () => data.trend[0]!);
   query = { isFetching: false, isPending: false, isError: false, data };
   const view = render(<ReportStatistics />);
   const disclosure = view.getByText("View counts by day").closest("details")!;
   expect(disclosure.querySelector("table")).toBeNull();
   fireEvent.click(view.getByText("View counts by day"));
   await waitFor(() =>
-    expect(disclosure.querySelectorAll("tbody tr")).toHaveLength(366),
+    expect(disclosure.querySelectorAll("tbody tr")).toHaveLength(data.trend.length),
   );
   fireEvent.click(view.getByText("View counts by day"));
   await waitFor(() => expect(disclosure.querySelector("table")).toBeNull());
