@@ -14,15 +14,19 @@ import { cn } from "@/libs/shadui";
 export const DockHighlight = ({
   active,
   pointerClassName = "right-6",
+  dimsPage = true,
   children,
 }: {
   active: boolean;
   /** Where along the control the hand points. */
   pointerClassName?: string;
+  /** Dims the page behind the dock; off where the page keeps a highlight of its own. */
+  dimsPage?: boolean;
   children: ReactNode;
 }) => (
   <div className="relative" data-tutorial-dock-highlight={active ? "" : undefined}>
     {active &&
+      dimsPage &&
       createPortal(
         // Below the open lesson's dock (z-[61]); page controls stay reachable.
         <div

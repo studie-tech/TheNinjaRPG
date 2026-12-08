@@ -428,6 +428,24 @@ describe("TUTORIAL_STEPS", () => {
     }
   });
 
+  it("tells a player on a lesson that only shows something to tap Next, not to wait", () => {
+    // Outside a fight, Next is the only way on, so the call to action names it.
+    const nextLessons = TUTORIAL_STEPS.filter(
+      (step) => step.showNextButton && step.page !== "/combat",
+    );
+    expect(nextLessons.map((step) => step.id)).toEqual([
+      "tools-energy",
+      "tools-queue-check",
+      "tools-jutsu-check",
+    ]);
+    for (const step of nextLessons) {
+      expect(step.action).toMatch(/tap Next/i);
+      // A queue trains on its own; how long it takes is the game's to show.
+      const words = `${String(step.description)} ${step.action}`.toLowerCase();
+      expect(words).not.toMatch(/\b(minute|second|hour)s?\b|once your energy is back/);
+    }
+  });
+
   it("has no Next past Sonic Slash, which the starter quest cannot go on without", () => {
     expect(stepBlock(TUTORIAL_JUTSU_PICK_STEP_ID)).not.toContain("showNextButton");
     expect(stepBlock(TUTORIAL_JUTSU_PICK_STEP_ID)).toContain(

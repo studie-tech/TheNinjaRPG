@@ -8,6 +8,7 @@ import * as client from "@/app/_trpc/client";
 import * as sortableList from "@/components/ui/sortable-list";
 import {
   IMG_URL_ASSISTANT,
+  IMG_URL_HANDPOINTER,
   OrderedQuestTypesInTutorial,
   TUTORIAL_ITEM_ID,
   TUTORIAL_STEPS_COUNT,
@@ -641,6 +642,77 @@ describe("step overrides", () => {
         fingerprint: TUTORIAL_STEPS_FINGERPRINT,
       }),
     );
+  });
+});
+
+describe("lessons that wait for Next", () => {
+  const nudged = () => document.body.querySelector("[data-tutorial-dock-highlight]");
+  const drawnHands = () =>
+    (image.default as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .map(([props]) => props)
+      .filter((props) => props?.src === IMG_URL_HANDPOINTER);
+
+  it.each(["tools-energy", "tools-queue-check", "tools-jutsu-check"])(
+    "keeps Next of %s under the scrolling text and points at it once the player idles",
+    (stepId) => {
+      vi.useFakeTimers();
+      const index = TUTORIAL_STEPS.findIndex((step) => step.id === stepId);
+      const step = TUTORIAL_STEPS[index]!;
+      const view = show(
+        index,
+        step.id === TUTORIAL_QUEUE_CHECK_STEP_ID ? queuedEnergy : {},
+        undefined,
+        <Target id={step.elementIds![0]!} />,
+      );
+      const next = view.getByRole("button", { name: "Next" });
+      // The footer stays in view however far the lesson's text scrolls.
+      expect(next.closest(".overflow-y-auto")).toBeNull();
+      expect(next.closest("fieldset")?.textContent).toContain(step.action!);
+      expect(nudged()).toBeNull();
+
+      act(() => vi.advanceTimersByTime(idleWaitMs(index) - 1));
+      expect(nudged()).toBeNull();
+      (image.default as unknown as ReturnType<typeof vi.fn>).mockClear();
+      act(() => vi.advanceTimersByTime(1));
+      expect(nudged()?.contains(view.getByRole("button", { name: "Next" }))).toBe(true);
+      // One hand, on Next; the page keeps the lesson's highlight and no second dim.
+      const hands = drawnHands();
+      expect(hands.length).toBeGreaterThan(0);
+      expect(hands.some((props) => "data-spotlight-keep" in props)).toBe(false);
+      expect(overlay()?.querySelector("[data-spotlight-press]")).toBeTruthy();
+      expect(
+        document.body.querySelectorAll("div[data-battle-focus-layer].bg-black\\/55"),
+      ).toHaveLength(0);
+      vi.useRealTimers();
+    },
+  );
+
+  it("waits again while the player keeps acting on the page", () => {
+    vi.useFakeTimers();
+    const index = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-jutsu-check");
+    show(index, {}, undefined, <Target id="tutorial-jutsu-queue" />);
+    act(() => vi.advanceTimersByTime(idleWaitMs(index) - 1_000));
+    fireEvent.pointerDown(document.body);
+    act(() => vi.advanceTimersByTime(9_000));
+    expect(nudged()).toBeNull();
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(nudged()).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("leaves a fight's Next lessons unmarked", () => {
+    vi.useFakeTimers();
+    const index = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-battlefield");
+    const view = show(
+      index,
+      { status: "BATTLE", battleId: "battle" },
+      "/combat",
+      <Target id="tutorial-combat-field" />,
+    );
+    act(() => vi.advanceTimersByTime(idleWaitMs(index) * 2));
+    expect(view.getByRole("button", { name: "Next" })).toBeTruthy();
+    expect(nudged()).toBeNull();
+    vi.useRealTimers();
   });
 });
 

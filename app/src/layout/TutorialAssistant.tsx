@@ -688,6 +688,9 @@ const PlayerTutorialAssistant: React.FC<
   const isQueueTrained =
     currentStep?.id === TUTORIAL_QUEUE_CHECK_STEP_ID && !userData?.hasEnergyQueue;
   const offersNext = !!currentStep?.showNextButton || hasBonded || isWellFed;
+  // A lesson that only shows something waits for Next, and a player still idle once it
+  // has been read is shown where Next is. A fight's lessons ride along the battle instead.
+  const nudgesNext = offersNext && pathname !== "/combat";
 
   // Enter or ArrowRight presses the step's Next button
   useEffect(() => {
@@ -898,7 +901,8 @@ const PlayerTutorialAssistant: React.FC<
   // player has had time to read it, quote included, and then done nothing for a few
   // seconds; any tap or key press shows they are acting, and restarts a plain wait. A
   // dialog over the page has the player's attention, so the wait does not end under it.
-  // So does one whose answer or reward a scene on this page holds.
+  // So does one whose answer or reward a scene on this page holds, and a lesson waiting
+  // for Next marks that button after the same wait.
   const isInStoryScene =
     !!currentStep?.scenePage && isTutorialPageMatch(currentStep.scenePage, pathname);
   const teachesInGame = !!currentStep?.teachOnPage || isInStoryScene;
@@ -911,14 +915,22 @@ const PlayerTutorialAssistant: React.FC<
     : 0;
   const [idleKey, setIdleKey] = useState<string>();
   useEffect(() => {
-    const isWaited = isOnTheWay || (teachesInGame && isOwnLessonShown);
+    const isWaited = isOnTheWay || ((teachesInGame || nudgesNext) && isOwnLessonShown);
     if (!lessonKey || !isWaited || idleKey === lessonKey) return;
     const idleMs = SHORTCUT_IDLE_SECONDS * 1000;
     return waitForIdle(idleMs, () => setIdleKey(lessonKey), {
       firstMs: readingMs + idleMs,
       canEnd: () => !hasOpenModalDialog(),
     });
-  }, [lessonKey, isOnTheWay, teachesInGame, isOwnLessonShown, idleKey, readingMs]);
+  }, [
+    lessonKey,
+    isOnTheWay,
+    teachesInGame,
+    nudgesNext,
+    isOwnLessonShown,
+    idleKey,
+    readingMs,
+  ]);
   const isModalDialogOpen = useIsModalDialogOpen();
   const isScenePlaying = useAtomValue(storyScenePlayingAtom);
   const spokenStep = useAtomValue(spokenStepAtom);
@@ -1165,6 +1177,9 @@ const PlayerTutorialAssistant: React.FC<
   const isHighlightNext = !!currentTutorialStep?.showNextButton && !elementAction;
   // Point at the highlight only when the step wants it pressed.
   const showPointer = !!stepAction || isHighlightNext;
+  // An idle player is pointed at Next itself, and the highlight keeps its ring alone.
+  const isNextNudged =
+    isHighlightNext && nudgesNext && idleKey === lessonKey && !isModalDialogOpen;
 
   // If showing the special Game Menu tutorial
   if (showGameMenuTutorial) {
@@ -1459,21 +1474,29 @@ const PlayerTutorialAssistant: React.FC<
   const renderNextRow = (isSkip: boolean) => (
     <div className="flex items-center justify-end gap-3">
       {isSkip && <span className="text-muted-foreground text-sm">Stuck here?</span>}
-      <Button
-        size="lg"
-        variant={isSkip ? "outline" : "default"}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          handleNextStep();
-        }}
+      {/* The highlight stays lit on the page, so the nudge leaves it undimmed, and the
+      hand keeps to the button's edge, clear of the call to action's words above it. */}
+      <DockHighlight
+        active={!isSkip && isNextNudged}
+        dimsPage={false}
+        pointerClassName="right-1"
       >
-        {isSkip && !currentTutorialStep.showNextButton
-          ? "Skip this step"
-          : (currentTutorialStep.nextLabel ??
-            (stepNumber === TUTORIAL_STEPS.length - 1 ? "Finish" : "Next"))}
-        <ArrowRight className="ml-2 h-5 w-5" />
-      </Button>
+        <Button
+          size="lg"
+          variant={isSkip ? "outline" : "default"}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleNextStep();
+          }}
+        >
+          {isSkip && !currentTutorialStep.showNextButton
+            ? "Skip this step"
+            : (currentTutorialStep.nextLabel ??
+              (stepNumber === TUTORIAL_STEPS.length - 1 ? "Finish" : "Next"))}
+          <ArrowRight className="ml-2 h-5 w-5" />
+        </Button>
+      </DockHighlight>
     </div>
   );
 
@@ -1510,7 +1533,7 @@ const PlayerTutorialAssistant: React.FC<
             scene={highlight.scene}
             marks={marks}
             ping={showPointer}
-            pointer={showPointer}
+            pointer={showPointer && !isNextNudged}
             shape={highlight.shape}
             pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
@@ -1536,8 +1559,12 @@ const PlayerTutorialAssistant: React.FC<
               : `${currentTutorialStep.id}:${isModalDialogOpen ? "dialog" : "page"}`
           }
           action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
+          // A call to press Next names the dock's own button, not the highlight.
           onAction={
-            highlight && highlight.stepId === currentTutorialStep.id && !sceneLead
+            highlight &&
+            highlight.stepId === currentTutorialStep.id &&
+            !sceneLead &&
+            !isHighlightNext
               ? () => revealTutorialTarget(highlight.elementId)
               : undefined
           }
