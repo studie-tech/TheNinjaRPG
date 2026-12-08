@@ -100,10 +100,16 @@ const Logbook: React.FC = () => {
       id="tutorial-logbook"
       title="Logbook"
       subtitle="Character Activities"
-      initialBreak={true}
       padding={false}
       topRightContent={
-        <NavTabs id="logbook-toggle" current={tab} options={tabs} setValue={setTab} />
+        <NavTabs
+          id="logbook-toggle"
+          current={tab}
+          options={tabs}
+          setValue={setTab}
+          // The open tab is not the next thing to press, so tutorial rings skip it.
+          itemId={(option) => (option === tab ? undefined : `tutorial-${option}`)}
+        />
       }
     >
       <PendingRewardChoices />

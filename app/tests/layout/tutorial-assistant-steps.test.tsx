@@ -1546,7 +1546,17 @@ describe("quest steps", () => {
     const [first, ...rest] = claimSteps;
     expect(first?.id).toBe("combat-claim-reward");
     expect(first?.teachOnPage).toBe(true);
-    expect(first?.elementIds?.[0]).toBe("tutorial-objective-claim");
+    // Without the Claim on screen, the way back to it: the profile's Character tab, then
+    // the logbook's Active tab.
+    expect(first?.elementIds).toEqual([
+      "tutorial-objective-claim",
+      "tutorial-Character",
+      "tutorial-Active",
+    ]);
+    expect(Object.keys(first?.elementActions ?? {})).toEqual([
+      "tutorial-Character",
+      "tutorial-Active",
+    ]);
     expect(rest.map((step) => [step.id, !!step.questsTab, step.scenePage])).toEqual([
       ["tools-claim-jutsu", true, undefined],
       ["mission-claim-pup", false, "/travel"],
