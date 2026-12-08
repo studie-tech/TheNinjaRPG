@@ -115,13 +115,28 @@ export const configureWorldWaterMaterial = (
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
-      `attribute float waterLive;\nvarying vec3 vWaterPosition;\nvarying float vWaterLive;\n${shader.vertexShader}`.replace(
+      `attribute float waterLive;\nattribute float waterShore;\nvarying vec3 vWaterPosition;\nvarying float vWaterLive;\nvarying float vWaterShore;\n${shader.vertexShader}`.replace(
         "#include <worldpos_vertex>",
         `#include <worldpos_vertex>
          vWaterPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
-         vWaterLive = waterLive;`,
+         vWaterLive = waterLive;
+         vWaterShore = waterShore;`,
       );
     shader.fragmentShader = `${fragment}\n${shader.fragmentShader}`
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+       if (vWaterLive > 0.0 && vWaterShore < 0.9) {
+         float shallow = 1.0 - smoothstep(0.0, 0.9, vWaterShore);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.38, 0.31), shallow * 0.55);
+         float phase = worldWaterMotion.x * 0.0981747704 * worldWaterMotion.w;
+         float breakup = sin(dot(vWaterPosition.xz, vec2(5.1, 3.7)) + sin(dot(vWaterPosition.xz, vec2(-2.3, 4.9))) - phase * 4.0);
+         float foam = (1.0 - smoothstep(0.01, 0.08 + breakup * 0.025, vWaterShore))
+           * (0.35 + 0.65 * smoothstep(-0.7, 0.6, breakup)) * vWaterLive;
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.76, 0.70), foam * 0.45);
+         diffuseColor.a = mix(diffuseColor.a, 0.88, foam);
+       }`,
+      )
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
@@ -144,7 +159,7 @@ export const configureWorldWaterMaterial = (
        }`,
       );
   };
-  material.customProgramCacheKey = () => `${key}/world-water-v1`;
+  material.customProgramCacheKey = () => `${key}/world-water-v2`;
   return () => {
     disposed = true;
     bound?.users.delete(mesh);
@@ -156,6 +171,7 @@ const fragment = `
   uniform vec4 worldWaterMotion;
   varying vec3 vWaterPosition;
   varying float vWaterLive;
+  varying float vWaterShore;
   vec2 worldWaterSlope(vec2 p) {
     float t = worldWaterMotion.x * 0.0981747704;
     vec2 slope = vec2(0.82, 0.57) * cos(dot(p, vec2(1.13, 0.78)) - t * 5.0) * 0.18

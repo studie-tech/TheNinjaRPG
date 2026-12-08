@@ -83,6 +83,12 @@ it("keeps water and ice in one pass with a one-byte motion mask and unchanged pi
   expect(mask.normalized).toBe(true);
   expect(mask.array).toBeInstanceOf(Uint8Array);
   expect(mask.array.byteLength).toBe(vertices.count);
+  const shore = f.mesh.geometry.getAttribute("waterShore");
+  expect(shore.normalized).toBe(true);
+  expect(shore.array).toBeInstanceOf(Uint8Array);
+  expect(shore.array.byteLength).toBe(vertices.count);
+  // Open oceans, including unloaded sector boundaries, must not invent a foam rim.
+  expect([...shore.array].every((value) => value === 255)).toBe(true);
   for (const [i, owner] of f.data.water.tileIndices.entries())
     for (let vertex = i * 3; vertex < i * 3 + 3; vertex++)
       expect(mask.getX(vertex)).toBe(f.data.tiles[owner]!.frozen ? 0 : 1);
@@ -141,6 +147,7 @@ it("keeps all-frozen terrain rigid without registering motion or scheduling a wa
   f.draw();
   await Promise.resolve();
   expect(f.mesh.geometry.hasAttribute("waterLive")).toBe(false);
+  expect(f.mesh.geometry.hasAttribute("waterShore")).toBe(false);
   expect(f.shader.uniforms.worldWaterMotion).toBeUndefined();
   expect(f.water.isMoving()).toBe(false);
   expect(f.invalidate).not.toHaveBeenCalled();

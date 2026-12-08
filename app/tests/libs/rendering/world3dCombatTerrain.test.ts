@@ -8,7 +8,11 @@ import {
   createWorldCombatTerrain,
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import {
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
 
 const battle = (background: ReturnedBattle["background"] = "ground") =>
   ({ id: "battle", width: 12, height: 10, background }) as ReturnedBattle;
@@ -95,7 +99,19 @@ describe("physical combat terrain", () => {
     if (!(fills instanceof Mesh)) throw new Error("Highlight surface is missing");
     const vertices = fills.geometry.getAttribute("position"),
       tint = fills.geometry.getAttribute("color");
-    expect(vertices.count).toBe(data.grid.size * 6 * 3);
+    // Coastal water can subdivide its face; targeting must still cover every hex exactly once.
+    let area = 0;
+    for (let i = 0; i < vertices.count; i += 3)
+      area +=
+        ((vertices.getZ(i + 1) - vertices.getZ(i)) *
+          (vertices.getX(i + 2) - vertices.getX(i)) -
+          (vertices.getX(i + 1) - vertices.getX(i)) *
+            (vertices.getZ(i + 2) - vertices.getZ(i))) /
+        2;
+    expect(area).toBeCloseTo(
+      ((data.grid.size * 3 * Math.sqrt(3)) / 2) * WORLD_HEX_RADIUS ** 2,
+      3,
+    );
     expect(tint.itemSize).toBe(4);
     const outlines = terrain.container.getObjectByName("combat-target-outlines");
     const grid = terrain.container.getObjectByName("combat-hex-grid");
