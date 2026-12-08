@@ -579,58 +579,48 @@ export const occupationRouter = createTRPCRouter({
           }
         : undefined;
       const craftedAt = getNextUserSnapshotAt(user.updatedAt);
-      // The materials are taken first, each stack under its own quantity guard, and only
-      // then does the snapshot claim award the experience and quest progress; a failed
-      // take or claim returns what was taken. The crafted stacks and cooking job are
-      // written once both hold. Should the crafted stacks fail to write, the materials are
-      // returned while the claimed experience stays, the player's side of the error.
-      const takes = await Promise.allSettled(
-        allConsumptions.map((consumption) =>
-          takeCraftMaterial(ctx.drizzle, ctx.userId, consumption),
-        ),
-      );
-      const taken = takes.map((take) => take.status === "fulfilled" && take.value);
-      if (taken.some((ok) => !ok)) {
-        await returnCraftMaterials(
-          ctx.drizzle,
-          ctx.userId,
-          materials.filter((_, index) => taken[index]),
+      const materialConflict = Symbol("materialConflict");
+      // One statement cannot insert crafted stacks and a cooking receipt into different
+      // tables while claiming the user and debiting material stacks. Keep these writes
+      // atomic so a failed debit or insert cannot award progress or leave unpaid receipts.
+      try {
+        const craftCommitted = await retryOnDeadlock(() =>
+          ctx.drizzle.transaction(async (tx) => {
+            const claimResult = await updateUserDataForCraftItem(
+              tx,
+              user,
+              expGain,
+              questDataForDb,
+              ctx,
+              craftedAt,
+              readiness,
+            );
+            if (claimResult.rowsAffected !== 1) return false;
+
+            for (const consumption of allConsumptions) {
+              if (!(await takeCraftMaterial(tx, ctx.userId, consumption))) {
+                throw materialConflict;
+              }
+            }
+
+            await insertUserItems(tx, craftingItemValues);
+            if (cookingJob) await insertUserCookingJobForCraftItem(tx, cookingJob);
+            return true;
+          }),
         );
-        const failure = takes.find((take) => take.status === "rejected");
-        if (failure) throw failure.reason;
-        return errorResponse(
-          "Could not start crafting — materials changed, please try again",
-        );
-      }
-      const claimResult = await updateUserDataForCraftItem(
-        ctx.drizzle,
-        user,
-        expGain,
-        questDataForDb,
-        ctx,
-        craftedAt,
-        readiness,
-      ).catch(async (error: unknown) => {
-        await returnCraftMaterials(ctx.drizzle, ctx.userId, materials);
+        if (!craftCommitted) {
+          return errorResponse(
+            "Could not start crafting — state changed, please try again",
+          );
+        }
+      } catch (error) {
+        if (error === materialConflict) {
+          return errorResponse(
+            "Could not start crafting — materials changed, please try again",
+          );
+        }
         throw error;
-      });
-      if (claimResult.rowsAffected !== 1) {
-        await returnCraftMaterials(ctx.drizzle, ctx.userId, materials);
-        return errorResponse(
-          "Could not start crafting — state changed, please try again",
-        );
       }
-      const [craftedInsert, cookingInsert] = await Promise.allSettled([
-        insertUserItems(ctx.drizzle, craftingItemValues),
-        cookingJob
-          ? insertUserCookingJobForCraftItem(ctx.drizzle, cookingJob)
-          : undefined,
-      ]);
-      if (craftedInsert.status === "rejected") {
-        await returnCraftMaterials(ctx.drizzle, ctx.userId, materials);
-        throw craftedInsert.reason;
-      }
-      if (cookingInsert.status === "rejected") throw cookingInsert.reason;
 
       user.updatedAt = craftedAt;
       user.craftingExperience += expGain;

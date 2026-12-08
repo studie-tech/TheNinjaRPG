@@ -30,7 +30,7 @@ const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
   transformSync(source: string): string;
 };
 const start = source.indexOf("  const { data } = api.travel.getSectorData.useQuery(");
-const end = source.indexOf("  const villageData = data?.village;", start);
+const end = source.indexOf("  const villageStructures = useSectorStructures(", start);
 const dungeonStart = source.indexOf("  const {\n    data: sectorDungeons,", end);
 const dungeonEnd = source.indexOf("  const dungeonStructures =", dungeonStart);
 if (start < 0 || end < 0 || dungeonStart < 0 || dungeonEnd < 0)

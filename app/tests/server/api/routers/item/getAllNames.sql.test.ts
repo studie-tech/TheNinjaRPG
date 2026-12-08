@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { item, userData } from "@/drizzle/schema";
 import { isRestrictedCacheReward, isWeightedCacheEffect } from "@/libs/weightedCache";
 import { itemRouter } from "@/server/api/routers/item";
@@ -9,6 +9,7 @@ import {
   type ZodAllTags,
 } from "@/validators/combat";
 import { insertItems, insertUsers } from "../../../../setup/factories";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import {
   callerFor,
   describeWithDatabase,
@@ -44,6 +45,7 @@ const catalogue: { id: string; effects: ZodAllTags[]; bloodlineId?: string }[] =
 
 describeWithDatabase("item names for content selectors", () => {
   beforeEach(async () => {
+    stubRateLimitTransport();
     await resetTables(item, userData);
     await insertUsers([
       { userId: "player", role: "USER" },
@@ -54,6 +56,7 @@ describeWithDatabase("item names for content selectors", () => {
       { id: "secret", name: "secret", hidden: true },
     ]);
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it("derives the effect facts the content selectors read", async () => {
     const names = await (await callerFor(itemRouter, "player")).getAllNames();

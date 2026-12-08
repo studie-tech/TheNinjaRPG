@@ -104,25 +104,42 @@ export const getRemoveAllTrackersBountyBoardChange = ({
 });
 
 /**
- * Apply a confirmed bounty change to the loaded pages of one board filter. A bounty that
- * leaves the filtered status is removed; a change to a bounty outside the loaded pages
- * leaves them as they are.
+ * Apply a confirmed bounty change to the loaded pages of one board filter. Withhold a
+ * membership change so reconciliation refreshes the offset-based pages without skipping
+ * unseen rows; a change outside the loaded pages leaves them as they are.
  */
 export const applyBountyBoardChange = (
   current: BountyBoardPages,
   change: BountyBoardChange,
   filter: BountyBoardInput["status"],
-): BountyBoardPages => ({
-  ...current,
-  pages: current.pages.map((page) => ({
-    ...page,
-    data: page.data.flatMap((row) => {
-      if (row.id !== change.id) return [row];
-      const status = change.status ?? row.status;
-      if (filter && filter !== "all" && status !== filter) return [];
-      const clearsHunters = change.hunters === null;
-      return [
-        {
+): BountyBoardPages | undefined => {
+  const matches = (row: { status: BountyStatus; collectedAt: Date | null }) =>
+    (filter ?? "OPEN") === "OPEN"
+      ? row.status === "OPEN" || (row.status === "CLAIMED" && !row.collectedAt)
+      : filter === "all" || row.status === filter;
+  if (
+    current.pages.some((page) =>
+      page.data.some(
+        (row) =>
+          row.id === change.id &&
+          matches(row) !==
+            matches({
+              status: change.status ?? row.status,
+              collectedAt: change.collectedAt ?? row.collectedAt,
+            }),
+      ),
+    )
+  )
+    return undefined;
+  return {
+    ...current,
+    pages: current.pages.map((page) => ({
+      ...page,
+      data: page.data.map((row) => {
+        if (row.id !== change.id) return row;
+        const status = change.status ?? row.status;
+        const clearsHunters = change.hunters === null;
+        return {
           ...row,
           status,
           amountRyo: row.amountRyo + (change.addedRyo ?? 0),
@@ -132,11 +149,11 @@ export const applyBountyBoardChange = (
             ? 0
             : Math.max(0, row.huntersCount + (change.hunters ?? 0)),
           huntingUsers: clearsHunters && row.huntingUsers ? [] : row.huntingUsers,
-        },
-      ];
-    }),
-  })),
-});
+        };
+      }),
+    })),
+  };
+};
 
 type BountyBoardInput = RouterInputs["bounty"]["board"];
 type BountyBoardPages = InfiniteData<

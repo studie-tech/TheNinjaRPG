@@ -36,7 +36,11 @@ import {
   insertUserVotes,
 } from "../../../setup/factories";
 import { queueEnergy } from "../../../setup/queues";
-import { beforeStatements, failStatements } from "../../../setup/statements";
+import {
+  beforeStatements,
+  failStatements,
+  inTransactions,
+} from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -137,13 +141,15 @@ describeWithDatabase("Cooking production and consumption", () => {
     async (quantity) => {
       const db = await getTestDatabase();
       await db.update(userItem).set({ quantity }).where(eq(userItem.id, "rice-stack"));
-      const listing = beforeStatements(db, userItem, [
-        () =>
-          db
-            .update(userItem)
-            .set({ isInAuction: true })
-            .where(eq(userItem.id, "rice-stack")),
-      ]);
+      const listing = inTransactions(db, (tx) =>
+        beforeStatements(tx, userItem, [
+          () =>
+            db
+              .update(userItem)
+              .set({ isInAuction: true })
+              .where(eq(userItem.id, "rice-stack")),
+        ]),
+      );
       const before = await readUser();
 
       const result = await callerForDatabase(
@@ -167,19 +173,21 @@ describeWithDatabase("Cooking production and consumption", () => {
     },
   );
 
-  it("returns the taken materials when the profile changes before the craft claims it", async () => {
+  it("keeps materials when the profile changes before the craft claims it", async () => {
     const db = await getTestDatabase();
-    const changed = beforeStatements(
-      db,
-      userData,
-      [
-        () =>
-          db
-            .update(userData)
-            .set({ updatedAt: new Date(Date.now() + 60_000) })
-            .where(eq(userData.userId, userId)),
-      ],
-      { when: (values) => "craftingExperience" in values },
+    const changed = inTransactions(db, (tx) =>
+      beforeStatements(
+        tx,
+        userData,
+        [
+          () =>
+            db
+              .update(userData)
+              .set({ updatedAt: new Date(Date.now() + 60_000) })
+              .where(eq(userData.userId, userId)),
+        ],
+        { when: (values) => "craftingExperience" in values },
+      ),
     );
 
     const result = await callerForDatabase(occupationRouter, userId, changed).craftItem(
@@ -198,6 +206,34 @@ describeWithDatabase("Cooking production and consumption", () => {
       await db.query.userItem.findMany({ where: eq(userItem.itemId, "meal") }),
     ).toEqual([]);
     expect(await db.query.userCookingJob.findMany()).toEqual([]);
+  });
+
+  it.each([
+    { label: "output", table: userItem },
+    { label: "cooking receipt", table: userCookingJob },
+  ])("rolls back the craft when its $label cannot be inserted", async ({ table }) => {
+    const db = await getTestDatabase();
+    const before = await readUser();
+    const failing = inTransactions(db, (tx) =>
+      failStatements(tx, table, 1, { operations: ["insert"] }),
+    );
+    await expect(
+      callerForDatabase(occupationRouter, userId, failing).craftItem({
+        itemId: "meal",
+        quantity: 1,
+      }),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(await materials()).toMatchObject([{ id: "rice-stack", quantity: 20 }]);
+    expect(
+      await db.query.userItem.findMany({ where: eq(userItem.itemId, "meal") }),
+    ).toEqual([]);
+    expect(await db.query.userCookingJob.findMany()).toEqual([]);
+    expect(await readUser()).toMatchObject({
+      updatedAt: before!.updatedAt,
+      craftingExperience: before!.craftingExperience,
+      cookingExperience: before!.cookingExperience,
+      questData: before!.questData,
+    });
   });
 
   it("returns active cooking receipts and queued rows without a getUser refetch", async () => {

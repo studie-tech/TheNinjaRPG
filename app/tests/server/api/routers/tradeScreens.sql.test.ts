@@ -63,6 +63,12 @@ describeWithDatabase("trade screen reads", () => {
       villageId: "trade-home",
       level: 1,
     });
+    await db.insert(villageWarehouse).values({
+      villageId: "trade-home",
+      productionItemIds: [],
+      productionSettledAt: new Date(),
+      updatedAt: new Date(),
+    });
     await insertUsers([
       { userId: KAGE, username: KAGE, villageId: "trade-home" },
       { userId: LONER, username: LONER, villageId: null },

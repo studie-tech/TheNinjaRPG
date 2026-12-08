@@ -31,7 +31,7 @@ const board = (...rows: ReturnType<typeof row>[]) =>
     pageParams: [null, 1],
   }) as unknown as Pages;
 
-const rowsOf = (pages: Pages) => pages.pages.flatMap((page) => page.data);
+const rowsOf = (pages: Pages | undefined) => pages!.pages.flatMap((page) => page.data);
 
 describe("bounty board changes", () => {
   it("adds and removes the caller as a hunter on any loaded page", () => {
@@ -43,7 +43,7 @@ describe("bounty board changes", () => {
     expect(rowsOf(signedUp)[1]).toMatchObject({ huntersCount: 3, youSignedUp: true });
     expect(rowsOf(signedUp)[0]).toMatchObject({ huntersCount: 2, youSignedUp: false });
     const stopped = applyBountyBoardChange(
-      signedUp,
+      signedUp!,
       getStopTrackingBountyBoardChange({ bountyId: "b" }).bountyChange,
       "OPEN",
     );
@@ -73,16 +73,32 @@ describe("bounty board changes", () => {
     });
   });
 
-  it("drops a retracted bounty from the open filter and cancels it under all", () => {
+  it("refreshes retracted open pages to preserve offsets and patches the all filter", () => {
     const change = getRetractBountyBoardChange({ bountyId: "a" }).bountyChange;
     expect(
-      rowsOf(applyBountyBoardChange(board(row("a"), row("b")), change, "OPEN")).map(
-        ({ id }) => id,
-      ),
-    ).toEqual(["b"]);
+      applyBountyBoardChange(board(row("a"), row("b")), change, "OPEN"),
+    ).toBeUndefined();
     expect(
       rowsOf(applyBountyBoardChange(board(row("a"), row("b")), change, "all"))[0],
     ).toMatchObject({ status: "CANCELLED", huntersCount: 0 });
+  });
+
+  it("keeps uncollected claimed bounties in OPEN and refreshes after collection", () => {
+    const current = board(row("a", { status: "CLAIMED", youSignedUp: true }));
+    const tracked = getStopTrackingBountyBoardChange({ bountyId: "a" }).bountyChange;
+    expect(rowsOf(applyBountyBoardChange(current, tracked, "OPEN"))[0]).toMatchObject({
+      status: "CLAIMED",
+      youSignedUp: false,
+      collectedAt: null,
+    });
+    expect(
+      applyBountyBoardChange(
+        current,
+        getCollectBountyBoardChange({ bountyId: "a", collectedAt: new Date() })
+          .bountyChange,
+        "OPEN",
+      ),
+    ).toBeUndefined();
   });
 });
 
