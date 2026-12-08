@@ -114,6 +114,25 @@ const setup = () => {
   };
 };
 
+it("carries an authored loose-accessory drop through the manifest loader", async () => {
+  const f = setup();
+  f.shirt.variants.female.main[0]!.attachments = [
+    { node: "Outfit", bone: "headAttach", dropOnDefeat: true },
+  ];
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+  );
+  try {
+    expect(f.assemble.mock.calls.at(-1)?.[1][1]?.attachments).toEqual([
+      { node: expect.any(Group), bone: "headAttach", dropOnDefeat: true },
+    ]);
+  } finally {
+    actor.dispose();
+  }
+});
+
 it("selects each physical surface once across repeated or overlapping part roots", async () => {
   const f = setup(),
     root = new Group(),
