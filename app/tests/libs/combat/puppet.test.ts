@@ -1364,6 +1364,17 @@ describe("AI-driven puppet turns", () => {
             castThisRound: false,
           },
         ),
+        makeUserEffect(
+          "increasepoolcost",
+          { power: 10, calculation: "static", poolsAffected: ["Chakra"], rounds: 2 },
+          {
+            creatorId: "boss",
+            targetId: "hero",
+            createdRound: 1,
+            isNew: false,
+            castThisRound: false,
+          },
+        ),
       ],
     });
     const expiredStart = new Date(Date.now() - 120_000);
@@ -1372,6 +1383,7 @@ describe("AI-driven puppet turns", () => {
     const survivingHero = stuckRes.nextBattle.usersState.find(
       (u) => u.userId === "hero",
     )!;
+    expect(stuckRes.nextActionId).toBeUndefined();
     expect(survivingHero.curHealth).toBe(5000);
     expect(isActorPuppeted(stuckRes.nextBattle, "hero")).toBe(false);
     expect(stuckRes.nextBattle.roundStartAt.getTime()).toBeGreaterThan(

@@ -204,8 +204,13 @@ describe("BattleFocusView", () => {
         expect(within(theirs).getByRole("region", { name: "foe" })).toBeTruthy();
         expect(within(theirs).queryByRole("region", { name: "me" })).toBeNull();
       } else {
-        expect(screen.getAllByRole("region", { name: "foe" })).toHaveLength(2);
+        // When controlled actor and inspected fighter match, omit the duplicate compact card.
+        expect(screen.getAllByRole("region", { name: "foe" })).toHaveLength(1);
         expect(screen.queryByRole("region", { name: "me" })).toBeNull();
+        // Inspecting another fighter restores both cards.
+        fireEvent.change(picker, { target: { value: "ally" } });
+        expect(screen.getByRole("region", { name: "foe" })).toBeTruthy();
+        expect(screen.getByRole("region", { name: "ally" })).toBeTruthy();
       }
     },
   );

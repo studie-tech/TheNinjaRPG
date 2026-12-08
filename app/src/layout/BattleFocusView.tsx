@@ -262,8 +262,17 @@ export function BattleFocusView({
     <div className="flex h-full flex-col gap-[6px] overflow-y-auto overscroll-contain p-[6px]">
       <div className="shrink-0">{renderTimer(exitButton)}</div>
       {battle && <CombatInspectionPicker battle={battle} viewerId={viewerId} />}
-      <div className="grid shrink-0 grid-cols-2 gap-[6px]">
-        {me && <FighterCard battle={battle} user={me} compact />}
+      <div
+        className={cn(
+          "grid shrink-0 gap-[6px]",
+          me && selectedUser && me.userId !== selectedUser.userId
+            ? "grid-cols-2"
+            : "grid-cols-1",
+        )}
+      >
+        {me && me.userId !== selectedUser?.userId && (
+          <FighterCard battle={battle} user={me} compact />
+        )}
         {selectedUser && <FighterCard battle={battle} user={selectedUser} isPrimary />}
       </div>
       {/* Limit the field's height without distorting its grid on short screens. */}
