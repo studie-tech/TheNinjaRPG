@@ -7,6 +7,8 @@ import { actionLog, gameAsset, userData } from "@/drizzle/schema";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { gameAssetRouter } from "@/server/api/routers/asset";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
+import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+import { customCharacterConfig } from "../setup/customCharacters";
 import { insertUsers } from "../setup/factories";
 import { nativeCharacterModel } from "../setup/nativeCharacterModel";
 import { rateLimitResponse } from "../setup/rateLimit";
@@ -17,6 +19,13 @@ import {
   resetTables,
   runRawSql,
 } from "../setup/testDatabase";
+import equipmentPublicationFixtures from "./fixtures/nativeCharacterEquipmentPublication.json";
+
+const equipmentPublications = equipmentPublicationFixtures.map((row) => ({
+  ...row,
+  previous: characterManifestReferenceValidator.parse(row.previous),
+  next: characterManifestReferenceValidator.parse(row.next),
+}));
 
 const staff = "native-asset-staff",
   originalFetch = globalThis.fetch;
@@ -275,6 +284,9 @@ describeWithDatabase("native character catalog migration", () => {
       ["crewneck-shirt", "Crewneck shirt"],
       ["cloth-wrist-wraps", "Cloth wrist wraps"],
       ["smooth-face-mask", "Smooth face mask"],
+      ["segmented-field-vest", "Segmented field vest"],
+      ["field-armguards", "Field armguards"],
+      ["leaf-spear", "Leaf spear"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -348,6 +360,9 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "cloth-wrist-wraps", name: "Custom wrist wraps" },
       { ...asset, id: "smooth-face-mask", name: "Custom face mask" },
       { ...asset, id: "rounded-hood", name: "Custom rounded hood" },
+      { ...asset, id: "segmented-field-vest", name: "Custom field vest" },
+      { ...asset, id: "field-armguards", name: "Custom armguards" },
+      { ...asset, id: "leaf-spear", name: "Custom spear" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
@@ -394,6 +409,84 @@ describeWithDatabase("native character catalog migration", () => {
           gameAsset.id,
           before.map((row) => row.id),
         ),
+      }),
+    ).toEqual(before);
+  });
+
+  it("advances exact garment publications without changing staff metadata and is repeatable", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL(
+          "../../drizzle/migrations/0220_flawless_meteorite.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+    const savedDesigns = equipmentPublications.map((row) => ({
+      ...asset,
+      id: row.id,
+      name: `Staff ${row.id}`,
+      hidden: true,
+      characterManifest: row.previous,
+    }));
+    await db.insert(gameAsset).values(savedDesigns);
+    const ids = equipmentPublications.map((row) => row.id),
+      before = await db.query.gameAsset.findMany({
+        where: inArray(gameAsset.id, ids),
+        orderBy: gameAsset.id,
+      });
+    await runRawSql(migration);
+    const after = await db.query.gameAsset.findMany({
+      where: inArray(gameAsset.id, ids),
+      orderBy: gameAsset.id,
+    });
+    for (const [index, saved] of after.entries())
+      expect(saved).toEqual({
+        ...before[index]!,
+        characterManifest: equipmentPublications.find((row) => row.id === saved.id)!
+          .next,
+        updatedAt: saved.updatedAt,
+      });
+    expect(after).toHaveLength(equipmentPublications.length);
+    await runRawSql(migration);
+    expect(
+      await db.query.gameAsset.findMany({
+        where: inArray(gameAsset.id, ids),
+        orderBy: gameAsset.id,
+      }),
+    ).toEqual(after);
+  });
+
+  it("preserves edited garment URLs, inline designs, other asset types and differently cased IDs", async () => {
+    const db = await getTestDatabase(),
+      migration = await readFile(
+        new URL(
+          "../../drizzle/migrations/0220_flawless_meteorite.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+    const savedDesigns = equipmentPublications.map((row, index) => ({
+      ...asset,
+      id: index === 3 ? row.id.toUpperCase() : row.id,
+      characterManifest:
+        index === 0
+          ? {
+              ...row.previous,
+              url: "https://uploadthing.b-cdn.net/f/staff-equipment-definition.gz",
+            }
+          : row.previous,
+      characterConfig: index === 1 ? customCharacterConfig("shirt") : null,
+      type: index === 2 ? ("STATIC" as const) : ("CHARACTER" as const),
+    }));
+    await db.insert(gameAsset).values(savedDesigns);
+    const before = await db.query.gameAsset.findMany({ orderBy: gameAsset.id }),
+      ids = before.map((row) => row.id);
+    await runRawSql(migration);
+    expect(
+      await db.query.gameAsset.findMany({
+        where: inArray(gameAsset.id, ids),
+        orderBy: gameAsset.id,
       }),
     ).toEqual(before);
   });
