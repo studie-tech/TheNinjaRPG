@@ -237,9 +237,10 @@ export const createChakraStormScene = async (options: {
         return;
       }
       const initial = options.getView(),
-        rate = initial.state?.draft && !initial.state.over
-          ? waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations)
-          : MAX_FRAME_RATE;
+        rate =
+          initial.state?.draft && !initial.state.over
+            ? waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations)
+            : MAX_FRAME_RATE;
       if (now - presented < renderingFrames.minimumInterval(rate)) return;
       const startedAt = performance.now(),
         delta = last ? Math.min(0.1, (now - last) / 1000) : 0;

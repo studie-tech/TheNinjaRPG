@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { Color, Group, OrthographicCamera, Scene, Vector3 } from "three";
 import { createCsRun } from "@/libs/chakraStorm/sim";
-import { renderingFrames } from "@/libs/rendering/frameLoop";
+import {
+  AMBIENT_FRAME_RATE,
+  MAX_FRAME_RATE,
+  renderingFrames,
+  STILL_FRAME_RATE,
+} from "@/libs/rendering/frameLoop";
 import { createChakraStormScene } from "@/libs/rendering/scenes/chakraStorm";
 import * as actors from "@/libs/rendering/world3d/chakraStormActors";
 import * as models from "@/libs/rendering/world3d/chakraStormModels";
@@ -53,6 +58,7 @@ const fixture = () => {
     toJSON() {},
   });
   let active = true,
+    paused = false,
     wake = () => {};
   const game = {
     scene: new Scene(),
@@ -68,8 +74,12 @@ const fixture = () => {
       },
       ambient: { intensity: 1 },
     },
-    visualEffects: DEFAULT_VISUAL_EFFECTS,
-    isActive: () => active,
+    visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
+    isActive: () => active && !paused,
+    setPaused: vi.fn((value: boolean) => {
+      paused = value;
+      wake();
+    }),
     renderNow: vi.fn(),
     setShadows: vi.fn(),
     setOnChange: (value: () => void) => {
@@ -205,7 +215,7 @@ describe("native Chakra Storm controller", () => {
     expect(f.game.controls.target.x).toBe(9);
     f.state.draft = [{ type: "heal" }];
     f.view.pending = 0.04;
-    f.frame(120);
+    f.frame(140);
     expect(f.props.render.mock.calls.at(-1)?.[1]).toBe(0);
     expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("spellcast");
     f.activate(false);
@@ -214,6 +224,37 @@ describe("native Chakra Storm controller", () => {
     f.frame(1000);
     expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
   });
+
+  it.each([false, true])(
+    "rests during drafts and pauses with frozen motion %s",
+    async (frozen) => {
+      const f = fixture();
+      f.game.visualEffects.spriteAnimations = !frozen;
+      const instance = await createChakraStormScene(f.options);
+      cleanups.push(instance.dispose);
+      f.state.draft = null;
+      f.frame(1000);
+      expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(MAX_FRAME_RATE);
+      f.state.draft = [{ type: "heal" }];
+      f.frame(2100);
+      expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(
+        frozen ? STILL_FRAME_RATE : AMBIENT_FRAME_RATE,
+      );
+      const count = f.game.renderNow.mock.calls.length;
+      f.frame(2110);
+      expect(f.game.renderNow).toHaveBeenCalledTimes(count);
+      instance.setPaused(true);
+      expect(f.game.setPaused).toHaveBeenCalledWith(true);
+      expect(f.callbacks.size).toBe(0);
+      f.frame(4200);
+      expect(f.game.renderNow).toHaveBeenCalledTimes(count);
+      f.state.draft = null;
+      instance.setPaused(false);
+      f.frame(4500);
+      expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
+      expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(MAX_FRAME_RATE);
+    },
+  );
 
   it("holds a final defeat pose, settles the run and disposes resources when initialization fails or is cancelled", async () => {
     const f = fixture(),
