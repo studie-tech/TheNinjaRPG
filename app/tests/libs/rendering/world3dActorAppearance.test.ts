@@ -40,6 +40,12 @@ it("keeps martial markings and hand flames scoped to the authored brawler", () =
 
 it.each([
   [
+    "ai-sprite-20261018-5uEZ5he_7epGbeS2OnZd--main-3a476fb4e895.webp",
+    "edged-field-coat",
+    "hair-low-spikes",
+    "katana",
+  ],
+  [
     "ai-sprite-20261018-Z3vzT_0GsIgvRUfg9aNhQ-main-67c013c555e5.webp",
     "split-field-coat",
     "hair-ponytail",
@@ -85,7 +91,11 @@ it.each([
     expect(look?.layers.find((layer) => layer.slot === "hair")?.profile).toBe(hair);
     expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(weapon);
     expect(look?.layers.find((layer) => layer.slot === "BACK")?.profile).toBe(
-      ["wind-robe", "split-field-coat"].includes(top) ? "wind-mantle" : undefined,
+      top === "edged-field-coat"
+        ? "long-field-scarf"
+        : ["wind-robe", "split-field-coat"].includes(top)
+          ? "wind-mantle"
+          : undefined,
     );
     expect(
       resolveWorldActorAppearance({
