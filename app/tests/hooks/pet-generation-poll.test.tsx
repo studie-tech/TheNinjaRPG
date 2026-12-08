@@ -5,7 +5,12 @@ import { getQueryKey } from "@trpc/react-query";
 import type { PropsWithChildren } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as appClient from "@/app/_trpc/client";
+import {
+  PET_GENERATION_LEASE_MS,
+  PET_MAX_GENERATION_ATTEMPTS,
+} from "@/drizzle/constants";
 import { usePetGenerationPoll } from "@/hooks/usePetGenerationPoll";
+import { getChargedGenerationAttempts } from "@/libs/pets/progression";
 import { shareUserCache } from "@/utils/userCacheSharing";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -49,7 +54,12 @@ const poll = async () => {
 };
 
 /** Use real tRPC hooks, view refetches and the application's Date-aware structural sharing. */
-const setup = (source: "pet" | "collection" = "pet") => {
+const setup = (
+  source: "pet" | "collection" = "pet",
+  timeDiff = 0,
+  expiresIn = PET_GENERATION_LEASE_MS,
+  secondExpiresIn?: number,
+) => {
   let status: Progress = [
     {
       id: "pet",
@@ -57,10 +67,21 @@ const setup = (source: "pet" | "collection" = "pet") => {
       artRank: 0,
       avatar: null,
       generationStatus: "GENERATING",
-      generationAttempts: 1,
-      generationStartedAt: new Date(now),
+      generationAttempts: PET_MAX_GENERATION_ATTEMPTS,
+      generationStartedAt: new Date(
+        now - timeDiff - PET_GENERATION_LEASE_MS + expiresIn,
+      ),
     },
   ];
+  if (secondExpiresIn !== undefined) {
+    status.push({
+      ...status[0]!,
+      id: "second-pet",
+      generationStartedAt: new Date(
+        now - timeDiff - PET_GENERATION_LEASE_MS + secondExpiresIn,
+      ),
+    });
+  }
   let fail = false;
   let pending: ReturnType<typeof deferred> | undefined;
   const client = new QueryClient({
@@ -73,7 +94,15 @@ const setup = (source: "pet" | "collection" = "pet") => {
   const petRead = vi.fn(async () => {
     await pending?.promise;
     if (fail && source === "pet") throw new Error("Portrait read unavailable");
-    return { pet: status[0], pets: structuredClone(status) };
+    const pet = status[0];
+    return {
+      pet,
+      pets: structuredClone(status),
+      remainingGenerations: pet
+        ? PET_MAX_GENERATION_ATTEMPTS -
+          getChargedGenerationAttempts(pet, new Date(now - timeDiff))
+        : 0,
+    };
   });
   const collectionRead = vi.fn(async () => {
     await pending?.promise;
@@ -96,7 +125,7 @@ const setup = (source: "pet" | "collection" = "pet") => {
       const pet = testApi.pets.getPet.useQuery({ petId: "pet" });
       const collection = testApi.pets.getCollection.useQuery();
       const pets = source === "pet" ? pet.data?.pets : collection.data?.pets;
-      usePetGenerationPoll(true, pets);
+      usePetGenerationPoll(true, pets, timeDiff);
       return pets;
     },
     { wrapper },
@@ -108,6 +137,11 @@ const setup = (source: "pet" | "collection" = "pet") => {
     petRead,
     collectionRead,
     statusKey: getQueryKey(testApi.pets.getGenerationStatus, undefined, "query"),
+    petKey: getQueryKey(testApi.pets.getPet, { petId: "pet" }, "query"),
+    remaining: () =>
+      client.getQueryData<{ remainingGenerations: number }>(
+        getQueryKey(testApi.pets.getPet, { petId: "pet" }, "query"),
+      )?.remainingGenerations,
     ready: () => {
       status = status.map((pet) => ({ ...pet, generationStatus: "READY" }));
     },
@@ -177,4 +211,79 @@ it("keeps unchanged generating snapshots on slim polls without full view reads",
   expect(view.progressRead).toHaveBeenCalledTimes(3);
   expect(view.petRead).toHaveBeenCalledTimes(1);
   expect(view.collectionRead).toHaveBeenCalledTimes(1);
+});
+
+it.each(["pet", "collection"] as const)(
+  "restores the final abandoned attempt once in the %s view with unchanged progress",
+  async (source) => {
+    const view = setup(source, 60_000, 6_000);
+    await settle();
+    expect(view.remaining()).toBe(0);
+    await poll();
+    expect(view.petRead).toHaveBeenCalledTimes(1);
+    const snapshot = view.client.getQueryData(view.statusKey);
+    await poll();
+    expect(view.client.getQueryData(view.statusKey)).toBe(snapshot);
+    expect(view.remaining()).toBe(1);
+    expect(view.petRead).toHaveBeenCalledTimes(2);
+    expect(view.collectionRead).toHaveBeenCalledTimes(2);
+    await poll();
+    await poll();
+    expect(view.petRead).toHaveBeenCalledTimes(2);
+    expect(view.collectionRead).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each(["pet", "collection"] as const)(
+  "retries a failed %s expiry refresh on the next slim poll without latching",
+  async (source) => {
+    const view = setup(source, 0, 3_000);
+    await settle();
+    view.fail(true);
+    await poll();
+    expect(view.petRead).toHaveBeenCalledTimes(2);
+    view.fail(false);
+    await poll();
+    expect(view.remaining()).toBe(1);
+    expect(view.petRead).toHaveBeenCalledTimes(3);
+    await poll();
+    expect(view.petRead).toHaveBeenCalledTimes(3);
+  },
+);
+
+it("coalesces expired-lease refreshes and refreshes each companion's lease", async () => {
+  const view = setup("pet", -60_000, 9_000, 18_000);
+  await settle();
+  const pending = view.hold();
+  await poll();
+  expect(view.petRead).toHaveBeenCalledTimes(1);
+  await poll();
+  expect(view.petRead).toHaveBeenCalledTimes(1);
+  await poll();
+  await poll();
+  expect(view.petRead).toHaveBeenCalledTimes(2);
+  await act(async () => pending.resolve(undefined));
+  await settle();
+  await poll();
+  expect(view.petRead).toHaveBeenCalledTimes(2);
+  await poll();
+  expect(view.petRead).toHaveBeenCalledTimes(3);
+  await poll();
+  expect(view.petRead).toHaveBeenCalledTimes(3);
+});
+
+it("retries a cancelled expiry refresh", async () => {
+  const view = setup("pet", 0, 3_000);
+  await settle();
+  const pending = view.hold();
+  await poll();
+  await act(async () => view.client.cancelQueries({ queryKey: view.petKey }));
+  await act(async () => pending.resolve(undefined));
+  await settle();
+  expect(view.remaining()).toBe(0);
+  await poll();
+  expect(view.remaining()).toBe(1);
+  expect(view.petRead).toHaveBeenCalledTimes(3);
+  await poll();
+  expect(view.petRead).toHaveBeenCalledTimes(3);
 });

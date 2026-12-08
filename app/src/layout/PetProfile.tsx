@@ -161,6 +161,7 @@ export function PetProfile() {
       isEvolving ||
       !!data?.pets.some((entry) => entry.generationStatus === "GENERATING"),
     data?.pets,
+    timeDiff,
   );
   const {
     preparePetUpdate,

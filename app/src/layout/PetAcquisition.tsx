@@ -57,7 +57,12 @@ import { acquirePetSchema } from "@/validators/pets";
  * reconciled with the collection before another potentially paid claim is allowed.
  */
 export function PetAcquisition() {
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const {
+    data: userData,
+    timeDiff,
+    prepareUserUpdate,
+    updateUser,
+  } = useRequiredUserData();
   const [name, setName] = useState("");
   const [gender, setGender] = useState<PetGender | null>(null);
   const [currency, setCurrency] = useState<PetPaymentCurrency>("REPUTATION");
@@ -92,6 +97,7 @@ export function PetAcquisition() {
   usePetGenerationPoll(
     isAcquiring || data?.pet?.generationStatus === "GENERATING",
     data?.pets,
+    timeDiff,
   );
   const dayKey = data?.dayKey;
   const {
