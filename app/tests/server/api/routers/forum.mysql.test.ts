@@ -207,7 +207,7 @@ describeWithDatabase(
       ).toBe(false);
       expect(await db.query.forumPost.findMany()).toHaveLength(1);
     });
-    it("posts a reply with one guarded insert and counter increments, without locks", async () => {
+    it("posts a reply with one guarded insert and visibility recounts, without locks", async () => {
       const id = await create();
       const db = await getTestDatabase();
       const api = await comments();
@@ -235,6 +235,47 @@ describeWithDatabase(
       expect(board).toMatchObject({ nPosts: 2, nThreads: 1 });
       expect(board?.updatedAt).toEqual(latest.createdAt);
     });
+    it.each(["opening", "reply"] as const)(
+      "recounts visible posts when the %s is removed after a reply insert",
+      async (removedPost) => {
+        const id = await create();
+        const db = await getTestDatabase();
+        const opening = (await db.query.forumPost.findMany())[0]!;
+        const api = await comments();
+        const interleaved = beforeStatements(
+          db,
+          forumThread,
+          [
+            async () => {
+              const posts = await db.query.forumPost.findMany();
+              const removed =
+                removedPost === "opening"
+                  ? opening
+                  : posts.find((post) => post.id !== opening.id)!;
+              expect((await api.deleteForumComment({ id: removed.id })).success).toBe(
+                true,
+              );
+            },
+          ],
+          { operations: ["update"] },
+        );
+        const result = await (await comments(playerId, interleaved)).createForumComment(
+          commentInput(id),
+        );
+        expect(result.success).toBe(true);
+        const [posts, thread, board] = await Promise.all([
+          db.query.forumPost.findMany(),
+          db.query.forumThread.findFirst({ where: eq(forumThread.id, id) }),
+          db.query.forumBoard.findFirst({ where: eq(forumBoard.id, "general") }),
+        ]);
+        const visible = posts.filter((post) => !post.deletedAt && post.isApproved);
+        expect(visible).toHaveLength(1);
+        expect(thread).toMatchObject({ nPosts: 1, lastPostId: visible[0]!.id });
+        expect(thread?.updatedAt).toEqual(visible[0]!.createdAt);
+        expect(board).toMatchObject({ nPosts: 1, nThreads: 1 });
+        expect(board?.updatedAt).toEqual(visible[0]!.createdAt);
+      },
+    );
     it("rejects a reply whose board policy, topic or slow mode changed after the access snapshot", async () => {
       const id = await create();
       const db = await getTestDatabase();

@@ -74,29 +74,39 @@ export const warehouseRouter = createTRPCRouter({
   getWarehouse: protectedProcedure
     .meta({ mcp: { description: "Get your village Warehouse stock and allowance" } })
     .query(async ({ ctx }) => {
-      // The viewer and village read together; reads keyed by the player overlap them.
-      const [user, member, ledgers, wars, inventory] = await Promise.all([
-        findTradeViewer(ctx.drizzle, ctx.userId, warehouseVillageRelation),
+      // Village reads depend only on the viewer, so inventory hydration can overlap them.
+      const villageRead = findTradeViewer(
+        ctx.drizzle,
+        ctx.userId,
+        warehouseVillageRelation,
+      ).then(async (user) => {
+        const villageData = user.village;
+        if (!user.villageId || !villageData) return null;
+        const villageId = villageData.id;
+        const leads = villageData.kageId === user.userId;
+        const [current, stocked, producible, approvals, clanData] = await Promise.all([
+          findVillageWarehouse(ctx.drizzle, villageId),
+          listWarehouseStock(ctx.drizzle, villageId),
+          leads
+            ? listProducibleItems(ctx.drizzle, getProductionVillageId(villageData))
+            : [],
+          leads ? listWarehouseApprovals(ctx.drizzle, villageId) : [],
+          isFactionVillage(villageData) && user.clanId
+            ? fetchClan(ctx.drizzle, user.clanId)
+            : undefined,
+        ]);
+        return { user, villageData, current, stocked, producible, approvals, clanData };
+      });
+      const [villageResult, member, ledgers, wars, inventory] = await Promise.all([
+        villageRead,
         findWarehouseMember(ctx.drizzle, ctx.userId),
         listDepositLedgers(ctx.drizzle, ctx.userId),
         listOpenWars(ctx.drizzle),
         fetchUserItems(ctx.drizzle, ctx.userId),
       ]);
-      const villageData = user.village;
-      if (!user.villageId || !villageData) return null;
-      const villageId = villageData.id;
-      const leads = villageData.kageId === user.userId;
-      const [current, stocked, producible, approvals, clanData] = await Promise.all([
-        findVillageWarehouse(ctx.drizzle, villageId),
-        listWarehouseStock(ctx.drizzle, villageId),
-        leads
-          ? listProducibleItems(ctx.drizzle, getProductionVillageId(villageData))
-          : [],
-        leads ? listWarehouseApprovals(ctx.drizzle, villageId) : [],
-        isFactionVillage(villageData) && user.clanId
-          ? fetchClan(ctx.drizzle, user.clanId)
-          : undefined,
-      ]);
+      if (!villageResult) return null;
+      const { user, villageData, current, stocked, producible, approvals, clanData } =
+        villageResult;
       const now = new Date();
       const structure = findWarehouse(villageData.structures);
       const isLeader = villageData.kageId === user.userId;

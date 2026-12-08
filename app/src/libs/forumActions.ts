@@ -11,7 +11,6 @@ import { forumMentionNames, hasForumContent } from "@/libs/forumContent";
 import { deferModeration } from "@/libs/moderation/defer";
 import { findUserDataForPostAsSender } from "@/queries/comments";
 import {
-  countForumReply,
   fetchThread,
   findForumPost,
   insertForumAlerts,
@@ -114,13 +113,12 @@ export const createForumReply = async (
     relationId: id,
     contextId: thread.id,
   });
-  // A reply awaiting approval changes no visible totals. A moderation write landing
-  // between these statements recounts the topic itself; `repairCounters` recovers any
-  // remaining drift.
-  if (isApproved)
-    await Promise.all(
-      countForumReply(db, { id, threadId: thread.id, boardId: board.id }),
-    );
+  // Recount committed visibility so a concurrent moderation recount cannot count this
+  // reply twice. Board totals depend on the topic's reconciled count and activity.
+  if (isApproved) {
+    await repairForumThread(db, thread.id);
+    await repairForumBoard(db, board.id);
+  }
   if (isApproved)
     deferForumAlerts(db, {
       boardId: board.id,

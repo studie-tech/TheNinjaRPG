@@ -509,46 +509,6 @@ const boardMatches = (
     eq(table.archived, board.archived),
     sql`${table.policy} = CAST(${JSON.stringify(board.policy ?? {})} AS JSON)`,
   );
-/**
- * Count a published reply on its topic and board. Both statements apply only while the
- * topic remains visible in that board; moderation paths recount under their locks.
- */
-export const countForumReply = (
-  db: Client,
-  reply: { id: string; threadId: string; boardId: string },
-) => {
-  const createdAt = sql`(SELECT ${forumPost.createdAt} FROM ${forumPost} WHERE ${forumPost.id} = ${reply.id})`;
-  const visible = and(
-    eq(forumThread.id, reply.threadId),
-    eq(forumThread.boardId, reply.boardId),
-    isNull(forumThread.deletedAt),
-    eq(forumThread.isApproved, true),
-  );
-  return [
-    // MySQL assigns in column order, so lastPostId compares against the updated activity,
-    // which equals the reply's time exactly when the reply is the latest post.
-    db
-      .update(forumThread)
-      .set({
-        updatedAt: sql`GREATEST(${forumThread.updatedAt}, ${createdAt})`,
-        nPosts: sql`${forumThread.nPosts} + 1`,
-        lastPostId: sql`IF(${forumThread.updatedAt} = ${createdAt}, ${reply.id}, ${forumThread.lastPostId})`,
-      })
-      .where(visible),
-    db
-      .update(forumBoard)
-      .set({
-        updatedAt: sql`GREATEST(${forumBoard.updatedAt}, ${createdAt})`,
-        nPosts: sql`${forumBoard.nPosts} + 1`,
-      })
-      .where(
-        and(
-          eq(forumBoard.id, reply.boardId),
-          sql`EXISTS (SELECT 1 FROM ${forumThread} WHERE ${visible})`,
-        ),
-      ),
-  ] as const;
-};
 /** Derive count, activity and accepted-answer validity solely from currently visible posts. */
 const forumThreadRecount = (id: string | SQL) => ({
   lastPostId: sql`(SELECT id FROM ${forumPost} WHERE ${forumPost.threadId} = ${id} AND ${forumPost.deletedAt} IS NULL AND ${forumPost.isApproved} = true ORDER BY ${forumPost.createdAt} DESC, ${forumPost.id} DESC LIMIT 1)`,
@@ -556,7 +516,7 @@ const forumThreadRecount = (id: string | SQL) => ({
   updatedAt: sql`COALESCE((SELECT MAX(${forumPost.createdAt}) FROM ${forumPost} WHERE ${forumPost.threadId} = ${id} AND ${forumPost.deletedAt} IS NULL AND ${forumPost.isApproved} = true), ${forumThread.createdAt})`,
   acceptedPostId: sql`IF(EXISTS (SELECT 1 FROM ${forumPost} WHERE ${forumPost.id} = ${forumThread.acceptedPostId} AND ${forumPost.threadId} = ${id} AND ${forumPost.deletedAt} IS NULL AND ${forumPost.isApproved} = true), ${forumThread.acceptedPostId}, NULL)`,
 });
-/** Recompute one topic's visible-post state under the caller's existing topic/board locks. */
+/** Recompute one topic's count, activity and answer validity from visible posts. */
 export const repairForumThread = (db: Client, id: string) =>
   db.update(forumThread).set(forumThreadRecount(id)).where(eq(forumThread.id, id));
 /** Recompute a board's topics in one UPDATE while the caller excludes concurrent board writes. */
@@ -565,7 +525,7 @@ export const repairForumBoardThreads = (db: Client, boardId: string) =>
     .update(forumThread)
     .set(forumThreadRecount(sql`${forumThread.id}`))
     .where(eq(forumThread.boardId, boardId));
-/** Recompute board totals and activity from published, nonremoved topics under its write lock. */
+/** Recompute board totals and activity after its topics' visible-post state is reconciled. */
 export const repairForumBoard = (db: Client, id: string) =>
   db
     .update(forumBoard)
