@@ -50,13 +50,13 @@ export const useFirstBattlePreload = (isLessonShown: boolean) => {
       const profile = userRef.current;
       // The lesson's map scene has already settled the CDN-cached cast query.
       const cast = utils.travel.getStoryCast.getData();
-      const [catalog, assets] = await Promise.all([
-        fetchCharacterSceneCatalog(utils),
-        // Optional sound loading must not trigger the query cache's refresh toast.
-        utils.client.misc.getAllGameAssetNames.query({
+      // Optional sound metadata must neither block artwork nor trigger the refresh toast.
+      const assetsPromise = utils.client.misc.getAllGameAssetNames
+        .query({
           ids: [...BATTLE_SFX_ASSET_IDS],
-        }),
-      ]);
+        })
+        .catch(() => []);
+      const catalog = await fetchCharacterSceneCatalog(utils);
       const appearance = profile ? resolveSpriteAppearance(profile) : undefined;
       if (appearance)
         await catalog.ensureProfiles?.(appearance.layers.map((layer) => layer.profile));
@@ -69,6 +69,7 @@ export const useFirstBattlePreload = (isLessonShown: boolean) => {
         ],
         images: art.images,
       });
+      const assets = await assetsPromise;
       await preloadAudioBuffers(assets.map((asset) => asset.url));
     };
     // Every download is optional: the battle requests whatever is missing itself.
