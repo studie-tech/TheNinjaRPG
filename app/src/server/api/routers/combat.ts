@@ -145,6 +145,7 @@ import {
 } from "@/libs/combat/summon";
 import { realizePassiveEffect } from "@/libs/combat/tags";
 import { alignBattle, getTurnControl } from "@/libs/combat/turn";
+import { fitFirstFightHealth } from "@/libs/combat/tutorialFirstFight";
 import { placeTutorialOpponentsNearby } from "@/libs/combat/tutorialPlacement";
 import type {
   ActionEffect,
@@ -3505,6 +3506,17 @@ export const initiateBattle = async (
 
   // Mastery tags from the bloodline, skills and gear count from the first action
   refreshMasteries(usersState, userEffects);
+
+  // The first fight falls to the strikes of one turn, before the double acts.
+  if (extraState.tutorialGuided) {
+    fitFirstFightHealth({
+      usersState,
+      usersEffects: userEffects,
+      playerIds: tutorialGuidedUserIds,
+      preBattleGearModifiers: extraState.preBattleGearModifiers ?? {},
+      config: dmgConfig,
+    });
+  }
 
   // Set attacker to be the agressor
   if (usersState[0]) usersState[0].isAggressor = true;
