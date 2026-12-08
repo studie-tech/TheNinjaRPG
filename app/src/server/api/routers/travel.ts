@@ -542,6 +542,7 @@ export const travelRouter = createTRPCRouter({
       );
       const viewerSees = {
         canPlayHiddenQuests: canPlayHiddenQuests(getContentRole(user)),
+        inQuestParty: !!user.questPartyId,
         boundPlacementIds,
       };
       const overworldAis = placements.flatMap((p) => {

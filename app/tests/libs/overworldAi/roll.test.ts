@@ -28,7 +28,11 @@ const giver = (
   interactionType,
   questPool: pool.map((quest) => ({ quest })),
 });
-const player = { canPlayHiddenQuests: false, boundPlacementIds: new Set<string>() };
+const player = {
+  canPlayHiddenQuests: false,
+  inQuestParty: false,
+  boundPlacementIds: new Set<string>(),
+};
 
 describe("isUnpublishedQuestGiver", () => {
   it("a friendly NPC whose every pool quest is hidden is unpublished", () =>
@@ -62,6 +66,10 @@ describe("isPlacementShownToViewer", () => {
         boundPlacementIds: new Set(["tree"]),
       }),
     ).toBe(true));
+  it("keeps it for a quest-team member, whose helper attempt the sector read cannot see", () =>
+    expect(isPlacementShownToViewer(pending, { ...player, inQuestParty: true })).toBe(
+      true,
+    ));
   it("shows a quest giver once a pool quest is published", () =>
     expect(
       isPlacementShownToViewer(giver([{ hidden: true }, { hidden: false }]), player),

@@ -550,16 +550,20 @@ export const isUnpublishedQuestGiver = (placement: {
 /**
  * Whether the sector map shows a placement to this viewer. Unpublished quest givers stay off the
  * map for players, so they are not clicked and reported as broken; staff who can play hidden
- * quests still see them to test, and a player whose active quest points at the NPC keeps it.
+ * quests still see them to test, and a player whose active quest points at the NPC keeps it. A
+ * quest-team member keeps every NPC: a helper who already completed the team quest gets its
+ * attempt back only when the profile is hydrated, so the sector read cannot see that binding.
  */
 export const isPlacementShownToViewer = (
   placement: Parameters<typeof isUnpublishedQuestGiver>[0] & { id: string },
   viewer: {
     canPlayHiddenQuests: boolean;
+    inQuestParty: boolean;
     boundPlacementIds: ReadonlySet<string | undefined>;
   },
 ): boolean =>
   viewer.canPlayHiddenQuests ||
+  viewer.inQuestParty ||
   viewer.boundPlacementIds.has(placement.id) ||
   !isUnpublishedQuestGiver(placement);
 

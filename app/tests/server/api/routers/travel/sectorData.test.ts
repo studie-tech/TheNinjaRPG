@@ -57,6 +57,7 @@ const makeCaller = (
     activeHistory?: unknown[];
     questData?: UserData["questData"];
     role?: UserData["role"];
+    questPartyId?: string;
   } = {},
 ) => {
   const user = {
@@ -67,6 +68,7 @@ const makeCaller = (
     rank: "JONIN",
     questData: options.questData ?? [],
     role: options.role ?? "USER",
+    questPartyId: options.questPartyId ?? null,
   };
   const userGate = deferred<typeof user>();
   const findUser = vi.fn(() =>
@@ -251,6 +253,17 @@ describe("travel.getSectorData query scheduling", () => {
       );
     },
   );
+
+  it("keeps an unpublished quest giver for a quest-team member", async () => {
+    const test = makeCaller({
+      questPartyId: "party",
+      placements: [placement(SECTOR, true, [true])],
+    });
+    const result = await test.caller.getSectorData({ sector: SECTOR });
+    expect(result.overworldAis?.map((p) => p.npcPlacementId)).toEqual([
+      `npc-${SECTOR}`,
+    ]);
+  });
 
   it("keeps an unpublished quest giver for a player whose active quest points at it", async () => {
     const npc = placement(SECTOR, true, [true]);
