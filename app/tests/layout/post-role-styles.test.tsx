@@ -171,7 +171,9 @@ describe("post username and role styling", () => {
     vi.spyOn(Avatar, "default").mockImplementation(() => null);
     const plain = render(<Post user={poster("USER")}>Body</Post>).getByText("Body");
     expect(plain.parentElement?.className).toBe("flex flex-col h-full justify-center");
-    expect(plain.parentElement?.parentElement?.className).toBe("grow basis-1/2");
+    expect(plain.parentElement?.parentElement?.className).toBe(
+      "min-w-0 grow basis-1/2",
+    );
     cleanup();
     const pinned = render(
       <Post user={poster("USER")} footer="Footer">
@@ -181,7 +183,7 @@ describe("post username and role styling", () => {
     const body = pinned.getByText("Body");
     expect(body.parentElement?.className).toBe("flex flex-col");
     expect(body.parentElement?.parentElement?.className).toBe(
-      "grow basis-1/2 flex flex-col",
+      "min-w-0 grow basis-1/2 flex flex-col",
     );
     expect(pinned.getByText("Footer").className).toBe("mt-auto pt-2");
     cleanup();
@@ -267,6 +269,11 @@ describe("post username and role styling", () => {
     expect(titleOptions?.className).toBe("mr-2 shrink-0");
     expect(titleOptions?.parentElement).toBe(title.parentElement);
     expect(ticket.getAllByText("Actions")).toHaveLength(1);
+    // The column may shrink below a long title word, so the word breaks instead of
+    // squeezing the avatar or pushing the options out of the card.
+    expect(
+      title.parentElement?.parentElement?.parentElement?.className.split(" "),
+    ).toContain("min-w-0");
     cleanup();
 
     const quest = render(<Post options={options}>Body</Post>);

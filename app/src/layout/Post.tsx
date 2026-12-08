@@ -119,7 +119,7 @@ const Post: React.FC<PostProps> = (props) => {
 
   const content = (
     <>
-      <div className={cn("grow basis-1/2", props.footer && "flex flex-col")}>
+      <div className={cn("min-w-0 grow basis-1/2", props.footer && "flex flex-col")}>
         <div className={cn("flex flex-col", !props.footer && "h-full justify-center")}>
           {props.title && (
             <div className="flex basis-1/5 items-start gap-2">
