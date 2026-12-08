@@ -290,6 +290,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["field-armguards", "Field armguards"],
       ["leaf-spear", "Leaf spear"],
       ["field-shoulder-guards", "Field shoulder guards"],
+      ["brawler-wrap-tunic", "Brawler wrap"],
+      ["flame-fists", "Hand flames"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -367,6 +369,8 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "field-armguards", name: "Custom armguards" },
       { ...asset, id: "leaf-spear", name: "Custom spear" },
       { ...asset, id: "field-shoulder-guards", name: "Custom shoulder guards" },
+      { ...asset, id: "brawler-wrap-tunic", name: "Custom martial top" },
+      { ...asset, id: "flame-fists", name: "Custom hand effect" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },

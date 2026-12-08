@@ -10,6 +10,77 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           {
             slot: "body",
+            profile: "ember-body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "training-wrap-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-spikes",
+            color: "red",
+          },
+          {
+            slot: "CHEST",
+            profile: "brawler-wrap-tunic",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "red",
+              gem: "ink",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "cloth-wrist-wraps",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "flame-fists",
+            color: "flame",
+            materialColors: {
+              gem: "flame",
+              secondary: "flame-core",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-Pa4EvM_KWsTaKhnFjoSLo-main-5efcc27bdf94.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
             profile: "body",
             color: "light",
           },
