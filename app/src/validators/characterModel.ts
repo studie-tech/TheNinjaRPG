@@ -118,6 +118,8 @@ const variant = z.object({
       z.object({
         node: z.string().min(1).max(128),
         bone: z.string().min(1).max(64),
+        /** Loose rigid accessories share the deterministic equipment fall without moving their joint. */
+        dropOnDefeat: z.boolean().optional(),
       }),
     )
     .max(32),

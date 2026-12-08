@@ -71,7 +71,7 @@ export const createCharacterModel = (
   let releaseLighting: (() => void) | undefined;
   let releaseFlames: (() => void) | undefined;
   let releaseEquipment: (() => void) | undefined;
-  const heldSockets: Object3D[] = [];
+  const dropSockets: Object3D[] = [];
   const needsContacts = cloth.some(
     (bone) =>
       bone.userData.characterCloth.collideWithBody &&
@@ -201,8 +201,12 @@ export const createCharacterModel = (
           object.receiveShadow = true;
         });
         bone.add(socket);
-        if (attachment.bone === "hand_r" || attachment.bone === "hand_l")
-          heldSockets.push(socket);
+        if (
+          attachment.bone === "hand_r" ||
+          attachment.bone === "hand_l" ||
+          attachment.dropOnDefeat
+        )
+          dropSockets.push(socket);
       }
     }
     batch = batchCharacterMeshes(outfit);
@@ -210,7 +214,7 @@ export const createCharacterModel = (
     releaseFlames = configureCharacterFlames(root);
     releaseEquipment = configureCharacterEquipment(
       root,
-      heldSockets,
+      dropSockets,
       cloth,
       body,
       fabricMeshes,
@@ -270,7 +274,12 @@ export type CharacterModelPiece = {
   /** Body coverage and equipment selection are resolved before assembly. */
   meshes: readonly SkinnedMesh[];
   /** Each node's transform is expressed relative to its named attachment bone. */
-  attachments: readonly { node: Object3D; bone: string }[];
+  attachments: readonly {
+    node: Object3D;
+    bone: string;
+    /** Opt loose accessories into the shared ground-safe fall; fixed equipment stays attached. */
+    dropOnDefeat?: boolean;
+  }[];
   /** Resolved linear palette values; omitted selections retain the model's original albedo. */
   colors?: CharacterModelColors;
   /** Covered natural body sections are removed from actor-owned triangle indices. */

@@ -371,6 +371,7 @@ const characterModelPiece = (
     attachments: plan.variant.attachments.map((entry) => ({
       node: node(entry.node),
       bone: entry.bone,
+      ...(entry.dropOnDefeat ? { dropOnDefeat: true } : {}),
     })),
     colors: plan.colors,
     hiddenRegions: plan.hiddenRegions,
