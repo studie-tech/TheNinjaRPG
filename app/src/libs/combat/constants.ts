@@ -23,6 +23,12 @@ export const HP_DAMAGE_KEYS = [
   "poison",
 ] as const;
 
+/** Consequence damage keys that can generate shields through Consume (direct hits only). */
+export const CONSUME_ELIGIBLE_DAMAGE_KEYS = new Set<string>(["damage"]);
+
+/** Consequence damage keys that can generate shields through Siphon (direct and residual hits). */
+export const SIPHON_ELIGIBLE_DAMAGE_KEYS = new Set<string>(["damage", "residual"]);
+
 /** Text color of each applied-effect color, for battle logs and the timeline. */
 export const EFFECT_TEXT_COLORS: Record<ActionEffect["color"], string> = {
   red: "text-red-500",
@@ -155,6 +161,7 @@ export const publicState = [
   "initiative",
   "isAi",
   "isSkillTreeImmune",
+  "preventPuppet",
   "isMasked",
   "isPiloted",
   "isAutoCombat",
@@ -195,6 +202,8 @@ export const privateState = [
   "jutsus",
   "location",
   "medicalExperience",
+  "petId",
+  "petSpeciesId",
   "relationIds",
   "regeneration",
   "sector",
@@ -220,6 +229,33 @@ export const privateState = [
 ] as const;
 
 export const allState = [...publicState, ...privateState] as const;
+
+/**
+ * Curated subset of private fields needed to build a puppeted opponent's action bar
+ * without exposing unrelated account data (energy, sector, loadouts, or raw stats).
+ */
+export const puppetActionState = [
+  ...publicState,
+  "isVillageDutyCopy",
+  "basicAttackJutsuId",
+  "hasBasicAttackReplacement",
+  "activeSkillIds",
+  "skillLockedJutsuIds",
+  "basicActions",
+  "sharedCooldownLocks",
+  "items",
+  "jutsus",
+  "medicalExperience",
+  "petId",
+  "petSpeciesId",
+  "preferredDamageElement",
+  "ninjutsuMastery",
+  "genjutsuMastery",
+  "taijutsuMastery",
+  "bukijutsuMastery",
+  "bloodlineMastery",
+  "sageMastery",
+] as const;
 
 export const StatNames = ["offence", "defence"] as const;
 

@@ -1,0 +1,1 @@
+ALTER TABLE `UserData` ADD `preventPuppet` boolean DEFAULT false NOT NULL;

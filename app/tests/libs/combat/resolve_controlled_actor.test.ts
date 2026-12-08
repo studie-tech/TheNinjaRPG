@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { resolveControlledActorId } from "@/libs/combat/turn";
 import type { BattleUserState, ReturnedBattle } from "@/libs/combat/types";
-import { makeBattleUser } from "../../setup/combat";
+import { makeBattleUser, makeEffect } from "../../setup/combat";
 
 // isAi matters here: resolveControlledActorId projects getTurnControl, and a
 // summon is isAi=true, so it only reaches the human action set when isPiloted
@@ -54,5 +54,38 @@ describe("resolveControlledActorId", () => {
     expect(resolveControlledActorId(battle("s1", [self, mySummon]), undefined)).toBe(
       undefined,
     );
+  });
+
+  it("returns the puppeted opponent's id on their puppet phase and reverts once finished", () => {
+    const foe = mk("foe1", "foe1", { direction: "right" });
+    const activePuppet = makeEffect(
+      "puppet",
+      { power: 100, apControl: 50, rounds: 2 },
+      {
+        creatorId: "p1",
+        targetId: "foe1",
+        createdRound: 1,
+        isNew: false,
+        castThisRound: false,
+      },
+    );
+    const activeBattle = {
+      activeUserId: "foe1",
+      usersState: [self, foe],
+      usersEffects: [activePuppet],
+      round: 2,
+    } as unknown as ReturnedBattle;
+    expect(resolveControlledActorId(activeBattle, me)).toBe("foe1");
+    expect(resolveControlledActorId(activeBattle, "foe1")).toBe("foe1");
+
+    const finishedPuppet = {
+      ...activePuppet,
+      puppetState: { round: 2, remainingAp: 0, finished: true },
+    };
+    const afterPuppet = {
+      ...activeBattle,
+      usersEffects: [finishedPuppet],
+    } as unknown as ReturnedBattle;
+    expect(resolveControlledActorId(afterPuppet, me)).toBe("p1");
   });
 });

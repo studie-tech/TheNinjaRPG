@@ -50,6 +50,7 @@ import {
   getActionSelectionId,
 } from "@/libs/combat/actions";
 import { isBattleHotkeyBlocked, toHotkey } from "@/libs/combat/hotkeys";
+import { isActorPuppeted, resolvePuppetController } from "@/libs/combat/puppet";
 import { resolveControlledActorId } from "@/libs/combat/turn";
 import type { BattleState } from "@/libs/combat/types";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
@@ -196,6 +197,16 @@ export function CombatScreen() {
   // The session user's own battle entry (auto combat is a property of the
   // player, not of whichever actor is currently controlled)
   const sessionBattleUser = battle?.usersState.find((u) => u.userId === userId);
+  const isControllingPuppet =
+    !!battle &&
+    !!userId &&
+    !!controlledActorId &&
+    controlledActorId !== userId &&
+    isActorPuppeted(battle, controlledActorId);
+  const activeVictimPuppet =
+    battle && userId && battle.activeUserId === userId
+      ? resolvePuppetController(battle, userId)
+      : null;
   // Keys follow this battle's loadouts, which the lobby can change.
   const hotkeys = useBattleHotkeys({
     jutsuLoadoutId: sessionBattleUser?.jutsuLoadout,
@@ -628,6 +639,7 @@ export function CombatScreen() {
               userId: controlledActorId,
               actionPoints: user.actionPoints,
             }}
+            sessionUserId={userId}
             battle={battle}
             isPending={battleState.isPending}
             options={
@@ -670,6 +682,7 @@ export function CombatScreen() {
       actions,
       actionId,
       controlledActorId,
+      userId,
       config,
       userData,
       renderAutoControl,
@@ -730,32 +743,55 @@ export function CombatScreen() {
           {!isTutorialRunning && (
             <CombatNoJutsuNotice battle={battle} userId={userId} />
           )}
+          {isControllingPuppet && user && (
+            <div
+              role="status"
+              className="rounded-md border border-purple-500/40 bg-purple-100 px-2.5 py-1.5 text-xs text-purple-900 dark:bg-purple-950/30 dark:text-purple-200"
+            >
+              Puppet Control: Controlling <b>{user.username}</b> (
+              {Math.max(0, availableActionPoints ?? 0)} AP remaining)
+            </div>
+          )}
+          {activeVictimPuppet && (
+            <div
+              role="status"
+              className="rounded-md border border-amber-500/40 bg-amber-100 px-2.5 py-1.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              Puppeted: <b>{activeVictimPuppet.controller.username}</b> is controlling
+              your turn ({Math.max(0, availableActionPoints ?? 0)} AP remaining)
+            </div>
+          )}
           <CombatElementalSealNotice battle={battle} userId={controlledActorId} />
-          <ActionSelector
-            showInfoIcon={true}
-            items={actions}
-            currentRound={battle.round}
-            className="p-1"
-            showBgColor={true}
-            eagerImages={true}
-            showLabels={layout.labels}
-            selectedId={actionId}
-            combatMode={true}
-            userActionPoints={availableActionPoints}
-            battle={battle}
-            userId={controlledActorId}
-            gridClassNameOverwrite={layout.grid}
-            aspectRatioClass={layout.aspect}
-            onClick={handleActionClick}
-            hotkeys={hotkeys.byAction}
-            onAssignHotkey={(item) =>
-              setHotkeyTarget({
-                id: item.id,
-                name: item.name,
-                kind: item.type === "item" ? "item" : "jutsu",
-              })
-            }
-          />
+          <div
+            className={cn(!!activeVictimPuppet && "opacity-50")}
+            inert={!!activeVictimPuppet}
+          >
+            <ActionSelector
+              showInfoIcon={true}
+              items={actions}
+              currentRound={battle.round}
+              className="p-1"
+              showBgColor={true}
+              eagerImages={true}
+              showLabels={layout.labels}
+              selectedId={actionId}
+              combatMode={true}
+              userActionPoints={availableActionPoints}
+              battle={battle}
+              userId={controlledActorId}
+              gridClassNameOverwrite={layout.grid}
+              aspectRatioClass={layout.aspect}
+              onClick={handleActionClick}
+              hotkeys={hotkeys.byAction}
+              onAssignHotkey={(item) =>
+                setHotkeyTarget({
+                  id: item.id,
+                  name: item.name,
+                  kind: item.type === "item" ? "item" : "jutsu",
+                })
+              }
+            />
+          </div>
         </div>
       );
     },
@@ -773,6 +809,9 @@ export function CombatScreen() {
       hotkeys.byAction,
       isTutorialRunning,
       userId,
+      isControllingPuppet,
+      activeVictimPuppet,
+      user,
     ],
   );
 
@@ -946,6 +985,7 @@ export function CombatScreen() {
         <BattleFocusView
           battle={battle}
           controlledActorId={controlledActorId}
+          sessionUserId={userId}
           swapFocusPanels={config.swapFocusPanels}
           renderTimer={renderTimer}
           field={renderBattlefield()}

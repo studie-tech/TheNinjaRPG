@@ -396,7 +396,7 @@ describe("active Consume damage conversion", () => {
     expect(shieldHp(newBattle)).toBeGreaterThan(0);
   });
 
-  it("converts residual damage during the victim's turn", () => {
+  it("does not convert residual damage during the victim's turn or through Diffuse while leaving Siphon intact", () => {
     const defender = makeDefender();
     const residual = {
       ...staticHit(),
@@ -415,10 +415,60 @@ describe("active Consume damage conversion", () => {
       newBattle.usersState.find((u) => u.userId === "defender")!.curHealth;
     expect(actionEffects.some((e) => e.txt.includes("residual damage"))).toBe(true);
     expect(lost).toBeGreaterThan(0);
-    expect(shieldHp(newBattle)).toBe(Math.floor(lost * 0.5));
+    expect(shieldHp(newBattle)).toBe(0);
+
+    const diffuse = makeEffect(
+      "diffuse",
+      { power: 50, delayRounds: 2, rounds: 3 },
+      {
+        creatorId: "defender",
+        targetId: "defender",
+        targetType: "user",
+        createdRound: ROUND - 1,
+        isNew: false,
+      },
+    );
+    const defenderSiphon = makeEffect(
+      "siphon",
+      { power: 50, rounds: 3, shieldRounds: 3 },
+      {
+        creatorId: "defender",
+        targetId: "defender",
+        targetType: "user",
+        createdRound: ROUND - 1,
+        isNew: false,
+      },
+    );
+    const first = applyEffects(
+      makeBattle(
+        [makeAttacker(), makeDefender()],
+        [residual, diffuse, activeConsume(), defenderSiphon],
+      ),
+      "defender",
+      makeCombatAction(),
+    ).newBattle;
+    expect(shieldHp(first, "attacker")).toBe(0);
+    expect(shieldHp(first, "defender")).toBeGreaterThan(0);
+    expect(
+      first.usersState.find((u) => u.userId === "defender")!.diffuseDamage?.length,
+    ).toBeGreaterThan(0);
+
+    const second = applyEffects(
+      {
+        ...first,
+        round: ROUND + 1,
+        usersEffects: first.usersEffects.filter(
+          (e) => e.type === "consume" || e.type === "siphon",
+        ),
+      },
+      "defender",
+      makeCombatAction(),
+    ).newBattle;
+    expect(shieldHp(second, "attacker")).toBe(0);
+    expect(shieldHp(second, "defender")).toBeGreaterThan(0);
   });
 
-  it("converts health drain without converting chakra or stamina drain", () => {
+  it("does not convert health, chakra, or stamina drain", () => {
     const drain = makeEffect(
       "drain",
       {
@@ -445,7 +495,7 @@ describe("active Consume damage conversion", () => {
       defender.curHealth -
       newBattle.usersState.find((u) => u.userId === "defender")!.curHealth;
     expect(lost).toBeGreaterThan(0);
-    expect(shieldHp(newBattle)).toBe(Math.floor(lost * 0.5));
+    expect(shieldHp(newBattle)).toBe(0);
   });
 
   it("keeps damage from another caster out of the consume shield", () => {
@@ -465,7 +515,7 @@ describe("active Consume damage conversion", () => {
     expect(shieldHp(newBattle)).toBe(shieldHp(reference));
   });
 
-  it("converts reflected damage for the defender", () => {
+  it("does not convert reflected damage for the defender", () => {
     const reflect = makeEffect(
       "reflect",
       { power: 50, calculation: "percentage", rounds: 2 },
@@ -486,12 +536,85 @@ describe("active Consume damage conversion", () => {
     const reflected =
       1000 - newBattle.usersState.find((u) => u.userId === "attacker")!.curHealth;
     expect(reflected).toBeGreaterThan(0);
-    expect(shieldHp(newBattle, "defender")).toBe(Math.floor(reflected * 0.5));
+    expect(shieldHp(newBattle, "defender")).toBe(0);
     expect(shieldHp(newBattle)).toBe(0);
   });
 
+  it("does not convert parried damage for the defender while converting the attacker's unparried hit", () => {
+    const parryEffect = makeEffect(
+      "parry",
+      { power: 50, calculation: "percentage", rounds: 2 },
+      {
+        creatorId: "defender",
+        targetId: "defender",
+        targetType: "user",
+        createdRound: ROUND - 1,
+        isNew: false,
+      },
+    );
+    const defenderConsume = activeConsume({
+      creatorId: "defender",
+      targetId: "defender",
+    });
+    const defender = makeDefender();
+    const { newBattle } = applyEffects(
+      makeBattle(
+        [makeAttacker(), defender],
+        [staticHit(), parryEffect, activeConsume(), defenderConsume],
+      ),
+      "attacker",
+      makeCombatAction(),
+    );
+    const defenderLost =
+      defender.curHealth -
+      newBattle.usersState.find((u) => u.userId === "defender")!.curHealth;
+    const attackerLost =
+      1000 - newBattle.usersState.find((u) => u.userId === "attacker")!.curHealth;
+    expect(defenderLost).toBeGreaterThan(0);
+    expect(attackerLost).toBeGreaterThan(0);
+    expect(shieldHp(newBattle, "defender")).toBe(0);
+    expect(shieldHp(newBattle, "attacker")).toBe(Math.floor(defenderLost * 0.5));
+  });
+
+  it("does not convert afterburn damage alongside a direct hit", () => {
+    const reference = applyEffects(
+      makeBattle([makeAttacker(), makeDefender()], [staticHit(), activeConsume()]),
+      "attacker",
+      makeCombatAction(),
+    ).newBattle;
+    const afterburnEffect = makeEffect(
+      "afterburn",
+      { power: 50, calculation: "percentage", rounds: 2 },
+      {
+        creatorId: "attacker",
+        targetId: "defender",
+        targetType: "user",
+        createdRound: ROUND - 1,
+        isNew: false,
+      },
+    );
+    const defender = makeDefender();
+    const { newBattle, actionEffects } = applyEffects(
+      makeBattle(
+        [makeAttacker(), defender],
+        [staticHit(), afterburnEffect, activeConsume()],
+      ),
+      "attacker",
+      makeCombatAction(),
+    );
+    expect(actionEffects.some((e) => e.txt.includes("afterburn"))).toBe(true);
+    expect(
+      defender.curHealth -
+        newBattle.usersState.find((u) => u.userId === "defender")!.curHealth,
+    ).toBeGreaterThan(
+      defender.curHealth -
+        reference.usersState.find((u) => u.userId === "defender")!.curHealth,
+    );
+    expect(shieldHp(newBattle)).toBe(shieldHp(reference));
+  });
+
   it.each([0, 25])(
-    "converts ground-hit reflection on Sage activation with %i percent existing Consume",
+    "registers Sage Consume before direct damage with %i percent existing Consume",
     (existingPower) => {
       const sageMode = makeSageMode(
         SageModeValidator.parse({
@@ -502,103 +625,138 @@ describe("active Consume damage conversion", () => {
           effects: [ConsumeTag.parse({ power: 50, rounds: 7, shieldRounds: 2 })],
         }),
       );
-      const initial = makeCompleteBattle({
-        width: 5,
-        height: 5,
-        round: 1,
-        createdAt: new Date(0),
-        usersState: [
-          makeAttacker({ sageModeId: sageMode.id }),
-          makeDefender("defender", { curHealth: 1000, maxHealth: 1000 }),
+      const defender = makeDefender("defender", { curHealth: 1000, maxHealth: 1000 });
+      const battle = makeBattle(
+        [makeAttacker({ sageModeId: sageMode.id }), defender],
+        [
+          staticHit(),
+          makeActivateSageEffect("attacker", { createdRound: ROUND }),
+          ...(existingPower
+            ? [activeConsume({ power: existingPower, shieldRounds: 5 })]
+            : []),
         ],
-        extraState: { sageModes: { [sageMode.id]: sageMode } },
-      });
-      const groundAction = {
-        ...JutsuValidatorRawSchema.parse(
-          makeJutsu({
-            name: "Ground attack",
-            target: "GROUND",
-            range: 3,
-            effects: [
-              DamageTag.parse({
-                power: 100,
-                calculation: "static",
-                rounds: 3,
-              }),
-            ],
-          }),
-        ),
-        id: "ground-hit",
-        type: "jutsu",
-        updatedAt: 0,
-        originalCooldown: 0,
-        level: 0,
-      } as CombatAction;
-      expect(
-        insertAction({
-          battle: initial,
-          grid: getBattleGrid(20, initial),
-          action: groundAction,
-          actorId: "defender",
-          longitude: 0,
-          latitude: 0,
-        }),
-      ).toBe(true);
-      const battle = applyEffects(initial, "defender", groundAction).newBattle;
-      expect(battle.groundEffects).toHaveLength(1);
-      battle.round = ROUND;
-      battle.usersEffects.push(
-        makeEffect(
-          "reflect",
-          { power: 50, calculation: "percentage", rounds: 3 },
-          {
-            creatorId: "attacker",
-            targetId: "attacker",
-            targetType: "user",
-            createdRound: ROUND - 1,
-            isNew: false,
-          },
-        ),
       );
-      if (existingPower)
-        battle.usersEffects.push(
-          activeConsume({ power: existingPower, shieldRounds: 5 }),
-        );
-      const action = {
-        ...SAGE_MODE_ACTIVATION_JUTSU,
-        type: "jutsu",
-        updatedAt: 0,
-        originalCooldown: 0,
-        level: 0,
-      } as CombatAction;
-      expect(
-        insertAction({
-          battle,
-          grid: getBattleGrid(20, battle),
-          action,
-          actorId: "attacker",
-          longitude: 0,
-          latitude: 0,
-        }),
-      ).toBe(true);
+      battle.extraState.sageModes = { [sageMode.id]: sageMode };
 
-      const { newBattle, actionEffects } = applyEffects(battle, "attacker", action);
+      const { newBattle, actionEffects } = applyEffects(
+        battle,
+        "attacker",
+        makeCombatAction(),
+      );
 
+      const damage =
+        defender.curHealth -
+        newBattle.usersState.find((u) => u.userId === "defender")!.curHealth;
       expect(newBattle.usersState[0]?.sageModeActivated).toBe(true);
-      expect(newBattle.usersState[0]?.curHealth).toBe(840);
-      expect(newBattle.usersState[1]?.curHealth).toBe(960);
+      expect(damage).toBeGreaterThan(0);
       expect(
         newBattle.usersEffects.find(
           (e) => e.type === "consume" && e.fromType === "sageMode",
         )?.rounds,
       ).toBe(sageMode.activationRounds);
-      expect(shieldHp(newBattle)).toBe((40 * (50 + existingPower)) / 100);
+      expect(shieldHp(newBattle)).toBe(
+        Math.floor((damage * (50 + existingPower)) / 100),
+      );
       expect(findConsumeShield(newBattle.usersEffects)?.rounds).toBe(
         existingPower ? 5 : 2,
       );
       expect(actionEffects.filter((e) => e.txt.includes("consumes"))).toHaveLength(1);
     },
   );
+
+  it("does not convert ground-hit reflection on Sage activation", () => {
+    const sageMode = makeSageMode(
+      SageModeValidator.parse({
+        ...makeSageMode(),
+        name: "Consume Sage",
+        description: "Converts outgoing damage into a shield",
+        villageId: null,
+        effects: [ConsumeTag.parse({ power: 50, rounds: 7, shieldRounds: 2 })],
+      }),
+    );
+    const initial = makeCompleteBattle({
+      width: 5,
+      height: 5,
+      round: 1,
+      createdAt: new Date(0),
+      usersState: [
+        makeAttacker({ sageModeId: sageMode.id }),
+        makeDefender("defender", { curHealth: 1000, maxHealth: 1000 }),
+      ],
+      extraState: { sageModes: { [sageMode.id]: sageMode } },
+    });
+    const groundAction = {
+      ...JutsuValidatorRawSchema.parse(
+        makeJutsu({
+          name: "Ground attack",
+          target: "GROUND",
+          range: 3,
+          effects: [
+            DamageTag.parse({
+              power: 100,
+              calculation: "static",
+              rounds: 3,
+            }),
+          ],
+        }),
+      ),
+      id: "ground-hit",
+      type: "jutsu",
+      updatedAt: 0,
+      originalCooldown: 0,
+      level: 0,
+    } as CombatAction;
+    expect(
+      insertAction({
+        battle: initial,
+        grid: getBattleGrid(20, initial),
+        action: groundAction,
+        actorId: "defender",
+        longitude: 0,
+        latitude: 0,
+      }),
+    ).toBe(true);
+    const battle = applyEffects(initial, "defender", groundAction).newBattle;
+    expect(battle.groundEffects).toHaveLength(1);
+    battle.round = ROUND;
+    battle.usersEffects.push(
+      makeEffect(
+        "reflect",
+        { power: 50, calculation: "percentage", rounds: 3 },
+        {
+          creatorId: "attacker",
+          targetId: "attacker",
+          targetType: "user",
+          createdRound: ROUND - 1,
+          isNew: false,
+        },
+      ),
+    );
+    const action = {
+      ...SAGE_MODE_ACTIVATION_JUTSU,
+      type: "jutsu",
+      updatedAt: 0,
+      originalCooldown: 0,
+      level: 0,
+    } as CombatAction;
+    expect(
+      insertAction({
+        battle,
+        grid: getBattleGrid(20, battle),
+        action,
+        actorId: "attacker",
+        longitude: 0,
+        latitude: 0,
+      }),
+    ).toBe(true);
+
+    const { newBattle, actionEffects } = applyEffects(battle, "attacker", action);
+
+    expect(newBattle.usersState[0]?.sageModeActivated).toBe(true);
+    expect(newBattle.usersState[1]?.curHealth).toBe(960);
+    expect(shieldHp(newBattle)).toBe(0);
+    expect(actionEffects.filter((e) => e.txt.includes("consumes"))).toHaveLength(0);
+  });
 
   it("combines Diffuse repayments and new damage with capped conversion and the longest shield duration", () => {
     const defender = makeDefender("defender", {
@@ -748,7 +906,7 @@ describe("active Consume damage conversion", () => {
     ).toBe(false);
   });
 
-  it("attributes simultaneous drain ticks to their own casters", () => {
+  it("does not convert simultaneous drain ticks", () => {
     const drains = ["attacker", "other"].map((creatorId) =>
       makeEffect(
         "drain",
@@ -771,10 +929,10 @@ describe("active Consume damage conversion", () => {
       "defender",
       makeCombatAction(),
     );
-    expect(shieldHp(newBattle)).toBe(10);
+    expect(shieldHp(newBattle)).toBe(0);
   });
 
-  it("converts poison damage while the victim spends pools", () => {
+  it("does not convert poison damage while the victim spends pools", () => {
     const poison = makeEffect(
       "poison",
       { power: 50, calculation: "percentage", rounds: 2 },
@@ -786,42 +944,132 @@ describe("active Consume damage conversion", () => {
         isNew: false,
       },
     );
+    const defender = makeDefender();
     const { newBattle } = applyEffects(
-      makeBattle([makeAttacker(), makeDefender()], [poison, activeConsume()]),
+      makeBattle([makeAttacker(), defender], [poison, activeConsume()]),
       "defender",
       makeCombatAction({ chakraCost: 100, staminaCost: 100 }),
     );
-    expect(shieldHp(newBattle)).toBe(50);
+    expect(
+      newBattle.usersState.find((u) => u.userId === "defender")!.curHealth,
+    ).toBeLessThan(defender.curHealth);
+    expect(shieldHp(newBattle)).toBe(0);
   });
 
-  it("respects the Reflect cap when granting a shield", () => {
-    const reflect = makeEffect(
-      "reflect",
-      { power: 100, calculation: "percentage", rounds: 2 },
-      {
-        creatorId: "defender",
-        targetId: "defender",
-        targetType: "user",
-        createdRound: ROUND - 1,
-        isNew: false,
-      },
-    );
-    const { newBattle } = applyEffects(
-      makeBattle(
-        [makeAttacker(), makeDefender()],
-        [
-          staticHit(),
-          reflect,
-          activeConsume({ creatorId: "defender", targetId: "defender" }),
-        ],
-      ),
-      "attacker",
-      makeCombatAction(),
-    );
-    const returnedDamage =
-      1000 - newBattle.usersState.find((u) => u.userId === "attacker")!.curHealth;
-    expect(shieldHp(newBattle, "defender")).toBe(Math.floor(returnedDamage * 0.5));
-  });
+  it.each(["reflect", "parry"] as const)(
+    "does not convert immediate or deferred %s into the defender's Consume shield",
+    (type) => {
+      const returnEffect = makeEffect(
+        type,
+        { power: 50, calculation: "percentage", rounds: 2 },
+        {
+          creatorId: "defender",
+          targetId: "defender",
+          targetType: "user",
+          createdRound: ROUND - 1,
+          isNew: false,
+        },
+      );
+      const diffuse = makeEffect(
+        "diffuse",
+        { power: 50, delayRounds: 2, rounds: 3 },
+        {
+          creatorId: "attacker",
+          targetId: "attacker",
+          targetType: "user",
+          createdRound: ROUND - 1,
+          isNew: false,
+        },
+      );
+      const first = applyEffects(
+        makeBattle(
+          [makeAttacker(), makeDefender()],
+          [
+            staticHit(),
+            returnEffect,
+            diffuse,
+            activeConsume({ creatorId: "defender", targetId: "defender" }),
+          ],
+        ),
+        "attacker",
+        makeCombatAction(),
+      ).newBattle;
+      expect(shieldHp(first, "defender")).toBe(0);
+      expect(
+        first.usersState.find((u) => u.userId === "attacker")!.diffuseDamage?.length,
+      ).toBeGreaterThan(0);
+      const second = applyEffects(
+        { ...first, round: ROUND + 1 },
+        "attacker",
+        makeCombatAction(),
+      ).newBattle;
+      expect(shieldHp(second, "defender")).toBe(0);
+      expect(
+        second.usersState.find((u) => u.userId === "attacker")!.curHealth,
+      ).toBeLessThan(first.usersState.find((u) => u.userId === "attacker")!.curHealth);
+    },
+  );
+
+  it.each(["wound", "poison", "drain"] as const)(
+    "does not convert immediate or deferred %s into the caster's Consume shield",
+    (type) => {
+      const ongoing = makeEffect(
+        type,
+        {
+          power: 50,
+          calculation: "percentage",
+          rounds: 2,
+          ...(type === "poison" || type === "drain"
+            ? { poolsAffected: ["Health"] }
+            : {}),
+        },
+        {
+          creatorId: "attacker",
+          targetId: "defender",
+          targetType: "user",
+          createdRound: ROUND - 1,
+          isNew: false,
+          timeTracker: { originalDamage: 100 },
+        },
+      );
+      const diffuse = makeEffect(
+        "diffuse",
+        { power: 50, delayRounds: 2, rounds: 3 },
+        {
+          creatorId: "defender",
+          targetId: "defender",
+          targetType: "user",
+          createdRound: ROUND - 1,
+          isNew: false,
+        },
+      );
+      const first = applyEffects(
+        makeBattle(
+          [makeAttacker(), makeDefender()],
+          [ongoing, diffuse, activeConsume()],
+        ),
+        "defender",
+        makeCombatAction({ chakraCost: 100, staminaCost: 100 }),
+      ).newBattle;
+      expect(shieldHp(first)).toBe(0);
+      expect(
+        first.usersState.find((u) => u.userId === "defender")!.diffuseDamage?.length,
+      ).toBeGreaterThan(0);
+      const second = applyEffects(
+        {
+          ...first,
+          round: ROUND + 1,
+          usersEffects: first.usersEffects.filter((e) => e.type === "consume"),
+        },
+        "defender",
+        makeCombatAction(),
+      ).newBattle;
+      expect(shieldHp(second)).toBe(0);
+      expect(
+        second.usersState.find((u) => u.userId === "defender")!.curHealth,
+      ).toBeLessThan(first.usersState.find((u) => u.userId === "defender")!.curHealth);
+    },
+  );
 
   it("does not convert immediate or deferred recoil into an opponent's shield", () => {
     const recoil = makeEffect(
@@ -940,7 +1188,7 @@ describe("active Consume damage conversion", () => {
     );
     expect(shieldHp(second)).toBe(0);
   });
-  it("attributes wound ticks separately for each caster", () => {
+  it("does not convert wound damage", () => {
     const wounds = ["attacker", "other"].map((creatorId) =>
       makeEffect(
         "wound",
@@ -956,15 +1204,19 @@ describe("active Consume damage conversion", () => {
         },
       ),
     );
+    const defender = makeDefender();
     const { newBattle } = applyEffects(
       makeBattle(
-        [makeAttacker(), makeDefender(), makeDefender("other")],
+        [makeAttacker(), defender, makeDefender("other")],
         [...wounds, activeConsume()],
       ),
       "defender",
       makeCombatAction(),
     );
-    expect(shieldHp(newBattle)).toBe(10);
+    expect(
+      newBattle.usersState.find((u) => u.userId === "defender")!.curHealth,
+    ).toBeLessThan(defender.curHealth);
+    expect(shieldHp(newBattle)).toBe(0);
   });
 
   it("caps conversion at 100% and generated shield HP at the schema maximum", () => {

@@ -86,6 +86,7 @@ describe("effect resolution context", () => {
     ["rob", "robprevent"],
     ["seal", "sealprevent"],
     ["stun", "stunprevent"],
+    ["puppet", "debuffprevent"],
     ["increasestat", "buffprevent"],
     ["decreasestat", "debuffprevent"],
     ["increasemastery", "buffprevent"],

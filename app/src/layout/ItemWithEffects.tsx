@@ -1252,6 +1252,11 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                             <b>Repayment Turns: </b> {parsedEffect.delayRounds}
                           </span>
                         )}
+                        {parsedEffect.type === "puppet" && (
+                          <span>
+                            <b>Control AP: </b> {parsedEffect.apControl}
+                          </span>
+                        )}
                         {"calculation" in parsedEffect && (
                           <span>
                             <b>Calculation: </b>

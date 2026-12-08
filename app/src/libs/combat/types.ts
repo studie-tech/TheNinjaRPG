@@ -256,6 +256,10 @@ export type CombatUserFields = {
     remainingTurns: number;
     lastAppliedRound: number;
     creditDamage: boolean;
+    /** Whether deferred repayment can generate Consume shields (defaults to true). */
+    creditConsume?: boolean;
+    /** Whether deferred repayment can generate Siphon shields (defaults to true). */
+    creditSiphon?: boolean;
   }[];
   controllerId: string;
   /** Fixed battle team, assigned at initiation and inherited by summons/clones. */
@@ -894,6 +898,16 @@ export type BattleEffect = ZodAllTags & {
    * template so a re-cast can still find it.
    */
   summonedUserId?: string;
+  /**
+   * Set on effects realized during a puppeted cast: names the puppeteer whose team
+   * defines ally/enemy friendlyFire checks for that cast, without mutating actor.direction.
+   */
+  puppeteerId?: string;
+  /**
+   * Allegiance side frozen at cast time when puppeted so subsequent friendlyFire checks
+   * keep the puppeteer's team even after the puppeteer despawns from usersState.
+   */
+  puppeteerDirection?: "left" | "right";
 };
 
 export type GroundEffect = BattleEffect;
@@ -904,6 +918,12 @@ export type UserEffect = BattleEffect & {
     storedHealing: number;
     activatedRound: number;
     settled?: boolean;
+  };
+  /** Per-round puppet AP budget and completion flag for an active `puppet` effect. */
+  puppetState?: {
+    round: number;
+    remainingAp: number;
+    finished: boolean;
   };
   /** Absolute expiry in milliseconds; independent of the battle's round counter. */
   timedBuffExpiresAt?: number;

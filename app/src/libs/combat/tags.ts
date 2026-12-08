@@ -33,12 +33,20 @@ import {
 } from "@/libs/combat/elementalDamage";
 import {
   canPlaceCombatant,
+  canSwapCombatants,
   combatFootprintDistance,
   occupiesCombatTile,
 } from "@/libs/combat/footprint";
+import { stillInBattle } from "@/libs/combat/inBattle";
 import { storeMasteryBases } from "@/libs/combat/mastery";
 import { getPotencyDescription } from "@/libs/combat/potency";
 import { getEffectPower } from "@/libs/combat/power";
+import {
+  getPuppetApBudget,
+  hasActivePuppetByController,
+  isPuppetImmune,
+  resolvePuppetCreator,
+} from "@/libs/combat/puppet";
 import {
   insertStandInAfterCaster,
   shouldPilotSummon,
@@ -1776,7 +1784,10 @@ export const reflect = (
     consequences.forEach((consequence, effectId) => {
       if (consequence.targetId === effect.targetId && consequence.damage) {
         const damageEffect = usersEffects.find((e) => e.id === effectId);
-        if (damageEffect) {
+        if (
+          damageEffect &&
+          !(damageEffect.puppeteerId && consequence.userId === effect.targetId)
+        ) {
           const ratio = getEfficiencyRatio(damageEffect, effect);
           const dmgConvert = capConversion(effect, power, consequence.damage) * ratio;
           consequence.reflect = (consequence.reflect || 0) + dmgConvert;
@@ -1863,14 +1874,6 @@ export const recoil = (
   consequences: Map<string, Consequence>,
   target: BattleUserState,
 ) => {
-  const prevented = olderPreventResponse(
-    effect,
-    usersEffects,
-    "debuffprevent",
-    target,
-    "cannot be debuffed with recoil",
-  );
-  if (prevented) return prevented;
   const { power, qualifier } = getPower(effect);
   if (hasEffectActivated(effect)) {
     consequences.forEach((consequence, effectId) => {
@@ -2526,6 +2529,99 @@ export const stun = (
   return info;
 };
 
+/**
+ * Puppet tag: rolls power% chance on cast to control an opponent for up to
+ * `apControl` AP per affected round. Prevented by `debuffprevent` and the AI
+ * `preventPuppet` toggle, and capped at one active puppet per controller.
+ */
+export const puppet = (
+  effect: UserEffect,
+  usersEffects: UserEffect[],
+  caster: BattleUserState,
+  target: BattleUserState,
+  battle: ReturnedBattle,
+): ActionEffect | undefined => {
+  if (!effect.isNew) return undefined;
+
+  if (caster.userId === target.userId) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} cannot puppet themselves`,
+      color: "blue",
+    };
+  }
+
+  if (isPuppetImmune(target)) {
+    effect.rounds = 0;
+    return {
+      txt: `${target.username} cannot be controlled as a puppet`,
+      color: "blue",
+    };
+  }
+
+  // Check debuff prevention
+  const { pass } = preventCheck(usersEffects, "debuffprevent", target, effect);
+  if (!pass) return preventResponse(effect, target, "cannot be debuffed");
+
+  const resolved = resolvePuppetCreator(battle.usersState, caster.userId);
+  if (!resolved) {
+    effect.rounds = 0;
+    return undefined;
+  }
+
+  // Reject overlapping puppet control on an already-puppeted target (ignore unresolved sibling tags)
+  const existingOnTarget = usersEffects.some(
+    (e) =>
+      e.type === "puppet" &&
+      !e.isNew &&
+      e.targetId === target.userId &&
+      e.id !== effect.id &&
+      (e.rounds === undefined || e.rounds > 0) &&
+      isEffectEnabled(e, usersEffects),
+  );
+  if (existingOnTarget) {
+    effect.rounds = 0;
+    return {
+      txt: `${target.username} is already controlled as a puppet`,
+      color: "blue",
+    };
+  }
+
+  // Cap: one active puppet per puppeteer at a time
+  if (hasActivePuppetByController(battle, resolved.controller.userId, effect.id)) {
+    effect.rounds = 0;
+    return {
+      txt: `${resolved.controller.username} can only control one puppet at a time`,
+      color: "blue",
+    };
+  }
+
+  if (!effect.rounds || !("apControl" in effect)) {
+    effect.rounds = 0;
+    return {
+      txt: `${target.username} hit with inactive puppet effect`,
+      color: "blue",
+    };
+  }
+
+  const { power } = getPower(effect);
+  const primaryCheck = Math.random() < power / 100;
+  if (primaryCheck) {
+    const apBudget = getPuppetApBudget(effect);
+    return getInfo(
+      target,
+      effect,
+      `is controlled as a puppet by ${resolved.controller.username} [${apBudget} AP]`,
+    );
+  }
+
+  effect.rounds = 0;
+  return {
+    txt: `${target.username} resists being controlled as a puppet!`,
+    color: "blue",
+  };
+};
+
 /** How each temporal tag differs: what prevents it, its name and its AP cost change. */
 const TEMPORAL_TAGS = {
   timecompression: {
@@ -2696,6 +2792,106 @@ export const redirection = (
 
   return {
     txt: `${target.username} is ${actionText} ${caster.username} by ${actualDistance} spaces`,
+    color: "blue",
+  };
+};
+
+/**
+ * Exchange battlefield positions between the caster and the target, respecting
+ * moveprevent on both combatants, footprint placement checks, and ground timers.
+ */
+export const swap = (
+  battle: ReturnedBattle,
+  effect: UserEffect,
+  usersEffects: UserEffect[],
+  caster: BattleUserState,
+  target: BattleUserState,
+  usersState: BattleUserState[],
+  groundEffects: GroundEffect[],
+  groundTimers?: ExtraState["groundEffectTimeTrackers"],
+): ActionEffect | undefined => {
+  // Swap executes once on cast, including duration-bearing instant Jutsu.
+  if (
+    !(
+      (effect.rounds === 0 || isInstantJutsuEffect(effect)) &&
+      effect.isNew &&
+      effect.castThisRound
+    )
+  ) {
+    return;
+  }
+
+  if (!stillInBattle(caster) || !stillInBattle(target)) {
+    effect.rounds = 0;
+    return undefined;
+  }
+
+  if (caster.userId === target.userId) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} cannot swap positions with themselves`,
+      color: "blue",
+    };
+  }
+
+  if (caster.longitude === target.longitude && caster.latitude === target.latitude) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} and ${target.username} are already at the same position`,
+      color: "blue",
+    };
+  }
+
+  // Movement prevention on either combatant cancels the exchange.
+  const casterPrevent = preventCheck(usersEffects, "moveprevent", caster, effect);
+  if (!casterPrevent.pass) {
+    return preventResponse(effect, caster, "cannot swap positions while immobilized");
+  }
+  const targetPrevent = preventCheck(usersEffects, "moveprevent", target, effect);
+  if (!targetPrevent.pass) {
+    return preventResponse(effect, target, "cannot be swapped");
+  }
+
+  // Both footprints must fit at each other's center tile without colliding.
+  if (!canSwapCombatants(caster, target, usersState, groundEffects, battle)) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} cannot swap positions with ${target.username}`,
+      color: "blue",
+    };
+  }
+
+  const { power } = getPower(effect);
+  if (Math.random() >= power / 100) {
+    effect.rounds = 0;
+    return {
+      txt: `${caster.username} fails to swap positions with ${target.username}`,
+      color: "blue",
+    };
+  }
+
+  const casterOrigin = { col: caster.longitude, row: caster.latitude };
+  const targetOrigin = { col: target.longitude, row: target.latitude };
+
+  relocateUser(
+    caster,
+    targetOrigin.col,
+    targetOrigin.row,
+    groundEffects,
+    effect.createdRound,
+    groundTimers,
+  );
+  relocateUser(
+    target,
+    casterOrigin.col,
+    casterOrigin.row,
+    groundEffects,
+    effect.createdRound,
+    groundTimers,
+  );
+
+  return {
+    txt: `${caster.username} swaps positions with ${target.username}`,
     color: "blue",
   };
 };

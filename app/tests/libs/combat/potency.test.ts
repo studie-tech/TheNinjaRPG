@@ -382,7 +382,7 @@ describe("potency element matching", () => {
     },
   );
 
-  it.each(["damage", "afterburn", "lifesteal", "reflect"] as const)(
+  it.each(["damage", "afterburn", "lifesteal", "reflect", "recoil"] as const)(
     "matches elements on %s in both directions and modes",
     (type) => {
       const action = makeAction([
@@ -858,6 +858,64 @@ describe("potency combat lifecycle", () => {
       }
     },
   );
+
+  it("adjusts recoil in both directions in the post-damage phase and caps at 100%", () => {
+    const cases = [
+      {
+        kind: "increasepotency" as const,
+        initialPower: 20,
+        delta: 20,
+        expectedPct: 40,
+      },
+      {
+        kind: "increasepotency" as const,
+        initialPower: 90,
+        delta: 20,
+        expectedPct: 100,
+      },
+      {
+        kind: "decreasepotency" as const,
+        initialPower: 30,
+        delta: 20,
+        expectedPct: 10,
+      },
+      { kind: "decreasepotency" as const, initialPower: 20, delta: 30, expectedPct: 0 },
+    ];
+    for (const { kind, initialPower, delta, expectedPct } of cases) {
+      let battle = makeBattle([
+        makePotency({ type: kind, affectedTag: "recoil", power: delta }),
+      ]);
+      battle.usersState.forEach((u) => {
+        u.curHealth = 3000;
+      });
+      cast(
+        battle,
+        makeAction([
+          makeTag("recoil", {
+            power: initialPower,
+            rounds: 3,
+            calculation: "percentage",
+            target: "SELF",
+          }),
+        ]),
+      );
+      battle = applyEffects(battle, "attacker").newBattle;
+      battle.round++;
+      cast(
+        battle,
+        makeAction([
+          makeTag("damage", { power: 1000, rounds: 0, calculation: "static" }),
+        ]),
+      );
+      battle = applyEffects(battle, "attacker").newBattle;
+      const damage = 1000 * systemDamageMultiplier;
+      const expectedRecoil = Math.floor(damage * (expectedPct / 100));
+      const attacker = battle.usersState.find((u) => u.userId === "attacker")!;
+      const defender = battle.usersState.find((u) => u.userId === "defender")!;
+      expect(attacker.curHealth).toBeCloseTo(3000 - expectedRecoil);
+      expect(defender.curHealth).toBeCloseTo(3000 - damage);
+    }
+  });
 
   it("adjusts Heal and Increase Heal in their respective processing stages", () => {
     let battle = makeBattle([makePotency({ power: 20 })]);

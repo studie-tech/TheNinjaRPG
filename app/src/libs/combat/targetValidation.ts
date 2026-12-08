@@ -5,6 +5,8 @@ import {
   getRemainingCooldown,
 } from "@/libs/combat/actions";
 import { combatFootprintRadius, combatFootprintTiles } from "@/libs/combat/footprint";
+import { resolvePuppetController } from "@/libs/combat/puppet";
+import { getTurnControl } from "@/libs/combat/turn";
 import type {
   CombatAction,
   ReturnedBattle,
@@ -38,6 +40,12 @@ export const validateActionTarget = (
     precomputedActions: info.precomputedActions,
   });
   if (actor.userId !== user.userId) return { isValid: false };
+  if (
+    info.sessionUserId &&
+    !getTurnControl(actor, info.sessionUserId, battle).isUserTurn
+  ) {
+    return { isValid: false };
+  }
 
   // Check if user has enough action points
   const { canAct } = actionPointsAfterAction(user, battle, action);
@@ -62,6 +70,12 @@ export const actionAimsAtFighter = (info: TargetCheck, fighterId: string) => {
     precomputedActions: info.precomputedActions,
   });
   if (actor.userId !== user.userId) return false;
+  if (
+    info.sessionUserId &&
+    !getTurnControl(actor, info.sessionUserId, battle).isUserTurn
+  ) {
+    return false;
+  }
   const fighter = battle.usersState.find((state) => state.userId === fighterId);
   return (
     !!fighter &&
@@ -95,6 +109,7 @@ const aimAction = (info: TargetCheck) => {
   if (!targetInPossible) return { isValid: false };
 
   // Get affected tiles (green = valid, red = invalid)
+  const activePuppet = resolvePuppetController(battle, user.userId);
   const { green: greenTiles, red: redTiles } = getActionAffectedTiles({
     preview: true,
     a: origin,
@@ -105,6 +120,7 @@ const aimAction = (info: TargetCheck) => {
     ground: battle.groundEffects,
     userId: user.userId,
     users: battle.usersState,
+    allianceUser: activePuppet?.creator,
   });
 
   // Target must be in green set and not in red set
@@ -126,4 +142,6 @@ type TargetCheck = {
   timeDiff: number;
   precomputedUserId?: string;
   precomputedActions?: CombatAction[];
+  /** Session viewer ID; when provided, enforces puppet turn ownership. */
+  sessionUserId?: string;
 };

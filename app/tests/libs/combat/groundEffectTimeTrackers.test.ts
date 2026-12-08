@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { insertAction } from "@/libs/combat/actions";
 import { maskBattle } from "@/libs/combat/masking";
 import { applyEffects, expireGroundEffects } from "@/libs/combat/process";
-import { move, redirection } from "@/libs/combat/tags";
+import { move, redirection, swap } from "@/libs/combat/tags";
 import type { CompleteBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import { DamageTag, WoundTag } from "@/validators/combat";
@@ -103,7 +103,7 @@ describe("persistent ground-cast history", () => {
     );
   });
 
-  it.each(["move", "redirection"] as const)(
+  it.each(["move", "redirection", "swap"] as const)(
     "preserves per-fighter payloads across cell expiry and %s departure/reentry",
     (method) => {
       let { battle, woundId } = scenario();
@@ -129,13 +129,39 @@ describe("persistent ground-cast history", () => {
             battle,
             battle.extraState.groundEffectTimeTrackers,
           );
-        } else {
+        } else if (method === "redirection") {
           const caster = { ...battle.usersState[0]!, longitude, latitude };
           redirection(
             battle,
             makeEffect(
               "redirection",
               { power: 10, direction: "pull", rounds: 0 },
+              {
+                creatorId: "hero",
+                targetId: "first",
+                createdRound: round,
+                isNew: true,
+                castThisRound: true,
+              },
+            ),
+            battle.usersEffects,
+            caster,
+            target,
+            battle.usersState,
+            battle.groundEffects,
+            battle.extraState.groundEffectTimeTrackers,
+          );
+        } else {
+          const caster = {
+            ...battle.usersState[0]!,
+            longitude,
+            latitude,
+          };
+          swap(
+            battle,
+            makeEffect(
+              "swap",
+              { power: 100, rounds: 0 },
               {
                 creatorId: "hero",
                 targetId: "first",

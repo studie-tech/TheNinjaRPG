@@ -22,6 +22,7 @@ export const POTENCY_TAG_LABELS: Record<PotencyTag["affectedTag"], string> = {
   afterburn: "Afterburn",
   lifesteal: "Lifesteal",
   reflect: "Reflect",
+  recoil: "Recoil",
   parry: "Parry",
   curse: "Curse",
   increaseheal: "Increase Heal",

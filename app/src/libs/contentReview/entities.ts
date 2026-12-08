@@ -167,6 +167,7 @@ const AI_EDITABLE_KEYS = [
   "isCaravanAi",
   "isGauntlet",
   "isSkillTreeImmune",
+  "preventPuppet",
   "inArena",
   "inShrines",
   "primaryElement",

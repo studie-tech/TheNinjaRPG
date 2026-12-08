@@ -14,6 +14,7 @@ import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import type { AggroDisplay } from "@/libs/combat/aggroDisplay";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { type CombatHit, combatHits, type HitSeverity } from "@/libs/combat/playback";
+import { getTurnControl } from "@/libs/combat/turn";
 import type { CombatAction, ReturnedBattle } from "@/libs/combat/types";
 import { findUser } from "@/libs/combat/util";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
@@ -706,9 +707,12 @@ export const createCombatScene = async (options: {
           precomputedUserId: user.userId,
           precomputedActions: snapshot.actions,
         }).actor;
+      const sessionUserId = snapshot.viewer?.userId;
       const canUse =
         !!user &&
         active?.userId === user.userId &&
+        (!sessionUserId ||
+          getTurnControl(active, sessionUserId, snapshot.battle).isUserTurn) &&
         actionPointsAfterAction(user, snapshot.battle, action).canAct;
       const key =
         getHighlightTilesCacheKey({
@@ -733,6 +737,7 @@ export const createCombatScene = async (options: {
         canUse,
         timeDiff: snapshot.timeDiff,
         targetTiles: snapshot.targetTiles,
+        sessionUserId,
       });
       for (const { layer, color, points } of combatHighlightEdges(
         plan.edges,

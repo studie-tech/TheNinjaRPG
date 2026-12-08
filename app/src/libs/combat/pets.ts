@@ -262,6 +262,7 @@ const createPetBattleUser = (
     spriteAction: undefined,
     isAi: true,
     isSkillTreeImmune: false,
+    preventPuppet: false,
     isSummon: true,
     isOriginal: true,
     isPiloted: false,

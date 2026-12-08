@@ -33,6 +33,7 @@ import { combatPresentedBattleAtom, useUserInfo } from "@/utils/UserContext";
 export function BattleFocusView({
   battle: liveBattle,
   controlledActorId,
+  sessionUserId,
   swapFocusPanels = false,
   renderTimer,
   field,
@@ -46,7 +47,14 @@ export function BattleFocusView({
   const presentedBattle = useAtomValue(combatPresentedBattleAtom);
   const isPresentingLive = presentedBattle?.id === liveBattle?.id;
   const battle = isPresentingLive ? (presentedBattle ?? liveBattle) : liveBattle;
-  const { selectedUser } = useCombatInspection(battle, controlledActorId);
+  const me = battle?.usersState.find((user) => user.userId === controlledActorId);
+  // Keep sidebars and inspection anchored to the viewer's own team even while puppeting an opponent.
+  const viewer =
+    battle?.usersState.find(
+      (user) => user.userId === (sessionUserId ?? controlledActorId),
+    ) ?? me;
+  const viewerId = viewer?.userId ?? sessionUserId ?? controlledActorId;
+  const { selectedUser } = useCombatInspection(battle, viewerId);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [viewElement, setViewElement] = useState<HTMLDivElement | null>(null);
   const exitButtonRef = useRef<HTMLButtonElement>(null);
@@ -114,12 +122,15 @@ export function BattleFocusView({
     };
   }, [viewElement]);
 
-  const me = battle?.usersState.find((user) => user.userId === controlledActorId);
   const fighters = (battle?.usersState ?? []).filter(
     (user) => !user.isSummon || user.userId === controlledActorId,
   );
-  const allies = me ? fighters.filter((user) => user.direction === me.direction) : [];
-  const enemies = me ? fighters.filter((user) => user.direction !== me.direction) : [];
+  const allies = viewer
+    ? fighters.filter((user) => user.direction === viewer.direction)
+    : [];
+  const enemies = viewer
+    ? fighters.filter((user) => user.direction !== viewer.direction)
+    : [];
 
   const exitButton = (
     <Button
@@ -224,9 +235,7 @@ export function BattleFocusView({
         className="flex min-h-0 flex-col gap-[8px]"
       >
         <div className="flex max-h-[55%] shrink-0 flex-col gap-[8px] overflow-y-auto overscroll-contain">
-          {battle && (
-            <CombatInspectionPicker battle={battle} viewerId={controlledActorId} />
-          )}
+          {battle && <CombatInspectionPicker battle={battle} viewerId={viewerId} />}
           {selectedUser && (
             <FighterCard battle={battle} user={selectedUser} isPrimary />
           )}
@@ -252,11 +261,18 @@ export function BattleFocusView({
   ) : (
     <div className="flex h-full flex-col gap-[6px] overflow-y-auto overscroll-contain p-[6px]">
       <div className="shrink-0">{renderTimer(exitButton)}</div>
-      {battle && (
-        <CombatInspectionPicker battle={battle} viewerId={controlledActorId} />
-      )}
-      <div className="grid shrink-0 grid-cols-2 gap-[6px]">
-        {me && <FighterCard battle={battle} user={me} compact />}
+      {battle && <CombatInspectionPicker battle={battle} viewerId={viewerId} />}
+      <div
+        className={cn(
+          "grid shrink-0 gap-[6px]",
+          me && selectedUser && me.userId !== selectedUser.userId
+            ? "grid-cols-2"
+            : "grid-cols-1",
+        )}
+      >
+        {me && me.userId !== selectedUser?.userId && (
+          <FighterCard battle={battle} user={me} compact />
+        )}
         {selectedUser && <FighterCard battle={battle} user={selectedUser} isPrimary />}
       </div>
       {/* Limit the field's height without distorting its grid on short screens. */}
@@ -471,6 +487,7 @@ function FighterCard({
 interface BattleFocusViewProps {
   battle: BattleState["battle"];
   controlledActorId?: string;
+  sessionUserId?: string;
   /** Desktop preference: history below the field and actions below the opponents. */
   swapFocusPanels?: boolean;
   /** Places the focus exit beside the timer's other controls. */

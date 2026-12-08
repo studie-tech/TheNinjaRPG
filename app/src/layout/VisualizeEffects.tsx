@@ -14,6 +14,7 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import ElementImage from "@/layout/ElementImage";
 import { POTENCY_TAG_LABELS } from "@/libs/combat/potency";
 import { getEffectMagnitude } from "@/libs/combat/power";
+import { getPuppetApBudget } from "@/libs/combat/puppet";
 import type { BattleUserState, GroundEffect, UserEffect } from "@/libs/combat/types";
 import {
   getPreventTypeName,
@@ -223,6 +224,8 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
         const woundPower = getEffectMagnitude(val);
         const od = val.timeTracker.originalDamage || 0;
         value = -Math.floor(od * (woundPower / 100));
+      } else if (val.type === "puppet") {
+        value = getPuppetApBudget(val);
       } else {
         // Standard processing for all other effects
         value = getEffectMagnitude(val) * sign;
@@ -298,6 +301,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
 
   // ------------ UI helpers ------------
   const valueTxt = (e: CollapsedEffect) => {
+    if (e.type === "puppet") return `${Math.round(e.value)} AP`;
     // Wound values are already converted to damage amounts
     const pct = e.type !== "wound" && e.calculation === "percentage" ? "%" : "";
     return `${e.value > 0 ? "+" : ""}${Math.round(e.value)}${pct}`;
@@ -368,6 +372,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     "immunity",
     "seal",
     "stun",
+    "puppet",
     "stealth",
     "finalstand",
     "clear",
@@ -375,6 +380,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     "timecompression",
     "timedilation",
     "redirection",
+    "swap",
     "pools",
   ]);
 
@@ -489,6 +495,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     immunity: "Immunity",
     seal: "BL Sealed",
     stun: "Stunned",
+    puppet: "Puppeted",
     stealth: "Stealthed",
     finalstand: "Final Stand",
     clear: "Clear Positives",
@@ -496,6 +503,7 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     timecompression: "Time Compression",
     timedilation: "Time Dilation",
     redirection: "Redirection",
+    swap: "Swap",
     pools: "Pool",
   };
 

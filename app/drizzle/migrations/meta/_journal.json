@@ -1527,6 +1527,13 @@
       "when": 1796623015047,
       "tag": "0218_clumsy_doctor_doom",
       "breakpoints": false
+    },
+    {
+      "idx": 219,
+      "version": "5",
+      "when": 1796651855308,
+      "tag": "0219_curly_stature",
+      "breakpoints": false
     }
   ]
 }

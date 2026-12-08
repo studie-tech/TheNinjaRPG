@@ -395,18 +395,18 @@ describe("Siphon damage taken conversion", () => {
     },
   );
 
-  it("converts reflected damage for the attacker taking it", () => {
+  it("does not convert reflect for either Siphon or Consume", () => {
     const reflect = makeEffect(
       "reflect",
       { power: 100, calculation: "percentage", rounds: 3 },
       runtime("defender"),
     );
-    const initial = battle([hit(), reflect, siphon("attacker")]);
+    const initial = battle([hit(), reflect, siphon("attacker"), consume("defender")]);
     const result = applyEffects(initial, "attacker", action).newBattle;
     const reflected = healthLost(initial, result, "attacker");
     expect(reflected).toBeGreaterThan(0);
-    expect(shieldHp(result, "attacker")).toBe(Math.floor(reflected / 2));
-    expect(shieldHp(result)).toBe(0);
+    expect(shieldHp(result, "attacker")).toBe(0);
+    expect(shieldHp(result, "defender")).toBe(0);
   });
 
   it("does not convert recoil", () => {
@@ -421,8 +421,65 @@ describe("Siphon damage taken conversion", () => {
     expect(shieldHp(result, "attacker")).toBe(0);
   });
 
-  it.each(["damage", "wound", "afterburn", "drain", "poison"] as const)(
-    "converts ongoing %s damage",
+  it("does not convert parried damage for the attacker while converting the defender's unparried hit", () => {
+    const parryEffect = makeEffect(
+      "parry",
+      { power: 50, calculation: "percentage", rounds: 3 },
+      runtime("defender"),
+    );
+    const attackerShield = existingShield(1000, "attacker");
+    const initial = battle([
+      hit(),
+      parryEffect,
+      siphon("attacker"),
+      attackerShield,
+      siphon("defender"),
+    ]);
+    const result = applyEffects(initial, "attacker", action).newBattle;
+    const defenderLost = healthLost(initial, result, "defender");
+    expect(defenderLost).toBeGreaterThan(0);
+    expect(
+      result.usersEffects.find((effect) => effect.id === attackerShield.id)?.power,
+    ).toBeLessThan(1000);
+    expect(
+      shields(result, "attacker").filter((effect) => effect.id !== attackerShield.id),
+    ).toHaveLength(0);
+    expect(shieldHp(result, "defender")).toBe(Math.floor(defenderLost / 2));
+
+    // Also verify unshielded parry HP loss does not generate a Siphon shield.
+    const unshieldedInitial = battle([hit(), parryEffect, siphon("attacker")]);
+    const unshielded = applyEffects(unshieldedInitial, "attacker", action).newBattle;
+    expect(healthLost(unshieldedInitial, unshielded, "attacker")).toBeGreaterThan(0);
+    expect(shieldHp(unshielded, "attacker")).toBe(0);
+  });
+
+  it("converts ongoing residual damage", () => {
+    const ongoing = makeEffect(
+      "damage",
+      {
+        power: 10,
+        calculation: "percentage",
+        rounds: 3,
+      },
+      {
+        ...runtime("attacker", "defender"),
+        timeTracker: { originalDamage: 100 },
+        residualModifier: 1,
+      },
+    );
+    const initial = battle([ongoing, siphon()]);
+    const { newBattle: result, actionEffects } = applyEffects(
+      initial,
+      "defender",
+      action,
+    );
+    expect(healthLost(initial, result)).toBeGreaterThan(0);
+    expect(actionEffects.some((effect) => effect.txt.includes("residual"))).toBe(true);
+    expect(shieldHp(result)).toBe(Math.floor(healthLost(initial, result) / 2));
+  });
+
+  it.each(["wound", "poison", "drain"] as const)(
+    "does not convert %s damage",
     (type) => {
       const ongoing = makeEffect(
         type,
@@ -430,21 +487,16 @@ describe("Siphon damage taken conversion", () => {
           power: 10,
           calculation: "percentage",
           rounds: 3,
-          ...(type === "drain" || type === "poison"
+          ...(type === "poison" || type === "drain"
             ? { poolsAffected: ["Health"] }
             : {}),
         },
         {
           ...runtime("attacker", "defender"),
           timeTracker: { originalDamage: 100 },
-          ...(type === "damage" ? { residualModifier: 1 } : {}),
         },
       );
-      const initial = battle([
-        ...(type === "afterburn" ? [hit()] : []),
-        ongoing,
-        siphon(),
-      ]);
+      const initial = battle([ongoing, siphon()]);
       const paidAction = { ...action, chakraCost: 100, staminaCost: 100 };
       const { newBattle: result, actionEffects } = applyEffects(
         initial,
@@ -452,14 +504,65 @@ describe("Siphon damage taken conversion", () => {
         paidAction,
       );
       expect(healthLost(initial, result)).toBeGreaterThan(0);
-      expect(
-        actionEffects.some((effect) =>
-          effect.txt.includes(type === "damage" ? "residual" : type),
-        ),
-      ).toBe(true);
-      expect(shieldHp(result)).toBe(Math.floor(healthLost(initial, result) / 2));
+      expect(actionEffects.some((effect) => effect.txt.includes(type))).toBe(true);
+      expect(shieldHp(result)).toBe(0);
     },
   );
+
+  it("does not convert afterburn damage alongside a direct hit", () => {
+    const reference = battle([hit()]);
+    const directDamage = healthLost(
+      reference,
+      applyEffects(reference, "attacker", action).newBattle,
+    );
+    const afterburnEffect = makeEffect(
+      "afterburn",
+      { power: 50, calculation: "percentage", rounds: 3 },
+      runtime("attacker", "defender"),
+    );
+    const initial = battle([hit(), afterburnEffect, siphon()]);
+    const { newBattle: result, actionEffects } = applyEffects(
+      initial,
+      "attacker",
+      action,
+    );
+    expect(healthLost(initial, result)).toBeGreaterThan(directDamage);
+    expect(actionEffects.some((effect) => effect.txt.includes("afterburn"))).toBe(true);
+    expect(shieldHp(result)).toBe(Math.floor(directDamage / 2));
+  });
+
+  it("does not convert wound absorbed by an existing shield alongside a direct hit", () => {
+    const reference = battle([hit()]);
+    const directDamage = healthLost(
+      reference,
+      applyEffects(reference, "attacker", action).newBattle,
+    );
+    const woundEffect = makeEffect(
+      "wound",
+      { power: 50, calculation: "percentage", rounds: 3 },
+      {
+        ...runtime("attacker", "defender"),
+        timeTracker: { originalDamage: 100 },
+      },
+    );
+    const shield = existingShield(1000);
+    const initial = battle([hit(), woundEffect, siphon(), shield]);
+    const { newBattle: result, actionEffects } = applyEffects(
+      initial,
+      "defender",
+      action,
+    );
+    expect(healthLost(initial, result)).toBe(0);
+    expect(actionEffects.some((effect) => effect.txt.includes("wound"))).toBe(true);
+    expect(result.usersEffects.find((effect) => effect.id === shield.id)?.power).toBe(
+      1000 - directDamage - 50,
+    );
+    expect(
+      shields(result)
+        .filter((effect) => effect.id !== shield.id)
+        .reduce((total, effect) => total + effect.power, 0),
+    ).toBe(Math.floor(directDamage / 2));
+  });
 
   it("converts immediate Diffuse damage and repayments when they actually hit", () => {
     const diffuse = makeEffect(
@@ -481,33 +584,207 @@ describe("Siphon damage taken conversion", () => {
     expect(shieldHp(second)).toBe(Math.floor(healthLost(next, second) / 2));
   });
 
-  it("does not convert recoil deferred by Diffuse", () => {
-    const initial = battle([
-      hit(),
-      siphon("attacker"),
-      makeEffect(
-        "recoil",
+  it.each(["recoil", "reflect", "parry"] as const)(
+    "does not convert %s split or repaid by Diffuse, including shield absorption",
+    (type) => {
+      const shield = existingShield(1000, "attacker");
+      const returnEffect = makeEffect(
+        type,
         { power: 50, calculation: "percentage", rounds: 3 },
-        runtime("defender", "attacker"),
-      ),
+        type === "recoil" ? runtime("defender", "attacker") : runtime("defender"),
+      );
+      const initial = battle([
+        hit(),
+        siphon("attacker"),
+        shield,
+        returnEffect,
+        makeEffect(
+          "diffuse",
+          { power: 50, delayRounds: 2, rounds: 3 },
+          runtime("attacker"),
+        ),
+      ]);
+      const first = applyEffects(initial, "attacker", action).newBattle;
+      expect(first.usersState[0]?.diffuseDamage?.length).toBeGreaterThan(0);
+      expect(
+        first.usersEffects.find((effect) => effect.id === shield.id)?.power,
+      ).toBeLessThan(1000);
+      expect(
+        shields(first, "attacker").filter((effect) => effect.id !== shield.id),
+      ).toHaveLength(0);
+      const next = {
+        ...first,
+        round: ROUND + 1,
+        usersEffects: first.usersEffects.filter((effect) => effect.type === "siphon"),
+      };
+      const second = applyEffects(next, "attacker", action).newBattle;
+      expect(healthLost(next, second, "attacker")).toBeGreaterThan(0);
+      expect(shieldHp(second, "attacker")).toBe(0);
+    },
+  );
+
+  it.each(["wound", "poison", "drain"] as const)(
+    "does not convert %s split or repaid by Diffuse, including shield absorption",
+    (type) => {
+      const shield = existingShield(1000);
+      const ongoing = makeEffect(
+        type,
+        {
+          power: 50,
+          calculation: "percentage",
+          rounds: 3,
+          ...(type === "poison" || type === "drain"
+            ? { poolsAffected: ["Health"] }
+            : {}),
+        },
+        {
+          ...runtime("attacker", "defender"),
+          timeTracker: { originalDamage: 100 },
+        },
+      );
+      const initial = battle([
+        ongoing,
+        siphon(),
+        shield,
+        makeEffect(
+          "diffuse",
+          { power: 50, delayRounds: 2, rounds: 3 },
+          runtime("defender"),
+        ),
+      ]);
+      const paidAction = { ...action, chakraCost: 100, staminaCost: 100 };
+      const first = applyEffects(initial, "defender", paidAction).newBattle;
+      expect(first.usersState[1]?.diffuseDamage?.length).toBeGreaterThan(0);
+      expect(
+        first.usersEffects.find((effect) => effect.id === shield.id)?.power,
+      ).toBeLessThan(1000);
+      expect(shields(first).filter((effect) => effect.id !== shield.id)).toHaveLength(
+        0,
+      );
+      const next = {
+        ...first,
+        round: ROUND + 1,
+        usersEffects: first.usersEffects.filter((effect) => effect.type === "siphon"),
+      };
+      const second = applyEffects(next, "defender", action).newBattle;
+      expect(healthLost(next, second)).toBeGreaterThan(0);
+      expect(shieldHp(second)).toBe(0);
+    },
+  );
+
+  it("does not convert afterburn split or repaid by Diffuse alongside a direct hit", () => {
+    const reference = battle([
+      hit(),
+      siphon(),
       makeEffect(
         "diffuse",
         { power: 50, delayRounds: 2, rounds: 3 },
-        runtime("attacker"),
+        runtime("defender"),
+      ),
+    ]);
+    const refFirst = applyEffects(reference, "attacker", action).newBattle;
+    const refFirstShield = shieldHp(refFirst);
+    const refNext = {
+      ...refFirst,
+      round: ROUND + 1,
+      usersEffects: refFirst.usersEffects.filter((effect) => effect.type === "siphon"),
+    };
+    const refSecond = applyEffects(refNext, "defender", action).newBattle;
+    const refSecondShield = shieldHp(refSecond);
+
+    const initial = battle([
+      hit(),
+      makeEffect(
+        "afterburn",
+        { power: 50, calculation: "percentage", rounds: 3 },
+        runtime("attacker", "defender"),
+      ),
+      siphon(),
+      makeEffect(
+        "diffuse",
+        { power: 50, delayRounds: 2, rounds: 3 },
+        runtime("defender"),
       ),
     ]);
     const first = applyEffects(initial, "attacker", action).newBattle;
-    expect(healthLost(initial, first, "attacker")).toBeGreaterThan(0);
-    expect(first.usersState[0]?.diffuseDamage?.length).toBeGreaterThan(0);
-    expect(shieldHp(first, "attacker")).toBe(0);
+    expect(healthLost(initial, first)).toBeGreaterThan(healthLost(reference, refFirst));
+    expect(shieldHp(first)).toBe(refFirstShield);
     const next = {
       ...first,
       round: ROUND + 1,
       usersEffects: first.usersEffects.filter((effect) => effect.type === "siphon"),
     };
-    const second = applyEffects(next, "attacker", action).newBattle;
-    expect(healthLost(next, second, "attacker")).toBeGreaterThan(0);
-    expect(shieldHp(second, "attacker")).toBe(0);
+    const second = applyEffects(next, "defender", action).newBattle;
+    expect(healthLost(next, second)).toBeGreaterThan(healthLost(refNext, refSecond));
+    expect(shieldHp(second)).toBe(refSecondShield);
+  });
+
+  it("keeps Siphon-eligible residual separate from excluded wound when deferred by Diffuse", () => {
+    const residualEffect = makeEffect(
+      "damage",
+      { power: 10, calculation: "percentage", rounds: 3 },
+      {
+        ...runtime("attacker", "defender"),
+        residualModifier: 1,
+      },
+    );
+    const woundEffect = makeEffect(
+      "wound",
+      { power: 50, calculation: "percentage", rounds: 3 },
+      {
+        ...runtime("attacker", "defender"),
+        timeTracker: { originalDamage: 100 },
+      },
+    );
+    const initial = battle([
+      residualEffect,
+      woundEffect,
+      siphon(),
+      makeEffect(
+        "diffuse",
+        { power: 50, delayRounds: 2, rounds: 3 },
+        runtime("defender"),
+      ),
+    ]);
+    const first = applyEffects(initial, "defender", action).newBattle;
+    expect(first.usersState[1]?.diffuseDamage).toHaveLength(2);
+    const residualOnly = applyEffects(
+      battle([
+        residualEffect,
+        siphon(),
+        makeEffect(
+          "diffuse",
+          { power: 50, delayRounds: 2, rounds: 3 },
+          runtime("defender"),
+        ),
+      ]),
+      "defender",
+      action,
+    ).newBattle;
+    expect(shieldHp(first)).toBe(shieldHp(residualOnly));
+
+    const next = {
+      ...first,
+      round: ROUND + 1,
+      usersEffects: first.usersEffects.filter((effect) => effect.type === "siphon"),
+    };
+    const residualOnlyNext = {
+      ...residualOnly,
+      round: ROUND + 1,
+      usersEffects: residualOnly.usersEffects.filter(
+        (effect) => effect.type === "siphon",
+      ),
+    };
+    const second = applyEffects(next, "defender", action).newBattle;
+    const residualOnlySecond = applyEffects(
+      residualOnlyNext,
+      "defender",
+      action,
+    ).newBattle;
+    expect(healthLost(next, second)).toBeGreaterThan(
+      healthLost(residualOnlyNext, residualOnlySecond),
+    );
+    expect(shieldHp(second)).toBe(shieldHp(residualOnlySecond));
   });
 
   it("registers Siphon granted by Sage Mode before damage on the activation action", () => {

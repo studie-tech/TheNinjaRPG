@@ -88,6 +88,46 @@ export const canPlaceCombatant = (
   );
 };
 
+/** Both fighters must fit at each other's center tile without hitting bounds, barriers, bystanders or each other. */
+export const canSwapCombatants = (
+  first: Footprint & { userId?: string },
+  second: Footprint & { userId?: string },
+  users: (Footprint & Pick<ReturnedUserState, "userId" | "curHealth" | "fledBattle">)[],
+  barriers: { longitude: number; latitude: number; type: string }[],
+  bounds?: { width: number; height: number },
+) => {
+  const others = users.filter(
+    (other) => other.userId !== first.userId && other.userId !== second.userId,
+  );
+  if (
+    !canPlaceCombatant(
+      second,
+      first.longitude,
+      first.latitude,
+      others,
+      barriers,
+      bounds,
+    )
+  )
+    return false;
+  const swappedSecond = {
+    ...second,
+    userId: second.userId ?? "__swap-second__",
+    longitude: first.longitude,
+    latitude: first.latitude,
+    curHealth: 1,
+    fledBattle: false,
+  };
+  return canPlaceCombatant(
+    first,
+    second.longitude,
+    second.latitude,
+    [...others, swappedSecond],
+    barriers,
+    bounds,
+  );
+};
+
 /** Plan a whole arrival before mutation; backtrack when a large footprint blocks a later one. */
 export const planCombatPlacements = (
   users: (Footprint & { userId?: string })[],

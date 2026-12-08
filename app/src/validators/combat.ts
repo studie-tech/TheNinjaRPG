@@ -327,6 +327,7 @@ export const PotencyTagTypes = [
   "afterburn",
   "lifesteal",
   "reflect",
+  "recoil",
   "parry",
   "curse",
   "increaseheal",
@@ -525,6 +526,16 @@ export const RedirectionTag = z.object({
   rounds: z.coerce.number().int().min(0).max(0).prefault(0),
   calculation: z.enum(["static"]).prefault("static"),
   direction: z.enum(["push", "pull"]).prefault("pull"),
+});
+
+export const SwapTag = z.object({
+  ...BaseAttributes,
+  type: tagType("swap"),
+  description: msg("Exchanges battlefield positions between the caster and the target"),
+  rounds: z.coerce.number().int().min(0).max(0).prefault(0),
+  power: z.coerce.number().min(0).max(100).prefault(100),
+  powerPerLevel: z.coerce.number().min(0).max(1).prefault(0),
+  calculation: z.enum(["percentage"]).prefault("percentage"),
 });
 
 /** Static adjustment of basic actions, listed after the description in the editor. */
@@ -727,7 +738,7 @@ export const ConsumeTag = z.object({
   ...PowerAttributes,
   type: tagType("consume"),
   description: msg(
-    "While active, convert a percentage of all damage you deal into stacking temporary shields on yourself. Shares conversion and shield HP caps with Siphon. Not affected by heal modifiers.",
+    "While active, convert a percentage of outgoing direct damage into stacking temporary shields on yourself. Excludes self-inflicted damage, residual, wound, afterburn, recoil, poison, reflect, drain, and parry. Shares conversion and shield HP caps with Siphon. Not affected by heal modifiers.",
   ),
   calculation: z.enum(["percentage"]).prefault("percentage"),
   rounds: z.coerce.number().int().min(0).max(100).prefault(3),
@@ -738,7 +749,7 @@ export const ConsumeTag = z.object({
 export const SiphonTag = ConsumeTag.extend({
   type: tagType("siphon"),
   description: msg(
-    "While active, convert a percentage of incoming damage into stacking temporary shields. Includes damage absorbed by existing shields. New shields are granted after damage resolves. Excludes self-inflicted damage and recoil. Shares conversion and shield HP caps with Consume. Can be cleared. Not affected by heal modifiers.",
+    "While active, convert a percentage of incoming direct and residual damage into stacking temporary shields. Includes damage absorbed by existing shields. New shields are granted after damage resolves. Excludes self-inflicted damage, wound, afterburn, recoil, poison, reflect, drain, and parry. Shares conversion and shield HP caps with Consume. Can be cleared. Not affected by heal modifiers.",
   ),
   rounds: z.coerce.number().int().min(1).max(100).prefault(3),
 });
@@ -875,7 +886,7 @@ export const RecoilTag = z.object({
   ...IncludeGeneralsAndElements,
   ...PowerAttributes,
   type: tagType("recoil"),
-  description: msg("Recoil damage given back to self"),
+  description: msg("Recoil damage given back to self. Cannot be debuff prevented."),
   calculation: z.enum(["static", "percentage"]).prefault("percentage"),
 });
 
@@ -1000,6 +1011,17 @@ export const StunTag = z.object({
   type: tagType("stun"),
   description: msg("Stuns the target"),
   apReduction: z.coerce.number().int().min(0).max(100).prefault(10),
+});
+
+export const PuppetTag = z.object({
+  ...BaseAttributes,
+  ...PowerAttributes,
+  type: tagType("puppet"),
+  description: msg(
+    "Take control of another combatant like a puppet, spending up to the configured control AP using their jutsu, reusable items, and movement. Items destroyed on use cannot be used. Can be cleansed and debuff prevented.",
+  ),
+  rounds: z.coerce.number().int().min(1).max(20).prefault(1),
+  apControl: z.coerce.number().int().min(10).max(100).prefault(50),
 });
 
 export const SummonPreventTag = simpleTag("summonprevent", "Prevents summoning");
@@ -1214,6 +1236,7 @@ export const AllTags = z.union([
   OneHitKillTag.prefault({}),
   PierceTag.prefault({}),
   PoisonTag.prefault({}),
+  PuppetTag.prefault({}),
   RecoilTag.prefault({}),
   RedirectionTag.prefault({}),
   ReflectTag.prefault({}),
@@ -1232,6 +1255,7 @@ export const AllTags = z.union([
   StunTag.prefault({}),
   SummonPreventTag.prefault({}),
   SummonTag.prefault({}),
+  SwapTag.prefault({}),
   TimeCompressionTag.prefault({}),
   TimeDilationTag.prefault({}),
   UnlockItemVariantTag.prefault({}),
@@ -1389,6 +1413,7 @@ const NEGATIVE_USER_EFFECT_TYPES: ReadonlySet<string> = new Set([
   "onehitkill",
   "pierce",
   "poison",
+  "puppet",
   "recoil",
   "redirection",
   "rob",
@@ -1471,6 +1496,37 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
       path: ["methodSize"],
       message: "Move tags cannot use an expanded method size.",
     });
+  }
+  for (const [type, name] of [
+    ["swap", "Swap"],
+    ["puppet", "Puppet"],
+  ] as const) {
+    if (!data.effects.some((effect) => effect.type === type)) continue;
+    if (
+      data.target === "SELF" ||
+      data.target === "GROUND" ||
+      data.target === "EMPTY_GROUND"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["target"],
+        message: `${name} tags must target another combatant.`,
+      });
+    }
+    if (data.method !== "SINGLE") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["method"],
+        message: `${name} tags require the SINGLE attack method.`,
+      });
+    }
+    if ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["methodSize"],
+        message: `${name} tags cannot use an expanded method size.`,
+      });
+    }
   }
   // Pick out various effect types
   const hasClone = data.effects.find((e) => e.type === "clone");
@@ -1924,6 +1980,20 @@ export const SuperRefineEffects = (effects: ZodAllTags[], ctx: z.RefinementCtx) 
         message: "Move tags must inherit the clicked destination or target self.",
       });
     }
+    if (e.type === "swap" && (e.target === "SELF" || e.target === "COORDINATES")) {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "target"],
+        message: "Swap tags must inherit the action's combatant target.",
+      });
+    }
+    if (e.type === "puppet" && (e.target === "SELF" || e.target === "COORDINATES")) {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "target"],
+        message: "Puppet tags must inherit the action's combatant target.",
+      });
+    }
     if (e.target === "COORDINATES" && e.type === "curse") {
       ctx.addIssue({
         code: "custom",
@@ -1995,6 +2065,13 @@ export const SuperRefinePassiveEffects = (
         code: "custom",
         path: [index, "target"],
         message: "Coordinate tags require a jutsu or combat action item.",
+      });
+    }
+    if (effect.type === "puppet" || effect.type === "swap") {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "type"],
+        message: `${effect.type === "puppet" ? "Puppet" : "Swap"} tags require an active jutsu or combat action item.`,
       });
     }
   });
