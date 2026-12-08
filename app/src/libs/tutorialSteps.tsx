@@ -55,7 +55,10 @@ export interface TutorialStepConfig {
   speaker?: { name: string; image: string };
   /** Further elements the words refer to, each marked with its name. */
   marks?: GuidedLessonMark[];
-  /** What Lemu says while the scene that opens the step still plays on the map. */
+  /**
+   * While the scene that opens the step still plays on the map: what Lemu says there, and
+   * the lesson's call to action, which tells what is coming and what the player will do.
+   */
   sceneLead?: { description: string; action: string };
   /** Figures the sector map shows while the player is on the step. */
   mapScene?: TutorialMapScene;
@@ -246,8 +249,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     // The double on the map is the answer; the dock's own button helps a stuck player.
     teachOnPage: true,
     sceneLead: {
-      description: "That light on the ridge... Stay behind me!",
-      action: "Watch the map.",
+      description: "That light on the ridge... Someone's coming. Stay close!",
+      action: "Get ready! When the smoke double appears, tap it to attack.",
     },
     ...mapSceneTarget,
     page: "/travel",

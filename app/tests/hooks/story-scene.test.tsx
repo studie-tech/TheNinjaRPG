@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
+import * as client from "@/app/_trpc/client";
+import {
+  ARRIVAL_PUP_AI_ID,
+  BLACKSTEEL_COURIER_AI_ID,
+  BLACKSTEEL_DOUBLE_AI_ID,
+} from "@/drizzle/constants";
+import * as questFight from "@/hooks/useQuestFight";
+import * as storyOffer from "@/hooks/useStoryOffer";
+import { storyScenePlayingAtom, useStoryScene } from "@/hooks/useStoryScene";
+import { storyPlacementId } from "@/libs/storyActors";
+import { TUTORIAL_AMBUSH_STEP_ID } from "@/libs/tutorial";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import { sectorMap } from "../setup/sectorMap";
+
+const ambush = TUTORIAL_STEPS.find((step) => step.id === TUTORIAL_AMBUSH_STEP_ID);
+const map = sectorMap(30, 30);
+const art = Object.fromEntries(
+  [ARRIVAL_PUP_AI_ID, BLACKSTEEL_COURIER_AI_ID, BLACKSTEEL_DOUBLE_AI_ID].map((id) => [
+    id,
+    { avatar: `${id}.webp` },
+  ]),
+);
+const scenery = { sceneryReady: async () => undefined, isTileCovered: () => false };
+const start = vi.fn();
+let now = 1_000_000;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  start.mockClear();
+  Object.assign(vi.spyOn(client, "api" as never), {
+    travel: {
+      getStoryCast: { useQuery: () => ({ data: art, isPending: false }) },
+    },
+  });
+  vi.spyOn(questFight, "useQuestFight").mockReturnValue({ isPending: false, start });
+  vi.spyOn(storyOffer, "useStoryOffer").mockReturnValue(undefined);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** The ambush staged around a player in the middle of an open map. */
+const stage = async () => {
+  const view = renderHook(() =>
+    useStoryScene({
+      step: ambush,
+      sector: 301,
+      map,
+      getPosition: () => ({ x: 14, y: 14 }),
+      scenery,
+      getNow: () => now,
+      onCastChange: () => undefined,
+    }),
+  );
+  // The scenery reports ready on a later microtask.
+  await act(async () => undefined);
+  return view;
+};
+
+/** Moves the scene's clock and its timers on together. */
+const pass = (ms: number) =>
+  act(() => {
+    now += ms;
+    vi.advanceTimersByTime(ms);
+  });
+
+const doubleId = storyPlacementId("double");
+const castOf = (view: Awaited<ReturnType<typeof stage>>) =>
+  view.result.current.withCast([]);
+
+it("gives the double its attack control the moment it appears, while the hunter still flees", async () => {
+  const view = await stage();
+  expect(getDefaultStore().get(storyScenePlayingAtom)).toBe(true);
+  expect(view.result.current.target).toBeNull();
+
+  // Find when the double steps out of the smoke.
+  let elapsed = 0;
+  while (!castOf(view).some((actor) => actor.userId === doubleId) && elapsed < 20_000) {
+    expect(view.result.current.onStoryTap(doubleId)).toBeNull();
+    pass(50);
+    elapsed += 50;
+  }
+  pass(50);
+  const cast = castOf(view);
+  expect(cast.find((actor) => actor.userId === doubleId)?.npcInteractionType).toBe(
+    "HOSTILE",
+  );
+  // The hunter is still on its way out, and the scene no longer holds the lesson back.
+  expect(cast.map((actor) => actor.userId)).toContain(storyPlacementId("courier"));
+  expect(getDefaultStore().get(storyScenePlayingAtom)).toBe(false);
+  expect(view.result.current.target).toEqual({
+    kind: "actor",
+    key: `npc:${doubleId}:0:0`,
+  });
+
+  expect(view.result.current.onStoryTap(doubleId)?.attacked?.userId).toBe(doubleId);
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
+it("leaves every figure without a control until the double appears", async () => {
+  const view = await stage();
+  pass(1000);
+  for (const actor of castOf(view)) expect(actor.npcInteractionType).toBe("AMBIENT");
+  expect(view.result.current.onStoryTap(storyPlacementId("courier"))).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+});
