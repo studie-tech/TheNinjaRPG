@@ -36,6 +36,7 @@ import {
   getUnchangedEquipmentUserUpdate,
   getUnequippedEquipmentChanges,
   getUnequippedUserUpdate,
+  withMergeReceipts,
 } from "@/deltas/item";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
@@ -4979,10 +4980,13 @@ async function executeMergeStacksForItemBucket(
   const conflictMessage = `Failed to merge stacks of ${itemName} — inventory changed, please try again`;
 
   const claimedAt = new Date();
-  const publishTargets = sortedItems.map((item, index) => ({
-    id: item.id,
-    quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
-  }));
+  const publishTargets = withMergeReceipts(
+    sortedItems,
+    sortedItems.map((item, index) => ({
+      id: item.id,
+      quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
+    })),
+  );
   // Admission can change status after the endpoint's initial read. Both phases
   // must stop at combat entry; restoring our claims preserves the original stacks.
   const awakeOwner = exists(

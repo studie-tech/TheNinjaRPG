@@ -7,8 +7,8 @@ import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storag
  * When this character last saw their inventory on the Items page on this device, in server
  * time, for marking stacks received since. It is read once when the page opens and stays
  * fixed while the player looks, so the marks do not vanish at once. Each inventory read that
- * lands while the page is open is stored as the new last visit: the player has seen every
- * stack received before it.
+ * lands while the page is open and visible is stored as the new last visit: the player has
+ * seen every stack received before it.
  * @param readAt - When the displayed inventory was read (`dataUpdatedAt`, client clock)
  * @param timeDiff - Client clock minus server clock
  * @returns The last visit, or null on the first visit and until it has been read
@@ -34,8 +34,10 @@ export const useItemsLastVisit = (
   }, [userId]);
   const current = visit && visit.userId === userId ? visit : null;
   useEffect(() => {
-    // A cached read shown before the page's own read lands was not seen on this visit.
+    // A cached read shown before the page's own read lands was not seen on this visit, and
+    // a refetch in a background tab is not seen at all.
     if (!current || readAt < current.openedAt) return;
+    if (document.visibilityState !== "visible") return;
     safeLocalStorageSetItem(
       lastVisitKey(current.userId),
       new Date(readAt - timeDiff).toISOString(),

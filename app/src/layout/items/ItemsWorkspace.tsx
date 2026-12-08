@@ -796,7 +796,10 @@ interface ItemsWorkspaceProps {
     /** Why a stack cannot be stored (`toHome`) or taken out now, if it cannot. */
     blockReason: (userItemId: string, toHome: boolean) => string | null;
   };
-  /** When the last visit to the Items page ended; carried stacks received since show New. */
+  /**
+   * Server time of the last inventory read stored before this visit; carried stacks received
+   * since show New.
+   */
   lastVisit?: Date | null;
 }
 

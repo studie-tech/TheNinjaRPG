@@ -17,6 +17,7 @@ import {
   getSelectedVariantUserPatch,
   getSoldInventory,
   getUnequippedEquipmentChanges,
+  withMergeReceipts,
 } from "@/deltas/item";
 import {
   getEquippedJutsus,
@@ -193,6 +194,45 @@ it("patches jutsu equipment but refetches membership-sensitive filtered unequips
   expect(
     getEquippedJutsus(jutsus, "one", { equipped: true, jutsuId: "evolved" }, {}),
   ).toBeUndefined();
+});
+
+it("gives merge keepers that take in units the newest receipt time and patches it", () => {
+  const rows = [
+    {
+      id: "a",
+      itemId: "herb",
+      quantity: 10,
+      receivedAt: new Date("2026-01-01T00:00:00Z"),
+    },
+    {
+      id: "b",
+      itemId: "herb",
+      quantity: 2,
+      receivedAt: new Date("2026-01-02T00:00:00Z"),
+    },
+    {
+      id: "c",
+      itemId: "herb",
+      quantity: 3,
+      receivedAt: new Date("2026-03-01T00:00:00Z"),
+    },
+  ];
+  const targets = withMergeReceipts(rows, [
+    { id: "a", quantity: 10 },
+    { id: "b", quantity: 5 },
+    { id: "c", quantity: 0 },
+  ]);
+  expect(targets).toEqual([
+    { id: "a", quantity: 10 },
+    { id: "b", quantity: 5, receivedAt: new Date("2026-03-01T00:00:00Z") },
+    { id: "c", quantity: 0 },
+  ]);
+  expect(
+    getInventoryQuantities(rows, getInventoryQuantityChanges(rows, targets)),
+  ).toEqual([
+    rows[0]!,
+    { ...rows[1]!, quantity: 5, receivedAt: new Date("2026-03-01T00:00:00Z") },
+  ]);
 });
 
 it("patches confirmed consumption and merges without losing variant or keeper metadata", () => {

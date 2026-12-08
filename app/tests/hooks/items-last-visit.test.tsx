@@ -14,6 +14,7 @@ describe("useItemsLastVisit", () => {
   afterEach(() => {
     cleanup();
     setSystemTime();
+    Reflect.deleteProperty(document, "visibilityState");
     window.localStorage.clear();
   });
 
@@ -40,6 +41,26 @@ describe("useItemsLastVisit", () => {
     rerender({ readAt: OPENED + 60_000 });
     expect(result.current).toEqual(new Date("2026-02-01T00:00:00Z"));
     expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:01:10.000Z");
+  });
+
+  it("does not store a read that lands while the tab is hidden", () => {
+    const setVisibility = (state: DocumentVisibilityState) =>
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => state,
+      });
+    window.localStorage.setItem(KEY, "2026-02-01T00:00:00.000Z");
+    setVisibility("hidden");
+    const { rerender } = renderHook(
+      ({ readAt }) => useItemsLastVisit("user-1", readAt, 0),
+      {
+        initialProps: { readAt: OPENED + 1_000 },
+      },
+    );
+    expect(window.localStorage.getItem(KEY)).toBe("2026-02-01T00:00:00.000Z");
+    setVisibility("visible");
+    rerender({ readAt: OPENED + 2_000 });
+    expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:12.000Z");
   });
 
   it("reads each character's own last visit", () => {

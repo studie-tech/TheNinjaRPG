@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 import { item, userData, userItem } from "@/drizzle/schema";
+import { updateUserItemForFinishCraftingImmediately } from "@/queries/occupation";
 import { itemRouter, splitItemStack } from "@/server/api/routers/item";
 import {
   joinFinishedCrafts,
@@ -298,9 +299,11 @@ describeWithDatabase("finished crafts in the backpack", () => {
     const rows = await (await getTestDatabase()).query.userItem.findMany({
       where: eq(userItem.userId, userId),
     });
-    expect(rows.filter((row) => row.quantity > 0)).toMatchObject([
-      { id: "kit-carried", quantity: 7, receivedAt: crafted.receivedAt },
-    ]);
+    expect(
+      rows
+        .filter((row) => row.quantity > 0)
+        .map((row) => [row.id, row.quantity, row.receivedAt]),
+    ).toEqual([["kit-carried", 7, crafted.receivedAt]]);
   });
 
   it("gives a merged stack that takes in units the newest receipt time of its bucket", async () => {
@@ -330,7 +333,21 @@ describeWithDatabase("finished crafts in the backpack", () => {
     ]);
   });
 
-  it("keeps when a stack was received on the stack split from it", async () => {
+  it("finishing a craft immediately makes it received now", async () => {
+    await insertUserItems([craftedKits(4, 10 * minute)]);
+    const db = await getTestDatabase();
+    const before = Date.now() - 1000;
+    await updateUserItemForFinishCraftingImmediately(db, { userItemId: "kit-crafted" });
+    const [row] = await db
+      .select()
+      .from(userItem)
+      .where(eq(userItem.id, "kit-crafted"));
+    expect(row?.receivedAt).toEqual(row?.craftingFinishedAt ?? undefined);
+    expect(row?.receivedAt.getTime()).toBeGreaterThan(before);
+    expect(row?.receivedAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("a split keeps its source stack's receipt time", async () => {
     const longAgo = new Date("2026-01-01T00:00:00Z");
     await insertUserItems([
       { id: "kit-carried", userId, itemId: "kit", quantity: 6, receivedAt: longAgo },

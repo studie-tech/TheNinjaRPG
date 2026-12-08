@@ -2367,9 +2367,9 @@ export const selectUserDataForExecuteMergeStacksForItemBucket = (
     );
 
 /**
- * Build the `userItem` update for `restoreOriginalQuantities`, setting `quantity`,
- * including predicates on `userId`, `updatedAt`, `id`. It matches rows still holding the
- * claim and, given `publishTargets`, rows already at their published target.
+ * Build the `userItem` update for `restoreOriginalQuantities`, setting `quantity` and
+ * `receivedAt` back, including predicates on `userId`, `updatedAt`, `id`. It matches rows
+ * still holding the claim and, given `publishTargets`, rows already at their published target.
  */
 export const updateUserItemForRestoreOriginalQuantities = (
   client: Pick<DrizzleClient, "update">,
@@ -2387,6 +2387,7 @@ export const updateUserItemForRestoreOriginalQuantities = (
       quantity: userItemMergeQuantityCase(
         sortedItems.map((item) => ({ id: item.id, quantity: item.quantity })),
       ),
+      receivedAt: userItemReceivedAtCase(sortedItems),
     })
     .where(
       and(
@@ -2438,36 +2439,25 @@ export const updateUserItemForExecuteMergeStacksForItemBucket = (
     );
 
 /**
- * Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity`, using
- * predicates on `quantity`. A keeper that takes in units from other stacks takes the bucket's
- * latest receipt time, so units just received keep their New mark wherever they end up.
+ * Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity` and,
+ * for targets that carry one, `receivedAt`, using predicates on `quantity`.
  */
 export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   client: Pick<DrizzleClient, "update">,
-  publishTargets: Pick<
-    import("@/drizzle/schema").CraftingRequirement,
-    "id" | "quantity"
-  >[],
+  publishTargets: { id: string; quantity: number; receivedAt?: Date }[],
   awakeOwner: SQL<unknown>,
   sortedItems: UserItemMergeBucketRow[],
 
   userId: string,
 ) => {
-  const latestReceivedAt = new Date(
-    Math.max(...sortedItems.map((item) => item.receivedAt.getTime())),
+  const receipts = publishTargets.flatMap((target) =>
+    target.receivedAt ? [{ id: target.id, receivedAt: target.receivedAt }] : [],
   );
-  const grownIds = sortedItems
-    .filter((item, index) => (publishTargets[index]?.quantity ?? 0) > item.quantity)
-    .map((item) => item.id);
   return client
     .update(userItem)
     .set({
       quantity: userItemMergeQuantityCase(publishTargets),
-      ...(grownIds.length > 0
-        ? {
-            receivedAt: sql`CASE WHEN ${inArray(userItem.id, grownIds)} THEN GREATEST(${userItem.receivedAt}, ${latestReceivedAt}) ELSE ${userItem.receivedAt} END`,
-          }
-        : {}),
+      ...(receipts.length > 0 ? { receivedAt: userItemReceivedAtCase(receipts) } : {}),
     })
     .where(
       and(
@@ -2480,6 +2470,13 @@ export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
       ),
     );
 };
+
+/** Per-row receipt times for a merge publish or restore; other rows keep theirs. */
+const userItemReceivedAtCase = (rows: { id: string; receivedAt: Date }[]) =>
+  sql<Date>`CASE ${userItem.id} ${sql.join(
+    rows.map((row) => sql`WHEN ${row.id} THEN ${row.receivedAt}`),
+    sql.raw(" "),
+  )} ELSE ${userItem.receivedAt} END`;
 
 /**
  * Build the `userItem` deletion for `executeMergeStacksForItemBucket`, including

@@ -476,9 +476,11 @@ describeWithDatabase("auction settlement", () => {
       userId: "seller",
       isInAuction: false,
       activeVariantId: "seller-skin",
-      // A returned listing is not a receipt.
-      receivedAt: new Date("2026-01-01T00:00:00Z"),
     });
+    // A returned listing is not a receipt.
+    expect((await db.select().from(userItem))[0]?.receivedAt).toEqual(
+      new Date("2026-01-01T00:00:00Z"),
+    );
     expect(await balances("bank")).toEqual({ seller: 1000, winner: 900, loser: 930 });
   });
 

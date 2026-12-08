@@ -642,7 +642,7 @@ export const getSaleUserUpdate = (ryo: number) => ({ userDelta: { money: ryo } }
 /** Describe committed stack writes using a matching loaded baseline for every target. */
 export const getInventoryQuantityChanges = (
   before: Pick<UserItem, "id" | "itemId" | "quantity">[],
-  after: { id: string; quantity: number }[],
+  after: { id: string; quantity: number; receivedAt?: Date }[],
   updatedAt?: Date,
 ): InventoryQuantityChange[] =>
   after.map((row) => {
@@ -653,8 +653,26 @@ export const getInventoryQuantityChanges = (
       beforeQuantity: original.quantity,
       quantity: row.quantity,
       ...(updatedAt ? { updatedAt } : {}),
+      ...(row.receivedAt ? { receivedAt: row.receivedAt } : {}),
     };
   });
+
+/**
+ * Give each merge target that takes in units from other stacks the newest receipt time of
+ * its bucket, so units just received keep their New mark wherever the merge puts them.
+ * Targets align with `rows` by index.
+ */
+export const withMergeReceipts = <T extends { id: string; quantity: number }>(
+  rows: Pick<UserItem, "id" | "quantity" | "receivedAt">[],
+  targets: T[],
+): (T & { receivedAt?: Date })[] => {
+  const latest = new Date(Math.max(...rows.map((row) => row.receivedAt.getTime())));
+  return targets.map((target, index) =>
+    target.quantity > (rows[index]?.quantity ?? 0)
+      ? { ...target, receivedAt: latest }
+      : target,
+  );
+};
 
 /**
  * Apply confirmed quantities while preserving row extensions. An empty change list confirms
@@ -689,6 +707,7 @@ export const getInventoryQuantities = <
             ...row,
             quantity: change.quantity,
             ...(change.updatedAt ? { updatedAt: change.updatedAt } : {}),
+            ...(change.receivedAt ? { receivedAt: change.receivedAt } : {}),
           },
         ]
       : [];
