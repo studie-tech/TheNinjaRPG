@@ -59,6 +59,7 @@ import { userCardColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
 import { DELETED_STORE_USER_PREFIX } from "@/server/utils/purchases/storeIdentity";
 import sanitize from "@/utils/sanitize";
+import type { getReportStatisticsWindow } from "@/utils/time";
 import { secondsFromNow } from "@/utils/time";
 import type { AdditionalContext } from "@/validators/reports";
 
@@ -444,44 +445,61 @@ export const selectUserDataForGetReportStatistics = (
     .from(userData)
     .where(ne(userData.role, "USER"));
 
-/** Build the `userReport` selection for `getReportStatistics`. */
-export const selectUserReportForGetReportStatistics = (
+/** Count submitted reports by the participant's current staff membership and UTC day. */
+export const selectStaffReportEvents = (
   client: Pick<DrizzleClient, "select">,
-) =>
-  client
+  window: ReturnType<typeof getReportStatisticsWindow>,
+  direction: "received" | "filed",
+) => {
+  const participant =
+    direction === "received" ? userReport.reportedUserId : userReport.reporterUserId;
+  const date = sql<string>`DATE_FORMAT(${userReport.createdAt}, '%Y-%m-%d')`;
+  const period = sql<
+    "current" | "previous"
+  >`CASE WHEN ${userReport.createdAt} >= ${window.start} THEN 'current' ELSE 'previous' END`;
+  return client
+    .select({ userId: userData.userId, date, period, count: count() })
+    .from(userReport)
+    .innerJoin(userData, eq(userData.userId, participant))
+    .where(
+      and(
+        ne(userData.role, "USER"),
+        gte(userReport.createdAt, window.previousStart),
+        lt(userReport.createdAt, window.end),
+      ),
+    )
+    .groupBy(userData.userId, date, period);
+};
+
+/** Count recorded decision events by decision time, including repeat decisions on one report. */
+export const selectStaffDecisionEvents = (
+  client: Pick<DrizzleClient, "select">,
+  window: ReturnType<typeof getReportStatisticsWindow>,
+) => {
+  const date = sql<string>`DATE_FORMAT(${userReportComment.createdAt}, '%Y-%m-%d')`;
+  const period = sql<
+    "current" | "previous"
+  >`CASE WHEN ${userReportComment.createdAt} >= ${window.start} THEN 'current' ELSE 'previous' END`;
+  return client
     .select({
       userId: userData.userId,
-      count: count(userReport.id),
-    })
-    .from(userReport)
-    .innerJoin(userData, eq(userData.userId, userReport.reportedUserId))
-    .groupBy(userReport.reportedUserId);
-
-/** Build the `userReport` selection for `getReportStatistics`. */
-export const selectUserReportForGetReportStatistics2 = (
-  client: Pick<DrizzleClient, "select">,
-) =>
-  client
-    .select({
-      userId: userData.userId,
-      count: count(userReport.id),
-    })
-    .from(userReport)
-    .innerJoin(userData, eq(userData.userId, userReport.reporterUserId))
-    .groupBy(userReport.reporterUserId);
-
-/** Build the `userReportComment` selection for `getReportStatistics`. */
-export const selectUserReportCommentForGetReportStatistics = (
-  client: Pick<DrizzleClient, "select">,
-) =>
-  client
-    .select({
-      userId: userReportComment.userId,
-      count: count(userReportComment.id),
+      date,
+      period,
       decision: userReportComment.decision,
+      count: count(),
     })
     .from(userReportComment)
-    .groupBy(userReportComment.userId, userReportComment.decision);
+    .innerJoin(userData, eq(userData.userId, userReportComment.userId))
+    .where(
+      and(
+        ne(userData.role, "USER"),
+        gte(userReportComment.createdAt, window.previousStart),
+        lt(userReportComment.createdAt, window.end),
+        ne(userReportComment.decision, "UNVIEWED"),
+      ),
+    )
+    .groupBy(userData.userId, date, period, userReportComment.decision);
+};
 
 /** Build the `userReport` selection for `getModBotPerformance`, using predicates on `createdAt`. */
 export const selectUserReportForGetModBotPerformance = (

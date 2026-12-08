@@ -1,13 +1,18 @@
-import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import * as chartLibrary from "chart.js/auto";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import ReportStatistics from "@/app/[shell]/reports/statistics/page";
+import * as chart from "@/hooks/useLazyChart";
 import * as Avatar from "@/layout/Avatar";
 import * as ContentBox from "@/layout/ContentBox";
+import { buildReportStatistics } from "@/libs/reportStatistics";
+import * as dom from "@/utils/dom";
+import { getReportStatisticsWindow } from "@/utils/time";
 import { mockUserContextValue } from "../../setup/userContext";
 
-let query: { data: unknown; isFetching: boolean };
+let query: { data: unknown; isFetching: boolean; isPending: boolean; isError: boolean };
 const refetch = vi.fn(async () => undefined);
 const useQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
   ...query,
@@ -15,8 +20,10 @@ const useQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
 }));
 
 beforeEach(() => {
+  setSystemTime(new Date("2026-12-05T12:00:00Z"));
   vi.clearAllMocks();
-  query = { data: undefined, isFetching: false };
+  query = { data: undefined, isFetching: false, isPending: false, isError: true };
+  vi.spyOn(chart, "useLazyChart").mockReturnValue(false);
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   vi.spyOn(Avatar, "default").mockImplementation(() => null);
   vi.spyOn(ContentBox, "default").mockImplementation(
@@ -31,6 +38,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  setSystemTime();
   vi.restoreAllMocks();
 });
 
@@ -54,16 +62,158 @@ it("offers a retry when the staff statistics could not be loaded", () => {
 
 it("shows the staff overview once the statistics load", () => {
   signIn("MODERATOR");
-  query = {
-    isFetching: false,
-    data: {
-      staff: [{ userId: "mod", username: "Mod", avatar: null }],
-      timesReported: [{ userId: "mod", count: 2 }],
-      timesReporting: [],
-      decisions: [{ userId: "mod", decision: "BAN_ACTIVATED", count: 1 }],
-    },
-  };
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
   const view = render(<ReportStatistics />);
-  expect(view.getByRole("region", { name: "Reports: Overview" })).toBeDefined();
+  expect(view.getByRole("region", { name: "Reports: Staff activity" })).toBeDefined();
   expect(view.getByText("Mod")).toBeDefined();
+  expect(view.getByText("Total decisions", { selector: "p" })).toBeDefined();
+});
+
+it("retries a failed chart without fetching unchanged statistics", async () => {
+  signIn("MODERATOR");
+  vi.spyOn(chart, "useLazyChart").mockRestore();
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const destroy = vi.fn();
+  const draw = vi
+    .spyOn(chartLibrary, "Chart")
+    .mockImplementationOnce((() => {
+      throw new Error("Chart initialization failed");
+    }) as never)
+    .mockImplementation((() => ({ destroy })) as never);
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  const retry = await view.findByRole("button", { name: "Retry chart" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(draw).toHaveBeenCalledTimes(2));
+  expect(view.queryByRole("button", { name: "Retry chart" })).toBeNull();
+  expect(view.getByRole("img")).toBeTruthy();
+  expect(refetch).not.toHaveBeenCalled();
+  view.unmount();
+  expect(destroy).toHaveBeenCalledTimes(1);
+});
+
+it("mounts period counts only while their disclosure is open", async () => {
+  signIn("MODERATOR");
+  const data = fixture();
+  query = { isFetching: false, isPending: false, isError: false, data };
+  const view = render(<ReportStatistics />);
+  const disclosure = view.getByText("View counts by day").closest("details")!;
+  expect(disclosure.querySelector("table")).toBeNull();
+  fireEvent.click(view.getByText("View counts by day"));
+  await waitFor(() =>
+    expect(disclosure.querySelectorAll("tbody tr")).toHaveLength(data.trend.length),
+  );
+  fireEvent.click(view.getByText("View counts by day"));
+  await waitFor(() => expect(disclosure.querySelector("table")).toBeNull());
+});
+
+const fixture = () => {
+  const input = {
+    startDate: "2026-12-01",
+    endDate: "2026-12-03",
+    interval: "daily" as const,
+  };
+  return buildReportStatistics(
+    [
+      { userId: "mod", username: "Mod", avatar: null },
+      { userId: "second", username: "Second", avatar: null },
+    ],
+    [{ userId: "mod", date: "2026-12-01", period: "current", count: 10 }],
+    [],
+    [
+      {
+        userId: "mod",
+        date: "2026-12-01",
+        period: "current",
+        decision: "BAN_ACTIVATED",
+        count: 2,
+      },
+      {
+        userId: "second",
+        date: "2026-12-02",
+        period: "current",
+        decision: "REPORT_CLEARED",
+        count: 10,
+      },
+    ],
+    input,
+    getReportStatisticsWindow(input, new Date("2026-12-05")),
+  );
+};
+
+it("sorts numeric counts, exposes sort direction and recomputes searched totals", () => {
+  signIn("MODERATOR");
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  const table = view.getByRole("region", { name: "Staff activity table" });
+  expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Second");
+  fireEvent.click(view.getByRole("button", { name: "Sort by Total decisions" }));
+  expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Mod");
+  expect(table.querySelector('[aria-sort="ascending"]')).toBeTruthy();
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  expect(table.querySelectorAll("tbody tr").length).toBe(1);
+  expect(table.querySelector("tfoot")?.textContent).toContain("Total (1 staff)");
+  expect(table.querySelector("tfoot td:first-of-type")?.textContent).toBe("2");
+});
+
+it("validates date ranges and applies complete date/interval inputs", () => {
+  signIn("MODERATOR");
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  fireEvent.change(view.getByLabelText("Start date"), {
+    target: { value: "2026-12-03" },
+  });
+  fireEvent.change(view.getByLabelText("End date"), {
+    target: { value: "2026-12-01" },
+  });
+  expect(view.getByRole("alert").textContent).toContain(
+    "Start date must be on or before end date",
+  );
+  fireEvent.change(view.getByLabelText("End date"), {
+    target: { value: "2026-12-04" },
+  });
+  fireEvent.change(view.getByLabelText("Group by"), { target: { value: "weekly" } });
+  fireEvent.submit(view.getByRole("button", { name: "Apply dates" }).closest("form")!);
+  expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
+    startDate: "2026-12-03",
+    endDate: "2026-12-04",
+    interval: "weekly",
+  });
+});
+
+it("keeps the selected grouping when applying a date preset", () => {
+  signIn("MODERATOR");
+  const view = render(<ReportStatistics />);
+  fireEvent.change(view.getByLabelText("Group by"), { target: { value: "weekly" } });
+  fireEvent.click(view.getByRole("button", { name: "7 days" }));
+  expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
+    startDate: "2026-11-29",
+    endDate: "2026-12-05",
+    interval: "weekly",
+  });
+});
+
+it("exports rectangular CSV rows with filtered staff totals and all-staff trends", () => {
+  signIn("MODERATOR");
+  const download = vi.spyOn(dom, "downloadCsv").mockImplementation(() => undefined);
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  fireEvent.click(view.getByRole("button", { name: "Export CSV" }));
+  const [rows, filename] = download.mock.calls[0]!;
+  expect(filename).toBe("staff-report-statistics.csv");
+  expect(rows.every((row) => row.length === rows[0]!.length)).toBe(true);
+  expect(rows[0]?.slice(0, 3)).toEqual([
+    '"Row type"',
+    '"Staff member / UTC period"',
+    '"Metadata value"',
+  ]);
+  expect(rows.filter((row) => row[0] === '"Staff"')).toHaveLength(1);
+  expect(rows.find((row) => row[0] === '"Total"')?.[3]).toBe('"2"');
+  expect(
+    rows.find((row) => row[0] === '"Trend"' && row[1] === '"2026-12-02"')?.[3],
+  ).toBe('"10"');
+  expect(rows.find((row) => row[1] === '"Window start (UTC)"')?.[2]).toBe(
+    '"2026-12-01T00:00:00.000Z"',
+  );
 });

@@ -16,6 +16,7 @@ import { getRelatedReports } from "@/libs/moderation/reportSearch";
 import { buildModBotStats } from "@/libs/moderation/stats";
 import { getAdditionalContext } from "@/libs/moderator";
 import { getServerPusher } from "@/libs/pusher";
+import { buildReportStatistics } from "@/libs/reportStatistics";
 import { buildStaffReviewOverview } from "@/libs/staffReviews";
 import { findConversationCommentById } from "@/queries/comments";
 import { fetchImage } from "@/queries/conceptart";
@@ -45,12 +46,11 @@ import {
   selectAutomatedModerationForGetUserModerationSummary,
   selectDistinctUserReportForGetReportSystemNames,
   selectModerationScanForGetModBotPerformance,
+  selectStaffDecisionEvents,
+  selectStaffReportEvents,
   selectUserDataForGetReportStatistics,
-  selectUserReportCommentForGetReportStatistics,
   selectUserReportForGetAll,
   selectUserReportForGetModBotPerformance,
-  selectUserReportForGetReportStatistics,
-  selectUserReportForGetReportStatistics2,
   updateBattleActionForCreate,
   updateUserDataForAcceptWarning,
   updateUserDataForBan,
@@ -93,6 +93,7 @@ import {
 import { htmlToModerationText } from "@/utils/sanitize";
 import {
   getMillisecondsFromTimeUnit,
+  getReportStatisticsWindow,
   getUtcDayWindowStart,
   HOUR_S,
   secondsFromNow,
@@ -102,6 +103,7 @@ import type { ReportCommentSchema } from "@/validators/reports";
 import {
   modBotPerformanceSchema,
   reportCommentSchema,
+  reportStatisticsSchema,
   userReportSchema,
   userReviewSchema,
 } from "@/validators/reports";
@@ -128,20 +130,24 @@ export const reportsRouter = createTRPCRouter({
   getReportSystemNames: protectedProcedure.query(async ({ ctx }) => {
     return await selectDistinctUserReportForGetReportSystemNames(ctx.drizzle);
   }),
-  getReportStatistics: protectedProcedure.query(async ({ ctx }) => {
-    // The aggregates scan whole tables, so they run only after the staff check
-    const user = await fetchUser(ctx.drizzle, ctx.userId);
-    if (!isStaffRole(user.role)) {
-      throw serverError("UNAUTHORIZED", "You cannot view this page");
-    }
-    const [staff, timesReported, timesReporting, decisions] = await Promise.all([
-      selectUserDataForGetReportStatistics(ctx.drizzle),
-      selectUserReportForGetReportStatistics(ctx.drizzle),
-      selectUserReportForGetReportStatistics2(ctx.drizzle),
-      selectUserReportCommentForGetReportStatistics(ctx.drizzle),
-    ]);
-    return { staff, timesReported, timesReporting, decisions };
-  }),
+  getReportStatistics: protectedProcedure
+    .input(reportStatisticsSchema)
+    .query(async ({ ctx, input }) => {
+      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      if (!isStaffRole(user.role))
+        throw serverError("UNAUTHORIZED", "You cannot view this page");
+      const now = new Date();
+      if (new Date(input.startDate) > now)
+        throw serverError("BAD_REQUEST", "Start date cannot be in the future");
+      const window = getReportStatisticsWindow(input, now);
+      const [staff, received, filed, decisions] = await Promise.all([
+        selectUserDataForGetReportStatistics(ctx.drizzle),
+        selectStaffReportEvents(ctx.drizzle, window, "received"),
+        selectStaffReportEvents(ctx.drizzle, window, "filed"),
+        selectStaffDecisionEvents(ctx.drizzle, window),
+      ]);
+      return buildReportStatistics(staff, received, filed, decisions, input, window);
+    }),
   getModBotPerformance: protectedProcedure
     .input(modBotPerformanceSchema)
     .query(async ({ ctx, input }) => {

@@ -555,3 +555,13 @@ export const getResourceSiloWindow = (now = new Date()) => {
   }
   return { active, id: start.toISOString(), start, end, next };
 };
+
+/** Compare equal elapsed windows; a selection including today stops at the snapshot time. */
+export const getReportStatisticsWindow = (
+  input: { startDate: string; endDate: string },
+  now = new Date(),
+) => {
+  const start = new Date(input.startDate);
+  const end = new Date(Math.min(nextUtcDayAt(new Date(input.endDate)).getTime(), +now));
+  return { start, end, previousStart: new Date(+start - (+end - +start)) };
+};

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type React from "react";
 import { Button } from "@/components/ui/button";
 import { useNavigationRouter } from "@/hooks/navigation";
@@ -17,6 +18,7 @@ export type ColumnDefinitionType<T, K extends keyof T> = {
   className?: string;
   type: "avatar" | "string" | "number" | "capitalized" | "time_passed" | "date" | "jsx";
   tooltip?: (row: T) => string;
+  sortable?: boolean;
 };
 
 type TableProps<T, K extends keyof T> = {
@@ -43,6 +45,9 @@ type TableProps<T, K extends keyof T> = {
   emptyText?: React.ReactNode;
   /** Shows a loader row instead of the rows or `emptyText`. */
   isLoading?: boolean;
+  /** Features sort their native values; the shared table supplies accessible controls. */
+  sort?: { key: K; direction: "asc" | "desc"; onChange: (key: K) => void };
+  footer?: React.ReactNode;
 };
 
 /**
@@ -83,14 +88,39 @@ const Table = <T, K extends keyof T>(props: TableProps<T, K>) => {
             compact ? "text-[10px]" : "text-xs",
           )}
         >
-          <tr>
+          <tr className="bg-inherit">
             {columns.map((column) => (
               <th
                 key={String(column.key)}
                 scope="col"
+                aria-sort={
+                  props.sort?.key === column.key
+                    ? props.sort.direction === "asc"
+                      ? "ascending"
+                      : "descending"
+                    : undefined
+                }
                 className={cn(compact ? "px-2 py-1.5" : "px-3 py-3", column.className)}
               >
-                {column.header}
+                {column.sortable && props.sort ? (
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 rounded-sm text-left whitespace-nowrap uppercase focus-visible:outline-2 focus-visible:outline-offset-2"
+                    onClick={() => props.sort?.onChange(column.key)}
+                    aria-label={`Sort by ${typeof column.header === "string" ? column.header : String(column.key)}`}
+                  >
+                    {column.header}
+                    {props.sort.key !== column.key ? (
+                      <ArrowUpDown className="h-3 w-3" aria-hidden />
+                    ) : props.sort.direction === "asc" ? (
+                      <ArrowUp className="h-3 w-3" aria-hidden />
+                    ) : (
+                      <ArrowDown className="h-3 w-3" aria-hidden />
+                    )}
+                  </button>
+                ) : (
+                  column.header
+                )}
               </th>
             ))}
             {props.buttons && (
@@ -260,6 +290,7 @@ const Table = <T, K extends keyof T>(props: TableProps<T, K>) => {
               );
             })}
         </tbody>
+        {props.footer && <tfoot>{props.footer}</tfoot>}
       </table>
     </div>
   );
