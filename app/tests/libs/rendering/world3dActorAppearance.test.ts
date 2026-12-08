@@ -5,7 +5,7 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
-it("keeps distinct river, swordsman and hooded outfits on their authored media identities", () => {
+it("keeps authored character outfits on their exact media identities", () => {
   const looks = [
     {
       file: "ai-sprite-20261018-Q4GyhaQHa24hx623r9c9J-main-27a7dbe0b0c7.webp",
@@ -26,6 +26,13 @@ it("keeps distinct river, swordsman and hooded outfits on their authored media i
       file: "ai-sprite-20261018-I6bph15IwA0--iAwacxIn-main-1789ed5e0875.webp",
       thumbnail: "ai-sprite-20261018-I6bph15IwA0--iAwacxIn-thumbnail-d6de605cd022.png",
       top: "ragged-wrap-tunic",
+      hair: "hair-low-spikes",
+      weapon: "dagger",
+    },
+    {
+      file: "ai-sprite-20261018-TLtlZGcGRSNimPBmW8tWG-main-1e925a55691a.webp",
+      thumbnail: "ai-sprite-20261018-TLtlZGcGRSNimPBmW8tWG-thumbnail-9a2d06bc81bc.png",
+      top: "crewneck-shirt",
       hair: "hair-low-spikes",
       weapon: "dagger",
     },
@@ -56,6 +63,25 @@ it("keeps distinct river, swordsman and hooded outfits on their authored media i
       }),
     ).toBe(player);
   }
+  const field = resolveWorldActorAppearance({
+    isAi: true,
+    avatar: `https://uploadthing.b-cdn.net/f/${looks[3]!.file}`,
+  });
+  expect(field?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "crewneck-shirt",
+    materialColors: {
+      cloth: "field-olive",
+      trim: "field-olive",
+      secondary: "field-olive",
+    },
+  });
+  expect(field?.layers.find((layer) => layer.slot === "legs")?.profile).toBe(
+    "trousers-b7f297d1f5",
+  );
+  expect(field?.layers.find((layer) => layer.slot === "HAND")).toMatchObject({
+    profile: "cloth-wrist-wraps",
+    materialColors: { leather: "black" },
+  });
   const hood = resolveWorldActorAppearance({
     isAi: true,
     avatar: `https://uploadthing.b-cdn.net/f/${looks[2]!.file}`,
