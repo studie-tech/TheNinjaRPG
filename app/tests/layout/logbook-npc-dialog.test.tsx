@@ -472,7 +472,7 @@ describe("logbook earlier dialogue", () => {
     expect(screen.queryByText("first words")).toBeNull();
   });
 
-  it("colours the briefing and dialogue links with the link token, readable on the card", () => {
+  it("colours the briefing and dialogue toggles with the link token", () => {
     renderLongConversation(false, "<p>Briefing words</p>");
     const briefing = screen.getByRole("button", { name: "Read briefing" });
     const dialogue = screen.getByRole("button", { name: "Show dialogue (3)" });
