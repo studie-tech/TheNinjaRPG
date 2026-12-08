@@ -10,6 +10,99 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           {
             slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "trousers-bb15e97355",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "brown",
+              leather: "brown",
+              metal: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "hair",
+            profile: "hair-messy",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "ragged-wrap-tunic",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "brown",
+              trim: "brown",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "brown",
+          },
+          {
+            slot: "BELT",
+            profile: "field-sash-pouch",
+            color: "brown",
+            materialColors: {
+              cloth: "black",
+              leather: "brown",
+              secondary: "brown",
+              trim: "black",
+              metal: "gray",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "cloth-wrist-wraps",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              trim: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "notched-field-blade",
+            color: "gold",
+            materialColors: {
+              metal: "gold",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+          },
+        ],
+      },
+      files: ["ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-main-026fa96d4dcf.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
             profile: "ember-body",
             color: "light",
           },
