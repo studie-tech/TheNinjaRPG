@@ -1026,7 +1026,7 @@ const QuestStoryLinks: React.FC<{
           <Button
             type="button"
             variant="link"
-            className="h-auto p-0"
+            className="text-link h-auto p-0"
             aria-expanded={isBriefingOpen}
             onClick={() => setIsBriefingOpen((open) => !open)}
           >
@@ -1037,7 +1037,7 @@ const QuestStoryLinks: React.FC<{
           <Button
             type="button"
             variant="link"
-            className="h-auto p-0"
+            className="text-link h-auto p-0"
             aria-expanded={isDialogueOpen}
             aria-controls={dialogueId}
             onClick={() => setIsDialogueOpen((open) => !open)}
