@@ -2569,10 +2569,11 @@ export const puppet = (
     return undefined;
   }
 
-  // Reject overlapping puppet control on an already-puppeted target
+  // Reject overlapping puppet control on an already-puppeted target (ignore unresolved sibling tags)
   const existingOnTarget = usersEffects.some(
     (e) =>
       e.type === "puppet" &&
+      !e.isNew &&
       e.targetId === target.userId &&
       e.id !== effect.id &&
       (e.rounds === undefined || e.rounds > 0) &&

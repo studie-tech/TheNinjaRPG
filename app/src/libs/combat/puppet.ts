@@ -92,7 +92,9 @@ export const hasActivePuppetByController = (
 ): boolean => {
   const effects = battle.usersEffects ?? [];
   return effects.some((effect) => {
-    if (effect.type !== "puppet" || effect.id === excludeEffectId) return false;
+    if (effect.type !== "puppet" || effect.isNew || effect.id === excludeEffectId) {
+      return false;
+    }
     if (effect.rounds !== undefined && effect.rounds <= 0) return false;
     if (!isEffectEnabled(effect, effects)) return false;
     const target = battle.usersState.find((u) => u.userId === effect.targetId);

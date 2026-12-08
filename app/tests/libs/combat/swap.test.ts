@@ -16,10 +16,13 @@ import type {
 import { getBattleGrid, isValidMove } from "@/libs/combat/util";
 import {
   AllTags,
+  BloodlineValidator,
   CloneTag,
   DamageTag,
   ItemValidator,
   JutsuValidator,
+  SageModeValidator,
+  SkillTreeValidator,
   SummonTag,
   SwapTag,
   tagTypes,
@@ -845,5 +848,52 @@ describe("swap full combat integration (clone, summon, ground AoE, immobilizatio
       longitude: 1,
       latitude: 4,
     });
+  });
+
+  it("rejects swap on passive bloodlines, skills, and sage modes", () => {
+    const swapEffect = SwapTag.parse({ power: 100 });
+    expect(
+      BloodlineValidator.safeParse({
+        name: "Swap Bloodline",
+        image: "/bl.png",
+        description: "desc",
+        rank: "A",
+        regenIncrease: 0,
+        villageId: null,
+        effects: [swapEffect],
+      }).success,
+    ).toBe(false);
+    expect(
+      SkillTreeValidator.safeParse({
+        name: "Swap Skill",
+        image: "/sk.png",
+        description: "desc",
+        effects: [swapEffect],
+        target: "SELF",
+        tier: 1,
+        requiredSkillIds: [],
+        costSkillPoints: 1,
+        hidden: false,
+        skillType: "DEFAULT",
+      }).success,
+    ).toBe(false);
+    expect(
+      SageModeValidator.safeParse({
+        name: "Swap Sage",
+        image: "/sage.png",
+        description: "desc",
+        level: 1,
+        requiredSageMastery: 0,
+        activationRounds: 3,
+        afterEffectRounds: 0,
+        chakraCostPerc: 10,
+        staminaCostPerc: 10,
+        actionCostPerc: 20,
+        villageId: null,
+        effects: [swapEffect],
+        afterEffects: [],
+        level2Effects: [],
+      }).success,
+    ).toBe(false);
   });
 });

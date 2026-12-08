@@ -316,15 +316,16 @@ export const availableUserActions = (
             if (!skipsMasteryGates && !hasMasteryRequirements(user, item)) {
               return false;
             }
+            const itemEffects = [...item.effects, ...(ui.imbuementEffects ?? [])];
             if (
               isImmobilized &&
-              item.effects.some((e: { type: string }) => e.type === "swap")
+              itemEffects.some((e: { type: string }) => e.type === "swap")
             ) {
               return false;
             }
             if (
               isPuppeted &&
-              item.effects.some((e: { type: string }) => e.type === "flee")
+              itemEffects.some((e: { type: string }) => e.type === "flee")
             ) {
               return false;
             }
@@ -1072,7 +1073,9 @@ export const insertAction = (info: {
   // Early puppet release ends only the puppet phase and preserves the target's unspent AP.
   if (action.id === "wait" && activePuppet) {
     finishPuppetPhase(battle, actorId);
-    user.updatedAt = new Date();
+    const now = new Date();
+    user.updatedAt = now;
+    battle.roundStartAt = now;
     action.battleDescription = `${activePuppet.controller.username} releases puppet control of ${user.username}`;
     return true;
   }
@@ -1111,6 +1114,7 @@ export const insertAction = (info: {
     effect.targetId = recipient.userId;
     if (redirectToPuppeteer) {
       effect.puppeteerId = puppeteerTarget.userId;
+      effect.puppeteerDirection = puppeteerTarget.direction;
       effect.longitude = puppeteerTarget.longitude;
       effect.latitude = puppeteerTarget.latitude;
     }
@@ -1199,7 +1203,10 @@ export const insertAction = (info: {
             round: battle.round,
             barrierAbsorb: totalAbsorb,
           });
-          if (activePuppet) effect.puppeteerId = activePuppet.creator.userId;
+          if (activePuppet) {
+            effect.puppeteerId = activePuppet.creator.userId;
+            effect.puppeteerDirection = activePuppet.creator.direction;
+          }
           effect.fromType = action.type;
           effect.footprintEffectId = `${groundCastId}:${tagIndex}`;
           effect.longitude = effectTile.col;
@@ -1242,6 +1249,7 @@ export const insertAction = (info: {
           (redirectSelfBuff || (tag.target !== "SELF" && action.target !== "SELF"))
         ) {
           effect.puppeteerId = activePuppet.creator.userId;
+          effect.puppeteerDirection = activePuppet.creator.direction;
         }
         effect.longitude = redirectSelfBuff ? puppeteerTarget.longitude : tile.col;
         effect.latitude = redirectSelfBuff ? puppeteerTarget.latitude : tile.row;
@@ -1361,7 +1369,14 @@ export const insertAction = (info: {
   user.updatedAt = new Date();
   user.actionPoints = apAfter;
   if (activePuppet) {
-    consumePuppetAp(battle, actorId, getActionPointCost(actorId, battle, action));
+    const { puppetEnded } = consumePuppetAp(
+      battle,
+      actorId,
+      getActionPointCost(actorId, battle, action),
+    );
+    if (puppetEnded) {
+      battle.roundStartAt = user.updatedAt;
+    }
   }
   if (action.battleDescription === "") {
     action.battleDescription = `%user uses ${action.name}`;

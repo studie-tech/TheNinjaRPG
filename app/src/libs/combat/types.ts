@@ -903,6 +903,11 @@ export type BattleEffect = ZodAllTags & {
    * defines ally/enemy friendlyFire checks for that cast, without mutating actor.direction.
    */
   puppeteerId?: string;
+  /**
+   * Allegiance side frozen at cast time when puppeted so subsequent friendlyFire checks
+   * keep the puppeteer's team even after the puppeteer despawns from usersState.
+   */
+  puppeteerDirection?: "left" | "right";
 };
 
 export type GroundEffect = BattleEffect;

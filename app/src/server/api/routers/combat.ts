@@ -442,7 +442,7 @@ export const combatRouter = createTRPCRouter({
             color: "red",
           }),
         );
-        if (changedActor || changedController || spawnedWave)
+        if (changedActor || changedController || freedPuppets.length > 0 || spawnedWave)
           userBattle.version = userBattle.version + 1;
         advanceEncounterWave(userBattle, !!dungeonBattleOutcome(userBattle));
 
@@ -531,6 +531,7 @@ export const combatRouter = createTRPCRouter({
           progressRound ||
           changedActor ||
           changedController ||
+          freedPuppets.length > 0 ||
           spawnedWave
         ) {
           // alignBattle stamps updatedAt on every call. A settlement-only save must
@@ -833,6 +834,15 @@ export const combatRouter = createTRPCRouter({
           !!battle.extraState.kageMatch?.ai ||
           control.isAITurn;
         if (!isUserTurn && !isAITurn) {
+          if (alignChangedBefore) {
+            return {
+              updateClient: true,
+              battleUpdate: maskBattle(newBattle, suid),
+              result: null,
+              logEntries: [],
+              updatedQuestIds: [],
+            };
+          }
           return { notification: `Not your turn. Wait for ${actor.username}` };
         }
 
@@ -930,6 +940,20 @@ export const combatRouter = createTRPCRouter({
         let description = battleDescriptions.join(". ");
         if (!description && actionPerformed && history.length === 0) {
           return { updateClient: false, notification: "No battle description" };
+        }
+
+        // Reset the turn deadline before post-action alignment when the puppet phase
+        // just ended, so a late release cannot expire the victim's remaining turn.
+        const releasedActor = newBattle.usersState.find(
+          (u) => u.userId === actor.userId,
+        );
+        if (
+          wasPuppetedBefore &&
+          !isActorPuppeted(newBattle, actor.userId) &&
+          releasedActor &&
+          stillInBattle(releasedActor)
+        ) {
+          newBattle.roundStartAt = new Date();
         }
 
         // Check if everybody finished their action, and if so, fast-forward the battle

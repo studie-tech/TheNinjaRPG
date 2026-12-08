@@ -165,11 +165,13 @@ export const checkFriendlyFire = (
   target: FriendlyFireUser,
   usersState: FriendlyFireUser[],
 ) => {
-  // Find the effective allegiance owner (active puppeteer when cast while puppeted, else creator)
-  const allegianceOwner =
-    (effect.puppeteerId
-      ? usersState.find((u) => u.userId === effect.puppeteerId)
-      : undefined) ?? usersState.find((u) => u.userId === effect.creatorId);
+  // Prefer the frozen allegiance side from a puppeted cast so a despawned puppeteer
+  // (e.g. an expired piloted summon) never falls back to the puppet's own side.
+  const allegianceOwner = effect.puppeteerDirection
+    ? { direction: effect.puppeteerDirection }
+    : ((effect.puppeteerId
+        ? usersState.find((u) => u.userId === effect.puppeteerId)
+        : undefined) ?? usersState.find((u) => u.userId === effect.creatorId));
   if (!allegianceOwner) return false;
 
   // Determine if target is friendly based on direction (same side = allies)

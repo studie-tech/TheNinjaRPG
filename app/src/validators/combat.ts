@@ -327,6 +327,7 @@ export const PotencyTagTypes = [
   "afterburn",
   "lifesteal",
   "reflect",
+  "recoil",
   "parry",
   "curse",
   "increaseheal",
@@ -885,7 +886,7 @@ export const RecoilTag = z.object({
   ...IncludeGeneralsAndElements,
   ...PowerAttributes,
   type: tagType("recoil"),
-  description: msg("Recoil damage given back to self"),
+  description: msg("Recoil damage given back to self. Cannot be debuff prevented."),
   calculation: z.enum(["static", "percentage"]).prefault("percentage"),
 });
 
@@ -1017,7 +1018,7 @@ export const PuppetTag = z.object({
   ...PowerAttributes,
   type: tagType("puppet"),
   description: msg(
-    "Take control of another combatant like a puppet, spending up to the configured control AP using their jutsu, items, and movement. Can be cleansed and prevented with debuff prevent.",
+    "Take control of another combatant like a puppet, spending up to the configured control AP using their jutsu, items, and movement. Can be cleansed and debuff prevented.",
   ),
   rounds: z.coerce.number().int().min(1).max(20).prefault(1),
   apControl: z.coerce.number().int().min(10).max(100).prefault(50),
@@ -2091,11 +2092,11 @@ export const SuperRefinePassiveEffects = (
         message: "Coordinate tags require a jutsu or combat action item.",
       });
     }
-    if (effect.type === "puppet") {
+    if (effect.type === "puppet" || effect.type === "swap") {
       ctx.addIssue({
         code: "custom",
         path: [index, "type"],
-        message: "Puppet tags require an active jutsu or combat action item.",
+        message: `${effect.type === "puppet" ? "Puppet" : "Swap"} tags require an active jutsu or combat action item.`,
       });
     }
   });

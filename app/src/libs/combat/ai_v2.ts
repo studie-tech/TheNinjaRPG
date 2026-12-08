@@ -680,6 +680,7 @@ export const performAIaction = (
     // the whole remaining raid HP as damage dealt.
     if (!nextAction && activePuppet) {
       finishPuppetPhase(nextBattle, user.userId);
+      nextBattle.roundStartAt = new Date();
       aiDescriptions.push(
         `${activePuppet.controller.username} releases puppet control of ${user.username}`,
       );

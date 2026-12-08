@@ -10,7 +10,8 @@ import {
   performBattleAction,
 } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
-import { applyEffects } from "@/libs/combat/process";
+import { maskUsersState } from "@/libs/combat/masking";
+import { applyEffects, checkFriendlyFire } from "@/libs/combat/process";
 import {
   expireOrphanedPuppets,
   getActivePuppetEffect,
@@ -22,7 +23,7 @@ import {
 import { validateActionTarget } from "@/libs/combat/targetValidation";
 import { alignBattle } from "@/libs/combat/turn";
 import type { BattleUserJutsu, CombatAction } from "@/libs/combat/types";
-import { getBattleGrid } from "@/libs/combat/util";
+import { getBattleGrid, getItemCombatLevel } from "@/libs/combat/util";
 import { insertAiSchema } from "@/validators/aiInput";
 import {
   BloodlineValidator,
@@ -36,6 +37,7 @@ import {
   RecoilTag,
   SageModeValidator,
   SkillTreeValidator,
+  SwapTag,
 } from "@/validators/combat";
 import {
   makeBattleUser,
@@ -624,6 +626,47 @@ describe("puppet application, counterplay, and caps", () => {
       ),
     ).toBe(true);
   });
+
+  it("does not let an unresolved sibling puppet tag block a guaranteed puppet tag in the same cast", () => {
+    const p1 = makeBattleUser("p1", { direction: "left" });
+    const foe = makeBattleUser("foe", { direction: "right" });
+    const firstTag = makeUserEffect(
+      "puppet",
+      { power: 100, apControl: 40, rounds: 2 },
+      {
+        id: "puppet-guaranteed",
+        creatorId: "p1",
+        targetId: "foe",
+        createdRound: 2,
+        isNew: true,
+        castThisRound: true,
+      },
+    );
+    const secondTag = makeUserEffect(
+      "puppet",
+      { power: 0, apControl: 20, rounds: 2 },
+      {
+        id: "puppet-zero",
+        creatorId: "p1",
+        targetId: "foe",
+        createdRound: 2,
+        isNew: true,
+        castThisRound: true,
+      },
+    );
+    const battle = makeBattleFixture({
+      round: 2,
+      usersState: [p1, foe],
+      usersEffects: [firstTag, secondTag],
+    });
+    const res = applyEffects(battle, "p1");
+    const activePuppets = res.newBattle.usersEffects.filter((e) => e.type === "puppet");
+    expect(activePuppets).toHaveLength(1);
+    expect(activePuppets[0]?.id).toBe("puppet-guaranteed");
+    expect(
+      res.actionEffects.some((a) => a.txt.includes("already controlled as a puppet")),
+    ).toBe(true);
+  });
 });
 
 describe("puppet split-turn AP, allegiance, restricted actions, and handoff", () => {
@@ -787,6 +830,40 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
       (a) => a.id === "wait",
     );
     expect(waitAction?.name).toBe("End Puppet Control");
+  });
+
+  it("blocks items with imbued flee while puppeted and imbued swap while immobilized", () => {
+    const battle = buildPuppetBattle(40);
+    const victim = battle.usersState.find((u) => u.userId === "p2")!;
+    const potionItem = victim.items.find((i) => i.id === "ui-potion")!;
+    potionItem.imbuementEffects = [FleeTag.parse({ power: 100, target: "SELF" })];
+
+    expect(
+      availableUserActions(battle, "p2", true, true).map((a) => a.id),
+    ).not.toContain("item-potion");
+
+    potionItem.imbuementEffects = [SwapTag.parse({ power: 100 })];
+    expect(availableUserActions(battle, "p2", true, true).map((a) => a.id)).toContain(
+      "item-potion",
+    );
+
+    battle.usersEffects.push(
+      makeUserEffect(
+        "moveprevent",
+        { power: 100, rounds: 2 },
+        {
+          id: "active-moveprevent",
+          creatorId: "p1",
+          targetId: "p2",
+          createdRound: 1,
+          isNew: false,
+          castThisRound: false,
+        },
+      ),
+    );
+    expect(
+      availableUserActions(battle, "p2", true, true).map((a) => a.id),
+    ).not.toContain("item-potion");
   });
 
   it("caps puppeteer AP by apControl (and stun), allows 1v1 self-hit and healing puppeteer, then returns remaining AP to victim", () => {
@@ -957,6 +1034,55 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
     });
     expect(isActorPuppeted(res.newBattle, "p2")).toBe(false);
     expect(res.newBattle.usersState[1]!.actionPoints).toBe(100);
+  });
+
+  it("resets roundStartAt when puppet control ends so post-action alignBattle keeps the victim's turn", () => {
+    const expiredStart = new Date(Date.now() - 120_000);
+
+    // 1. Explicit early release via End Puppet Control
+    const releaseBattle = buildPuppetBattle(60);
+    releaseBattle.roundStartAt = expiredStart;
+    const releaseGrid = getBattleGrid(1, releaseBattle);
+    const waitAction = availableUserActions(releaseBattle, "p2", true, true).find(
+      (a) => a.id === "wait",
+    )!;
+    const afterRelease = performBattleAction({
+      battle: releaseBattle,
+      action: waitAction,
+      grid: releaseGrid,
+      actorId: "p2",
+      longitude: 2,
+      latitude: 1,
+    });
+    expect(afterRelease.newBattle.roundStartAt.getTime()).toBeGreaterThan(
+      expiredStart.getTime(),
+    );
+    const alignedAfterRelease = alignBattle(afterRelease.newBattle, [2], "p2");
+    expect(alignedAfterRelease.actor.userId).toBe("p2");
+    expect(alignedAfterRelease.progressRound).toBe(false);
+
+    // 2. Spending the last of the puppet AP budget
+    const spendBattle = buildPuppetBattle(20);
+    spendBattle.roundStartAt = expiredStart;
+    const spendGrid = getBattleGrid(1, spendBattle);
+    const kunaiAction = availableUserActions(spendBattle, "p2", true, true).find(
+      (a) => a.id === "item-kunai",
+    )!;
+    const afterSpend = performBattleAction({
+      battle: spendBattle,
+      action: kunaiAction,
+      grid: spendGrid,
+      actorId: "p2",
+      longitude: 2,
+      latitude: 1,
+    });
+    expect(isActorPuppeted(afterSpend.newBattle, "p2")).toBe(false);
+    expect(afterSpend.newBattle.roundStartAt.getTime()).toBeGreaterThan(
+      expiredStart.getTime(),
+    );
+    const alignedAfterSpend = alignBattle(afterSpend.newBattle, [2], "p2");
+    expect(alignedAfterSpend.actor.userId).toBe("p2");
+    expect(alignedAfterSpend.progressRound).toBe(false);
   });
 
   it("caps puppet AP by stun reduction when both stun and puppet are active", () => {
@@ -1165,15 +1291,35 @@ describe("AI-driven puppet turns", () => {
       usersEffects: [puppetEffect],
       extraState: {
         jutsus: { [fireball.id]: fireball },
+        aiProfiles: {
+          Default: {
+            id: "Default",
+            includeDefaultRules: false,
+            rules: [
+              {
+                conditions: [],
+                action: {
+                  type: "use_specific_jutsu",
+                  jutsuId: fireball.id,
+                  target: "CLOSEST_OPPONENT",
+                },
+              },
+            ],
+          } as never,
+        },
       },
     });
     const grid = getBattleGrid(1, battle);
     const aiRes = performAIaction(battle, grid, "hero");
     const updatedHero = aiRes.nextBattle.usersState.find((u) => u.userId === "hero")!;
     const updatedBoss = aiRes.nextBattle.usersState.find((u) => u.userId === "boss")!;
-    // Hero must not attack Boss (puppeteer's side) and must remain alive
+    // AI must execute the configured attack against puppet's inverted enemy (hero), not release or hit boss
+    expect(aiRes.nextActionId).toBe(fireball.id);
+    expect(aiRes.aiDescriptions.join(" ")).not.toContain("releases puppet control");
     expect(updatedBoss.curHealth).toBe(5000);
+    expect(updatedHero.curHealth).toBeLessThan(5000);
     expect(updatedHero.curHealth).toBeGreaterThan(0);
+    expect(updatedHero.actionPoints).toBeLessThan(100);
 
     // Stuck case: if hero has no affordable action (e.g. immobilized & high-cost jutsu only),
     // AI releases puppet phase cleanly without setting curHealth = 0.
@@ -1219,11 +1365,149 @@ describe("AI-driven puppet turns", () => {
         ),
       ],
     });
+    const expiredStart = new Date(Date.now() - 120_000);
+    stuckBattle.roundStartAt = expiredStart;
     const stuckRes = performAIaction(stuckBattle, grid, "hero");
     const survivingHero = stuckRes.nextBattle.usersState.find(
       (u) => u.userId === "hero",
     )!;
     expect(survivingHero.curHealth).toBe(5000);
     expect(isActorPuppeted(stuckRes.nextBattle, "hero")).toBe(false);
+    expect(stuckRes.nextBattle.roundStartAt.getTime()).toBeGreaterThan(
+      expiredStart.getTime(),
+    );
+    const aligned = alignBattle(stuckRes.nextBattle, [2], "hero");
+    expect(aligned.actor.userId).toBe("hero");
+    expect(aligned.progressRound).toBe(false);
+  });
+
+  it("preserves isVillageDutyCopy in puppet action masking so item costs match the server", () => {
+    const dutyDefender = makeBattleUser("duty-def", {
+      isAi: true,
+      isVillageDutyCopy: true,
+      level: 50,
+    });
+    const [masked] = maskUsersState([dutyDefender], "p1", new Set(["duty-def"]));
+    expect(masked?.isVillageDutyCopy).toBe(true);
+    expect(getItemCombatLevel({ level: 1 }, masked!)).toBe(1);
+    expect(getItemCombatLevel({ level: 1 }, dutyDefender)).toBe(1);
+  });
+
+  it("preserves petId and petSpeciesId in both puppet and owned action projections", () => {
+    const companion = makeBattleUser("pet-actor", {
+      controllerId: "owner-1",
+      isAi: true,
+      petId: "pet-123",
+      petSpeciesId: "species-wolf",
+    });
+    const [puppetMasked] = maskUsersState(
+      [companion],
+      "puppeteer-1",
+      new Set(["pet-actor"]),
+    );
+    expect(puppetMasked?.petId).toBe("pet-123");
+    expect(puppetMasked?.petSpeciesId).toBe("species-wolf");
+
+    const [ownedMasked] = maskUsersState([companion], "owner-1");
+    expect(ownedMasked?.petId).toBe("pet-123");
+    expect(ownedMasked?.petSpeciesId).toBe("species-wolf");
+
+    const [publicMasked] = maskUsersState([companion], "observer-1");
+    expect(publicMasked?.petId).toBeUndefined();
+    expect(publicMasked?.petSpeciesId).toBeUndefined();
+  });
+
+  it("keeps a puppeted ground cast's allegiance after the puppeteer despawns", () => {
+    const leftOwner = makeBattleUser("left-owner", {
+      username: "Owner",
+      direction: "left",
+      longitude: 0,
+      latitude: 1,
+      curHealth: 5000,
+      maxHealth: 5000,
+    });
+    const leftSummon = makeBattleUser("left-summon", {
+      username: "Summon",
+      direction: "left",
+      isSummon: true,
+      isPiloted: true,
+      controllerId: "left-owner",
+      longitude: 1,
+      latitude: 1,
+      curHealth: 5000,
+      maxHealth: 5000,
+    });
+    const groundHazard = makeCombatJutsu({
+      id: "j-ground-enemies",
+      name: "Enemy Hazard",
+      target: "GROUND",
+      method: "SINGLE",
+      range: 4,
+      actionCostPerc: 20,
+      effects: [
+        DamageTag.parse({
+          power: 50,
+          rounds: 3,
+          calculation: "static",
+          friendlyFire: "ENEMIES",
+        }),
+      ],
+    });
+    const rightPuppet = makeBattleUser("right-puppet", {
+      username: "Puppet",
+      direction: "right",
+      longitude: 2,
+      latitude: 1,
+      curHealth: 5000,
+      maxHealth: 5000,
+      actionPoints: 100,
+      jutsus: [makeJutsuRef(groundHazard.id)],
+    });
+    const battle = makeBattleFixture({
+      round: 2,
+      activeUserId: "right-puppet",
+      usersState: [leftOwner, leftSummon, rightPuppet],
+      usersEffects: [
+        makeUserEffect(
+          "puppet",
+          { power: 100, apControl: 40, rounds: 2 },
+          {
+            creatorId: "left-summon",
+            targetId: "right-puppet",
+            createdRound: 1,
+            isNew: false,
+            castThisRound: false,
+          },
+        ),
+      ],
+      extraState: {
+        jutsus: { [groundHazard.id]: groundHazard },
+      },
+    });
+    const grid = getBattleGrid(1, battle);
+    const hazardAction = availableUserActions(battle, "right-puppet", true, true).find(
+      (a) => a.id === groundHazard.id,
+    )!;
+    const afterCast = performBattleAction({
+      battle,
+      action: hazardAction,
+      grid,
+      actorId: "right-puppet",
+      longitude: 0,
+      latitude: 1,
+    });
+    const groundEffect = afterCast.newBattle.groundEffects.find(
+      (e) => e.actionId === groundHazard.id && e.type === "damage",
+    )!;
+    expect(groundEffect.creatorId).toBe("right-puppet");
+    expect(groundEffect.puppeteerId).toBe("left-summon");
+    expect(groundEffect.puppeteerDirection).toBe("left");
+
+    // Despawn the left-side puppeteer summon from usersState.
+    const remainingUsers = afterCast.newBattle.usersState.filter(
+      (u) => u.userId !== "left-summon",
+    );
+    expect(checkFriendlyFire(groundEffect, leftOwner, remainingUsers)).toBe(false);
+    expect(checkFriendlyFire(groundEffect, rightPuppet, remainingUsers)).toBe(true);
   });
 });

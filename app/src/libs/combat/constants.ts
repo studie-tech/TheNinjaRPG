@@ -202,6 +202,8 @@ export const privateState = [
   "jutsus",
   "location",
   "medicalExperience",
+  "petId",
+  "petSpeciesId",
   "relationIds",
   "regeneration",
   "sector",
@@ -234,6 +236,7 @@ export const allState = [...publicState, ...privateState] as const;
  */
 export const puppetActionState = [
   ...publicState,
+  "isVillageDutyCopy",
   "basicAttackJutsuId",
   "hasBasicAttackReplacement",
   "activeSkillIds",
@@ -243,6 +246,8 @@ export const puppetActionState = [
   "items",
   "jutsus",
   "medicalExperience",
+  "petId",
+  "petSpeciesId",
   "preferredDamageElement",
   "ninjutsuMastery",
   "genjutsuMastery",

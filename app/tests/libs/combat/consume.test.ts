@@ -607,7 +607,8 @@ describe("active Consume damage conversion", () => {
       defender.curHealth -
         newBattle.usersState.find((u) => u.userId === "defender")!.curHealth,
     ).toBeGreaterThan(
-      1000 - reference.usersState.find((u) => u.userId === "defender")!.curHealth,
+      defender.curHealth -
+        reference.usersState.find((u) => u.userId === "defender")!.curHealth,
     );
     expect(shieldHp(newBattle)).toBe(shieldHp(reference));
   });

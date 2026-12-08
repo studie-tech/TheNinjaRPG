@@ -183,6 +183,33 @@ describe("BattleFocusView", () => {
     }
   });
 
+  it.each([true, false])(
+    "uses session viewer for inspection and picker groups while puppeting an opponent on desktop=%s",
+    (desktop) => {
+      isDesktop = desktop;
+      renderView(undefined, { sessionUserId: "me", controlledActorId: "foe" });
+      const picker = screen.getByRole("combobox", { name: "Inspect character" });
+      const alliesGroup = picker.querySelector('optgroup[label="Allies"]')!;
+      const enemiesGroup = picker.querySelector('optgroup[label="Enemies"]')!;
+      expect(within(alliesGroup as HTMLElement).getByText(/me/)).toBeTruthy();
+      expect(within(alliesGroup as HTMLElement).getByText(/ally/)).toBeTruthy();
+      expect(within(enemiesGroup as HTMLElement).getByText(/foe/)).toBeTruthy();
+      if (desktop) {
+        const own = screen.getByRole("complementary", { name: "Your side" });
+        const theirs = screen.getByRole("complementary", {
+          name: "Characters and battle log",
+        });
+        expect(within(own).getByRole("region", { name: "me" })).toBeTruthy();
+        expect(within(own).getByRole("region", { name: "ally" })).toBeTruthy();
+        expect(within(theirs).getByRole("region", { name: "foe" })).toBeTruthy();
+        expect(within(theirs).queryByRole("region", { name: "me" })).toBeNull();
+      } else {
+        expect(screen.getAllByRole("region", { name: "foe" })).toHaveLength(2);
+        expect(screen.queryByRole("region", { name: "me" })).toBeNull();
+      }
+    },
+  );
+
   it("locks page scrolling while shown and restores it after", () => {
     isDesktop = true;
     const view = renderView();
