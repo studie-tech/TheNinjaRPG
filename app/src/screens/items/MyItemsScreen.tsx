@@ -68,6 +68,7 @@ export function MyItemsScreen() {
   const {
     data: userItems,
     dataUpdatedAt,
+    errorUpdatedAt,
     isPending: isLoadingItems,
     isFetching,
   } = api.item.getUserItemsWithVariants.useQuery(undefined, {
@@ -90,7 +91,11 @@ export function MyItemsScreen() {
     timeDiff,
   );
   const inventoryTime = new Date(dataUpdatedAt - timeDiff);
-  const lastVisit = useItemsLastVisit(userData?.userId, dataUpdatedAt, timeDiff);
+  const lastVisit = useItemsLastVisit(
+    userData?.userId,
+    { isFetching, dataUpdatedAt, errorUpdatedAt },
+    timeDiff,
+  );
 
   // Mutations
   const { mutate: buyItemSlot, isPending: isBuyingItemSlot } =

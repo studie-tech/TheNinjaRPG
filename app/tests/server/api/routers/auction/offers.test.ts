@@ -381,8 +381,13 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
   });
 
   it("reserves a partial trade stack and transfers both sides while clearing cosmetics", async () => {
-    const offer = await postTrade();
     const db = await getTestDatabase();
+    const gemsReceived = new Date("2025-12-01T00:00:00Z");
+    await db
+      .update(userItem)
+      .set({ receivedAt: gemsReceived })
+      .where(eq(userItem.id, "owner-gems"));
+    const offer = await postTrade();
     const initial = await db
       .select()
       .from(userItem)
@@ -396,7 +401,7 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
     // Reserving part of a stack for one's own offer is not a receipt.
     expect(
       initial.find((row) => row.id === offer.offeredUserItemId)?.receivedAt,
-    ).toEqual(initial.find((row) => row.id === "owner-gems")?.receivedAt);
+    ).toEqual(gemsReceived);
     const longAgo = new Date("2026-01-01T00:00:00Z");
     await db.update(userItem).set({ receivedAt: longAgo });
     const supplier = await callerFor(auctionRouter, "supplier");

@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
 
 /**
  * When this character last saw their inventory on the Items page on this device, in server
  * time, for marking stacks received since. It is read once when the page opens and stays
- * fixed while the player looks, so the marks do not vanish at once. Each inventory read that
- * lands while the page is open and visible is stored as the new last visit: the player has
- * seen every stack received before it.
- * @param readAt - When the displayed inventory was read (`dataUpdatedAt`, client clock)
+ * fixed while the player looks, so the marks do not vanish at once. Each inventory fetch
+ * that completes while the page is open and visible is stored as the new last visit: the
+ * player has seen every stack received before it. Cache patches from actions on the page
+ * are not fetches, since deliveries made on the server since the last fetch are not in them.
+ * @param userId - The character whose last visit is read and stored
+ * @param inventory - The inventory query's fetch state and its data and error times
+ *   (`dataUpdatedAt`, `errorUpdatedAt`, client clock)
  * @param timeDiff - Client clock minus server clock
  * @returns The last visit, or null on the first visit and until it has been read
  */
 export const useItemsLastVisit = (
   userId: string | undefined,
-  readAt: number,
+  inventory: { isFetching: boolean; dataUpdatedAt: number; errorUpdatedAt: number },
   timeDiff: number,
 ) => {
   const [visit, setVisit] = useState<{
@@ -23,6 +26,7 @@ export const useItemsLastVisit = (
     lastVisit: Date | null;
     openedAt: number;
   } | null>(null);
+  const wasFetching = useRef(false);
   useEffect(() => {
     if (!userId) return;
     const stored = safeLocalStorageGetItem(lastVisitKey(userId));
@@ -33,16 +37,22 @@ export const useItemsLastVisit = (
     });
   }, [userId]);
   const current = visit && visit.userId === userId ? visit : null;
+  // Reads the latest clock offset; a new offset is not a new fetch, so it stores nothing.
+  const store = useEffectEvent((key: string) => {
+    const { dataUpdatedAt, errorUpdatedAt } = inventory;
+    // A failed fetch leaves the data of an earlier read or cache patch in place.
+    if (dataUpdatedAt < errorUpdatedAt) return;
+    safeLocalStorageSetItem(key, new Date(dataUpdatedAt - timeDiff).toISOString());
+  });
   useEffect(() => {
-    // A cached read shown before the page's own read lands was not seen on this visit, and
-    // a refetch in a background tab is not seen at all.
-    if (!current || readAt < current.openedAt) return;
+    const finished = wasFetching.current && !inventory.isFetching;
+    wasFetching.current = inventory.isFetching;
+    // A fetch running before the page opened, or one completing in a background tab, was
+    // not seen on this visit.
+    if (!finished || !current || inventory.dataUpdatedAt < current.openedAt) return;
     if (document.visibilityState !== "visible") return;
-    safeLocalStorageSetItem(
-      lastVisitKey(current.userId),
-      new Date(readAt - timeDiff).toISOString(),
-    );
-  }, [current, readAt]);
+    store(lastVisitKey(current.userId));
+  }, [current, inventory.isFetching]);
   return current?.lastVisit ?? null;
 };
 
