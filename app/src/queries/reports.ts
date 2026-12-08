@@ -41,6 +41,7 @@ import {
   automatedModeration,
   battleAction,
   conversation,
+  conversationComment,
   historicalAvatar,
   historicalIp,
   moderationScan,
@@ -48,6 +49,8 @@ import {
   type SanctionTombstone,
   sanctionTombstone,
   storeUserIdAlias,
+  supportTicket,
+  supportTicketActivity,
   userData,
   userReport,
   userReportComment,
@@ -501,6 +504,87 @@ export const selectStaffDecisionEvents = (
       ),
     )
     .groupBy(userData.userId, date, period, userReportComment.decision);
+};
+
+/** Count each retained ticket once per staff actor and comparison window, at its first reply or resolution. */
+export const selectStaffSupportTicketEvents = (
+  client: Pick<DrizzleClient, "select">,
+  window: ReturnType<typeof getReportStatisticsWindow>,
+) => {
+  // Replies use the real author, including staff posting through an AI sender.
+  const actions = client
+    .select({
+      userId: conversationComment.authorId,
+      ticketId: supportTicket.id,
+      createdAt: conversationComment.createdAt,
+    })
+    .from(supportTicket)
+    .innerJoin(
+      conversationComment,
+      eq(conversationComment.conversationId, supportTicket.conversationId),
+    )
+    .where(
+      and(
+        ne(conversationComment.authorId, supportTicket.createdByUserId),
+        gte(conversationComment.createdAt, window.previousStart),
+        lt(conversationComment.createdAt, window.end),
+      ),
+    )
+    .unionAll(
+      client
+        .select({
+          userId: supportTicketActivity.authorId,
+          ticketId: supportTicket.id,
+          createdAt: supportTicketActivity.createdAt,
+        })
+        .from(supportTicketActivity)
+        .innerJoin(supportTicket, eq(supportTicket.id, supportTicketActivity.ticketId))
+        .where(
+          and(
+            ne(supportTicketActivity.authorId, supportTicket.createdByUserId),
+            gte(supportTicketActivity.createdAt, window.previousStart),
+            lt(supportTicketActivity.createdAt, window.end),
+            ne(
+              sql<string>`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${supportTicketActivity.metadata}, '$.source')), '')`,
+              "github_webhook",
+            ),
+            or(
+              inArray(supportTicketActivity.action, ["COMMENTED", "CLOSED"]),
+              and(
+                eq(supportTicketActivity.action, "STATUS_CHANGED"),
+                inArray(supportTicketActivity.newValue, ["RESOLVED", "CLOSED"]),
+              ),
+            ),
+          ),
+        ),
+    )
+    .as("support_ticket_actions");
+  const period = sql<
+    "current" | "previous"
+  >`CASE WHEN ${actions.createdAt} >= ${window.start} THEN 'current' ELSE 'previous' END`.as(
+    "period",
+  );
+  // Deduplicate across comments, resolution logs, repeat replies and days before aggregating daily counts.
+  const tickets = client
+    .select({
+      userId: actions.userId,
+      date: sql<string>`DATE_FORMAT(MIN(${actions.createdAt}), '%Y-%m-%d')`.as("date"),
+      period,
+    })
+    .from(actions)
+    .innerJoin(userData, eq(userData.userId, actions.userId))
+    .where(ne(userData.role, "USER"))
+    .groupBy(actions.userId, actions.ticketId, period)
+    .as("staff_support_tickets");
+  return client
+    .select({
+      userId: tickets.userId,
+      date: tickets.date,
+      period: tickets.period,
+      count: count(),
+    })
+    .from(tickets)
+    .groupBy(tickets.userId, tickets.date, tickets.period);
 };
 
 /** Build the `userReport` selection for `getModBotPerformance`, using predicates on `createdAt`. */

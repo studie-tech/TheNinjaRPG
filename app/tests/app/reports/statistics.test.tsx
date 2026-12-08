@@ -7,6 +7,7 @@ import ReportStatistics from "@/app/[shell]/reports/statistics/page";
 import * as chart from "@/hooks/useLazyChart";
 import * as Avatar from "@/layout/Avatar";
 import * as ContentBox from "@/layout/ContentBox";
+import type { StatisticsEvent } from "@/libs/reportStatistics";
 import { buildReportStatistics } from "@/libs/reportStatistics";
 import * as dom from "@/utils/dom";
 import { getReportStatisticsWindow } from "@/utils/time";
@@ -82,7 +83,7 @@ it("shows the staff overview once the statistics load", () => {
   const view = render(<ReportStatistics />);
   expect(view.getByRole("region", { name: "Reports: Staff activity" })).toBeDefined();
   expect(view.getByText("Mod")).toBeDefined();
-  expect(view.getByText("Total decisions", { selector: "p" })).toBeDefined();
+  expect(view.getByText("Total activity", { selector: "p" })).toBeDefined();
 });
 
 it("retries a failed chart without fetching unchanged statistics", async () => {
@@ -123,7 +124,7 @@ it("mounts period counts only while their disclosure is open", async () => {
   await waitFor(() => expect(disclosure.querySelector("table")).toBeNull());
 });
 
-const fixture = () => {
+const fixture = (support: StatisticsEvent[] = []) => {
   const input = {
     startDate: "2026-12-01",
     endDate: "2026-12-03",
@@ -164,6 +165,7 @@ const fixture = () => {
         count: 10,
       },
     ],
+    support,
     input,
     getReportStatisticsWindow(input, new Date("2026-12-05")),
   );
@@ -175,7 +177,7 @@ it("sorts numeric counts, exposes sort direction and recomputes searched totals"
   const view = render(<ReportStatistics />);
   const table = view.getByRole("region", { name: "Staff activity table" });
   expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Second");
-  fireEvent.click(view.getByRole("button", { name: "Sort by Total decisions" }));
+  fireEvent.click(view.getByRole("button", { name: "Sort by Total activity" }));
   expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Mod");
   expect(table.querySelector('[aria-sort="ascending"]')).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Filter" }));
@@ -315,4 +317,88 @@ it("combines multiple ranks, recomputes totals, exports their context and resets
     endDate: "2026-12-05",
     interval: "daily",
   });
+});
+
+it("combines role selections with rank and name filters, exports their context and resets them", () => {
+  signIn("MODERATOR");
+  const download = vi.spyOn(dom, "downloadCsv").mockImplementation(() => undefined);
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  const table = view.getByRole("region", { name: "Staff activity table" });
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.click(view.getByRole("combobox", { name: "User roles" }));
+  expect(view.queryByRole("option", { name: /^User$/ })).toBeNull();
+  fireEvent.click(view.getByRole("option", { name: /^Moderator$/ }));
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(table.querySelector("tbody tr")?.textContent).toContain("Mod");
+  expect(table.querySelector("tfoot td")?.textContent).toBe("2");
+  fireEvent.click(view.getByRole("option", { name: /^Owner$/ }));
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(table.querySelector("tfoot td")?.textContent).toBe("12");
+  fireEvent.keyDown(view.getByRole("option", { name: /^Owner$/ }), { key: "Escape" });
+  fireEvent.click(view.getByRole("combobox", { name: "User ranks" }));
+  fireEvent.click(view.getByRole("option", { name: "JONIN" }));
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(table.querySelector("tfoot td")?.textContent).toBe("2");
+  fireEvent.keyDown(view.getByRole("option", { name: "JONIN" }), { key: "Escape" });
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Second" } });
+  expect(table.textContent).toContain("No staff match these filters.");
+  expect(table.querySelector("tfoot td")?.textContent).toBe("0");
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(view.getByRole("button", { name: "Export CSV" }));
+  const [rows] = download.mock.calls[0]!;
+  expect(rows.find((row) => row[1] === '"Staff role filter"')?.[2]).toBe(
+    '"MODERATOR, OWNER"',
+  );
+  expect(rows.filter((row) => row[0] === '"Staff"')).toHaveLength(1);
+  expect(rows.find((row) => row[0] === '"Staff"')?.[1]).toBe('"Mod"');
+  expect(rows.find((row) => row[0] === '"Total"')?.[5]).toBe('"2"');
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.click(view.getByRole("button", { name: "Reset filters" }));
+  expect(view.getByRole("combobox", { name: "User roles" }).textContent).toContain(
+    "All staff roles",
+  );
+  expect(view.getByRole("combobox", { name: "User ranks" }).textContent).toContain(
+    "All ranks",
+  );
+  expect(view.getByLabelText("Find staff")).toHaveProperty("value", "");
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(table.querySelector("tfoot td")?.textContent).toBe("12");
+});
+
+it("sorts support ticket counts and includes them in filtered and exported activity totals", () => {
+  signIn("MODERATOR");
+  const data = fixture([
+    { userId: "mod", date: "2026-12-01", period: "current", count: 1 },
+    { userId: "second", date: "2026-12-02", period: "current", count: 3 },
+  ]);
+  const download = vi.spyOn(dom, "downloadCsv").mockImplementation(() => undefined);
+  query = { isFetching: false, isPending: false, isError: false, data };
+  const view = render(<ReportStatistics />);
+  expect(
+    view.getByText("Total activity", { selector: "p" }).nextElementSibling?.textContent,
+  ).toBe("16");
+  const table = view.getByRole("region", { name: "Staff activity table" });
+  fireEvent.click(
+    view.getByRole("button", { name: "Sort by Support tickets addressed" }),
+  );
+  fireEvent.click(
+    view.getByRole("button", { name: "Sort by Support tickets addressed" }),
+  );
+  expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Mod");
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  expect(table.querySelectorAll("tfoot td")[0]?.textContent).toBe("3");
+  expect(table.querySelectorAll("tfoot td")[1]?.textContent).toBe("1");
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(view.getByRole("button", { name: "Export CSV" }));
+  const [rows] = download.mock.calls[0]!;
+  const column = rows[0]!.indexOf('"Support tickets addressed"');
+  expect(column).toBeGreaterThan(0);
+  expect(rows.find((row) => row[0] === '"Total"')?.[5]).toBe('"3"');
+  expect(rows.find((row) => row[0] === '"Total"')?.[column]).toBe('"1"');
+  expect(
+    rows.find((row) => row[0] === '"Trend"' && row[1] === '"2026-12-02"')?.[column],
+  ).toBe('"3"');
 });

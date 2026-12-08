@@ -5,7 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { UserRanks } from "@/drizzle/constants";
+import { UserRanks, UserRoles } from "@/drizzle/constants";
+import { isStaffRole } from "@/utils/permissions";
+import { capitalizeFirstLetter } from "@/utils/string";
 import { getUtcDayKey, getUtcDayWindowStart } from "@/utils/time";
 import {
   type ReportStatisticsInput,
@@ -20,6 +22,8 @@ export function ReportStatisticsFiltering({
   onSearchChange,
   ranks,
   onRanksChange,
+  roles,
+  onRolesChange,
 }: Props) {
   const [draft, setDraft] = useState(value);
   const validation = reportStatisticsSchema.safeParse(draft);
@@ -32,6 +36,7 @@ export function ReportStatisticsFiltering({
   const count =
     Number(!!search.trim()) +
     Number(ranks.length > 0) +
+    Number(roles.length > 0) +
     Number(
       value.startDate !== defaults.startDate || value.endDate !== defaults.endDate,
     ) +
@@ -78,6 +83,19 @@ export function ReportStatisticsFiltering({
               selected={ranks}
               onChange={onRanksChange}
               placeholder="All ranks"
+            />
+          </div>
+          <div>
+            <Label>User roles</Label>
+            <MultiSelect
+              aria-label="User roles"
+              options={UserRoles.filter(isStaffRole).map((role) => ({
+                value: role,
+                label: capitalizeFirstLetter(role),
+              }))}
+              selected={roles}
+              onChange={onRolesChange}
+              placeholder="All staff roles"
             />
           </div>
           <form
@@ -169,6 +187,7 @@ export function ReportStatisticsFiltering({
               onChange(defaults);
               onSearchChange("");
               onRanksChange([]);
+              onRolesChange([]);
             }}
           >
             Reset filters
@@ -196,4 +215,6 @@ type Props = {
   onSearchChange: (value: string) => void;
   ranks: string[];
   onRanksChange: Dispatch<SetStateAction<string[]>>;
+  roles: string[];
+  onRolesChange: Dispatch<SetStateAction<string[]>>;
 };

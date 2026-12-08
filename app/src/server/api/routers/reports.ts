@@ -48,6 +48,7 @@ import {
   selectModerationScanForGetModBotPerformance,
   selectStaffDecisionEvents,
   selectStaffReportEvents,
+  selectStaffSupportTicketEvents,
   selectUserDataForGetReportStatistics,
   selectUserReportForGetAll,
   selectUserReportForGetModBotPerformance,
@@ -140,13 +141,22 @@ export const reportsRouter = createTRPCRouter({
       if (new Date(input.startDate) > now)
         throw serverError("BAD_REQUEST", "Start date cannot be in the future");
       const window = getReportStatisticsWindow(input, now);
-      const [staff, received, filed, decisions] = await Promise.all([
+      const [staff, received, filed, decisions, support] = await Promise.all([
         selectUserDataForGetReportStatistics(ctx.drizzle),
         selectStaffReportEvents(ctx.drizzle, window, "received"),
         selectStaffReportEvents(ctx.drizzle, window, "filed"),
         selectStaffDecisionEvents(ctx.drizzle, window),
+        selectStaffSupportTicketEvents(ctx.drizzle, window),
       ]);
-      return buildReportStatistics(staff, received, filed, decisions, input, window);
+      return buildReportStatistics(
+        staff,
+        received,
+        filed,
+        decisions,
+        support,
+        input,
+        window,
+      );
     }),
   getModBotPerformance: protectedProcedure
     .input(modBotPerformanceSchema)
