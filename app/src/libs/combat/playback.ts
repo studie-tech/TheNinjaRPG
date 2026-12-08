@@ -1,6 +1,6 @@
-import type { BattleReplayAction } from "@/libs/combat/replay";
 import { occupiesCombatTile } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
+import type { BattleReplayAction } from "@/libs/combat/replay";
 import { isSummonTemplate } from "@/libs/combat/summon";
 import type {
   ActionEffect,
