@@ -71,11 +71,6 @@ export interface TutorialStepConfig {
   isInScene?: boolean;
   /** Element brought into view, unmarked, while no target is on screen. */
   revealId?: string;
-  /**
-   * Elements to highlight instead for a player who took Express Trials, whose skipped
-   * lessons taught the controls this step expects them to know.
-   */
-  expressElementIds?: string[];
   page: string;
   /** Quest whose dialog or reward the step shows, or the sector a travel step targets. */
   relatedValue?: number | string;
@@ -980,15 +975,15 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     description: (
       <>
         Every new Genin reports to their village&apos;s mission hall, at the{" "}
-        <MapPin className="inline-block h-4 w-4 text-red-500" /> marker. On the Global
-        tab the globe turns to your village, marked with <b>!</b>. Travel there, then
-        walk to the marker.
+        <MapPin className="inline-block h-4 w-4 text-red-500" /> marker. Home is a short
+        trip from Wake Island.
       </>
     ),
-    action: "Travel home, then walk to the marker.",
-    // Players who took the trials' trips find home on their own.
-    expressElementIds: [...globalTravelElements, "tutorial-Global"],
-    teachOnPage: true,
+    action: "Tap Travel home.",
+    // The trip is the lesson's own button, offered at once rather than after a search of
+    // the globe: it is the one thing left between a new Genin and their rank. The trip's
+    // timer, then the marker at home, are marked on the page as they appear.
+    elementIds: [TUTORIAL_OBJECTIVE_MARKER_ID, ...globalTravelElements],
     page: "/travel",
     relatedValue: TUTORIAL_GENIN_EXAM_QUEST_ID,
     objectiveId: GENIN_QUEST_OBJECTIVES.report,

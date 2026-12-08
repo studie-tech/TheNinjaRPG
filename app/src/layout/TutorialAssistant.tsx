@@ -42,6 +42,7 @@ import { useRetryQuestBattle } from "@/hooks/quest";
 import {
   showTutorialSaveRefusal,
   TUTORIAL_REMATCH_TITLE,
+  useTutorialCatchUp,
   useTutorialStep,
 } from "@/hooks/tutorial";
 import { characterStorageKey } from "@/hooks/useActivityDock";
@@ -107,9 +108,7 @@ import { cn } from "@/libs/shadui";
 import { getChapterForQuest, getNavigationLevel } from "@/libs/storyGuidance";
 import {
   canPositionTutorialHighlight,
-  getTutorialCatchUpStepIndex,
   getTutorialChapterProgress,
-  getTutorialRewindStepIndex,
   getTutorialStrandedBattleStepId,
   getTutorialTripPhase,
   hasOutgrownTutorial,
@@ -260,10 +259,11 @@ export const GuestGuidedLesson: React.FC = () => {
 };
 
 /**
- * Catches up a player who graduated with the lesson collapsed, on the Quests tab or
- * behind chat: they are moved on to the graduation moments that close the trials,
- * which are dialogs over the dock and so are shown from here as well. The assistant only runs
- * while the lesson is on screen, so without this they stay on a lesson that is done.
+ * Catches up a player who plays on with the lesson collapsed, on the Quests tab or
+ * behind chat. Their quest moves the tutorial on as it would on screen, and a graduate
+ * is moved on to the graduation moments that close the trials, which are dialogs over
+ * the dock and so are shown from here as well. The assistant only runs while the lesson
+ * is on screen, so without this they stay on a lesson that is done.
  */
 const TutorialCompletionSync: React.FC = () => {
   const { data: userData, updateUser } = useUserDataSelector((user) => ({
@@ -271,8 +271,9 @@ const TutorialCompletionSync: React.FC = () => {
     tutorialStep: user.tutorialStep,
     rank: user.rank,
     userQuests: user.userQuests,
+    questData: user.questData,
   }));
-  const { arrivedStep, currentStep, updateTutorialStep, handleNextStep } =
+  const { stepNumber, arrivedStep, currentStep, updateTutorialStep, handleNextStep } =
     useTutorialStep();
   // Reaching the page a step led to completes it, also while the lesson is collapsed.
   useEffect(() => {
@@ -297,6 +298,8 @@ const TutorialCompletionSync: React.FC = () => {
   const graduationStep = screenStep === -1 ? TUTORIAL_STEPS_COUNT : screenStep;
   const isOutgrown =
     hasOutgrownTutorial(userData) && (userData?.tutorialStep ?? 0) < graduationStep;
+  // A graduate goes straight to the graduation moments instead.
+  useTutorialCatchUp(isOutgrown ? undefined : userData, stepNumber, updateTutorialStep);
   const requestedRef = React.useRef(false);
   useEffect(() => {
     if (!isOutgrown || requestedRef.current) return;
@@ -432,9 +435,6 @@ const PlayerTutorialAssistant: React.FC<
 
   // Where the player is on the trip the lesson sends them on, which changes its words.
   const tripPhase = getTutorialTripPhase(savedStep, userData);
-  // A returning player still on the trials past the exam step without having declined
-  // Express Trials took them, and skipped the lessons before the exam.
-  const tookExpress = !!userData?.playedBefore && !hasDeclinedExpress;
   const currentStep = placeLesson(
     isStreakClaimDone && savedStep?.afterAction
       ? {
@@ -445,7 +445,7 @@ const PlayerTutorialAssistant: React.FC<
           showNextButton: true,
         }
       : savedStep,
-    { tripPhase, pathname, isSidebarShown: !usesGameMenuDrawer, tookExpress },
+    { tripPhase, pathname, isSidebarShown: !usesGameMenuDrawer },
   );
 
   const { checkRewards, isCheckingRewards } = useCheckRewards();
@@ -1006,26 +1006,7 @@ const PlayerTutorialAssistant: React.FC<
     ? currentTutorialStep.wayHref || confirmedTravelHref
     : undefined;
 
-  // The starter quest can be further along than the step expects (a player
-  // who came back after the trials changed, or whose action landed while
-  // another tab was on an earlier step). Move them to the first step that
-  // still has something to do, or back when they skipped past what the quest
-  // still needs.
-  const catchUpIndex = isTutorialActive(userData)
-    ? (getTutorialCatchUpStepIndex(TUTORIAL_STEPS, stepNumber, userData) ??
-      getTutorialRewindStepIndex(TUTORIAL_STEPS, stepNumber, userData))
-    : undefined;
-  const catchUpRef = React.useRef<string>("");
-  useEffect(() => {
-    if (catchUpIndex === undefined) return;
-    const key = `${stepNumber}:${catchUpIndex}`;
-    if (catchUpRef.current === key) return;
-    catchUpRef.current = key;
-    void updateTutorialStep({
-      step: catchUpIndex,
-      fingerprint: TUTORIAL_STEPS_FINGERPRINT,
-    });
-  }, [catchUpIndex, stepNumber, updateTutorialStep]);
+  useTutorialCatchUp(userData, stepNumber, updateTutorialStep);
 
   // The guided quest's speaker. Lemu teaches the Academy Trials, so their lessons keep her
   // portrait; every other quest shows who its scene names.
@@ -1349,10 +1330,12 @@ const PlayerTutorialAssistant: React.FC<
     <>
       {autoTravelHref && currentTutorialStep.autoTravelLabel && (
         <DockHighlight
-          // The trip button is the step's action until a page control takes over.
+          // The trip button is the action of a step that sends the player somewhere, until
+          // a page control takes over.
           active={
             !isPreview &&
-            currentTutorialStep.advanceOn === "travelArrive" &&
+            (currentTutorialStep.advanceOn === "travelArrive" ||
+              !!currentTutorialStep.onArrival) &&
             highlight?.stepId !== currentTutorialStep.id
           }
         >
@@ -2717,27 +2700,16 @@ const placeLesson = (
     tripPhase,
     pathname,
     isSidebarShown,
-    tookExpress,
   }: {
     tripPhase: ReturnType<typeof getTutorialTripPhase>;
     pathname: string;
     /** The game menu is the sidebar beside the page rather than a drawer. */
     isSidebarShown: boolean;
-    tookExpress: boolean;
   },
 ): TutorialStepConfig | undefined => {
   if (!saved) return saved;
   const description = isSidebarShown ? saved.sidebarDescription : undefined;
-  const elementIds =
-    tookExpress && tripPhase !== "arrived" ? saved.expressElementIds : undefined;
-  const step =
-    description || elementIds
-      ? {
-          ...saved,
-          description: description ?? saved.description,
-          elementIds: elementIds ?? saved.elementIds,
-        }
-      : saved;
+  const step = description ? { ...saved, description } : saved;
   if (tripPhase === "travelling") {
     return { ...step, action: TRIP_UNDER_WAY_ACTION, autoTravelLabel: undefined };
   }
