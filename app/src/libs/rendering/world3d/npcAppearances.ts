@@ -21,6 +21,141 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "gray",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-spikes",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "edged-field-coat",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "field-linen",
+              trim: "gray",
+              fur: "black",
+              gem: "field-linen",
+            },
+          },
+          {
+            slot: "SHOULDER",
+            profile: "field-shoulder-guards",
+            color: "gray",
+            materialColors: {
+              cloth: "black",
+              metal: "gray",
+              trim: "black",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "field-armguards",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "gray",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HANDS",
+            profile: "fingerless-gloves",
+            color: "black",
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "HAND_1",
+            profile: "katana",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "SCARF",
+            profile: "scarf",
+            color: "black",
+          },
+          {
+            slot: "bandana",
+            profile: "plated-headband",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              metal: "silver",
+              trim: "black",
+            },
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+          },
+          {
+            slot: "BELT",
+            profile: "field-sash-pouch",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              leather: "black",
+              secondary: "black",
+              metal: "gray",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "long-field-scarf",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "scarf-edge",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-5uEZ5he_7epGbeS2OnZd--main-3a476fb4e895.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
             profile: "trousers-bb15e97355",
             color: "black",
             materialColors: {

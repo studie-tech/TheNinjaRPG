@@ -294,6 +294,9 @@ describeWithDatabase("native character catalog migration", () => {
       ["flame-fists", "Hand flames"],
       ["notched-field-blade", "Notched field blade"],
       ["split-field-coat", "Split field coat"],
+      ["edged-field-coat", "Edged field coat"],
+      ["loose-field-trousers", "Loose field trousers"],
+      ["long-field-scarf", "Long scarf tails"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -307,6 +310,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["shadow-body", "body", true],
       ["shadow-head", "head", true],
       ["pact-horns", "headgear", false],
+      ["plated-headband", "headgear", false],
       ["hair-flowing", "hair", false],
       ["hair-low-spikes", "hair", false],
       ["river-braid", "hair", false],
@@ -375,6 +379,10 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "flame-fists", name: "Custom hand effect" },
       { ...asset, id: "notched-field-blade", name: "Custom notched blade" },
       { ...asset, id: "split-field-coat", name: "Custom field coat" },
+      { ...asset, id: "edged-field-coat", name: "Custom edged coat" },
+      { ...asset, id: "loose-field-trousers", name: "Custom loose trousers" },
+      { ...asset, id: "long-field-scarf", name: "Custom scarf tails" },
+      { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
@@ -553,7 +561,11 @@ describeWithDatabase("native character catalog migration", () => {
       expect(rows.find((row) => row.id === id)).toMatchObject({
         name: `Custom ${id}`,
         image: asset.image,
-        characterManifest: { sha256 },
+        characterManifest: {
+          sha256:
+            equipmentPublications.find((publication) => publication.id === id)?.next
+              .sha256 ?? sha256,
+        },
       });
     await runRawSql(migration);
     expect(await db.query.gameAsset.findMany()).toEqual(rows);
