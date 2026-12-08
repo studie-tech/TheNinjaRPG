@@ -76,7 +76,7 @@ export function ReportStatisticsScreen() {
     })),
   ];
   const choosePreset = (days: number) => {
-    const next = { ...preset(days), interval: filters.interval };
+    const next = { ...preset(days), interval: draft.interval };
     setDraft(next);
     setFilters(next);
   };
@@ -419,34 +419,46 @@ const ActivityChart = ({ trend }: { trend: Stats["trend"] }) => {
   );
 };
 
-const preset = (days: number): ReportStatisticsInput => ({
-  startDate: getUtcDayKey(getUtcDayWindowStart(days)),
-  endDate: getUtcDayKey(),
+/** Use one clock snapshot so inclusive UTC presets remain stable across midnight. */
+const preset = (days: number, now = new Date()): ReportStatisticsInput => ({
+  startDate: getUtcDayKey(getUtcDayWindowStart(days, now)),
+  endDate: getUtcDayKey(now),
   interval: "daily",
 });
 const formatDate = (date: string) =>
   new Date(date).toISOString().replace("T", " ").slice(0, 16);
+/** Export filtered staff and all-staff trends with explicit scopes and one CSV header. */
 const exportStatistics = (data: Stats, members: Row[]) => {
   const totals = sumReportStatistics(members);
   const lines = [
-    ["Window start (UTC)", data.start],
-    ["Window end exclusive (UTC)", data.end],
-    ["Previous start (UTC)", data.previousStart],
-    ["Previous end (UTC)", data.previousEnd],
-    ["Staff member", ...METRICS.map(([, title]) => title)],
+    [
+      "Row type",
+      "Staff member / UTC period",
+      "Metadata value",
+      ...METRICS.map(([, title]) => title),
+    ],
+    ["Metadata", "Window start (UTC)", data.start],
+    ["Metadata", "Window end exclusive (UTC)", data.end],
+    ["Metadata", "Previous start (UTC)", data.previousStart],
+    ["Metadata", "Previous end (UTC)", data.previousEnd],
+    ["Metadata", "Trend scope", "All current staff; table totals follow the search"],
     ...members.map((member) => [
+      "Staff",
       member.username,
+      "",
       ...METRICS.map(([key]) => member[key]),
     ]),
-    ["Total", ...METRICS.map(([key]) => totals[key])],
-    [],
-    ["Trend scope", "All current staff; table totals follow the search"],
-    ["UTC period", ...METRICS.map(([, title]) => title)],
-    ...data.trend.map((row) => [row.date, ...METRICS.map(([key]) => row[key])]),
+    ["Total", "Filtered staff", "", ...METRICS.map(([key]) => totals[key])],
+    ...data.trend.map((row) => [
+      "Trend",
+      row.date,
+      "",
+      ...METRICS.map(([key]) => row[key]),
+    ]),
   ];
   const quoted = lines.map((row) =>
-    row.map((value) => {
-      const text = String(value);
+    Array.from({ length: METRICS.length + 3 }, (_, index) => {
+      const text = String(row[index] ?? "");
       return `"${(/^[\s]*[=+@-]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
     }),
   );

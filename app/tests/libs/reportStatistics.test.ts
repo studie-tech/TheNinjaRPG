@@ -25,6 +25,25 @@ it("keeps calendar bounds at UTC midnight across daylight-saving transitions", (
   expect(+window.end - +window.start).toBe(3 * 24 * 60 * 60 * 1000);
 });
 
+it("rejects early years that UTC calendar helpers would expand beyond the bounded range", () => {
+  for (const year of ["0000", "0001", "0099"]) {
+    expect(
+      reportStatisticsSchema.safeParse({
+        ...input,
+        startDate: `${year}-12-01`,
+        endDate: `${year}-12-01`,
+      }).success,
+    ).toBe(false);
+  }
+  const accepted = reportStatisticsSchema.parse({
+    ...input,
+    startDate: "0100-12-01",
+    endDate: "0101-12-01",
+  });
+  const window = getReportStatisticsWindow(accepted, new Date("2026-12-05"));
+  expect(+window.end - +window.start).toBe(366 * 24 * 60 * 60 * 1000);
+});
+
 it("preserves inactive staff, excludes ordinary comments and keeps accusations out of decision totals", () => {
   const window = getReportStatisticsWindow(input, new Date("2026-12-05T00:00:00Z"));
   const event = {

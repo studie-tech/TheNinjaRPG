@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { userData, userReport, userReportComment } from "@/drizzle/schema";
 import { reportsRouter } from "@/server/api/routers/reports";
 import { insertUsers } from "../../../../setup/factories";
@@ -14,6 +14,7 @@ import {
 /** Report statistics aggregate whole tables, so only staff may make them run. */
 describeWithDatabase("report statistics", () => {
   beforeEach(async () => {
+    setSystemTime(new Date("2026-12-05T12:00:00Z"));
     await resetTables(userReportComment, userReport, userData);
     await insertUsers([
       { userId: "statistics-player", username: "StatisticsPlayer", role: "USER" },
@@ -24,6 +25,8 @@ describeWithDatabase("report statistics", () => {
       },
     ]);
   });
+
+  afterEach(() => setSystemTime());
 
   it("rejects players before running the aggregates", async () => {
     const aggregates = vi.fn();

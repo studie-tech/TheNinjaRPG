@@ -57,6 +57,11 @@ export const reportStatisticsSchema = z
     endDate: z.iso.date(),
     interval: z.enum(["daily", "weekly"]).default("daily"),
   })
+  // UTC calendar helpers interpret years below 0100 as years in the twentieth century.
+  .refine((value) => value.startDate >= "0100-01-01", {
+    message: "Choose dates in year 0100 or later.",
+    path: ["startDate"],
+  })
   .refine((value) => value.startDate <= value.endDate, {
     message: "Start date must be on or before end date.",
     path: ["endDate"],

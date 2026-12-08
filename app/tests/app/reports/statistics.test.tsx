@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
@@ -7,6 +7,7 @@ import * as chart from "@/hooks/useLazyChart";
 import * as Avatar from "@/layout/Avatar";
 import * as ContentBox from "@/layout/ContentBox";
 import { buildReportStatistics } from "@/libs/reportStatistics";
+import * as dom from "@/utils/dom";
 import { getReportStatisticsWindow } from "@/utils/time";
 import { mockUserContextValue } from "../../setup/userContext";
 
@@ -18,6 +19,7 @@ const useQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
 }));
 
 beforeEach(() => {
+  setSystemTime(new Date("2026-12-05T12:00:00Z"));
   vi.clearAllMocks();
   query = { data: undefined, isFetching: false, isPending: false, isError: true };
   vi.spyOn(chart, "useLazyChart").mockReturnValue(false);
@@ -35,6 +37,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  setSystemTime();
   vi.restoreAllMocks();
 });
 
@@ -137,4 +140,41 @@ it("validates date ranges and applies complete date/interval inputs", () => {
     endDate: "2026-12-04",
     interval: "weekly",
   });
+});
+
+it("keeps the selected grouping when applying a date preset", () => {
+  signIn("MODERATOR");
+  const view = render(<ReportStatistics />);
+  fireEvent.change(view.getByLabelText("Group by"), { target: { value: "weekly" } });
+  fireEvent.click(view.getByRole("button", { name: "7 days" }));
+  expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
+    startDate: "2026-11-29",
+    endDate: "2026-12-05",
+    interval: "weekly",
+  });
+});
+
+it("exports rectangular CSV rows with filtered staff totals and all-staff trends", () => {
+  signIn("MODERATOR");
+  const download = vi.spyOn(dom, "downloadCsv").mockImplementation(() => undefined);
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  fireEvent.click(view.getByRole("button", { name: "Export CSV" }));
+  const [rows, filename] = download.mock.calls[0]!;
+  expect(filename).toBe("staff-report-statistics.csv");
+  expect(rows.every((row) => row.length === rows[0]!.length)).toBe(true);
+  expect(rows[0]?.slice(0, 3)).toEqual([
+    '"Row type"',
+    '"Staff member / UTC period"',
+    '"Metadata value"',
+  ]);
+  expect(rows.filter((row) => row[0] === '"Staff"')).toHaveLength(1);
+  expect(rows.find((row) => row[0] === '"Total"')?.[3]).toBe('"2"');
+  expect(
+    rows.find((row) => row[0] === '"Trend"' && row[1] === '"2026-12-02"')?.[3],
+  ).toBe('"10"');
+  expect(rows.find((row) => row[1] === '"Window start (UTC)"')?.[2]).toBe(
+    '"2026-12-01T00:00:00.000Z"',
+  );
 });
