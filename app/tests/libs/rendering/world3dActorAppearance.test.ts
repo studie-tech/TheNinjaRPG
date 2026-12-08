@@ -5,6 +5,39 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps martial markings and hand flames scoped to the authored brawler", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-Pa4EvM_KWsTaKhnFjoSLo-main-5efcc27bdf94.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "brawler-wrap-tunic",
+    materialColors: { cloth: "black", leather: "red", gem: "ink" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "HAND_1")).toMatchObject({
+    profile: "flame-fists",
+    materialColors: { gem: "flame", secondary: "flame-core" },
+  });
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight: image.replace("uploadthing.b-cdn.net", "ui0arpl8sm.ufs.sh"),
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it.each([
   [
     "ai-sprite-20261018-cmDVrDjtqNZx0-5drdUFg-main-a806a1211160.webp",
