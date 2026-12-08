@@ -38,10 +38,10 @@ export const createCharacterClothContacts = (
         for (let component = 0; component < 4; component++) {
           if (weights.getComponent(vertex, component) < 0.25) continue;
           let bone = skeleton.bones[joints.getComponent(vertex, component)];
-          // Twist and finger weights contribute to their enclosing anatomical volume.
-          while (bone && !bodyJoint.test(bone.name))
+          // Twist and finger weights belong to anatomy; animated fabric must not inflate its rigid volume.
+          while (bone && !bone.userData.characterCloth && !bodyJoint.test(bone.name))
             bone = bone.parent?.type === "Bone" ? (bone.parent as Bone) : undefined;
-          if (!bone) continue;
+          if (!bone || bone.userData.characterCloth) continue;
           let volume = volumes.get(bone);
           if (!volume) {
             volume = {

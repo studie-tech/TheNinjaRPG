@@ -434,6 +434,54 @@ it("includes the worn armour's thickness in cloth contacts", () => {
   }
 });
 
+it.each([false, true])(
+  "does not turn baked fabric into a rigid torso volume through a descendant: %s",
+  (descendant) => {
+    const f = fixture(undefined, 1, true),
+      cloth = new Bone(),
+      fold = new Bone(),
+      geometry = new BoxGeometry(2, 2, 2).translate(0, 0.75, -0.5);
+    cloth.name = "cloth_coat_panel";
+    cloth.userData.characterCloth = { length: 0.8, animationOnly: true };
+    fold.name = "coat_fold";
+    cloth.add(fold);
+    f.targetBack.add(cloth);
+    f.template.updateMatrixWorld(true);
+    const skeleton = new Skeleton([descendant ? fold : cloth]),
+      count = geometry.getAttribute("position").count;
+    geometry.setAttribute(
+      "skinIndex",
+      new BufferAttribute(new Uint16Array(count * 4), 4),
+    );
+    geometry.setAttribute(
+      "skinWeight",
+      new BufferAttribute(
+        Float32Array.from(Array.from({ length: count }, () => [1, 0, 0, 0]).flat()),
+        4,
+      ),
+    );
+    try {
+      const body = f.template.children.find((node) => node instanceof SkinnedMesh)!,
+        contacts = createCharacterClothContacts(f.template, [
+          body,
+          { geometry, skeleton },
+        ]),
+        start = new Vector3(0, 0.75, -2),
+        outside = new Vector3(0, 0.75, -0.4),
+        inside = new Vector3(0, 0.75, 0);
+      contacts.update();
+      contacts.project(start, outside, start, 0.01);
+      expect(outside.toArray()).toEqual([0, 0.75, -0.4]);
+      contacts.project(start, inside, start, 0.01);
+      expect(inside.z).toBeCloseTo(-0.2101, 4);
+    } finally {
+      geometry.dispose();
+      skeleton.dispose();
+      f.dispose();
+    }
+  },
+);
+
 it("keeps a cloth point on its authored side when the animated body initially surrounds it", () => {
   const root = new Group(),
     bone = new Bone(),
