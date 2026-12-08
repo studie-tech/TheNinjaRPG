@@ -39,7 +39,10 @@ const model = (detail?: CharacterModelDetail) => {
     }),
   };
 };
-const fixture = (own = false) => {
+const fixture = (
+  own = false,
+  surface?: Parameters<typeof createWorldTravelActors>[0]["surface"],
+) => {
   const controller = new AbortController();
   cleanups.push(() => controller.abort());
   let visibility = "outside",
@@ -65,6 +68,7 @@ const fixture = (own = false) => {
     signal: controller.signal,
     invalidate: vi.fn(),
     pixelsPerMetre: () => pixelsPerMetre,
+    surface,
     point: (_sector, x, y) => ({ x: x * 3, y: 0, z: -y * 3 }),
     map: () => undefined,
     near: (_point, radius) =>
@@ -306,4 +310,26 @@ it("requests the visible map tier first and upgrades without removing a ready ac
   f.update(1300);
   expect(record.model?.root.children).toEqual([original.root]);
   expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("samples bridge support after crowd offsets and returns to the water surface away from the deck", () => {
+  const surface = vi.fn((x: number, _z: number, height: number) =>
+    x > 5 ? 0.12 : height,
+  );
+  const f = fixture(false, surface);
+  f.update(1000);
+  const record = f.actors.records.get("user:other");
+  if (!record) throw Error("Missing test actor");
+  expect(record.root.position.y).toBe(0.12);
+  expect(surface).toHaveBeenLastCalledWith(
+    record.root.position.x,
+    record.root.position.z,
+    0,
+  );
+  const user = f.snapshot.users[0];
+  if (!user) throw Error("Missing test player");
+  user.longitude = 0;
+  f.actors.sync(f.snapshot);
+  f.update(2000);
+  expect(record.root.position.y).toBe(0);
 });
