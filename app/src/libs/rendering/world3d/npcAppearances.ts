@@ -4,6 +4,58 @@ import type { SpriteAppearance } from "@/validators/characterSprites";
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
     {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "blue",
+          },
+          {
+            slot: "hair",
+            profile: "river-braid",
+            color: "blue",
+          },
+          {
+            slot: "CHEST",
+            profile: "river-wrap-tunic",
+            color: "river-blue",
+            materialColors: {
+              cloth: "river-blue",
+              secondary: "river-fold",
+              trim: "river-fold",
+              gem: "wave-blue",
+              leather: "river-fold",
+            },
+          },
+          {
+            slot: "legs",
+            profile: "river-wrap-trousers",
+            color: "deep-indigo",
+            materialColors: {
+              cloth: "deep-indigo",
+              secondary: "deep-indigo",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "sandals",
+            color: "blue",
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-dyfMWA6XKYYW4hVkXVKIj-main-b924c89051a5.webp"],
+    },
+    {
       appearance: fieldNinjaAppearance({ sheath: true }),
       files: ["ai-sprite-20261018-k39_BaK1sl9v5XJtCSVE9-main-1f2ace64b05b.webp"],
     },
