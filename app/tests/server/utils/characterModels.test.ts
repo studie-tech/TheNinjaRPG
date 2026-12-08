@@ -341,7 +341,8 @@ const customBodyResources = (motion?: {
   const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     const bytes = payloads.get(String(url));
     if (!bytes) throw new Error("Unexpected custom body resource");
-    return new Response(bytes.slice().buffer as ArrayBuffer);
+    // Copy the referenced bytes without exposing a pooled buffer's larger allocation.
+    return new Response(new Uint8Array(bytes));
   });
   return { model, motions, read };
 };
