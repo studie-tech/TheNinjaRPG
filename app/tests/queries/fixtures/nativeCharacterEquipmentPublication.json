@@ -219,5 +219,22 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  {
+    "id": "hair-flowing",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdwflucP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "ba918a4fa0756edc2140801bada96e04868ce83c3b514038bf4551cd7faa1c4c",
+      "bytes": 1294,
+      "category": "hair",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDdPcIHzEwoh0WXMnscL279N8ayVQUCbRzS3p",
+      "sha256": "858b3c2ae602e02c60e72b195650308ee06dab7ac18745f754b791908558d4d3",
+      "bytes": 1296,
+      "category": "hair",
+      "format": "model"
+    }
   }
 ]

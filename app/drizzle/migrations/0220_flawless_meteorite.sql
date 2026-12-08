@@ -2900,3 +2900,17 @@ JOIN JSON_TABLE('[["mask",{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJun
 SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
 WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
   AND asset.`characterManifest` = source.previousManifest;
+-- Native armour and hair preserve existing staff designs.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('close-segmented-armour', 'Segmented armour', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxETwfRnWZsq9k0Von5rUfP6OgQ2TyptCKHS4', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeMATWvyV3OvUJQExAi0bGoIZDF74LqSnHRdp","sha256":"f1374b6026566b9e4346feec894181237e1607e33b84f7ed3c4b0ddddb9653fe","bytes":1782,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('lapped-hip-guards', 'Lapped hip guards', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVc2qlWYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPAgSwBrpKeUGyX2kj6u45AOQiSa1zYH0mqZo","sha256":"7010b4a2fb39332b161e2857a3ce45b7cba389dee7c65cbe0da5c1d56f70c423","bytes":1513,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('hair-windswept', 'Windswept hair', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHwDuk5QvYURJhgs76VZtf9wxpMa13Cq0iOnr', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdC9tSwP62PI3ciLaYzgVX8FopBADxSrGmvQl","sha256":"922777cdd79eb2d1991a802a6441608d18eff386d46e055ce9213bdbd8ad5e78","bytes":1273,"category":"hair","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+-- Fitted hair preserves staff-owned references and configuration.
+UPDATE `GameAsset` AS asset
+JOIN JSON_TABLE('[["hair-flowing",{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdwflucP62PI3ciLaYzgVX8FopBADxSrGmvQl","sha256":"ba918a4fa0756edc2140801bada96e04868ce83c3b514038bf4551cd7faa1c4c","bytes":1294,"category":"hair","format":"model"},{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDdPcIHzEwoh0WXMnscL279N8ayVQUCbRzS3p","sha256":"858b3c2ae602e02c60e72b195650308ee06dab7ac18745f754b791908558d4d3","bytes":1296,"category":"hair","format":"model"}]]', '$[*]' COLUMNS (
+  id VARCHAR(32) PATH '$[0]',
+  previousManifest JSON PATH '$[1]',
+  nextManifest JSON PATH '$[2]'
+)) AS source ON BINARY asset.`id` = BINARY source.id
+SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
+WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
+  AND asset.`characterManifest` = source.previousManifest;

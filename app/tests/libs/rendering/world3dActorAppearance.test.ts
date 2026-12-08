@@ -40,6 +40,12 @@ it("keeps martial markings and hand flames scoped to the authored brawler", () =
 
 it.each([
   [
+    "ai-sprite-20261018-CtJJwiyX3Vch5WcqBQGVF-main-20941ae16687.webp",
+    "close-segmented-armour",
+    "hair-windswept",
+    undefined,
+  ],
+  [
     "ai-sprite-20261018-5uEZ5he_7epGbeS2OnZd--main-3a476fb4e895.webp",
     "edged-field-coat",
     "hair-low-spikes",
@@ -86,10 +92,14 @@ it.each([
   (file, top, hair, weapon) => {
     const image = `https://uploadthing.b-cdn.net/f/${file}`,
       look = resolveWorldActorAppearance({ isAi: true, avatar: image });
-    expect(look?.body).toBe("male");
+    expect(look?.body).toBe(top === "close-segmented-armour" ? "female" : "male");
     expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(top);
     expect(look?.layers.find((layer) => layer.slot === "hair")?.profile).toBe(hair);
     expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(weapon);
+    if (top === "close-segmented-armour")
+      expect(look?.layers.find((layer) => layer.slot === "LEGS")?.profile).toBe(
+        "lapped-hip-guards",
+      );
     expect(look?.layers.find((layer) => layer.slot === "BACK")?.profile).toBe(
       top === "edged-field-coat"
         ? "long-field-scarf"
