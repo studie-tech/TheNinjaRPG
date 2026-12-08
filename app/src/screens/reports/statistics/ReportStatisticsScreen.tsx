@@ -368,8 +368,10 @@ const Metric = ({
   </div>
 );
 
+/** Retry chart drawing locally while preserving the loaded statistics snapshot. */
 const ActivityChart = ({ trend }: { trend: Stats["trend"] }) => {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [attempt, setAttempt] = useState(0);
   const failed = useLazyChart(
     ref,
     (ChartJS, canvas) =>
@@ -404,10 +406,20 @@ const ActivityChart = ({ trend }: { trend: Stats["trend"] }) => {
           plugins: { legend: { position: "bottom" } },
         },
       }),
-    [trend],
+    [trend, attempt],
   );
   return failed ? (
-    <p role="status">The chart could not load. Use the period table below.</p>
+    <div className="space-y-2" role="status">
+      <p>The chart could not load. Use the period table below.</p>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => setAttempt((value) => value + 1)}
+      >
+        Retry chart
+      </Button>
+    </div>
   ) : (
     <div className="relative h-60">
       <canvas

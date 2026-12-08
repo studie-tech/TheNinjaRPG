@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import * as chartLibrary from "chart.js/auto";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import ReportStatistics from "@/app/[shell]/reports/statistics/page";
@@ -66,6 +67,29 @@ it("shows the staff overview once the statistics load", () => {
   expect(view.getByRole("region", { name: "Reports: Staff activity" })).toBeDefined();
   expect(view.getByText("Mod")).toBeDefined();
   expect(view.getByText("Total decisions", { selector: "p" })).toBeDefined();
+});
+
+it("retries a failed chart without fetching unchanged statistics", async () => {
+  signIn("MODERATOR");
+  vi.spyOn(chart, "useLazyChart").mockRestore();
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const destroy = vi.fn();
+  const draw = vi
+    .spyOn(chartLibrary, "Chart")
+    .mockImplementationOnce(() => {
+      throw new Error("Chart initialization failed");
+    })
+    .mockImplementation((() => ({ destroy })) as never);
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  const retry = await view.findByRole("button", { name: "Retry chart" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(draw).toHaveBeenCalledTimes(2));
+  expect(view.queryByRole("button", { name: "Retry chart" })).toBeNull();
+  expect(view.getByRole("img")).toBeTruthy();
+  expect(refetch).not.toHaveBeenCalled();
+  view.unmount();
+  expect(destroy).toHaveBeenCalledTimes(1);
 });
 
 const fixture = () => {

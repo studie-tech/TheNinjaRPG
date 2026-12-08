@@ -88,7 +88,7 @@ const Table = <T, K extends keyof T>(props: TableProps<T, K>) => {
             compact ? "text-[10px]" : "text-xs",
           )}
         >
-          <tr>
+          <tr className="bg-inherit">
             {columns.map((column) => (
               <th
                 key={String(column.key)}
