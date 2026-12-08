@@ -6,6 +6,14 @@ import { characterAnimationNames } from "@/validators/characterSprites";
 
 const names = characterAnimationNames.filter((name) => name !== "stand");
 const sourcesValidator = z.record(z.enum(names), z.string().regex(/^[a-f0-9]{64}$/));
+const variantsValidator = z.partialRecord(
+  z.enum(names),
+  z
+    .array(z.string().regex(/^[a-f0-9]{64}$/))
+    .min(1)
+    .max(16)
+    .refine((hashes) => new Set(hashes).size === hashes.length),
+);
 const inspected = new WeakMap<GLTF, CharacterClothMotions | null>();
 const composed = new WeakMap<AnimationClip, ClipCache>();
 
@@ -17,16 +25,28 @@ export const readCharacterClothMotions = (model: GLTF) => {
     if (node.userData.characterCloth?.animationOnly) joints.add(node.name);
   });
   const raw = model.scene.userData.characterClothMotionSources;
+  const rawVariants = model.scene.userData.characterClothMotionVariants;
   const clips = model.animations.filter((clip) => clip.name.startsWith("cloth:"));
-  if (!joints.size && raw === undefined && !clips.length) {
+  if (!joints.size && raw === undefined && rawVariants === undefined && !clips.length) {
     inspected.set(model, null);
     return undefined;
   }
-  if (!joints.size || joints.size > 32 || clips.length !== names.length)
-    throw new Error("Baked cloth needs bounded joints and every character motion.");
   const sources = sourcesValidator.parse(raw);
-  for (const name of names) {
-    const matches = clips.filter((clip) => clip.name === `cloth:${name}`);
+  const declared = variantsValidator.parse(rawVariants ?? {});
+  const entries = names.flatMap((name) => [
+    { name, key: `cloth:${name}` },
+    ...(declared[name] ?? []).map((hash) => ({
+      name,
+      key: `cloth:${name}:${hash}`,
+      hash,
+    })),
+  ]);
+  if (!joints.size || joints.size > 32 || clips.length !== entries.length)
+    throw new Error("Baked cloth needs bounded joints and every character motion.");
+  const variants = new Map<string, AnimationClip>();
+  for (const entry of entries) {
+    const { name, key } = entry;
+    const matches = clips.filter((clip) => clip.name === key);
     const clip = matches[0];
     if (
       matches.length !== 1 ||
@@ -94,20 +114,40 @@ export const readCharacterClothMotions = (model: GLTF) => {
       }
       bindings.add(track.name);
     }
+    if ("hash" in entry) {
+      if (entry.hash === sources[name])
+        throw new Error("Additional cloth bakes must target distinct body motions.");
+      variants.set(
+        `${name}:${entry.hash}`,
+        new AnimationClip(`cloth:${name}`, clip.duration, clip.tracks, clip.blendMode),
+      );
+    }
   }
-  const result = { clips, sources };
+  const result = {
+    clips: clips.filter((clip) => names.some((name) => clip.name === `cloth:${name}`)),
+    sources,
+    variants,
+  };
   inspected.set(model, result);
   return result;
 };
 
-/** Bind offline trajectories to the exact body motions used by this appearance, including custom bodies. */
+/** Select exact source-matched garment tracks for the active body or equipment motion set. */
 export const validateCharacterClothMotionSources = (
   cloth: CharacterClothMotions | undefined,
   motions: CharacterModelAnimations,
-) => {
-  if (cloth && names.some((name) => cloth.sources[name] !== motions[name].sha256))
-    throw new Error("Baked cloth does not match the character's body motions.");
-};
+) =>
+  cloth
+    ? names.map((name) => {
+        const clip =
+          cloth.sources[name] === motions[name].sha256
+            ? cloth.clips.find((clip) => clip.name === `cloth:${name}`)
+            : cloth.variants.get(`${name}:${motions[name].sha256}`);
+        if (!clip)
+          throw new Error("Baked cloth does not match the character's body motions.");
+        return clip;
+      })
+    : [];
 
 /** Share one immutable composed clip across palette variations and crowds; ordinary outfits keep their original clip. */
 export const composeCharacterClothMotion = (
@@ -151,5 +191,6 @@ export const composeCharacterClothMotion = (
 type CharacterClothMotions = {
   clips: AnimationClip[];
   sources: z.infer<typeof sourcesValidator>;
+  variants: ReadonlyMap<string, AnimationClip>;
 };
 type ClipCache = { next: WeakMap<AnimationClip, ClipCache>; clip?: AnimationClip };

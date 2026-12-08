@@ -41,8 +41,20 @@ export const validateCharacterModelResources = async (
       media ? [{ ...variant, media }] : [],
     ),
   ];
+  const equipmentMotions = (body: CharacterModelProfile["variants"]["male"]) =>
+    [body.motionSets?.main, body.motionSets?.offhand].filter(
+      (set) => set !== undefined,
+    );
+  const pieces = (body: CharacterModelProfile["variants"]["male"]) => [
+    ...body.main,
+    ...(body.offhand ?? []),
+    ...equipmentMotions(body).map(({ rig }) => ({
+      ...rig,
+      attachments: [],
+    })),
+  ];
   const variants = Object.values(model.variants).flatMap((body) =>
-    [...body.main, ...(body.offhand ?? [])].flatMap(levels),
+    pieces(body).flatMap(levels),
   );
   const unchanged = new Set(
     (["male", "female"] as const).filter(
@@ -55,7 +67,7 @@ export const validateCharacterModelResources = async (
     (["male", "female"] as const)
       .filter((body) => !unchanged.has(body))
       .flatMap((body) =>
-        [...model.variants[body].main, ...(model.variants[body].offhand ?? [])]
+        pieces(model.variants[body])
           .flatMap(levels)
           .map((variant) => [canonicalJson(variant), variant] as const),
       ),
@@ -66,9 +78,12 @@ export const validateCharacterModelResources = async (
         variant.media,
         ...(variant.media.textures ?? []),
       ]),
-      ...Object.values(model.variants).flatMap((body) =>
-        Object.values(body.animations ?? {}),
-      ),
+      ...Object.values(model.variants).flatMap((body) => [
+        ...Object.values(body.animations ?? {}),
+        ...equipmentMotions(body).flatMap(({ animations }) =>
+          Object.values(animations),
+        ),
+      ]),
     ].map((entry) => [entry.sha256, entry]),
   );
   if (
@@ -120,7 +135,7 @@ export const validateCharacterModelResources = async (
       }),
     );
   }
-  // Shared body variants validate each immutable clip once against every consuming rig.
+  // Shared body and equipment sets validate each immutable clip once against every consuming rig.
   const motions = new Map<
     string,
     {
@@ -132,18 +147,35 @@ export const validateCharacterModelResources = async (
   for (const body of ["male", "female"] as const) {
     if (unchanged.has(body)) continue;
     const source = model.variants[body];
-    for (const [name, media] of Object.entries(source.animations ?? {})) {
-      const key = canonicalJson([name, media]),
-        rig = joints.get(canonicalJson(source.main[0])),
-        held = motions.get(key);
-      if (!rig?.size) throw new Error("Custom motions require a bound body rig.");
-      motions.set(key, {
-        name,
-        media,
-        joints: held
-          ? new Set([...held.joints].filter((joint) => rig.has(joint)))
-          : rig,
-      });
+    const sets = [
+      { animations: source.animations, rig: source.main[0], attachments: [] },
+      ...equipmentMotions(source).map((set) => ({
+        animations: set.animations,
+        rig: { ...set.rig, attachments: [] },
+        attachments: (set === source.motionSets?.main
+          ? source.main
+          : (source.offhand ?? [])
+        ).flatMap((piece) => piece.attachments),
+      })),
+    ];
+    for (const set of sets) {
+      if (!set.animations) continue;
+      const rig = joints.get(canonicalJson(set.rig));
+      if (!rig?.size || set.attachments.some(({ bone }) => !rig.has(bone)))
+        throw new Error(
+          "Custom motions require a bound body rig with their attachment joints.",
+        );
+      for (const [name, media] of Object.entries(set.animations)) {
+        const key = canonicalJson([name, media]),
+          held = motions.get(key);
+        motions.set(key, {
+          name,
+          media,
+          joints: held
+            ? new Set([...held.joints].filter((joint) => rig.has(joint)))
+            : rig,
+        });
+      }
     }
   }
   for (const batch of chunkArray([...motions.values()], 4)) {
@@ -803,15 +835,20 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
             signature: createHash("sha256")
               .update(
                 canonicalJson(
-                  cloth.clips.map((clip) => ({
-                    name: clip.name,
-                    duration: clip.duration,
-                    tracks: clip.tracks.map((track) => ({
-                      name: track.name,
-                      times: [...track.times],
-                      values: [...track.values],
+                  [
+                    ...cloth.clips.map((clip) => [clip.name, clip] as const),
+                    ...cloth.variants,
+                  ]
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([key, clip]) => ({
+                      name: key,
+                      duration: clip.duration,
+                      tracks: clip.tracks.map((track) => ({
+                        name: track.name,
+                        times: [...track.times],
+                        values: [...track.values],
+                      })),
                     })),
-                  })),
                 ),
               )
               .digest("hex"),
