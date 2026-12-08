@@ -1,7 +1,7 @@
 "use client";
 
 import { atom, useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { ToastAction } from "@/components/ui/toast";
 import {
@@ -19,8 +19,10 @@ import type { ReturnedBattle } from "@/libs/combat/types";
 import { getDistanceToClosestEnemy } from "@/libs/combat/util";
 import { showMutationToast } from "@/libs/toast";
 import {
+  getTutorialCatchUpStepIndex,
   getTutorialCombatCoaching,
   getTutorialCombatGuidance,
+  getTutorialRewindStepIndex,
   getTutorialStepPath,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_COMBAT_TILE_ID,
@@ -417,6 +419,40 @@ export const useTutorialStep = () => {
     handleNextStepAsync,
     completeTutorialAction,
   };
+};
+
+/**
+ * Moves the tutorial to the first lesson that still has something to do once the
+ * player's quest is past the current one (a player who came back after the trials
+ * changed, or whose action landed while another tab was on an earlier step), or back
+ * when they skipped past what the quest still needs. It runs whether or not the lesson
+ * is on screen: a quest objective met with the lesson collapsed, such as reporting for
+ * duty at home, moves the tutorial on at once, and the next lesson's scene and claim
+ * wait on the map.
+ */
+export const useTutorialCatchUp = (
+  user:
+    | (NonNullable<Parameters<typeof getTutorialCatchUpStepIndex>[2]> & {
+        tutorialOn?: boolean | null;
+        tutorialStep?: number | null;
+      })
+    | null
+    | undefined,
+  stepNumber: number,
+  updateTutorialStep: (input: { step: number; fingerprint: string }) => void,
+) => {
+  const catchUpIndex = isTutorialActive(user)
+    ? (getTutorialCatchUpStepIndex(TUTORIAL_STEPS, stepNumber, user) ??
+      getTutorialRewindStepIndex(TUTORIAL_STEPS, stepNumber, user))
+    : undefined;
+  const requestedRef = useRef("");
+  useEffect(() => {
+    if (catchUpIndex === undefined) return;
+    const key = `${stepNumber}:${catchUpIndex}`;
+    if (requestedRef.current === key) return;
+    requestedRef.current = key;
+    updateTutorialStep({ step: catchUpIndex, fingerprint: TUTORIAL_STEPS_FINGERPRINT });
+  }, [catchUpIndex, stepNumber, updateTutorialStep]);
 };
 
 /**

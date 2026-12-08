@@ -9,6 +9,7 @@ import * as sortableList from "@/components/ui/sortable-list";
 import {
   IMG_URL_ASSISTANT,
   OrderedQuestTypesInTutorial,
+  TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_ITEM_ID,
   TUTORIAL_STEPS_COUNT,
   TUTORIAL_STEPS_FINGERPRINT,
@@ -24,6 +25,7 @@ import { sceneCharactersAtom } from "@/libs/questScene";
 import { getQuestsTabLesson } from "@/libs/questsTabLesson";
 import * as toast from "@/libs/toast";
 import {
+  GENIN_QUEST_OBJECTIVES,
   getTutorialChapterProgress,
   TUTORIAL_QUEUE_CHECK_STEP_ID,
   TUTORIAL_VILLAGE_CHOICE_STEP_ID,
@@ -462,6 +464,62 @@ describe("collapsed graduation", () => {
       }),
     );
     expect(state.updateStep).toHaveBeenCalledTimes(1);
+  });
+
+  /** A Road to Genin attempt whose tracker holds the given goals. */
+  const geninQuest = (goals: { id: string; done: boolean }[]) => ({
+    userQuests: [
+      {
+        id: "attempt",
+        questId: TUTORIAL_GENIN_EXAM_QUEST_ID,
+        endAt: null,
+        completed: 0,
+        quest: {
+          id: TUTORIAL_GENIN_EXAM_QUEST_ID,
+          name: "Road to Genin",
+          questType: "starter",
+          consecutiveObjectives: true,
+          content: {
+            reward: { reward_rank: "GENIN", reward_exp: 0, reward_money: 0 },
+            objectives: [],
+          },
+        },
+      },
+    ],
+    questData: [{ id: TUTORIAL_GENIN_EXAM_QUEST_ID, goals }],
+  });
+
+  it("moves a player who reports for duty with the lesson collapsed on to the claim", async () => {
+    localStorage.setItem("activityDockOpen:actor", "false");
+    const report = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
+    const claim = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-claim");
+    const [akasumi] = GENIN_QUEST_OBJECTIVES.report.slice(2);
+    show(report, {
+      sector: 1335,
+      ...geninQuest([
+        { id: akasumi!, done: true },
+        { id: GENIN_QUEST_OBJECTIVES.win, done: true },
+      ]),
+    });
+    await waitFor(() =>
+      expect(state.updateStep).toHaveBeenCalledWith({
+        step: claim,
+        fingerprint: TUTORIAL_STEPS_FINGERPRINT,
+      }),
+    );
+    expect(state.updateStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a player on their way home with the lesson collapsed on the trip", async () => {
+    localStorage.setItem("activityDockOpen:actor", "false");
+    const report = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
+    const [akasumi] = GENIN_QUEST_OBJECTIVES.report.slice(2);
+    show(report, {
+      sector: TUTORIAL_WAKE_SECTOR,
+      ...geninQuest([{ id: akasumi!, done: false }]),
+    });
+    await act(async () => {});
+    expect(state.updateStep).not.toHaveBeenCalled();
   });
 });
 
@@ -1934,7 +1992,7 @@ describe("quest steps", () => {
     expect(folded()).toBe(true);
   });
 
-  it("points a player who took Express Trials at the Global tab on the way home", () => {
+  it("offers the trip home at once as the lesson's marked action", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
     const step = TUTORIAL_STEPS[index]!;
     const quest = stepQuest(index, {
@@ -1943,25 +2001,54 @@ describe("quest steps", () => {
       longitude: 5,
       latitude: 6,
     });
-    const express = show(
+    // Whether or not they took Express Trials, nothing waits for an idle player.
+    for (const playedBefore of [false, true]) {
+      const view = show(index, {
+        ...quest,
+        sector: TUTORIAL_WAKE_SECTOR,
+        playedBefore,
+      });
+      expect(lesson(view, step.title).textContent).toContain(step.action!);
+      const trip = view.getByRole("button", { name: "Travel home" });
+      expect(trip.closest("[data-tutorial-dock-highlight]")).toBeTruthy();
+      fireEvent.click(trip);
+      expect(state.push).toHaveBeenCalledWith(
+        "/travel?sector=1335&longitude=5&latitude=6",
+      );
+      expect(getDefaultStore().get(confirmedTravelHrefAtom)).toBe(
+        "/travel?sector=1335&longitude=5&latitude=6",
+      );
+      cleanup();
+      state.push.mockClear();
+    }
+  });
+
+  it("rings the marker at home, and the walk's button while the marker is off screen", () => {
+    const index = TUTORIAL_STEPS.findIndex((step) => step.id === "exam-report");
+    const step = TUTORIAL_STEPS[index]!;
+    const quest = stepQuest(index, {
+      task: "move_to_location",
+      sector: 1335,
+      longitude: 5,
+      latitude: 6,
+    });
+    const marked = show(
       index,
-      { ...quest, sector: 222, playedBefore: true },
+      { ...quest, sector: 1335 },
       undefined,
-      <Target id="tutorial-Global" />,
+      <Target id="tutorial-objective-marker" />,
     );
-    expect(lesson(express, step.title).textContent).toContain(step.action!);
+    expect(lesson(marked, step.title).textContent).toContain(step.onArrival!.action);
+    const walk = marked.getByRole("button", { name: "Walk to the marker" });
+    expect(walk.closest("[data-tutorial-dock-highlight]")).toBeNull();
     expect(overlay()).toBeTruthy();
     cleanup();
-    // A player who played the trials has made two trips already.
-    localStorage.setItem("expressTrialsDeclined:actor", "true");
-    const trials = show(
-      index,
-      { ...quest, sector: 222, playedBefore: true },
-      undefined,
-      <Target id="tutorial-Global" />,
-    );
-    expect(lesson(trials, step.title)).toBeTruthy();
-    expect(overlay()).toBeNull();
+    const unmarked = show(index, { ...quest, sector: 1335 });
+    expect(
+      unmarked
+        .getByRole("button", { name: "Walk to the marker" })
+        .closest("[data-tutorial-dock-highlight]"),
+    ).toBeTruthy();
   });
 
   it("names where new experience waits in the phone's game menu", () => {
@@ -1999,7 +2086,6 @@ describe("quest steps", () => {
     expect(arrived.textContent).toContain(step.onArrival!.action);
     expect(arrived.textContent).toContain("Welcome home");
     expect(arrived.textContent).not.toContain("Travel home");
-    act(() => vi.advanceTimersByTime(60_000));
     fireEvent.click(home.getByRole("button", { name: "Walk to the marker" }));
     expect(state.push).toHaveBeenCalledWith(
       "/travel?sector=1335&longitude=5&latitude=6",
