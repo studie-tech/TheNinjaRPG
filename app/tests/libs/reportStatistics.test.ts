@@ -76,6 +76,7 @@ it("preserves inactive staff, excludes ordinary comments and keeps accusations o
       { ...event, decision: null, count: 99 },
       { ...event, period: "previous", decision: "BAN_ACTIVATED", count: 3 },
     ],
+    [],
     input,
     window,
   );
@@ -88,6 +89,7 @@ it("preserves inactive staff, excludes ordinary comments and keeps accusations o
 it("groups partial boundary weeks on Monday and rejects inverted or unbounded dates", () => {
   const weekly = { ...input, interval: "weekly" as const };
   const result = buildReportStatistics(
+    [],
     [],
     [],
     [],
@@ -105,4 +107,47 @@ it("groups partial boundary weeks on Monday and rejects inverted or unbounded da
   expect(
     reportStatisticsSchema.safeParse({ ...input, endDate: "2026-02-31" }).success,
   ).toBe(false);
+});
+
+it("adds support contributions to current, previous and weekly activity counts", () => {
+  const weekly = { ...input, interval: "weekly" as const };
+  const result = buildReportStatistics(
+    [
+      {
+        userId: "mod",
+        username: "Mod",
+        avatar: null,
+        role: "MODERATOR",
+        rank: "JONIN",
+      },
+    ],
+    [],
+    [],
+    [
+      {
+        userId: "mod",
+        date: "2026-12-02",
+        period: "current",
+        decision: "OFFICIAL_WARNING",
+        count: 2,
+      },
+    ],
+    [
+      { userId: "mod", date: "2026-12-01", period: "current", count: 3 },
+      { userId: "mod", date: "2026-11-29", period: "previous", count: 1 },
+      { userId: "former", date: "2026-12-01", period: "current", count: 99 },
+    ],
+    weekly,
+    getReportStatisticsWindow(weekly, new Date("2026-12-05")),
+  );
+  expect(result.staff[0]).toMatchObject({
+    supportTickets: 3,
+    total: 5,
+    previous: { supportTickets: 1, total: 1 },
+  });
+  expect(result.totals).toMatchObject({ supportTickets: 3, warnings: 2, total: 5 });
+  expect(result.previous).toMatchObject({ supportTickets: 1, total: 1 });
+  expect(result.trend).toEqual([
+    expect.objectContaining({ date: "2026-11-30", supportTickets: 3, total: 5 }),
+  ]);
 });

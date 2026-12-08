@@ -14,6 +14,7 @@ export const buildReportStatistics = (
   received: StatisticsEvent[],
   filed: StatisticsEvent[],
   decisions: StatisticsDecision[],
+  support: StatisticsEvent[],
   input: ReportStatisticsInput,
   window: ReturnType<typeof getReportStatisticsWindow>,
 ) => {
@@ -47,6 +48,10 @@ export const buildReportStatistics = (
     record(event, key);
     record(event, "total");
   }
+  for (const event of support) {
+    record(event, "supportTickets");
+    record(event, "total");
+  }
   const members = [...roster.values()];
   return {
     start: window.start.toISOString(),
@@ -61,7 +66,7 @@ export const buildReportStatistics = (
   };
 };
 
-/** Sum only comparable activity counts; accusations are not part of decision totals. */
+/** Sum only comparable activity counts; accusations are not part of activity totals. */
 export const sumReportStatistics = (rows: StatisticsCounts[]): StatisticsCounts => {
   const total = emptyCounts();
   for (const row of rows)
@@ -80,6 +85,7 @@ const emptyCounts = () => ({
   tradeBans: 0,
   escalations: 0,
   cleared: 0,
+  supportTickets: 0,
   total: 0,
 });
 

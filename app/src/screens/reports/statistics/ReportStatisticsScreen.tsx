@@ -29,6 +29,7 @@ export function ReportStatisticsScreen() {
   );
   const [search, setSearch] = useState("");
   const [ranks, setRanks] = useState<string[]>([]);
+  const [roles, setRoles] = useState<string[]>([]);
   const [periodDataOpen, setPeriodDataOpen] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({
     key: "total",
@@ -41,7 +42,8 @@ export function ReportStatisticsScreen() {
     .filter(
       (member) =>
         member.username.toLowerCase().includes(search.trim().toLowerCase()) &&
-        (ranks.length === 0 || ranks.includes(member.rank)),
+        (ranks.length === 0 || ranks.includes(member.rank)) &&
+        (roles.length === 0 || roles.includes(member.role)),
     )
     .sort((a, b) => {
       const compared =
@@ -98,7 +100,9 @@ export function ReportStatisticsScreen() {
               aria-label="Export CSV"
               hoverText="Export CSV"
               disabled={!data || isFetching || isError}
-              onClick={() => data && exportStatistics(data, members, search, ranks)}
+              onClick={() =>
+                data && exportStatistics(data, members, search, ranks, roles)
+              }
             >
               <Download className="h-6 w-6" aria-hidden />
             </Button>
@@ -109,6 +113,8 @@ export function ReportStatisticsScreen() {
               onSearchChange={setSearch}
               ranks={ranks}
               onRanksChange={setRanks}
+              roles={roles}
+              onRolesChange={setRoles}
             />
           </div>
         )
@@ -121,10 +127,11 @@ export function ReportStatisticsScreen() {
       ) : (
         <div className="space-y-5" aria-busy={isFetching}>
           <div className="p-3 pb-0">
-            <h2 className="text-xl font-semibold">Moderation activity</h2>
+            <h2 className="text-xl font-semibold">Moderation and support activity</h2>
             <p className="text-muted-foreground mt-1 max-w-2xl text-sm">
-              Reports filed and decisions recorded by the current staff roster. Counts
-              describe activity, not staff quality or proven misconduct.
+              Reports, moderation decisions and support tickets addressed by the current
+              staff roster. Counts describe activity, not staff quality or proven
+              misconduct.
             </p>
           </div>
           {isError ? (
@@ -151,7 +158,7 @@ export function ReportStatisticsScreen() {
                   <div className="grid grid-cols-2 gap-3 @5xl:grid-cols-4">
                     {(
                       [
-                        ["total", "Total decisions"],
+                        ["total", "Total activity"],
                         ["filed", "Reports filed"],
                         ["bans", "Bans recorded"],
                         ["cleared", "Reports cleared"],
@@ -200,9 +207,10 @@ export function ReportStatisticsScreen() {
               <section className="space-y-3" aria-label="Staff activity table">
                 <p className="text-muted-foreground px-3 text-xs">
                   Click a column to sort. Showing {members.length} of{" "}
-                  {data.staff.length} current staff. Table totals follow the name and
-                  rank filters; summary and trend include all current staff. User type
-                  and rank reflect the current roster, including for historical dates.
+                  {data.staff.length} current staff. Table totals follow the name, rank
+                  and role filters; summary and trend include all current staff. User
+                  type and rank reflect the current roster, including for historical
+                  dates.
                 </p>
                 <Table
                   compact
@@ -256,12 +264,21 @@ export function ReportStatisticsScreen() {
                     <li>
                       Decisions use the decision comment date, including decisions on
                       older reports and repeat decisions on the same case. Ordinary
-                      comments are excluded.
+                      report comments are excluded.
                     </li>
                     <li>
-                      Total decisions = warnings + silences + timeouts + bans + trade
-                      bans + escalations + clears. Reports received and filed are not
-                      added to this total.
+                      Total activity = warnings + silences + timeouts + bans + trade
+                      bans + escalations + clears + support tickets addressed. Reports
+                      received and filed are not added to this total.
+                    </li>
+                    <li>
+                      Support tickets addressed counts a retained ticket once per staff
+                      member in each comparison window for replies (including staff
+                      notes), recorded comments, resolutions or closures. The first
+                      qualifying action dates the contribution. Self-created tickets,
+                      assignment-only changes and automatic GitHub closures are
+                      excluded. Several staff may contribute to one ticket; totals count
+                      staff contributions, not unique tickets across the team.
                     </li>
                     <li>
                       The current staff roster is used for both periods. Historical
@@ -318,7 +335,7 @@ const ActivityChart = ({ trend }: { trend: Stats["trend"] }) => {
           labels: trend.map((row) => row.date),
           datasets: [
             {
-              label: "Decisions",
+              label: "Total activity",
               data: trend.map((row) => row.total),
               borderColor: "#0d9488",
               backgroundColor: "#0d9488",
@@ -362,7 +379,7 @@ const ActivityChart = ({ trend }: { trend: Stats["trend"] }) => {
       <canvas
         ref={ref}
         role="img"
-        aria-label="Staff decisions and reports filed over time. Exact values are in the period table."
+        aria-label="Staff moderation and support activity and reports filed over time. Exact values are in the period table."
       />
     </div>
   );
@@ -376,6 +393,7 @@ const exportStatistics = (
   members: Row[],
   search: string,
   ranks: string[],
+  roles: string[],
 ) => {
   const totals = sumReportStatistics(members);
   const lines = [
@@ -394,14 +412,20 @@ const exportStatistics = (
     [
       "Metadata",
       "Trend scope",
-      "All current staff; table totals follow the name and rank filters",
+      "All current staff; table totals follow the name, rank and role filters",
     ],
     ["Metadata", "Staff name filter", search.trim() || "All staff"],
     ["Metadata", "Staff rank filter", ranks.join(", ") || "All ranks"],
+    ["Metadata", "Staff role filter", roles.join(", ") || "All staff roles"],
     [
       "Metadata",
       "Roster scope",
       "Current user types and ranks, including for historical dates",
+    ],
+    [
+      "Metadata",
+      "Support ticket counting",
+      "Once per staff actor per comparison window, dated at first reply or resolution; excludes self-created tickets and automatic GitHub closures",
     ],
     ...members.map((member) => [
       "Staff",
@@ -431,7 +455,8 @@ const exportStatistics = (
 };
 
 const METRICS = [
-  ["total", "Total decisions"],
+  ["total", "Total activity"],
+  ["supportTickets", "Support tickets addressed"],
   ["received", "Reports received"],
   ["filed", "Reports filed"],
   ["warnings", "Warnings"],
