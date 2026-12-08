@@ -12,7 +12,12 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import { renderingFrames } from "@/libs/rendering/frameLoop";
+import {
+  AMBIENT_FRAME_RATE,
+  MAX_FRAME_RATE,
+  renderingFrames,
+  STILL_FRAME_RATE,
+} from "@/libs/rendering/frameLoop";
 import {
   createTowerDefenseScene,
   type TowerDefenseSceneView,
@@ -75,7 +80,8 @@ const fixture = () => {
     height: 600,
     toJSON() {},
   });
-  let active = true;
+  let active = true,
+    paused = false;
   const game = {
     scene,
     camera,
@@ -85,8 +91,12 @@ const fixture = () => {
       sun: { color: new Color(), position: new Vector3(), intensity: 1 },
       ambient: { intensity: 1 },
     },
-    visualEffects: DEFAULT_VISUAL_EFFECTS,
-    isActive: () => active,
+    visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
+    isActive: () => active && !paused,
+    setPaused: vi.fn((value: boolean) => {
+      paused = value;
+      wake();
+    }),
     renderNow,
     setShadows: vi.fn(),
     setOnChange: (value: () => void) => {
@@ -255,6 +265,37 @@ describe("native tower defence controller", () => {
     f.frame(200);
     expect(f.options.onFrame).toHaveBeenCalledTimes(count);
   });
+
+  it.each([false, true])(
+    "rests during drafts and pauses with frozen motion %s",
+    async (frozen) => {
+      const f = fixture();
+      f.game.visualEffects.spriteAnimations = !frozen;
+      const instance = await createTowerDefenseScene(f.options);
+      cleanups.push(instance.dispose);
+      f.state.offer = null;
+      f.frame(1000);
+      expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(MAX_FRAME_RATE);
+      f.state.offer = [];
+      f.frame(2100);
+      expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(
+        frozen ? STILL_FRAME_RATE : AMBIENT_FRAME_RATE,
+      );
+      const count = f.game.renderNow.mock.calls.length;
+      f.frame(2110);
+      expect(f.game.renderNow).toHaveBeenCalledTimes(count);
+      instance.setPaused(true);
+      expect(f.game.setPaused).toHaveBeenCalledWith(true);
+      expect(f.listeners.size).toBe(0);
+      f.frame(4200);
+      expect(f.game.renderNow).toHaveBeenCalledTimes(count);
+      f.state.offer = null;
+      instance.setPaused(false);
+      f.frame(4500);
+      expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
+      expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(MAX_FRAME_RATE);
+    },
+  );
 
   it("maps ground taps through the physical camera and suspends the frame clock offscreen", async () => {
     const f = fixture(),
