@@ -283,10 +283,18 @@ function CharacterProfile() {
     (tier) => loyaltyDays >= tier.days,
   );
   const nextLoyaltyTier = VILLAGE_LOYALTY_TIERS.find((tier) => loyaltyDays < tier.days);
+  const tutorialActive = isTutorialActive(userData);
 
   return (
     <>
-      <ContentBox title="Profile" subtitle="An overview of basic information">
+      {/* The tutorial's quest and the rewards its lessons ask for wait in the logbook, so
+          it leads the tab a lesson opens, with its Claim in view on arrival. */}
+      {tutorialActive && <Logbook />}
+      <ContentBox
+        title="Profile"
+        subtitle="An overview of basic information"
+        initialBreak={tutorialActive}
+      >
         <div className="grid grid-cols-2 gap-2">
           <div>
             <b>General</b>
@@ -584,7 +592,6 @@ function CharacterProfile() {
       )}
 
       <StrengthWeaknesses />
-      {isTutorialActive(userData) && <Logbook />}
     </>
   );
 }

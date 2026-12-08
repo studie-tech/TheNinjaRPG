@@ -318,9 +318,13 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     description:
       "Only smoke... and the masked one is long gone. Still, you held your ground, and that earns a reward. Your <b>logbook</b> keeps your quests, and their rewards until you claim them.",
     action: "Tap Claim to collect your reward.",
-    // The Character tab holds the logbook, for a profile that opened on another one.
-    elementIds: ["tutorial-objective-claim", "tutorial-Character"],
-    elementActions: { "tutorial-Character": "Open the Character tab." },
+    // The Character tab holds the logbook, for a profile that opened on another one, and
+    // the logbook's Active tab holds the claim, for a logbook left on another one.
+    elementIds: ["tutorial-objective-claim", "tutorial-Character", "tutorial-Active"],
+    elementActions: {
+      "tutorial-Character": "Open the Character tab.",
+      "tutorial-Active": "Open the logbook's Active tab.",
+    },
     teachOnPage: true,
     page: "/profile",
     relatedValue: TUTORIAL_STARTER_QUEST_ID,
