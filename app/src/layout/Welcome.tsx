@@ -48,6 +48,9 @@ import { safeLocalStorageGetItem } from "@/utils/storage";
  * 1800x1400 capture. Its dimensions preserve the screenshots' 9:7 aspect ratio.
  */
 const FEATURE_SHOT = { width: 768, height: 597 } as const;
+/** Phones get a 512px rendition of each feature screenshot. */
+const FEATURE_SHOT_PHONE_MEDIA = "(max-width: 767px)";
+const FEATURE_SHOT_PHONE_WIDTH = 512;
 
 const Welcome: React.FC = () => {
   const activeLayout = useActiveLayout();
@@ -80,6 +83,18 @@ const Welcome: React.FC = () => {
         </Suspense>
       </>
     );
+  }
+
+  // The first screenshot is the largest paint on phones, while the lazy <img> would only
+  // request it after layout. Desktop shows it below the fold, so the hint is phone-only
+  // and names the same rendition as the <source>, which then reuses the response.
+  const firstFeature = CLASSIC_FEATURES[0];
+  if (firstFeature) {
+    ReactDOM.preload(bunnyImageUrl(firstFeature.image, FEATURE_SHOT_PHONE_WIDTH), {
+      as: "image",
+      media: FEATURE_SHOT_PHONE_MEDIA,
+      fetchPriority: "high",
+    });
   }
 
   // Render
@@ -161,8 +176,8 @@ const Welcome: React.FC = () => {
                 ))}
                 <picture>
                   <source
-                    media="(max-width: 767px)"
-                    srcSet={bunnyImageUrl(feature.image, 512)}
+                    media={FEATURE_SHOT_PHONE_MEDIA}
+                    srcSet={bunnyImageUrl(feature.image, FEATURE_SHOT_PHONE_WIDTH)}
                   />
                   <Image
                     src={feature.image}

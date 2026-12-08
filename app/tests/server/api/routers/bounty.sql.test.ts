@@ -83,6 +83,48 @@ describeWithDatabase("Bounty money guards", () => {
     resetTables(bounty, bountyContribution, bountySignup, userData),
   );
 
+  it("returns the balance changes of a collect and a retract as profile deltas", async () => {
+    const db = await seedBounty({
+      status: "CLAIMED",
+      claimedByUserId: "hunter",
+      amountRyo: 1000,
+    });
+    await db
+      .insert(bountySignup)
+      .values({ id: "signup", bountyId: "bounty", hunterUserId: "hunter" });
+    expect(
+      await (await callerFor(bountyRouter, "hunter")).collect({ bountyId: "bounty" }),
+    ).toMatchObject({
+      success: true,
+      userDelta: { money: 1000 },
+      bountyChange: { id: "bounty", hunters: null, youSignedUp: false },
+    });
+    expect(await moneyOf("hunter")).toBe(1000);
+
+    await resetTables(bounty, bountyContribution, bountySignup, userData);
+    await seedBounty();
+    await db.insert(bountyContribution).values({
+      id: "backer-contribution",
+      bountyId: "bounty",
+      contributorUserId: "backer",
+      amountRyo: 100,
+    });
+    expect(
+      await (await callerFor(bountyRouter, "creator")).retract({ bountyId: "bounty" }),
+    ).toEqual({
+      success: true,
+      message: "Bounty retracted successfully",
+      userDelta: { money: 500 },
+      bountyChange: {
+        id: "bounty",
+        hunters: null,
+        youSignedUp: false,
+        status: "CANCELLED",
+      },
+    });
+    expect([await moneyOf("creator"), await moneyOf("backer")]).toEqual([500, 200]);
+  });
+
   it("pays a claimed bounty once when the hunter collects twice at the same time", async () => {
     const db = await seedBounty({
       status: "CLAIMED",

@@ -88,7 +88,11 @@ export const useTavernActivity = (
           if (store.get(chatViewedConversationsAtom)[conversationId]) return;
           const receivedViewRevision = viewRevision;
           // Public event metadata cannot establish reader-specific comment visibility.
-          void fetchComment({ commentId: event.commentId, conversationId })
+          void fetchComment({
+            commentId: event.commentId,
+            conversationId,
+            isPublic: true,
+          })
             .catch(() => undefined)
             .then((comment) => {
               if (!isFollowing || !comment) return;

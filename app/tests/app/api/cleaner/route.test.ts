@@ -366,6 +366,7 @@ describe("hourly cleaner maintenance", () => {
       stubDatabase({
         execute: mocks.execute,
         select: queryBuilder.select.bind(queryBuilder),
+        $count: db.$count.bind(db),
         delete: (table: object) =>
           table === rankedPvpQueue ? db.delete(rankedPvpQueue) : skipDelete(),
         update: noopUpdate,
@@ -375,7 +376,10 @@ describe("hourly cleaner maintenance", () => {
       expect((await db.query.rankedPvpQueue.findMany()).map((row) => row.id)).toEqual([
         "current",
       ]);
-      expect(trigger).toHaveBeenCalledWith("ranked-queue", "updated", {});
+      expect(trigger).toHaveBeenCalledWith("ranked-queue", "updated", {
+        count: 1,
+        at: expect.any(Number),
+      });
       trigger.mockClear();
       expect((await GET(request())).status).toBe(200);
       expect(trigger).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { CLAN_CREATE_RYO_COST } from "@/drizzle/constants";
+import { CLAN_CREATE_RYO_COST, CLAN_MAX_MEMBERS } from "@/drizzle/constants";
 import {
   clan,
   userData,
@@ -11,8 +11,10 @@ import {
 import { Pusher } from "@/libs/pusher";
 import { clanRouter } from "@/server/api/routers/clan";
 import { insertClans, insertUsers } from "../../../../setup/factories";
+import { beforeStatements } from "../../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   recordQueries,
@@ -170,7 +172,56 @@ describeWithDatabase("clan request authorization", () => {
     expect(await storedRequest()).toMatchObject({ status: "ACCEPTED" });
     expect(await storedApplicant()).toMatchObject({ clanId: "b" });
   });
+
+  it("accepts in two serial statement waves", async () => {
+    const leader = await callerFor(clanRouter, "leader-b");
+    const measured = await recordQueries(() => leader.acceptRequest({ id: "join-b" }));
+    expect(measured.result).toMatchObject({ success: true });
+    expect(measured.roundTrips, measured.statements.join("\n")).toBe(2);
+  });
+
+  it("rejects a request to a full clan", async () => {
+    await insertUsers(fillers(CLAN_MAX_MEMBERS - 1, "b"));
+    const leader = await callerFor(clanRouter, "leader-b");
+    expect(await leader.acceptRequest({ id: "join-b" })).toEqual({
+      success: false,
+      message: "clan is full",
+    });
+    expect(await storedRequest()).toMatchObject({ status: "PENDING" });
+    expect(await storedApplicant()).toMatchObject({ clanId: null });
+  });
+
+  it("keeps a clan that fills after the read within its capacity", async () => {
+    await insertUsers([
+      ...fillers(CLAN_MAX_MEMBERS - 2, "b"),
+      { userId: "late", username: "late", villageId: "v", rank: "GENIN" },
+    ]);
+    const db = await getTestDatabase();
+    const raced = beforeStatements(db, userRequest, [
+      () => db.update(userData).set({ clanId: "b" }).where(eq(userData.userId, "late")),
+    ]);
+    expect(
+      await callerForDatabase(clanRouter, "leader-b", raced).acceptRequest({
+        id: "join-b",
+      }),
+    ).toEqual({
+      success: false,
+      message: "The request changed or the clan is full. Refresh and try again",
+    });
+    expect(await storedRequest()).toMatchObject({ status: "PENDING" });
+    expect(await storedApplicant()).toMatchObject({ clanId: null });
+  });
 });
+
+/** Clan members that fill all but the given number of seats, the leader included. */
+const fillers = (count: number, clanId: string) =>
+  Array.from({ length: count }, (_, index) => ({
+    userId: `filler-${index}`,
+    username: `filler-${index}`,
+    clanId,
+    villageId: "v",
+    rank: "GENIN" as const,
+  }));
 
 describeWithDatabase("clan creation and leadership", () => {
   beforeEach(async () => {

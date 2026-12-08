@@ -26,6 +26,7 @@ import {
 import {
   conversation,
   conversationComment,
+  parentalControl,
   supportTicket,
   supportTicketActivity,
   user2conversation,
@@ -232,7 +233,9 @@ export const deleteConversationCommentForExitConversation = (
 
 /**
  * Build the `conversationComment` selection for `fetchConversationComment`, using
- * predicates on `id`, `conversationId`, `role`.
+ * predicates on `id`, `conversationId`, `role`. It also carries the conversation's
+ * visibility and the reader's communication policy, which settle access to a public
+ * conversation without loading its members.
  */
 export const selectConversationCommentForFetchConversationComment = (
   client: Pick<DrizzleClient, "select">,
@@ -243,10 +246,17 @@ export const selectConversationCommentForFetchConversationComment = (
     .select({
       ...conversationCommentColumns(posterUser),
       readerRole: readerUser.role,
+      conversation: {
+        isPublic: conversation.isPublic,
+        isStaffAvailable: conversation.isStaffAvailable,
+      },
+      readerPolicy: communicationPolicyColumns,
     })
     .from(conversationComment)
     .innerJoin(posterUser, eq(posterUser.userId, conversationComment.userId))
     .innerJoin(readerUser, eq(readerUser.userId, ctx.userId))
+    .leftJoin(conversation, eq(conversation.id, conversationComment.conversationId))
+    .leftJoin(parentalControl, eq(parentalControl.userId, ctx.userId))
     .leftJoin(
       posterBlacklist,
       and(
@@ -474,17 +484,40 @@ export const updateConversationCommentForReactConversationComment = (
     .where(eq(conversationComment.id, input.commentId));
 
 /**
- * Build the `userData` lookup for `sendTypingIndicator`, selecting only `username` and
- * `role`, using predicates on `userId`.
+ * Build the typist lookup for `sendTypingIndicator`: the typist's name and role, the
+ * conversation's visibility and the typist's communication policy, in one statement.
+ * The conversation is null when it does not exist.
  */
-export const findUserDataForSendTypingIndicator = (
-  client: Pick<DrizzleClient, "query">,
+export const selectTypingContextForSendTypingIndicator = (
+  client: Pick<DrizzleClient, "select">,
   ctx: { userId: string },
+  conversationId: string,
 ) =>
-  client.query.userData.findFirst({
-    where: eq(userData.userId, ctx.userId),
-    columns: { username: true, role: true },
-  });
+  client
+    .select({
+      username: userData.username,
+      role: userData.role,
+      conversation: {
+        id: conversation.id,
+        isPublic: conversation.isPublic,
+        isStaffAvailable: conversation.isStaffAvailable,
+      },
+      policy: communicationPolicyColumns,
+    })
+    .from(userData)
+    .leftJoin(conversation, eq(conversation.id, conversationId))
+    .leftJoin(parentalControl, eq(parentalControl.userId, userData.userId))
+    .where(eq(userData.userId, ctx.userId))
+    .limit(1);
+
+/** A reader's communication rules, null when the account has none. */
+const communicationPolicyColumns = {
+  userId: parentalControl.userId,
+  enabled: parentalControl.enabled,
+  tavernDisabled: parentalControl.tavernDisabled,
+  privateMessages: parentalControl.privateMessages,
+  approvedUserIds: parentalControl.approvedUserIds,
+};
 
 /** Build the reader lookup for `getConversationComments`: the role that grants conversation access. */
 export const findUserDataForGetConversationComments = (

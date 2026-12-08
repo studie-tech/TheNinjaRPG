@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Redis } from "@upstash/redis";
-import type { UserData, VillageStructure } from "@/drizzle/schema";
+import type { UserData } from "@/drizzle/schema";
 import { calcUserHealFinish } from "@/libs/hospital";
 import { calcCovertTrainingFinishAt } from "@/libs/stealth";
 import { masteryTrainingEndsAt } from "@/libs/train";
@@ -10,6 +10,7 @@ import {
 } from "@/queries/push";
 import type { DrizzleClient } from "@/server/db";
 import { isPushEnabled, sendPushToUsers } from "@/server/utils/push";
+import type { ProfileVillageStructure } from "@/utils/village";
 import { mapWithConcurrency } from "./batch";
 import { timerElapsed } from "./messages";
 import type { PushSendSummary } from "./types";
@@ -36,7 +37,7 @@ type TimerUser = Pick<
   | "covertTrainingStartedAt"
   | "covertTrainingMinutes"
 > & {
-  village: { structures: VillageStructure[] } | null;
+  village: { structures: ProfileVillageStructure[] } | null;
   jutsus: { id: string; finishTraining: Date | null }[];
 };
 

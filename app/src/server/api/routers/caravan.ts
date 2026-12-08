@@ -57,6 +57,7 @@ import {
 import { fetchVillage } from "@/queries/village";
 import {
   cargoLogs,
+  findTradeViewer,
   insertWarehouseLogs,
   listOpenWars,
   listWarehouseItems,
@@ -111,15 +112,16 @@ export const caravanRouter = createTRPCRouter({
   getCaravans: protectedProcedure
     .meta({ mcp: { description: "List your village's caravans and escort duty" } })
     .query(async ({ ctx }) => {
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
-      if (!user.villageId) return null;
+      const user = await findTradeViewer(ctx.drizzle, ctx.userId, {
+        columns: { id: true, kageId: true },
+      });
+      const villageData = user.village;
+      if (!user.villageId || !villageData) return null;
       const now = new Date();
-      const [villageData, routes, loaded] = await Promise.all([
-        fetchVillage(ctx.drizzle, user.villageId),
-        listVillageRoutes(ctx.drizzle, user.villageId),
-        loadVillageCaravans(ctx.drizzle, user.villageId, now),
+      const [routes, loaded] = await Promise.all([
+        listVillageRoutes(ctx.drizzle, villageData.id),
+        loadVillageCaravans(ctx.drizzle, villageData.id, now),
       ]);
-      if (!villageData) return null;
       let view = loaded;
       let settled = false;
       const blockedRouteIds = new Set(

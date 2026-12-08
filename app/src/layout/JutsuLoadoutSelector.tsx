@@ -4,6 +4,7 @@ import { getQueryKey } from "@trpc/react-query";
 import React from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getRenamedLoadouts } from "@/deltas/loadout";
+import { useLoadoutJutsusCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import LoadoutSelector, {
   type LoadoutSelectorDisplayProps,
@@ -28,8 +29,8 @@ const JutsuLoadoutSelector: React.FC<
     updateUser,
   } = useUserDataSelector(fedJutsuLoadouts);
 
-  // tRPC utility
-  const utils = api.useUtils();
+  const { prepareLoadoutJutsusUpdate, updateLoadoutJutsus } =
+    useLoadoutJutsusCacheUpdate();
 
   // How many loadouts?
   const maxLoadouts = availableSlots ?? 0;
@@ -46,16 +47,19 @@ const JutsuLoadoutSelector: React.FC<
   const mutationResult = api.jutsu.selectJutsuLoadout.useMutation({
     onMutate: () => {
       onSelecting?.(true);
-      return prepareUserUpdate();
+      return { revision: prepareUserUpdate(), jutsus: prepareLoadoutJutsusUpdate() };
     },
     onSettled: () => onSelecting?.(false),
-    onSuccess: async (data, _variables, revision) => {
+    onSuccess: async (data, _variables, snapshot) => {
       showMutationToast(data, { hideSuccess: data.message === "Loadout selected" });
       if (data.success) {
-        // Selection recomputes equipment server-side, so the jutsu lists are read again.
+        // The response lists the jutsu the selection left equipped.
         await Promise.all([
-          updateUser(data, { revision }),
-          utils.jutsu.getUserJutsus.invalidate(),
+          updateUser(data, { revision: snapshot.revision }),
+          updateLoadoutJutsus(
+            data.userPatch?.jutsus?.map(({ jutsuId }) => jutsuId),
+            snapshot.jutsus,
+          ),
         ]);
         await onSelected?.();
       }

@@ -122,24 +122,8 @@ export const forumBoardPermissions = (
   grants: ForumGrants,
   canRecover = false,
 ) => {
-  let parent = board.parentId;
-  const visited = new Set([board.id]);
-  const ancestors: AccessBoard[] = [];
-  let valid = !!board.section;
-  while (parent) {
-    if (visited.has(parent)) {
-      valid = false;
-      break;
-    }
-    visited.add(parent);
-    const ancestor = boards.find((b) => b.id === parent);
-    if (!ancestor || ancestor.sectionId !== board.sectionId) {
-      valid = false;
-      break;
-    }
-    ancestors.unshift(ancestor);
-    parent = ancestor.parentId;
-  }
+  const { ancestors, isValid } = forumBoardAncestors(board, boards);
+  const valid = isValid && !!board.section;
   const inherited: ForumPolicy = {};
   for (const ancestor of ancestors) Object.assign(inherited, ancestor.policy);
   const permissions = forumPermissions(
@@ -156,4 +140,27 @@ export const forumBoardPermissions = (
     for (const key of forumCapabilities) permissions[key] = false;
   }
   return permissions;
+};
+
+/**
+ * A board's ancestors from the root down. The chain is invalid when a parent is missing,
+ * lies in another section or repeats.
+ */
+export const forumBoardAncestors = <Board extends AccessBoard>(
+  board: Board,
+  boards: Board[],
+) => {
+  let parent = board.parentId;
+  const visited = new Set([board.id]);
+  const ancestors: Board[] = [];
+  while (parent) {
+    if (visited.has(parent)) return { ancestors, isValid: false };
+    visited.add(parent);
+    const ancestor = boards.find((b) => b.id === parent);
+    if (!ancestor || ancestor.sectionId !== board.sectionId)
+      return { ancestors, isValid: false };
+    ancestors.unshift(ancestor);
+    parent = ancestor.parentId;
+  }
+  return { ancestors, isValid: true };
 };

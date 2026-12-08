@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import * as nextNavigation from "next/navigation";
+import * as client from "@/app/_trpc/client";
 import Arena from "@/app/[shell]/battlearena/page";
 import { TUTORIAL_ARENA_DUMMY_ID } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
@@ -39,6 +40,12 @@ beforeEach(() => {
   // Bun retains module mocks from other suites; navigation requires the real title.
   // The page is under test, not its one-time intro banner and its profile mutation.
   vi.spyOn(SystemIntroBanner, "SystemIntroBanner").mockImplementation(() => null);
+  // The page starts the season and challenge reads its views share; the views are mocked.
+  const idleQuery = { useQuery: () => ({ data: undefined }) };
+  Object.assign(vi.spyOn(client, "api" as never), {
+    sparring: { getUserChallenges: idleQuery },
+    pvpRank: { getCurrentSeason: idleQuery },
+  });
   vi.spyOn(contentBox, "default").mockImplementation(actualContentBox);
   vi.spyOn(userContext, "useRequireInVillage").mockReturnValue({
     userData: { userId: "me", isBanned: false },

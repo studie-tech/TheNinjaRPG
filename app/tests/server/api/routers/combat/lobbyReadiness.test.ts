@@ -6,7 +6,11 @@ import type { CompleteBattle } from "@/libs/combat/types";
 import { Pusher } from "@/libs/pusher";
 import { combatRouter } from "@/server/api/routers/combat";
 import type { DrizzleClient } from "@/server/db";
-import { makeCompleteBattle, makeUser } from "../../../../setup/combat";
+import {
+  makeCompleteBattle,
+  makeUser,
+  readStoredBattle,
+} from "../../../../setup/combat";
 import { resolverOf } from "../../../../setup/testDatabase";
 
 const userId = "ready-player";
@@ -127,7 +131,7 @@ const makeLobby = (
     }) as CompleteBattle | null,
   };
   // Reads are independent snapshots; failed CAS writes must never leak their edits.
-  const read = vi.fn(async () => structuredClone(state.saved));
+  const read = vi.fn(async () => (state.saved ? readStoredBattle(state.saved) : null));
   const write = vi.fn(
     async (values: Partial<Battle>, where: SQL): Promise<{ rowsAffected: number }> => {
       const { params } = new MySqlDialect().sqlToQuery(where);

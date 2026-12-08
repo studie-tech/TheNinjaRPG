@@ -106,6 +106,12 @@ type UserContextValue = {
   isClerkLoaded: boolean;
   /** Server-known auth state until Clerk finishes loading, then Clerk's live state. */
   isSignedIn: boolean;
+  /**
+   * Signed in and not known to lack a character. Gates account reads that do not depend
+   * on getUser's settlement, so they start beside getUser on a hard load instead of after
+   * it; reads that need the settled profile or its fields keep waiting for `data`.
+   */
+  canReadAccount: boolean;
   prepareUserUpdate: () => number | undefined;
   actionPreferences: ReturnType<typeof useActionPreferenceCacheUpdate>;
   /** Resolve true for an accepted local projection; false retains dependent-cache recovery. */
@@ -135,6 +141,7 @@ const defaultUserContext: UserContextValue = {
   userId: null,
   isClerkLoaded: false,
   isSignedIn: false,
+  canReadAccount: false,
   prepareUserUpdate: () => undefined,
   actionPreferences: {
     prepareUpdate: () => ({
@@ -301,6 +308,10 @@ export function UserContextProvider(props: {
     user?.primaryEmailAddress?.emailAddress,
   ]);
 
+  // Until the first profile arrives, assume the signed-in account has a character.
+  const hasCharacter = userStatus === "pending" || !!data?.userData;
+  const canReadAccount = effectiveIsSignedIn && hasCharacter;
+
   // Keep identity stable for unchanged data, but include notifications: bonus expiry
   // removes a notification even when structural sharing preserves userData/timeDiff.
   // Consumers must rerender then to drop the expired bonus from activity previews.
@@ -316,6 +327,7 @@ export function UserContextProvider(props: {
       userId: userId,
       isClerkLoaded: isLoaded,
       isSignedIn: effectiveIsSignedIn,
+      canReadAccount,
       prepareUserUpdate,
       actionPreferences,
       updateUser,
@@ -333,6 +345,7 @@ export function UserContextProvider(props: {
       userId,
       isLoaded,
       effectiveIsSignedIn,
+      canReadAccount,
       prepareUserUpdate,
       actionPreferences,
       updateUser,

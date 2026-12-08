@@ -252,17 +252,17 @@ export function Profile() {
 
 function CharacterProfile() {
   // State
-  const { data: userData, timeDiff } = useRequiredUserData();
+  const { data: userData, timeDiff, canReadAccount } = useRequiredUserData();
   const [pvpInfoModal, setPvpInfoModal] = useState<"rank" | "experience" | null>(null);
 
   // Query
   const { data: marriages } = api.marriage.getMarriedUsers.useQuery(
     {},
-    { enabled: !!userData, staleTime: 300000 },
+    { enabled: canReadAccount, staleTime: 300000 },
   );
 
   const { data: topPlayers } = api.pvpRank.getCurrentTopPlayers.useQuery(undefined, {
-    enabled: !!userData,
+    enabled: canReadAccount,
     staleTime: 300000,
   });
 

@@ -16,8 +16,9 @@ import { stabilizeNearestTexture } from "@/libs/rendering/assets";
  * Each actor keeps its layered rig offscreen and asks for the frame its rig currently shows,
  * keyed by the rig's layer textures. Frames already in the atlas are shared by every actor in
  * that pose; new ones are drawn by `flush` in one pass per page before the scene renders. Pages
- * are added on demand up to `maxPages`; after that the least recently shown frame no actor is
- * displaying is redrawn with the new pose.
+ * are added on demand up to `softPages`; after that the least recently shown frame no actor is
+ * displaying is redrawn with the new pose, and only a page whose frames are all on screen
+ * grows the atlas further, up to `maxPages`.
  *
  * CPU-composited poses cost several milliseconds each (tens on slow phones), so one flush
  * rasterizes only until `rasterMsPerFlush` is spent and leaves the rest for later frames. A
@@ -29,10 +30,18 @@ export const createCharacterComposites = (
   options: {
     pageSize?: number;
     maxPages?: number;
+    /**
+     * Pages added freely; past them a new pose takes the least recently shown idle frame
+     * before another page is added, up to `maxPages`. Defaults to `maxPages`.
+     */
+    softPages?: number;
     cellSize?: number;
     pixelsPerUnit?: number;
-    /** Cropped CPU poses survive GPU cell eviction without retaining transparent overscan. */
-    rasterBudget?: number;
+    /**
+     * Cropped CPU poses, kept past GPU cell eviction and past this compositor. Defaults to the
+     * page-wide cache, so the next battle or minigame shows known figures without compositing them.
+     */
+    rasters?: CharacterRasterCache;
     /** CPU compositing time one flush may spend; its first rasterization always runs. */
     rasterMsPerFlush?: number;
     now?: () => number;
@@ -42,11 +51,12 @@ export const createCharacterComposites = (
   const pixelsPerUnit = options.pixelsPerUnit ?? COMPOSITE_CELL;
   const pageSize = options.pageSize ?? COMPOSITE_PAGE_SIZE;
   const maxPages = options.maxPages ?? COMPOSITE_MAX_PAGES;
-  const rasterBudget = options.rasterBudget ?? 16 * 1024 * 1024;
+  const softPages = Math.min(maxPages, options.softPages ?? maxPages);
+  const rasters = options.rasters ?? sharedCharacterRasters;
+  /** Raster keys name the cell geometry too, since compositors of other sizes share the cache. */
+  const rasterKey = (key: string) => `${cellSize}:${pixelsPerUnit}:${key}`;
   const rasterMsPerFlush = options.rasterMsPerFlush ?? COMPOSITE_RASTER_MS_PER_FLUSH;
   const now = options.now ?? (() => performance.now());
-  const rasters = new Map<string, CroppedCharacterRaster>();
-  let rasterBytes = 0;
   const columns = Math.floor(pageSize / cellSize);
   const pages: RenderTexture[] = [];
   const free: CompositeCell[] = [];
@@ -113,7 +123,7 @@ export const createCharacterComposites = (
   };
 
   const allocate = () => {
-    if (!free.length) addPage();
+    if (!free.length && (pages.length < softPages || !idle.size)) addPage();
     const fresh = free.pop();
     if (fresh) return fresh;
     const oldest = idle.values().next().value;
@@ -205,23 +215,15 @@ export const createCharacterComposites = (
           const rasterize = rasterizers.get(rig);
           let raster: CroppedCharacterRaster | undefined;
           if (rasterize) {
-            raster = rasters.get(cell.key!);
-            if (raster) rasters.delete(cell.key!);
-            else {
+            const key = rasterKey(cell.key!);
+            raster = rasters.get(key);
+            if (!raster) {
               // Over budget, the pose stays pending for the next frame.
               if (hasRasterized && now() - startedAt >= rasterMsPerFlush) continue;
               hasRasterized = true;
               raster = cropCharacterRaster(rasterize(), cellSize);
-              rasterBytes += raster.pixels.byteLength;
+              rasters.set(key, raster);
             }
-            if (raster.pixels.byteLength <= rasterBudget) {
-              rasters.set(cell.key!, raster);
-              while (rasterBytes > rasterBudget || rasters.size > 2048) {
-                const oldest = rasters.keys().next().value!;
-                rasterBytes -= rasters.get(oldest)!.pixels.byteLength;
-                rasters.delete(oldest);
-              }
-            } else rasterBytes -= raster.pixels.byteLength;
           }
           used.add(rig);
           pending.delete(cell);
@@ -299,11 +301,12 @@ export const createCharacterComposites = (
       }
       return pending.size > 0;
     },
-    /** After a lost context every page is blank again; displayed actors redraw on their next frame. */
+    /**
+     * After a lost context every page is blank again; displayed actors redraw on their next
+     * frame, from the CPU poses that the loss leaves intact.
+     */
     reset: () => {
       epoch++;
-      rasters.clear();
-      rasterBytes = 0;
       for (const cell of [...byKey.values()]) unmap(cell);
       pending.clear();
     },
@@ -322,15 +325,13 @@ export const createCharacterComposites = (
       byKey.clear();
       idle.clear();
       pending.clear();
-      rasters.clear();
-      rasterBytes = 0;
     },
     /** Pages allocated so far and frames currently mapped, for diagnostics and tests. */
     stats: () => ({
       pages: pages.length,
       frames: byKey.size,
       idle: idle.size,
-      rasterBytes,
+      rasterBytes: rasters.bytes(),
     }),
   };
 };
@@ -379,6 +380,51 @@ const cropCharacterRaster = (
   }
   return { pixels: cropped, x: left, y: top, width, height };
 };
+
+/**
+ * Cropped CPU poses by key, least recently used first, within a byte budget. Poses are
+ * immutable and keyed by the uids of the textures they were drawn from, so they hold for
+ * any renderer and survive context loss.
+ */
+export const createCharacterRasterCache = (budget = CHARACTER_RASTER_BUDGET) => {
+  const entries = new Map<string, CroppedCharacterRaster>();
+  let bytes = 0;
+  return {
+    /** The pose under `key`, which becomes the most recently used. */
+    get: (key: string) => {
+      const raster = entries.get(key);
+      if (raster) {
+        entries.delete(key);
+        entries.set(key, raster);
+      }
+      return raster;
+    },
+    /** Keeps `raster` unless it alone exceeds the budget, evicting the oldest poses past it. */
+    set: (key: string, raster: CroppedCharacterRaster) => {
+      const previous = entries.get(key);
+      if (previous) {
+        entries.delete(key);
+        bytes -= previous.pixels.byteLength;
+      }
+      if (raster.pixels.byteLength > budget) return;
+      entries.set(key, raster);
+      bytes += raster.pixels.byteLength;
+      while (bytes > budget || entries.size > CHARACTER_RASTER_ENTRIES) {
+        const oldest = entries.keys().next().value!;
+        bytes -= entries.get(oldest)!.pixels.byteLength;
+        entries.delete(oldest);
+      }
+    },
+    bytes: () => bytes,
+  };
+};
+
+export type CharacterRasterCache = ReturnType<typeof createCharacterRasterCache>;
+
+/** CPU pose memory shared by every compositor on the page. */
+const CHARACTER_RASTER_BUDGET = 16 * 1024 * 1024;
+const CHARACTER_RASTER_ENTRIES = 2048;
+const sharedCharacterRasters = createCharacterRasterCache();
 
 type Drawing = {
   cell: CompositeCell;

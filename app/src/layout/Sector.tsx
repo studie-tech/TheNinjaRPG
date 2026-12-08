@@ -38,6 +38,7 @@ import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
@@ -69,7 +70,11 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { findHex, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, type MapAnchor, TILE_HEX_BOX } from "@/libs/mapAnchors";
-import { getQuestMapLocations, groupMapLocations } from "@/libs/mapLocations";
+import {
+  getMapContentRefresh,
+  getQuestMapLocations,
+  groupMapLocations,
+} from "@/libs/mapLocations";
 import { dialogChoiceContentId } from "@/libs/objectives";
 import {
   arrivalPromptDecision,
@@ -151,7 +156,7 @@ import {
   useRequiredUserDataSelector,
   useUserDataRef,
 } from "@/utils/UserContext";
-import type { MapLocation } from "@/validators/mapLocation";
+import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 
 /**
  * Renders the player's current sector plus its 8 neighbors (the sectorWindow
@@ -507,7 +512,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     startedAt: data?.patrolShiftAt,
     revision: data?.patrolRevision,
   });
-  const villageData = data?.village;
+  const villageStructures = useSectorStructures(
+    sector,
+    data?.villageRevision,
+    props.isActive,
+  );
   /** Combines player records and overworld AIs for the shared sector-user rendering path. */
   const fetchedUsers = useMemo(() => {
     if (data?.users === undefined) return undefined;
@@ -578,11 +587,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const structures = useMemo(
     () =>
       withSectorShrine(
-        [...(villageData?.structures ?? []), ...dungeonStructures],
+        [...(villageStructures ?? []), ...dungeonStructures],
         sectorMap,
         props.tile.t,
       ),
-    [villageData?.structures, sectorMap, props.tile.t, dungeonStructures],
+    [villageStructures, sectorMap, props.tile.t, dungeonStructures],
   );
   structuresRef.current = structures;
 
@@ -614,14 +623,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   useEffect(() => {
     if (!pusher) return;
     const channel = pusher.subscribe("map-content");
-    const update = (event: { revision: number }) => {
+    const update = (event: MapContentEvent) => {
       if (!Number.isSafeInteger(event.revision) || event.revision < 0) return;
-      contentHandlers.current.updatePublicLocations(event.revision);
-      void utils.mapAsset.getAll.invalidate();
-      contentHandlers.current.refreshDungeonEntrances();
-      // Active runs carry their private presentation in the profile snapshot.
-      if (userRef.current?.userQuests.some((entry) => !entry.completed && !entry.endAt))
-        void utils.profile.getUser.invalidate();
+      const refresh = getMapContentRefresh(event, userRef.current?.userQuests);
+      if (refresh.publicLocations)
+        contentHandlers.current.updatePublicLocations(event.revision);
+      if (refresh.mapAssets) void utils.mapAsset.getAll.invalidate();
+      if (refresh.dungeons) contentHandlers.current.refreshDungeonEntrances();
+      if (refresh.profile) void utils.profile.getUser.invalidate();
     };
     /** Recover current public scenery and dungeon availability after subscription reconnects. */
     const recover = () => {
@@ -1916,8 +1925,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ]);
         }
         if (!data.success || (!data.battleId && !data.dialog)) {
-          // Placements and public quest locations can change with the interaction.
-          await utils.travel.getSectorData.invalidate();
+          // Placements and public quest locations can change with the interaction. The
+          // server rechecks the next interaction, so the controls need not wait for this read.
+          void utils.travel.getSectorData.invalidate({ sector });
         }
         if (data.rewardChoicePending) {
           void openRewardChoice();
@@ -2379,7 +2389,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
       updateCurrentStructure();
     }
-  }, [userData, villageData, structures]);
+  }, [userData, villageStructures, structures]);
 
   const updateCurrentStructure = () => {
     const userData = userRef.current;

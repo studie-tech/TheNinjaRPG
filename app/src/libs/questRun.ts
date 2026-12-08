@@ -161,6 +161,7 @@ export const SELF_GUARDED_PYRAMID_PROCEDURES = [
   "travel.moveInSector",
   "quests.checkLocationQuest",
   "home.toggleSleep",
+  "train.startTraining",
 ] as const;
 
 /** Self-guarded handlers enforce isolation; message delivery and run controls remain usable. */

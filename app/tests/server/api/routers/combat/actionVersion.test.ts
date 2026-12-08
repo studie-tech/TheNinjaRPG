@@ -19,6 +19,7 @@ import {
   makeEffect,
   makeTag,
   makeWeapon,
+  readStoredBattle,
 } from "../../../../setup/combat";
 import { resolverOf } from "../../../../setup/testDatabase";
 
@@ -45,6 +46,8 @@ describe("manual combat snapshot versions", () => {
     async (version) => {
       const read = vi.fn(async () => ({
         version: 3,
+        catalogsRevision: null,
+        storedCatalogs: null,
         get usersState() {
           throw new Error("Rejected actions must not process battle state");
         },
@@ -196,7 +199,7 @@ describe("manual combat snapshot versions", () => {
     });
     fixture.read.mockImplementationOnce(async () => {
       await reading;
-      return structuredClone(fixture.saved);
+      return readStoredBattle(fixture.saved);
     });
     const pending = act(fixture.client, { battleId: manual.battleId });
     // The toggle commits while the automatic tick is still in flight.
@@ -303,7 +306,7 @@ const makeFight = (auto = false) => {
     },
   });
   const logs: BattleAction[] = [];
-  const read = vi.fn(async () => structuredClone(saved));
+  const read = vi.fn(async () => readStoredBattle(saved));
   const write = vi.fn(async (values: Partial<Battle>, where: SQL) => {
     const { params } = new MySqlDialect().sqlToQuery(where);
     expect(params).toEqual([manual.battleId, 3]);

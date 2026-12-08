@@ -6,7 +6,7 @@ import { FORUM_MIN_LEVEL, forumLevelMessage } from "@/drizzle/constants";
 import { forumPost, forumRead } from "@/drizzle/schema";
 import { resolveSenderId } from "@/libs/comments";
 import { forumWriteSnapshotMatches, getForumContext } from "@/libs/forum";
-import { forumBoardPermissions } from "@/libs/forumAccess";
+import { forumBoardAncestors, forumBoardPermissions } from "@/libs/forumAccess";
 import { forumMentionNames, hasForumContent } from "@/libs/forumContent";
 import { deferModeration } from "@/libs/moderation/defer";
 import { findUserDataForPostAsSender } from "@/queries/comments";
@@ -15,7 +15,7 @@ import {
   findForumPost,
   insertForumAlerts,
   insertForumAudit,
-  insertForumPost,
+  insertForumReplyIfOpen,
   insertForumRevision,
   lastForumPostByAuthor,
   listForumBoards,
@@ -80,70 +80,57 @@ export const createForumReply = async (
   const effectiveUserId = resolveSenderId(user, sender);
   const { processedContent: content } = processMentions(moderated.sanitized);
   const id = nanoid();
-  // MySQL cannot INSERT a post and UPDATE its existing parent counters in one statement.
-  // Lock section -> board -> topic so lock/archive changes and slow-mode replies serialize.
-  const result = await retryOnDeadlock(() =>
-    db.transaction(async (tx) => {
-      await lockForumSection(tx, board.sectionId);
-      const [currentBoard] = await lockForumBoard(tx, board.id);
-      const [currentThread] = await lockForumThread(tx, thread.id);
-      if (
-        !(await forumWriteSnapshotMatches(tx, context, board.id)) ||
-        currentBoard?.archived ||
-        currentBoard?.sectionArchived ||
-        !currentThread ||
-        currentThread.deletedAt ||
-        currentThread.isLocked ||
-        currentThread.boardId !== board.id
-      )
-        return errorResponse("This topic changed or is locked. Refresh and try again.");
-      if (board.slowModeSeconds && !board.permissions.moderate) {
-        const last = await lastForumPostByAuthor(tx, thread.id, userId);
-        if (
-          last &&
-          Date.now() - last.createdAt.getTime() < board.slowModeSeconds * 1000
-        )
-          return errorResponse(
-            `Slow mode is enabled. Wait ${board.slowModeSeconds} seconds between replies.`,
-          );
-      }
-      const isApproved = !board.requireApproval || board.permissions.approve;
-      await insertForumPost(tx, {
-        id,
-        content,
-        threadId: thread.id,
-        userId: effectiveUserId,
-        authorId: userId,
-        isApproved,
-        publicationIntent: isApproved ? null : { threadId: thread.id, opening: false },
-      });
-      await repairForumThread(tx, thread.id);
-      await repairForumBoard(tx, board.id);
-      return {
-        success: true,
-        message: isApproved ? "Reply posted" : "Reply submitted for staff approval",
-        approved: isApproved,
-      };
-    }),
+  const isApproved = !board.requireApproval || board.permissions.approve;
+  const slowModeSeconds = board.permissions.moderate ? 0 : board.slowModeSeconds;
+  // One guarded INSERT stands in for locks: it writes only while the topic stays open in
+  // this board and the board's hierarchy, policies and posting rules equal the snapshot
+  // its permissions came from.
+  const inserted = await insertForumReplyIfOpen(
+    db,
+    { id, content, isApproved, userId: effectiveUserId, authorId: userId },
+    {
+      threadId: thread.id,
+      board,
+      ancestors: forumBoardAncestors(board, context.boards).ancestors,
+      slowModeSeconds,
+    },
   );
-  if (result.success) {
-    deferModeration(db, {
-      content,
-      userId,
-      relationType: "forumPost",
-      relationId: id,
-      contextId: thread.id,
-    });
-    if ("approved" in result && result.approved)
-      deferForumAlerts(db, {
-        boardId: board.id,
-        threadId: thread.id,
-        postId: id,
-        actorId: userId,
-        mentionedUserNames: forumMentionNames(content),
-      });
+  if (inserted.rowsAffected !== 1) {
+    const last = slowModeSeconds
+      ? await lastForumPostByAuthor(db, thread.id, userId)
+      : undefined;
+    return last && Date.now() - last.createdAt.getTime() < slowModeSeconds * 1000
+      ? errorResponse(
+          `Slow mode is enabled. Wait ${board.slowModeSeconds} seconds between replies.`,
+        )
+      : errorResponse("This topic changed or is locked. Refresh and try again.");
   }
-  return result;
+  // The stored reply is scanned even if a counter write below fails.
+  deferModeration(db, {
+    content,
+    userId,
+    relationType: "forumPost",
+    relationId: id,
+    contextId: thread.id,
+  });
+  // Recount committed visibility so a concurrent moderation recount cannot count this
+  // reply twice. Board totals depend on the topic's reconciled count and activity.
+  if (isApproved) {
+    await repairForumThread(db, thread.id);
+    await repairForumBoard(db, board.id);
+  }
+  if (isApproved)
+    deferForumAlerts(db, {
+      boardId: board.id,
+      threadId: thread.id,
+      postId: id,
+      actorId: userId,
+      mentionedUserNames: forumMentionNames(content),
+    });
+  return {
+    success: true,
+    message: isApproved ? "Reply posted" : "Reply submitted for staff approval",
+  };
 };
 
 /** CAS-guard an authorized edit and retain the exact replaced content, actor and reason in revision/audit history. */

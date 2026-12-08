@@ -20,7 +20,10 @@ import {
   RANKED_LOADOUT_MAX_WEAPONS,
 } from "@/drizzle/constants";
 import { useLeaveRankedQueue } from "@/hooks/useLeaveRankedQueue";
-import { useRankedQueueCountCache } from "@/hooks/useRankedQueueCount";
+import {
+  useRankedQueueCountCache,
+  useRankedQueueStatusUpdate,
+} from "@/hooks/useRankedQueueCount";
 import { QueueTimer } from "@/layout/Countdown";
 import Loader from "@/layout/Loader";
 import { RankedLoadoutSelector } from "@/layout/PvpRank";
@@ -33,6 +36,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 export function RankedMode() {
   const {
     data: userData,
+    canReadAccount,
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
@@ -43,10 +47,16 @@ export function RankedMode() {
   const utils = api.useUtils();
   const { refreshRankedQueueCount } = useRankedQueueCountCache();
 
+  // Each mount and focus reconciles the queue status. While queued, the match check
+  // below reports an exit, so the status needs no polling of its own.
   const { data: queueData } = api.pvpRank.getRankedPvpQueue.useQuery(undefined, {
-    enabled: !!userData,
-    refetchInterval: 5000,
-    refetchIntervalInBackground: false,
+    enabled: canReadAccount,
+    staleTime: 0,
+  });
+  const updateQueueStatus = useRankedQueueStatusUpdate();
+  // The layout keeps this shared count current from queue-change pushes.
+  const { data: queueCount } = api.pvpRank.getRankedQueueCount.useQuery(undefined, {
+    enabled: canReadAccount,
   });
   const { data: currentSeason, isPending: isLoadingSeason } =
     api.pvpRank.getCurrentSeason.useQuery();
@@ -104,10 +114,8 @@ export function RankedMode() {
       if (data.message) {
         showMutationToast(data, { hideSuccess: true });
       }
-      if (data.success) {
-        void utils.pvpRank.getRankedPvpQueue.invalidate();
-        void refreshRankedQueueCount();
-      }
+      // The queue writer pushes the changed count; only the caller's status is local.
+      void updateQueueStatus(data.inQueue);
     },
   });
 
@@ -238,7 +246,7 @@ export function RankedMode() {
             ) : (
               <>
                 <p className="text-muted-foreground text-sm">
-                  {queueData?.queueCount ?? 0} players in queue · matched by similar LP
+                  {queueCount ?? 0} players in queue · matched by similar LP
                 </p>
                 <Button
                   size="xl"

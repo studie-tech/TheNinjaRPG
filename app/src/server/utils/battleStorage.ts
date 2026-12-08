@@ -76,18 +76,61 @@ export const unpackBattleExtraState = (
   extraState: ExtraState,
   catalogs: Uint8Array | null,
 ): ExtraState =>
-  catalogs
-    ? {
-        ...(JSON.parse(
-          // SQL migrations cannot rewrite gzip. Battles captured with an Elder rank
-          // keep Jonin requirements, rewards and profile baselines until settlement.
-          gunzipSync(catalogs)
-            .toString("utf8")
-            .replace(
-              /"(rank|requiredRank|reward_rank)"\s*:\s*"ELDER"/g,
-              '"$1":"JONIN"',
-            ),
-        ) as Partial<ExtraState>),
-        ...extraState,
-      }
-    : extraState;
+  catalogs ? mergeCatalogs(extraState, decodeCatalogs(catalogs)) : extraState;
+
+/** Decoded catalogs this instance read, by battle, with the SHA-256 of the stored bytes. */
+export type HeldBattleCatalogs = { revision: string; json: string };
+
+/*
+ * Each action and poll of a battle reads its row again, while the catalogs change only on a
+ * full extraState write. The read sends the revision this instance holds, and the row returns
+ * the catalogs only when their SHA-256 differs, so a held battle reads and inflates them once.
+ * The held copy is checked against the row in the same statement and is never stale; a
+ * shared cache would need a read of its own before the battle's single query. Entries are
+ * immutable JSON text that every read parses into its own copy.
+ */
+const heldCatalogs = new Map<string, HeldBattleCatalogs>();
+const HELD_CATALOGS_LIMIT = 64;
+
+/** The decoded catalogs this instance holds for a battle, to name in its next read. */
+export const findHeldBattleCatalogs = (battleId: string) => heldCatalogs.get(battleId);
+
+/**
+ * Rebuild extraState from a read that named `held`: `catalogs` are the stored bytes when
+ * their `revision` differs from the held one, and null when it matches.
+ */
+export const unpackHeldBattleExtraState = (
+  battleId: string,
+  extraState: ExtraState,
+  read: { revision: string | null; catalogs: Uint8Array | null },
+  held: HeldBattleCatalogs | undefined,
+): ExtraState => {
+  if (read.revision === null) return extraState;
+  let entry = held;
+  if (read.catalogs) {
+    entry = { revision: read.revision, json: decodeCatalogs(read.catalogs) };
+  } else if (entry?.revision !== read.revision) {
+    throw new Error(`Battle ${battleId} omitted catalogs this instance does not hold`);
+  }
+  heldCatalogs.delete(battleId);
+  heldCatalogs.set(battleId, entry);
+  while (heldCatalogs.size > HELD_CATALOGS_LIMIT) {
+    const oldest = heldCatalogs.keys().next().value;
+    if (oldest !== undefined) heldCatalogs.delete(oldest);
+  }
+  return mergeCatalogs(extraState, entry.json);
+};
+
+/** Inflate stored catalogs to JSON text. */
+const decodeCatalogs = (catalogs: Uint8Array) =>
+  // SQL migrations cannot rewrite gzip. Battles captured with an Elder rank
+  // keep Jonin requirements, rewards and profile baselines until settlement.
+  gunzipSync(catalogs)
+    .toString("utf8")
+    .replace(/"(rank|requiredRank|reward_rank)"\s*:\s*"ELDER"/g, '"$1":"JONIN"');
+
+/** Parse a private copy of the catalogs under the row's own extraState keys. */
+const mergeCatalogs = (extraState: ExtraState, json: string): ExtraState => ({
+  ...(JSON.parse(json) as Partial<ExtraState>),
+  ...extraState,
+});

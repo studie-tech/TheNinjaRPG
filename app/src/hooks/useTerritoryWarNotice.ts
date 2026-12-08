@@ -1,25 +1,52 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
+import type Pusher from "pusher-js";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { getTerritoryWarNoticePollInterval } from "@/deltas/territoryWar";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { isRecentlyRead } from "@/utils/queryCache";
 
-/** Share the notice query and recover missed openings on deadlines, focus and reconnect. */
+/**
+ * Share the notice query. Openings and early victories arrive as socket pushes; deadlines,
+ * focus, reconnects and a slow fallback poll recover anything a push missed.
+ */
 export const useTerritoryWarNotice = (
   enabled: boolean,
   timeDiff: number,
   isPageActive: boolean,
+  pusher?: Pusher,
 ) => {
+  const client = useQueryClient();
   const notice = api.territoryWar.getNotice.useQuery(undefined, {
     enabled: enabled && isPageActive,
     staleTime: 30_000,
-    refetchOnWindowFocus: "always",
+    refetchOnWindowFocus: true,
     refetchOnReconnect: "always",
-    // The scheduler can be late or have no eligible sector/guardian. Keep discovering
-    // every 30 seconds once an opening is due, including after a failed boundary read.
+    // The scheduler can be late or have no eligible sector/guardian. Its opening push
+    // reports the event; the slow poll covers a missed push once an opening is due.
     refetchInterval: (query) =>
       getTerritoryWarNoticePollInterval(query.state.data, Date.now() - timeDiff),
     refetchIntervalInBackground: false,
   });
+  const { refetch } = notice;
+  useEffect(() => {
+    if (!enabled || !isPageActive || !pusher) return;
+    const channel = pusher.subscribe("territory-war");
+    const key = getQueryKey(api.territoryWar.getNotice, undefined, "query");
+    const changed = () => void refetch({ cancelRefetch: false });
+    // Subscription confirmation follows reconnects, when a push may have been missed.
+    const recover = () => {
+      if (!isRecentlyRead(client, key)) changed();
+    };
+    channel.bind("changed", changed);
+    channel.bind("pusher:subscription_succeeded", recover);
+    return () => {
+      channel.unbind("changed", changed);
+      channel.unbind("pusher:subscription_succeeded", recover);
+      pusher.unsubscribe("territory-war");
+    };
+  }, [enabled, isPageActive, pusher, client, refetch]);
   const [now, setNow] = useState(() => Date.now());
   const endsAt = notice.data?.event?.endsAt.getTime();
   const nextStartsAt = notice.data?.nextStartsAt?.getTime();

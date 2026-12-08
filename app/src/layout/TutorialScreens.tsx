@@ -19,7 +19,7 @@ import { showMutationToast, triggerConfetti } from "@/libs/toast";
 import type { TutorialScreenKind } from "@/libs/tutorialSteps";
 import { getTimeLeftStr, nextUtcDayAt } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import type { StreakDayRewardType } from "@/validators/activityStreak";
+import type { ObjectiveRewardType } from "@/validators/rewards";
 
 /** Moments of the Academy Trials, shown in a wide dialog above the page and the dock. */
 export const TutorialScreen: React.FC<{
@@ -281,7 +281,7 @@ export const streakDaysAhead = (
 };
 
 /** The headline of a streak day's reward: ryo, experience or items. */
-const describeStreakReward = (day: StreakDayRewardType) => {
+const describeStreakReward = (day: { rewards: Partial<ObjectiveRewardType> }) => {
   const reward = day.rewards;
   const parts = [
     reward.reward_money

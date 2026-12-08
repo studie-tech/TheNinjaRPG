@@ -18,7 +18,6 @@ import {
   is,
   isNotNull,
   isNull,
-  like,
   lt,
   lte,
   ne,
@@ -76,7 +75,6 @@ import {
   dataBattleAction,
   dungeonMember,
   dungeonRun,
-  gameSetting,
   huntingProgress,
   huntingSession,
   item,
@@ -113,7 +111,7 @@ import { sendsToHospital } from "@/libs/combat/settlement";
 import type { ActionEffect, CombatResult, CompleteBattle } from "@/libs/combat/types";
 import { getPoolKeys, getVillage } from "@/libs/combat/util";
 import type { DungeonBattleState } from "@/libs/dungeon";
-import { fetchDmgConfig } from "@/libs/gamesettings";
+import { dmgConfigFromSettings, fetchDmgConfig } from "@/libs/gamesettings";
 import { withMercenaryParticipation } from "@/libs/objectiveWar";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import {
@@ -145,9 +143,11 @@ import type {
   ActionReadinessWrite,
 } from "@/server/utils/actionReadiness";
 import {
+  findHeldBattleCatalogs,
   packBattleExtraState,
-  unpackBattleExtraState,
+  unpackHeldBattleExtraState,
 } from "@/server/utils/battleStorage";
+import { fetchGameSettings } from "@/server/utils/caches/gameSettings";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { battleClaimRollbackStatus } from "@/server/utils/concurrency";
 import {
@@ -170,18 +170,36 @@ import type { JutsuEquipLimit } from "@/validators/jutsuEquipLimit";
 
 /** Load the complete battle state by ID or return null; the read does not advance combat. */
 export const fetchBattle = async (client: DrizzleClient, battleId: string) => {
+  const held = findHeldBattleCatalogs(battleId);
   const result = await client.query.battle.findFirst({
+    columns: { catalogs: false },
+    extras: (table) => ({
+      catalogsRevision: sql<string | null>`SHA2(${table.catalogs}, 256)`.as(
+        "catalogsRevision",
+      ),
+      // The catalogs only when they differ from the copy this instance holds.
+      storedCatalogs: (held
+        ? sql<Uint8Array | null>`IF(SHA2(${table.catalogs}, 256) = ${held.revision}, NULL, ${table.catalogs})`
+        : sql<Uint8Array | null>`${table.catalogs}`
+      ).as("storedCatalogs"),
+    }),
     where: eq(battle.id, battleId),
   });
   if (!result) {
     return null;
   }
-  const { catalogs } = result;
+  const { catalogsRevision, storedCatalogs } = result;
   // The freshly read row is reshaped in place rather than copied.
-  const row: Partial<Pick<typeof result, "catalogs">> &
-    Omit<typeof result, "catalogs"> = result;
-  delete row.catalogs;
-  row.extraState = unpackBattleExtraState(row.extraState, catalogs);
+  const row: Partial<Pick<typeof result, "catalogsRevision" | "storedCatalogs">> &
+    Omit<typeof result, "catalogsRevision" | "storedCatalogs"> = result;
+  delete row.catalogsRevision;
+  delete row.storedCatalogs;
+  row.extraState = unpackHeldBattleExtraState(
+    battleId,
+    row.extraState,
+    { revision: catalogsRevision, catalogs: storedCatalogs },
+    held,
+  );
   return row as CompleteBattle;
 };
 
@@ -198,10 +216,9 @@ export const fetchBattleEssentials = async (
   const [
     defaultProfile,
     activeWars,
-    settings,
+    gameSettings,
     villages,
     relations,
-    dmgConfig,
     sharedCooldownRows,
     jutsuEquipLimits,
     pvpAverage,
@@ -222,46 +239,50 @@ export const fetchBattleEssentials = async (
         defenderVillage: { columns: { name: true, sector: true } },
       },
     }),
-    // Fetch game settings
+    // Multipliers, war boosts and the damage formula come from the cached settings list
+    fetchGameSettings(client),
+    // Battles read only a village's identity, sector and PvP protection
     client
-      .select()
-      .from(gameSetting)
-      .where(
-        or(
-          inArray(gameSetting.name, [
-            "battleExpMultiplier",
-            "jutsuExpMultiplier",
-            "itemExpMultiplier",
-            "regenGainMultiplier",
-            "trainingGainMultiplier",
-          ]),
-          like(gameSetting.name, "war-%-train"),
-          like(gameSetting.name, "war-%-regen"),
-        ),
-      ),
-    // Fetch villages
-    client.select().from(village),
+      .select({
+        id: village.id,
+        sector: village.sector,
+        pvpDisabled: village.pvpDisabled,
+      })
+      .from(village),
     // Fetch village alliances
     client.select().from(villageAlliance),
-    // Fetch damage formula config
-    fetchDmgConfig(client),
     fetchSharedCooldowns(client),
     preloadedJutsuEquipLimits ?? fetchJutsuEquipLimits(client),
     fetchPvpExperienceAverage(client),
   ]);
+  const settings = gameSettings.filter(({ name }) => isBattleSetting(name));
   return {
     defaultProfile,
     activeWars: withMercenaryParticipation(activeWars),
     settings: [...settings, pvpAverage],
     villages,
     relations,
-    dmgConfig,
+    // A database without some damage settings gets their defaults inserted once.
+    dmgConfig: dmgConfigFromSettings(gameSettings) ?? (await fetchDmgConfig(client)),
     jutsuEquipLimits,
     sharedCooldowns: Object.fromEntries(
       sharedCooldownRows.map(({ tag, rounds }) => [tag, rounds]),
     ),
   };
 };
+
+/** Global multipliers a battle carries for its rewards and regeneration. */
+const BATTLE_MULTIPLIER_SETTINGS = new Set([
+  "battleExpMultiplier",
+  "jutsuExpMultiplier",
+  "itemExpMultiplier",
+  "regenGainMultiplier",
+  "trainingGainMultiplier",
+]);
+
+/** Whether a game setting is a battle multiplier or a war training/regeneration boost. */
+const isBattleSetting = (name: string) =>
+  BATTLE_MULTIPLIER_SETTINGS.has(name) || /^war-.*-(train|regen)$/.test(name);
 
 /** Table alias for defender joins, keeping its columns distinct from other participants. */
 const defender = alias(userData, "defender");
@@ -421,12 +442,37 @@ export const updateUserDataForBattleArenaHeal = (
       ),
     );
 
-/** Build the `userData` lookup for `startArenaBattle`, including predicates on `userId`, `isAi`, `isSummon`. */
+/**
+ * Build the actor lookup for `startArenaBattle`: the stored columns its guards read and
+ * the home village fields `canAccessStructure` and `settleBattleGuardMembership` need.
+ * initiateBattle reads and settles the full participant itself.
+ */
+export const findUserDataForStartArenaBattleActor = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    columns: {
+      userId: true,
+      sector: true,
+      villageId: true,
+      isOutlaw: true,
+      isBanned: true,
+      villagePrestige: true,
+      dailyArenaFights: true,
+      defaultAutoCombat: true,
+    },
+    with: { village: { columns: { sector: true, type: true } } },
+    where: eq(userData.userId, userId),
+  });
+
+/** Build the arena opponent lookup for `startArenaBattle`: only an arena AI's id qualifies. */
 export const findUserDataForStartArenaBattle = (
   client: Pick<DrizzleClient, "query">,
   input: { aiId: string },
 ) =>
   client.query.userData.findFirst({
+    columns: { userId: true },
     where: and(
       eq(userData.userId, input.aiId),
       eq(userData.isAi, true),

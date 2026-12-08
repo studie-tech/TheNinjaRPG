@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import {
   getAssignedPetCollection,
   getAssignedPetExperience,
+  getPetActionCollection,
   getSavedPetSettings,
   getSavedPetSettingsCollection,
 } from "@/deltas/pets";
@@ -1286,20 +1287,26 @@ describeWithDatabase("Companion ownership, economy and generation", () => {
     });
     expect((await caller.acquirePet(input)).success).toBe(false);
     expect(await readOwner(database)).toEqual(before);
-    expect(await caller.activatePet({ petId: "parked" })).toMatchObject({
+    const collection = await caller.getCollection();
+    const activated = await caller.activatePet({ petId: "parked" });
+    expect(activated).toMatchObject({
       success: true,
       userPatch: { activePetId: "parked", petExperience: 30 },
     });
-    expect(
-      await caller.feedPet({
-        petId: "parked",
-        userItemId: "meal-stack",
-        expectedQuantity: 2,
-      }),
-    ).toMatchObject({
+    const fed = await caller.feedPet({
+      petId: "parked",
+      userItemId: "meal-stack",
+      expectedQuantity: 2,
+    });
+    expect(fed).toMatchObject({
       success: true,
       userDelta: { petExperience: PET_FEED_EXPERIENCE_BY_RARITY.COMMON },
     });
+    // The returned pet updates reproduce the committed collection without a read.
+    const activatedCollection = getPetActionCollection(collection, activated.petUpdate);
+    expect(
+      activatedCollection && getPetActionCollection(activatedCollection, fed.petUpdate),
+    ).toEqual(await caller.getCollection());
     expect(await readOwner(database)).toMatchObject({
       activePetId: "parked",
       petSlots: 1,

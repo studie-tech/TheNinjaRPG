@@ -156,8 +156,8 @@ it("ignores own messages, other events, open taverns and blocked players", async
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(activity()).toEqual({ global: 1 });
   expect(fetchComment.mock.calls).toEqual([
-    [{ commentId: "troll", conversationId: "global" }],
-    [{ commentId: "hana", conversationId: "global" }],
+    [{ commentId: "troll", conversationId: "global", isPublic: true }],
+    [{ commentId: "hana", conversationId: "global", isPublic: true }],
   ]);
 });
 
@@ -345,6 +345,7 @@ describeWithDatabase("authorized tavern activity", () => {
       expect(fetchComment).toHaveBeenCalledWith({
         commentId: "message",
         conversationId: "global",
+        isPublic: true,
       });
     },
   );

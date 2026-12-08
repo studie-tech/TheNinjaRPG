@@ -364,13 +364,10 @@ export const pvpRankRouter = createTRPCRouter({
           updateUserDataForGetRankedPvpQueue(ctx.drizzle, ctx),
         );
       }
-      // Get the queue count
-      const queueCount = await countRankedPvpQueueForGetRankedQueueCount(ctx.drizzle);
-
+      // The queue size is the shared `getRankedQueueCount` read, kept current by pushes.
       return {
         inQueue: !!queueEntry,
         createdAt: queueEntry?.queueStartTime,
-        queueCount,
       };
     }),
 
@@ -556,7 +553,7 @@ export const pvpRankRouter = createTRPCRouter({
         }
       }
       if (!hasClaimedQueue) return errorResponse("Need to be awake to queue");
-      await notifyRankedQueueChanged(1);
+      await notifyRankedQueueChanged(ctx.drizzle, 1);
       return actionReadinessResponse(
         {
           success: true,
@@ -620,7 +617,14 @@ export const pvpRankRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Check for available ranked PvP matches" },
     })
-    .output(baseServerResponse.extend({ battleId: z.string().optional() }))
+    // `inQueue` reports whether the caller still holds a queue row afterwards, so a queued
+    // client learns that it left the queue without polling its queue status.
+    .output(
+      baseServerResponse.extend({
+        battleId: z.string().optional(),
+        inQueue: z.boolean(),
+      }),
+    )
     .mutation(async ({ ctx }) => {
       // Get all queued players
       const [queuedPlayers, topPlayersLP, jutsuEquipLimits] = await Promise.all([
@@ -632,7 +636,7 @@ export const pvpRankRouter = createTRPCRouter({
       const userEntry = queuedPlayers.find((p) => p.userId === ctx.userId);
       // Guards
       if (!userEntry) {
-        return { success: false, message: "", battleId: undefined };
+        return { success: false, message: "", battleId: undefined, inQueue: false };
       }
       // If we hold a queue row but are no longer QUEUED, the row is stale — e.g.
       // a crash between a successful match start and the queue cleanup left it
@@ -641,7 +645,7 @@ export const pvpRankRouter = createTRPCRouter({
       // below would re-QUEUE us into unwanted matches.
       if (userEntry.user?.status !== "QUEUED") {
         await deleteUserRankedQueueRow(ctx.drizzle, ctx.userId, true);
-        return { success: false, message: "", battleId: undefined };
+        return { success: false, message: "", battleId: undefined, inQueue: false };
       }
       // Derived
       const secondsInQueue = secondsPassed(userEntry.queueStartTime);
@@ -659,10 +663,15 @@ export const pvpRankRouter = createTRPCRouter({
       });
       // Guard
       if (!opponentEntry) {
-        return { success: false, message: "", battleId: undefined };
+        return { success: false, message: "", battleId: undefined, inQueue: true };
       }
       if (!userEntry.user.rankedLoadout || !opponentEntry.user.rankedLoadout) {
-        return { success: false, message: "No loadout found", battleId: undefined };
+        return {
+          success: false,
+          message: "No loadout found",
+          battleId: undefined,
+          inQueue: true,
+        };
       }
       const [userEffective, opponentEffective] = await Promise.all([
         cleanRankedProhibitedSelections(
@@ -704,7 +713,7 @@ export const pvpRankRouter = createTRPCRouter({
             ctx,
             opponentEntry,
           ).then(async (result) => {
-            await notifyRankedQueueChanged(result.rowsAffected);
+            await notifyRankedQueueChanged(ctx.drizzle, result.rowsAffected);
           }),
           insertLogQueueLengthsForCheckRankedPvpMatches(
             ctx.drizzle,
@@ -721,13 +730,19 @@ export const pvpRankRouter = createTRPCRouter({
         // logs. Gating these on success stops a losing poll from deleting queue
         // rows it never matched.
         await Promise.all(postMatchTasks);
-        return { success: true, message: "Match found!", battleId: result.battleId };
+        return {
+          success: true,
+          message: "Match found!",
+          battleId: result.battleId,
+          inQueue: false,
+        };
       }
 
       // Lost the claim (opponent taken first, the caller already left, or both
       // already gone). Ranked rollback in initiateBattle restores any
-      // temporarily claimed queue rows, so the next 5s poll can rematch.
-      return { success: false, message: "", battleId: undefined };
+      // temporarily claimed queue rows, so the next 5s poll can rematch; a row
+      // already removed by a winning opponent is reported by that next poll.
+      return { success: false, message: "", battleId: undefined, inQueue: true };
     }),
 });
 
@@ -749,7 +764,7 @@ export const deleteUserRankedQueueRow = (
   retryOnDeadlock(() =>
     deleteRankedPvpQueueForDeleteUserRankedQueueRow(client, userId, onlyIfNotQueued),
   ).then(async (result) => {
-    await notifyRankedQueueChanged(result.rowsAffected);
+    await notifyRankedQueueChanged(client, result.rowsAffected);
     return result;
   });
 

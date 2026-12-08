@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { userData, village } from "@/drizzle/schema";
-import { fetchSectorVillage, fetchUserSectorVillage } from "@/queries/village";
+import { fetchSectorVillage, fetchUserSectorVillageAccess } from "@/queries/village";
 import { insertUsers } from "../setup/factories";
 import {
   describeWithDatabase,
@@ -53,7 +53,7 @@ describeWithDatabase("fetchSectorVillage", () => {
   });
 });
 
-describeWithDatabase("fetchUserSectorVillage", () => {
+describeWithDatabase("fetchUserSectorVillageAccess", () => {
   beforeEach(async () => {
     await resetTables(village, userData);
     await insertVillages([
@@ -69,9 +69,23 @@ describeWithDatabase("fetchUserSectorVillage", () => {
 
   it("returns the village in the user's stored sector", async () => {
     const db = await getTestDatabase();
-    expect((await fetchUserSectorVillage(db, "in-village"))?.id).toBe("village");
-    expect((await fetchUserSectorVillage(db, "in-safezone"))?.id).toBe("safezone");
-    expect(await fetchUserSectorVillage(db, "in-wilds")).toBeNull();
-    expect(await fetchUserSectorVillage(db, "missing")).toBeNull();
+    expect((await fetchUserSectorVillageAccess(db, "in-village"))?.id).toBe("village");
+    expect((await fetchUserSectorVillageAccess(db, "in-safezone"))?.id).toBe(
+      "safezone",
+    );
+    expect(await fetchUserSectorVillageAccess(db, "in-wilds")).toBeNull();
+    expect(await fetchUserSectorVillageAccess(db, "missing")).toBeNull();
+  });
+
+  it("reads only what structure access checks", async () => {
+    const db = await getTestDatabase();
+    expect(await fetchUserSectorVillageAccess(db, "in-village")).toEqual({
+      id: "village",
+      sector: 1,
+      type: "VILLAGE",
+      relationshipA: [],
+      relationshipB: [],
+      structures: [],
+    });
   });
 });

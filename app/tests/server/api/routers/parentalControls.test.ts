@@ -98,6 +98,107 @@ describeWithDatabase("parental controls", () => {
       "live",
     );
   });
+  it("answers a live public message in one statement and keeps reader rules when the client calls a conversation public", async () => {
+    const db = await getTestDatabase();
+    await db.insert(conversation).values([
+      { id: "public", title: "Global", isPublic: true, createdById: "child" },
+      { id: "private", title: "Private", isPublic: false, createdById: "friend" },
+    ]);
+    await db.insert(conversationComment).values([
+      {
+        id: "live",
+        conversationId: "public",
+        content: "Hello",
+        userId: "friend",
+        authorId: "friend",
+      },
+      {
+        id: "secret",
+        conversationId: "private",
+        content: "Secret",
+        userId: "friend",
+        authorId: "friend",
+      },
+    ]);
+    // Mounted at its real path, which the Pyramid isolation gate leaves alone.
+    const api = (
+      await callerFor(createTRPCRouter({ comments: commentsRouter }), "child")
+    ).comments;
+    const live = await recordQueries(() =>
+      api.fetchConversationComment({
+        commentId: "live",
+        conversationId: "public",
+        isPublic: true,
+        markRead: true,
+      }),
+    );
+    expect(live.result?.id).toBe("live");
+    expect(live.result).not.toHaveProperty("readerRole");
+    expect(live.result).not.toHaveProperty("readerPolicy");
+    expect(live.result).not.toHaveProperty("lastReadAt");
+    expect(live.statements).toHaveLength(1);
+    // The hint never opens a private conversation to a non-member.
+    expect(
+      await api.fetchConversationComment({
+        commentId: "secret",
+        conversationId: "private",
+        isPublic: true,
+      }),
+    ).toBeNull();
+    for (const [creatorUserId, targetUserId] of [
+      ["friend", "child"],
+      ["child", "friend"],
+    ] as const) {
+      await db.insert(userBlackList).values({ id: 1, creatorUserId, targetUserId });
+      expect(
+        await api.fetchConversationComment({
+          commentId: "live",
+          conversationId: "public",
+          isPublic: true,
+        }),
+      ).toBeNull();
+      await db.delete(userBlackList).where(eq(userBlackList.id, 1));
+    }
+    await db
+      .insert(parentalControl)
+      .values({ userId: "child", ...settings, pinHash: "unused" });
+    expect(
+      await api.fetchConversationComment({
+        commentId: "live",
+        conversationId: "public",
+        isPublic: true,
+      }),
+    ).toBeNull();
+  });
+  it("checks typing in a public conversation in one statement and keeps tavern rules", async () => {
+    const db = await getTestDatabase();
+    const deferred: Array<() => unknown> = [];
+    vi.spyOn(next, "after").mockImplementation((callback) => {
+      deferred.push(callback as () => unknown);
+    });
+    await db
+      .insert(conversation)
+      .values({ id: "public", title: "Global", isPublic: true, createdById: "child" });
+    const api = await callerFor(commentsRouter, "child");
+    const typing = await recordQueries(() =>
+      api.sendTypingIndicator({ conversationId: "public" }),
+    );
+    expect(typing.result.success).toBe(true);
+    expect(
+      typing.statements.filter((sql) => !sql.includes("QuestHistory")),
+    ).toHaveLength(1);
+    expect(deferred).toHaveLength(1);
+    expect((await api.sendTypingIndicator({ conversationId: "missing" })).success).toBe(
+      false,
+    );
+    await db
+      .insert(parentalControl)
+      .values({ userId: "child", ...settings, pinHash: "unused" });
+    expect((await api.sendTypingIndicator({ conversationId: "public" })).success).toBe(
+      false,
+    );
+    expect(deferred).toHaveLength(1);
+  });
   it("requires a live message to belong to the supplied conversation and preserves both blacklist directions", async () => {
     const db = await getTestDatabase();
     await db.insert(conversation).values([

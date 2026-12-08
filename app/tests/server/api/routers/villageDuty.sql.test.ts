@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { Redis } from "@upstash/redis";
 import { eq } from "drizzle-orm";
 import {
   IMG_AVATAR_DEFAULT,
@@ -380,7 +381,7 @@ describeWithDatabase("village duty hourly patrol", () => {
     ).toBe(1);
   });
 
-  it("keeps a committed copy reserved when publication throws after admission", async () => {
+  it("starts a committed copy's battle when publication fails after admission", async () => {
     const db = await getTestDatabase();
     vi.spyOn(Pusher.prototype, "trigger").mockRejectedValue(
       new Error("Publication failed"),
@@ -402,23 +403,22 @@ describeWithDatabase("village duty hourly patrol", () => {
     ]);
     await enrollCurrent();
     const active = await shift();
-    await expect(
-      initiateVillageDutyBattle(
-        {
-          client: db,
-          userIds: ["invader"],
-          sector: 123,
-          longitude: 5,
-          latitude: 5,
-          shift: active,
-          slot: 0,
-        },
-        "VILLAGE_PROTECTOR",
-      ),
-    ).rejects.toThrow("Publication failed");
+    const started = await initiateVillageDutyBattle(
+      {
+        client: db,
+        userIds: ["invader"],
+        sector: 123,
+        longitude: 5,
+        latitude: 5,
+        shift: active,
+        slot: 0,
+      },
+      "VILLAGE_PROTECTOR",
+    );
     const committed = (await db.query.battle.findMany())[0]!;
     const reserved = (await findVillageDutyShift(db, "home"))!;
     expect(committed).toBeDefined();
+    expect(started).toMatchObject({ success: true, battleId: committed.id });
     expect(reserved.patrols[0]?.battleId).toBe(committed.id);
     expect(
       (await claimVillageDutyPatrol(db, reserved, 0, "second-battle")).rowsAffected,
@@ -740,6 +740,8 @@ describeWithDatabase("village duty hourly patrol", () => {
     async (battleType, copyWins, rotated, repeats) => {
       const db = await getTestDatabase();
       vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+      // The losing poll finds the battle gone; no receipt is pending for these battle types.
+      vi.spyOn(Redis.prototype, "mget").mockResolvedValue([null, null]);
       await insertDefaultAiProfile();
       await db
         .insert(village)

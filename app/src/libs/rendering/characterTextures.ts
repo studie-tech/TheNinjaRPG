@@ -1,11 +1,11 @@
 import { BufferImageSource, Texture } from "pixi.js";
 import type { CharacterSheet } from "@/libs/characterSprites/catalog";
-import type { CharacterMedia } from "@/libs/characterSprites/characterMedia";
 import {
   acquireCharacterMedia,
   CHARACTER_ART_IDLE_BUDGET,
   shadeCharacterMedia,
 } from "@/libs/characterSprites/characterMedia";
+import type { CharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 
 const sources = new WeakMap<CharacterMedia, Texture>();

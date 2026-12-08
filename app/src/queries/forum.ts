@@ -23,6 +23,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import {
   forumAlert,
@@ -430,6 +431,84 @@ export const lastForumPostByAuthor = (db: Client, threadId: string, authorId: st
     where: and(eq(forumPost.threadId, threadId), eq(forumPost.authorId, authorId)),
     orderBy: desc(forumPost.createdAt),
   });
+/**
+ * Insert a reply only while its topic stays open in the board and the board's hierarchy,
+ * policies and posting configuration still equal the request's access snapshot, and,
+ * under slow mode, the author has not replied within the interval. Callers read
+ * `rowsAffected`; zero means nothing was written.
+ */
+export const insertForumReplyIfOpen = (
+  db: Client,
+  values: {
+    id: string;
+    content: string;
+    isApproved: boolean;
+    userId: string;
+    authorId: string;
+  },
+  snapshot: {
+    threadId: string;
+    board: ForumReplyBoardSnapshot;
+    ancestors: ForumReplyBoardSnapshot[];
+    slowModeSeconds: number;
+  },
+) => {
+  const { board, threadId } = snapshot;
+  const intent = values.isApproved
+    ? null
+    : JSON.stringify({ threadId, opening: false });
+  const ancestor = forumAncestorBoard;
+  const guards = [
+    eq(forumThread.id, threadId),
+    eq(forumThread.boardId, board.id),
+    isNull(forumThread.deletedAt),
+    eq(forumThread.isLocked, false),
+    eq(forumThread.isApproved, true),
+    boardMatches(forumBoard, board),
+    eq(forumBoard.requireApproval, board.requireApproval),
+    eq(forumBoard.slowModeSeconds, board.slowModeSeconds),
+    eq(forumSection.archived, false),
+    sql`${forumSection.policy} = CAST(${JSON.stringify(board.section?.policy ?? {})} AS JSON)`,
+    ...snapshot.ancestors.map(
+      (a) =>
+        sql`EXISTS (SELECT 1 FROM ${ancestor} WHERE ${and(eq(ancestor.id, a.id), boardMatches(ancestor, a))})`,
+    ),
+    snapshot.slowModeSeconds > 0
+      ? sql`NOT EXISTS (SELECT 1 FROM ${forumPost} WHERE ${forumPost.threadId} = ${threadId} AND ${forumPost.authorId} = ${values.authorId} AND ${forumPost.createdAt} > CURRENT_TIMESTAMP(3) - INTERVAL ${snapshot.slowModeSeconds} SECOND)`
+      : undefined,
+  ];
+  return db.execute(sql`
+INSERT INTO ${forumPost} (id, content, createdAt, isApproved, publicationIntent, userId, threadId, authorId)
+SELECT ${values.id}, ${values.content}, CURRENT_TIMESTAMP(3), ${values.isApproved}, ${intent}, ${values.userId}, ${threadId}, ${values.authorId}
+FROM ${forumThread}
+INNER JOIN ${forumBoard} ON ${eq(forumBoard.id, forumThread.boardId)}
+INNER JOIN ${forumSection} ON ${eq(forumSection.id, forumBoard.sectionId)}
+WHERE ${and(...guards)}`);
+};
+/** The access-relevant columns of a board, as a reply's snapshot read them. */
+type ForumReplyBoardSnapshot = Pick<
+  typeof forumBoard.$inferSelect,
+  | "id"
+  | "sectionId"
+  | "parentId"
+  | "archived"
+  | "policy"
+  | "requireApproval"
+  | "slowModeSeconds"
+> & { section?: { policy: unknown } | null };
+/** A second reference to the board table, for a reply's ancestor guards. */
+const forumAncestorBoard = alias(forumBoard, "ancestor");
+/** A board row whose hierarchy, archive state and policy equal a snapshot's. */
+const boardMatches = (
+  table: typeof forumBoard | typeof forumAncestorBoard,
+  board: ForumReplyBoardSnapshot,
+) =>
+  and(
+    eq(table.sectionId, board.sectionId),
+    board.parentId ? eq(table.parentId, board.parentId) : isNull(table.parentId),
+    eq(table.archived, board.archived),
+    sql`${table.policy} = CAST(${JSON.stringify(board.policy ?? {})} AS JSON)`,
+  );
 /** Derive count, activity and accepted-answer validity solely from currently visible posts. */
 const forumThreadRecount = (id: string | SQL) => ({
   lastPostId: sql`(SELECT id FROM ${forumPost} WHERE ${forumPost.threadId} = ${id} AND ${forumPost.deletedAt} IS NULL AND ${forumPost.isApproved} = true ORDER BY ${forumPost.createdAt} DESC, ${forumPost.id} DESC LIMIT 1)`,
@@ -437,7 +516,7 @@ const forumThreadRecount = (id: string | SQL) => ({
   updatedAt: sql`COALESCE((SELECT MAX(${forumPost.createdAt}) FROM ${forumPost} WHERE ${forumPost.threadId} = ${id} AND ${forumPost.deletedAt} IS NULL AND ${forumPost.isApproved} = true), ${forumThread.createdAt})`,
   acceptedPostId: sql`IF(EXISTS (SELECT 1 FROM ${forumPost} WHERE ${forumPost.id} = ${forumThread.acceptedPostId} AND ${forumPost.threadId} = ${id} AND ${forumPost.deletedAt} IS NULL AND ${forumPost.isApproved} = true), ${forumThread.acceptedPostId}, NULL)`,
 });
-/** Recompute one topic's visible-post state under the caller's existing topic/board locks. */
+/** Recompute one topic's count, activity and answer validity from visible posts. */
 export const repairForumThread = (db: Client, id: string) =>
   db.update(forumThread).set(forumThreadRecount(id)).where(eq(forumThread.id, id));
 /** Recompute a board's topics in one UPDATE while the caller excludes concurrent board writes. */
@@ -446,7 +525,7 @@ export const repairForumBoardThreads = (db: Client, boardId: string) =>
     .update(forumThread)
     .set(forumThreadRecount(sql`${forumThread.id}`))
     .where(eq(forumThread.boardId, boardId));
-/** Recompute board totals and activity from published, nonremoved topics under its write lock. */
+/** Recompute board totals and activity after its topics' visible-post state is reconciled. */
 export const repairForumBoard = (db: Client, id: string) =>
   db
     .update(forumBoard)

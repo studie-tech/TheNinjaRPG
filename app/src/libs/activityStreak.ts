@@ -1,5 +1,6 @@
 import { COST_STREAK_CATCHUP_DAY, STREAK_CONTINUITY_HOURS } from "@/drizzle/constants";
 import { DAY_S, HOUR_S, isSameDay, nextUtcDayAt, secondsFromDate } from "@/utils/time";
+import { ObjectiveReward, type ObjectiveRewardType } from "@/validators/rewards";
 
 export type ActivityStreakPopupState = {
   isOpen: boolean;
@@ -256,3 +257,21 @@ export const formatEventPassCost = (
   if (cost.seichiSilverCost > 0) parts.push(`${cost.seichiSilverCost} ${silverLabel}`);
   return parts.length > 0 ? parts.join(separator) : free;
 };
+
+/** The value every reward field takes when an editor leaves it unset. */
+const rewardDefaults: Record<string, unknown> = ObjectiveReward.parse({});
+
+/**
+ * A streak day's rewards without the fields left at their defaults, which are most of every
+ * stored reward. Reward previews parse their input, which restores the defaults.
+ */
+export const compactStreakRewards = (
+  rewards: ObjectiveRewardType,
+): Partial<ObjectiveRewardType> =>
+  Object.fromEntries(
+    Object.entries(rewards).filter(
+      ([key, value]) =>
+        value !== undefined &&
+        JSON.stringify(value) !== JSON.stringify(rewardDefaults[key]),
+    ),
+  );

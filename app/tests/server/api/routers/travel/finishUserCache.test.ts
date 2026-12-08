@@ -254,7 +254,7 @@ describeWithDatabase("confirmed arrival profile updates", () => {
         getSectorUserUpdate(
           {
             users: [],
-            village: null,
+            villageRevision: null,
             sectorData: null,
             warData: null,
             overworldAis: [],

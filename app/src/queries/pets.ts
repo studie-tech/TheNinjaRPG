@@ -33,29 +33,90 @@ import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { clampActionLogText } from "@/utils/actionLog";
 import { getNextUserSnapshotAt } from "@/utils/time";
 
-/** Load independent owner and collection snapshots; actions include recovery context in the same read phase. */
+/** Load independent owner, collection and recovery snapshots for a pet action in one read phase. */
 export const fetchPetOwner = async (
   client: DrizzleClient,
   userId: string,
   petId?: string,
-  includeActionReadiness = false,
 ) => {
   const [user, pets, settings] = await Promise.all([
-    includeActionReadiness
-      ? fetchActionUser(client, userId)
-      : client.query.userData.findFirst({ where: eq(userData.userId, userId) }),
-    client.query.userPet.findMany({
-      where: eq(userPet.userId, userId),
-      orderBy: userPet.createdAt,
-      with: { species: true },
-    }),
-    includeActionReadiness ? fetchAllGameSettings(client) : [],
+    fetchActionUser(client, userId),
+    listOwnedPets(client, userId),
+    fetchAllGameSettings(client),
   ]);
-  const pet =
-    pets.find((entry) => entry.id === (petId ?? user?.activePetId)) ??
-    (!petId ? pets[0] : undefined);
-  return { user, pet, pets, settings };
+  return { user, pet: selectPet(pets, user?.activePetId, petId), pets, settings };
 };
+
+/** Owner columns the companion views read; actions use the complete owner snapshot. */
+const petViewerColumns = {
+  userId: true,
+  activePetId: true,
+  status: true,
+  autoWakeUp: true,
+  isBanned: true,
+  isAi: true,
+  battleId: true,
+  rank: true,
+  sector: true,
+  petTask: true,
+  petSlots: true,
+  petAcquisitions: true,
+  petDailyClaims: true,
+  petExperience: true,
+  federalStatus: true,
+  staffAccount: true,
+} as const;
+
+/** Load the owner columns and collection the companion views show, in one read phase. */
+export const fetchPetViewer = async (
+  client: DrizzleClient,
+  userId: string,
+  petId?: string,
+) => {
+  const [user, pets] = await Promise.all([
+    client.query.userData.findFirst({
+      where: eq(userData.userId, userId),
+      columns: petViewerColumns,
+    }),
+    listOwnedPets(client, userId),
+  ]);
+  return { user, pet: selectPet(pets, user?.activePetId, petId), pets };
+};
+
+/** The owner's artwork progress, read while a companion portrait is being generated. */
+export const listPetGenerationStatus = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+) =>
+  client
+    .select({
+      id: userPet.id,
+      rank: userPet.rank,
+      artRank: userPet.artRank,
+      avatar: userPet.avatar,
+      generationStatus: userPet.generationStatus,
+      generationStartedAt: userPet.generationStartedAt,
+      generationAttempts: userPet.generationAttempts,
+    })
+    .from(userPet)
+    .where(eq(userPet.userId, userId));
+
+/** Build the owner's collection listing, oldest companion first, with each species. */
+const listOwnedPets = (client: Pick<DrizzleClient, "query">, userId: string) =>
+  client.query.userPet.findMany({
+    where: eq(userPet.userId, userId),
+    orderBy: userPet.createdAt,
+    with: { species: true },
+  });
+
+/** The requested companion, else the active one, else the first in the collection. */
+const selectPet = <Pet extends { id: string }>(
+  pets: Pet[],
+  activePetId: string | null | undefined,
+  petId?: string,
+) =>
+  pets.find((entry) => entry.id === (petId ?? activePetId)) ??
+  (!petId ? pets[0] : undefined);
 
 /** Published pet jutsus are shared; passive skills still require an activated owner copy. */
 export const fetchPetAbilities = async (client: DrizzleClient, userId: string) => {

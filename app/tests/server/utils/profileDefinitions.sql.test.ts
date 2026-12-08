@@ -50,7 +50,13 @@ const REVISION = new Date("2026-11-01T00:00:00.000Z");
 const joinedProfile = async (userId: string) => {
   const read = await findProfileUserWithDefinitions(await getTestDatabase(), userId);
   if (!read) return undefined;
-  const { questBootstrap: _bootstrap, rolledBloodlineIds: _rolled, ...user } = read;
+  const {
+    questBootstrap: _bootstrap,
+    rolledBloodlineIds: _rolled,
+    alertCounts: _alerts,
+    hasIsolatedPyramid: _isolated,
+    ...user
+  } = read;
   return user;
 };
 

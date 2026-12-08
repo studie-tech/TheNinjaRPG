@@ -108,6 +108,8 @@ const flows = [
 ];
 
 /** Execute profile mutation callbacks against a warmed cache and captured revision. */
+const NPC_SECTOR = 724;
+
 const setup = (file: string, procedure: string) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const profile = {
@@ -150,7 +152,7 @@ const setup = (file: string, procedure: string) => {
     item: { getUserItems: leaf },
     jutsu: { getUserJutsus: leaf },
     skillTree: { getUserSkills: leaf, getResetInfo: leaf },
-    quests: { allianceBuilding: leaf },
+    quests: { allianceBuilding: leaf, getQuestHistory: leaf },
     occupation: { getCraftingQueue: leaf },
     raids: { getRaidDetails: leaf, getUserRaidQueue: leaf },
     shrine: { getShrineBattles: leaf },
@@ -235,6 +237,8 @@ const setup = (file: string, procedure: string) => {
     "props",
     "invalidateStock",
     "actionFeedback",
+    "sector",
+    "invalidateInventory",
     `${factory}\nreturn callbackOptions();`,
   )(
     utils,
@@ -279,6 +283,8 @@ const setup = (file: string, procedure: string) => {
     { refetch: vi.fn() },
     invalidate,
     { report: vi.fn() },
+    NPC_SECTOR,
+    invalidate,
   ) as {
     onMutate: () => unknown;
     onSuccess: (data: unknown, input: unknown, snapshot: unknown) => Promise<void>;
@@ -515,6 +521,30 @@ const admissionFlows = [
     procedure: "territoryWar.startBattle",
   },
 ];
+
+describe("overworld NPC interaction end", () => {
+  it("releases the NPC controls before its sector read, which covers only that sector", async () => {
+    const test = setup("layout/Sector.tsx", "overworldAi.interactWithOverworldAi");
+    try {
+      // Reads that never settle show whether the mutation waits for them.
+      test.invalidate.mockImplementation(() => new Promise<undefined>(() => {}));
+      const settled = await Promise.race([
+        test.options
+          .onSuccess(
+            { success: true, message: "Interaction complete", userPatch: {} },
+            { placementId: "npc", positionVersion: 0, copy: 0 },
+            test.options.onMutate(),
+          )
+          .then(() => "released"),
+        new Promise((resolve) => setTimeout(() => resolve("locked"), 50)),
+      ]);
+      expect(settled).toBe("released");
+      expect(test.invalidate).toHaveBeenCalledWith({ sector: NPC_SECTOR });
+    } finally {
+      test.close();
+    }
+  });
+});
 
 describe.each(admissionFlows)("$procedure admission deltas", ({ file, procedure }) => {
   it("applies the actor's fight increment and raw pools together without a profile read", async () => {

@@ -1,6 +1,6 @@
 import type { NavBarDropdownLink } from "@/libs/menus";
 
-/** One player's confirmed reaction state on a forum post. */
+/** One player's reaction state on a forum post. */
 export interface ForumReactionChange {
   postId: string;
   userId: string;
@@ -9,7 +9,7 @@ export interface ForumReactionChange {
 }
 
 /**
- * Apply a confirmed reaction to a cached thread page. The server stores reactions
+ * Apply a reaction to a cached thread page. The server stores reactions
  * idempotently, so the patch sets the player's entry present or absent rather than
  * toggling it; pages without the post are returned unchanged.
  */

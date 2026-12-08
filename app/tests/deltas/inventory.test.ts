@@ -23,6 +23,7 @@ import {
   getForgottenJutsuProfilePatch,
   getForgottenJutsus,
   getInvalidatedJutsuUserUpdate,
+  getLoadoutEquippedJutsus,
   getTransferredJutsus,
   getUnequippedJutsus,
 } from "@/deltas/jutsu";
@@ -346,6 +347,21 @@ describe("jutsu mutation projections", () => {
     expect(getUnequippedJutsus(jutsus, { includeEquipped: true })).toBeDefined();
     expect(
       getUnequippedJutsus(jutsus, { includeEquipped: true, name: "search" }),
+    ).toBeUndefined();
+  });
+
+  it("equips exactly a selected loadout's jutsu unless the filter admits equipped rows", () => {
+    const selected = getLoadoutEquippedJutsus(jutsus, ["b"], {});
+    expect(selected?.map((row) => row.equipped)).toEqual([false, true]);
+    expect(getLoadoutEquippedJutsus(jutsus, ["a"], {})?.[0]).toBe(jutsus[0]);
+    expect(
+      getLoadoutEquippedJutsus(jutsus, [], { includeEquipped: true }),
+    ).toBeDefined();
+    expect(
+      getLoadoutEquippedJutsus(jutsus, ["b"], {
+        includeEquipped: true,
+        name: "search",
+      }),
     ).toBeUndefined();
   });
 

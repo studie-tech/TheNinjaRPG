@@ -38,6 +38,7 @@ import type { DrizzleClient } from "@/server/db";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
+  beforeStatements,
   beforeTransaction,
   failStatements,
   inTransactions,
@@ -204,6 +205,134 @@ describeWithDatabase(
       expect(
         (await (await comments()).createForumComment(commentInput(id))).success,
       ).toBe(false);
+      expect(await db.query.forumPost.findMany()).toHaveLength(1);
+    });
+    it("posts a reply with one guarded insert and visibility recounts, without locks", async () => {
+      const id = await create();
+      const db = await getTestDatabase();
+      const api = await comments();
+      const { result, statements } = await recordQueries(() =>
+        api.createForumComment(commentInput(id)),
+      );
+      expect(result.success).toBe(true);
+      expect(statements.some((sql) => /for update|^\s*begin/i.test(sql))).toBe(false);
+      expect(
+        statements.filter((sql) => /^\s*insert into `ForumPost`/i.test(sql)),
+      ).toHaveLength(1);
+      expect(
+        statements.filter((sql) => /^\s*update `Forum(?:Thread|Board)`/i.test(sql)),
+      ).toHaveLength(2);
+      const [thread, board, posts] = await Promise.all([
+        db.query.forumThread.findFirst({ where: eq(forumThread.id, id) }),
+        db.query.forumBoard.findFirst({ where: eq(forumBoard.id, "general") }),
+        db.query.forumPost.findMany({ where: eq(forumPost.threadId, id) }),
+      ]);
+      const latest = posts.sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      )[0]!;
+      expect(thread).toMatchObject({ nPosts: 2, lastPostId: latest.id });
+      expect(thread?.updatedAt).toEqual(latest.createdAt);
+      expect(board).toMatchObject({ nPosts: 2, nThreads: 1 });
+      expect(board?.updatedAt).toEqual(latest.createdAt);
+    });
+    it.each(["opening", "reply"] as const)(
+      "recounts visible posts when the %s is removed after a reply insert",
+      async (removedPost) => {
+        const id = await create();
+        const db = await getTestDatabase();
+        const opening = (await db.query.forumPost.findMany())[0]!;
+        const api = await comments();
+        const interleaved = beforeStatements(
+          db,
+          forumThread,
+          [
+            async () => {
+              const posts = await db.query.forumPost.findMany();
+              const removed =
+                removedPost === "opening"
+                  ? opening
+                  : posts.find((post) => post.id !== opening.id)!;
+              expect((await api.deleteForumComment({ id: removed.id })).success).toBe(
+                true,
+              );
+            },
+          ],
+          { operations: ["update"] },
+        );
+        const result = await (await comments(playerId, interleaved)).createForumComment(
+          commentInput(id),
+        );
+        expect(result.success).toBe(true);
+        const [posts, thread, board] = await Promise.all([
+          db.query.forumPost.findMany(),
+          db.query.forumThread.findFirst({ where: eq(forumThread.id, id) }),
+          db.query.forumBoard.findFirst({ where: eq(forumBoard.id, "general") }),
+        ]);
+        const visible = posts.filter((post) => !post.deletedAt && post.isApproved);
+        expect(visible).toHaveLength(1);
+        expect(thread).toMatchObject({ nPosts: 1, lastPostId: visible[0]!.id });
+        expect(thread?.updatedAt).toEqual(visible[0]!.createdAt);
+        expect(board).toMatchObject({ nPosts: 1, nThreads: 1 });
+        expect(board?.updatedAt).toEqual(visible[0]!.createdAt);
+      },
+    );
+    it("rejects a reply whose board policy, topic or slow mode changed after the access snapshot", async () => {
+      const id = await create();
+      const db = await getTestDatabase();
+      const before = await db.query.forumBoard.findFirst({
+        where: eq(forumBoard.id, "general"),
+      });
+      const changes = [
+        () =>
+          db
+            .update(forumBoard)
+            .set({ policy: { reply: "STAFF" } })
+            .where(eq(forumBoard.id, "general")),
+        () =>
+          db
+            .update(forumSection)
+            .set({ policy: { read: "STAFF" } })
+            .where(eq(forumSection.id, "public")),
+        () =>
+          db.update(forumThread).set({ isLocked: true }).where(eq(forumThread.id, id)),
+        () =>
+          db
+            .update(forumThread)
+            .set({ boardId: "other" })
+            .where(eq(forumThread.id, id)),
+      ];
+      for (const change of changes) {
+        const stale = beforeStatements(db, forumPost, [change], {
+          operations: ["execute"],
+        });
+        const result = await (await comments(playerId, stale)).createForumComment(
+          commentInput(id),
+        );
+        expect(result.success).toBe(false);
+        expect(result.message).toContain("Refresh");
+        await Promise.all([
+          db.update(forumBoard).set({ policy: {} }).where(eq(forumBoard.id, "general")),
+          db
+            .update(forumSection)
+            .set({ policy: {} })
+            .where(eq(forumSection.id, "public")),
+          db
+            .update(forumThread)
+            .set({ isLocked: false, boardId: "general" })
+            .where(eq(forumThread.id, id)),
+        ]);
+      }
+      expect(await db.query.forumPost.findMany()).toHaveLength(1);
+      expect(
+        await db.query.forumBoard.findFirst({ where: eq(forumBoard.id, "general") }),
+      ).toEqual(before);
+      await db
+        .update(forumBoard)
+        .set({ slowModeSeconds: 3600 })
+        .where(eq(forumBoard.id, "general"));
+      const slowed = await (await comments()).createForumComment(commentInput(id));
+      expect(slowed.success).toBe(false);
+      expect(slowed.message).toContain("Slow mode");
       expect(await db.query.forumPost.findMany()).toHaveLength(1);
     });
     it("rolls topic and opening post back if a counter statement fails", async () => {

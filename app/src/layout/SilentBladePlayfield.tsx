@@ -142,6 +142,7 @@ export const SilentBladePlayfield = (props: {
               onFrame={advance}
               playSound={props.playSound}
               getView={getView}
+              paused={run.paused}
             />
           )}
           {/* The whole camp is the joystick. */}

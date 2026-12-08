@@ -595,6 +595,7 @@ export const useConversation = (props: ConversationLogicProps) => {
   // Keyed on the id: a refetch replaces the cached conversation object, and
   // resubscribing would drop events published during the switch.
   const conversationId = conversation?.id;
+  const isPublicConversation = conversation?.isPublic;
   useEffect(() => {
     if (conversationId && pusher && !isPaused) {
       const ownUserId = userData?.userId;
@@ -609,6 +610,7 @@ export const useConversation = (props: ConversationLogicProps) => {
                 fetchComment({
                   commentId: data.commentId,
                   conversationId,
+                  isPublic: isPublicConversation,
                   markRead: isPageActiveRef.current,
                 });
               }
@@ -640,7 +642,7 @@ export const useConversation = (props: ConversationLogicProps) => {
         },
       );
     }
-  }, [isPaused, conversationId, pusher, queryKey]);
+  }, [isPaused, conversationId, isPublicConversation, pusher, queryKey]);
 
   // Resuming after the subscription above is restored fetches what arrived meanwhile.
   useEffect(() => {

@@ -84,6 +84,7 @@ import { useJutsuTrainingCacheUpdate } from "@/hooks/useJutsuTrainingCacheUpdate
 import { useMasteryTrainingQueue } from "@/hooks/useMasteryTrainingQueue";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { useStatTrainingCacheUpdate } from "@/hooks/useStatTrainingCacheUpdate";
 import { ActionSelector } from "@/layout/CombatActions";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -135,7 +136,7 @@ import { getMasteryRank, masteryTotal } from "@/libs/masteryProgression";
 import { useInfinitePagination } from "@/libs/pagination";
 import { getEnergyQueue, getMasteryQueue } from "@/libs/queue";
 import { availableRanks, hasRequiredRank } from "@/libs/rank";
-import { calcCurrent } from "@/libs/regeneration";
+import { trainingEnergyNow } from "@/libs/regeneration";
 import { cn } from "@/libs/shadui";
 import { getStealthStatus } from "@/libs/stealth";
 import { showMutationToast } from "@/libs/toast";
@@ -557,30 +558,33 @@ const StatsTraining: React.FC<
   const isQueueLesson = currentStep?.advanceOn === "queueEnergy";
 
   // Mutations
-  const { mutate: startTraining, isPending: isStarting } =
-    api.train.startTraining.useMutation({
-      onMutate: () => ({ revision: prepareUserUpdate() }),
-      onSuccess: async (result, _variables, context) => {
-        actionFeedback.report(result);
-        await Promise.all([
-          utils.misc.getCaptcha.invalidate(),
-          updateUser(result, {
-            revision: context?.revision,
-            achievementProgress: result?.achievementProgress,
-          }),
-        ]);
-        if (result.success) {
-          sendGTMEvent({ event: "stats_training" });
-          void completeTutorialAction("trainStats");
-        }
-      },
-      onError: async () => {
-        await Promise.all([
-          utils.profile.getUser.invalidate(),
-          utils.misc.getCaptcha.invalidate(),
-        ]);
-      },
-    });
+  const { prepareStatTraining, updateStatTraining, rollbackStatTraining } =
+    useStatTrainingCacheUpdate();
+  const {
+    mutate: startTraining,
+    isPending: isStarting,
+    variables: trainingVariables,
+  } = api.train.startTraining.useMutation({
+    onMutate: (variables) => prepareStatTraining(userData, variables.energy),
+    onSuccess: async (result, _variables, context) => {
+      actionFeedback.report(result);
+      await Promise.all([
+        utils.misc.getCaptcha.invalidate(),
+        updateStatTraining(result, context),
+      ]);
+      if (result.success) {
+        sendGTMEvent({ event: "stats_training" });
+        void completeTutorialAction("trainStats");
+      }
+    },
+    onError: async (_error, _variables, context) => {
+      await rollbackStatTraining(context);
+      await Promise.all([
+        utils.profile.getUser.invalidate(),
+        utils.misc.getCaptcha.invalidate(),
+      ]);
+    },
+  });
 
   const {
     saveQueue: queueStatTraining,
@@ -707,8 +711,9 @@ const StatsTraining: React.FC<
     );
   };
 
-  // Overlay rather than replace each box, so the sections below keep their place
-  const pendingOverlay = isPending && (
+  // Overlay rather than replace each box, so the sections below keep their place. Stat
+  // training shows its Energy spend at once and marks only the stat it trains.
+  const pendingOverlay = isPending && !isStarting && (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/10 backdrop-blur-sm">
       <Loader explanation="Processing..." />
     </div>
@@ -907,6 +912,13 @@ const StatsTraining: React.FC<
                       </div>
                       {overCap && (
                         <UserRoundCheck className="absolute top-[50%] left-[50%] h-10 w-10 translate-x-[-50%] translate-y-[-50%] text-slate-100 hover:cursor-pointer" />
+                      )}
+                      {isStarting && trainingVariables?.stat === stat && (
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          <span className="rounded-full bg-slate-950/60 p-3 shadow-lg">
+                            <Loader noPadding size={40} />
+                          </span>
+                        </span>
                       )}
                     </button>
                   );
@@ -1984,19 +1996,7 @@ const getTrainingImage = (stat: CombatStatName | TimedMasteryName) => {
 const currentTrainingEnergy = (
   userData: NonNullable<UserWithRelations>,
   timeDiff: number,
-) =>
-  Math.floor(
-    calcCurrent(
-      userData.curEnergy,
-      userData.maxEnergy,
-      ["BATTLE", "HOSPITALIZED", "TRAVEL"].includes(userData.status)
-        ? "AWAKE"
-        : userData.status,
-      userData.status === "BATTLE" ? 0 : userData.regeneration,
-      userData.regenAt,
-      timeDiff,
-    ).current,
-  );
+) => Math.floor(trainingEnergyNow(userData, timeDiff));
 
 const getTrainingLabel = (stat: CombatStatName | TimedMasteryName) => {
   switch (stat) {

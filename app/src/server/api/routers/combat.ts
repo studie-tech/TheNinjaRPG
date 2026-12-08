@@ -248,6 +248,7 @@ import {
   findBattleHistoryForGetBattleHistoryEntry,
   findQuestForInitiateBattle,
   findUserDataForStartArenaBattle,
+  findUserDataForStartArenaBattleActor,
   insertBattleForCreateBattle,
   insertBattleHistoryForCreateBattle,
   insertTrainingLogForInitiateBattle,
@@ -293,7 +294,7 @@ import { fetchQuestEntryInventory, listVisibleRaidQuests } from "@/queries/quest
 import { findSectorWithVillage } from "@/queries/shrine";
 import { fetchUserSkills } from "@/queries/skillTree";
 import { fetchActiveTerritoryWar } from "@/queries/territoryWar";
-import { fetchUserSectorVillage } from "@/queries/village";
+import { fetchUserSectorVillageAccess } from "@/queries/village";
 import {
   claimVillageDutyPatrol,
   fetchVillageDutyHome,
@@ -341,6 +342,7 @@ import {
 } from "@/server/utils/questEntry";
 import { fetchSanninRankedPlayers } from "@/server/utils/ranked";
 import { fetchPublishedSectorMap } from "@/server/utils/sectorMap";
+import { flushSafe } from "@/server/utils/sentry";
 import { hasDueTimedJob, settleDueTimedQueues } from "@/server/utils/userQueue";
 import {
   ensureVillageDutyShift,
@@ -547,6 +549,7 @@ export const combatRouter = createTRPCRouter({
               description: "Battlefield advances.",
               replay: replay.record(settledBattle, fetchedVersion),
             });
+          runAfterResponse(() => combatCompletionStore().expect(settledBattle, result));
           const claim = await updateBattle(
             ctx.drizzle,
             result,
@@ -1137,6 +1140,8 @@ export const combatRouter = createTRPCRouter({
           // updateBattle returns the authoritative battleOver — it covers raid
           // boss defeats where surviving teammates exist as friends, which the
           // simple friendsLeft + targetsLeft check would miss.
+          // A tab that finds the battle gone waits for this claim's receipt.
+          runAfterResponse(() => combatCompletionStore().expect(newBattle, result));
           const claim = await updateBattle(
             db,
             result,
@@ -1245,10 +1250,11 @@ export const combatRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Get information; initiateBattle settles the participants and the actor's readiness.
       const [stored, selectedAI, sectorVillage] = await Promise.all([
-        fetchActionUser(ctx.drizzle, ctx.userId),
+        findUserDataForStartArenaBattleActor(ctx.drizzle, ctx.userId),
         findUserDataForStartArenaBattle(ctx.drizzle, input),
-        fetchUserSectorVillage(ctx.drizzle, ctx.userId),
+        fetchUserSectorVillageAccess(ctx.drizzle, ctx.userId),
       ]);
+      if (!stored) return errorResponse("Attacking user not found");
       const { user, requiresUserRefresh } = await settleBattleGuardMembership(
         ctx.drizzle,
         stored,
@@ -2086,9 +2092,13 @@ export const combatRouter = createTRPCRouter({
  * changes village membership, so that actor is settled through the full profile pipeline
  * first; every other settlement runs in initiateBattle's participant preload.
  */
-const settleBattleGuardMembership = async (
+const settleBattleGuardMembership = async <
+  Stored extends Pick<UserData, "userId" | "isOutlaw" | "villagePrestige"> & {
+    village?: Pick<Village, "type"> | null;
+  },
+>(
   client: DrizzleClient,
-  user: Awaited<ReturnType<typeof fetchActionUser>>,
+  user: Stored,
 ) => {
   if (user.isOutlaw || user.villagePrestige >= 0 || user.village?.type !== "VILLAGE")
     return { user, requiresUserRefresh: false };
@@ -2098,6 +2108,16 @@ const settleBattleGuardMembership = async (
     includeNotifications: false,
   });
   return { user: settled.user, requiresUserRefresh: true };
+};
+
+/** Start work that must not delay or fail the response; it finishes after the response is sent. */
+const runAfterResponse = (task: () => Promise<unknown>) => {
+  const work = task();
+  try {
+    after(work);
+  } catch {
+    // Outside a request scope (scripts, tests) there is nothing to defer to.
+  }
 };
 
 /**
@@ -4050,49 +4070,54 @@ export const initiateBattle = async (
     spar: info.sparAnnouncement,
     tournament: !!info.tournamentGame,
   });
-  try {
-    // Push websockets message to target
-    notifyBattleDefenders(client, {
-      battleId,
-      battleType,
-      initiatorIds: info.userIds,
-      users,
+  // Push websockets message to target
+  notifyBattleDefenders(client, {
+    battleId,
+    battleType,
+    initiatorIds: info.userIds,
+    users,
+  });
+  // Keep human fighters on the sector map as combat markers so nearby players
+  // can see who is fighting. AI templates are not sector-map entities and must
+  // not be broadcast. Auto-battles stay off this broadcast. The battle is committed,
+  // so the fan-out runs after the response and a failed publication never reports
+  // it as failed: battle polling restores navigation for a client that missed it.
+  if (!AutoBattleTypes.includes(battleType)) {
+    const userRecovery = actionReadiness?.userRecovery
+      ? superjson.serialize(actionReadiness.userRecovery)
+      : undefined;
+    runAfterResponse(async () => {
+      try {
+        await Promise.all(
+          users
+            .filter((user) => !user.isAi)
+            .map(async (user) => {
+              await Promise.all([
+                pusher.trigger(user.userId, "event", {
+                  type: "battle",
+                  battleId,
+                  // Match push recipients; initiating fighters stay silent across their tabs.
+                  isDefender: !info.userIds.includes(user.userId),
+                  ...(user.userId === actionActorId && info.originSocketId
+                    ? { originSocketId: info.originSocketId }
+                    : {}),
+                  ...(user.userId === actionActorId && userRecovery
+                    ? { userRecovery }
+                    : {}),
+                }),
+                updateUserOnMap(pusher, user.sector, {
+                  ...user,
+                  status: "BATTLE",
+                  battleId,
+                }),
+              ]);
+            }),
+        );
+      } catch (error) {
+        Sentry.captureException(error, { tags: { source: "battlePublication" } });
+        await flushSafe();
+      }
     });
-    // Keep human fighters on the sector map as combat markers so nearby players
-    // can see who is fighting. AI templates are not sector-map entities and must
-    // not be broadcast. Auto-battles stay off this broadcast.
-    if (!AutoBattleTypes.includes(battleType)) {
-      await Promise.all(
-        users
-          .filter((user) => !user.isAi)
-          .map(async (user) => {
-            await Promise.all([
-              pusher.trigger(user.userId, "event", {
-                type: "battle",
-                battleId,
-                // Match push recipients; initiating fighters stay silent across their tabs.
-                isDefender: !info.userIds.includes(user.userId),
-                ...(user.userId === actionActorId && info.originSocketId
-                  ? { originSocketId: info.originSocketId }
-                  : {}),
-                ...(user.userId === actionActorId && actionReadiness?.userRecovery
-                  ? { userRecovery: superjson.serialize(actionReadiness.userRecovery) }
-                  : {}),
-              }),
-              updateUserOnMap(pusher, user.sector, {
-                ...user,
-                status: "BATTLE",
-                battleId,
-              }),
-            ]);
-          }),
-      );
-    }
-  } catch (error) {
-    // The dungeon battle and its entry payment are committed. Polling restores navigation
-    // when publication fails; compensation must never erase this paid, playable battle.
-    if (!dungeonEncounter) throw error;
-    Sentry.captureException(error, { tags: { source: "dungeonBattlePublication" } });
   }
 
   const userUpdate = getCombatAdmissionUserUpdate({
@@ -4204,7 +4229,7 @@ export const processUsersForBattle = async (
     settings: GameSetting[];
     relations: VillageAlliance[];
     wars: BattleWar[];
-    villages: Village[];
+    villages: Pick<Village, "id" | "sector">[];
     defaultProfile: AiProfile;
     battleType: BattleType;
     hide: boolean;

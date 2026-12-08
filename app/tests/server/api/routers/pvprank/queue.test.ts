@@ -45,11 +45,10 @@ describeWithDatabase("ranked queue claims and cleanup", () => {
     expect(await caller.getRankedQueueCount()).toBe(0);
     expect((await caller.queueForRankedPvp()).success).toBe(true);
     expect(await caller.getRankedQueueCount()).toBe(1);
-    expect(Pusher.prototype.trigger).toHaveBeenCalledWith(
-      "ranked-queue",
-      "updated",
-      {},
-    );
+    expect(Pusher.prototype.trigger).toHaveBeenCalledWith("ranked-queue", "updated", {
+      count: 1,
+      at: expect.any(Number),
+    });
     expect((await storedUser())?.status).toBe("QUEUED");
     expect(await storedQueue()).toHaveLength(1);
     expect(await caller.queueForRankedPvp()).toMatchObject({
@@ -224,7 +223,6 @@ describeWithDatabase("ranked queue claims and cleanup", () => {
     ]);
     const caller = await callerFor(pvpRankRouter, USER);
     expect(await caller.getRankedQueueCount()).toBe(1);
-    expect((await caller.getRankedPvpQueue()).queueCount).toBe(1);
     expect(await db.query.rankedPvpQueue.findMany()).toHaveLength(3);
     await db.delete(rankedPvpQueue).where(eq(rankedPvpQueue.id, "live"));
     expect(await caller.getRankedQueueCount()).toBe(0);

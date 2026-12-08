@@ -12,6 +12,7 @@ import { createCharacterComposites } from "@/libs/rendering/characterComposites"
 import {
   CHARACTER_COMPOSITE_CELL,
   CHARACTER_COMPOSITE_PAGE_SIZE,
+  CHARACTER_COMPOSITE_SOFT_PAGES,
   CHARACTER_PIXELS_PER_UNIT,
   CHARACTER_PREVIEW_COMPOSITE_CELL,
   CHARACTER_PREVIEW_COMPOSITE_MAX_PAGES,
@@ -54,7 +55,7 @@ const frames = createFrameLoop(
 
 /**
  * Owns the renderer, frame subscription, input listeners and texture leases together.
- * Abort or dispose releases them once; a healthy scene renderer is parked for its surface's
+ * Abort or dispose releases them once; a healthy scene renderer is parked for the
  * next scene (see releaseRenderer). Initialization rejects; frame failures dispose
  * the scene and call onError. Hidden/offscreen canvases suspend their frame subscription.
  * Scenes request at most MAX_FRAME_RATE; whole-refresh pacing can present above that target.
@@ -63,6 +64,11 @@ export const createGameRenderer = async (options: {
   characterCatalog?: CharacterCatalog;
   /** Detailed character portraits own their compositor; gameplay keeps its native density. */
   characterResolution?: "gameplay" | "preview";
+  /**
+   * Crowded scenes (travel) grow their composite atlas to its full page limit before recycling
+   * idle frames; others recycle after CHARACTER_COMPOSITE_SOFT_PAGES.
+   */
+  characterCrowd?: boolean;
   /** Labels this renderer in failure reports and frame metrics. */
   surface: RendererSurface;
   mount: HTMLElement;
@@ -100,11 +106,11 @@ export const createGameRenderer = async (options: {
     });
   // The context's backbuffer is transparent exactly when the background is.
   const isAlpha = backgroundAlpha < 1;
-  const parked = isScene ? takeParkedRenderer(options.surface, isAlpha) : null;
+  const parked = isScene ? takeParkedRenderer(isAlpha) : null;
   const renderer = parked ?? new WebGLRenderer();
-  /** Parks a healthy scene renderer for its surface's next scene; previews' callers restyle their canvas. */
+  /** Parks a healthy scene renderer for the next scene; previews' callers restyle their canvas. */
   const release = (isReusable: boolean) => {
-    if (isScene) releaseRenderer(options.surface, renderer, isAlpha, isReusable);
+    if (isScene) releaseRenderer(renderer, isAlpha, isReusable);
     else renderer.destroy({ removeView: true });
   };
   try {
@@ -176,6 +182,7 @@ export const createGameRenderer = async (options: {
     ...(options.characterResolution === "preview"
       ? { maxPages: CHARACTER_PREVIEW_COMPOSITE_MAX_PAGES }
       : {}),
+    ...(options.characterCrowd ? {} : { softPages: CHARACTER_COMPOSITE_SOFT_PAGES }),
   });
   const canvas = renderer.canvas as HTMLCanvasElement;
   canvas.style.display = "block";

@@ -12,22 +12,26 @@ type Options = {
 
 const updateUser = vi.fn(async () => undefined);
 const push = vi.fn();
+const invalidate = vi.fn(async () => undefined);
+const prefetchBattle = vi.fn(async () => undefined);
 let options: Options;
 
 beforeEach(() => {
   updateUser.mockClear();
   push.mockClear();
+  invalidate.mockClear();
+  prefetchBattle.mockClear();
   const mutation = {
     useMutation: (mutationOptions: Options) => {
       options = mutationOptions;
       return {};
     },
   };
-  const invalidate = async () => undefined;
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
       kage: { getDefenses: { invalidate } },
       village: { get: { invalidate } },
+      combat: { getBattle: { prefetch: prefetchBattle } },
     }),
     kage: new Proxy(
       { getDefenses: { useQuery: () => ({ isPending: true }) } },
@@ -51,8 +55,22 @@ const battleStart = { success: true, message: "Started", battleId: "kage-battle"
 it("applies the battle response and navigates through the shared battle entry", async () => {
   render(<KageDefense user={{ userId: "kage", villageId: "village" } as never} />);
   await options.onSuccess(battleStart, undefined, 7);
+  expect(prefetchBattle).toHaveBeenCalledWith({ battleId: "kage-battle" });
   expect(updateUser).toHaveBeenCalledWith(battleStart, { revision: 7, refetch: false });
   expect(push).toHaveBeenCalledTimes(1);
+  // The hall is left, so its reads are only marked stale and refetch on return.
+  expect(invalidate).toHaveBeenCalledTimes(2);
+  for (const call of invalidate.mock.calls as unknown[][])
+    expect(call).toEqual([undefined, { refetchType: "none" }]);
+});
+
+it("refreshes the hall in place after an action that starts no battle", async () => {
+  render(<KageDefense user={{ userId: "kage", villageId: "village" } as never} />);
+  await options.onSuccess({ success: true, message: "Saved" });
+  expect(push).not.toHaveBeenCalled();
+  expect(prefetchBattle).not.toHaveBeenCalled();
+  for (const call of invalidate.mock.calls as unknown[][]) expect(call).toEqual([]);
+  expect(invalidate).toHaveBeenCalledTimes(2);
 });
 
 it("does not navigate twice when the battle event arrived first", async () => {

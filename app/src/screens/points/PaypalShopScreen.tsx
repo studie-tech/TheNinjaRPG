@@ -921,10 +921,10 @@ const FederalStore = () => {
  * Subscriptions overview component
  */
 const SubscriptionsOverview = () => {
-  const { data: userData } = useRequiredUserInfo();
+  const { data: userData, canReadAccount } = useRequiredUserInfo();
   const { data: subscriptions, refetch } = api.paypal.getPaypalSubscriptions.useQuery(
     undefined,
-    { enabled: !!userData },
+    { enabled: canReadAccount },
   );
   const allSubscriptions = subscriptions?.map((subscription) => {
     return {

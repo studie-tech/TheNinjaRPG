@@ -4,12 +4,12 @@ import {
   MEDNIN_HEAL_ITEM_DISCOUNT_PERC,
   MIN_ITEM_SHOP_DISCOUNT_FACTOR,
 } from "@/drizzle/constants";
-import type { Item, UserData, VillageStructure } from "@/drizzle/schema";
+import type { Item, UserData } from "@/drizzle/schema";
 import {
   getVillageLoyaltyBonuses,
   type VillageLoyaltyUser,
 } from "@/libs/villageLoyalty";
-import { getStrucBoost } from "@/utils/village";
+import { type BoostStructure, getStrucBoost } from "@/utils/village";
 
 export const getMaxItemShopPurchaseQuantity = (stackSize: number) =>
   Math.min(stackSize, MAX_ITEM_SHOP_PURCHASE_QUANTITY);
@@ -29,7 +29,7 @@ export const healItemDiscountPerc = (item: Pick<Item, "effects">) =>
  */
 export const getShopDiscounts = (
   user: VillageLoyaltyUser & Pick<UserData, "anbuId">,
-  structures: VillageStructure[] | undefined,
+  structures: BoostStructure[] | undefined,
   item: Pick<Item, "effects"> | null | undefined,
 ) =>
   [

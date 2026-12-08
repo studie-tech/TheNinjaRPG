@@ -309,13 +309,35 @@ describe("renderer context loss", () => {
     expect(destroy).not.toHaveBeenCalled();
   });
 
-  it("destroys a parked renderer when another surface starts a scene", async () => {
+  it("hands a parked renderer to a scene of another surface", async () => {
     const { game, canvas, init, destroy, create } = await start(vi.fn());
     game.dispose();
-    const next = await create("combat");
+    const combat = await create("combat");
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(combat.game.canvas).toBe(canvas);
+    combat.game.dispose();
+    const travel = await create("travel");
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(travel.game.canvas).toBe(canvas);
+    expect(destroy).not.toHaveBeenCalled();
+  });
+
+  it("destroys a parked renderer when a scene needs another context type", async () => {
+    const { game, canvas, init, destroy } = await start(vi.fn());
+    game.dispose();
+    const opaque = await createGameRenderer({
+      surface: "combat",
+      mount: document.createElement("div"),
+      signal: new window.AbortController().signal,
+      height: () => 100,
+      background: 0,
+      backgroundAlpha: 1,
+      onError: vi.fn(),
+    });
+    games.push(opaque);
     expect(destroy).toHaveBeenCalledTimes(1);
     expect(init).toHaveBeenCalledTimes(2);
-    expect(next.game.canvas).not.toBe(canvas);
+    expect(opaque.canvas).not.toBe(canvas);
   });
 
   for (const surface of ["combat", "travel"] as const) {
@@ -328,9 +350,11 @@ describe("renderer context loss", () => {
         mount: document.createElement("div"),
         signal: cancelled.signal,
         height: () => 100,
+        background: 0,
+        backgroundAlpha: 1,
         onError: vi.fn(),
       });
-      // Starting combat discards the initial travel renderer.
+      // An opaque scene discards the initial transparent renderer.
       destroy.mockClear();
       const second = create(surface);
       cancelled.abort();

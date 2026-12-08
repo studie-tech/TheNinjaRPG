@@ -386,8 +386,8 @@ describe("deterministic replay", () => {
     // change moves this fingerprint: bump KESSEN_AI_VERSION with it. The captured final
     // state also changes when CARD_ENGINE_VERSION changes.
     expect({ version: KESSEN_AI_VERSION, fingerprint: aiFingerprint() }).toEqual({
-      version: 2,
-      fingerprint: "e9409af9e35fae0f9ff659d7f86ab70b9a7cf2211e7ec18025a2a88ec095942e",
+      version: 3,
+      fingerprint: "004a9ecb45f804735330b5adc0a91ea5d282caf9a8457c8a4461172f4bcdffae",
     });
   });
 

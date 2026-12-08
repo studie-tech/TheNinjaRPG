@@ -562,20 +562,23 @@ function ForumPost({
       setError(e instanceof Error ? e.message : "The action could not be completed.");
     }
   };
-  /** Reactions update the post in place without a toast; rejections show beside it. */
+  /**
+   * Reactions show at once and update the post in place without a toast; a rejection
+   * restores the previous state and shows beside the post.
+   */
   const reactTo = async (reaction: ForumReaction, active: boolean) => {
     if (!user) return;
     setError("");
+    const change = { postId: post.id, userId: user.userId, reaction, active };
+    await onReact(change);
     try {
       const result = await react.mutateAsync({ postId: post.id, reaction, active });
-      if (!result.success) {
-        setError(result.message);
-        return;
-      }
-      await onReact({ postId: post.id, userId: user.userId, reaction, active });
+      if (result.success) return;
+      setError(result.message);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The reaction could not be saved.");
     }
+    await onReact({ ...change, active: !active });
   };
   return (
     <article

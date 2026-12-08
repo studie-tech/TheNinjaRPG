@@ -72,6 +72,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     notifications,
     isClerkLoaded,
     isSignedIn,
+    canReadAccount,
     status: userStatus,
     userId,
     pusher,
@@ -128,7 +129,12 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     pusher,
   );
 
-  const activeTerritoryWar = useTerritoryWarNotice(!!userData, timeDiff, isPageActive);
+  const activeTerritoryWar = useTerritoryWarNotice(
+    canReadAccount,
+    timeDiff,
+    isPageActive,
+    pusher,
+  );
 
   useEffect(() => {
     if (keepSidebarsOpen) return;

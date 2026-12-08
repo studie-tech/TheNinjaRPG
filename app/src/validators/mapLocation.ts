@@ -26,6 +26,21 @@ export const supportsMapStructure = (task: string) =>
 
 /** Shared refresh cadence for independently cached artwork and public landmarks. */
 export const MAP_LOCATION_REFRESH_MS = 10_000;
+
+/**
+ * What a map-content broadcast changed, so travel viewers refresh only the matching views.
+ * A quest edit names the quest, so only players running it reload their profile.
+ */
+export type MapContentChange =
+  | { kind: "quest"; questId: string }
+  | { kind: "dungeon" }
+  | { kind: "mapAsset" };
+
+/** The `map-content` channel's `updated` payload; an event without `kind` changed everything. */
+export type MapContentEvent = { revision: number } & (
+  | MapContentChange
+  | { kind?: undefined; questId?: undefined }
+);
 /** Neutral presentation shared by player and editor rendering, without quest mechanics or progress. */
 export interface MapLocation {
   id: string;

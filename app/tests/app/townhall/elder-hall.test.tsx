@@ -66,10 +66,8 @@ it("counts the kage's protected tenure on the server clock", () => {
     }),
     clan: router({ getAll: { useQuery: () => ({ data: [], isPending: false }) } }),
     village: router({
-      get: {
-        useQuery: () => ({
-          data: { villageData: { kageId: "kage", leaderUpdatedAt } },
-        }),
+      getLeadership: {
+        useQuery: () => ({ data: { id: "village", kageId: "kage", leaderUpdatedAt } }),
       },
     }),
     war: router({

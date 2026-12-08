@@ -4,12 +4,13 @@ import type Pusher from "pusher-js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import {
+  getEventParticipationUpdate,
   getEventTournamentNoticePollInterval,
   getVisibleEventTournamentNotices,
 } from "@/deltas/tournament";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
-import { isRecentlyRead } from "@/utils/queryCache";
+import { isRecentlyRead, updateQueryCache } from "@/utils/queryCache";
 
 /** Reconcile tournament notices after a confirmed event change, including a pending cold read. */
 export const useEventTournamentNoticeCache = () => {
@@ -23,7 +24,20 @@ export const useEventTournamentNoticeCache = () => {
     () => updateCache(undefined, prepareUpdate()),
     [prepareUpdate, updateCache],
   );
-  return { refreshEventTournamentNotices };
+  const client = useQueryClient();
+  /** Mark this account as an event participant after a confirmed join or acceptance. */
+  const markEventParticipant = useCallback(
+    () =>
+      // A profile read in flight reports the seat itself; never start another one.
+      updateQueryCache<RouterOutputs["profile"]["getUser"]>(
+        client,
+        getQueryKey(api.profile.getUser, undefined, "query"),
+        getEventParticipationUpdate,
+        { refetch: false },
+      ),
+    [client],
+  );
+  return { refreshEventTournamentNotices, markEventParticipant };
 };
 
 /** Discover remote invitations and ready checks while expiring prompts against the server clock. */
@@ -44,14 +58,15 @@ export const useEventTournamentNotices = ({
   const client = useQueryClient();
   const notices = api.tournament.getEventNotices.useQuery(undefined, {
     enabled: enabled && isPageActive,
-    staleTime: 0,
+    // Focus and reconnect skip a read made in the last 30 seconds.
+    staleTime: 30_000,
     // Empty responses retain one-minute invitation discovery. A registered seat
     // between rounds does not need faster reads inside the ready-check window.
     refetchInterval: (query) =>
       getEventTournamentNoticePollInterval(!!query.state.data?.length),
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: "always",
-    refetchOnReconnect: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
   const [now, setNow] = useState(() => Date.now());
   const deadlines = useMemo(

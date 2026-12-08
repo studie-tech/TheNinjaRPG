@@ -19,6 +19,7 @@ import {
   PetPaymentCurrencies,
   type PetPaymentCurrency,
 } from "@/drizzle/constants";
+import { usePetGenerationPoll } from "@/hooks/usePetGenerationPoll";
 import { usePetMutationFeedback } from "@/hooks/usePetMutationFeedback";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -56,7 +57,12 @@ import { acquirePetSchema } from "@/validators/pets";
  * reconciled with the collection before another potentially paid claim is allowed.
  */
 export function PetAcquisition() {
-  const { data: userData, prepareUserUpdate, updateUser } = useRequiredUserData();
+  const {
+    data: userData,
+    timeDiff,
+    prepareUserUpdate,
+    updateUser,
+  } = useRequiredUserData();
   const [name, setName] = useState("");
   const [gender, setGender] = useState<PetGender | null>(null);
   const [currency, setCurrency] = useState<PetPaymentCurrency>("REPUTATION");
@@ -86,11 +92,12 @@ export function PetAcquisition() {
       enabled: !!userData,
       staleTime: 0,
       refetchOnMount: "always",
-      refetchInterval: (query) =>
-        isAcquiring || query.state.data?.pet?.generationStatus === "GENERATING"
-          ? 3000
-          : false,
     },
+  );
+  usePetGenerationPoll(
+    isAcquiring || data?.pet?.generationStatus === "GENERATING",
+    data?.pets,
+    timeDiff,
   );
   const dayKey = data?.dayKey;
   const {

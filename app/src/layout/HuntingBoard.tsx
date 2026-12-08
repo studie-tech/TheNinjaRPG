@@ -102,14 +102,18 @@ export function HuntingBoard({
         // Clear the previous result before publishing the new battle, as arena starts do.
         onStarted?.();
         await updateUser(result, { revision });
-        await Promise.all([
-          utils.hunting.getBoard.invalidate(),
-          utils.hunting.getSession.invalidate(),
-          // Embedded hunts reuse the combat page; navigating hunts keep their prefetch.
-          onStarted ? utils.combat.getBattle.invalidate() : undefined,
-        ]);
-        if (!onStarted) {
+        if (onStarted) {
+          // Embedded hunts stay on this page, which shows the battle and the board.
+          await Promise.all([
+            utils.hunting.getBoard.invalidate(),
+            utils.hunting.getSession.invalidate(),
+            utils.combat.getBattle.invalidate(),
+          ]);
+        } else {
           pushToCombat(router, result.battleId);
+          // The board refetches when the player returns to it; the battle keeps its prefetch.
+          void utils.hunting.getBoard.invalidate(undefined, { refetchType: "none" });
+          void utils.hunting.getSession.invalidate(undefined, { refetchType: "none" });
         }
       } else {
         if (result.userRecovery) await updateUser(result, { revision, refetch: false });

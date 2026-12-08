@@ -15,6 +15,7 @@ import type { userData } from "@/drizzle/schema";
 import { stillInBattle } from "@/libs/combat/inBattle";
 import { areBattleAllies } from "@/libs/combat/participants";
 import type { CompleteBattle } from "@/libs/combat/types";
+import { getServerPusher } from "@/libs/pusher";
 import type { TerritoryBoostWindow, TerritoryCompetitor } from "@/libs/territoryWar";
 import {
   executeInsertedForSyncTerritoryWars,
@@ -96,20 +97,20 @@ export const settleTerritoryWarCombat = async (
 ) => {
   const snapshot = battle.extraState.territoryWar;
   const awards = territoryWarAwards(battle);
-  if (!snapshot || !awards.length) return;
+  if (!snapshot || !awards.length) return false;
   // Serialize only this global event. The same guard excludes late and post-victory results.
   const claimed = await updateTerritoryWarForSettleTerritoryWarCombat(
     client,
     snapshot,
     now,
   );
-  if (!claimed.rowsAffected) return;
+  if (!claimed.rowsAffected) return false;
   const receipt = await executeReceiptForSettleTerritoryWarCombat(
     client,
     battle,
     snapshot,
   );
-  if (!receipt.rowsAffected) return;
+  if (!receipt.rowsAffected) return false;
   for (const { competitor, points } of awards) {
     await insertTerritoryWarScoreForSettleTerritoryWarCombat(
       client,
@@ -118,7 +119,20 @@ export const settleTerritoryWarCombat = async (
       points,
     );
   }
-  await resolveTerritoryWar(client, snapshot.id, now);
+  return (await resolveTerritoryWar(client, snapshot.id, now)).rowsAffected > 0;
+};
+
+/**
+ * Tell every signed-in tab to re-read the Territory War notice after an opening or an early
+ * victory committed; an expiry needs no push because clients hide the event at its end.
+ * Best-effort: the notice's fallback poll recovers a lost push.
+ */
+export const notifyTerritoryWarChanged = async () => {
+  try {
+    await getServerPusher().trigger("territory-war", "changed", {});
+  } catch (error) {
+    console.warn("Territory War notification failed", error);
+  }
 };
 
 /**
@@ -192,7 +206,7 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
   // statement. A committed event without its announcement cannot be replayed because
   // its predecessor is unique, so creation needs this short mixed-DML transaction.
   // Deadlocks roll back all three writes; the same id/predecessor makes retries safe.
-  await retryOnDeadlock(() =>
+  const opened = await retryOnDeadlock(() =>
     client.transaction(async (db) => {
       const inserted = await executeInsertedForSyncTerritoryWars(
         db,
@@ -202,7 +216,7 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
         guardianId,
         now,
       );
-      if (!inserted.rowsAffected) return;
+      if (!inserted.rowsAffected) return false;
       const announcement = await insertNotificationForSyncTerritoryWars(
         db,
         guardianId,
@@ -211,8 +225,10 @@ export const syncTerritoryWars = async (client: DrizzleClient, now = new Date())
         new Date(now.getTime() + TERRITORY_WAR_DURATION_MINUTES * 60000),
       );
       await updateUserDataForResolveTerritoryWar(db, Number(announcement.insertId));
+      return true;
     }),
   );
+  if (opened) await notifyTerritoryWarChanged();
 };
 
 /** Release only expired lobbies; real battles keep their roster until combat settles. */

@@ -704,11 +704,14 @@ export const forumRouter = createTRPCRouter({
     )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const context = await getForumContext(ctx.drizzle, ctx.userId);
-      const resolved = await resolveForumPost(ctx.drizzle, input.postId, context);
+      const context = getForumContext(ctx.drizzle, ctx.userId);
+      const [access, post] = await Promise.all([
+        context,
+        findReadableForumPost(ctx.drizzle, input.postId, context),
+      ]);
       if (
-        !resolved ||
-        !context.boards.find((b) => b.id === resolved.boardId)?.permissions.vote
+        !post ||
+        !access.boards.find((b) => b.id === post.thread.boardId)?.permissions.vote
       )
         return errorResponse("You cannot react to this post");
       await q.setForumReaction(

@@ -116,4 +116,18 @@ describeWithDatabase("jutsu catalogue with the player's jutsu first", () => {
     );
     expect(await pages({})).toEqual([["j1", "j2"], ["j3", "j4"], ["j5"]]);
   });
+
+  it("lists each jutsu's current definition after an edit", async () => {
+    const caller = await callerFor(jutsuRouter, USER);
+    const first = await caller.getAll({ limit: 5 });
+    expect(first.data.find((row) => row.id === "j3")?.name).toBe("j3");
+    const db = await getTestDatabase();
+    await db.update(jutsu).set({ name: "Renamed" }).where(eq(jutsu.id, "j3"));
+    const second = await caller.getAll({ limit: 5 });
+    expect(second.data.find((row) => row.id === "j3")).toMatchObject({
+      name: "Renamed",
+      effects: [expect.objectContaining({ type: "damage" })],
+      bloodline: null,
+    });
+  });
 });

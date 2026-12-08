@@ -93,9 +93,11 @@ export const EventTournaments = ({
   const participate = api.tournament.participateEvent.useMutation({
     onMutate: reconcile.prepare,
     onSettled: reconcile.settle,
-    onSuccess: async (result, _variables, revision) => {
+    onSuccess: async (result, variables, revision) => {
       setMessage(result.message);
       showMutationToast(result, { hideSuccess: true, hideError: true });
+      if (result.success && ["JOIN", "ACCEPT"].includes(variables.action))
+        void reconcile.markParticipant();
       await Promise.all([refresh(), reconcile.apply(result, revision)]);
     },
   });
@@ -852,11 +854,13 @@ const isTerminalEvent = (status: EventTournamentState["status"] | undefined) =>
 const useEventActionCache = () => {
   const { pusher, prepareUserUpdate, updateUser } = useUserInfo();
   const utils = api.useUtils();
-  const { refreshEventTournamentNotices } = useEventTournamentNoticeCache();
+  const { refreshEventTournamentNotices, markEventParticipant } =
+    useEventTournamentNoticeCache();
   return {
     originSocketId: () => pusher?.connection.socket_id,
     prepare: prepareUserUpdate,
     refreshNotices: refreshEventTournamentNotices,
+    markParticipant: markEventParticipant,
     // Preserve the global error toast while recovering an action whose response was lost.
     settle: (_result: unknown, error: unknown) => {
       if (error)

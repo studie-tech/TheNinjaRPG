@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
+import * as next from "next/server";
 import {
   conversation,
   item,
@@ -24,7 +25,7 @@ import {
   insertUsers,
 } from "../../setup/factories";
 import { stubRateLimitTransport } from "../../setup/rateLimit";
-import { overrideQuery } from "../../setup/statements";
+import { aroundStatements, overrideQuery } from "../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -148,18 +149,29 @@ describeWithDatabase("Pyramid isolation gate", () => {
       const lookup = deferred();
       const firstRead = deferred();
       // Hold the isolation lookup until the procedure has issued a read of its own.
-      const held = overrideQuery(
-        overrideQuery(db, "questHistory", {
-          findFirst: (read, ...args) => lookup.promise.then(() => read(...args)),
-        }),
-        "userData",
-        {
-          findFirst: (read, ...args) => {
-            firstRead.resolve();
-            return read(...args);
+      const held = aroundStatements(
+        overrideQuery(
+          overrideQuery(db, "questHistory", {
+            findFirst: (read, ...args) => lookup.promise.then(() => read(...args)),
+          }),
+          "userData",
+          {
+            findFirst: (read, ...args) => {
+              firstRead.resolve();
+              return read(...args);
+            },
           },
+        ),
+        userData,
+        (run) => {
+          firstRead.resolve();
+          return run();
         },
+        { operations: ["select"] },
       );
+      vi.spyOn(next, "after").mockImplementation((callback) => {
+        void (callback as () => unknown)();
+      });
       events.mockClear();
       const pending = actions[action](callerForDatabase(router, "free", held), "free");
       if (action === "updateBattleDescription") {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
+import type Pusher from "pusher-js";
 import type { PropsWithChildren } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
@@ -51,8 +52,27 @@ const advance = async (ms: number) => {
   await settle();
 };
 
+/** A socket whose `territory-war` channel the test can push to. */
+const fakePusher = () => {
+  const handlers = new Map<string, Set<() => void>>();
+  const channel = {
+    bind: vi.fn((name: string, handler: () => void) => {
+      handlers.set(name, (handlers.get(name) ?? new Set()).add(handler));
+    }),
+    unbind: vi.fn((name: string, handler: () => void) => {
+      handlers.get(name)?.delete(handler);
+    }),
+  };
+  const socket = { subscribe: vi.fn(() => channel), unsubscribe: vi.fn() };
+  return {
+    pusher: socket as unknown as Pusher,
+    socket,
+    emit: (name: string) => handlers.get(name)?.forEach((handler) => handler()),
+  };
+};
+
 /** Mount the production notice hook with an independent tab cache and real tRPC query binding. */
-const setup = (initial: Notice, timeDiff = 0) => {
+const setup = (initial: Notice, timeDiff = 0, pusher?: Pusher) => {
   let authoritative = initial;
   let fail = false;
   const read = vi.fn(() => {
@@ -70,7 +90,8 @@ const setup = (initial: Notice, timeDiff = 0) => {
     </TrpcTestProviders>
   );
   const view = renderHook(
-    ({ enabled, active, offset }) => useTerritoryWarNotice(enabled, offset, active),
+    ({ enabled, active, offset }) =>
+      useTerritoryWarNotice(enabled, offset, active, pusher),
     {
       wrapper,
       initialProps: { enabled: true, active: true, offset: timeDiff },
@@ -114,30 +135,64 @@ it("makes one cold-cache request across three quiet hours in independent tabs", 
   });
 });
 
-it("keeps active-event checks and skips interval requests throughout the five-hour quiet window", async () => {
+it("checks an active event every five minutes and skips interval requests throughout the quiet window", async () => {
   const endsAt = now + 3_600_000;
   const tab = setup({ event: event(endsAt), nextStartsAt: null });
   await settle();
-  for (let index = 0; index < 119; index++) await advance(30_000);
-  expect(tab.read).toHaveBeenCalledTimes(120);
+  for (let index = 0; index < 11; index++) await advance(300_000);
+  expect(tab.read).toHaveBeenCalledTimes(12);
   tab.set({ event: null, nextStartsAt: new Date(endsAt + 5 * 3_600_000) });
-  await advance(30_000);
+  await advance(300_000);
   expect(tab.result.current).toBeNull();
+  const reads = tab.read.mock.calls.length;
   await advance(5 * 3_600_000 - 1000);
-  expect(tab.read).toHaveBeenCalledTimes(121);
+  expect(tab.read).toHaveBeenCalledTimes(reads);
 });
 
-it("discovers a delayed opening with 30-second retries after its known deadline", async () => {
-  const tab = setup({ event: null, nextStartsAt: new Date(now + 60_000) });
+it("discovers a delayed opening from its push, or from the fallback poll without one", async () => {
+  const socket = fakePusher();
+  const tab = setup(
+    { event: null, nextStartsAt: new Date(now + 60_000) },
+    0,
+    socket.pusher,
+  );
+  const unpushed = setup({ event: null, nextStartsAt: new Date(now + 60_000) });
   await settle();
+  expect(socket.socket.subscribe).toHaveBeenCalledWith("territory-war");
   await advance(60_000);
   expect(tab.read).toHaveBeenCalledTimes(1);
   await advance(1000);
   expect(tab.read).toHaveBeenCalledTimes(2);
-  tab.set({ event: event(now + 60_000), nextStartsAt: null });
-  await advance(30_000);
+  // The scheduler is late: no request until it pushes the opening.
+  await advance(120_000);
+  expect(tab.read).toHaveBeenCalledTimes(2);
+  tab.set({ event: event(now + 3_600_000), nextStartsAt: null });
+  await act(async () => socket.emit("changed"));
+  await settle();
   expect(tab.read).toHaveBeenCalledTimes(3);
   expect(tab.result.current?.sector).toBe(100);
+  // A tab without the push finds the opening on its five-minute fallback poll.
+  unpushed.set({ event: event(now + 3_600_000), nextStartsAt: null });
+  await advance(180_000);
+  expect(unpushed.result.current?.sector).toBe(100);
+  tab.unmount();
+  expect(socket.socket.unsubscribe).toHaveBeenCalledWith("territory-war");
+});
+
+it("hides an early victory as soon as it is pushed", async () => {
+  const socket = fakePusher();
+  const tab = setup(
+    { event: event(now + 3_600_000), nextStartsAt: null },
+    0,
+    socket.pusher,
+  );
+  await settle();
+  expect(tab.result.current?.id).toBe("event");
+  tab.set({ event: null, nextStartsAt: new Date(now + 5 * 3_600_000) });
+  await act(async () => socket.emit("changed"));
+  await settle();
+  expect(tab.result.current).toBeNull();
+  expect(tab.read).toHaveBeenCalledTimes(2);
 });
 
 it("retries a failed boundary refresh and keeps discovering before the first event", async () => {
@@ -148,10 +203,10 @@ it("retries a failed boundary refresh and keeps discovering before the first eve
   expect(tab.read).toHaveBeenCalledTimes(2);
   tab.fail(false);
   tab.set({ event: null, nextStartsAt: null });
-  await advance(30_000);
+  await advance(300_000);
   expect(tab.read).toHaveBeenCalledTimes(3);
-  tab.set({ event: event(now + 60_000), nextStartsAt: null });
-  await advance(30_000);
+  tab.set({ event: event(now + 600_000), nextStartsAt: null });
+  await advance(300_000);
   expect(tab.result.current?.id).toBe("event");
 });
 
@@ -180,6 +235,14 @@ it("hides a notice that expires while its response is in flight", async () => {
 it("refreshes quiet-window snapshots on focus, reconnect and return from a hidden page", async () => {
   const tab = setup({ event: null, nextStartsAt: new Date(now + 60_000) });
   await settle();
+  // Focus skips a read made in the last 30 seconds.
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await settle();
+  expect(tab.read).toHaveBeenCalledTimes(1);
+  await advance(30_000);
   await act(async () => {
     focusManager.setFocused(false);
     focusManager.setFocused(true);

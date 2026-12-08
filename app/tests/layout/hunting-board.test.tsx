@@ -260,7 +260,7 @@ it("enters a started hunt once when the battle event already navigated", async (
 });
 
 it.each([false, true])(
-  "starts battle loading before refreshes and preserves embedded refresh: %s",
+  "enters combat without waiting for the board refresh, embedded: %s",
   async (isEmbedded) => {
     let options!: {
       onSuccess: (result: object, input: undefined, revision: number) => Promise<void>;
@@ -306,7 +306,12 @@ it.each([false, true])(
       await Promise.resolve();
       expect(invalidate).toHaveBeenCalledTimes(2);
       expect(invalidateBattle).toHaveBeenCalledTimes(isEmbedded ? 1 : 0);
-      expect(navigation.useRouter().push).not.toHaveBeenCalled();
+      // Navigation does not wait for the page being left; its reads refetch on return.
+      // The embedded page shows the board, so it refetches it in place.
+      expect(navigation.useRouter().push).toHaveBeenCalledTimes(isEmbedded ? 0 : 1);
+      expect(invalidate).toHaveBeenCalledWith(
+        ...(isEmbedded ? [] : [undefined, { refetchType: "none" }]),
+      );
       finishRefresh();
       await started;
     });

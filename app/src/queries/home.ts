@@ -20,7 +20,11 @@ import { item, userData, userHome, userItem, userRequest } from "@/drizzle/schem
 import type { DrizzleClient } from "@/server/db";
 import { getNextUserSnapshotAt } from "@/utils/time";
 
-/** Cosmetic home writes need account state and its home sector without advancing gameplay timers. */
+/**
+ * Cosmetic home writes need account state and its home sector without advancing gameplay
+ * timers. Only furniture rows are joined, with the item and variant columns a piece shows,
+ * so the rest of the owner's inventory is never read.
+ */
 export const fetchHomeFurnitureUser = async (client: DrizzleClient, userId: string) => {
   const user = await client.query.userData.findFirst({
     where: eq(userData.userId, userId),
@@ -41,8 +45,39 @@ export const fetchHomeFurnitureUser = async (client: DrizzleClient, userId: stri
       home: true,
       village: { columns: { sector: true } },
       items: {
-        where: gt(userItem.quantity, 0),
-        with: { item: { with: { variants: true } } },
+        where: and(
+          gt(userItem.quantity, 0),
+          inArray(
+            userItem.itemId,
+            client
+              .select({ id: item.id })
+              .from(item)
+              .where(eq(item.itemType, "FURNITURE")),
+          ),
+        ),
+        with: {
+          item: {
+            columns: {
+              name: true,
+              image: true,
+              description: true,
+              itemType: true,
+              hidden: true,
+              furnitureData: true,
+            },
+            with: {
+              variants: {
+                columns: {
+                  id: true,
+                  image: true,
+                  name: true,
+                  description: true,
+                  furnitureData: true,
+                },
+              },
+            },
+          },
+        },
       },
     },
   });

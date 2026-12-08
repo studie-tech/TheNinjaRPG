@@ -1,5 +1,4 @@
-import { randomInt } from "node:crypto";
-import type { inferRouterOutputs } from "@trpc/server";
+import { createHash, randomInt } from "node:crypto";
 import { and, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
@@ -88,6 +87,7 @@ import { fetchIsolatedPyramid } from "@/queries/quests";
 import {
   fetchSectorWindowData,
   findSectorVillage,
+  findSectorVillageRevisions,
   findUserDataForGetSectorData,
   findUserDataForGetSectorUsers,
   findUserForGlobalTravelFinish,
@@ -433,7 +433,7 @@ export const travelRouter = createTRPCRouter({
       if (!["AWAKE", "TRAVEL", "QUEUED"].includes(user.status)) {
         return {
           users: [],
-          village: null,
+          villageRevision: null,
           sectorData: null,
           warData: null,
           overworldAis: [],
@@ -593,8 +593,10 @@ export const travelRouter = createTRPCRouter({
           isVillageDutyIntruder(villageData, user, warData) &&
           !isUserCurrentlyStealthed(user) &&
           dutyUsers.length > 0,
-        village: villageData
-          ? (({ dutyShift: _shift, ...publicVillage }) => publicVillage)(villageData)
+        // Structures ship through getSectorVillage, which the client refetches only when
+        // this revision changes.
+        villageRevision: villageData
+          ? sectorStructuresRevision(villageData.structures)
           : null,
         sectorData,
         warData: warData.map((w) =>
@@ -609,6 +611,24 @@ export const travelRouter = createTRPCRouter({
         questPlacements: questPlacements.filter((p) =>
           visibleTiles.has(`${p.sector}:${p.longitude}:${p.latitude}`),
         ),
+      };
+    }),
+  // Get the sector village's structures, which change far less often than its presence
+  getSectorVillage: protectedProcedure
+    .meta({
+      mcp: { description: "Get the village structures within a sector" },
+    })
+    .input(z.object({ sector: sectorIdSchema }))
+    .query(async ({ input, ctx }) => {
+      const village = await resolveSectorVillage(
+        ctx.drizzle,
+        input.sector,
+        await findSectorVillageRevisions(ctx.drizzle, input.sector),
+      );
+      if (!village) return null;
+      return {
+        revision: sectorStructuresRevision(village.structures),
+        structures: village.structures,
       };
     }),
   // Get players who joined the viewer's sector after its snapshot, as that snapshot shows them
@@ -1328,26 +1348,45 @@ const withSectorQuestDefinitions = async (
   (await withQuestDefinitions(client, revisions)) ??
   listQuestHistoryForGetSectorData(client, ctx, true);
 
-/**
- * Resolve the sector village's structure revisions to their definitions; a concurrent
- * edit repeats the village read with the structures joined.
- */
+/** Resolve the sector village in a sector window to its structure definitions. */
 const withSectorVillageDefinitions = async (
   client: DrizzleClient,
   sector: number,
   sectorWindow: SectorWindowData | Promise<SectorWindowData>,
 ) => {
   const [users, revisionVillage, ...rest] = await sectorWindow;
-  const resolve =
-    revisionVillage &&
-    (await structureDefinitions.hydrate(client, revisionVillage.structures));
-  const village: SectorVillageRow | undefined = !revisionVillage
-    ? undefined
-    : resolve
-      ? { ...revisionVillage, structures: revisionVillage.structures.map(resolve) }
-      : await findSectorVillage(client, sector);
+  const village = await resolveSectorVillage(client, sector, revisionVillage);
   return [users, village, ...rest] as const;
 };
+
+/**
+ * Resolve a sector village's structure revisions to their definitions; a concurrent
+ * edit repeats the village read with the structures joined.
+ */
+const resolveSectorVillage = async (
+  client: DrizzleClient,
+  sector: number,
+  revisionVillage: Awaited<ReturnType<typeof findSectorVillageRevisions>>,
+): Promise<SectorVillageRow | undefined> => {
+  if (!revisionVillage) return undefined;
+  const resolve = await structureDefinitions.hydrate(
+    client,
+    revisionVillage.structures,
+  );
+  return resolve
+    ? { ...revisionVillage, structures: revisionVillage.structures.map(resolve) }
+    : await findSectorVillage(client, sector);
+};
+
+/** A content hash of a village's structures, in a stable order. */
+const sectorStructuresRevision = (structures: SectorVillageRow["structures"]) =>
+  createHash("sha1")
+    .update(
+      JSON.stringify(
+        [...structures].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+      ),
+    )
+    .digest("base64url");
 
 /** Raw sector participant data before viewer-specific masking and sprite projection. */
 type SectorWindowData = Awaited<ReturnType<typeof fetchSectorWindowData>>;
@@ -1531,6 +1570,3 @@ export const completeExpiredGlobalTravel = async (client: DrizzleClient) => {
 /** Training eligibility is sector-based, so queued Energy work settles before a move. */
 const settleEnergyQueueUser = async (client: DrizzleClient, userId: string) =>
   (await fetchUpdatedUser({ client, userId, forceRegen: true })).user;
-
-type RouterOutput = inferRouterOutputs<typeof travelRouter>;
-export type SectorVillage = RouterOutput["getSectorData"]["village"];

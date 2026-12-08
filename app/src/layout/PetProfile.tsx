@@ -52,6 +52,7 @@ import {
 } from "@/drizzle/constants";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePetCacheUpdate } from "@/hooks/usePetCacheUpdate";
+import { usePetGenerationPoll } from "@/hooks/usePetGenerationPoll";
 import { usePetMutationFeedback } from "@/hooks/usePetMutationFeedback";
 import { useSectorVillage } from "@/hooks/useSectorVillage";
 import AiProfileEdit from "@/layout/AiProfileEdit";
@@ -154,15 +155,21 @@ export function PetProfile() {
     enabled: !!userData,
     staleTime: 0,
     refetchOnMount: "always",
-    refetchInterval: (query) =>
-      generatingPetIds.length > 0 ||
-      isEvolving ||
-      query.state.data?.pets.some((entry) => entry.generationStatus === "GENERATING")
-        ? 3000
-        : false,
   });
-  const { preparePetUpdate, updatePet, prepareSettingsUpdate, updateSettings } =
-    usePetCacheUpdate(petInput, { prepareUserUpdate, updateUser });
+  usePetGenerationPoll(
+    generatingPetIds.length > 0 ||
+      isEvolving ||
+      !!data?.pets.some((entry) => entry.generationStatus === "GENERATING"),
+    data?.pets,
+    timeDiff,
+  );
+  const {
+    preparePetUpdate,
+    updatePet,
+    updatePetAction,
+    prepareSettingsUpdate,
+    updateSettings,
+  } = usePetCacheUpdate(petInput, { prepareUserUpdate, updateUser });
   const { prepareInventoryUpdate, updateInventory, invalidateInventory } =
     useInventoryCacheUpdate();
   const pet = data?.pet;
@@ -231,7 +238,7 @@ export function PetProfile() {
     setGenderDraft(pet?.gender ?? null);
   }, [pet?.id, pet?.gender]);
 
-  const { invalidatePetData, finishMutation, finishQuietMutation, failMutation } =
+  const { invalidatePetData, finishQuietMutation, finishPetAction, failMutation } =
     usePetMutationFeedback({
       setMessage,
       updateUser,
@@ -289,9 +296,27 @@ export function PetProfile() {
       await invalidatePetData();
     },
   });
+  /** Capture the account revision and the pet views a pet action reconciles. */
+  const preparePetAction = () => ({
+    user: prepareUserUpdate(),
+    pet: preparePetUpdate(),
+  });
+  /** Reconcile a confirmed pet action from its committed changes instead of reloading. */
+  const finishAction = (
+    result: RouterOutputs["pets"]["rankUp"],
+    context: ReturnType<typeof preparePetAction>,
+    hideSuccess = true,
+    inventoryChanges?: RouterOutputs["pets"]["feedPet"]["inventoryChanges"],
+  ) =>
+    finishPetAction(
+      result,
+      context.user,
+      () => updatePetAction(result.petUpdate, context.pet, inventoryChanges),
+      hideSuccess,
+    );
   const evolve = api.pets.rankUp.useMutation({
-    onMutate: prepareUserUpdate,
-    onSuccess: finishMutation,
+    onMutate: preparePetAction,
+    onSuccess: (result, _variables, context) => finishAction(result, context, false),
     onError: failMutation,
   });
   const assign = api.pets.assignExperience.useMutation({
@@ -332,16 +357,16 @@ export function PetProfile() {
     onError: failMutation,
   });
   const release = api.pets.releasePet.useMutation({
-    onMutate: prepareUserUpdate,
-    onSuccess: async (result, variables, revision) => {
-      await finishMutation(result, variables, revision);
+    onMutate: preparePetAction,
+    onSuccess: async (result, _variables, context) => {
+      await finishAction(result, context, false);
       if (result.success) setSelectedPetId(undefined);
     },
     onError: failMutation,
   });
   const activate = api.pets.activatePet.useMutation({
-    onMutate: prepareUserUpdate,
-    onSuccess: finishQuietMutation,
+    onMutate: preparePetAction,
+    onSuccess: (result, _variables, context) => finishAction(result, context),
     onError: failMutation,
   });
   const unlockSlot = api.pets.unlockSlot.useMutation({
@@ -354,7 +379,7 @@ export function PetProfile() {
   });
   const feed = api.pets.feedPet.useMutation({
     onMutate: () => ({
-      user: prepareUserUpdate(),
+      ...preparePetAction(),
       inventory: prepareInventoryUpdate(),
     }),
     onSuccess: async (result, variables, context) => {
@@ -362,7 +387,7 @@ export function PetProfile() {
         result.success ? { petId: variables.petId, message: result.message } : null,
       );
       await Promise.all([
-        finishQuietMutation(result, variables, context.user),
+        finishAction(result, context, true, result.inventoryChanges),
         updateInventory(
           result.success
             ? (rows) => getInventoryQuantities(rows, result.inventoryChanges)
@@ -376,9 +401,9 @@ export function PetProfile() {
     },
   });
   const updateAbilities = api.pets.updateAbilities.useMutation({
-    onMutate: prepareUserUpdate,
-    onSuccess: async (result, variables, revision) => {
-      await finishQuietMutation(result, variables, revision);
+    onMutate: preparePetAction,
+    onSuccess: async (result, _variables, context) => {
+      await finishAction(result, context);
       if (result.success) setAbilityDraft(null);
     },
     onError: failMutation,

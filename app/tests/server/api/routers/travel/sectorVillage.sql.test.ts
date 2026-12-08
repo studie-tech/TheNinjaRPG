@@ -90,26 +90,18 @@ describeWithDatabase("sector village structure definitions", () => {
     ]);
   });
 
-  const sectorVillage = async (client?: DrizzleClient) => {
-    const { village: result } = await callerForDatabase(
+  const sectorVillage = async (client?: DrizzleClient) =>
+    callerForDatabase(
       travelRouter,
       VIEWER,
       client ?? (await getTestDatabase()),
-    ).getSectorData({ sector: SECTOR });
-    return result;
-  };
-  const joinedVillage = async () => {
-    const { dutyShift: _shift, ...joined } = (await findSectorVillage(
-      await getTestDatabase(),
-      SECTOR,
-    ))!;
-    return joined;
-  };
+    ).getSectorVillage({ sector: SECTOR });
+  const joinedVillage = async () =>
+    (await findSectorVillage(await getTestDatabase(), SECTOR))!.structures;
 
   it("matches the joined read, then serves structures without reading their rows", async () => {
     const cold = await recordQueries(() => sectorVillage());
-    expect(cold.result).toEqual(await joinedVillage());
-    expect(cold.result?.relationshipA).toHaveLength(1);
+    expect(cold.result?.structures).toEqual(await joinedVillage());
     const villageRead = cold.statements.find((statement) =>
       /from `Village` `village` where `village`.`sector`/i.test(statement),
     );
@@ -119,7 +111,7 @@ describeWithDatabase("sector village structure definitions", () => {
 
     const warm = await recordQueries(() => sectorVillage());
     expect(structureReads(warm.statements)).toHaveLength(0);
-    expect(warm.result).toEqual(await joinedVillage());
+    expect(warm.result?.structures).toEqual(await joinedVillage());
   });
 
   it("shares definitions the profile read cached", async () => {
@@ -139,13 +131,30 @@ describeWithDatabase("sector village structure definitions", () => {
       .set({ curSp: 300 })
       .where(eq(villageStructure.id, "sector-home/hall"));
     const { result, statements } = await recordQueries(() => sectorVillage());
-    expect(result).toEqual(await joinedVillage());
+    expect(result?.structures).toEqual(await joinedVillage());
     expect(
       result?.structures.find((structure) => structure.id === "sector-home/hall"),
     ).toMatchObject({ curSp: 300, worldArt: { filepath: "/sector-hall-atlas.png" } });
     const reads = structureReads(statements);
     expect(reads).toHaveLength(1);
     expect(reads[0]).toContain("in ('sector-home/hall')");
+  });
+
+  it("names the structure revision in the sector snapshot, which a structure change moves", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(travelRouter, VIEWER, db);
+    const before = await caller.getSectorData({ sector: SECTOR });
+    const village = await sectorVillage();
+    expect(before.villageRevision).toBe(village!.revision);
+    expect(before).not.toHaveProperty("village");
+
+    await db
+      .update(villageStructure)
+      .set({ curSp: 250 })
+      .where(eq(villageStructure.id, "sector-home/hall"));
+    const after = await caller.getSectorData({ sector: SECTOR });
+    expect(after.villageRevision).not.toBe(before.villageRevision);
+    expect(after.villageRevision).toBe((await sectorVillage())!.revision);
   });
 
   it("repeats the joined village read when a structure changes during hydration", async () => {

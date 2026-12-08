@@ -50,7 +50,11 @@ describeWithDatabase("bounty board", () => {
     });
 
   it("places a bounty once and refuses a second open bounty on the same target", async () => {
-    expect(await placeBounty()).toEqual({ success: true, message: "Bounty created" });
+    expect(await placeBounty()).toEqual({
+      success: true,
+      message: "Bounty created",
+      userDelta: { money: -BOUNTY_MIN_AMOUNT },
+    });
     expect(await placeBounty()).toEqual({
       success: false,
       message: "Target already has an active bounty. You can add money to it instead.",
@@ -83,6 +87,7 @@ describeWithDatabase("bounty board", () => {
     expect(await signup("hunter")).toEqual({
       success: true,
       message: "Tracking this bounty",
+      bountyChange: { id: bountyId, hunters: 1, youSignedUp: true },
     });
     expect(await signup("hunter")).toEqual({
       success: false,

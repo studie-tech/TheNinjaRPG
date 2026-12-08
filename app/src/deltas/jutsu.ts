@@ -244,6 +244,32 @@ export const getInvalidatedJutsuUserUpdate = (
   },
 });
 
+/**
+ * Set the equip flags a confirmed loadout selection applied: exactly the listed jutsu stay
+ * equipped. Filtered lists that admit equipped rows need a read for membership.
+ */
+export const getLoadoutEquippedJutsus = <
+  T extends { jutsuId: string; equipped: boolean },
+>(
+  rows: T[],
+  equippedJutsuIds: string[],
+  input: UserJutsuFilteringSchema,
+): T[] | undefined => {
+  if (
+    input.includeEquipped &&
+    Object.entries(input).some(
+      ([key, value]) => key !== "includeEquipped" && value !== undefined,
+    )
+  )
+    return;
+  const equipped = new Set(equippedJutsuIds);
+  return rows.map((row) =>
+    row.equipped === equipped.has(row.jutsuId)
+      ? row
+      : { ...row, equipped: equipped.has(row.jutsuId) },
+  );
+};
+
 /** Clear every equip flag; filtered lists that admit equipped rows need a read for membership. */
 export const getUnequippedJutsus = <T extends { equipped: boolean }>(
   rows: T[],

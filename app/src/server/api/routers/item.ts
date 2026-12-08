@@ -353,7 +353,7 @@ import {
 } from "@/queries/quests";
 import { fetchSageModeRolls, fetchSageModes } from "@/queries/sageMode";
 import { fetchUserSkills, findRequiredSkillTreeEntry } from "@/queries/skillTree";
-import { fetchStructures } from "@/queries/village";
+import { listBoostStructures } from "@/queries/village";
 import { findWarehouseVillage } from "@/queries/warehouse";
 import { fetchUpdatedUser } from "@/routers/profile";
 import {
@@ -389,7 +389,7 @@ import {
 import { planConsumeEffects } from "@/server/utils/consumeEffects";
 import { consumeMeal } from "@/server/utils/cooking";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
-import { grantUserItems } from "@/server/utils/itemGrants";
+import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
 import { joinFinishedCrafts } from "@/server/utils/itemStacks";
 import {
   KessenPackRaceError,
@@ -602,18 +602,17 @@ export const itemRouter = createTRPCRouter({
     .meta({ mcp: { description: "Get all item names and images" } })
     .query(async ({ ctx }) => {
       // Hidden items only for content staff; signed-out callers skip the role lookup.
-      const allowHidden = await fetchCanListHiddenContent(ctx.drizzle, ctx.userId);
-      const items = await listItemForGetAllNames(ctx.drizzle, allowHidden);
-      return items.map(({ bloodlineId, effects, ...entry }) => ({
-        ...entry,
-        /** Distinguish weighted caches from other reward consumables in content selectors. */
-        isCache: effects.some(isWeightedCacheEffect),
-        isRestrictedCacheReward: isRestrictedCacheReward({ bloodlineId, effects }),
-        /** Variant bindings let content selectors offer only compatible unlock tokens. */
-        unlockVariantIds: effects.flatMap((effect) =>
-          effect.type === "unlockitemvariant" ? [effect.variantId] : [],
-        ),
-      }));
+      const [allowHidden, items] = await Promise.all([
+        fetchCanListHiddenContent(ctx.drizzle, ctx.userId),
+        listItemForGetAllNames(ctx.drizzle),
+      ]);
+      // `isCache` distinguishes weighted caches from other reward consumables, and variant
+      // bindings let content selectors offer only compatible unlock tokens.
+      return items.flatMap(({ hidden, unlockVariantIds, ...entry }) =>
+        hidden && !allowHidden
+          ? []
+          : [{ ...entry, unlockVariantIds: unlockVariantIds ?? [] }],
+      );
     }),
   getBloodlineItemNames: publicProcedure
     .meta({
@@ -3695,7 +3694,7 @@ export const itemRouter = createTRPCRouter({
         await Promise.all([
           fetchItem(ctx.drizzle, iid),
           fetchUserItems(ctx.drizzle, uid),
-          fetchStructures(ctx.drizzle, input.villageId),
+          listBoostStructures(ctx.drizzle, input.villageId),
           fetchQuestTrackerState(ctx.drizzle, ctx.userId),
           fetchPurchaseCounters(ctx.drizzle, uid, limitKey, purchaseTime),
         ]);
@@ -3871,6 +3870,13 @@ export const itemRouter = createTRPCRouter({
         fortification: null,
         dropChancePerc: 0,
       };
+      // The stacks a stackable purchase joins come from the inventory read above; their
+      // guarded top-ups refuse any stack that changed since. The inventory read leaves out
+      // hidden items, so a staff purchase of one lists its stacks in the transaction.
+      const preloaded =
+        isStackablePurchase && !info.hidden
+          ? listGrantableStacks(info, useritems, user, purchaseTime)
+          : undefined;
       const quotaConflict = new Error("Purchase quota changed");
       const fullBackpack = new Error("Backpack full");
       const purchaseCommitted = await retryOnDeadlock(() =>
@@ -3913,7 +3919,7 @@ export const itemRouter = createTRPCRouter({
               tx,
               uid,
               [{ itemId: iid, quantity: input.stack }],
-              { topUpOnly },
+              { topUpOnly, preloaded, inTransaction: true },
             );
             // Throw to roll back the payment when the carried stacks lack room.
             if (topUpOnly && unstacked.length > 0) throw fullBackpack;

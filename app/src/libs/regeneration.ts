@@ -74,3 +74,26 @@ export const calcCurrent = (
 
   return { current, width, nextTickSeconds };
 };
+
+/**
+ * Energy available for training now, before flooring: travel and hospital stays
+ * regenerate as awake, and a battle holds the stored balance.
+ */
+export const trainingEnergyNow = (
+  user: {
+    curEnergy: number;
+    maxEnergy: number;
+    status: UserStatus;
+    regeneration: number;
+    regenAt: Date | null;
+  },
+  timeDiff: number,
+) =>
+  calcCurrent(
+    user.curEnergy,
+    user.maxEnergy,
+    ["BATTLE", "HOSPITALIZED", "TRAVEL"].includes(user.status) ? "AWAKE" : user.status,
+    user.status === "BATTLE" ? 0 : user.regeneration,
+    user.regenAt,
+    timeDiff,
+  ).current;

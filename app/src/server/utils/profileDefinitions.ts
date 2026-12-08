@@ -1,6 +1,7 @@
 import {
   findProfileUserWithDefinitions,
   findUserDataForQueryUpdatedUser,
+  type ProfileReads,
 } from "@/queries/profile";
 import type { DrizzleClient } from "@/server/db";
 import { itemDefinitions } from "@/server/utils/caches/itemDefinitions";
@@ -18,9 +19,15 @@ export const fetchProfileUser = async (
   client: DrizzleClient,
   userId: string,
 ): Promise<ProfileUser | undefined> => {
-  const read = await readProfileUser(client, userId, false);
+  const read = await readProfileUser(client, userId, {});
   if (!read) return undefined;
-  const { questBootstrap: _bootstrap, rolledBloodlineIds: _rolled, ...user } = read;
+  const {
+    questBootstrap: _bootstrap,
+    rolledBloodlineIds: _rolled,
+    alertCounts: _alerts,
+    hasIsolatedPyramid: _isolated,
+    ...user
+  } = read;
   return user;
 };
 
@@ -33,34 +40,39 @@ export const fetchActionUser = async (client: DrizzleClient, userId: string) => 
 
 /**
  * `fetchProfileUser` with the per-user reads of the profile refresh's opening wave in the
- * same statement: the tier/exam bootstrap candidates and the rolled bloodline ids that
- * `bloodline_collection` objectives count.
+ * same statement: the tier/exam bootstrap candidates, the rolled bloodline ids that
+ * `bloodline_collection` objectives count, and the requested opt-in reads.
  */
 export const fetchProgressionProfileUser = async (
   client: DrizzleClient,
   userId: string,
+  reads: Omit<ProfileReads, "progression"> = {},
 ) => {
-  const read = await readProfileUser(client, userId, true);
+  const read = await readProfileUser(client, userId, { ...reads, progression: true });
   if (!read) return undefined;
-  const { questBootstrap, rolledBloodlineIds, ...user } = read;
+  const {
+    questBootstrap,
+    rolledBloodlineIds,
+    alertCounts,
+    hasIsolatedPyramid,
+    ...user
+  } = read;
   return {
     user,
     questBootstrap: questBootstrap ?? [],
     rolledBloodlineIds: rolledBloodlineIds ?? [],
+    alertCounts,
+    hasIsolatedPyramid: Number(hasIsolatedPyramid) === 1,
   };
 };
 
-/** The hydrated snapshot; the progression columns are null unless requested. */
+/** The hydrated snapshot; the opt-in columns are null unless requested. */
 const readProfileUser = async (
   client: DrizzleClient,
   userId: string,
-  withProgressionReads: boolean,
+  reads: ProfileReads,
 ): Promise<ProfileRead | undefined> => {
-  const user = await findUserDataForQueryUpdatedUser(
-    client,
-    userId,
-    withProgressionReads,
-  );
+  const user = await findUserDataForQueryUpdatedUser(client, userId, reads);
   if (!user) return undefined;
   // Snapshots read without a relation (partial clients) leave it as read.
   const items = user.items ?? [];
@@ -82,7 +94,7 @@ const readProfileUser = async (
   // One joined retry keeps definitions and live state in the same snapshot, even if
   // staff keep editing while this request reads a cold definition.
   if (!quests || !hydratedItems || !hydratedStructures)
-    return findProfileUserWithDefinitions(client, userId, withProgressionReads);
+    return findProfileUserWithDefinitions(client, userId, reads);
   return {
     ...user,
     ...(user.userQuests && {
@@ -117,5 +129,8 @@ type ProfileRead = NonNullable<
   Awaited<ReturnType<typeof findProfileUserWithDefinitions>>
 >;
 
-/** The profile snapshot without the opt-in progression reads. */
-type ProfileUser = Omit<ProfileRead, "questBootstrap" | "rolledBloodlineIds">;
+/** The profile snapshot without the opt-in reads. */
+type ProfileUser = Omit<
+  ProfileRead,
+  "questBootstrap" | "rolledBloodlineIds" | "alertCounts" | "hasIsolatedPyramid"
+>;

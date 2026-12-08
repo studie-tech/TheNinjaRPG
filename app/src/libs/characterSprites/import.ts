@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
 import { characterAtlasResources } from "@/libs/characterSprites/atlases";
-import {
-  decodeCharacterMedia,
-  shadeCharacterMedia,
-} from "@/libs/characterSprites/characterMedia";
+import { shadeCharacterMedia } from "@/libs/characterSprites/characterMedia";
+import { decodeCharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import { UPLOADTHING_HOST } from "@/libs/uploadthing";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";

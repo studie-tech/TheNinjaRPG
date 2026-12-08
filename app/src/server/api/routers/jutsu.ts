@@ -173,6 +173,7 @@ import {
   listJutsuForUpdate,
   listJutsuForUpdate2,
   listJutsuReskinForGetReskinsForJutsu,
+  listJutsuRevisionsForGetAll,
   listPetSpeciesForUpdate,
   listQuestForGetJutsuRelations,
   listSkillTreeForGetJutsuRelations,
@@ -546,11 +547,23 @@ export const jutsuRouter = createTRPCRouter({
       ];
 
       const ownerId = input.ownedFirst ? (ctx.userId ?? undefined) : undefined;
-      const results = await listJutsuForGetAll(ctx.drizzle, baseFilters, input, skip, {
+      const priority = {
         ownerId,
         favoriteIds: input.favoriteIds,
         trainingIds: input.trainingIds,
-      });
+      };
+      // Rows carry revisions, and their definitions come from the shared cache.
+      const revisions = await listJutsuRevisionsForGetAll(
+        ctx.drizzle,
+        baseFilters,
+        input,
+        skip,
+        priority,
+      );
+      const definitions = await jutsuDefinitions.hydrate(ctx.drizzle, revisions);
+      const results = definitions
+        ? revisions.map((row) => definitions(row))
+        : await listJutsuForGetAll(ctx.drizzle, baseFilters, input, skip, priority);
 
       // Post-filter to ensure constraints are satisfied within the same effect
       const filtered = filterByEffectConstraints(results, input);
@@ -1996,14 +2009,15 @@ export const jutsuRouter = createTRPCRouter({
       if (newEquippedState) {
         // CAS equip with live cap counts so concurrent equips cannot both slip under a
         // snapshot-based heal/pierce/… check (see tryEquipUserJutsuAtomically).
-        const equipResult = await tryEquipUserJutsuAtomically({
+        const equipArgs = {
           client: ctx.drizzle,
           userId: ctx.userId,
           userJutsuId: input.userJutsuId,
           maxEquip,
           flags: getJutsuCapFlags(userjutsuObj.jutsu),
           caps,
-        });
+        };
+        const equipResult = await equipUserJutsuUnderCaps(equipArgs);
         if (equipResult === "already-equipped") {
           return errorResponse(
             "Could not equip jutsu — it may already be equipped. Please refresh and retry.",
@@ -2015,18 +2029,39 @@ export const jutsuRouter = createTRPCRouter({
           );
         }
         // Atomic JSON append — concurrent equips must not replace the whole array from
-        // stale snapshots (last writer would drop the other jutsuId). If sync fails,
-        // roll back the equip only when the active loadout still lacks this jutsu —
-        // membership is checked inside the UPDATE so a concurrent selectLoadout/equip
+        // stale snapshots (last writer would drop the other jutsuId). The append and the
+        // over-cap re-rank write different rows and need only the equip, so they run
+        // together; a re-rank that gives the slot to a concurrent equip takes the jutsu
+        // back out of the loadout.
+        const [kept, synced] = await Promise.all([
+          rollbackEquipIfOverCap(equipArgs),
+          loadout
+            ? appendJutsuIdToLoadoutAtomically({
+                client: ctx.drizzle,
+                loadoutId: loadout.id,
+                userId: ctx.userId,
+                jutsuId: userjutsuObj.jutsuId,
+                expectedJutsuIds: loadout.jutsuIds,
+              })
+            : undefined,
+        ]);
+        if (!kept) {
+          if (loadout && synced) {
+            await removeJutsuIdFromLoadoutAtomically({
+              client: ctx.drizzle,
+              loadoutId: loadout.id,
+              userId: ctx.userId,
+              jutsuId: userjutsuObj.jutsuId,
+            });
+          }
+          return errorResponse(
+            "Could not equip jutsu — an equip limit was reached. Please retry.",
+          );
+        }
+        // If sync fails, roll back the equip only when the active loadout still lacks this
+        // jutsu — membership is checked inside the UPDATE so a concurrent selectLoadout/equip
         // that already made state consistent cannot be clobbered (check-then-act window).
         if (loadout) {
-          const synced = await appendJutsuIdToLoadoutAtomically({
-            client: ctx.drizzle,
-            loadoutId: loadout.id,
-            userId: ctx.userId,
-            jutsuId: userjutsuObj.jutsuId,
-            expectedJutsuIds: loadout.jutsuIds,
-          });
           canProjectLoadout = synced === "snapshot";
           if (!synced) {
             const rolledBack = await updateUserJutsuForToggleEquip(
@@ -3125,14 +3160,22 @@ export type TryEquipUserJutsuResult = "equipped" | "already-equipped" | "cap-rea
  * back only when it sits outside the first-N kept slots for an exceeded cap
  * (so one concurrent racer keeps the slot).
  */
-export const tryEquipUserJutsuAtomically = async (args: {
-  client: DrizzleClient;
-  userId: string;
-  userJutsuId: string;
-  maxEquip: number;
-  flags: JutsuCapFlags;
-  caps: JutsuEquipCap[];
-}): Promise<TryEquipUserJutsuResult> => {
+export const tryEquipUserJutsuAtomically = async (
+  args: EquipUserJutsuArgs,
+): Promise<TryEquipUserJutsuResult> => {
+  const equipped = await equipUserJutsuUnderCaps(args);
+  if (equipped !== "equipped") return equipped;
+  const kept = await rollbackEquipIfOverCap(args);
+  return kept ? "equipped" : "cap-reached";
+};
+
+/**
+ * The guarded equip of `tryEquipUserJutsuAtomically` without its re-rank, for callers that
+ * run `rollbackEquipIfOverCap` next to other writes that need only the equip.
+ */
+export const equipUserJutsuUnderCaps = async (
+  args: EquipUserJutsuArgs,
+): Promise<TryEquipUserJutsuResult> => {
   const { client, userId, userJutsuId, maxEquip, flags, caps } = args;
 
   const result = await retryOnDeadlock(async () =>
@@ -3150,16 +3193,16 @@ export const tryEquipUserJutsuAtomically = async (args: {
     const [row] = await selectUserJutsuEquipped(client, userJutsuId, userId);
     return row?.equipped ? "already-equipped" : "cap-reached";
   }
+  return "equipped";
+};
 
-  const kept = await rollbackEquipIfOverCap({
-    client,
-    userId,
-    userJutsuId,
-    maxEquip,
-    flags,
-    caps,
-  });
-  return kept ? "equipped" : "cap-reached";
+type EquipUserJutsuArgs = {
+  client: DrizzleClient;
+  userId: string;
+  userJutsuId: string;
+  maxEquip: number;
+  flags: JutsuCapFlags;
+  caps: JutsuEquipCap[];
 };
 
 /**

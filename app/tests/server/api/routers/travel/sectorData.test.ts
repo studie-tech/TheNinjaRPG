@@ -290,7 +290,7 @@ describe("travel.getSectorData query scheduling", () => {
     const test = makeCaller({ placements: [placement(STALE_SECTOR)] });
     const result = await test.caller.getSectorData({ sector: STALE_SECTOR });
     expect(result.users.map((u) => u.userId)).toEqual([`player-${SECTOR}`, "viewer"]);
-    expect(result.village?.id).toBe(`village-${SECTOR}`);
+    expect(result.villageRevision).toEqual(expect.any(String));
     expect(result.sectorData?.sector).toBe(SECTOR);
     expect(result.overworldAis).toEqual([]);
     expect(test.history).toHaveBeenCalledTimes(2);
@@ -328,7 +328,7 @@ describe("travel.getSectorData query scheduling", () => {
       });
       expect(await test.caller.getSectorData({ sector: STALE_SECTOR })).toEqual({
         users: [],
-        village: null,
+        villageRevision: null,
         sectorData: null,
         warData: null,
         overworldAis: [],

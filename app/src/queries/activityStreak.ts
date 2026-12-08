@@ -2,7 +2,7 @@
  * Database access for activity streak; authorization and transaction scopes stay in callers.
  */
 import type { SQL } from "drizzle-orm";
-import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { COST_STREAK_CATCHUP_DAY } from "@/drizzle/constants";
 import {
@@ -19,33 +19,24 @@ import type {
   StreakDayRewardType,
 } from "@/validators/activityStreak";
 
-/** Build the `userStreakProgress` listing for `getUserStreaks`, using predicates on `userId`. */
+/**
+ * Build the `userStreakProgress` listing for `getUserStreaks`, using predicates on `userId`.
+ * Configurations come from the active streak configuration cache.
+ */
 export const listUserStreakProgressForGetUserStreaks = (
   client: Pick<DrizzleClient, "query">,
   ctx: { userId: string },
 ) =>
   client.query.userStreakProgress.findMany({
     where: eq(userStreakProgress.userId, ctx.userId),
-    with: {
-      config: {
-        with: {
-          rewards: true,
-        },
-      },
-    },
   });
 
-/** Build the `activityStreakConfig` lookup for `getUserStreaks`, using predicates on `streakType` and `isActive`. */
-export const findActivityStreakConfigForGetUserStreaks = (
-  client: Pick<DrizzleClient, "query">,
-) =>
-  client.query.activityStreakConfig.findFirst({
-    where: and(
-      eq(activityStreakConfig.streakType, "RECURRING"),
-      eq(activityStreakConfig.isActive, true),
-    ),
+/** Build the listing of active streak configurations with their day rewards, in day order. */
+export const listActiveStreakConfigs = (client: Pick<DrizzleClient, "query">) =>
+  client.query.activityStreakConfig.findMany({
+    where: eq(activityStreakConfig.isActive, true),
     with: {
-      rewards: true,
+      rewards: { orderBy: asc(activityStreakReward.dayNumber) },
     },
   });
 

@@ -30,7 +30,7 @@ import {
   upgradeTradeRoute,
 } from "@/queries/tradeRoute";
 import { fetchVillage } from "@/queries/village";
-import { listOpenWars } from "@/queries/warehouse";
+import { findTradeViewer, listOpenWars } from "@/queries/warehouse";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -64,17 +64,18 @@ export const tradeRouteRouter = createTRPCRouter({
   getRoutes: protectedProcedure
     .meta({ mcp: { description: "List your village's trade routes and partners" } })
     .query(async ({ ctx }) => {
-      const user = await fetchUser(ctx.drizzle, ctx.userId);
-      if (!user.villageId) return null;
-      const [villageData, routes, partners, relationships, wars] = await Promise.all([
-        fetchVillage(ctx.drizzle, user.villageId),
-        listVillageRoutes(ctx.drizzle, user.villageId),
+      const user = await findTradeViewer(ctx.drizzle, ctx.userId, {
+        columns: { id: true, kageId: true, type: true },
+      });
+      const villageData = user.village;
+      if (!user.villageId || !villageData) return null;
+      const villageId = villageData.id;
+      const [routes, partners, relationships, wars] = await Promise.all([
+        listVillageRoutes(ctx.drizzle, villageId),
         listWarehouseVillages(ctx.drizzle),
         listVillageRelationships(ctx.drizzle),
         listOpenWars(ctx.drizzle),
       ]);
-      if (!villageData) return null;
-      const villageId = villageData.id;
       const names = new Map(partners.map((row) => [row.id, row.name]));
       const openPartners = new Set(
         routes.map((route) =>

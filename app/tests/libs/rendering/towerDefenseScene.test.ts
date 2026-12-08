@@ -8,6 +8,7 @@ import {
 } from "pixi.js";
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import * as animationTextures from "@/libs/rendering/animationTextures";
+import { AMBIENT_FRAME_RATE, MAX_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import * as character from "@/libs/rendering/primitives/character";
 import type { GameFrame, GameRenderer } from "@/libs/rendering/runtime";
 import * as runtime from "@/libs/rendering/runtime";
@@ -248,14 +249,31 @@ describe("tower defense frame loop", () => {
     await createTowerDefenseScene(sceneOptions(viewOf(state)));
     const animating = game.setAnimating as ReturnType<typeof vi.fn>;
     frame();
-    expect(animating).toHaveBeenLastCalledWith(true);
+    expect(animating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
     state.over = true;
     frame();
-    expect(animating).toHaveBeenLastCalledWith(true);
+    expect(animating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
     frame(1_000);
-    expect(animating).toHaveBeenLastCalledWith(true);
+    expect(animating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
     frame(1_500);
-    expect(animating).toHaveBeenLastCalledWith(false);
+    expect(animating).toHaveBeenLastCalledWith(false, MAX_FRAME_RATE);
+  });
+
+  it("keeps only ambient motion under a draft and forwards pauses to the renderer", async () => {
+    const { game, frame } = fakeRenderer();
+    const state = runWithEnemies(1);
+    const scene = await createTowerDefenseScene(sceneOptions(viewOf(state)));
+    const animating = game.setAnimating as ReturnType<typeof vi.fn>;
+    frame();
+    expect(animating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
+    state.offer = [];
+    frame();
+    expect(animating).toHaveBeenLastCalledWith(true, AMBIENT_FRAME_RATE);
+    state.offer = null;
+    frame();
+    expect(animating).toHaveBeenLastCalledWith(true, MAX_FRAME_RATE);
+    scene.setPaused(true);
+    expect(game.setPaused).toHaveBeenCalledWith(true);
   });
 });
 
@@ -357,6 +375,7 @@ const fakeRenderer = (options: { characterCatalog?: CharacterCatalog } = {}) => 
       owned.delete(dispose);
     },
     setAnimating: vi.fn(),
+    setPaused: vi.fn(),
     invalidate: vi.fn(),
     setUpdate: (callback: typeof update) => {
       update = callback;

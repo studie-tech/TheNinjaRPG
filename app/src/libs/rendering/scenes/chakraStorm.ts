@@ -37,6 +37,7 @@ import {
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { characterFacing } from "@/libs/characterSprites/catalog";
 import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
+import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
 import {
   createLayeredCharacter,
   type LayeredCharacter,
@@ -849,9 +850,15 @@ export const createChakraStormScene = async (options: {
       screenFlash.alpha = shake.overlay?.alpha ?? 0;
       drawPointers(state, cameraX, cameraY, now);
 
+      // A draft holds the run still, so the field under it keeps only its ambient motion.
       if (state.over) overSince ??= now;
       else overSince = null;
-      game.setAnimating(overSince === null || now - overSince < GAME_OVER_SETTLE_MS);
+      game.setAnimating(
+        overSince === null || now - overSince < GAME_OVER_SETTLE_MS,
+        state.draft && !state.over
+          ? waitingFrameRate(frame.reducedMotion)
+          : MAX_FRAME_RATE,
+      );
     });
 
     const dressProjectile = (
@@ -1210,7 +1217,11 @@ export const createChakraStormScene = async (options: {
       }
     };
 
-    return { dispose: game.dispose };
+    return {
+      dispose: game.dispose,
+      /** A paused run keeps its last frame on screen and draws nothing until it resumes. */
+      setPaused: game.setPaused,
+    };
   } catch (error) {
     game.dispose();
     throw error;

@@ -18,14 +18,17 @@ const fixture = () => {
     return "OK";
   });
   const get = vi.fn(async (key: string) => entries.get(key) ?? null);
-  const store = createCombatCompletionStore({ get, set } as unknown as Redis);
+  const mget = vi.fn(async (...keys: string[]) =>
+    keys.map((key) => entries.get(key) ?? null),
+  );
+  const store = createCombatCompletionStore({ get, set, mget } as unknown as Redis);
   const battle = makeCompleteBattle({
     id: "arena-result",
     battleType: "ARENA",
     updatedAt: new Date("2026-11-06T10:00:00Z"),
   }) as unknown as ReturnedBattle;
   const result = { outcome: "Won", money: 58, experience: 5.45 } as CombatResult;
-  return { store, battle, result, get, set, entries };
+  return { store, battle, result, get, mget, set, entries };
 };
 
 it("retains a dated arena result for ten minutes and permits repeated display without consuming it", async () => {
@@ -42,6 +45,7 @@ it("retains a dated arena result for ten minutes and permits repeated display wi
 it("never returns another player's receipt or a different battle's result", async () => {
   vi.useFakeTimers();
   const { store, battle, result } = fixture();
+  await store.expect(battle, result);
   await store.save("player", battle, result);
   const otherPlayer = store.recover("other-player", battle.id);
   await Promise.resolve();
@@ -56,28 +60,46 @@ it("never returns another player's receipt or a different battle's result", asyn
 it("waits for the winning request to finish publishing its result", async () => {
   vi.useFakeTimers();
   const { store, battle, result } = fixture();
+  await store.expect(battle, result);
   const recovery = store.recover("player", battle.id);
   await store.save("player", battle, result);
   vi.runAllTimers();
   expect(await recovery).toEqual({ battle, result });
 });
 
-it("adds no receipt writes for ongoing turns or other battle types", async () => {
+it("answers a missing battle with one read when no finishing claim marked it pending", async () => {
+  const { store, battle, mget } = fixture();
+  const timeout = vi.spyOn(globalThis, "setTimeout");
+  expect(await store.recover("player", battle.id)).toBeNull();
+  expect(mget).toHaveBeenCalledTimes(1);
+  expect(timeout).not.toHaveBeenCalled();
+});
+
+it("adds no receipt or pending writes for ongoing turns or other battle types", async () => {
   const { store, battle, result, set } = fixture();
+  await store.expect(battle, null);
+  await store.expect({ ...battle, battleType: "COMBAT" }, result);
   await store.save("player", battle, null);
   await store.save("player", { ...battle, battleType: "COMBAT" }, result);
   expect(set).not.toHaveBeenCalled();
 });
 
+it("marks a finishing arena battle pending for a bounded time", async () => {
+  const { store, battle, result, set } = fixture();
+  await store.expect(battle, result);
+  expect(set).toHaveBeenCalledWith(expect.stringContaining(battle.id), 1, { ex: 30 });
+});
+
 it("keeps committed action responses usable when receipt storage is unavailable", async () => {
-  const { store, battle, result, get, set } = fixture();
+  const { store, battle, result, mget, set } = fixture();
   const report = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
   set.mockRejectedValue(new Error("Redis unavailable"));
-  get.mockRejectedValue(new Error("Redis unavailable"));
+  mget.mockRejectedValue(new Error("Redis unavailable"));
+  await expect(store.expect(battle, result)).resolves.toBeUndefined();
   await expect(store.save("player", battle, result)).resolves.toBeUndefined();
   expect(await store.recover("player", battle.id)).toBeNull();
-  expect(get).toHaveBeenCalledTimes(1);
-  expect(report).toHaveBeenCalledTimes(2);
+  expect(mget).toHaveBeenCalledTimes(1);
+  expect(report).toHaveBeenCalledTimes(3);
 });
 
 it.skipIf(!hasLocalRedis)(
@@ -87,8 +109,10 @@ it.skipIf(!hasLocalRedis)(
     const { battle, result } = fixture();
     const store = createCombatCompletionStore(redis);
     try {
+      await store.expect(battle, result);
       await store.save("player", battle, result);
       expect(await store.recover("player", battle.id)).toEqual({ battle, result });
+      expect(await store.recover("player", "unmarked-battle")).toBeNull();
       const [key] = await redis.keys("combat-completion:*");
       expect(key).toBeDefined();
       const ttl = await redis.ttl(key!);

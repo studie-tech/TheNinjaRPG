@@ -237,12 +237,12 @@ describeWithDatabase("ranked queue ownership across clan cleanup", () => {
       async () => {
         expect(await queueRows()).toHaveLength(2);
         const member = callerForDatabase(pvpRankRouter, "member", db);
-        expect(await member.getRankedPvpQueue()).toMatchObject({
-          inQueue: false,
-          queueCount: 1,
-        });
+        expect(await member.getRankedPvpQueue()).toMatchObject({ inQueue: false });
         expect(await member.getRankedQueueCount()).toBe(1);
-        expect((await member.checkRankedPvpMatches()).success).toBe(false);
+        expect(await member.checkRankedPvpMatches()).toMatchObject({
+          success: false,
+          inQueue: false,
+        });
         expect(
           (await callerForDatabase(pvpRankRouter, "leader", db).checkRankedPvpMatches())
             .success,
@@ -272,14 +272,15 @@ describeWithDatabase("ranked queue ownership across clan cleanup", () => {
     expect(await member.checkRankedPvpMatches()).toMatchObject({
       success: true,
       message: "Match found!",
+      inQueue: false,
     });
     expect(await queueRows()).toHaveLength(0);
     expect(await member.getRankedQueueCount()).toBe(0);
-    expect(Pusher.prototype.trigger).toHaveBeenCalledWith(
-      "ranked-queue",
-      "updated",
-      {},
-    );
+    // The writer publishes the count it read after committing the removal.
+    expect(Pusher.prototype.trigger).toHaveBeenCalledWith("ranked-queue", "updated", {
+      count: 0,
+      at: expect.any(Number),
+    });
   });
 
   it("logs every pick of both loadouts, counting selections they share", async () => {
@@ -411,10 +412,11 @@ describeWithDatabase("ranked queue ownership across clan cleanup", () => {
       .values({ id: "abandoned", userId: "member", rankedLp: 1000, hasClaimed: false });
     const caller = callerForDatabase(pvpRankRouter, "member", db);
     expect((await caller.queueForRankedPvp()).success).toBe(true);
-    expect(await caller.getRankedPvpQueue()).toMatchObject({
+    expect(await caller.getRankedPvpQueue()).toEqual({
       inQueue: true,
-      queueCount: 1,
+      createdAt: expect.any(Date),
     });
+    expect(await caller.getRankedQueueCount()).toBe(1);
     expect(await queueRows()).toHaveLength(2);
     expect((await caller.leaveRankedPvpQueue()).success).toBe(true);
     expect(await storedUser()).toMatchObject({ status: "AWAKE" });

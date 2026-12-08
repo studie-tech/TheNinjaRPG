@@ -38,8 +38,8 @@ import {
 import { queueEnergy } from "../../../setup/queues";
 import {
   beforeStatements,
-  beforeTransaction,
   failStatements,
+  inTransactions,
 } from "../../../setup/statements";
 import {
   callerFor,
@@ -141,11 +141,14 @@ describeWithDatabase("Cooking production and consumption", () => {
     async (quantity) => {
       const db = await getTestDatabase();
       await db.update(userItem).set({ quantity }).where(eq(userItem.id, "rice-stack"));
-      const listing = beforeTransaction(db, () =>
-        db
-          .update(userItem)
-          .set({ isInAuction: true })
-          .where(eq(userItem.id, "rice-stack")),
+      const listing = inTransactions(db, (tx) =>
+        beforeStatements(tx, userItem, [
+          () =>
+            db
+              .update(userItem)
+              .set({ isInAuction: true })
+              .where(eq(userItem.id, "rice-stack")),
+        ]),
       );
       const before = await readUser();
 
@@ -169,6 +172,69 @@ describeWithDatabase("Cooking production and consumption", () => {
       expect((await readUser())?.updatedAt).toEqual(before?.updatedAt);
     },
   );
+
+  it("keeps materials when the profile changes before the craft claims it", async () => {
+    const db = await getTestDatabase();
+    const changed = inTransactions(db, (tx) =>
+      beforeStatements(
+        tx,
+        userData,
+        [
+          () =>
+            db
+              .update(userData)
+              .set({ updatedAt: new Date(Date.now() + 60_000) })
+              .where(eq(userData.userId, userId)),
+        ],
+        { when: (values) => "craftingExperience" in values },
+      ),
+    );
+
+    const result = await callerForDatabase(occupationRouter, userId, changed).craftItem(
+      {
+        itemId: "meal",
+        quantity: 1,
+      },
+    );
+
+    expect(result).toMatchObject({
+      success: false,
+      message: "Could not start crafting — state changed, please try again",
+    });
+    expect(await materials()).toMatchObject([{ id: "rice-stack", quantity: 20 }]);
+    expect(
+      await db.query.userItem.findMany({ where: eq(userItem.itemId, "meal") }),
+    ).toEqual([]);
+    expect(await db.query.userCookingJob.findMany()).toEqual([]);
+  });
+
+  it.each([
+    { label: "output", table: userItem },
+    { label: "cooking receipt", table: userCookingJob },
+  ])("rolls back the craft when its $label cannot be inserted", async ({ table }) => {
+    const db = await getTestDatabase();
+    const before = await readUser();
+    const failing = inTransactions(db, (tx) =>
+      failStatements(tx, table, 1, { operations: ["insert"] }),
+    );
+    await expect(
+      callerForDatabase(occupationRouter, userId, failing).craftItem({
+        itemId: "meal",
+        quantity: 1,
+      }),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(await materials()).toMatchObject([{ id: "rice-stack", quantity: 20 }]);
+    expect(
+      await db.query.userItem.findMany({ where: eq(userItem.itemId, "meal") }),
+    ).toEqual([]);
+    expect(await db.query.userCookingJob.findMany()).toEqual([]);
+    expect(await readUser()).toMatchObject({
+      updatedAt: before!.updatedAt,
+      craftingExperience: before!.craftingExperience,
+      cookingExperience: before!.cookingExperience,
+      questData: before!.questData,
+    });
+  });
 
   it("returns active cooking receipts and queued rows without a getUser refetch", async () => {
     const db = await getTestDatabase();

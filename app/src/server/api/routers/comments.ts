@@ -44,7 +44,6 @@ import {
   findUserDataForGetUserConversations,
   findUserDataForPostAsSender,
   findUserDataForReactConversationComment,
-  findUserDataForSendTypingIndicator,
   insertConversationComment,
   insertConversationForCreateConvo,
   insertSupportTicketActivityForUpdateSupportTicketStatusAfterComment,
@@ -57,6 +56,7 @@ import {
   noConversationMembersLeft,
   selectConversationCommentForFetchConversationComment,
   selectConversationCommentForGetConversationComments,
+  selectTypingContextForSendTypingIndicator,
   updateConversationCommentForEditConversationComment,
   updateConversationCommentForReactConversationComment,
   updateConversationForCreateConversationComment,
@@ -352,18 +352,19 @@ export const commentsRouter = createTRPCRouter({
         commentId: z.string(),
         conversationId: z.string().min(1).optional(),
         markRead: z.boolean().optional(),
+        /** The client's view of the conversation; it only skips the member lookup. */
+        isPublic: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const loadConvo = (id: string) =>
+        fetchConversation({ client: ctx.drizzle, id, userId: ctx.userId });
+      // A public conversation's visibility and the reader's policy arrive with the
+      // comment, so only a conversation the client knows as private loads its members.
+      const preload = input.conversationId && !input.isPublic;
       const [comment, initialConvo] = await Promise.all([
         selectConversationCommentForFetchConversationComment(ctx.drizzle, ctx, input),
-        input.conversationId
-          ? fetchConversation({
-              client: ctx.drizzle,
-              id: input.conversationId,
-              userId: ctx.userId,
-            })
-          : undefined,
+        preload && input.conversationId ? loadConvo(input.conversationId) : undefined,
       ]);
       const found = comment[0];
       if (
@@ -371,26 +372,33 @@ export const commentsRouter = createTRPCRouter({
         (input.conversationId && found.conversationId !== input.conversationId)
       )
         return null;
+      const { readerRole, conversation: joined, readerPolicy, ...result } = found;
+      const answer = (lastReadAt?: Date) => ({
+        ...result,
+        ...(lastReadAt && { lastReadAt }),
+      });
+      // Everyone may read a public conversation unless their own rules close it, and
+      // reading one records no read position.
+      if (joined?.isPublic) {
+        const restriction = conversationReadRestriction(readerPolicy ?? undefined, {
+          ...joined,
+          users: [],
+        });
+        return restriction ? null : answer();
+      }
       // Open tabs may still send only the comment ID; preserve their authorized read path.
-      const convo = input.conversationId
-        ? initialConvo
-        : await fetchConversation({
-            client: ctx.drizzle,
-            id: found.conversationId,
-            userId: ctx.userId,
-          });
+      const convo = preload ? initialConvo : await loadConvo(found.conversationId);
       if (
         !convo ||
         convo.readRestriction ||
-        !canViewConversation(convo, ctx.userId, found.readerRole)
+        !canViewConversation(convo, ctx.userId, readerRole)
       )
         return null;
       const lastReadAt = input.markRead && !convo.isPublic ? new Date() : undefined;
       if (lastReadAt) {
         await updateUserConversationReadAt(ctx.drizzle, ctx, convo, lastReadAt);
       }
-      const { readerRole: _readerRole, ...result } = found;
-      return { ...result, ...(lastReadAt && { lastReadAt }) };
+      return answer(lastReadAt);
     }),
   getConversationComments: protectedProcedure
     .meta({ mcp: { description: "Get messages in a conversation" } })
@@ -770,23 +778,34 @@ export const commentsRouter = createTRPCRouter({
     .input(z.object({ conversationId: z.string() }))
     .use(ratelimitMiddleware)
     .mutation(async ({ ctx, input }) => {
-      const [user, convo] = await Promise.all([
-        findUserDataForSendTypingIndicator(ctx.drizzle, ctx),
-        fetchConversation({
-          client: ctx.drizzle,
-          id: input.conversationId,
-          userId: ctx.userId,
-        }),
-      ]);
-      if (!user || !convo || !canViewConversation(convo, ctx.userId, user.role))
-        return errorResponse("Conversation not found");
-      if (convo.sendRestriction) return errorResponse(convo.sendRestriction);
+      const [typist] = await selectTypingContextForSendTypingIndicator(
+        ctx.drizzle,
+        ctx,
+        input.conversationId,
+      );
+      if (!typist?.conversation) return errorResponse("Conversation not found");
+      // Anyone may type in a public conversation unless their own rules close it; other
+      // conversations check membership and every participant's rules.
+      const restriction = typist.conversation.isPublic
+        ? conversationReadRestriction(typist.policy ?? undefined, {
+            ...typist.conversation,
+            users: [],
+          })
+        : await privateTypingRestriction(
+            ctx.drizzle,
+            ctx.userId,
+            typist.role,
+            typist.conversation.id,
+          );
+      if (restriction) return errorResponse(restriction);
       const pusher = getServerPusher();
-      void pusher.trigger(input.conversationId, "event", {
-        message: "typing",
-        fromId: ctx.userId,
-        username: user.username,
-      });
+      after(() =>
+        pusher.trigger(input.conversationId, "event", {
+          message: "typing",
+          fromId: ctx.userId,
+          username: typist.username,
+        }),
+      );
       return { success: true };
     }),
   editConversationComment: protectedProcedure
@@ -964,6 +983,22 @@ export const fetchConversation = async (params: FetchConvoOptions) => {
     supportTicketCreatorId: linkedSupportTicket?.createdByUserId ?? null,
     ...(includeSupportTicket && { supportTicket: linkedSupportTicket }),
   };
+};
+
+/**
+ * The reason a member may not type in a conversation that is not public, or null.
+ * Non-members are told the conversation does not exist.
+ */
+const privateTypingRestriction = async (
+  client: DrizzleClient,
+  userId: string,
+  role: UserRole,
+  conversationId: string,
+) => {
+  const convo = await fetchConversation({ client, id: conversationId, userId });
+  if (!convo || !canViewConversation(convo, userId, role))
+    return "Conversation not found";
+  return convo.sendRestriction;
 };
 
 /**

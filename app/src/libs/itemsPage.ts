@@ -5,12 +5,7 @@ import {
   ItemSlotTypes,
   ItemTypes,
 } from "@/drizzle/constants";
-import type {
-  Item,
-  UserData,
-  UserItemWithRelations,
-  VillageStructure,
-} from "@/drizzle/schema";
+import type { Item, UserData, UserItemWithRelations } from "@/drizzle/schema";
 import { canDropFarmSeed } from "@/libs/farming";
 import {
   applyActiveVariant,
@@ -34,6 +29,7 @@ import {
 } from "@/libs/item";
 import { needsInventoryRepair } from "@/libs/repair";
 import { capitalizeFirstLetter } from "@/utils/string";
+import type { ProfileVillageStructure } from "@/utils/village";
 
 /** Supported backpack sort choices and their player-facing labels. */
 export const BACKPACK_SORTS: { value: BackpackSort; label: string }[] = [
@@ -287,7 +283,7 @@ export const toggleRarityPick = (
 export const bulkSellTotals = (
   items: UserItemWithRelations[],
   user: UserData,
-  structures: VillageStructure[] | undefined,
+  structures: ProfileVillageStructure[] | undefined,
 ) => {
   const totals = { ryo: 0, sellCount: 0, dropCount: 0 };
   for (const ui of items) {

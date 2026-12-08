@@ -57,6 +57,7 @@ export const ElderHall: React.FC<{
           refetchHistory(),
           refetchVotes(),
           apiUtils.kage.getElders.invalidate(),
+          apiUtils.village.getLeadership.invalidate(),
           apiUtils.village.get.invalidate(),
         ]);
       }
@@ -76,8 +77,8 @@ export const ElderHall: React.FC<{
     { staleTime: 10000, enabled: !!user.villageId },
   );
 
-  // Fetch village for kage lock check
-  const { data: villageData } = api.village.get.useQuery(
+  // Poll only the leadership the kage lock check reads, not the village's structures
+  const { data: leadership } = api.village.getLeadership.useQuery(
     { id: user.villageId ?? "" },
     { staleTime: 10000, enabled: !!user.villageId, refetchInterval: 15_000 },
   );
@@ -124,6 +125,7 @@ export const ElderHall: React.FC<{
         await Promise.all([
           refetchVotes(),
           refetchHistory(),
+          apiUtils.village.getLeadership.invalidate(),
           apiUtils.village.get.invalidate(),
         ]);
       },
@@ -131,11 +133,11 @@ export const ElderHall: React.FC<{
 
   // Derived
   const isElder = user.isElder;
-  const isKage = user.userId === villageData?.villageData.kageId;
+  const isKage = user.userId === leadership?.kageId;
   const pendingVotes = elderVotes?.filter((v) => v.status === "PENDING") ?? [];
   const pendingWarVotes = pendingVotes.filter((v) => v.type === "WAR_DECLARATION");
   const pendingKageVotes = pendingVotes.filter((v) => v.type === "KAGE_REMOVAL");
-  const kageId = villageData?.villageData.kageId;
+  const kageId = leadership?.kageId;
   const eldersExcludingKage = elders?.filter((e) => e.userId !== kageId);
   const removalQuorum =
     Math.floor((eldersExcludingKage?.length ?? ELDER_MIN_VOTING_COUNT) / 2) + 1;
@@ -143,7 +145,7 @@ export const ElderHall: React.FC<{
     (eldersExcludingKage?.length ?? 0) >= ELDER_MIN_VOTING_COUNT;
 
   // Elders can only initiate removal after the current kage's protected tenure.
-  const leaderUpdatedAt = villageData?.villageData.leaderUpdatedAt;
+  const leaderUpdatedAt = leadership?.leaderUpdatedAt;
   const lockExpiry = leaderUpdatedAt
     ? new Date(leaderUpdatedAt.getTime() + KAGE_ELDER_REMOVAL_LOCK_SECS * 1000)
     : null;
@@ -270,7 +272,7 @@ export const ElderHall: React.FC<{
                       {clan.name}
                     </Link>
                     <div className="text-muted-foreground text-sm">
-                      {clan.members.length} members
+                      {clan.memberCount} members
                     </div>
                   </div>
                 </div>
@@ -544,7 +546,7 @@ export const ElderHall: React.FC<{
                     </p>
                   )}
                   {isElder &&
-                    !villageData?.villageData.kageId &&
+                    !leadership?.kageId &&
                     motion.status === "APPROVED" &&
                     motion.resolvedAt &&
                     motion.resolvedAt.getTime() === leaderUpdatedAt?.getTime() &&

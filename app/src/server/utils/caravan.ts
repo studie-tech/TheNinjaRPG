@@ -328,7 +328,7 @@ export const notifyPlayers = (
 
 /** Kage and Elders manage a village's agreements and caravans. */
 export const canManageTrade = (
-  user: UserData,
+  user: Pick<UserData, "userId" | "villageId" | "isBanned" | "isElder" | "isAi">,
   villageData: { id: string; kageId: string },
 ) =>
   !user.isBanned &&

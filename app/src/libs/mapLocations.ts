@@ -10,9 +10,33 @@ import { calculateContentDiff } from "@/utils/diff";
 import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { stripHtmlPreview } from "@/utils/string";
 import { getUtcDayKey, hasEndDatePassed } from "@/utils/time";
-import type { MapLocation } from "@/validators/mapLocation";
+import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 import { mapLocationFields } from "@/validators/mapLocation";
 import type { AllObjectivesType, QuestTrackerType } from "@/validators/objectives";
+
+/**
+ * The travel views a map-content broadcast makes stale. A quest edit reloads the profile only
+ * for a player running that quest, whose private scenery the profile carries; an event
+ * without a kind refreshes everything.
+ */
+export const getMapContentRefresh = (
+  event: MapContentEvent,
+  userQuests: readonly Pick<UserQuest, "questId" | "completed" | "endAt">[] | undefined,
+) => {
+  const isRunning = (entry: Pick<UserQuest, "questId" | "completed" | "endAt">) =>
+    !entry.completed && !entry.endAt;
+  const runsQuest = (userQuests ?? []).some(
+    (entry) =>
+      isRunning(entry) &&
+      (!event.kind || (event.kind === "quest" && entry.questId === event.questId)),
+  );
+  return {
+    publicLocations: !event.kind || event.kind === "quest",
+    mapAssets: !event.kind || event.kind === "mapAsset",
+    dungeons: !event.kind || event.kind === "dungeon",
+    profile: (!event.kind || event.kind === "quest") && runsQuest,
+  };
+};
 
 /** Cosmetic map and designer edits preserve accepted quest runs. */
 export const isQuestPresentationOnlyChange = <

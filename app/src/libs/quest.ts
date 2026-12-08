@@ -24,7 +24,11 @@ import {
   isSupportedOverworldBindingTask,
   pickPlaceableSector,
 } from "@/libs/overworldAi";
-import { getUnscaledLevel, isAvailableUserQuests } from "@/libs/quest/availability";
+import {
+  getUnscaledLevel,
+  isAvailableUserQuests,
+  type QuestAvailabilityUser,
+} from "@/libs/quest/availability";
 import { recordPartyContributions } from "@/libs/questParty";
 import {
   getIsolatedPyramid,
@@ -61,10 +65,11 @@ import {
 
 /** Select playable definitions; raw history remains available for isolation and recovery controls. */
 export const getUserQuests = (
-  user: UserData & {
-    userQuests: UserQuest[];
-    completedQuests: { id: string; questId: string; completed?: number }[];
-  },
+  user: QuestAvailabilityUser &
+    Pick<UserData, "petTask"> & {
+      userQuests: UserQuest[];
+      completedQuests: { id: string; questId: string; completed?: number }[];
+    },
 ) => {
   const userQuests =
     user?.userQuests
@@ -78,7 +83,7 @@ export const getUserQuests = (
 
 /** Whether an active quest has an unfinished objective with this task. */
 export const hasOpenTask = (
-  user: Parameters<typeof getUserQuests>[0],
+  user: Parameters<typeof getUserQuests>[0] & Pick<UserData, "questData">,
   task: AllObjectivesType["task"],
 ) =>
   getUserQuests(user).some((quest) =>

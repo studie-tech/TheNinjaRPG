@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import {
   getGlobeQuestGoals,
+  getMapContentRefresh,
   getQuestMapLocations,
   groupMapLocations,
   publicQuestLocations,
@@ -63,6 +64,52 @@ const user = (goals: unknown[], overrides = {}) =>
     ...overrides,
   }) as unknown as NonNullable<UserWithRelations>;
 const arrival = { id: "arrival", sector: 724, longitude: 4, latitude: 5, done: false };
+
+describe("map-content broadcasts", () => {
+  const running = [
+    { questId: "running", completed: 0, endAt: null },
+    { questId: "finished", completed: 1, endAt: null },
+  ];
+
+  it("reloads the profile only for a player running the edited quest", () => {
+    expect(
+      getMapContentRefresh({ revision: 1, kind: "quest", questId: "running" }, running),
+    ).toEqual({
+      publicLocations: true,
+      mapAssets: false,
+      dungeons: false,
+      profile: true,
+    });
+    for (const questId of ["finished", "elsewhere"])
+      expect(
+        getMapContentRefresh({ revision: 1, kind: "quest", questId }, running).profile,
+      ).toBe(false);
+  });
+
+  it("refreshes only the dungeon entrances or the asset library for their edits", () => {
+    expect(getMapContentRefresh({ revision: 1, kind: "dungeon" }, running)).toEqual({
+      publicLocations: false,
+      mapAssets: false,
+      dungeons: true,
+      profile: false,
+    });
+    expect(getMapContentRefresh({ revision: 1, kind: "mapAsset" }, running)).toEqual({
+      publicLocations: false,
+      mapAssets: true,
+      dungeons: false,
+      profile: false,
+    });
+  });
+
+  it("refreshes everything for an event that names no kind", () => {
+    expect(getMapContentRefresh({ revision: 1 }, running)).toEqual({
+      publicLocations: true,
+      mapAssets: true,
+      dungeons: true,
+      profile: true,
+    });
+  });
+});
 
 describe("public quest landmarks", () => {
   it("returns only neutral presentation, with no descriptions, rewards, or branches from the quest", () => {

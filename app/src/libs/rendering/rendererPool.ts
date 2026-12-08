@@ -1,7 +1,6 @@
 import type { WebGLRenderer } from "pixi.js";
-import type { RendererSurface } from "@/libs/rendering/telemetry";
 
-/** How long a released renderer waits for the next scene of its surface. */
+/** How long a released renderer waits for the next scene. */
 const PARKED_RENDERER_MS = 30_000;
 
 let parked: ParkedRenderer | null = null;
@@ -9,22 +8,19 @@ let parked: ParkedRenderer | null = null;
 let activeScenes = 0;
 
 /**
- * Starts a scene's hold on a renderer: hands over the parked renderer when it suits this
- * scene, so the next scene of the same surface (the next battle after a result screen)
- * reuses its WebGL context with its linked shader programs and the uploaded textures that
- * are still cached, instead of creating, compiling and uploading them again. Any other
- * parked renderer is destroyed. Every call is paired with one releaseRenderer.
- * `isAlpha` is the context's immutable transparent-backbuffer attribute.
+ * Starts a scene's hold on a renderer: hands over the parked renderer when its context
+ * suits this scene, so the next scene (the next battle after a result screen, or travel
+ * after a battle) reuses its WebGL context with its linked shader programs and the uploaded
+ * textures that are still cached, instead of creating, compiling and uploading them again.
+ * Every scene renderer is built with the same context settings, so only the
+ * transparent-backbuffer attribute `isAlpha`, which a context cannot change, must match;
+ * any other parked renderer is destroyed. Every call is paired with one releaseRenderer.
  */
-export const takeParkedRenderer = (surface: RendererSurface, isAlpha: boolean) => {
+export const takeParkedRenderer = (isAlpha: boolean) => {
   activeScenes++;
   const entry = parked;
   if (!entry) return null;
-  if (
-    entry.surface !== surface ||
-    entry.isAlpha !== isAlpha ||
-    entry.renderer.context.isLost
-  ) {
+  if (entry.isAlpha !== isAlpha || entry.renderer.context.isLost) {
     destroyParkedRenderer();
     return null;
   }
@@ -36,11 +32,10 @@ export const takeParkedRenderer = (surface: RendererSurface, isAlpha: boolean) =
  * Ends a scene's hold. A reusable renderer waits detached from the page while no other
  * scene holds one; at most one renderer waits, and it is destroyed after
  * PARKED_RENDERER_MS, when the page is hidden, when its context is lost and when a scene
- * of another surface or context type starts. So a parked renderer never coexists with a
- * renderer of a newer scene.
+ * of another context type starts. So a parked renderer never coexists with a renderer of a
+ * newer scene.
  */
 export const releaseRenderer = (
-  surface: RendererSurface,
   renderer: WebGLRenderer,
   isAlpha: boolean,
   isReusable: boolean,
@@ -65,7 +60,6 @@ export const releaseRenderer = (
     { signal: listeners.signal },
   );
   parked = {
-    surface,
     renderer,
     isAlpha,
     listeners,
@@ -92,7 +86,6 @@ const detach = (entry: ParkedRenderer) => {
 };
 
 type ParkedRenderer = {
-  surface: RendererSurface;
   renderer: WebGLRenderer;
   isAlpha: boolean;
   listeners: AbortController;

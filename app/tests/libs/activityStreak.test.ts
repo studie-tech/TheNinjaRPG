@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { COST_STREAK_CATCHUP_DAY } from "@/drizzle/constants";
 import {
   type ActivityStreakPopupState,
+  compactStreakRewards,
   formatEventPassCost,
   getStreakClaimState,
   isActivityStreakPopupBlocking,
@@ -14,6 +15,8 @@ import {
   resolveStreakClaim,
   shouldFetchActivityStreaksForPopup,
 } from "@/libs/activityStreak";
+import { getRewardPreview } from "@/libs/objectives";
+import { ObjectiveReward } from "@/validators/rewards";
 
 describe("event pass completion history", () => {
   it("recognizes event-pass completion audit entries", () => {
@@ -403,5 +406,25 @@ describe("formatEventPassCost", () => {
     const free = { ryoCost: 0, repsCost: 0, seichiSilverCost: 0 };
     expect(formatEventPassCost(free, { separator: " " })).toBe("Free");
     expect(formatEventPassCost(free, { separator: ", ", free: "free" })).toBe("free");
+  });
+});
+
+describe("compact streak rewards", () => {
+  it("keeps only the fields that differ from their defaults", () => {
+    const rewards = ObjectiveReward.parse({
+      reward_money: 500,
+      reward_items: [{ ids: ["item"], number: 100, quantity: 2 }],
+    });
+    const compact = compactStreakRewards(rewards);
+    expect(compact).toEqual({
+      reward_money: 500,
+      reward_items: [{ ids: ["item"], number: 100, quantity: 2 }],
+    });
+    expect(ObjectiveReward.parse(compact)).toEqual(rewards);
+    expect(getRewardPreview(compact)).toBe(getRewardPreview(rewards));
+  });
+
+  it("compacts empty rewards to an empty object", () => {
+    expect(compactStreakRewards(ObjectiveReward.parse({}))).toEqual({});
   });
 });

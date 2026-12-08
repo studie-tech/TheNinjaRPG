@@ -195,10 +195,11 @@ export const updateBountyForCollect = (
   client: Pick<DrizzleClient, "update">,
   bountyId: string,
   userId: string,
+  collectedAt: Date,
 ) =>
   client
     .update(bounty)
-    .set({ collectedAt: new Date() })
+    .set({ collectedAt })
     .where(
       and(
         eq(bounty.id, bountyId),

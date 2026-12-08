@@ -52,6 +52,7 @@ import { activeWarAllyWhere } from "@/queries/war";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 import { addDays } from "@/utils/time";
+import type { BoostStructure } from "@/utils/village";
 
 /** Read expulsion authority and cooldown with the actor's home village in one query. */
 export const findVillageKickActor = (
@@ -208,6 +209,16 @@ export const fetchVillage = async (client: DrizzleClient, villageId: string) => 
   });
 };
 
+/** Build the lookup of a village's current Kage and the start of their tenure. */
+export const findVillageLeadership = (
+  client: Pick<DrizzleClient, "query">,
+  villageId: string,
+) =>
+  client.query.village.findFirst({
+    where: eq(village.id, villageId),
+    columns: { id: true, kageId: true, leaderUpdatedAt: true },
+  });
+
 /**
  * Fetches a sector village from the database.
  *
@@ -237,9 +248,16 @@ export const fetchSectorVillage = async (
   return result || null;
 };
 
-/** Fetch the village in a user's current sector, resolving the sector inside the statement. */
-export const fetchUserSectorVillage = async (client: DrizzleClient, userId: string) => {
+/**
+ * Fetch what `canAccessStructure` reads of the village in a user's current sector,
+ * resolving the sector inside the statement.
+ */
+export const fetchUserSectorVillageAccess = async (
+  client: DrizzleClient,
+  userId: string,
+) => {
   const result = await client.query.village.findFirst({
+    columns: { id: true, sector: true, type: true },
     where: inArray(
       village.sector,
       client
@@ -247,7 +265,11 @@ export const fetchUserSectorVillage = async (client: DrizzleClient, userId: stri
         .from(userData)
         .where(eq(userData.userId, userId)),
     ),
-    with: villageRelations,
+    with: {
+      relationshipA: true,
+      relationshipB: true,
+      structures: { columns: { route: true, allyAccess: true } },
+    },
   });
   return result || null;
 };
@@ -288,6 +310,27 @@ export const fetchStructures = async (
     where: eq(villageStructure.villageId, villageId ?? VILLAGE_SYNDICATE_ID),
   });
 };
+
+/** Build the village structure selection of the columns boost calculations read (`BoostStructure`). */
+export const listBoostStructures = (
+  client: Pick<DrizzleClient, "select">,
+  villageId?: string | null,
+) =>
+  client
+    .select(boostStructureColumns)
+    .from(villageStructure)
+    .where(eq(villageStructure.villageId, villageId ?? VILLAGE_SYNDICATE_ID));
+
+const boostStructureColumns = Object.fromEntries(
+  Object.entries(getTableColumns(villageStructure)).filter(
+    ([key]) =>
+      key.endsWith("PerLvl") ||
+      key === "level" ||
+      key === "temporaryLevelBonus" ||
+      key === "temporaryLevelBonusExpiresAt" ||
+      key === "raidBoostExpiresAt",
+  ),
+) as { [Key in keyof BoostStructure]: (typeof villageStructure)[Key] };
 
 /**
  * Counts the number of sectors a village has.

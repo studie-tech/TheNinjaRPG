@@ -59,6 +59,7 @@ const NewAiAvatar: React.FC = () => {
   // Queries & mutations
   const {
     data: userData,
+    canReadAccount,
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
@@ -84,7 +85,7 @@ const NewAiAvatar: React.FC = () => {
     },
   });
   const userAttributes = api.profile.getUserAttributes.useQuery(undefined, {
-    enabled: !!userData,
+    enabled: canReadAccount,
   });
 
   if (createAvatar.isPending) return <Loader explanation="Processing" />;

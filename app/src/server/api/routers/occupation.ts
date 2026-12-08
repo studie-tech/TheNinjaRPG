@@ -223,19 +223,19 @@ export const occupationRouter = createTRPCRouter({
       // Read userData before inventory. Every capacity mutation commits both rows
       // atomically and bumps updatedAt, so this ordering gives the later CAS a
       // consistent boundary even when another request commits between the reads.
-      // The refresh also starts any queued craft whose turn has come.
-      const updatedUser = await fetchUpdatedUser({
-        client: ctx.drizzle,
-        userId: ctx.userId,
-      });
+      // The refresh also starts any queued craft whose turn has come, so the queue and
+      // inventory are read after it; the crafted item does not depend on it.
+      const [updatedUser, itemWithRequirements] = await Promise.all([
+        fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
+        fetchItemWithCraftingRequirements(ctx.drizzle, input.itemId),
+      ]);
       const { user: initialUser, settings } = updatedUser;
       if (!initialUser) return errorResponse("User not found");
       const readiness = prepareActionReadiness(initialUser, settings);
       if (readiness.error) return errorResponse(readiness.error);
       const user = readiness.user;
       let restoredStaleClaims = false;
-      const [itemWithRequirements, useritems, waiting] = await Promise.all([
-        fetchItemWithCraftingRequirements(ctx.drizzle, input.itemId),
+      const [useritems, waiting] = await Promise.all([
         fetchUserItems(ctx.drizzle, ctx.userId, {
           onStaleMergeClaimRecovery: () => {
             restoredStaleClaims = true;
@@ -580,32 +580,34 @@ export const occupationRouter = createTRPCRouter({
         : undefined;
       const craftedAt = getNextUserSnapshotAt(user.updatedAt);
       const materialConflict = Symbol("materialConflict");
-      // One statement cannot claim the user snapshot, debit a variable set of material
-      // stacks (each an UPDATE or a DELETE) and insert the crafted stacks and cooking job;
-      // a failed debit must roll back the claim and every earlier debit.
+      // One statement cannot insert crafted stacks and a cooking receipt into different
+      // tables while claiming the user and debiting material stacks. Keep these writes
+      // atomic so a failed debit or insert cannot award progress or leave unpaid receipts.
       try {
-        const craftCommitted = await ctx.drizzle.transaction(async (tx) => {
-          const claimResult = await updateUserDataForCraftItem(
-            tx,
-            user,
-            expGain,
-            questDataForDb,
-            ctx,
-            craftedAt,
-            readiness,
-          );
-          if (claimResult.rowsAffected !== 1) return false;
+        const craftCommitted = await retryOnDeadlock(() =>
+          ctx.drizzle.transaction(async (tx) => {
+            const claimResult = await updateUserDataForCraftItem(
+              tx,
+              user,
+              expGain,
+              questDataForDb,
+              ctx,
+              craftedAt,
+              readiness,
+            );
+            if (claimResult.rowsAffected !== 1) return false;
 
-          for (const consumption of allConsumptions) {
-            if (!(await takeCraftMaterial(tx, ctx.userId, consumption))) {
-              throw materialConflict;
+            for (const consumption of allConsumptions) {
+              if (!(await takeCraftMaterial(tx, ctx.userId, consumption))) {
+                throw materialConflict;
+              }
             }
-          }
 
-          await insertUserItems(tx, craftingItemValues);
-          if (cookingJob) await insertUserCookingJobForCraftItem(tx, cookingJob);
-          return true;
-        });
+            await insertUserItems(tx, craftingItemValues);
+            if (cookingJob) await insertUserCookingJobForCraftItem(tx, cookingJob);
+            return true;
+          }),
+        );
         if (!craftCommitted) {
           return errorResponse(
             "Could not start crafting — state changed, please try again",

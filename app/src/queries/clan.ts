@@ -6,6 +6,7 @@ import {
   eq,
   exists,
   getTableColumns,
+  getTableName,
   gte,
   inArray,
   isNull,
@@ -18,6 +19,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import {
   type CLAN_ASSASSIN_SLOT,
@@ -26,6 +28,7 @@ import {
   CLAN_BOOST_PERCENT_PER_LEVEL,
   CLAN_COLOR_CHANGE_REP_COST,
   CLAN_CREATE_RYO_COST,
+  CLAN_MAX_MEMBERS,
   type ClanBoostType,
   FACTION_REPUTATION_TREASURY_LIMIT,
   HIDEOUT_COST,
@@ -170,34 +173,35 @@ export const fetchActiveUserMpvpBattles = async (
 };
 
 /**
- * Fetches clans based on the provided village ID.
- * @param client - The DrizzleClient instance used for querying.
- * @param villageId - The ID of the village to fetch clans for.
- * @returns A promise that resolves to an array of clans.
+ * Build the clan listing of a village, or of a syndicate with every hideout faction: the
+ * ranking columns, the leader's summary, the member count and the settlement type.
  */
-export const fetchClans = async (
-  client: DrizzleClient,
+export const fetchClans = (
+  client: Pick<DrizzleClient, "query">,
   villageId: string,
   isOutlaw?: boolean,
-) => {
-  return await client.query.clan.findMany({
+) =>
+  client.query.clan.findMany({
+    columns: {
+      id: true,
+      name: true,
+      image: true,
+      villageId: true,
+      leaderId: true,
+      activityPoints: true,
+      points: true,
+      pvpActivity: true,
+      hasHideout: true,
+    },
+    extras: (table) => ({ memberCount: clanMemberCountSql(table.id) }),
     with: {
-      leader: {
-        columns: userSummaryColumns,
-      },
-      founder: {
-        columns: userSummaryColumns,
-      },
-      members: {
-        columns: userSummaryColumns,
-      },
-      village: true,
+      leader: { columns: userSummaryColumns },
+      village: { columns: { type: true } },
     },
     where: isOutlaw
       ? or(eq(clan.villageId, villageId), eq(clan.hasHideout, true))
       : eq(clan.villageId, villageId),
   });
-};
 
 /**
  * Fetches a clan from the database based on the clan ID.
@@ -522,19 +526,86 @@ export const listClanForSearchClans = (
     limit: 5,
   });
 
-/** Build the `userData` update for `acceptRequest`, setting `clanId` only while the requester is clanless. */
-export const updateUserDataForAcceptRequest = (
-  client: Pick<DrizzleClient, "update">,
-  fetchedClan: { id: string; hasHideout: false | true; villageId: string },
-  requester: { userId: string },
+/** Build the lookup of a pending clan request with the requester's admission columns. */
+export const findClanRequestForAcceptRequest = (
+  client: Pick<DrizzleClient, "query">,
+  requestId: string,
 ) =>
-  client
-    .update(userData)
-    .set({
-      clanId: fetchedClan.id,
-      ...(fetchedClan.hasHideout ? { villageId: fetchedClan.villageId } : {}),
-    })
-    .where(and(eq(userData.userId, requester.userId), isNull(userData.clanId)));
+  client.query.userRequest.findFirst({
+    where: and(eq(userRequest.id, requestId), eq(userRequest.type, "CLAN")),
+    columns: { id: true, senderId: true, receiverId: true, status: true },
+    with: {
+      sender: {
+        columns: {
+          userId: true,
+          clanId: true,
+          villageId: true,
+          isOutlaw: true,
+          rank: true,
+        },
+      },
+    },
+  });
+
+/** Build the lookup of the caller's clan with its leadership seats and member count. */
+export const findCallerClanForAcceptRequest = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: { userId: true, clanId: true, isOutlaw: true },
+    with: {
+      clan: {
+        columns: {
+          id: true,
+          villageId: true,
+          hasHideout: true,
+          leaderId: true,
+          coLeader1: true,
+          coLeader2: true,
+          coLeader3: true,
+        },
+        extras: (table) => ({ memberCount: clanMemberCountSql(table.id) }),
+      },
+    },
+  });
+
+/**
+ * Execute a clan request acceptance as one statement: the request leaves PENDING and the
+ * requester joins, moving into the hideout's village for a faction, only while clanless and
+ * while the clan is below `CLAN_MAX_MEMBERS`. Either both rows change (2 rows affected) or
+ * neither does. The member count is a locking read, so a concurrent acceptance into the
+ * same clan waits for this one and counts its member.
+ */
+export const executeAcceptClanRequest = (
+  client: Pick<DrizzleClient, "execute">,
+  accept: {
+    requestId: string;
+    leaderId: string;
+    requesterId: string;
+    clanId: string;
+    hideoutVillageId: string | null;
+  },
+) =>
+  client.execute(sql`
+      UPDATE ${userRequest}
+      INNER JOIN ${userData} ON ${userData.userId} = ${userRequest.senderId}
+      SET ${userRequest.status} = 'ACCEPTED',
+          ${accept.hideoutVillageId ? sql`${userData.villageId} = ${accept.hideoutVillageId},` : sql``}
+          ${userData.clanId} = ${accept.clanId}
+      WHERE ${userRequest.id} = ${accept.requestId}
+        AND ${userRequest.type} = 'CLAN'
+        AND ${userRequest.status} = 'PENDING'
+        AND ${userRequest.receiverId} = ${accept.leaderId}
+        AND ${userData.userId} = ${accept.requesterId}
+        AND ${userData.clanId} IS NULL
+        AND (
+          SELECT clan_size.members FROM (
+            SELECT COUNT(*) AS members FROM ${userData} WHERE ${userData.clanId} = ${accept.clanId}
+          ) AS clan_size
+        ) < ${CLAN_MAX_MEMBERS}
+    `);
 
 /** Build the `village` lookup for `createClan`, using predicates on `name`. */
 export const findVillageForCreateClan = (
@@ -1390,6 +1461,17 @@ export const deleteBattleActionForClearClanCombat = (
   client: Pick<DrizzleClient, "delete">,
   battleId: string,
 ) => client.delete(battleAction).where(eq(battleAction.battleId, battleId));
+
+/**
+ * Count a clan's members as a relational extra. Extras strip column qualifiers and
+ * decoders: the identifiers keep the outer clan id apart from the members' columns, and
+ * the count arrives as a string.
+ */
+const clanMemberCountSql = (clanId: AnyMySqlColumn) =>
+  sql<string>`(SELECT COUNT(*) FROM ${userData} clan_member
+    WHERE clan_member.clanId = ${sql.identifier(getTableName(clanId.table))}.${sql.identifier(clanId.name)})`.as(
+    "memberCount",
+  );
 
 /** Match a clan where the user holds the leader or a co-leader seat. */
 const clanLeadershipCondition = (userId: string) =>

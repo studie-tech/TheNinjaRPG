@@ -24,7 +24,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Every arena mode as a card with its current status and a way in. */
 export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
-  const { data: userData } = useRequiredUserDataSelector((u) => ({
+  const { data: userData, canReadAccount } = useRequiredUserDataSelector((u) => ({
     dailyArenaFights: u.dailyArenaFights,
     tutorialOn: u.tutorialOn,
     tutorialStep: u.tutorialStep,
@@ -37,28 +37,28 @@ export function ArenaOverview({ onOpen }: ArenaOverviewProps) {
   const [isSetupOpen, setIsSetupOpen] = useState(false);
   const [isAutoCombat] = useAutoCombatSetting();
   const loadoutNames = useLoadoutNames();
-  const enabled = !!userData;
+  // Reads that do not depend on the settled profile start beside getUser.
   const { data: opponents } = api.profile.getAllAiNames.useQuery(
     { arenaOnly: true },
-    { enabled },
+    { enabled: canReadAccount },
   );
   const { data: challenges } = api.sparring.getUserChallenges.useQuery(undefined, {
     staleTime: 5000,
-    enabled,
+    enabled: canReadAccount,
   });
   const { data: towers } = api.quests.specificQuests.useQuery(
     { level: userData?.level ?? 0, questType: "battlepyramid" },
-    { enabled },
+    { enabled: !!userData },
   );
   const { data: season } = api.pvpRank.getCurrentSeason.useQuery(undefined, {
-    enabled,
+    enabled: canReadAccount,
   });
   const { data: topPlayersLP } = api.pvpRank.getCurrentTopPlayers.useQuery(undefined, {
-    enabled: enabled && userData.rankedLp >= RANKED_LEGEND_LP_REQUIREMENT,
+    enabled: !!userData && userData.rankedLp >= RANKED_LEGEND_LP_REQUIREMENT,
     staleTime: 300_000,
   });
   const { data: queueCount } = api.pvpRank.getRankedQueueCount.useQuery(undefined, {
-    enabled,
+    enabled: canReadAccount,
   });
 
   if (!userData) return null;

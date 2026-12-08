@@ -4,10 +4,8 @@ import {
   type CharacterSheet,
   resolveCharacterVariantSheets,
 } from "@/libs/characterSprites/catalog";
-import {
-  type CharacterMedia,
-  shadeCharacterMedia,
-} from "@/libs/characterSprites/characterMedia";
+import { shadeCharacterMedia } from "@/libs/characterSprites/characterMedia";
+import type { CharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
 import {
   characterDesignColors,
   characterMaterialLabel,
