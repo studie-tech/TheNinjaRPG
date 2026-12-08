@@ -5,6 +5,44 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the river outfit, braid and separate fabric colours on their exact NPC art", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-dyfMWA6XKYYW4hVkXVKIj-main-b924c89051a5.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "hair")).toMatchObject({
+    profile: "river-braid",
+    color: "blue",
+  });
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "river-wrap-tunic",
+    materialColors: {
+      cloth: "river-blue",
+      secondary: "river-fold",
+      gem: "wave-blue",
+    },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "legs")).toMatchObject({
+    profile: "river-wrap-trousers",
+    materialColors: { cloth: "deep-indigo", trim: "black" },
+  });
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isNpc: true, avatar: `${image}?width=128` }),
+  ).toBe(look);
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps the student's training clothes, open toes and single knife on its exact authored art", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-CCxiEpGjKR-8vj92Q5uPP-main-b704895cdf3b.webp",
