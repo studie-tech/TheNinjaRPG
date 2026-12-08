@@ -94,6 +94,68 @@ describe("physical hex terrain", () => {
     const data = buildWorldTerrain(createHexGrid(0, 0, 0));
     expect(data.solid.positions.length).toBe(0);
     expect(data.water.positions.length).toBe(0);
+    expect(data.water.shore.length).toBe(0);
     expect(data.tiles.length).toBe(0);
+  });
+
+  it("keeps shoreline samples continuous across water tiles and leaves the open ocean unchanged", () => {
+    const grid = terrain(6, 4).map((tile) => {
+      if (tile.col > 0) {
+        tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean")!;
+        tile.terrace = -3;
+      }
+      return tile;
+    });
+    const data = buildWorldTerrain(grid),
+      samples = new Map<string, number>();
+    expect(data.water.shore.length * 3).toBe(data.water.positions.length);
+    let coastal = 0;
+    for (const [vertex, shore] of data.water.shore.entries()) {
+      const x = data.water.positions[vertex * 3]!,
+        z = data.water.positions[vertex * 3 + 2]!;
+      const key = `${x.toFixed(5)},${z.toFixed(5)}`;
+      if (samples.has(key)) expect(shore).toBe(samples.get(key)!);
+      samples.set(key, shore);
+      if (shore === 0) coastal++;
+      const tile = data.tiles[data.water.tileIndices[Math.floor(vertex / 3)]!]!;
+      expect(data.water.positions[vertex * 3 + 1]).toBeCloseTo(
+        worldGroundHeight(tile),
+        6,
+      );
+      if (tile.col > 2) expect(shore).toBe(255);
+    }
+    expect(coastal).toBeGreaterThan(0);
+  });
+
+  it("does not fill an open channel with foam when land touches both ends of a shared edge", () => {
+    const grid = terrain(4, 4),
+      first = grid.getHex({ col: 1, row: 1 })!,
+      second = grid.getHex({ col: 2, row: 1 })!;
+    for (const tile of [first, second]) {
+      tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean")!;
+      tile.terrace = -2;
+    }
+    const shared = first.corners.filter((a) =>
+      second.corners.some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-5),
+    );
+    expect(shared).toHaveLength(2);
+    const midpoint = worldGroundPoint(
+      { x: (shared[0]!.x + shared[1]!.x) / 2, y: (shared[0]!.y + shared[1]!.y) / 2 },
+      first.width,
+    );
+    const data = buildWorldTerrain(grid);
+    const middle = [...data.water.shore].filter(
+      (_, vertex) =>
+        Math.hypot(
+          data.water.positions[vertex * 3]! - midpoint.x,
+          data.water.positions[vertex * 3 + 2]! - midpoint.z,
+        ) < 1e-5,
+    );
+    expect(middle.length).toBeGreaterThan(1);
+    expect(middle.every((sample) => sample > 150)).toBe(true);
+    first.frozen = second.frozen = true;
+    const ice = buildWorldTerrain(grid);
+    expect(ice.water.shore.every((sample) => sample === 255)).toBe(true);
+    expect(ice.water.tileIndices.length).toBe(12);
   });
 });
