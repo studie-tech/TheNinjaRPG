@@ -8,6 +8,7 @@ import {
 import {
   acquireCharacterModelAnimation,
   type CharacterModelMotionSources,
+  composeCharacterGripMotion,
 } from "@/libs/rendering/world3d/characterAnimation";
 import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import {
@@ -113,6 +114,11 @@ export const loadCharacterModelAppearance = async (
       .filter((piece) => piece.equipmentMotion?.rig.media.sha256 === rig.media.sha256)
       .sort((a, b) => (a.motionPriority ?? 0) - (b.motionPriority ?? 0))[0];
     const motions = equipment?.equipmentMotion?.animations ?? custom?.animations;
+    const grips = plan.flatMap((piece) =>
+      piece.variant.attachments.flatMap((attachment) =>
+        attachment.grip ? [attachment.grip] : [],
+      ),
+    );
     const animations = new Map(
       [...new Set([requestedAnimation, ...(options.animations ?? [])])].map((name) => {
         const lease = acquireCharacterModelAnimation(appearance.body, name, motions);
@@ -149,14 +155,27 @@ export const loadCharacterModelAppearance = async (
       ),
     ]);
     signal.throwIfAborted();
+    for (const grip of grips)
+      for (const { bone } of grip) {
+        const finger = base.scene.getObjectByName(bone);
+        let parent = finger?.parent;
+        while (parent && parent.name !== `hand${bone.slice(-2)}`)
+          parent = parent.parent;
+        if (finger?.type !== "Bone" || !parent)
+          throw new Error("Equipment grip needs its attachment hand's finger joints.");
+      }
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
-    const composed = clips.map((clip) => composeCharacterClothMotion(clip, additions));
-    const animationSources: CharacterModelMotionSources | undefined = additions.length
-      ? {
-          motions: motions ?? motionReferences[appearance.body],
-          cloth: additions,
-        }
-      : motions;
+    const composed = clips.map((clip) =>
+      composeCharacterGripMotion(composeCharacterClothMotion(clip, additions), grips),
+    );
+    const animationSources: CharacterModelMotionSources | undefined =
+      additions.length || grips.length
+        ? {
+            motions: motions ?? motionReferences[appearance.body],
+            cloth: additions,
+            ...(grips.length ? { grips } : {}),
+          }
+        : motions;
     actor = createCharacterModel(
       base.scene,
       pieces.map(({ piece }) => piece),

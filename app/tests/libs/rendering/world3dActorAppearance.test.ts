@@ -5,6 +5,34 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it.each([
+  ["ai-sprite-20261018-SJs7nn-cUwy-VtLt_vMwC-main-1ce543afc1c1.webp", "katana", false],
+  ["ai-sprite-20261018-2ZF5jMvECgiNBgrr4icqk-main-bed7ec52b7fd.webp", "dagger", true],
+] as const)(
+  "keeps masked blade equipment scoped to its exact NPC art %s",
+  (file, weapon, paired) => {
+    const image = `https://uploadthing.b-cdn.net/f/${file}`,
+      look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+    expect(look?.body).toBe("male");
+    expect(look?.layers.find((layer) => layer.slot === "SHOULDER")?.profile).toBe(
+      "field-shoulder-guards",
+    );
+    expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(weapon);
+    const offhand = look?.layers.find((layer) => layer.slot === "HAND_2");
+    if (paired) expect(offhand).toMatchObject({ profile: weapon, mirror: true });
+    else expect(offhand).toBeUndefined();
+    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Female" });
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image,
+        spriteAppearance: player,
+      }),
+    ).toBe(player);
+  },
+);
+
 it("keeps the masked polearm outfit on its authored NPC media", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-main-648922cea9c5.webp",

@@ -66,5 +66,90 @@
       "category": "hair",
       "format": "model"
     }
+  },
+  {
+    "id": "katana",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ05tr5CgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
+      "sha256": "13d95c171c0c6f26611800d374577bcd347c5b87950798ad9eedcc58c7da99e9",
+      "bytes": 2017,
+      "category": "equipment",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVWicqHF2veAXohUuE59nTQHRJIYjtiG18aF4",
+      "sha256": "29ec01a96755f9044a6c8d358541098dcf79d64f4f10478b2b0e69d45f11318a",
+      "bytes": 3551,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  {
+    "id": "great-katana",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpMUPIXbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
+      "sha256": "1dbb2a5ccedde12a4f8026a9eb6373b86a7defdc82c188ad0a16a8efee17ac26",
+      "bytes": 1969,
+      "category": "equipment",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdkCffhP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+      "sha256": "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
+      "bytes": 3492,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  {
+    "id": "dagger",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeLL1ntyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+      "sha256": "c756ba64e5819c18b15d28521667702349b549e3e8af1e116be9a3f834ff6031",
+      "bytes": 1987,
+      "category": "equipment",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuovDKJCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+      "sha256": "aea3586d735f66e0ad38000793d17485dc61a3bb5ae404cd84154b0b9c2f1d4f",
+      "bytes": 3517,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  {
+    "id": "paired-daggers",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaVK15P7YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQ",
+      "sha256": "70cd9384cbe0c7674c65dd3e30439427d50f6b4d4a5e9d4151f41d9538c3e11f",
+      "bytes": 2134,
+      "category": "equipment",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5KhXxz797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+      "sha256": "fcb8e373c63f7508a49b18698d2eda479442c56811c25c3bc10309b64e2e53ec",
+      "bytes": 3748,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  {
+    "id": "paired-katana",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1xsLl36bo95WClq4K0wxZUmJcvThgdVenO3P",
+      "sha256": "bdf519344a8f7f2c711348993aa7d644117fad365037265fee8f3ca2b49b8634",
+      "bytes": 2163,
+      "category": "equipment",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkBcRhm3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
+      "sha256": "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
+      "bytes": 3785,
+      "category": "equipment",
+      "format": "model"
+    }
   }
 ]

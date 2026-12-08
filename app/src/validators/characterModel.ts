@@ -94,6 +94,30 @@ export const characterModelMediaValidator = resource.extend({
     ),
 });
 
+/** Equipment may constrain only bounded, normalized rotations within its own hand. */
+const grip = z
+  .array(
+    z.object({
+      bone: z.string().regex(/^(thumb|index|middle|ring|pinky)_0[1-3]_[rl]$/),
+      rotation: z
+        .tuple([z.number(), z.number(), z.number(), z.number()])
+        .refine(
+          (values) =>
+            Math.abs(values.reduce((sum, value) => sum + value * value, 0) - 1) < 0.001,
+          "Grip rotations must be normalized.",
+        ),
+    }),
+  )
+  .min(1)
+  .max(15)
+  .refine(
+    (joints) => new Set(joints.map((joint) => joint.bone)).size === joints.length,
+    "A grip may pose each finger joint only once.",
+  );
+
+/** Local finger rotations retain a fitted grip without changing the wrist or weapon socket. */
+export type CharacterModelGrip = z.infer<typeof grip>;
+
 /** Detail resources use identical nodes, skin bindings and dye semantics at a reduced triangle count. */
 const variant = z.object({
   media: characterModelMediaValidator,
@@ -115,12 +139,21 @@ const variant = z.object({
     .max(64),
   attachments: z
     .array(
-      z.object({
-        node: z.string().min(1).max(128),
-        bone: z.string().min(1).max(64),
-        /** Loose rigid accessories share the deterministic equipment fall without moving their joint. */
-        dropOnDefeat: z.boolean().optional(),
-      }),
+      z
+        .object({
+          node: z.string().min(1).max(128),
+          bone: z.string().min(1).max(64),
+          /** Loose rigid accessories share the deterministic equipment fall without moving their joint. */
+          dropOnDefeat: z.boolean().optional(),
+          grip: grip.optional(),
+        })
+        .refine(
+          ({ bone, grip }) =>
+            !grip ||
+            ((bone === "hand_r" || bone === "hand_l") &&
+              grip.every((joint) => joint.bone.endsWith(bone.slice(-2)))),
+          "A grip must target fingers belonging to its attachment hand.",
+        ),
     )
     .max(32),
 });
