@@ -4,6 +4,7 @@ import { ID_SFX_MOVE } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { combatHits, type HitSeverity } from "@/libs/combat/playback";
+import { getTurnControl } from "@/libs/combat/turn";
 import { findUser } from "@/libs/combat/util";
 import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
@@ -355,6 +356,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
       const inputs = [
         snapshot.battle,
         snapshot.userId,
+        snapshot.viewer?.userId,
         snapshot.action,
         snapshot.actions,
         snapshot.revision,
@@ -378,9 +380,12 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
           precomputedUserId: user.userId,
           precomputedActions: snapshot.actions,
         }).actor;
+      const sessionUserId = snapshot.viewer?.userId;
       const canUse =
         !!user &&
         active?.userId === user.userId &&
+        (!sessionUserId ||
+          getTurnControl(active, sessionUserId, snapshot.battle).isUserTurn) &&
         actionPointsAfterAction(user, snapshot.battle, snapshot.action).canAct;
       const plan = combatHighlightPlan({
         grid: data.grid,
@@ -392,6 +397,7 @@ export const createWorldCombatScene = async (options: WorldCombatOptions) => {
         canUse,
         timeDiff: snapshot.timeDiff,
         targetTiles: snapshot.targetTiles,
+        sessionUserId,
       });
       terrain.highlight(plan);
       desiredCursor = plan.valid ? "pointer" : "default";
