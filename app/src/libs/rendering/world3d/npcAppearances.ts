@@ -15,6 +15,80 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-spikes",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "trousers-b7f297d1f5",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "crewneck-shirt",
+            color: "green",
+            materialColors: {
+              cloth: "field-olive",
+              trim: "field-olive",
+              secondary: "field-olive",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "dagger",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              trim: "black",
+            },
+          },
+          {
+            slot: "HAND",
+            profile: "cloth-wrist-wraps",
+            color: "black",
+            materialColors: {
+              leather: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-TLtlZGcGRSNimPBmW8tWG-main-1e925a55691a.webp",
+        "ai-sprite-20261018-TLtlZGcGRSNimPBmW8tWG-thumbnail-9a2d06bc81bc.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
             profile: "head-soft",
             color: "light",
             eyes: "brown",
