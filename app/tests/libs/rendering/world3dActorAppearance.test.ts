@@ -40,6 +40,12 @@ it("keeps martial markings and hand flames scoped to the authored brawler", () =
 
 it.each([
   [
+    "ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-main-026fa96d4dcf.webp",
+    "ragged-wrap-tunic",
+    "hair-messy",
+    "notched-field-blade",
+  ],
+  [
     "ai-sprite-20261018-cmDVrDjtqNZx0-5drdUFg-main-a806a1211160.webp",
     "ragged-wrap-tunic",
     "hair-short",
