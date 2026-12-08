@@ -99,6 +99,7 @@ import {
   TRAVEL_MAX_ZOOM,
   type TravelPick,
   type TravelSnapshot,
+  travelDefaultZoom,
   travelLightingMode,
 } from "@/libs/rendering/scenes/travel";
 import {
@@ -256,9 +257,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     "scoutingExcludeAllies",
     true,
   );
-  const [storedZoom, setStoredZoom] = useLocalStorage<number>(
+  const [storedZoom, setStoredZoom] = useLocalStorage<number | null>(
     "sectorZoom",
-    TRAVEL_MAX_ZOOM,
+    null,
   );
   const liveZoomRef = useRef<number | null>(null);
   const cameraFocusRef = useRef<MapAnchor | null>(null);
@@ -2687,7 +2688,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         onError,
         lightLayout,
         initialZoom:
-          liveZoomRef.current ?? (openSectorZoomedIn ? TRAVEL_MAX_ZOOM : storedZoom),
+          liveZoomRef.current ??
+          (openSectorZoomedIn
+            ? TRAVEL_MAX_ZOOM
+            : (storedZoom ?? travelDefaultZoom(mount.clientWidth))),
         onZoom: (zoom) => {
           liveZoomRef.current = zoom;
           setStoredZoom(zoom);
