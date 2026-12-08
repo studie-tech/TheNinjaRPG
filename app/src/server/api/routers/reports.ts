@@ -62,6 +62,7 @@ import {
   updateUserReportForEscalate,
 } from "@/queries/reports";
 import { createUserAvatar } from "@/routers/avatar";
+import { moderationReviewProcedures } from "@/server/api/routers/moderationReview";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -128,6 +129,7 @@ const SANCTION_UNAVAILABLE_MESSAGE =
   "Report or account is no longer available for this decision. Please refresh.";
 
 export const reportsRouter = createTRPCRouter({
+  ...moderationReviewProcedures,
   getReportSystemNames: protectedProcedure.query(async ({ ctx }) => {
     return await selectDistinctUserReportForGetReportSystemNames(ctx.drizzle);
   }),

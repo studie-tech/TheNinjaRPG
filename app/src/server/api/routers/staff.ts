@@ -53,6 +53,10 @@ import { deleteBattleById } from "@/queries/combat";
 import { renameCosmetics } from "@/queries/cosmetic";
 import { renameCraftingServices } from "@/queries/craftingServices";
 import { findHuntingSessionForUser } from "@/queries/hunting";
+import {
+  renameModerationReviewUser,
+  renameModerationShadowUser,
+} from "@/queries/moderationReview";
 import { renameParentalContact } from "@/queries/parentalControls";
 import {
   deleteUserAttributes,
@@ -812,6 +816,8 @@ export const staffRouter = createTRPCRouter({
           );
       }
       const moves = await Promise.allSettled([
+        renameModerationReviewUser(ctx.drizzle, input.userId, input.newUserId),
+        renameModerationShadowUser(ctx.drizzle, input.userId, input.newUserId),
         ...(["firstUserId", "secondUserId"] as const).map((column) =>
           updateBalanceTurnOrderUserId(
             ctx.drizzle,

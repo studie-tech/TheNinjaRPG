@@ -381,7 +381,7 @@ export const canModerateReports = (user: UserData, report: UserReport) => {
   );
 };
 
-export const canBanUsers = (user: UserData) => {
+export const canBanUsers = (user: Pick<UserData, "role">) => {
   return [
     "MODERATOR-ADMIN",
     "HEAD_MODERATOR",
@@ -390,6 +390,24 @@ export const canBanUsers = (user: UserData) => {
     "CODING-ADMIN",
   ].includes(user.role);
 };
+
+/** Closed reports remain available for evaluation; escalated cases retain their restricted reviewer roles. */
+export const getModerationEvaluationRoles = (status: BanState): readonly UserRole[] =>
+  UserRoles.filter(
+    (role) =>
+      canBanUsers({ role }) &&
+      (!["BAN_ESCALATED", "SILENCE_ESCALATED"].includes(status) ||
+        REPORT_MODERATORS[status].includes(role)),
+  );
+
+/** Independent evaluation never grants permission to reopen or sanction a closed case. */
+export const canEvaluateModerationCase = (
+  user: Pick<UserData, "role" | "userId" | "isBanned">,
+  report: Pick<UserReport, "status" | "reportedUserId">,
+) =>
+  !user.isBanned &&
+  report.reportedUserId !== user.userId &&
+  getModerationEvaluationRoles(report.status).includes(user.role);
 
 export const canSilenceUsers = (user: UserData) => {
   return [

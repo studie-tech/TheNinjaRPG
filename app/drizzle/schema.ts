@@ -4464,6 +4464,86 @@ export const userReport = mysqlTable(
 export type UserReport = InferSelectModel<typeof userReport>;
 export type ReportAction = UserReport["status"];
 
+/** Independent labels are separate from sanctions and retain the evidence/policy version reviewed. */
+export const moderationReview = mysqlTable(
+  "ModerationReview",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    reportId: varchar("reportId", { length: 191 }).notNull(),
+    reviewerId: varchar("reviewerId", { length: 191 }).notNull(),
+    evidenceHash: varchar("evidenceHash", { length: 64 }).notNull(),
+    policyVersion: varchar("policyVersion", { length: 64 }).notNull(),
+    outcome: mysqlEnum("outcome", [
+      "VIOLATION",
+      "NO_VIOLATION",
+      "HANDLED_ELSEWHERE",
+      "INSUFFICIENT_EVIDENCE",
+    ]).notNull(),
+    rule: mysqlEnum("rule", [
+      "HARASSMENT",
+      "THREATS",
+      "HATE",
+      "SEXUAL",
+      "DOXXING",
+      "MALICIOUS_LINKS",
+      "PUBLIC_TOPICS",
+      "IMPERSONATION",
+      "LANGUAGE",
+      "TROLLING",
+      "ACCOUNT_ABUSE",
+      "EXPLOIT",
+      "OTHER",
+      "NONE",
+    ]).notNull(),
+    rationale: text("rationale").notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("ModerationReview_report_hash_reviewer_key").on(
+      t.reportId,
+      t.evidenceHash,
+      t.policyVersion,
+      t.reviewerId,
+    ),
+    index("ModerationReview_reviewer_idx").on(t.reviewerId),
+    index("ModerationReview_created_idx").on(t.createdAt),
+  ],
+);
+
+/** A unique evidence/policy key admits one paid shadow attempt; it never grants enforcement authority. */
+export const moderationShadow = mysqlTable(
+  "ModerationShadow",
+  {
+    id: varchar("id", { length: 191 }).primaryKey().notNull(),
+    reportId: varchar("reportId", { length: 191 }).notNull(),
+    requestedById: varchar("requestedById", { length: 191 }).notNull(),
+    evidenceHash: varchar("evidenceHash", { length: 64 }).notNull(),
+    policyVersion: varchar("policyVersion", { length: 64 }).notNull(),
+    model: varchar("model", { length: 191 }).notNull(),
+    state: mysqlEnum("state", ["PENDING", "COMPLETE", "ERROR"])
+      .default("PENDING")
+      .notNull(),
+    disposition: mysqlEnum("disposition", ["REVIEW", "CLEAR", "ABSTAIN"]),
+    rule: varchar("rule", { length: 64 }),
+    reasoning: text("reasoning"),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+    completedAt: datetime("completedAt", { mode: "date", fsp: 3 }),
+  },
+  (t) => [
+    uniqueIndex("ModerationShadow_report_hash_policy_key").on(
+      t.reportId,
+      t.evidenceHash,
+      t.policyVersion,
+      t.model,
+    ),
+    index("ModerationShadow_requester_created_idx").on(t.requestedById, t.createdAt),
+  ],
+);
+
 // Keep vectors out of ordinary report reads and API responses. The report's
 // embeddedTextHash and this row's model identify stale embeddings.
 export const userReportEmbedding = mysqlTable(

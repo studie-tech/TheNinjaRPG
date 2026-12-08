@@ -1534,6 +1534,13 @@
       "when": 1796651855308,
       "tag": "0219_curly_stature",
       "breakpoints": false
+    },
+    {
+      "idx": 220,
+      "version": "5",
+      "when": 1796732999289,
+      "tag": "0220_deep_leopardon",
+      "breakpoints": false
     }
   ]
 }
