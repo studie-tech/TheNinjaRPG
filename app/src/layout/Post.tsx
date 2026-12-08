@@ -67,43 +67,53 @@ const Post: React.FC<PostProps> = (props) => {
   );
 
   // Blocks
+  // The options share the first header row (title, else username and badges), so the
+  // header wraps before reaching them. A post without a header overlays its corner.
+  const hasHeader = !!props.title || !!props.user;
+  const headerOptions = props.options && (
+    <div className="mr-2 shrink-0">{props.options}</div>
+  );
   const UsernameBlock = props.user && (
-    <div className="basis-1/4">
-      <div className={`${userColor} font-bold`}>{props.user.username}</div>
-      <div className="flex flex-wrap gap-2 pt-1 pb-4 text-xs">
-        <span className="rounded-md bg-slate-300 p-1 text-black">
-          Lvl. {props.user.level}
-        </span>
-        <span className="rounded-md bg-slate-300 p-1 text-black">
-          {showUserRank(props.user)}
-        </span>
-        {props.user.displayTitle && (
-          <span className={`${titleColor} rounded-md p-1`}>
-            {props.user.displayTitle}
-          </span>
-        )}
-        {props.user.villageKageId && props.user.villageKageId === props.user.userId && (
+    <div className="flex basis-1/4 items-start gap-2">
+      <div className="min-w-0 flex-1">
+        <div className={`${userColor} font-bold`}>{props.user.username}</div>
+        <div className="flex flex-wrap gap-2 pt-1 pb-4 text-xs">
           <span className="rounded-md bg-slate-300 p-1 text-black">
-            {props.user?.isOutlaw ? "Daimyo" : "Kage"}
+            Lvl. {props.user.level}
           </span>
-        )}
-        {props.user?.role !== "USER" && (
-          <span className={`${userRole} rounded-md p-1 ${roleTextColor}`}>
-            {capitalizeFirstLetter(props.user?.role)}
+          <span className="rounded-md bg-slate-300 p-1 text-black">
+            {showUserRank(props.user)}
           </span>
-        )}
-        {props.user.villageName && props.user.villageHexColor && (
-          <span
-            className="rounded-md p-1"
-            style={{
-              backgroundColor: props.user.villageHexColor,
-              color: contrastingTextColor(props.user.villageHexColor),
-            }}
-          >
-            {props.user.villageName}
-          </span>
-        )}
+          {props.user.displayTitle && (
+            <span className={`${titleColor} rounded-md p-1`}>
+              {props.user.displayTitle}
+            </span>
+          )}
+          {props.user.villageKageId &&
+            props.user.villageKageId === props.user.userId && (
+              <span className="rounded-md bg-slate-300 p-1 text-black">
+                {props.user?.isOutlaw ? "Daimyo" : "Kage"}
+              </span>
+            )}
+          {props.user?.role !== "USER" && (
+            <span className={`${userRole} rounded-md p-1 ${roleTextColor}`}>
+              {capitalizeFirstLetter(props.user?.role)}
+            </span>
+          )}
+          {props.user.villageName && props.user.villageHexColor && (
+            <span
+              className="rounded-md p-1"
+              style={{
+                backgroundColor: props.user.villageHexColor,
+                color: contrastingTextColor(props.user.villageHexColor),
+              }}
+            >
+              {props.user.villageName}
+            </span>
+          )}
+        </div>
       </div>
+      {!props.title && headerOptions}
     </div>
   );
 
@@ -112,16 +122,21 @@ const Post: React.FC<PostProps> = (props) => {
       <div className={cn("grow basis-1/2", props.footer && "flex flex-col")}>
         <div className={cn("flex flex-col", !props.footer && "h-full justify-center")}>
           {props.title && (
-            <h3 className="basis-1/5 font-bold text-2xl tracking-tight">
-              {props.title}
-            </h3>
+            <div className="flex basis-1/5 items-start gap-2">
+              <h3 className="min-w-0 flex-1 font-bold text-2xl tracking-tight">
+                {props.title}
+              </h3>
+              {headerOptions}
+            </div>
           )}
           {UsernameBlock}
           <div className="relative basis-3/4 font-normal">{props.children}</div>
         </div>
         {props.footer && <div className="mt-auto pt-2">{props.footer}</div>}
       </div>
-      {props.options && <div className="absolute top-3 right-3">{props.options}</div>}
+      {props.options && !hasHeader && (
+        <div className="absolute top-3 right-3">{props.options}</div>
+      )}
     </>
   );
 

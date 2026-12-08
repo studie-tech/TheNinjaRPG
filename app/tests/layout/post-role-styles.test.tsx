@@ -230,4 +230,46 @@ describe("post username and role styling", () => {
     expect(row?.className).toBe("flex flex-wrap gap-2 pt-1 pb-4 text-xs");
     for (const badge of badges) expect(badge.parentElement).toBe(row);
   });
+
+  it("keeps the options beside the header so the header wraps before reaching them", () => {
+    vi.spyOn(Avatar, "default").mockImplementation(() => null);
+    const options = <button type="button">Actions</button>;
+    const user = { ...poster("USER"), displayTitle: "Shadow Monarch of the Mist" };
+
+    const comment = render(
+      <Post user={user} options={options}>
+        Body
+      </Post>,
+    );
+    const userOptions = comment.getByText("Actions").parentElement;
+    const userHeader = comment.getByText("Poster").parentElement;
+    expect(userOptions?.className).toBe("mr-2 shrink-0");
+    expect(userHeader?.className).toBe("min-w-0 flex-1");
+    expect(
+      comment.getByText("Shadow Monarch of the Mist").parentElement?.parentElement,
+    ).toBe(userHeader);
+    expect(userOptions?.parentElement).toBe(userHeader?.parentElement);
+    expect(userOptions?.parentElement?.className).toBe(
+      "flex basis-1/4 items-start gap-2",
+    );
+    cleanup();
+
+    const ticket = render(
+      <Post user={user} title="Ticket" options={options}>
+        Body
+      </Post>,
+    );
+    const titleOptions = ticket.getByText("Actions").parentElement;
+    const title = ticket.getByText("Ticket");
+    expect(title.className).toBe("min-w-0 flex-1 font-bold text-2xl tracking-tight");
+    expect(titleOptions?.className).toBe("mr-2 shrink-0");
+    expect(titleOptions?.parentElement).toBe(title.parentElement);
+    expect(ticket.getAllByText("Actions")).toHaveLength(1);
+    cleanup();
+
+    const quest = render(<Post options={options}>Body</Post>);
+    expect(quest.getByText("Actions").parentElement?.className).toBe(
+      "absolute top-3 right-3",
+    );
+  });
 });
