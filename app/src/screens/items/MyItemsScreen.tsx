@@ -18,6 +18,7 @@ import {
   HomeTypeDetails,
   NonActionItemTypes,
 } from "@/drizzle/constants";
+import { useItemsVisit } from "@/hooks/useItemsVisit";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
 import ContentBox from "@/layout/ContentBox";
 import { LoadoutHotkeysPanel } from "@/layout/HotkeyControls";
@@ -89,6 +90,7 @@ export function MyItemsScreen() {
     timeDiff,
   );
   const inventoryTime = new Date(dataUpdatedAt - timeDiff);
+  const visit = useItemsVisit(userData?.userId, timeDiff);
 
   // Mutations
   const { mutate: buyItemSlot, isPending: isBuyingItemSlot } =
@@ -212,6 +214,7 @@ export function MyItemsScreen() {
               <ItemsWorkspace
                 userData={userData}
                 userItems={availableItems ?? []}
+                visit={visit}
                 bag={shownPlace === "home" ? `home:${homeTab}` : shownTab}
                 home={
                   isHomeShown

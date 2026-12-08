@@ -18,6 +18,7 @@ import * as hotkeyControls from "@/layout/HotkeyControls";
 import * as image from "@/layout/Image";
 import * as inspector from "@/layout/items/ItemInspector";
 import { type ItemsPlace, ItemsWorkspace } from "@/layout/items/ItemsWorkspace";
+import type { ItemsVisit } from "@/libs/itemsPage";
 import * as mastery from "@/libs/mastery";
 import * as skills from "@/libs/skillRequirements";
 import { DEFAULT_CARD_DATA } from "@/validators/itemCard";
@@ -162,6 +163,7 @@ const renderWorkspace = ({
   withHome = true,
   carried = [pill, scroll],
   stored = [ore, herb],
+  visit = null as ItemsVisit | null,
 } = {}) => {
   const tree = (carried: UserItemWithRelations[], stored: UserItemWithRelations[]) => (
     <ItemsWorkspace
@@ -169,6 +171,7 @@ const renderWorkspace = ({
       userItems={carried}
       bagItems={carried.filter((ui) => ui.equipped === "NONE")}
       bag={place === "home" ? "home:all" : "all"}
+      visit={visit}
       home={
         withHome
           ? {
@@ -402,3 +405,51 @@ it("offers only the sale of surplus card stacks, never storing them at home", ()
 
 /** The bulk sale opener says "drop" only when a ticked stack drops. */
 const SELL_OPENER = /^Sell( \/ drop)?…$/;
+
+it("marks stacks that arrived since the last visit as New in the backpack only", () => {
+  const visit = {
+    seenAt: new Date("2026-02-01T00:00:00Z"),
+    startedAt: new Date("2026-03-01T00:00:00Z"),
+  };
+  const arrived = (ui: UserItemWithRelations) => ({
+    ...ui,
+    createdAt: new Date("2026-02-15T00:00:00Z"),
+  });
+  const cardStack = (id: string, quantity: number) =>
+    arrived({
+      ...stack(id),
+      itemId: "kessen-moonprowler",
+      quantity,
+      item: {
+        ...stack(id).item,
+        id: "kessen-moonprowler",
+        name: id,
+        itemType: "CARD",
+        slot: "NONE",
+        cardData: DEFAULT_CARD_DATA,
+      },
+    } as unknown as UserItemWithRelations);
+  // Made on this visit, e.g. by a split: not new.
+  const split = { ...stack("Split Pill"), createdAt: new Date("2026-03-01T00:00:01Z") };
+  renderWorkspace({
+    visit,
+    carried: [
+      arrived(pill),
+      scroll,
+      split,
+      cardStack("Moonprowler kept", 3),
+      cardStack("Moonprowler surplus", 2),
+    ],
+  });
+  const tag = (name: string) => within(card(name)).queryByText("New");
+  expect(tag("Chakra Pill")).not.toBeNull();
+  expect(tag("Old Scroll")).toBeNull();
+  expect(tag("Split Pill")).toBeNull();
+  expect(tag("Moonprowler kept")).not.toBeNull();
+  // A card's surplus note takes the tag's place.
+  expect(tag("Moonprowler surplus")).toBeNull();
+  expect(card("Moonprowler surplus").textContent).toContain("Surplus");
+  cleanup();
+  renderWorkspace({ visit, place: "home", stored: [arrived(ore), herb] });
+  expect(within(card("Iron Ore")).queryByText("New")).toBeNull();
+});
