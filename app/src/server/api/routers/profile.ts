@@ -2915,6 +2915,8 @@ export const profileRouter = createTRPCRouter({
       }
       if (!target) return errorResponse("User not found");
 
+      // Match the whole-point column and the companion mirror before writing the receipt.
+      const amount = Math.round(input.amount);
       // Mutation
       const receiptId = await prepareStaffAudit(ctx.drizzle, {
         actorId: awarder.userId,
@@ -2922,7 +2924,7 @@ export const profileRouter = createTRPCRouter({
         targetId: target.userId,
         kind: "EXPERIENCE_AWARD",
         changes: [
-          { field: "experience", effect: "delta", before: null, after: input.amount },
+          { field: "experience", effect: "delta", before: null, after: amount },
         ],
       });
       if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
@@ -2930,7 +2932,7 @@ export const profileRouter = createTRPCRouter({
         ctx.drizzle,
         receiptId,
         target.userId,
-        input.amount,
+        amount,
       );
 
       if (result.rowsAffected === 0) {
@@ -2939,9 +2941,12 @@ export const profileRouter = createTRPCRouter({
 
       // Log the action
       // The receipt commits with the experience award.
-      await insertActionLogForAwardExperience(ctx.drizzle, ctx, input, target).catch(
-        () => undefined,
-      );
+      await insertActionLogForAwardExperience(
+        ctx.drizzle,
+        ctx,
+        { amount },
+        target,
+      ).catch(() => undefined);
 
       return {
         success: true,
@@ -2951,7 +2956,7 @@ export const profileRouter = createTRPCRouter({
           target,
           inputAmount: input.amount,
         }),
-        message: `Awarded ${input.amount} experience points to ${target.username}`,
+        message: `Awarded ${amount} experience points to ${target.username}`,
       };
     }),
   // Award experience to all users (staff only)
@@ -2969,6 +2974,7 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("You don't have permission to award experience");
       }
 
+      const amount = Math.round(input.amount);
       // A bulk update has a variable recipient set; its one receipt must commit only after all credits succeed.
       const receipt = await runStaffAuditTransaction(
         ctx.drizzle,
@@ -2982,15 +2988,15 @@ export const profileRouter = createTRPCRouter({
               effect: "delta",
               party: "all",
               before: null,
-              after: input.amount,
+              after: amount,
             },
           ],
         },
         async (tx) => {
           requireStaffAuditWrite(
-            (await updateUserDataForAwardExperienceToAll(tx, input)).rowsAffected,
+            (await updateUserDataForAwardExperienceToAll(tx, { amount })).rowsAffected,
           );
-          await insertActionLogForAwardExperienceToAll(tx, ctx, input, awarder);
+          await insertActionLogForAwardExperienceToAll(tx, ctx, { amount }, awarder);
         },
       );
       if (!receipt.committed)
@@ -2998,7 +3004,7 @@ export const profileRouter = createTRPCRouter({
 
       return {
         success: true,
-        message: `Awarded ${input.amount} experience points to all users`,
+        message: `Awarded ${amount} experience points to all users`,
         ...getAwardExperienceToAllUserUpdate({ awarder, inputAmount: input.amount }),
       };
     }),

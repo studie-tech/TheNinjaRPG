@@ -124,3 +124,58 @@ export const renameStaffAuditUser = (
   client.execute(sql`UPDATE ${staffAudit} SET
     sourceId = IF(kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${from}, ${to}, sourceId), actorId = IF(actorId = ${from}, ${to}, actorId), targetId = IF(targetId = ${from}, ${to}, targetId)
     WHERE actorId = ${from} OR targetId = ${from} OR (kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${from})`);
+
+/** Snapshot every batch recipient in one statement, keeping transaction round trips independent of recipient count. */
+export const insertCurrencyAwardAuditIntents = (
+  client: Pick<DrizzleClient, "execute">,
+  input: {
+    actorId: string;
+    actorRole: NonNullable<StaffAuditInput["actorRole"]>;
+    correlationId: string;
+    reputationAmount: number;
+    moneyAmount: number;
+    reason: string;
+    receipts: { id: string; sourceId: string; targetId: string }[];
+  },
+) =>
+  client.execute(sql`INSERT INTO ${staffAudit}
+ (id,correlationId,kind,sourceId,actorId,targetId,actorName,targetName,actorRole,targetRole,actorStaffAccount,targetStaffAccount,isPublic,changes,assets,privateReason)
+ SELECT intent.id,${input.correlationId},'CURRENCY_AWARD',intent.sourceId,a.userId,b.userId,a.username,b.username,a.role,b.role,a.staffAccount,b.staffAccount,
+ (a.role <> 'USER' OR a.staffAccount OR b.role <> 'USER' OR b.staffAccount),
+ CAST(${JSON.stringify([
+   {
+     field: "reputationPoints",
+     effect: "delta",
+     before: null,
+     after: input.reputationAmount,
+   },
+   { field: "money", effect: "delta", before: null, after: input.moneyAmount },
+ ])} AS JSON),JSON_ARRAY(),${input.reason}
+ FROM ${userData} a
+ JOIN (${sql.join(
+   input.receipts.map(
+     (row) =>
+       sql`SELECT ${row.id} AS id,${row.sourceId} AS sourceId,${row.targetId} AS targetId`,
+   ),
+   sql` UNION ALL `,
+ )}) intent ON true
+ JOIN ${userData} b ON b.userId = intent.targetId
+ WHERE a.userId = ${input.actorId} AND a.role = ${input.actorRole} AND a.isBanned = false`);
+
+/** Publish exactly one committed batch; missing receipts make the caller roll back the reward writes. */
+export const completeCurrencyAwardAudits = (
+  client: Pick<DrizzleClient, "update">,
+  correlationId: string,
+  actorId: string,
+) =>
+  client
+    .update(staffAudit)
+    .set({ appliedAt: new Date() })
+    .where(
+      and(
+        eq(staffAudit.correlationId, correlationId),
+        eq(staffAudit.actorId, actorId),
+        eq(staffAudit.kind, "CURRENCY_AWARD"),
+        sql`${staffAudit.appliedAt} IS NULL`,
+      ),
+    );

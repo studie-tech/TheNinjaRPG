@@ -72,7 +72,10 @@ import {
   upsertSharedCooldown,
 } from "@/queries/sharedCooldown";
 import { findMembershipUserCache } from "@/queries/socialUserCache";
-import { completeStaffAudit } from "@/queries/staffAudit";
+import {
+  completeCurrencyAwardAudits,
+  insertCurrencyAwardAuditIntents,
+} from "@/queries/staffAudit";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -88,7 +91,6 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import {
   isStaffAuditConflict,
-  prepareStaffAudit,
   requireStaffAuditWrite,
 } from "@/server/utils/staffAudit";
 import {
@@ -445,13 +447,18 @@ export const miscRouter = createTRPCRouter({
         return errorResponse("One or more users not found");
       }
 
+      // Currency columns store whole points; receipts and delivery use the same explicit rounding.
+      const reputationAmount = Math.round(input.reputationAmount ?? 0);
+      const moneyAmount = Math.round(input.moneyAmount ?? 0);
+      if (!(reputationAmount || moneyAmount))
+        return errorResponse("Choose a reward of at least one whole point or ryo");
       // Create rewards records for all users
       const rewardsToInsert = users.map((user) => ({
         id: nanoid(),
         awardedById: admin.userId,
         receiverId: user.userId,
-        reputationAmount: input.reputationAmount || 0,
-        moneyAmount: input.moneyAmount || 0,
+        reputationAmount,
+        moneyAmount,
         reason: input.reason,
       }));
 
@@ -463,45 +470,37 @@ export const miscRouter = createTRPCRouter({
         credited = await retryOnDeadlock(() =>
           ctx.drizzle.transaction(async (tx) => {
             const correlationId = nanoid();
-            const receipts: string[] = [];
-            for (const reward of rewardsToInsert) {
-              const id = await prepareStaffAudit(tx, {
-                actorId: admin.userId,
-                actorRole: admin.role,
-                targetId: reward.receiverId,
-                kind: "CURRENCY_AWARD",
-                sourceId: reward.id,
-                correlationId,
-                reason: input.reason,
-                changes: [
-                  {
-                    field: "reputationPoints",
-                    effect: "delta",
-                    before: null,
-                    after: reward.reputationAmount,
-                  },
-                  {
-                    field: "money",
-                    effect: "delta",
-                    before: null,
-                    after: reward.moneyAmount,
-                  },
-                ],
-              });
-              if (!id) {
-                requireStaffAuditWrite(0);
-                return { rowsAffected: 0 };
-              }
-              receipts.push(id);
-            }
+            const receipts = rewardsToInsert.map((reward) => ({
+              id: nanoid(),
+              sourceId: reward.id,
+              targetId: reward.receiverId,
+            }));
+            requireStaffAuditWrite(
+              (
+                await insertCurrencyAwardAuditIntents(tx, {
+                  actorId: admin.userId,
+                  actorRole: admin.role,
+                  correlationId,
+                  receipts,
+                  reputationAmount,
+                  moneyAmount,
+                  reason: input.reason,
+                })
+              ).rowsAffected,
+              users.length,
+            );
             await insertUserRewardsForAwardReputation(tx, rewardsToInsert);
-            const result = await updateUserDataForAwardReputation(tx, input);
+            const result = await updateUserDataForAwardReputation(tx, {
+              ...input,
+              reputationAmount,
+              moneyAmount,
+            });
             requireStaffAuditWrite(result.rowsAffected, users.length);
-            for (const id of receipts)
-              requireStaffAuditWrite(
-                (await completeStaffAudit(tx, id)).rowsAffected,
-                1,
-              );
+            requireStaffAuditWrite(
+              (await completeCurrencyAwardAudits(tx, correlationId, admin.userId))
+                .rowsAffected,
+              users.length,
+            );
             return result;
           }),
         );

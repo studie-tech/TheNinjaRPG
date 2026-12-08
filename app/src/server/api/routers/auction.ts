@@ -852,6 +852,7 @@ const settleAuctionWithoutRefunds = async (
     eq(userItem.userId, auction.sellerId),
     eq(userItem.isInAuction, true),
     gt(userItem.quantity, 0),
+    eq(userItem.quantity, auction.userItem?.quantity ?? 0),
   );
   let rowsAffected: number;
   if (!bid || !winningBid) {

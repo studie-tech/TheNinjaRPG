@@ -531,7 +531,11 @@ export const updateUserItemForSettleAuction = (
   client: Pick<DrizzleClient, "update">,
   now: Date,
   winningBid: undefined | import("@/drizzle/schema").AuctionBid,
-  auction: { userItemId: string; sellerId: string },
+  auction: {
+    userItemId: string;
+    sellerId: string;
+    userItem: { quantity: number } | null;
+  },
 ) =>
   client
     .update(userItem)
@@ -557,6 +561,7 @@ export const updateUserItemForSettleAuction = (
         eq(userItem.userId, auction.sellerId),
         eq(userItem.isInAuction, true),
         gt(userItem.quantity, 0),
+        eq(userItem.quantity, auction.userItem?.quantity ?? 0),
       ),
     );
 

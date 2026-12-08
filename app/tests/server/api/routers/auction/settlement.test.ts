@@ -122,6 +122,36 @@ describeWithDatabase("auction settlement", () => {
       ]),
     );
 
+  it("does not publish a stale quantity or deliver a reserved copy that changed after preload", async () => {
+    await seedAuction("MONEY");
+    const db = await getTestDatabase();
+    await db.delete(auctionBid).where(eq(auctionBid.id, "losing-bid"));
+    const racing = beforeStatements(
+      db,
+      userItem,
+      [
+        async () => {
+          await db
+            .update(userItem)
+            .set({ quantity: 2 })
+            .where(eq(userItem.id, "escrow"));
+        },
+      ],
+      { operations: ["execute"] },
+    );
+    expect((await completeAuctionInternal(racing, "auction")).success).toBe(false);
+    expect((await db.select().from(auctionListing))[0]?.status).toBe("ACTIVE");
+    expect((await db.select().from(userItem))[0]).toMatchObject({
+      userId: "seller",
+      quantity: 2,
+      isInAuction: true,
+    });
+    expect(
+      (await db.select().from(staffAudit)).every((row) => row.appliedAt === null),
+    ).toBe(true);
+    expect((await balances("bank")).seller).toBe(1000);
+  });
+
   for (const currency of ["MONEY", "REPUTATION"] as const) {
     const balance = currency === "MONEY" ? "bank" : "reputationPoints";
     it(`settles concurrent completions once in ${currency}`, async () => {

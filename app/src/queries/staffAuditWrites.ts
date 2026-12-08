@@ -31,12 +31,12 @@ export const adjustItemWithAudit = (
   client: Pick<DrizzleClient, "execute">,
   id: string,
   input: { userItemId: string; userId: string; level: number },
-  owned: { level: number; experience: number },
+  owned: { level: number; experience: number; quantity: number },
 ) =>
   client.execute(sql`UPDATE ${userItem}
     INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userItem.userId} AND ${staffAudit.appliedAt} IS NULL
     SET ${userItem.level} = ${input.level}, ${userItem.updatedAt} = ${nextSnapshotSql(userItem.updatedAt)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-    WHERE ${and(eq(userItem.id, input.userItemId), eq(userItem.userId, input.userId), eq(userItem.level, owned.level), eq(userItem.experience, owned.experience), sql`${userItem.quantity} > 0`)}`);
+    WHERE ${and(eq(userItem.id, input.userItemId), eq(userItem.userId, input.userId), eq(userItem.level, owned.level), eq(userItem.experience, owned.experience), eq(userItem.quantity, owned.quantity), sql`${userItem.quantity} > 0`)}`);
 
 /** Owned-jutsu version guards keep the public before/after snapshot truthful under concurrent training. */
 export const adjustJutsuWithAudit = (

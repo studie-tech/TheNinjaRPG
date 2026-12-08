@@ -71,6 +71,11 @@ export function StaffAuditScreen() {
               sales and item exchanges.
             </p>
             <p>
+              Auction sale prices come from reserved bids; receipts show the seller’s
+              net proceeds and separate escrow refunds. Item-exchange payments can also
+              come from reserved offers.
+            </p>
+            <p>
               Normal gameplay rewards, purchases, account links, content balance changes
               and item stack merges are outside this ledger. Related account
               investigations need restricted evidence; this page does not identify

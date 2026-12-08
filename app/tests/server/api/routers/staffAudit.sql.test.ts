@@ -1,16 +1,27 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { RYO_CAP } from "@/drizzle/constants";
-import { bankTransfers, staffAudit, userData, userRewards } from "@/drizzle/schema";
+import { RYO_CAP, StaffApprovalGroups } from "@/drizzle/constants";
+import {
+  bankTransfers,
+  staffApplication,
+  staffApplicationApproval,
+  staffAudit,
+  userData,
+  userRewards,
+} from "@/drizzle/schema";
 import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
 import {
   completeStaffAudit,
   renameStaffAuditUser,
   unlinkStaffAuditUser,
 } from "@/queries/staffAudit";
-import { adjustSilverWithAudit } from "@/queries/staffAuditWrites";
+import {
+  adjustSilverWithAudit,
+  approveStaffWithAudit,
+} from "@/queries/staffAuditWrites";
 import { bankRouter } from "@/server/api/routers/bank";
 import { miscRouter } from "@/server/api/routers/misc";
+import { profileRouter } from "@/server/api/routers/profile";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import {
   prepareStaffAudit,
@@ -31,7 +42,14 @@ describeWithDatabase("public committed staff audit", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
     stubRateLimitTransport();
-    await resetTables(staffAudit, bankTransfers, userRewards, userData);
+    await resetTables(
+      staffAudit,
+      bankTransfers,
+      userRewards,
+      staffApplicationApproval,
+      staffApplication,
+      userData,
+    );
     await insertUsers([
       {
         userId: "staff",
@@ -255,6 +273,87 @@ describeWithDatabase("public committed staff audit", () => {
       before.get("player")!.reputationPoints + 5,
       before.get("other")!.reputationPoints + 5,
     ]);
+  });
+
+  it("records the whole currency and XP increments actually delivered for fractional requests", async () => {
+    const db = await getTestDatabase();
+    const before = (
+      await db.select().from(userData).where(eq(userData.userId, "player"))
+    )[0]!;
+    expect(
+      (
+        await callerForDatabase(miscRouter, "staff", db).awardReputation({
+          userIds: ["player"],
+          reputationAmount: 0.5,
+          moneyAmount: 1.5,
+          reason: "Compensation for a verified game defect",
+        })
+      ).success,
+    ).toBe(true);
+    expect(
+      (
+        await callerForDatabase(profileRouter, "staff", db).awardExperience({
+          targetUserId: "player",
+          amount: 1.5,
+        })
+      ).success,
+    ).toBe(true);
+    const after = (
+      await db.select().from(userData).where(eq(userData.userId, "player"))
+    )[0]!;
+    expect(after.reputationPoints - before.reputationPoints).toBe(1);
+    expect(after.money - before.money).toBe(2);
+    expect(after.earnedExperience - before.earnedExperience).toBe(2);
+    const events = (await (await publicCaller()).getEvents({})).data;
+    expect(events.find((row) => row.kind === "CURRENCY_AWARD")?.changes).toEqual([
+      { field: "reputationPoints", effect: "delta", before: null, after: 1 },
+      { field: "money", effect: "delta", before: null, after: 2 },
+    ]);
+    expect(events.find((row) => row.kind === "EXPERIENCE_AWARD")?.changes).toEqual([
+      { field: "experience", effect: "delta", before: null, after: 2 },
+    ]);
+  });
+
+  it("promotes and publishes the appointment only after every approval group still agrees", async () => {
+    const db = await getTestDatabase();
+    const app = {
+      id: "application",
+      applicantUserId: "player",
+      targetRole: "CONTENT" as const,
+    };
+    await db
+      .insert(staffApplication)
+      .values({ ...app, conversationId: "application-conversation" });
+    const approvals = StaffApprovalGroups.map((group, index) => ({
+      id: `approval-${index}`,
+      applicationId: app.id,
+      approverUserId: `approver-${index}`,
+      group,
+      state: "APPROVED" as const,
+    }));
+    await db.insert(staffApplicationApproval).values(approvals.slice(0, -1));
+    const id = await prepareStaffAudit(db, {
+      actorId: "staff",
+      targetId: "player",
+      kind: "STAFF_APPOINTMENT",
+      sourceId: app.id,
+      changes: [{ field: "role", effect: "set", before: null, after: "CONTENT" }],
+    });
+    if (!id) throw new Error("Expected a pending appointment receipt");
+    expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBe(0);
+    expect(
+      (await (await publicCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
+    ).toHaveLength(0);
+    await db.insert(staffApplicationApproval).values(approvals.slice(-1));
+    expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBeGreaterThan(0);
+    expect(
+      (await db.select().from(userData).where(eq(userData.userId, "player")))[0]?.role,
+    ).toBe("CONTENT");
+    expect((await db.select().from(staffApplication))[0]?.state).toBe("APPROVED");
+    expect(
+      (await (await publicCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
+    ).toHaveLength(1);
+    expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBe(0);
   });
 
   it("unlinks deleted identities and follows renamed IDs while retaining committed facts", async () => {
