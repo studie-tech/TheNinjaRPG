@@ -59,6 +59,7 @@
         "chart.js": "^4.6.1",
         "chartjs-chart-wordcloud": "^4.4.5",
         "class-variance-authority": "^0.7.1",
+        "clipper2-ts": "^3.0.0",
         "clsx": "^2.1.1",
         "cmdk": "^1.1.1",
         "cytoscape": "^3.35.0",
@@ -937,6 +938,8 @@
     "cli-width": ["cli-width@3.0.0", "", {}, "sha512-FxqpkPPwu1HjuN93Omfm4h8uIanXofW0RxVEW3k5RKx+mJJYSthzNhp32Kzxxy3YAEZ/Dc/EWN1vZRY0+kOhbw=="],
 
     "client-only": ["client-only@0.0.1", "", {}, "sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA=="],
+
+    "clipper2-ts": ["clipper2-ts@3.0.0", "", {}, "sha512-fpWBZ+rP3Hv7B1IfqoNZ2XI1Nc3yxbpAsd+mp+mlo7MQoj1hN83YInLSgy7JxHmUZNtn+QGehvPP9HZEZ+doKA=="],
 
     "clone": ["clone@1.0.4", "", {}, "sha512-JQHZ2QMW6l3aH/j6xCqQThY/9OH4D/9ls34cgkUBiEeocRTU04tHfKPBsUK1PqZCUQM7GiA0IIXJSuXHI64Kbg=="],
 

@@ -108,7 +108,7 @@ export const createWorldTravelScene = async (
   let routeKey = "",
     pointer: { clientX: number; clientY: number; pointerType: string } | undefined;
   let actorHover: string | null = null;
-  const point = (sector: number, x: number, y: number) => {
+  const groundPoint = (sector: number, x: number, y: number) => {
     const entry = sectors.get(sector),
       tile = entry?.model.grid.getHex({ col: x, row: y });
     if (!entry || !tile) return null;
@@ -118,6 +118,19 @@ export const createWorldTravelScene = async (
       y: worldGroundHeight(tile),
       z: at.z + entry.model.container.position.z,
     };
+  };
+  const surface = (x: number, z: number, height: number) => {
+    let ground = height;
+    for (const entry of sectors.values()) {
+      const offset = entry.model.container.position;
+      const deck = entry.model.roads.heightAt(x - offset.x, z - offset.z);
+      if (deck !== undefined) ground = Math.max(ground, deck + offset.y);
+    }
+    return ground;
+  };
+  const point = (sector: number, x: number, y: number) => {
+    const foot = groundPoint(sector, x, y);
+    return foot ? { ...foot, y: surface(foot.x, foot.z, foot.y) } : null;
   };
   const actors = createWorldTravelActors({
     sources: options.sources,
@@ -129,7 +142,8 @@ export const createWorldTravelScene = async (
       game.invalidate();
       wake();
     },
-    point,
+    point: groundPoint,
+    surface,
     near: (point, radius) => {
       sphere.center.set(point.x, point.y, point.z);
       sphere.radius = radius;

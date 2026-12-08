@@ -55,11 +55,14 @@ export const sectorSpriteDescriptions = (options: {
   wall: VillageWallPlan | null;
   lightLayout: boolean;
   roads?: ReadonlySet<string>;
+  roadLayout?: ReturnType<typeof getVillageRoadLayout>;
   locations?: MapLocation[];
   mapAssets?: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
 }) => {
   const { grid, map, decorations, structures, wall, lightLayout } = options;
-  const roadLayout = options.roads ? getVillageRoadLayout(grid, options.roads) : null;
+  const roadLayout =
+    options.roadLayout ??
+    (options.roads ? getVillageRoadLayout(grid, options.roads) : null);
   const sprites: WorldSpriteDescription[] = [];
   const groundDetails: WorldSpriteDescription[] = [];
   const theme = VILLAGE_ART[map.sector];
