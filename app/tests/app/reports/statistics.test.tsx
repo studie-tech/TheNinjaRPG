@@ -3,11 +3,14 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import ReportStatistics from "@/app/[shell]/reports/statistics/page";
+import * as chart from "@/hooks/useLazyChart";
 import * as Avatar from "@/layout/Avatar";
 import * as ContentBox from "@/layout/ContentBox";
+import { buildReportStatistics } from "@/libs/reportStatistics";
+import { getReportStatisticsWindow } from "@/utils/time";
 import { mockUserContextValue } from "../../setup/userContext";
 
-let query: { data: unknown; isFetching: boolean };
+let query: { data: unknown; isFetching: boolean; isPending: boolean; isError: boolean };
 const refetch = vi.fn(async () => undefined);
 const useQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
   ...query,
@@ -16,7 +19,8 @@ const useQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  query = { data: undefined, isFetching: false };
+  query = { data: undefined, isFetching: false, isPending: false, isError: true };
+  vi.spyOn(chart, "useLazyChart").mockReturnValue(false);
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   vi.spyOn(Avatar, "default").mockImplementation(() => null);
   vi.spyOn(ContentBox, "default").mockImplementation(
@@ -54,16 +58,83 @@ it("offers a retry when the staff statistics could not be loaded", () => {
 
 it("shows the staff overview once the statistics load", () => {
   signIn("MODERATOR");
-  query = {
-    isFetching: false,
-    data: {
-      staff: [{ userId: "mod", username: "Mod", avatar: null }],
-      timesReported: [{ userId: "mod", count: 2 }],
-      timesReporting: [],
-      decisions: [{ userId: "mod", decision: "BAN_ACTIVATED", count: 1 }],
-    },
-  };
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
   const view = render(<ReportStatistics />);
-  expect(view.getByRole("region", { name: "Reports: Overview" })).toBeDefined();
+  expect(view.getByRole("region", { name: "Reports: Staff activity" })).toBeDefined();
   expect(view.getByText("Mod")).toBeDefined();
+  expect(view.getByText("Total decisions", { selector: "p" })).toBeDefined();
+});
+
+const fixture = () => {
+  const input = {
+    startDate: "2026-12-01",
+    endDate: "2026-12-03",
+    interval: "daily" as const,
+  };
+  return buildReportStatistics(
+    [
+      { userId: "mod", username: "Mod", avatar: null },
+      { userId: "second", username: "Second", avatar: null },
+    ],
+    [{ userId: "mod", date: "2026-12-01", period: "current", count: 10 }],
+    [],
+    [
+      {
+        userId: "mod",
+        date: "2026-12-01",
+        period: "current",
+        decision: "BAN_ACTIVATED",
+        count: 2,
+      },
+      {
+        userId: "second",
+        date: "2026-12-02",
+        period: "current",
+        decision: "REPORT_CLEARED",
+        count: 10,
+      },
+    ],
+    input,
+    getReportStatisticsWindow(input, new Date("2026-12-05")),
+  );
+};
+
+it("sorts numeric counts, exposes sort direction and recomputes searched totals", () => {
+  signIn("MODERATOR");
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  const table = view.getByRole("region", { name: "Staff activity table" });
+  expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Second");
+  fireEvent.click(view.getByRole("button", { name: "Sort by Total decisions" }));
+  expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Mod");
+  expect(table.querySelector('[aria-sort="ascending"]')).toBeTruthy();
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  expect(table.querySelectorAll("tbody tr").length).toBe(1);
+  expect(table.querySelector("tfoot")?.textContent).toContain("Total (1 staff)");
+  expect(table.querySelector("tfoot td:first-of-type")?.textContent).toBe("2");
+});
+
+it("validates date ranges and applies complete date/interval inputs", () => {
+  signIn("MODERATOR");
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  fireEvent.change(view.getByLabelText("Start date"), {
+    target: { value: "2026-12-03" },
+  });
+  fireEvent.change(view.getByLabelText("End date"), {
+    target: { value: "2026-12-01" },
+  });
+  expect(view.getByRole("alert").textContent).toContain(
+    "Start date must be on or before end date",
+  );
+  fireEvent.change(view.getByLabelText("End date"), {
+    target: { value: "2026-12-04" },
+  });
+  fireEvent.change(view.getByLabelText("Group by"), { target: { value: "weekly" } });
+  fireEvent.submit(view.getByRole("button", { name: "Apply dates" }).closest("form")!);
+  expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
+    startDate: "2026-12-03",
+    endDate: "2026-12-04",
+    interval: "weekly",
+  });
 });

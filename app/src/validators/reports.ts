@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TimeUnits } from "@/drizzle/constants";
 import type { UserCard } from "@/queries/userColumns";
+import { DAY_S } from "@/utils/time";
 
 export const systems = [
   "forum_comment",
@@ -48,3 +49,22 @@ export const modBotPerformanceSchema = z.object({
   surface: z.enum(["all", "conversation", "forum", "profile", "other"]).default("all"),
 });
 export type ModBotPerformanceInput = z.infer<typeof modBotPerformanceSchema>;
+
+/** UTC calendar dates shared by the activity filters and server aggregation. */
+export const reportStatisticsSchema = z
+  .object({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    interval: z.enum(["daily", "weekly"]).default("daily"),
+  })
+  .refine((value) => value.startDate <= value.endDate, {
+    message: "Start date must be on or before end date.",
+    path: ["endDate"],
+  })
+  .refine(
+    (value) =>
+      new Date(value.endDate).getTime() - new Date(value.startDate).getTime() <
+      366 * DAY_S * 1000,
+    { message: "Choose a range of at most 366 days.", path: ["endDate"] },
+  );
+export type ReportStatisticsInput = z.infer<typeof reportStatisticsSchema>;
