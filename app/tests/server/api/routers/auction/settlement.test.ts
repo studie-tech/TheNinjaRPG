@@ -6,6 +6,7 @@ import {
   auctionListing,
   item,
   notification,
+  staffAudit,
   userData,
   userItem,
 } from "@/drizzle/schema";
@@ -36,6 +37,7 @@ describeWithDatabase("auction settlement", () => {
     queuePush.mockReset();
     vi.spyOn(nativePush, "deferPushToUsers").mockImplementation(queuePush);
     await resetTables(
+      staffAudit,
       actionLog,
       notification,
       auctionBid,

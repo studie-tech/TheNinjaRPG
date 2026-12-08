@@ -51,17 +51,6 @@ const receiver = alias(userData, "receiver");
 /** Table alias for sender joins, keeping its columns distinct from other participants. */
 const sender = alias(userData, "sender");
 
-/** Build the `userData` update for `transfer`, setting `bank`, using predicates on `userId` and `bank`. */
-export const updateUserDataForTransfer = (
-  client: Pick<DrizzleClient, "update">,
-  value: number,
-  ctx: { userId: string },
-) =>
-  client
-    .update(userData)
-    .set({ bank: sql`${userData.bank} - ${value}` })
-    .where(and(eq(userData.userId, ctx.userId), gte(userData.bank, value)));
-
 /** Build an atomic bank balance increment for one user. */
 export const incrementUserBank = (
   client: Pick<DrizzleClient, "update">,
@@ -79,11 +68,13 @@ export const insertBankTransfersForTransfer = (
   ctx: { userId: string },
   input: { targetId: string },
   value: number,
+  receiptId: string,
 ) =>
   client.insert(bankTransfers).values({
     senderId: ctx.userId,
     receiverId: input.targetId,
     amount: value,
+    receiptId,
   });
 
 /** Build the `bankTransfers` selection for `getGraph`, using predicates on `createdAt`. */
@@ -105,7 +96,12 @@ export const selectBankTransfersForGetGraph = (
     .from(bankTransfers)
     .innerJoin(sender, eq(bankTransfers.senderId, sender.userId))
     .innerJoin(receiver, eq(bankTransfers.receiverId, receiver.userId))
-    .where(gte(bankTransfers.createdAt, cutoffDate))
+    .where(
+      and(
+        gte(bankTransfers.createdAt, cutoffDate),
+        sql`(${bankTransfers.receiptId} IS NULL OR ${bankTransfers.completedAt} IS NOT NULL)`,
+      ),
+    )
     .groupBy(bankTransfers.senderId, bankTransfers.receiverId)
     .having(({ total }) => gte(total, minAmount))
     .limit(50);
@@ -121,9 +117,12 @@ export const listBankTransfersForGetTransfers = (
   skip: number,
 ) =>
   client.query.bankTransfers.findMany({
-    where: or(
-      input.senderId ? eq(bankTransfers.senderId, input.senderId) : undefined,
-      input.receiverId ? eq(bankTransfers.receiverId, input.receiverId) : undefined,
+    where: and(
+      sql`(${bankTransfers.receiptId} IS NULL OR ${bankTransfers.completedAt} IS NOT NULL)`,
+      or(
+        input.senderId ? eq(bankTransfers.senderId, input.senderId) : undefined,
+        input.receiverId ? eq(bankTransfers.receiverId, input.receiverId) : undefined,
+      ),
     ),
     with: {
       sender: { columns: { username: true } },

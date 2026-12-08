@@ -7,7 +7,6 @@ import type {
   StaffApplicationState,
   StaffApplicationTargetRole,
   StaffApprovalGroup,
-  UserRole,
 } from "@/drizzle/constants";
 import { staffApplication } from "@/drizzle/schema";
 import { userSummaryColumns } from "@/queries/userColumns";
@@ -151,29 +150,6 @@ export const listStaffApplicationApprovalForApprove = (
   client.query.staffApplicationApproval.findMany({
     where: eq(staffApplicationApproval.applicationId, input.id),
   });
-
-/** Build the `userData` update for `approve`, setting `role`, using predicates on `userId`. */
-export const updateUserDataForApprove = (
-  client: Pick<DrizzleClient, "update">,
-  app: {
-    targetRole: UserRole;
-    applicantUserId: string;
-  },
-) =>
-  client
-    .update(userData)
-    .set({ role: app.targetRole })
-    .where(eq(userData.userId, app.applicantUserId));
-
-/** Build the `staffApplication` update for `approve`, setting `state` and `updatedAt`, using predicates on `id`. */
-export const updateStaffApplicationForApprove = (
-  client: Pick<DrizzleClient, "update">,
-  app: { id: string },
-) =>
-  client
-    .update(staffApplication)
-    .set({ state: "APPROVED", updatedAt: new Date() })
-    .where(eq(staffApplication.id, app.id));
 
 /** Build the `staffApplication` update for `approve`, setting `state` and `updatedAt`, using predicates on `id`. */
 export const updateStaffApplicationForApprove2 = (

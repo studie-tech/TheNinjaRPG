@@ -114,6 +114,7 @@ import {
   updateUserDataForDeleteUserInternal,
   updateWebStoreOrderForDeleteUserInternal,
 } from "@/queries/staff";
+import { unlinkStaffAuditUser } from "@/queries/staffAudit";
 import { unlinkWarehouseLogUser } from "@/queries/warehouse";
 import { errorResponse } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
@@ -283,6 +284,7 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     deleteTrainingLogForDeleteUserInternal(client, userId),
     // Village Warehouse history stays, unlinked from a recreated character.
     unlinkWarehouseLogUser(client, userId),
+    unlinkStaffAuditUser(client, userId),
     deleteAiProfileForDeleteUserInternal(client, userId),
     ...(aiPlacementIds.length > 0
       ? [

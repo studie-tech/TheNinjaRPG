@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "bun:test";
-
 import { eq, sql } from "drizzle-orm";
 import { RYO_CAP } from "@/drizzle/constants";
-import { bankTransfers, userData } from "@/drizzle/schema";
+import { bankTransfers, staffAudit, userData } from "@/drizzle/schema";
 import { fetchBankAccount } from "@/queries/bank";
 import { bankRouter } from "@/server/api/routers/bank";
 import { insertUsers } from "../../../setup/factories";
@@ -107,7 +106,7 @@ const spend = async (column: "money" | "bank", amount: number) => {
 
 describeWithDatabase("bank toBank/toPocket/transfer return committed deltas", () => {
   beforeEach(async () => {
-    await resetTables(bankTransfers, userData);
+    await resetTables(staffAudit, bankTransfers, userData);
   });
 
   it("deposits pocket ryo and returns the committed delta", async () => {
@@ -200,7 +199,7 @@ describeWithDatabase("bank toBank/toPocket/transfer return committed deltas", ()
     await seedUsers();
     const database = await getTestDatabase();
     const racing = beforeStatements(database, userData, [() => spend("bank", 1900)], {
-      operations: ["update"],
+      operations: ["execute"],
     });
     const stale = callerForDatabase(bankRouter, "bank-user", racing);
     const result = await stale.transfer({ amount: 500, targetId: "bank-target" });
@@ -208,6 +207,17 @@ describeWithDatabase("bank toBank/toPocket/transfer return committed deltas", ()
     expect(result.userDelta).toBeUndefined();
     expect(await readBalances()).toEqual({ money: 1000, bank: 100 });
     expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 300 });
-    expect(await database.select().from(bankTransfers)).toEqual([]);
+    expect(
+      await database
+        .select()
+        .from(bankTransfers)
+        .where(sql`${bankTransfers.completedAt} IS NOT NULL`),
+    ).toEqual([]);
+    expect(
+      await database
+        .select()
+        .from(staffAudit)
+        .where(sql`${staffAudit.appliedAt} IS NOT NULL`),
+    ).toEqual([]);
   });
 });

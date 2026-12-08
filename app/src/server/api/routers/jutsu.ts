@@ -212,7 +212,6 @@ import {
   updateJutsuReskinForUpdateReskin,
   updateUserDataForCreateReskin,
   updateUserDataForWriteDefaultPointer,
-  updateUserJutsuForAdjustUserJutsu,
   updateUserJutsuForEvolveJutsu,
   updateUserJutsuForRemoveReskin,
   updateUserJutsuForRollbackEquipIfOverCap,
@@ -238,6 +237,7 @@ import {
 import { updateUserQuestData } from "@/queries/quests";
 import { fetchStudents } from "@/queries/sensei";
 import { findRequiredSkillTreeEntry } from "@/queries/skillTree";
+import { adjustJutsuWithAudit } from "@/queries/staffAuditWrites";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -256,6 +256,7 @@ import { applyLoadoutRename, backfillLoadouts } from "@/server/utils/loadout";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import {
   cancelQueuedJutsuTraining,
   enqueueJutsuLevels,
@@ -1415,11 +1416,6 @@ export const jutsuRouter = createTRPCRouter({
       // Action loggin
       const prevReskinName = userjutsu.activeReskin?.name ?? null;
       const newReskinName = reskin?.name ?? null;
-      const updateFields = {
-        level: input.level,
-        updatedAt: new Date(),
-        reskinId: input.reskinId,
-      };
 
       const changes: string[] = [
         `Jutsu ${userjutsu.jutsu.name} lvl ${userjutsu.level} -> ${input.level}`,
@@ -1430,11 +1426,53 @@ export const jutsuRouter = createTRPCRouter({
         );
       }
 
-      // Mutate
-      await Promise.all([
-        updateUserJutsuForAdjustUserJutsu(ctx.drizzle, updateFields, input),
-        insertActionLogForAdjustUserJutsu(ctx.drizzle, ctx, changes, input, userjutsu),
-      ]);
+      const receiptId = await prepareStaffAudit(ctx.drizzle, {
+        actorId: ctx.userId,
+        actorRole: user.role,
+        targetId: input.userId,
+        kind: "JUTSU_ADJUSTMENT",
+        sourceId: userjutsu.id,
+        changes: [
+          { field: "level", before: userjutsu.level, after: input.level },
+          ...(input.reskinId !== undefined
+            ? [
+                {
+                  field: "reskinId" as const,
+                  before: userjutsu.reskinId,
+                  after: input.reskinId,
+                },
+              ]
+            : []),
+        ],
+        assets: [
+          {
+            type: "jutsu",
+            operation: "adjust",
+            name: userjutsu.jutsu.name,
+            definitionVersion: userjutsu.jutsu.updatedAt.toISOString(),
+            definitionId: userjutsu.jutsuId,
+            instanceId: userjutsu.id,
+            quantity: 1,
+          },
+        ],
+      });
+      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
+      const updated = await adjustJutsuWithAudit(
+        ctx.drizzle,
+        receiptId,
+        input,
+        userjutsu,
+      );
+      if (!updated.rowsAffected)
+        return errorResponse("Jutsu changed. Refresh and retry.");
+      // The committed receipt is authoritative; legacy text logs remain available to staff.
+      await insertActionLogForAdjustUserJutsu(
+        ctx.drizzle,
+        ctx,
+        changes,
+        input,
+        userjutsu,
+      ).catch(() => undefined);
       return { success: true, message: `Jutsu updated` };
     }),
   // Start training a given jutsu

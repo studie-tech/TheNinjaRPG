@@ -989,31 +989,6 @@ export const findUserItemForAdjustUserItem = (
     with: { item: true },
   });
 
-/**
- * Build the `userItem` update for `adjustUserItem`, setting `level` and `updatedAt`,
- * including predicates on `id`, `userId`, `level`.
- */
-export const updateUserItemForAdjustUserItem = (
-  client: Pick<DrizzleClient, "update">,
-  input: { level: number; userItemId: string; userId: string },
-  owned: { level: number; experience: number },
-) =>
-  client
-    .update(userItem)
-    .set({
-      level: input.level,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(userItem.id, input.userItemId),
-        eq(userItem.userId, input.userId),
-        eq(userItem.level, owned.level),
-        eq(userItem.experience, owned.experience),
-        gt(userItem.quantity, 0),
-      ),
-    );
-
 /** Build the `actionLog` insert for `adjustUserItem`. */
 export const insertActionLogForAdjustUserItem = (
   client: Pick<DrizzleClient, "insert">,

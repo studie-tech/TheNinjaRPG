@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   questHistory,
   rankedUserRewards,
+  staffAudit,
   userAttribute,
   userCookingJob,
   userData,
@@ -26,6 +27,7 @@ const targetId = "clone-respawn-target";
 describeWithDatabase("debug clone hospital eligibility", () => {
   beforeEach(async () => {
     await resetTables(
+      staffAudit,
       userData,
       userItem,
       userJutsu,

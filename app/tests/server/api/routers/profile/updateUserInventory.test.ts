@@ -4,6 +4,7 @@ import {
   actionLog,
   item,
   jutsu,
+  staffAudit,
   userData,
   userItem,
   userJutsu,
@@ -48,7 +49,16 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
   beforeEach(async () => {
     // Keep public-profile rate limiting active without an external Redis call.
     stubRateLimitTransport();
-    await resetTables(actionLog, userItem, userJutsu, item, jutsu, userData, village);
+    await resetTables(
+      staffAudit,
+      actionLog,
+      userItem,
+      userJutsu,
+      item,
+      jutsu,
+      userData,
+      village,
+    );
     const database = await getTestDatabase();
     await database
       .insert(village)

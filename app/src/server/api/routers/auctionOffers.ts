@@ -32,13 +32,16 @@ import {
 } from "@/queries/auctionOffers";
 import { fetchItem } from "@/queries/item";
 import { findUserById } from "@/queries/profile";
+import { completeStaffAudit } from "@/queries/staffAudit";
 import { errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
 import { mergeUserItemStacks, ownerOutOfBattle } from "@/server/utils/itemStacks";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { tradeUpdate } from "@/server/utils/push/messages";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { createAuctionOfferSchema } from "@/validators/auction";
+import type { StaffAuditAssets } from "@/validators/staffAudit";
 import {
   type UserDeltaResponse,
   userDeltaResponseSchema,
@@ -197,18 +200,31 @@ export const auctionOfferProcedures = {
         // Stable account order keeps concurrent exchanges from taking opposite user-row locks.
         for (const id of [ctx.userId, offer.ownerId].sort())
           await claimOfferUser(tx, id);
-        await moveOfferItem(
+        const suppliedCopyId = await moveOfferItem(
           tx,
           supplied,
           offer.requestedQuantity,
           offer.ownerId,
           false,
         );
+        const assets: StaffAuditAssets = [
+          {
+            type: "item",
+            operation: "transfer",
+            definitionId: supplied.itemId,
+            name: supplied.item.name,
+            definitionVersion: supplied.item.updatedAt.toISOString(),
+            instanceId: suppliedCopyId,
+            sourceInstanceId: supplied.id,
+            quantity: offer.requestedQuantity,
+            party: "target",
+          },
+        ];
         if (offer.offerType === "REQUEST") {
           const payment = await updateUserDataForAcceptAuctionOffer(tx, offer, ctx);
           requireOfferWrite(payment.rowsAffected, "Recipient account is unavailable");
         } else if (offer.offeredUserItem) {
-          await moveOfferItem(
+          const offeredCopyId = await moveOfferItem(
             tx,
             offer.offeredUserItem,
             offer.offeredQuantity ?? 0,
@@ -216,7 +232,45 @@ export const auctionOfferProcedures = {
             false,
             true,
           );
+          assets.push({
+            type: "item",
+            operation: "transfer",
+            definitionId: offer.offeredUserItem.itemId,
+            name: offer.offeredUserItem.item.name,
+            definitionVersion: offer.offeredUserItem.item.updatedAt.toISOString(),
+            instanceId: offeredCopyId,
+            sourceInstanceId: offer.offeredUserItem.id,
+            quantity: offer.offeredQuantity ?? 0,
+            party: "actor",
+          });
         }
+        const receiptId = await prepareStaffAudit(tx, {
+          actorId: ctx.userId,
+          targetId: offer.ownerId,
+          kind: "ITEM_EXCHANGE",
+          sourceId: offer.id,
+          changes:
+            offer.offerType === "REQUEST"
+              ? [
+                  {
+                    field: "bank",
+                    effect: "delta",
+                    party: "actor",
+                    before: null,
+                    after: offer.ryo ?? 0,
+                  },
+                ]
+              : [],
+          assets,
+        });
+        if (!receiptId)
+          throw Object.assign(new Error("Exchange participant changed"), {
+            name: "AuctionOfferConflict",
+          });
+        requireOfferWrite(
+          (await completeStaffAudit(tx, receiptId)).rowsAffected,
+          "Exchange receipt changed",
+        );
         await logOffer(tx, ctx.userId, offer.id, "ACCEPT", {
           ownerId: offer.ownerId,
           userItemId: supplied.id,

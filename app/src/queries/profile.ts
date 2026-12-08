@@ -1,3 +1,5 @@
+import { staffAudit } from "@/drizzle/schema";
+import { nextSnapshotSql } from "@/queries/concurrency";
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
 /**
  * Database access for profile; authorization and transaction scopes stay in callers.
@@ -9,6 +11,7 @@ import {
   count,
   desc,
   eq,
+  getTableColumns,
   getTableName,
   gt,
   gte,
@@ -67,6 +70,7 @@ import {
   sageMode,
   territoryWar,
   trainingLog,
+  type UserData,
   type UserRank,
   userAttribute,
   userBlackList,
@@ -1174,8 +1178,23 @@ export const insertActionLogForUpdateUser = (
 
 /** Build the `userData` update for `updateUser`, setting `userId`, using predicates on `userId`. */
 export const updateUserDataForUpdateUser = (
-  client: Pick<DrizzleClient, "update">,
-  target: { userId: string; isElder: boolean; villageId: string | null },
+  client: Pick<DrizzleClient, "update" | "execute">,
+  target: Pick<
+    UserData,
+    | "userId"
+    | "isElder"
+    | "villageId"
+    | "updatedAt"
+    | "role"
+    | "staffAccount"
+    | "rank"
+    | "rankedLp"
+    | "bloodlineId"
+    | "bloodlineReskinId"
+    | "sageModeId"
+    | "bloodrightSpent"
+    | "bloodright"
+  >,
   usernameChanged: false | true,
   input: {
     data: {
@@ -1203,65 +1222,93 @@ export const updateUserDataForUpdateUser = (
     type: "VILLAGE" | "OUTLAW" | "SAFEZONE" | "HIDEOUT" | "STRONGHOLD";
     sector: number;
   },
-) =>
-  client
-    .update(userData)
-    .set({
-      userId: target.userId,
-      ...(usernameChanged ? { username: input.data.username } : {}),
-      ...(bloodlineChanged
-        ? {
-            ...bloodrightSwapRefund(input.data.bloodlineId),
-            bloodlineId: input.data.bloodlineId,
-          }
-        : {}),
-      ...(villageChanged
-        ? {
-            villageId: input.data.villageId,
-            villageDutyVillageId: null,
-            villageDutyStartedAt: null,
-          }
-        : {}),
-      ...(rankChanged ? { rank: input.data.rank } : {}),
-      ...(input.data.isElder !== undefined && input.data.isElder !== target.isElder
-        ? { isElder: input.data.isElder }
-        : {}),
-      ...(villageChanged ? { isElder: false } : {}),
-      ...(bloodlineReskinChanged
-        ? { bloodlineReskinId: input.data.bloodlineReskinId ?? null }
-        : {}),
-      ...(sageModeChanged ? { sageModeId: input.data.sageModeId } : {}),
-      ...(staffAccountChanged ? { staffAccount: input.data.staffAccount } : {}),
-      ...(rankedLpChanged ? { rankedLp: input.data.rankedLp } : {}),
-      ...(roleChanged ? { role: input.data.role } : {}),
-      ...(villageChanged
-        ? {
-            isOutlaw: targetVillage.type === "OUTLAW",
-            sector: targetVillage.sector,
-            longitude: ALLIANCEHALL_LONG,
-            latitude: ALLIANCEHALL_LAT,
-          }
-        : {}),
-    })
-    .where(
-      and(
-        eq(userData.userId, target.userId),
-        // An appointment must still belong to the village whose office was reviewed.
-        input.data.isElder === true && !target.isElder
-          ? and(
-              isNull(userData.anbuId),
-              target.villageId
-                ? eq(userData.villageId, target.villageId)
-                : isNull(userData.villageId),
-              sql`NOT EXISTS (SELECT 1 FROM ${village} WHERE ${village.id} = ${target.villageId} AND ${village.kageId} = ${userData.userId})`,
-            )
-          : undefined,
-        // A village move cannot silently remove an office granted while the form was open.
-        villageChanged && input.data.isElder !== false
-          ? eq(userData.isElder, false)
-          : undefined,
-      ),
-    );
+  receiptId?: string,
+) => {
+  const values = {
+    userId: target.userId,
+    updatedAt: nextSnapshotSql(userData.updatedAt),
+    ...(usernameChanged ? { username: input.data.username } : {}),
+    ...(bloodlineChanged
+      ? {
+          seichiSilver: sql`${userData.seichiSilver} + ${target.bloodrightSpent}`,
+          bloodright: sql`JSON_ARRAY()`,
+          bloodrightSpent: 0,
+          bloodlineId: input.data.bloodlineId,
+        }
+      : {}),
+    ...(villageChanged
+      ? {
+          villageId: input.data.villageId,
+          villageDutyVillageId: null,
+          villageDutyStartedAt: null,
+        }
+      : {}),
+    ...(rankChanged ? { rank: input.data.rank } : {}),
+    ...(input.data.isElder !== undefined && input.data.isElder !== target.isElder
+      ? { isElder: input.data.isElder }
+      : {}),
+    ...(villageChanged ? { isElder: false } : {}),
+    ...(bloodlineReskinChanged
+      ? { bloodlineReskinId: input.data.bloodlineReskinId ?? null }
+      : {}),
+    ...(sageModeChanged ? { sageModeId: input.data.sageModeId } : {}),
+    ...(staffAccountChanged ? { staffAccount: input.data.staffAccount } : {}),
+    ...(rankedLpChanged ? { rankedLp: input.data.rankedLp } : {}),
+    ...(roleChanged ? { role: input.data.role } : {}),
+    ...(villageChanged
+      ? {
+          isOutlaw: targetVillage.type === "OUTLAW",
+          sector: targetVillage.sector,
+          longitude: ALLIANCEHALL_LONG,
+          latitude: ALLIANCEHALL_LAT,
+        }
+      : {}),
+  };
+  const guard = and(
+    eq(userData.userId, target.userId),
+    eq(userData.updatedAt, target.updatedAt),
+    sql`${userData.bloodright} = CAST(${JSON.stringify(target.bloodright)} AS JSON)`,
+    ...(
+      [
+        "role",
+        "staffAccount",
+        "rank",
+        "rankedLp",
+        "bloodlineId",
+        "bloodlineReskinId",
+        "sageModeId",
+        "bloodrightSpent",
+      ] as const
+    ).map((field) =>
+      target[field] === null
+        ? isNull(userData[field])
+        : eq(userData[field], target[field]),
+    ),
+    // An appointment must still belong to the village whose office was reviewed.
+    input.data.isElder === true && !target.isElder
+      ? and(
+          isNull(userData.anbuId),
+          target.villageId
+            ? eq(userData.villageId, target.villageId)
+            : isNull(userData.villageId),
+          sql`NOT EXISTS (SELECT 1 FROM ${village} WHERE ${village.id} = ${target.villageId} AND ${village.kageId} = ${userData.userId})`,
+        )
+      : undefined,
+    // A village move cannot silently remove an office granted while the form was open.
+    villageChanged && input.data.isElder !== false
+      ? eq(userData.isElder, false)
+      : undefined,
+  );
+  if (!receiptId) return client.update(userData).set(values).where(guard);
+  const columns = getTableColumns(userData);
+  const assignments = Object.entries(values)
+    .filter(([, value]) => value !== undefined)
+    .map(([field, value]) => sql`${columns[field as keyof typeof columns]} = ${value}`);
+  return client.execute(sql`UPDATE ${userData}
+      JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
+      SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+      WHERE ${guard}`);
+};
 
 /** Build the `actionLog` insert for `updateUser`. */
 export const insertActionLogForUpdateUser2 = (
@@ -1926,22 +1973,6 @@ export const insertActionLogForAdjustSeichiSilver2 = (
     relatedImage: target.avatarLight,
   });
 
-/**
- * Build the `userData` update for `awardExperience`, setting `earnedExperience` and
- * `petExperience`, using predicates on `userId`.
- */
-export const updateUserDataForAwardExperience = (
-  client: Pick<DrizzleClient, "update">,
-  input: { amount: number; targetUserId: string },
-) =>
-  client
-    .update(userData)
-    .set({
-      earnedExperience: sql`${userData.earnedExperience} + ${input.amount}`,
-      petExperience: petExperienceGainSql(input.amount),
-    })
-    .where(eq(userData.userId, input.targetUserId));
-
 /** Build the `actionLog` insert for `awardExperience`. */
 export const insertActionLogForAwardExperience = (
   client: Pick<DrizzleClient, "insert">,
@@ -2026,7 +2057,7 @@ export const listJutsuForComputeUserContentChanges = (
 ) =>
   client.query.jutsu.findMany({
     where: inArray(jutsu.id, oldJutsuIds.concat(newJutsuIds)),
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, updatedAt: true },
   });
 
 /** Build the `item` listing for `computeUserContentChanges`, selecting only `id` and `name`, using predicates on `id`. */
@@ -2037,7 +2068,7 @@ export const listItemForComputeUserContentChanges = (
 ) =>
   client.query.item.findMany({
     where: inArray(item.id, oldItemIds.concat(newItemIds)),
-    columns: { id: true, name: true },
+    columns: { id: true, name: true, updatedAt: true },
   });
 
 /** Build the `userJutsu` deletion for `applyUserContentChanges`, using predicates on `userId` and `jutsuId`. */
@@ -2062,39 +2093,73 @@ export const deleteUserItemForApplyUserContentChanges = (
     .delete(userItem)
     .where(and(eq(userItem.userId, userId), inArray(userItem.itemId, deletedItemIds)));
 
-/** Build the `userJutsu` insert for `applyUserContentChanges`, updating duplicate keys. */
+/** Insert prepared owned-copy identities, optionally rejecting a duplicate in an audited grant. */
 export const insertUserJutsuForApplyUserContentChanges = (
   client: Pick<DrizzleClient, "insert">,
-  insertedJutsuIds: string[],
-  userId: string,
-) =>
-  client
-    .insert(userJutsu)
-    .values(
-      insertedJutsuIds.map((jutsuId) => ({
-        id: nanoid(),
-        userId: userId,
-        jutsuId: jutsuId,
-        level: 1,
-        equipped: true,
-      })),
-    )
-    .onDuplicateKeyUpdate({ set: { id: sql`id` } });
+  rows: {
+    id: string;
+    userId: string;
+    jutsuId: string;
+    level: number;
+    equipped: boolean;
+  }[],
+  strict = false,
+) => {
+  const statement = client.insert(userJutsu).values(rows);
+  return strict ? statement : statement.onDuplicateKeyUpdate({ set: { id: sql`id` } });
+};
 
-/** Build the `userItem` insert for `applyUserContentChanges`. */
+/** Insert item copies using the identities recorded by the caller. */
 export const insertUserItemForApplyUserContentChanges = (
   client: Pick<DrizzleClient, "insert">,
-  insertedItemIds: string[],
+  rows: { id: string; userId: string; itemId: string; equipped: "CHEST" }[],
+) => client.insert(userItem).values(rows);
+
+/** Remove precisely the owned snapshot; concurrent upgrades or transfers reject the audited edit. */
+export const deleteAuditedUserItems = (
+  client: Pick<DrizzleClient, "delete">,
   userId: string,
+  rows: { id: string; updatedAt: Date; quantity: number }[],
 ) =>
-  client.insert(userItem).values(
-    insertedItemIds.map((itemId) => ({
-      id: nanoid(),
-      userId: userId,
-      itemId: itemId,
-      equipped: "CHEST" as const,
-    })),
-  );
+  client
+    .delete(userItem)
+    .where(
+      and(
+        eq(userItem.userId, userId),
+        or(
+          ...rows.map((row) =>
+            and(
+              eq(userItem.id, row.id),
+              eq(userItem.updatedAt, row.updatedAt),
+              eq(userItem.quantity, row.quantity),
+            ),
+          ),
+        ),
+      ),
+    );
+
+/** Guard each removed jutsu copy against training or another edit. */
+export const deleteAuditedUserJutsus = (
+  client: Pick<DrizzleClient, "delete">,
+  userId: string,
+  rows: { id: string; updatedAt: Date; level: number }[],
+) =>
+  client
+    .delete(userJutsu)
+    .where(
+      and(
+        eq(userJutsu.userId, userId),
+        or(
+          ...rows.map((row) =>
+            and(
+              eq(userJutsu.id, row.id),
+              eq(userJutsu.updatedAt, row.updatedAt),
+              eq(userJutsu.level, row.level),
+            ),
+          ),
+        ),
+      ),
+    );
 
 /**
  * Build the profile snapshot with content revisions in place of quest, item and village

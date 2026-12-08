@@ -1,0 +1,126 @@
+import { and, desc, eq, gte, isNotNull, like, lt, or, sql } from "drizzle-orm";
+import { staffAudit, userData } from "@/drizzle/schema";
+import type { DrizzleClient } from "@/server/db";
+import type { StaffAuditInput } from "@/server/utils/staffAudit";
+
+/** Snapshot participant identity and entitlement when the intent is admitted. No free text is public. */
+export const insertStaffAuditIntent = (
+  client: Pick<DrizzleClient, "execute">,
+  id: string,
+  input: StaffAuditInput,
+) =>
+  client.execute(sql`INSERT INTO ${staffAudit}
+    (id, correlationId, kind, sourceId, actorId, targetId, actorName, targetName, actorRole, targetRole,
+     actorStaffAccount, targetStaffAccount, isPublic, changes, assets, privateReason)
+    SELECT ${id}, ${input.correlationId ?? id}, ${input.kind}, ${input.sourceId ?? null}, a.userId, b.userId,
+      a.username, COALESCE(b.username, 'All players'), a.role, b.role, a.staffAccount, COALESCE(b.staffAccount, false),
+      (a.role <> 'USER' OR a.staffAccount OR COALESCE(b.role <> 'USER', false) OR COALESCE(b.staffAccount, false)),
+      CAST(${JSON.stringify(input.changes)} AS JSON), CAST(${JSON.stringify(input.assets ?? [])} AS JSON), ${input.reason ?? ""}
+    FROM ${userData} a LEFT JOIN ${userData} b ON b.userId = ${input.targetId ?? null}
+    WHERE a.userId = ${input.actorId} ${input.allowBannedActor ? sql`` : sql`AND a.isBanned = false`}
+      ${input.actorRole ? sql`AND a.role = ${input.actorRole}` : sql``}
+      ${input.targetId ? sql`AND b.userId IS NOT NULL` : sql``}`);
+
+/** Finish only the caller's pending receipt; a duplicate receipt can never be applied twice. */
+export const completeStaffAudit = (client: Pick<DrizzleClient, "update">, id: string) =>
+  client
+    .update(staffAudit)
+    .set({ appliedAt: new Date() })
+    .where(and(eq(staffAudit.id, id), sql`${staffAudit.appliedAt} IS NULL`));
+
+/** Add actual owned-copy identities after a transactional inventory write, before publication. */
+export const setStaffAuditAssets = (
+  client: Pick<DrizzleClient, "update">,
+  id: string,
+  assets: typeof staffAudit.$inferInsert.assets,
+) =>
+  client
+    .update(staffAudit)
+    .set({ assets })
+    .where(and(eq(staffAudit.id, id), sql`${staffAudit.appliedAt} IS NULL`));
+
+/** Public projection never selects private reasons, account linkage, balances or credentials. */
+export const listPublicStaffAudit = (
+  client: Pick<DrizzleClient, "select">,
+  input: {
+    search?: string;
+    kind?: string;
+    start?: Date;
+    end?: Date;
+    cursor?: { at: Date; id: string };
+    limit: number;
+  },
+) =>
+  client
+    .select({
+      id: staffAudit.id,
+      correlationId: staffAudit.correlationId,
+      kind: staffAudit.kind,
+      sourceId: staffAudit.sourceId,
+      actorId: staffAudit.actorId,
+      targetId: staffAudit.targetId,
+      actorName: staffAudit.actorName,
+      targetName: staffAudit.targetName,
+      actorRole: staffAudit.actorRole,
+      targetRole: staffAudit.targetRole,
+      actorStaffAccount: staffAudit.actorStaffAccount,
+      targetStaffAccount: staffAudit.targetStaffAccount,
+      policyVersion: staffAudit.policyVersion,
+      changes: staffAudit.changes,
+      assets: staffAudit.assets,
+      appliedAt: staffAudit.appliedAt,
+    })
+    .from(staffAudit)
+    .where(
+      and(
+        eq(staffAudit.isPublic, true),
+        isNotNull(staffAudit.appliedAt),
+        input.kind ? eq(staffAudit.kind, input.kind) : undefined,
+        input.start ? gte(staffAudit.appliedAt, input.start) : undefined,
+        input.end ? lt(staffAudit.appliedAt, input.end) : undefined,
+        input.search
+          ? or(
+              like(staffAudit.actorName, `%${input.search}%`),
+              like(staffAudit.targetName, `%${input.search}%`),
+              eq(staffAudit.sourceId, input.search),
+              eq(staffAudit.correlationId, input.search),
+              sql`JSON_SEARCH(${staffAudit.assets}, 'one', ${input.search}, NULL, '$[*].definitionId', '$[*].instanceId') IS NOT NULL`,
+            )
+          : undefined,
+        input.cursor
+          ? or(
+              lt(staffAudit.appliedAt, input.cursor.at),
+              and(
+                eq(staffAudit.appliedAt, input.cursor.at),
+                lt(staffAudit.id, input.cursor.id),
+              ),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(desc(staffAudit.appliedAt), desc(staffAudit.id))
+    .limit(input.limit + 1);
+
+/** Delete account associations without erasing the committed gameplay facts. */
+export const unlinkStaffAuditUser = (
+  client: Pick<DrizzleClient, "execute">,
+  userId: string,
+) =>
+  client.execute(sql`UPDATE ${staffAudit} SET
+    actorName = IF(actorId = ${userId}, 'Deleted player', actorName),
+    targetName = IF(targetId = ${userId}, 'Deleted player', targetName),
+    privateReason = '',
+    sourceId = IF(kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${userId}, NULL, sourceId),
+    actorId = IF(actorId = ${userId}, NULL, actorId),
+    targetId = IF(targetId = ${userId}, NULL, targetId)
+    WHERE actorId = ${userId} OR targetId = ${userId} OR (kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${userId})`);
+
+/** Follow a character rename while retaining the participant names and roles seen at the event. */
+export const renameStaffAuditUser = (
+  client: Pick<DrizzleClient, "execute">,
+  from: string,
+  to: string,
+) =>
+  client.execute(sql`UPDATE ${staffAudit} SET
+    sourceId = IF(kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${from}, ${to}, sourceId), actorId = IF(actorId = ${from}, ${to}, actorId), targetId = IF(targetId = ${from}, ${to}, targetId)
+    WHERE actorId = ${from} OR targetId = ${from} OR (kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${from})`);

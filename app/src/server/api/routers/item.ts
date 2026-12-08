@@ -316,7 +316,6 @@ import {
   updateUserDataForRefundCurrency,
   updateUserDataForSelectItemLoadout,
   updateUserDataForWriteDefaultPointer,
-  updateUserItemForAdjustUserItem,
   updateUserItemForAutoEquipOptimal,
   updateUserItemForDeleteItemVariant,
   updateUserItemForEvolveItem,
@@ -354,6 +353,7 @@ import {
 } from "@/queries/quests";
 import { fetchSageModeRolls, fetchSageModes } from "@/queries/sageMode";
 import { fetchUserSkills, findRequiredSkillTreeEntry } from "@/queries/skillTree";
+import { adjustItemWithAudit } from "@/queries/staffAuditWrites";
 import { listBoostStructures } from "@/queries/village";
 import { findWarehouseVillage } from "@/queries/warehouse";
 import { fetchUpdatedUser } from "@/routers/profile";
@@ -404,6 +404,7 @@ import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import { assignQuestToUser } from "@/server/utils/questAssignment";
 import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
 import { calculateContentDiff } from "@/utils/diff";
 import { groupBy } from "@/utils/grouping";
@@ -1509,8 +1510,29 @@ export const itemRouter = createTRPCRouter({
         return errorResponse("Item not found for user");
       }
 
-      const updateResult = await updateUserItemForAdjustUserItem(
+      const receiptId = await prepareStaffAudit(ctx.drizzle, {
+        actorId: ctx.userId,
+        actorRole: user.role,
+        targetId: input.userId,
+        kind: "ITEM_ADJUSTMENT",
+        sourceId: owned.id,
+        changes: [{ field: "level", before: owned.level, after: input.level }],
+        assets: [
+          {
+            type: "item",
+            operation: "adjust",
+            name: owned.item.name,
+            definitionVersion: owned.item.updatedAt.toISOString(),
+            definitionId: owned.itemId,
+            instanceId: owned.id,
+            quantity: owned.quantity,
+          },
+        ],
+      });
+      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
+      const updateResult = await adjustItemWithAudit(
         ctx.drizzle,
+        receiptId,
         input,
         owned,
       );
@@ -1518,7 +1540,10 @@ export const itemRouter = createTRPCRouter({
         return errorResponse("Item changed concurrently — refresh and try again");
       }
 
-      await insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input);
+      // The committed receipt is authoritative; a legacy text-log failure cannot undo the grant.
+      await insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input).catch(
+        () => undefined,
+      );
       return { success: true, message: "Item updated" };
     }),
   getVariantNames: protectedProcedure.query(({ ctx }) => listVariantNames(ctx.drizzle)),

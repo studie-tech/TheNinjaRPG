@@ -95,7 +95,10 @@ export function StaffScreen() {
         subtitle="Structure"
         defaultBackHref="/manual"
         topRightContent={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link href="/manual/staff/audit">
+              <Button variant="outline">Staff audit</Button>
+            </Link>
             {pending && (
               <Link href={`/manual/staff/applications/${pending.id}`}>
                 <Button>

@@ -72,6 +72,7 @@ import {
   upsertSharedCooldown,
 } from "@/queries/sharedCooldown";
 import { findMembershipUserCache } from "@/queries/socialUserCache";
+import { completeStaffAudit } from "@/queries/staffAudit";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -83,7 +84,13 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { AD_CLICK_ID_PATTERN, adClickConsentFor } from "@/server/utils/adConversions";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
+import {
+  isStaffAuditConflict,
+  prepareStaffAudit,
+  requireStaffAuditWrite,
+} from "@/server/utils/staffAudit";
 import {
   canAwardReputation,
   canEnableGlobalTavern,
@@ -426,7 +433,7 @@ export const miscRouter = createTRPCRouter({
       const admin = await fetchUser(ctx.drizzle, ctx.userId);
 
       // Guard checks section
-      if (!canAwardReputation(admin.role)) {
+      if (admin.isBanned || !canAwardReputation(admin.role)) {
         return errorResponse("Not authorized to award points");
       }
 
@@ -448,14 +455,61 @@ export const miscRouter = createTRPCRouter({
         reason: input.reason,
       }));
 
-      // Execute both operations in parallel
-      const [, credited] = await Promise.all([
-        // Batch insert all rewards
-        insertUserRewardsForAwardReputation(ctx.drizzle, rewardsToInsert),
-
-        // Update all users in a single query
-        updateUserDataForAwardReputation(ctx.drizzle, input),
-      ]);
+      if (!(input.reputationAmount || input.moneyAmount))
+        return errorResponse("Choose a non-zero reward");
+      // Variable receipt/reward inserts cannot be coupled to every recipient with a single UPDATE.
+      let credited: { rowsAffected: number };
+      try {
+        credited = await retryOnDeadlock(() =>
+          ctx.drizzle.transaction(async (tx) => {
+            const correlationId = nanoid();
+            const receipts: string[] = [];
+            for (const reward of rewardsToInsert) {
+              const id = await prepareStaffAudit(tx, {
+                actorId: admin.userId,
+                actorRole: admin.role,
+                targetId: reward.receiverId,
+                kind: "CURRENCY_AWARD",
+                sourceId: reward.id,
+                correlationId,
+                reason: input.reason,
+                changes: [
+                  {
+                    field: "reputationPoints",
+                    effect: "delta",
+                    before: null,
+                    after: reward.reputationAmount,
+                  },
+                  {
+                    field: "money",
+                    effect: "delta",
+                    before: null,
+                    after: reward.moneyAmount,
+                  },
+                ],
+              });
+              if (!id) {
+                requireStaffAuditWrite(0);
+                return { rowsAffected: 0 };
+              }
+              receipts.push(id);
+            }
+            await insertUserRewardsForAwardReputation(tx, rewardsToInsert);
+            const result = await updateUserDataForAwardReputation(tx, input);
+            requireStaffAuditWrite(result.rowsAffected, users.length);
+            for (const id of receipts)
+              requireStaffAuditWrite(
+                (await completeStaffAudit(tx, id)).rowsAffected,
+                1,
+              );
+            return result;
+          }),
+        );
+      } catch (error) {
+        if (isStaffAuditConflict(error))
+          return errorResponse("A reward participant changed. Refresh and retry.");
+        throw error;
+      }
 
       return {
         success: true,

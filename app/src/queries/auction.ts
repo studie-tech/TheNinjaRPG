@@ -1,3 +1,4 @@
+import { staffAudit } from "@/drizzle/schema";
 /**
  * Database access for auction; authorization and transaction scopes stay in callers.
  */
@@ -49,7 +50,7 @@ export const fetchAuctionListing = async (
       userItem: {
         with: {
           item: {
-            columns: { name: true },
+            columns: { name: true, updatedAt: true },
           },
         },
       },
@@ -463,6 +464,7 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
   listingGuard: undefined | SQL<unknown>,
   itemGuard: undefined | SQL<unknown>,
   bid: { id: string; bidderId: string; amount: number },
+  receiptId: string,
 ) =>
   client.execute(sql`
       UPDATE ${auctionListing}
@@ -470,8 +472,9 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
       STRAIGHT_JOIN ${auctionBid} ON ${auctionBid.auctionId} = ${auctionListing.id}
       STRAIGHT_JOIN ${userData} AS ${seller} ON ${seller.userId} = ${auctionListing.sellerId}
       STRAIGHT_JOIN ${userData} ON ${userData.userId} = ${auctionBid.bidderId}
+      STRAIGHT_JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.appliedAt} IS NULL AND ${staffAudit.actorId} = ${seller.userId} AND ${staffAudit.targetId} = ${userData.userId}
       LEFT JOIN ${auctionBid} AS ${otherBid} ON ${otherBid.auctionId} = ${auctionListing.id} AND ${otherBid.id} <> ${auctionBid.id}
-      SET ${auctionListing.status} = 'SOLD', ${auctionListing.buyerId} = ${winningBid.bidderId},
+      SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${auctionListing.status} = 'SOLD', ${auctionListing.buyerId} = ${winningBid.bidderId},
           ${auctionListing.currentPrice} = ${winningBid.amount},
           ${auctionListing.expiresAt} = CURRENT_TIMESTAMP(3), ${auctionListing.updatedAt} = CURRENT_TIMESTAMP(3),
           ${userItem.userId} = ${winningBid.bidderId}, ${userItem.receivedAt} = CURRENT_TIMESTAMP(3),

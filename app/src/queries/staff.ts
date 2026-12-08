@@ -465,7 +465,17 @@ export const updateUserDataForCloneUserForDebug = (
     clanId: null | string;
     anbuId: null | string;
   },
-  ctx: { userId: string },
+  ctx: {
+    userId: string;
+    snapshot?: {
+      updatedAt: Date;
+      money: number;
+      bank: number;
+      seichiSilver: number;
+      experience: number;
+      earnedExperience: number;
+    };
+  },
 ) =>
   client
     .update(userData)
@@ -516,19 +526,34 @@ export const updateUserDataForCloneUserForDebug = (
       clanId: target.clanId,
       anbuId: target.anbuId,
     })
-    .where(eq(userData.userId, ctx.userId));
+    .where(
+      and(
+        eq(userData.userId, ctx.userId),
+        ctx.snapshot
+          ? and(
+              eq(userData.updatedAt, ctx.snapshot.updatedAt),
+              eq(userData.money, ctx.snapshot.money),
+              eq(userData.bank, ctx.snapshot.bank),
+              eq(userData.seichiSilver, ctx.snapshot.seichiSilver),
+              eq(userData.experience, ctx.snapshot.experience),
+              eq(userData.earnedExperience, ctx.snapshot.earnedExperience),
+            )
+          : undefined,
+      ),
+    );
 
 /** Build the `userJutsu` insert for `cloneUserForDebug`. */
 export const insertUserJutsuForCloneUserForDebug = (
   client: Pick<DrizzleClient, "insert">,
   targetJutsus: import("@/drizzle/schema").UserJutsu[],
   ctx: { userId: string },
+  copyIds?: string[],
 ) =>
   client.insert(userJutsu).values(
-    targetJutsus.map((userjutsu) => ({
+    targetJutsus.map((userjutsu, index) => ({
       ...userjutsu,
       userId: ctx.userId,
-      id: nanoid(),
+      id: copyIds?.[index] ?? nanoid(),
     })),
   );
 
@@ -537,12 +562,13 @@ export const insertUserItemForCloneUserForDebug = (
   client: Pick<DrizzleClient, "insert">,
   targetItems: import("@/drizzle/schema").UserItem[],
   ctx: { userId: string },
+  copyIds?: string[],
 ) =>
   client.insert(userItem).values(
-    targetItems.map((useritem) => ({
+    targetItems.map((useritem, index) => ({
       ...useritem,
       userId: ctx.userId,
-      id: nanoid(),
+      id: copyIds?.[index] ?? nanoid(),
     })),
   );
 

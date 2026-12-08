@@ -2,11 +2,9 @@ import { z } from "zod";
 import { getBankTransferUserUpdate, getTransferRyoUserUpdate } from "@/deltas/bank";
 import { withOnboardingQuestPatch } from "@/deltas/quests";
 import { RYO_CAP } from "@/drizzle/constants";
-
 import { bankAccessBlockMessage, clampToRyoCap } from "@/libs/bank";
 import {
   fetchBankAccount,
-  incrementUserBank,
   insertBankTransfersForTransfer,
   listBankTransfersForGetTransfers,
   listDailyBankInterestForGetPendingInterest,
@@ -15,9 +13,9 @@ import {
   selectUserDataForClaimBankInterest,
   updateDailyBankInterestForClaimBankInterest,
   updateUserDataForClaimBankInterest,
-  updateUserDataForTransfer,
   updateUserDataForTransferRyo,
 } from "@/queries/bank";
+import { transferBankWithAudit } from "@/queries/staffAuditWrites";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -28,6 +26,7 @@ import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { offsetPage } from "@/server/utils/pagination";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 export const bankRouter = createTRPCRouter({
@@ -71,12 +70,41 @@ export const bankRouter = createTRPCRouter({
       const block = bankAccessBlockMessage(user);
       if (block) return errorResponse(block);
       // Update
-      const result = await updateUserDataForTransfer(ctx.drizzle, value, ctx);
-      if (result.rowsAffected === 0) return errorResponse("Not enough money in bank");
-      await Promise.all([
-        incrementUserBank(ctx.drizzle, value, input.targetId),
-        insertBankTransfersForTransfer(ctx.drizzle, ctx, input, value),
-      ]);
+      if (value <= 0) return errorResponse("Choose a positive transfer amount");
+      const receiptId = await prepareStaffAudit(ctx.drizzle, {
+        actorId: ctx.userId,
+        targetId: input.targetId,
+        kind: "BANK_TRANSFER",
+        changes: [
+          {
+            field: "bank",
+            effect: "delta",
+            party: "actor",
+            before: null,
+            after: -value,
+          },
+          {
+            field: "bank",
+            effect: "delta",
+            party: "target",
+            before: null,
+            after: value,
+          },
+        ],
+      });
+      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
+      await insertBankTransfersForTransfer(ctx.drizzle, ctx, input, value, receiptId);
+      const result = await retryOnDeadlock(() =>
+        transferBankWithAudit(
+          ctx.drizzle,
+          receiptId,
+          ctx.userId,
+          input.targetId,
+          value,
+        ),
+      );
+      if (result.rowsAffected === 0)
+        return errorResponse("Balance or account access changed. Refresh and retry.");
       return {
         success: true,
         message: `Successfully transferred ${value} ryo to ${target.username}`,

@@ -18,12 +18,11 @@ import {
   listStaffApplicationApprovalForApprove,
   listStaffApplicationForList,
   selectUserDataForList,
-  updateStaffApplicationForApprove,
   updateStaffApplicationForApprove2,
   updateStaffApplicationForReject,
-  updateUserDataForApprove,
 } from "@/queries/applications";
 import { fetchUser } from "@/queries/profile";
+import { approveStaffWithAudit } from "@/queries/staffAuditWrites";
 import { createConvo } from "@/routers/comments";
 import {
   baseServerResponse,
@@ -32,6 +31,7 @@ import {
   protectedProcedure,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import {
   canDeleteStaffApplication,
   canViewAllApplications,
@@ -228,12 +228,20 @@ export const applicationsRouter = createTRPCRouter({
 
       // If all groups are approved, promote user and approve application
       if (done) {
-        // Update: promote user and approve application
-        const [result] = await Promise.all([
-          updateUserDataForApprove(ctx.drizzle, app),
-          updateStaffApplicationForApprove(ctx.drizzle, app),
-        ]);
-        if (result.rowsAffected === 0) return errorResponse("Promotion failed");
+        const receiptId = await prepareStaffAudit(ctx.drizzle, {
+          actorId: user.userId,
+          actorRole: user.role,
+          targetId: app.applicantUserId,
+          kind: "STAFF_APPOINTMENT",
+          sourceId: app.id,
+          changes: [
+            { field: "role", effect: "set", before: null, after: app.targetRole },
+          ],
+        });
+        if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
+        const result = await approveStaffWithAudit(ctx.drizzle, receiptId, app);
+        if (!result.rowsAffected)
+          return errorResponse("Application or approvals changed. Refresh and retry.");
         return { success: true, message: "Application approved and user promoted" };
       } else if (rejected.length === 0 && app.state === "REJECTED") {
         await updateStaffApplicationForApprove2(ctx.drizzle, app);

@@ -864,19 +864,6 @@ export const findJutsuReskinForAdjustUserJutsu = (
     ),
   });
 
-/** Build the `userJutsu` update for `adjustUserJutsu`, using predicates on `userId` and `jutsuId`. */
-export const updateUserJutsuForAdjustUserJutsu = (
-  client: Pick<DrizzleClient, "update">,
-  updateFields: { level: number; updatedAt: Date; reskinId: undefined | null | string },
-  input: { userId: string; jutsuId: string },
-) =>
-  client
-    .update(userJutsu)
-    .set(updateFields)
-    .where(
-      and(eq(userJutsu.userId, input.userId), eq(userJutsu.jutsuId, input.jutsuId)),
-    );
-
 /** Build the `actionLog` insert for `adjustUserJutsu`. */
 export const insertActionLogForAdjustUserJutsu = (
   client: Pick<DrizzleClient, "insert">,

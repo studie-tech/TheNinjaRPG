@@ -1,0 +1,285 @@
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
+import { RYO_CAP } from "@/drizzle/constants";
+import { bankTransfers, staffAudit, userData, userRewards } from "@/drizzle/schema";
+import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
+import {
+  completeStaffAudit,
+  renameStaffAuditUser,
+  unlinkStaffAuditUser,
+} from "@/queries/staffAudit";
+import { adjustSilverWithAudit } from "@/queries/staffAuditWrites";
+import { bankRouter } from "@/server/api/routers/bank";
+import { miscRouter } from "@/server/api/routers/misc";
+import { staffAuditRouter } from "@/server/api/routers/staffAudit";
+import {
+  prepareStaffAudit,
+  requireStaffAuditWrite,
+  runStaffAuditTransaction,
+} from "@/server/utils/staffAudit";
+import { insertUsers } from "../../../setup/factories";
+import { stubRateLimitTransport } from "../../../setup/rateLimit";
+import { beforeStatements, failStatements } from "../../../setup/statements";
+import {
+  callerForDatabase,
+  describeWithDatabase,
+  getTestDatabase,
+  resetTables,
+} from "../../../setup/testDatabase";
+
+describeWithDatabase("public committed staff audit", () => {
+  afterEach(() => vi.restoreAllMocks());
+  beforeEach(async () => {
+    stubRateLimitTransport();
+    await resetTables(staffAudit, bankTransfers, userRewards, userData);
+    await insertUsers([
+      {
+        userId: "staff",
+        username: "StaffMember",
+        role: "OWNER",
+        bank: 1000,
+        seichiSilver: 100,
+      },
+      { userId: "player", username: "Player", role: "USER", bank: 100 },
+      { userId: "other", username: "Other", role: "USER", bank: 100 },
+    ]);
+  });
+  const intent = async (targetId = "player", delta = 5) =>
+    prepareStaffAudit(await getTestDatabase(), {
+      actorId: "staff",
+      targetId,
+      kind: "SILVER_ADJUSTMENT",
+      reason: "private support and security evidence",
+      changes: [{ field: "seichiSilver", effect: "delta", before: null, after: delta }],
+      assets: [
+        {
+          type: "item",
+          operation: "grant",
+          definitionId: "definition",
+          instanceId: "copy-123",
+          quantity: 1,
+        },
+      ],
+    });
+  const publicCaller = async () =>
+    staffAuditRouter.createCaller({
+      drizzle: await getTestDatabase(),
+      userId: "",
+      userIp: "127.0.0.1",
+    } as never);
+
+  it("serves anonymous users only committed public facts and never private reasons or balances", async () => {
+    const db = await getTestDatabase();
+    const id = await intent();
+    expect(id).toBeString();
+    expect((await (await publicCaller()).getEvents({})).data).toEqual([]);
+    await completeStaffAudit(db, id!);
+    const data = (await (await publicCaller()).getEvents({})).data;
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({
+      actorName: "StaffMember",
+      targetName: "Player",
+      actorRole: "OWNER",
+      targetRole: "USER",
+      assets: [{ instanceId: "copy-123" }],
+    });
+    expect(Object.keys(data[0]!)).not.toContain("privateReason");
+    expect(JSON.stringify(data)).not.toContain("security evidence");
+    expect(Object.keys(data[0]!)).not.toContain("bank");
+  });
+  it("keeps ordinary player transfers private, and publishes designated staff accounts", async () => {
+    const db = await getTestDatabase();
+    const caller = callerForDatabase(bankRouter, "player", db);
+    expect((await caller.transfer({ targetId: "other", amount: 10 })).success).toBe(
+      true,
+    );
+    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(0);
+    await db
+      .update(userData)
+      .set({ staffAccount: true })
+      .where(eq(userData.userId, "player"));
+    expect((await caller.transfer({ targetId: "other", amount: 10 })).success).toBe(
+      true,
+    );
+    expect((await (await publicCaller()).getEvents({})).data[0]).toMatchObject({
+      actorRole: "USER",
+      actorStaffAccount: true,
+    });
+  });
+  it("retains the recorded staff role after demotion", async () => {
+    const db = await getTestDatabase();
+    const id = await intent();
+    await completeStaffAudit(db, id!);
+    await db.update(userData).set({ role: "USER" }).where(eq(userData.userId, "staff"));
+    expect((await (await publicCaller()).getEvents({})).data[0]?.actorRole).toBe(
+      "OWNER",
+    );
+  });
+  it("filters by owned copy and UTC dates and keyset-paginates tied timestamps without duplicates", async () => {
+    const db = await getTestDatabase();
+    const ids = await Promise.all([intent(), intent(), intent()]);
+    for (const id of ids) await completeStaffAudit(db, id!);
+    await db.update(staffAudit).set({ appliedAt: new Date("2026-12-08T23:59:59Z") });
+    const caller = await publicCaller();
+    const first = await caller.getEvents({
+      limit: 2,
+      search: "copy-123",
+      startDate: "2026-12-08",
+      endDate: "2026-12-08",
+    });
+    expect(first.data).toHaveLength(2);
+    expect(first.nextCursor).not.toBeNull();
+    const next = await caller.getEvents({ limit: 2, cursor: first.nextCursor });
+    expect(next.data).toHaveLength(1);
+    expect(new Set([...first.data, ...next.data].map((row) => row.id)).size).toBe(3);
+    expect((await caller.getEvents({ startDate: "2026-12-09" })).data).toHaveLength(0);
+    await expect(
+      caller.getEvents({ startDate: "2026-12-10", endDate: "2026-12-08" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+  it("commits an adjustment once and refuses a replay or insufficient balance", async () => {
+    const db = await getTestDatabase();
+    const id = await intent("staff", -5);
+    expect(
+      (await adjustSilverWithAudit(db, id!, "staff", -5)).rowsAffected,
+    ).toBeGreaterThan(0);
+    expect((await adjustSilverWithAudit(db, id!, "staff", -5)).rowsAffected).toBe(0);
+    const second = await intent("staff", -500);
+    expect((await adjustSilverWithAudit(db, second!, "staff", -500)).rowsAffected).toBe(
+      0,
+    );
+    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(1);
+    expect(
+      (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]
+        ?.seichiSilver,
+    ).toBe(95);
+  });
+  it("leaves both bank balances and the visible history unchanged when a recipient fills up before delivery", async () => {
+    const db = await getTestDatabase();
+    const racing = beforeStatements(
+      db,
+      bankTransfers,
+      [
+        async () => {
+          await db
+            .update(userData)
+            .set({ bank: RYO_CAP })
+            .where(eq(userData.userId, "player"));
+        },
+      ],
+      { operations: ["insert"] },
+    );
+    const result = await callerForDatabase(bankRouter, "staff", racing).transfer({
+      targetId: "player",
+      amount: 10,
+    });
+    expect(result.success).toBe(false);
+    expect(
+      (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]?.bank,
+    ).toBe(1000);
+    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(0);
+    expect(
+      await callerForDatabase(bankRouter, "staff", db).getTransfers({
+        senderId: "staff",
+        limit: 10,
+      }),
+    ).toMatchObject({ data: [] });
+  });
+  it("does not grant value when admitting the receipt fails", async () => {
+    const db = await getTestDatabase();
+    const broken = failStatements(db, staffAudit, 1, { operations: ["execute"] });
+    await expect(
+      callerForDatabase(bankRouter, "staff", broken).transfer({
+        targetId: "player",
+        amount: 10,
+      }),
+    ).rejects.toThrow();
+    expect(
+      (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]?.bank,
+    ).toBe(1000);
+  });
+  it("rolls back a multi-row grant and its pending receipt on a later write failure", async () => {
+    const db = await getTestDatabase();
+    await expect(
+      runStaffAuditTransaction(
+        db,
+        { actorId: "staff", targetId: "player", kind: "CURRENCY_AWARD", changes: [] },
+        async (tx) => {
+          await tx
+            .update(userData)
+            .set({ bank: 500 })
+            .where(eq(userData.userId, "player"));
+          throw new Error("delivery failed");
+        },
+      ),
+    ).rejects.toThrow("delivery failed");
+    expect(await db.select().from(staffAudit)).toHaveLength(0);
+    expect(
+      (await db.select().from(userData).where(eq(userData.userId, "player")))[0]?.bank,
+    ).toBe(100);
+  });
+  it("rolls back a lost guard as a recoverable conflict", async () => {
+    const db = await getTestDatabase();
+    expect(
+      await runStaffAuditTransaction(
+        db,
+        { actorId: "staff", targetId: "player", kind: "PROFILE_EDIT", changes: [] },
+        async () => requireStaffAuditWrite(0),
+      ),
+    ).toEqual({ committed: false });
+    expect(await db.select().from(staffAudit)).toHaveLength(0);
+  });
+  it("commits batch currency rewards and a correlated public receipt per recipient", async () => {
+    const db = await getTestDatabase();
+    const before = new Map(
+      (await db.select().from(userData)).map((row) => [row.userId, row]),
+    );
+    const result = await callerForDatabase(miscRouter, "staff", db).awardReputation({
+      userIds: ["player", "other"],
+      reputationAmount: 5,
+      moneyAmount: 10,
+      reason: "Compensation for a verified game defect",
+    });
+    expect(result.success).toBe(true);
+    const rows = (await (await publicCaller()).getEvents({ kind: "CURRENCY_AWARD" }))
+      .data;
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((row) => row.correlationId)).size).toBe(1);
+    expect(await db.select().from(userRewards)).toHaveLength(2);
+    const targets = await db.select().from(userData);
+    expect(
+      targets
+        .filter((row) => ["player", "other"].includes(row.userId))
+        .map((row) => row.reputationPoints),
+    ).toEqual([
+      before.get("player")!.reputationPoints + 5,
+      before.get("other")!.reputationPoints + 5,
+    ]);
+  });
+
+  it("unlinks deleted identities and follows renamed IDs while retaining committed facts", async () => {
+    const db = await getTestDatabase();
+    const id = await intent();
+    await completeStaffAudit(db, id!);
+    await renameStaffAuditUser(db, "staff", "renamed");
+    expect((await db.select().from(staffAudit))[0]?.actorId).toBe("renamed");
+    await unlinkStaffAuditUser(db, "renamed");
+    const [row] = await db.select().from(staffAudit);
+    expect(row).toMatchObject({
+      actorId: null,
+      actorName: "Deleted player",
+      privateReason: "",
+      kind: "SILVER_ADJUSTMENT",
+    });
+    expect(row?.appliedAt).toBeInstanceOf(Date);
+  });
+});
+
+it("excludes private and unsupported profile fields from public diffs", () => {
+  expect(
+    buildStaffProfileAuditChanges(
+      { role: "USER", reason: "secret", username: "Before" },
+      { role: "MODERATOR", reason: "secret2", username: "After", email: "private" },
+    ),
+  ).toEqual([{ field: "role", before: "USER", after: "MODERATOR" }]);
+});
