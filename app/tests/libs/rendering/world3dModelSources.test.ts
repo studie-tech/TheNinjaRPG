@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
+import type { Object3D } from "three";
 import {
   AnimationClip,
   Bone,
@@ -112,6 +113,46 @@ const setup = () => {
     mediaRead,
   };
 };
+
+it("selects each physical surface once across repeated or overlapping part roots", async () => {
+  const f = setup(),
+    root = new Group(),
+    part = new Group(),
+    selected = new SkinnedMesh(),
+    other = new SkinnedMesh();
+  part.name = "Outfit";
+  selected.name = "Selected";
+  other.name = "Other";
+  part.add(selected, other);
+  root.add(part);
+  f.shirt.variants.female.main[0]!.parts = [
+    { node: "Outfit", skinned: true },
+    { node: "Outfit", skinned: true },
+    { node: "Selected", skinned: true },
+  ];
+  f.mediaRead.mockImplementation(() => ({
+    resource: Promise.resolve({
+      scene: root,
+      animations: [],
+      parser: {
+        associations: new Map<Object3D, { nodes: number }>([
+          [part, { nodes: 0 }],
+          [selected, { nodes: 1 }],
+          [other, { nodes: 2 }],
+        ]),
+        json: { nodes: [{ name: "Outfit" }, { name: "Selected" }, { name: "Other" }] },
+      },
+    } as unknown as GLTF),
+    release: vi.fn(),
+  }));
+  const actor = await loadCharacterModelAppearance(
+    appearance,
+    "walk",
+    new AbortController().signal,
+  );
+  expect(f.assemble.mock.calls[0]?.[1][1]?.meshes).toEqual([selected, other]);
+  actor.dispose();
+});
 
 it("carries baked garment additions alongside custom body sources and releases failed source guards", async () => {
   const f = setup(),
