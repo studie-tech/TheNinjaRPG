@@ -45,7 +45,11 @@ export const useTutorialFightNudge = ({
   });
   const isActive = !!guide;
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive) {
+      // A cancelled frame must not leave an answer that matches any future lesson.
+      setNudge((shown) => (shown?.moment === undefined ? undefined : shown));
+      return;
+    }
     let frame = 0;
     const answer = (press: TutorialFightPress | undefined) => {
       const { guide: current, pointsAt: pointer } = latest.current;

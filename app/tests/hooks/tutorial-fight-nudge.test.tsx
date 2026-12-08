@@ -194,4 +194,18 @@ describe("useTutorialFightNudge", () => {
     click("meditate-label");
     expect(result.current).toBeUndefined();
   });
+
+  it("discards an answer whose frame is cancelled when the guided fight ends", () => {
+    const { result, rerender } = mount();
+    click("canvas");
+    expect(result.current).toEqual({ key: 1, text: "Not the field yet." });
+    rerender({ guide: undefined, step: selectBasicAttack });
+    expect(result.current).toBeUndefined();
+    rerender({ guide: { ...guide, version: 4 }, step: selectBasicAttack });
+    expect(result.current).toBeUndefined();
+    click("canvas");
+    expect(result.current?.text).toBe("Not the field yet.");
+    click("canvas");
+    expect(result.current?.key).toBe(2);
+  });
 });
