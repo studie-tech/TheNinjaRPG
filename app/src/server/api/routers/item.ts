@@ -3853,6 +3853,7 @@ export const itemRouter = createTRPCRouter({
         userId: uid,
         itemId: iid,
         createdAt: purchaseTime,
+        receivedAt: purchaseTime,
         updatedAt: purchaseTime,
         quantity: input.stack,
         equipped,

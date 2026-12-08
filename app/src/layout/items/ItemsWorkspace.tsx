@@ -33,7 +33,6 @@ import {
   bulkSellTotals,
   dropTargetsFor,
   equipLimitReason,
-  type ItemsVisit,
   isNewItem,
   slotName,
   toggleRarityPick,
@@ -74,7 +73,7 @@ export function ItemsWorkspace({
   backpackStatus,
   bagTabs,
   home,
-  visit = null,
+  lastVisit = null,
 }: ItemsWorkspaceProps) {
   const [opened, setOpened] = useState<{
     bag: string;
@@ -204,7 +203,7 @@ export function ItemsWorkspace({
   };
   // A card's surplus is the more useful note, so it takes the tag's place.
   const backpackTag = (ui: UserItemWithRelations) =>
-    cardTag(ui) ?? (isNewItem(ui.createdAt, visit) ? "New" : undefined);
+    cardTag(ui) ?? (isNewItem(ui.receivedAt, lastVisit) ? "New" : undefined);
   // Selection permits either action; storing a farm seed does not require buying it back.
   // Cards stay in the card collection, so only their sale can be selected.
   const selectBlockReason = (ui: UserItemWithRelations) => {
@@ -797,8 +796,8 @@ interface ItemsWorkspaceProps {
     /** Why a stack cannot be stored (`toHome`) or taken out now, if it cannot. */
     blockReason: (userItemId: string, toHome: boolean) => string | null;
   };
-  /** This visit to the Items page; carried stacks that arrived since the last one show New. */
-  visit?: ItemsVisit | null;
+  /** When the last visit to the Items page ended; carried stacks received since show New. */
+  lastVisit?: Date | null;
 }
 
 /** Where the backpack column looks: the carried bags or home storage. */

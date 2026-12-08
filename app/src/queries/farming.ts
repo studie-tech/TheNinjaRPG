@@ -761,6 +761,7 @@ export const updateUserItemForAwardItemToUser = (
     .update(userItem)
     .set({
       quantity: sql`${userItem.quantity} + ${toAdd}`,
+      receivedAt: new Date(),
       updatedAt: new Date(),
     })
     .where(

@@ -469,29 +469,18 @@ describe("unlistedBagStacksNote", () => {
 });
 
 describe("isNewItem", () => {
-  const visit = {
-    seenAt: new Date("2026-02-01T00:00:00Z"),
-    startedAt: new Date("2026-03-01T00:00:00Z"),
-  };
+  const lastVisit = new Date("2026-02-01T00:00:00Z");
 
-  it("marks stacks created between the last visit and this one", () => {
-    expect(isNewItem(new Date("2026-02-15T00:00:00Z"), visit)).toBe(true);
-    expect(isNewItem(visit.startedAt, visit)).toBe(true);
+  it("marks stacks received after the last visit", () => {
+    expect(isNewItem(new Date("2026-02-15T00:00:00Z"), lastVisit)).toBe(true);
   });
 
-  it("leaves stacks seen on the last visit unmarked", () => {
-    expect(isNewItem(new Date("2026-01-15T00:00:00Z"), visit)).toBe(false);
-    expect(isNewItem(visit.seenAt, visit)).toBe(false);
+  it("leaves stacks received before or at the last visit unmarked", () => {
+    expect(isNewItem(new Date("2026-01-15T00:00:00Z"), lastVisit)).toBe(false);
+    expect(isNewItem(lastVisit, lastVisit)).toBe(false);
   });
 
-  it("leaves stacks made during this visit unmarked", () => {
-    expect(isNewItem(new Date("2026-03-01T00:00:01Z"), visit)).toBe(false);
-  });
-
-  it("marks nothing on the first visit or before the visit is read", () => {
-    expect(
-      isNewItem(new Date("2026-02-15T00:00:00Z"), { ...visit, seenAt: null }),
-    ).toBe(false);
+  it("marks nothing on the first visit", () => {
     expect(isNewItem(new Date("2026-02-15T00:00:00Z"), null)).toBe(false);
   });
 });

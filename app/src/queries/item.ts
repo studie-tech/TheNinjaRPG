@@ -1365,6 +1365,24 @@ export const updateUserItemForJoinFinishedCrafts = (
       ),
     );
 
+/** Build the update marking stacks that took in a finished craft as just received. */
+export const updateUserItemForReceiveFinishedCrafts = (
+  client: Pick<DrizzleClient, "update">,
+  userId: string,
+  userItemIds: string[],
+  now: Date,
+) =>
+  client
+    .update(userItem)
+    .set({ receivedAt: now })
+    .where(
+      and(
+        eq(userItem.userId, userId),
+        inArray(userItem.id, userItemIds),
+        gt(userItem.quantity, 0),
+      ),
+    );
+
 /** Build the `villageStructure` selection for `sellUserItem`, using predicates on `villageId` and `userId`. */
 export const selectVillageStructureForSellUserItem = (
   client: Pick<DrizzleClient, "select">,
@@ -2235,6 +2253,7 @@ export const insertUserItemForSplitItemStack = (
     activeVariantId: null | string;
     craftingFinishedAt: null | Date;
     dropChancePerc: number;
+    receivedAt: Date;
   },
   quantityToSplit: number,
 ) =>
@@ -2255,6 +2274,8 @@ export const insertUserItemForSplitItemStack = (
     activeVariantId: currentUserItem.activeVariantId,
     craftingFinishedAt: currentUserItem.craftingFinishedAt,
     dropChancePerc: currentUserItem.dropChancePerc,
+    // Splitting gives the player nothing new.
+    receivedAt: currentUserItem.receivedAt,
     createdAt: new Date(),
     updatedAt: new Date(),
   });
@@ -2579,6 +2600,7 @@ export const updateUserItemForGrantUserItems = (
     .update(userItem)
     .set({
       quantity: sql`${userItem.quantity} + ${quantity}`,
+      receivedAt: now,
       updatedAt: nextSnapshotSql(userItem.updatedAt),
     })
     .where(
@@ -2608,6 +2630,7 @@ export const updateUserItemForBattleDrop = (
     .update(userItem)
     .set({
       quantity: sql`${userItem.quantity} + ${quantity}`,
+      receivedAt: now,
       updatedAt: nextSnapshotSql(userItem.updatedAt),
     })
     .where(

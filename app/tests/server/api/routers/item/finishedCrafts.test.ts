@@ -278,4 +278,38 @@ describeWithDatabase("finished crafts in the backpack", () => {
       expect(await stacks()).toEqual([["kit-carried", 7, false]]);
     }
   });
+
+  it("marks the stack a finished craft joins as just received", async () => {
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    await insertUserItems([
+      { id: "kit-carried", userId, itemId: "kit", quantity: 3, receivedAt: longAgo },
+      { ...craftedKits(4, -minute), receivedAt: longAgo },
+    ]);
+    const before = Date.now() - 1000;
+    await (await callerFor(itemRouter, userId)).getUserItems();
+    const row = await (await getTestDatabase()).query.userItem.findFirst({
+      where: eq(userItem.id, "kit-carried"),
+    });
+    expect(row?.quantity).toBe(7);
+    expect(row?.receivedAt.getTime()).toBeGreaterThan(before);
+  });
+
+  it("keeps when a stack was received on the stack split from it", async () => {
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    await insertUserItems([
+      { id: "kit-carried", userId, itemId: "kit", quantity: 6, receivedAt: longAgo },
+    ]);
+    const db = await getTestDatabase();
+    const split = await splitItemStack(db, "kit-carried", userId, 4);
+    expect(split.success).toBe(true);
+    const rows = await db.query.userItem.findMany({
+      where: eq(userItem.userId, userId),
+    });
+    expect(rows.map((row) => [row.quantity, row.receivedAt])).toEqual(
+      expect.arrayContaining([
+        [4, longAgo],
+        [2, longAgo],
+      ]),
+    );
+  });
 });

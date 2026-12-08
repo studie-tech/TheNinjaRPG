@@ -290,7 +290,7 @@ export const updateUserItemForMoveOfferItem = (
             isInAuction: reserve,
             activeVariantId: recipientId === row.userId ? row.activeVariantId : null,
             ...(recipientId !== row.userId
-              ? { homeX: null, homeY: null, homeRotation: 0 }
+              ? { homeX: null, homeY: null, homeRotation: 0, receivedAt: new Date() }
               : {}),
             updatedAt: new Date(),
           },
@@ -361,6 +361,7 @@ export const insertUserItemForMoveOfferItem = (
     homeX: null,
     homeY: null,
     homeRotation: 0,
+    receivedAt: recipientId === row.userId ? snapshot.receivedAt : new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
   } satisfies UserItem);

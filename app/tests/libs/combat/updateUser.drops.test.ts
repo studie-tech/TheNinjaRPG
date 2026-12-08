@@ -171,6 +171,25 @@ describeWithDatabase("items dropped in battle", () => {
     expect(await stacksOf("ore")).toEqual([["own-ore", 5, "bag"]]);
   });
 
+  it("marks the stack a drop joins as just received", async () => {
+    await insertUserItems([
+      {
+        id: "own-ore",
+        userId: "player",
+        itemId: "ore",
+        quantity: 4,
+        receivedAt: new Date("2026-01-01T00:00:00Z"),
+      },
+    ]);
+    const before = Date.now() - 1000;
+    await settle(scenario(), [drop("ore")]);
+    const row = await (await getTestDatabase()).query.userItem.findFirst({
+      where: eq(userItem.id, "own-ore"),
+    });
+    expect(row?.quantity).toBe(5);
+    expect(row?.receivedAt.getTime()).toBeGreaterThan(before);
+  });
+
   it("delivers several drops of one item as one stack", async () => {
     await settle(scenario(), [drop("ore", 0), drop("ore", 1), drop("ore", 2)]);
     expect(await stacksOf("ore")).toEqual([["new", 3, "bag"]]);

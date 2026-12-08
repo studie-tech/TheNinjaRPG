@@ -537,6 +537,7 @@ export const updateUserItemForSettleAuction = (
       ...(winningBid
         ? {
             userId: winningBid.bidderId,
+            receivedAt: now,
             // The recipient chooses their own unlocked cosmetic and room placement.
             activeVariantId: null,
             storedAtHome: false,

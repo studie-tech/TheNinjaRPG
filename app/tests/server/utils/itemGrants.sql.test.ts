@@ -57,6 +57,23 @@ describeWithDatabase("granted items join compatible backpack stacks", () => {
     expect(result.unstacked).toEqual([{ itemId: "ore", quantity: 80 }]);
   });
 
+  it("marks a topped-up stack as just received", async () => {
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    await insertUserItems([
+      { id: "a", userId: PLAYER, itemId: "ore", quantity: 70, receivedAt: longAgo },
+      { id: "b", userId: PLAYER, itemId: "ore", quantity: 100, receivedAt: longAgo },
+    ]);
+    const before = Date.now() - 1000;
+    await grant([{ itemId: "ore", quantity: 5 }]);
+    const rows = await (await getTestDatabase()).query.userItem.findMany({
+      orderBy: asc(userItem.id),
+    });
+    expect(rows.map((row) => [row.id, row.receivedAt.getTime() > before])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+  });
+
   it("combines units of one item into a single new stack", async () => {
     await grant([
       { itemId: "ore", quantity: 1 },

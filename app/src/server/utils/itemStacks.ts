@@ -5,6 +5,7 @@ import { getEffectiveStackSize } from "@/libs/item";
 import {
   listUserItemForMergeAllStacks,
   updateUserItemForJoinFinishedCrafts,
+  updateUserItemForReceiveFinishedCrafts,
 } from "@/queries/item";
 import { executeMergeStacksForItem } from "@/routers/item";
 import type { DrizzleClient } from "@/server/db";
@@ -110,5 +111,15 @@ export const joinFinishedCrafts = async (
     [...finished.map((row) => row.id), ...joined.map((row) => row.id)],
     new Date(),
   );
+  // A stack that took in a craft's units has just received them.
+  const grown = joined.filter((row) => row.quantity > row.beforeQuantity);
+  if (grown.length > 0) {
+    await updateUserItemForReceiveFinishedCrafts(
+      client,
+      userId,
+      grown.map((row) => row.id),
+      new Date(),
+    );
+  }
   return joined.length > 0;
 };

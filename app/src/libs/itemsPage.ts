@@ -100,18 +100,11 @@ export const sortBackpack = <T extends SortableItem>(
 ): T[] => [...items].sort(comparators[sort]);
 
 /**
- * One visit to the Items page in server time: when the previous visit on this device ended
- * (null on the first visit) and when this one began.
+ * Whether a stack received items after the player's last visit to the Items page, in server
+ * time. Nothing is new on a device's first visit (no last visit).
  */
-export type ItemsVisit = { seenAt: Date | null; startedAt: Date };
-
-/**
- * Whether a stack arrived since the player last looked at their items. Nothing is new on a
- * device's first visit, and stacks made during this visit, such as a split or an opened
- * pack, came from the player's own actions on the page.
- */
-export const isNewItem = (createdAt: Date, visit: ItemsVisit | null) =>
-  !!visit?.seenAt && createdAt > visit.seenAt && createdAt <= visit.startedAt;
+export const isNewItem = (receivedAt: Date, lastVisit: Date | null) =>
+  !!lastVisit && receivedAt > lastVisit;
 
 /** Backpack items matching the displayed or base name and the selected chip. */
 export const filterBackpack = <T extends UserItemWithRelations>(

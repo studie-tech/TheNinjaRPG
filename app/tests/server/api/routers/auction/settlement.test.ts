@@ -81,6 +81,7 @@ describeWithDatabase("auction settlement", () => {
         homeX: 2,
         homeY: 3,
         homeRotation: 90,
+        receivedAt: new Date("2026-01-01T00:00:00Z"),
       },
     ]);
   });
@@ -439,6 +440,16 @@ describeWithDatabase("auction settlement", () => {
     });
   }
 
+  it("marks the sold item as just received by the winner", async () => {
+    await seedAuction("MONEY");
+    const db = await getTestDatabase();
+    const before = Date.now() - 1000;
+    expect((await completeAuctionInternal(db, "auction")).success).toBe(true);
+    const [sold] = await db.select().from(userItem);
+    expect(sold?.userId).toBe("winner");
+    expect(sold?.receivedAt.getTime()).toBeGreaterThan(before);
+  });
+
   it("expires a no-bid listing only once and returns the seller's item", async () => {
     await seedAuction("MONEY", false);
     const db = await getTestDatabase();
@@ -455,6 +466,8 @@ describeWithDatabase("auction settlement", () => {
       userId: "seller",
       isInAuction: false,
       activeVariantId: "seller-skin",
+      // A returned listing is not a receipt.
+      receivedAt: new Date("2026-01-01T00:00:00Z"),
     });
     expect(await balances("bank")).toEqual({ seller: 1000, winner: 900, loser: 930 });
   });

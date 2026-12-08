@@ -401,6 +401,8 @@ export const occupationRouter = createTRPCRouter({
         itemId: input.itemId,
         createdAt: startedAt,
         updatedAt: startedAt,
+        // The output reaches the backpack when the craft finishes.
+        receivedAt: finishTime,
         quantity,
         level: 1,
         experience: 0,
