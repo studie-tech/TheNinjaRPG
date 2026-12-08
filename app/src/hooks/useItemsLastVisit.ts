@@ -1,40 +1,47 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
 
 /**
- * When this character's last visit to the Items page on this device ended, in server time,
- * for marking stacks received since. It is read once when the page opens and stays fixed
- * while the player looks, so the marks do not vanish at once. Opening the page, leaving it
- * and hiding or closing the tab store the current server time as the new last visit.
- * Null on the first visit and until the stored time has been read.
+ * When this character last saw their inventory on the Items page on this device, in server
+ * time, for marking stacks received since. It is read once when the page opens and stays
+ * fixed while the player looks, so the marks do not vanish at once. Each inventory read that
+ * lands while the page is open is stored as the new last visit: the player has seen every
+ * stack received before it.
+ * @param readAt - When the displayed inventory was read (`dataUpdatedAt`, client clock)
+ * @param timeDiff - Client clock minus server clock
+ * @returns The last visit, or null on the first visit and until it has been read
  */
-export const useItemsLastVisit = (userId: string | undefined, timeDiff: number) => {
-  const [visit, setVisit] = useState<{ userId: string; lastVisit: Date | null } | null>(
-    null,
-  );
-  // The measured clock offset can change while the page is open; it must not restart the visit.
-  const serverNow = useEffectEvent(() => new Date(Date.now() - timeDiff).toISOString());
+export const useItemsLastVisit = (
+  userId: string | undefined,
+  readAt: number,
+  timeDiff: number,
+) => {
+  const [visit, setVisit] = useState<{
+    userId: string;
+    lastVisit: Date | null;
+    openedAt: number;
+  } | null>(null);
   useEffect(() => {
     if (!userId) return;
-    const key = `items:seenAt:${userId}`;
-    const stored = safeLocalStorageGetItem(key);
-    const store = () => safeLocalStorageSetItem(key, serverNow());
-    const onHidden = () => {
-      if (document.visibilityState === "hidden") store();
-    };
-    store();
-    setVisit({ userId, lastVisit: stored ? new Date(stored) : null });
-    // Closing the tab or switching away does not unmount the page.
-    window.addEventListener("pagehide", store);
-    document.addEventListener("visibilitychange", onHidden);
-    return () => {
-      window.removeEventListener("pagehide", store);
-      document.removeEventListener("visibilitychange", onHidden);
-      store();
-    };
+    const stored = safeLocalStorageGetItem(lastVisitKey(userId));
+    setVisit({
+      userId,
+      lastVisit: stored ? new Date(stored) : null,
+      openedAt: Date.now(),
+    });
   }, [userId]);
-  // A visit read for another character marks nothing until this one's is read.
-  return visit && visit.userId === userId ? visit.lastVisit : null;
+  const current = visit && visit.userId === userId ? visit : null;
+  useEffect(() => {
+    // A cached read shown before the page's own read lands was not seen on this visit.
+    if (!current || readAt < current.openedAt) return;
+    safeLocalStorageSetItem(
+      lastVisitKey(current.userId),
+      new Date(readAt - timeDiff).toISOString(),
+    );
+  }, [current, readAt]);
+  return current?.lastVisit ?? null;
 };
+
+const lastVisitKey = (userId: string) => `items:seenAt:${userId}`;

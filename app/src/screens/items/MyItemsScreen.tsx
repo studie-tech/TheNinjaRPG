@@ -90,7 +90,7 @@ export function MyItemsScreen() {
     timeDiff,
   );
   const inventoryTime = new Date(dataUpdatedAt - timeDiff);
-  const lastVisit = useItemsLastVisit(userData?.userId, timeDiff);
+  const lastVisit = useItemsLastVisit(userData?.userId, dataUpdatedAt, timeDiff);
 
   // Mutations
   const { mutate: buyItemSlot, isPending: isBuyingItemSlot } =

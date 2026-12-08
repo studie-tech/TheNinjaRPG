@@ -171,6 +171,7 @@ describeWithDatabase("auction settlement", () => {
       await seedAuction(currency);
       const db = await getTestDatabase();
       await db.delete(auctionBid).where(eq(auctionBid.id, "losing-bid"));
+      const before = Date.now() - 1000;
       const recorded = await recordQueries(() =>
         completeAuctionInternal(db, "auction"),
       );
@@ -194,6 +195,10 @@ describeWithDatabase("auction settlement", () => {
         activeVariantId: null,
         storedAtHome: false,
       });
+      // The winner has just received the item.
+      expect(
+        (await db.select().from(userItem))[0]?.receivedAt.getTime(),
+      ).toBeGreaterThan(before);
       expect(queuePush).toHaveBeenCalledTimes(1);
     });
 
@@ -262,9 +267,14 @@ describeWithDatabase("auction settlement", () => {
         .set({ listingType: "DIRECT", targetUserId: "winner", buyoutPrice: 99 })
         .where(eq(auctionListing.id, "auction"));
       const buyer = await callerFor(auctionRouter, "winner");
+      const before = Date.now() - 1000;
       expect((await buyer.placeBid({ auctionId: "auction", amount: 99 })).success).toBe(
         true,
       );
+      expect((await db.select().from(userItem))[0]).toMatchObject({ userId: "winner" });
+      expect(
+        (await db.select().from(userItem))[0]?.receivedAt.getTime(),
+      ).toBeGreaterThan(before);
       expect(await balances(balance)).toEqual({
         seller: 1094,
         winner: 801,

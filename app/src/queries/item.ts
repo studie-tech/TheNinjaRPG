@@ -375,6 +375,7 @@ export type UserItemMergeBucketRow = Pick<
   | "durability"
   | "craftingFinishedAt"
   | "dropChancePerc"
+  | "receivedAt"
 >;
 
 /**
@@ -1361,24 +1362,6 @@ export const updateUserItemForJoinFinishedCrafts = (
         eq(userItem.userId, userId),
         inArray(userItem.id, userItemIds),
         lte(userItem.craftingFinishedAt, now),
-        gt(userItem.quantity, 0),
-      ),
-    );
-
-/** Build the update marking stacks that took in a finished craft as just received. */
-export const updateUserItemForReceiveFinishedCrafts = (
-  client: Pick<DrizzleClient, "update">,
-  userId: string,
-  userItemIds: string[],
-  now: Date,
-) =>
-  client
-    .update(userItem)
-    .set({ receivedAt: now })
-    .where(
-      and(
-        eq(userItem.userId, userId),
-        inArray(userItem.id, userItemIds),
         gt(userItem.quantity, 0),
       ),
     );
@@ -2454,7 +2437,11 @@ export const updateUserItemForExecuteMergeStacksForItemBucket = (
       ),
     );
 
-/** Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity`, using predicates on `quantity`. */
+/**
+ * Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity`, using
+ * predicates on `quantity`. A keeper that takes in units from other stacks takes the bucket's
+ * latest receipt time, so units just received keep their New mark wherever they end up.
+ */
 export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   client: Pick<DrizzleClient, "update">,
   publishTargets: Pick<
@@ -2465,10 +2452,23 @@ export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   sortedItems: UserItemMergeBucketRow[],
 
   userId: string,
-) =>
-  client
+) => {
+  const latestReceivedAt = new Date(
+    Math.max(...sortedItems.map((item) => item.receivedAt.getTime())),
+  );
+  const grownIds = sortedItems
+    .filter((item, index) => (publishTargets[index]?.quantity ?? 0) > item.quantity)
+    .map((item) => item.id);
+  return client
     .update(userItem)
-    .set({ quantity: userItemMergeQuantityCase(publishTargets) })
+    .set({
+      quantity: userItemMergeQuantityCase(publishTargets),
+      ...(grownIds.length > 0
+        ? {
+            receivedAt: sql`CASE WHEN ${inArray(userItem.id, grownIds)} THEN GREATEST(${userItem.receivedAt}, ${latestReceivedAt}) ELSE ${userItem.receivedAt} END`,
+          }
+        : {}),
+    })
     .where(
       and(
         awakeOwner,
@@ -2479,6 +2479,7 @@ export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
         ),
       ),
     );
+};
 
 /**
  * Build the `userItem` deletion for `executeMergeStacksForItemBucket`, including

@@ -2,7 +2,11 @@ import { beforeEach, expect, it } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 import { item, userData, userItem } from "@/drizzle/schema";
 import { itemRouter, splitItemStack } from "@/server/api/routers/item";
-import { joinFinishedCrafts } from "@/server/utils/itemStacks";
+import {
+  joinFinishedCrafts,
+  mergeUserItemStacks,
+  ownerOutOfBattle,
+} from "@/server/utils/itemStacks";
 import { deferred } from "../../../../setup/deferred";
 import { insertItems, insertUserItems, insertUsers } from "../../../../setup/factories";
 import { aroundStatements, overrideQuery } from "../../../../setup/statements";
@@ -30,13 +34,17 @@ const stacks = async () =>
     .filter((row) => row.quantity > 0)
     .map((row) => [row.id, row.quantity, row.craftingFinishedAt !== null]);
 
-/** A repair kit crafted into its own row, finishing at the given offset from now. */
+/**
+ * A repair kit crafted into its own row, finishing at the given offset from now; like a real
+ * craft, it is received when it finishes.
+ */
 const craftedKits = (quantity: number, finishesInMs: number, id = "kit-crafted") => ({
   id,
   userId,
   itemId: "kit",
   quantity,
   craftingFinishedAt: new Date(Date.now() + finishesInMs),
+  receivedAt: new Date(Date.now() + finishesInMs),
 });
 
 describeWithDatabase("finished crafts in the backpack", () => {
@@ -279,19 +287,47 @@ describeWithDatabase("finished crafts in the backpack", () => {
     }
   });
 
-  it("marks the stack a finished craft joins as just received", async () => {
+  it("gives the stack a finished craft joins the craft's receipt time", async () => {
     const longAgo = new Date("2026-01-01T00:00:00Z");
+    const crafted = craftedKits(4, -minute);
     await insertUserItems([
       { id: "kit-carried", userId, itemId: "kit", quantity: 3, receivedAt: longAgo },
-      { ...craftedKits(4, -minute), receivedAt: longAgo },
+      crafted,
     ]);
-    const before = Date.now() - 1000;
     await (await callerFor(itemRouter, userId)).getUserItems();
-    const row = await (await getTestDatabase()).query.userItem.findFirst({
-      where: eq(userItem.id, "kit-carried"),
+    const rows = await (await getTestDatabase()).query.userItem.findMany({
+      where: eq(userItem.userId, userId),
     });
-    expect(row?.quantity).toBe(7);
-    expect(row?.receivedAt.getTime()).toBeGreaterThan(before);
+    expect(rows.filter((row) => row.quantity > 0)).toMatchObject([
+      { id: "kit-carried", quantity: 7, receivedAt: crafted.receivedAt },
+    ]);
+  });
+
+  it("gives a merged stack that takes in units the newest receipt time of its bucket", async () => {
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    const lately = new Date("2026-02-01T00:00:00Z");
+    // Merging keeps the lowest IDs: a full stack, then one that takes in the newer units.
+    await insertUserItems([
+      { id: "kit-a", userId, itemId: "kit", quantity: 10, receivedAt: longAgo },
+      { id: "kit-b", userId, itemId: "kit", quantity: 2, receivedAt: longAgo },
+      { id: "kit-c", userId, itemId: "kit", quantity: 3, receivedAt: lately },
+    ]);
+    const db = await getTestDatabase();
+    expect(
+      await mergeUserItemStacks(db, userId, ["kit"], false, ownerOutOfBattle()),
+    ).toBeDefined();
+    const rows = await db.query.userItem.findMany({
+      where: eq(userItem.userId, userId),
+      orderBy: asc(userItem.id),
+    });
+    expect(
+      rows
+        .filter((row) => row.quantity > 0)
+        .map((row) => [row.id, row.quantity, row.receivedAt]),
+    ).toEqual([
+      ["kit-a", 10, longAgo],
+      ["kit-b", 5, lately],
+    ]);
   });
 
   it("keeps when a stack was received on the stack split from it", async () => {
