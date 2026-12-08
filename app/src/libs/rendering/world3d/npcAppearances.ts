@@ -15,6 +15,66 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-knot",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "marsh-wrap-trousers",
+            color: "marsh-trouser",
+            materialColors: {
+              cloth: "marsh-trouser",
+              metal: "marsh-shadow",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "marsh-wrap-tunic",
+            color: "marsh-olive",
+            materialColors: {
+              cloth: "marsh-olive",
+              metal: "marsh-shadow",
+              secondary: "charcoal",
+              trim: "black",
+              leather: "binding",
+              gem: "water-blue",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-uHKd1WdCuaI9fkgjgiTwx-main-c5153e051a42.webp",
+        "ai-sprite-20261018-uHKd1WdCuaI9fkgjgiTwx-thumbnail-cd2ea054fbe3.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
             profile: "head-soft",
             color: "light",
             eyes: "blue",

@@ -5,6 +5,50 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the patterned outfit and compact knot on their matching NPC media", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-uHKd1WdCuaI9fkgjgiTwx-main-c5153e051a42.webp",
+    thumbnail =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-uHKd1WdCuaI9fkgjgiTwx-thumbnail-cd2ea054fbe3.png?width=128",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "hair")).toMatchObject({
+    profile: "hair-low-knot",
+    color: "black",
+  });
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "marsh-wrap-tunic",
+    materialColors: {
+      cloth: "marsh-olive",
+      metal: "marsh-shadow",
+      gem: "water-blue",
+      leather: "binding",
+    },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "legs")).toMatchObject({
+    profile: "marsh-wrap-trousers",
+    materialColors: { cloth: "marsh-trouser", metal: "marsh-shadow", trim: "black" },
+  });
+  expect(resolveWorldActorAppearance({ isNpc: true, avatarLight: thumbnail })).toBe(
+    look,
+  );
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image.replace("uHKd1WdCuaI9fkgjgiTwx", "another-npc"),
+    }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps the river outfit, braid and separate fabric colours on their exact NPC art", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-dyfMWA6XKYYW4hVkXVKIj-main-b924c89051a5.webp",
