@@ -421,6 +421,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Your Energy",
     description:
       "Training costs <b>Energy</b> (EP). This bar shows yours, and it refills by itself over time.",
+    action: "Tap Next, and we'll spend some.",
     elementIds: ["tutorial-training-energy", "tutorial-Stats"],
     elementActions: openStatsTab,
     marks: [{ selector: "#tutorial-sidebar-energy", label: "Always shown here" }],
@@ -465,7 +466,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Training is queued",
     description:
-      "There's your <b>Energy queue</b>. Once your Energy is back, it trains Defence by itself, even while you sleep. Remove an entry any time.",
+      "There's your <b>Energy queue</b>. It trains Defence by itself as soon as your Energy refills, even while you sleep, so you never wait for it here. Remove an entry any time.",
+    action: "Nothing to wait for: tap Next.",
     elementIds: ["tutorial-energy-queue", "tutorial-Stats"],
     elementActions: openStatsTab,
     page: "/traininggrounds",
@@ -493,7 +495,8 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Sonic Slash in training",
     description:
-      "Sonic Slash needs a minute in your <b>training queue</b>, but a new jutsu is equipped at once: you can use it in battle already.",
+      "<b>Sonic Slash</b> is in your <b>training queue</b> and finishes there by itself. A new jutsu is equipped at once, so you can already use it in battle.",
+    action: "No need to wait: tap Next.",
     elementIds: ["tutorial-jutsu-queue", "tutorial-Jutsu"],
     elementActions: openJutsuTab,
     page: "/traininggrounds",
