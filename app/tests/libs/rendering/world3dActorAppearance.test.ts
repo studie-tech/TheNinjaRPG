@@ -5,6 +5,68 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps distinct river, swordsman and hooded outfits on their authored media identities", () => {
+  const looks = [
+    {
+      file: "ai-sprite-20261018-Q4GyhaQHa24hx623r9c9J-main-27a7dbe0b0c7.webp",
+      thumbnail: "ai-sprite-20261018-Q4GyhaQHa24hx623r9c9J-thumbnail-c56521fdb96b.png",
+      top: "river-wrap-tunic",
+      hair: "hair-tied",
+      weapon: undefined,
+    },
+    {
+      file: "ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-main-d255a2fffa3a.webp",
+      thumbnail:
+        "ai-sprite-20261019-v3-JBTjl1mvOWRfTPX0Igj03-thumbnail-4db30c39b6e3.png",
+      top: "ragged-wrap-tunic",
+      hair: "hair-tied",
+      weapon: "katana",
+    },
+    {
+      file: "ai-sprite-20261018-I6bph15IwA0--iAwacxIn-main-1789ed5e0875.webp",
+      thumbnail: "ai-sprite-20261018-I6bph15IwA0--iAwacxIn-thumbnail-d6de605cd022.png",
+      top: "ragged-wrap-tunic",
+      hair: "hair-low-spikes",
+      weapon: "dagger",
+    },
+  ];
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  for (const { file, thumbnail, top, hair, weapon } of looks) {
+    const image = `https://uploadthing.b-cdn.net/f/${file}`;
+    const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+    expect(look?.body).toBe("male");
+    expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(top);
+    expect(look?.layers.find((layer) => layer.slot === "hair")?.profile).toBe(hair);
+    expect(look?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(weapon);
+    expect(
+      resolveWorldActorAppearance({
+        isNpc: true,
+        avatarLight: `https://ui0arpl8sm.ufs.sh/f/${thumbnail}?width=128`,
+      }),
+    ).toBe(look);
+    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+    ).toBeUndefined();
+    expect(
+      resolveWorldActorAppearance({
+        isAi: true,
+        avatar: image,
+        spriteAppearance: player,
+      }),
+    ).toBe(player);
+  }
+  const hood = resolveWorldActorAppearance({
+    isAi: true,
+    avatar: `https://uploadthing.b-cdn.net/f/${looks[2]!.file}`,
+  });
+  expect(
+    hood?.layers
+      .filter((layer) => ["HEAD", "FACE", "NECKLACE"].includes(layer.slot ?? ""))
+      .map((layer) => layer.profile),
+  ).toEqual(["hood", "mask", "neck-wrap"]);
+});
+
 it("keeps the patterned outfit and compact knot on their matching NPC media", () => {
   const image =
       "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-uHKd1WdCuaI9fkgjgiTwx-main-c5153e051a42.webp",
