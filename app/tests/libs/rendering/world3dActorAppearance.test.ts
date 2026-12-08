@@ -5,6 +5,32 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the masked polearm outfit on its authored NPC media", () => {
+  const image =
+      "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-main-648922cea9c5.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")?.profile).toBe(
+    "segmented-field-vest",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "ARMS")?.profile).toBe(
+    "field-armguards",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "HAND_1")).toMatchObject({
+    profile: "leaf-spear",
+    mirror: false,
+  });
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps authored character outfits on their exact media identities", () => {
   const looks = [
     {
