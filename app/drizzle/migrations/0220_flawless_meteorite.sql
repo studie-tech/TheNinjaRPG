@@ -2868,3 +2868,13 @@ JOIN JSON_TABLE('[["katana",{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ
 SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
 WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
   AND asset.`characterManifest` = source.previousManifest;
+-- Baked mantle motion preserves staff-owned references and configuration.
+UPDATE `GameAsset` AS asset
+JOIN JSON_TABLE('[["wind-mantle",{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJxSBlP4WZsq9k0Von5rUfP6OgQ2TyptCKHS4u","sha256":"b2e757fd24bfe1663f18a5cfef82f93c3cd331d905656324f345090ffdde5c0d","bytes":1571,"category":"equipment","format":"model"},{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmaEF1LHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"a613a4def1b722986832b5f115d3556e32c316306662665c2a1c90bb21a9386e","bytes":1557,"category":"equipment","format":"model"}]]', '$[*]' COLUMNS (
+  id VARCHAR(32) PATH '$[0]',
+  previousManifest JSON PATH '$[1]',
+  nextManifest JSON PATH '$[2]'
+)) AS source ON BINARY asset.`id` = BINARY source.id
+SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
+WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
+  AND asset.`characterManifest` = source.previousManifest;
