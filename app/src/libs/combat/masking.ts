@@ -1,13 +1,4 @@
 import {
-  ID_ANIMATION_HEAL,
-  ID_ANIMATION_HIT,
-  ID_ANIMATION_SMOKE,
-  ID_SFX_CLEANSE,
-  ID_SFX_CLEAR,
-  ID_SFX_HEAL,
-  ID_SFX_HIT,
-  ID_SFX_MOVE,
-  ID_SFX_SMOKE,
   ID_SFX_TRANSFORMATION_BURST,
   ID_SFX_TRANSFORMATION_SURGE,
   SAGE_MODE_ACTIVATION_JUTSU_ID,
@@ -17,7 +8,13 @@ import { isPuppetControlledBy } from "@/libs/combat/puppet";
 import { isSummonTemplate } from "@/libs/combat/summon";
 import type { BattleEffect } from "@/libs/combat/types";
 import type { ZodAllTags } from "@/validators/combat";
-import { allState, publicState, puppetActionState } from "./constants";
+import {
+  allState,
+  BATTLE_SFX_ASSET_IDS,
+  BATTLE_TEXTURE_ASSET_IDS,
+  publicState,
+  puppetActionState,
+} from "./constants";
 import type {
   BattleUserState,
   ReturnedBattle,
@@ -261,9 +258,7 @@ const maskBattleExtraState = (
     ),
     textureAssets: [
       ...new Set([
-        ID_ANIMATION_SMOKE,
-        ID_ANIMATION_HIT,
-        ID_ANIMATION_HEAL,
+        ...BATTLE_TEXTURE_ASSET_IDS,
         ...effects
           .flatMap((e) => [
             e.appearAnimation,
@@ -277,12 +272,7 @@ const maskBattleExtraState = (
     ],
     sfxAssets: [
       ...new Set([
-        ID_SFX_SMOKE,
-        ID_SFX_HIT,
-        ID_SFX_HEAL,
-        ID_SFX_MOVE,
-        ID_SFX_CLEANSE,
-        ID_SFX_CLEAR,
+        ...BATTLE_SFX_ASSET_IDS,
         ...(battle.usersState.some((u) => u.risesAgain || u.transformation)
           ? [ID_SFX_TRANSFORMATION_SURGE, ID_SFX_TRANSFORMATION_BURST]
           : []),

@@ -79,6 +79,15 @@ export const stabilizeNearestTexture = (texture: Texture) => {
 };
 
 /**
+ * The file a scene downloads for a texture path: a published world atlas at its native size,
+ * any other image as the CDN rendition of that width (zero keeps the exact source).
+ */
+export const sceneTextureUrl = (path: string, width = 50) => {
+  const published = worldAssetSource(path);
+  return textureImageUrl(published?.image ?? path, published ? 0 : width);
+};
+
+/**
  * Scene leases share decoded images; callers must not destroy returned textures/sources.
  * Dispose releases leases, including pending loads, while the shared cache retains bounded idle art.
  */
@@ -86,8 +95,7 @@ export const createSceneAssets = () => {
   const owned = new Map<string, ReturnType<typeof textures.acquire>>();
   const leases = new Set<() => void>();
   const textureKey = (path: string, width: number, sampling: "linear" | "nearest") => {
-    const published = worldAssetSource(path);
-    const source = textureImageUrl(published?.image ?? path, published ? 0 : width);
+    const source = sceneTextureUrl(path, width);
     return sampling === "nearest" ? `${source.split("#")[0]}#tnr-nearest` : source;
   };
   let disposed = false;

@@ -96,3 +96,38 @@ export const getImageDimensions = (
     };
     image.src = url;
   });
+
+/**
+ * Download media into the browser's HTTP cache before a scene requests the same URLs, a few
+ * at a time and at low priority so the current page's own requests go first. `textures` are
+ * fetched the way scenes and character media fetch them; `images` load as `<img>` elements
+ * do. A failed download is skipped; the scene requests it again.
+ */
+export const prefetchMedia = async (
+  media: { textures?: string[]; images?: string[] },
+  concurrency = 2,
+) => {
+  const queue = [
+    ...[...new Set(media.textures)].map((url) => () => prefetchTexture(url)),
+    ...[...new Set(media.images)].map((url) => () => prefetchImage(url)),
+  ];
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) await next();
+  };
+  await Promise.all(Array.from({ length: concurrency }, worker));
+};
+
+/** Reads the whole body, so the response is complete in the cache. */
+const prefetchTexture = (url: string) =>
+  fetch(url, { priority: "low" })
+    .then((response) => response.arrayBuffer())
+    .catch(() => undefined);
+
+const prefetchImage = (url: string) =>
+  new Promise<void>((resolve) => {
+    const image = new Image();
+    image.fetchPriority = "low";
+    image.onload = () => resolve();
+    image.onerror = () => resolve();
+    image.src = url;
+  });
