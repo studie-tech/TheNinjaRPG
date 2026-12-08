@@ -103,11 +103,10 @@ describe("useTutorialFightNudge", () => {
     elementIds: ["tutorial-combat-action-basicAttack"],
   };
   const mount = () =>
-    renderHook(
-      (props: Parameters<typeof useTutorialFightNudge>[0]) =>
-        useTutorialFightNudge(props),
-      { initialProps: { guide, step: selectBasicAttack } },
-    );
+    renderHook<
+      ReturnType<typeof useTutorialFightNudge>,
+      Parameters<typeof useTutorialFightNudge>[0]
+    >(useTutorialFightNudge, { initialProps: { guide, step: selectBasicAttack } });
   const click = (id: string) => act(() => byId(id).click());
   const nextFrame = () =>
     act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
