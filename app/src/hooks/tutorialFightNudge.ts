@@ -27,6 +27,7 @@ export const useTutorialFightNudge = ({
   guide?: {
     version: number;
     isPlayersTurn: boolean;
+    distanceToEnemy: number | null;
     options: readonly TutorialCombatOption[];
   };
   /** The lesson on screen, whose highlighted control the answer points to. */

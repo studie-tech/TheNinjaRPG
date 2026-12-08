@@ -829,13 +829,15 @@ export type TutorialFightPointer =
  * the lesson asks: a dimmed or unavailable action, the Action Point bar, or the field before
  * the action the lesson points at is selected. It says why; the lesson's call to action
  * beside it says what to do instead. Undefined for the control the lesson asks for, for End
- * Turn (which ends the turn, and the lesson moves on with it), for an action chosen freely on
- * a coached turn, and for a field tap on the opponent's turn, which inspects a fighter.
+ * Turn (which ends the turn, and the lesson moves on with it), for an attack the lesson
+ * accepts or an action chosen freely on a coached turn, and for a field tap on the
+ * opponent's turn, which inspects a fighter.
  */
 export const getTutorialFightNudge = (info: {
   press: TutorialFightPress;
   pointsAt?: TutorialFightPointer;
   isPlayersTurn: boolean;
+  distanceToEnemy: number | null;
   options: readonly TutorialCombatOption[];
 }): string | undefined => {
   const { press, pointsAt, isPlayersTurn, options } = info;
@@ -857,6 +859,14 @@ export const getTutorialFightNudge = (info: {
       : `${option.name} needs more Action Points than you have left.`;
   }
   if (option.id === "wait" || !pointsAt) return;
+  // The lesson accepts any usable attack in reach, even when it highlights another one.
+  const guidance = getTutorialCombatGuidance({
+    isPlayersTurn,
+    distanceToEnemy: info.distanceToEnemy,
+    selectedActionId: option.id,
+    options,
+  });
+  if (guidance.kind === "target") return;
   return `Not ${option.name} yet.`;
 };
 

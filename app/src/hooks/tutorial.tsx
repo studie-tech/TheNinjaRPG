@@ -157,12 +157,16 @@ export const useTutorialStep = () => {
         })
       : [];
 
+  const distanceToEnemy =
+    battle && userId && isManual && isPlayersTurn !== undefined
+      ? getDistanceToClosestEnemy(battle, userId)
+      : null;
+
   // Live guidance for the hands-on combat lesson
   const combatGuidance = (() => {
     if (!battle || !userId || !self || !staticStep) return undefined;
     if (self.isAutoCombat) return { kind: "auto" } as const;
     if (isPlayersTurn === undefined) return undefined;
-    const distanceToEnemy = getDistanceToClosestEnemy(battle, userId);
     const selectedId = actions.find(
       (action) => getActionSelectionId(action) === selectedActionId,
     )?.id;
@@ -434,7 +438,7 @@ export const useTutorialStep = () => {
      */
     fightGuide:
       battle && isManual && isPlayersTurn !== undefined
-        ? { version: battle.version, isPlayersTurn, options }
+        ? { version: battle.version, isPlayersTurn, distanceToEnemy, options }
         : undefined,
     updateTutorialStep,
     handleNextStep,

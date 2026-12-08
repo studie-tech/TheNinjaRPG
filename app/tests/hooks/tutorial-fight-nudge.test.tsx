@@ -95,7 +95,7 @@ describe("useTutorialFightNudge", () => {
     { id: "meditate", name: "Meditate", type: "basic", range: 0, isUsable: false },
     { id: "move", name: "Move", type: "basic", range: 1, isUsable: true },
   ];
-  const guide = { version: 3, isPlayersTurn: true, options };
+  const guide = { version: 3, isPlayersTurn: true, distanceToEnemy: 1, options };
   const selectBasicAttack = {
     id: "combat-fight",
     title: "In reach: attack!",

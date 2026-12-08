@@ -1492,7 +1492,14 @@ describe("getTutorialFightNudge", () => {
     press: Parameters<typeof getTutorialFightNudge>[0]["press"],
     pointsAt?: Parameters<typeof getTutorialFightNudge>[0]["pointsAt"],
     isPlayersTurn = true,
-  ) => getTutorialFightNudge({ press, pointsAt, isPlayersTurn, options });
+  ) =>
+    getTutorialFightNudge({
+      press,
+      pointsAt,
+      isPlayersTurn,
+      distanceToEnemy: 1,
+      options,
+    });
   const basicAttack = { kind: "action", actionId: "basicAttack" } as const;
 
   it("names the pressed action when the lesson asks for another one", () => {
@@ -1506,6 +1513,29 @@ describe("getTutorialFightNudge", () => {
 
   it("stays quiet for the action the lesson asks for", () => {
     expect(nudge(basicAttack, basicAttack)).toBeUndefined();
+  });
+
+  it("accepts an alternative attack whenever the lesson lets it target the opponent", () => {
+    const available = options.map((option) => ({ ...option, isUsable: true }));
+    for (const distanceToEnemy of [1, 2]) {
+      const info = { isPlayersTurn: true, distanceToEnemy, options: available };
+      const guidance = getTutorialCombatGuidance(info);
+      expect(guidance).toMatchObject({ kind: "select", actionId: "slash" });
+      const accepted = distanceToEnemy === 1;
+      const selected = getTutorialCombatGuidance({
+        ...info,
+        selectedActionId: "basicAttack",
+      });
+      expect(selected.kind === "target").toBe(accepted);
+      for (const pointsAt of [
+        { kind: "action", actionId: "slash" } as const,
+        { kind: "tile" } as const,
+      ]) {
+        expect(getTutorialFightNudge({ ...info, press: basicAttack, pointsAt })).toBe(
+          accepted ? undefined : "Not Basic Attack yet.",
+        );
+      }
+    }
   });
 
   it("explains why an action cannot be used, on any turn the player has", () => {
