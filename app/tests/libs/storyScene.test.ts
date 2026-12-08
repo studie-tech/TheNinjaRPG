@@ -135,9 +135,36 @@ describe("storySceneActors", () => {
     expect(namesAt(scene, 60_000)).toEqual(["story-lemu", "story-double"]);
   });
 
-  it("lets the player answer once the double stands there", () => {
+  it("lets the player answer the moment the double stands there", () => {
+    expect(namesAt(scene, scene.endsAt - 1)).not.toContain("story-double");
     expect(namesAt(scene, scene.endsAt)).toContain("story-double");
     expect(scene.endsAt).toBeGreaterThan(scene.smokeAt);
+  });
+
+  it("raises the double in the smoke while the hunter still stands by it", () => {
+    expect(namesAt(scene, scene.smokeAt)).toContain("story-courier");
+    expect(namesAt(scene, scene.endsAt)).toContain("story-courier");
+  });
+
+  it("keeps the pup ahead of its hunter all the way to the double", () => {
+    const walkOf = (role: string) => {
+      const walk = scene.cast.find((entry) => entry.role === role)?.walk;
+      if (!walk) throw new Error(`expected the ${role} on the map`);
+      return walk;
+    };
+    const pup = walkOf("pup");
+    // The hunter's first walk is its arrival at the double's tile.
+    const courier = walkOf("courier");
+    expect(courier.tiles.at(-1)).toEqual(scene.marker);
+    courier.tiles.forEach((tile, index) => {
+      const pupAt = pup.startAt + pup.tiles.indexOf(tile) * pup.stepMs;
+      expect(pupAt).toBeLessThan(courier.startAt + index * courier.stepMs);
+    });
+  });
+
+  it("brings the double out a few seconds after the flash", () => {
+    // From the east edge of a ridge eleven tiles away to two tiles from the player.
+    expect(scene.endsAt).toBeLessThan(5500);
   });
 
   it("anchors every figure where the scene happens, as scenery without controls", () => {
@@ -186,6 +213,21 @@ describe("what the figures say", () => {
   it("has the hunter order the double while they stand together", () => {
     const scene = staged("ambush");
     expect(linesAt(scene, scene.smokeAt)).toEqual(["order"]);
+  });
+
+  it("hands the hunter's order over to Lemu's call as the double appears", () => {
+    const scene = staged("ambush");
+    const line = (id: string) => scene.lines.find((entry) => entry.id === id);
+    const doubleAt = scene.cast.find((entry) => entry.role === "double")?.from;
+    expect(line("challenge")?.from).toBe(doubleAt as number);
+    expect(line("order")?.until).toBe(doubleAt as number);
+    expect(line("warning")?.until).toBe(line("order")?.from as number);
+    expect(linesAt(scene, (doubleAt as number) - 1)).not.toContain("challenge");
+  });
+
+  it("leaves each line up long enough to read", () => {
+    for (const line of staged("ambush").lines)
+      expect(line.until - line.from).toBeGreaterThanOrEqual(1000);
   });
 
   it("holds each line to a figure that is on the map while it is said", () => {

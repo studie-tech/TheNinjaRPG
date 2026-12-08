@@ -47,26 +47,37 @@ export type StoryScene = {
   lines: StoryLine[];
   /** Tile the lesson points at: the ground beside Lemu, or where the double appears. */
   marker: Tile;
-  /** Milliseconds from the start: the smoke, and the moment the player answers. */
+  /**
+   * Milliseconds from the start: the smoke, and the moment the player answers, when the
+   * figure they answer stands on the map. Its last figures may still be on their way out.
+   */
   smokeAt: number;
   endsAt: number;
 };
 
-/** Milliseconds a fleeing pup, the masked figure and Lemu take for one tile. */
-const PUP_STEP_MS = 220;
-const COURIER_STEP_MS = 230;
+/**
+ * Milliseconds a fleeing pup, the masked figure and Lemu take for one tile. The pup runs a
+ * little faster than its hunter, so it stays ahead all the way.
+ */
+const PUP_STEP_MS = 190;
+const COURIER_STEP_MS = 200;
 const FLIGHT_STEP_MS = 180;
 const LEMU_STEP_MS = 260;
 /** Lemu speaks up once the flash has swelled. */
 const WARNING_AT = 400;
 /** The pup yelps while it crosses in front of the player. */
-const YELP_FROM = 1200;
-const YELP_UNTIL = 3600;
+const YELP_FROM = 1000;
+const YELP_UNTIL = 3200;
 /** The flash comes first; then the pup, and the masked figure close behind. */
-const PUP_STARTS_AT = 700;
-const COURIER_STARTS_AT = 1900;
-/** The masked figure stops for one breath to raise the double. */
-const COURIER_PAUSE_MS = 1400;
+const PUP_STARTS_AT = 500;
+const COURIER_STARTS_AT = 1100;
+/** The masked figure calls its order as it comes to a stop. */
+const ORDER_LEAD_MS = 600;
+/**
+ * The masked figure stops for one breath to raise the double, and runs once the double
+ * stands in the smoke.
+ */
+const COURIER_PAUSE_MS = 900;
 const SMOKE_DELAY_MS = 350;
 const DOUBLE_DELAY_MS = 600;
 /** Tiles from the player that the chase comes from and leaves to, past the map's edge of view. */
@@ -196,6 +207,8 @@ export const planStoryScene = (info: {
     stepMs: COURIER_STEP_MS,
   };
   const reached = COURIER_STARTS_AT + (arrival.length - 1) * COURIER_STEP_MS;
+  // The double is the player's to strike from the moment it stands on the map.
+  const doubleAt = reached + DOUBLE_DELAY_MS;
   const leaves = reached + COURIER_PAUSE_MS;
   const flightEnds = leaves + (flight.length - 1) * FLIGHT_STEP_MS;
   const lemuPath =
@@ -228,20 +241,21 @@ export const planStoryScene = (info: {
       },
       {
         role: "double",
-        from: reached + DOUBLE_DELAY_MS,
+        from: doubleAt,
         until: Number.POSITIVE_INFINITY,
         walk: still(double),
       },
     ],
+    // The hunter's order hands over to Lemu's call to strike as the double appears.
     lines: [
-      says("lemu", "warning", WARNING_AT, reached - 200),
+      says("lemu", "warning", WARNING_AT, reached - ORDER_LEAD_MS),
       says("pup", "yelp", PUP_STARTS_AT + YELP_FROM, PUP_STARTS_AT + YELP_UNTIL),
-      says("courier", "order", reached, leaves + 100),
-      says("lemu", "challenge", leaves + 400),
+      says("courier", "order", reached - ORDER_LEAD_MS, doubleAt),
+      says("lemu", "challenge", doubleAt),
     ],
     marker: double,
     smokeAt: reached + SMOKE_DELAY_MS,
-    endsAt: leaves + 400,
+    endsAt: doubleAt,
   };
 };
 
