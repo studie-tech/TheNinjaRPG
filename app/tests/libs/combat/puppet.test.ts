@@ -37,7 +37,6 @@ import {
   RecoilTag,
   SageModeValidator,
   SkillTreeValidator,
-  SwapTag,
 } from "@/validators/combat";
 import {
   makeBattleUser,
@@ -836,13 +835,15 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
     const battle = buildPuppetBattle(40);
     const victim = battle.usersState.find((u) => u.userId === "p2")!;
     const potionItem = victim.items.find((i) => i.id === "ui-potion")!;
-    potionItem.imbuementEffects = [FleeTag.parse({ power: 100, target: "SELF" })];
+    potionItem.imbuementEffects = [
+      makeUserEffect("flee", { power: 100, target: "SELF" }),
+    ];
 
     expect(
       availableUserActions(battle, "p2", true, true).map((a) => a.id),
     ).not.toContain("item-potion");
 
-    potionItem.imbuementEffects = [SwapTag.parse({ power: 100 })];
+    potionItem.imbuementEffects = [makeUserEffect("swap", { power: 100 })];
     expect(availableUserActions(battle, "p2", true, true).map((a) => a.id)).toContain(
       "item-potion",
     );
