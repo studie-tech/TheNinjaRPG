@@ -4,8 +4,6 @@ import { Download, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useLazyChart } from "@/hooks/useLazyChart";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
@@ -14,21 +12,23 @@ import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { sumReportStatistics } from "@/libs/reportStatistics";
 import { downloadCsv } from "@/utils/dom";
 import { isStaffRole } from "@/utils/permissions";
-import { getUtcDayKey, getUtcDayWindowStart } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
+import type { ReportStatisticsInput } from "@/validators/reports";
 import {
-  type ReportStatisticsInput,
-  reportStatisticsSchema,
-} from "@/validators/reports";
+  ReportStatisticsFiltering,
+  reportStatisticsPreset,
+} from "./ReportStatisticsFiltering";
 
 /** Review recorded activity without treating report counts as findings or quality scores. */
 export function ReportStatisticsScreen() {
   const { data: user } = useRequiredUserDataSelector((profile) => ({
     role: profile.role,
   }));
-  const [filters, setFilters] = useState<ReportStatisticsInput>(() => preset(30));
-  const [draft, setDraft] = useState(filters);
+  const [filters, setFilters] = useState<ReportStatisticsInput>(() =>
+    reportStatisticsPreset(30),
+  );
   const [search, setSearch] = useState("");
+  const [ranks, setRanks] = useState<string[]>([]);
   const [periodDataOpen, setPeriodDataOpen] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({
     key: "total",
@@ -37,20 +37,16 @@ export function ReportStatisticsScreen() {
   const canView = !!user && isStaffRole(user.role);
   const { data, isPending, isFetching, isError, refetch } =
     api.reports.getReportStatistics.useQuery(filters, { enabled: canView });
-  const validation = reportStatisticsSchema.safeParse(draft);
-  const dateError = !validation.success
-    ? validation.error.issues[0]?.message
-    : draft.startDate > getUtcDayKey()
-      ? "Start date cannot be in the future."
-      : undefined;
   const members = (data?.staff ?? [])
-    .filter((member) =>
-      member.username.toLowerCase().includes(search.trim().toLowerCase()),
+    .filter(
+      (member) =>
+        member.username.toLowerCase().includes(search.trim().toLowerCase()) &&
+        (ranks.length === 0 || ranks.includes(member.rank)),
     )
     .sort((a, b) => {
       const compared =
-        sort.key === "username"
-          ? a.username.localeCompare(b.username)
+        sort.key === "username" || sort.key === "role"
+          ? a[sort.key].localeCompare(b[sort.key])
           : a[sort.key] - b[sort.key];
       return (
         (sort.direction === "asc" ? compared : -compared) ||
@@ -68,6 +64,7 @@ export function ReportStatisticsScreen() {
       sortable: true,
       className: "sticky left-0 z-10 bg-inherit",
     },
+    { key: "role", header: "User type", type: "capitalized", sortable: true },
     ...METRICS.map(([key, header]) => ({
       key,
       header,
@@ -76,124 +73,60 @@ export function ReportStatisticsScreen() {
       className: "text-right tabular-nums",
     })),
   ];
-  const choosePreset = (days: number) => {
-    const next = { ...preset(days), interval: draft.interval };
-    setDraft(next);
-    setFilters(next);
-  };
-
   return (
-    <ContentBox title="Reports" subtitle="Staff activity" defaultBackHref="/reports">
+    <ContentBox
+      title="Reports"
+      subtitle="Staff activity"
+      defaultBackHref="/reports"
+      padding={false}
+      topRightContent={
+        canView && (
+          <div className="flex flex-row items-center gap-1">
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="Refresh"
+              hoverText="Refresh"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className="h-6 w-6" aria-hidden />
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="Export CSV"
+              hoverText="Export CSV"
+              disabled={!data || isFetching || isError}
+              onClick={() => data && exportStatistics(data, members, search, ranks)}
+            >
+              <Download className="h-6 w-6" aria-hidden />
+            </Button>
+            <ReportStatisticsFiltering
+              value={filters}
+              onChange={setFilters}
+              search={search}
+              onSearchChange={setSearch}
+              ranks={ranks}
+              onRanksChange={setRanks}
+            />
+          </div>
+        )
+      }
+    >
       {!user ? (
         <Loader explanation="Loading user data" />
       ) : !canView ? (
-        <p>Only staff can view report statistics.</p>
+        <p className="p-3">Only staff can view report statistics.</p>
       ) : (
         <div className="space-y-5" aria-busy={isFetching}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold">Moderation activity</h2>
-              <p className="text-muted-foreground mt-1 max-w-2xl text-sm">
-                Reports filed and decisions recorded by the current staff roster. Counts
-                describe activity, not staff quality or proven misconduct.
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={isFetching}
-                onClick={() => void refetch()}
-              >
-                <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
-                Refresh
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!data || isFetching || isError}
-                onClick={() => data && exportStatistics(data, members)}
-              >
-                <Download className="mr-2 h-4 w-4" aria-hidden />
-                Export CSV
-              </Button>
-            </div>
+          <div className="p-3 pb-0">
+            <h2 className="text-xl font-semibold">Moderation activity</h2>
+            <p className="text-muted-foreground mt-1 max-w-2xl text-sm">
+              Reports filed and decisions recorded by the current staff roster. Counts
+              describe activity, not staff quality or proven misconduct.
+            </p>
           </div>
-          <form
-            className="bg-card space-y-3 rounded-lg border p-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (validation.success && !dateError) setFilters(validation.data);
-            }}
-          >
-            <fieldset>
-              <legend className="mb-2 text-xs font-medium">Date range · UTC</legend>
-              <div className="flex flex-wrap gap-2">
-                {[7, 30, 90, 365].map((days) => (
-                  <Button
-                    key={days}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => choosePreset(days)}
-                  >
-                    {days} days
-                  </Button>
-                ))}
-              </div>
-            </fieldset>
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="min-w-36 flex-1">
-                <Label htmlFor="report-stats-start">Start date</Label>
-                <Input
-                  id="report-stats-start"
-                  type="date"
-                  value={draft.startDate}
-                  max={getUtcDayKey()}
-                  onChange={(event) =>
-                    setDraft({ ...draft, startDate: event.target.value })
-                  }
-                />
-              </div>
-              <div className="min-w-36 flex-1">
-                <Label htmlFor="report-stats-end">End date</Label>
-                <Input
-                  id="report-stats-end"
-                  type="date"
-                  value={draft.endDate}
-                  max={getUtcDayKey()}
-                  onChange={(event) =>
-                    setDraft({ ...draft, endDate: event.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <Label htmlFor="report-stats-interval">Group by</Label>
-                <select
-                  id="report-stats-interval"
-                  className="border-input bg-background flex h-10 w-full rounded-md border px-3 py-2 text-sm"
-                  value={draft.interval}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      interval: event.target.value as ReportStatisticsInput["interval"],
-                    })
-                  }
-                >
-                  <option value="daily">Day</option>
-                  <option value="weekly">Week</option>
-                </select>
-              </div>
-              <Button type="submit" size="sm" disabled={!!dateError}>
-                Apply dates
-              </Button>
-            </div>
-            {dateError && (
-              <p role="alert" className="text-destructive text-sm">
-                {dateError}
-              </p>
-            )}
-          </form>
           {isError ? (
             <QueryError
               message="Could not load report statistics."
@@ -206,75 +139,70 @@ export function ReportStatisticsScreen() {
             <Loader explanation="Loading statistics" />
           ) : data ? (
             <>
-              <p className="text-muted-foreground text-xs">
-                {formatDate(data.start)} to {formatDate(data.end)} UTC (end exclusive).
-                Compared with {formatDate(data.previousStart)} to{" "}
-                {formatDate(data.previousEnd)} UTC, an equal elapsed window. Today and
-                boundary weeks may be partial.
-              </p>
-              {/* Two columns fit the narrow classic column; four require 768px. */}
-              <div className="@container">
-                <div className="grid grid-cols-2 gap-3 @5xl:grid-cols-4">
-                  {(
-                    [
-                      ["total", "Total decisions"],
-                      ["filed", "Reports filed"],
-                      ["bans", "Bans recorded"],
-                      ["cleared", "Reports cleared"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <Metric
-                      key={key}
-                      label={label}
-                      value={data.totals[key]}
-                      previous={data.previous[key]}
-                    />
-                  ))}
-                </div>
-              </div>
-              <section
-                className="bg-card space-y-3 rounded-lg border p-4"
-                aria-label="Activity over time"
-              >
-                <h3 className="font-semibold">Activity over time</h3>
-                <ActivityChart trend={data.trend} />
-                <details
-                  open={periodDataOpen}
-                  onToggle={(event) => setPeriodDataOpen(event.currentTarget.open)}
-                >
-                  <summary className="cursor-pointer text-sm">
-                    View counts by{" "}
-                    {filters.interval === "daily" ? "day" : "week starting Monday"}
-                  </summary>
-                  {periodDataOpen && (
-                    <Table
-                      compact
-                      data={data.trend}
-                      columns={[
-                        { key: "date", header: "UTC period", type: "string" },
-                        ...METRICS.map(([key, header]) => ({
-                          key,
-                          header,
-                          type: "number" as const,
-                        })),
-                      ]}
-                    />
-                  )}
-                </details>
-              </section>
-              <section className="space-y-3" aria-label="Staff activity table">
-                <div>
-                  <Label htmlFor="report-stats-search">Find staff</Label>
-                  <Input
-                    id="report-stats-search"
-                    placeholder="Search staff name"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                </div>
+              <div className="space-y-5 px-3">
                 <p className="text-muted-foreground text-xs">
-                  Click a column to sort. Table totals follow the search; summary and
-                  trend include all {data.staff.length} current staff.
+                  {formatDate(data.start)} to {formatDate(data.end)} UTC (end
+                  exclusive). Compared with {formatDate(data.previousStart)} to{" "}
+                  {formatDate(data.previousEnd)} UTC, an equal elapsed window. Today and
+                  boundary weeks may be partial.
+                </p>
+                {/* Two columns fit the narrow classic column; four require 768px. */}
+                <div className="@container">
+                  <div className="grid grid-cols-2 gap-3 @5xl:grid-cols-4">
+                    {(
+                      [
+                        ["total", "Total decisions"],
+                        ["filed", "Reports filed"],
+                        ["bans", "Bans recorded"],
+                        ["cleared", "Reports cleared"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <Metric
+                        key={key}
+                        label={label}
+                        value={data.totals[key]}
+                        previous={data.previous[key]}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <section
+                  className="bg-card space-y-3 rounded-lg border p-4"
+                  aria-label="Activity over time"
+                >
+                  <h3 className="font-semibold">Activity over time</h3>
+                  <ActivityChart trend={data.trend} />
+                  <details
+                    open={periodDataOpen}
+                    onToggle={(event) => setPeriodDataOpen(event.currentTarget.open)}
+                  >
+                    <summary className="cursor-pointer text-sm">
+                      View counts by{" "}
+                      {filters.interval === "daily" ? "day" : "week starting Monday"}
+                    </summary>
+                    {periodDataOpen && (
+                      <Table
+                        compact
+                        data={data.trend}
+                        columns={[
+                          { key: "date", header: "UTC period", type: "string" },
+                          ...METRICS.map(([key, header]) => ({
+                            key,
+                            header,
+                            type: "number" as const,
+                          })),
+                        ]}
+                      />
+                    )}
+                  </details>
+                </section>
+              </div>
+              <section className="space-y-3" aria-label="Staff activity table">
+                <p className="text-muted-foreground px-3 text-xs">
+                  Click a column to sort. Showing {members.length} of{" "}
+                  {data.staff.length} current staff. Table totals follow the name and
+                  rank filters; summary and trend include all current staff. User type
+                  and rank reflect the current roster, including for historical dates.
                 </p>
                 <Table
                   compact
@@ -282,12 +210,13 @@ export function ReportStatisticsScreen() {
                   columns={columns}
                   linkPrefix="/username/"
                   linkColumn="username"
-                  emptyText="No staff match this search."
+                  emptyText="No staff match these filters."
                   sort={{
                     ...sort,
                     onChange: (key) => {
                       if (
                         key !== "username" &&
+                        key !== "role" &&
                         !METRICS.some(([metric]) => metric === key)
                       )
                         return;
@@ -302,7 +231,7 @@ export function ReportStatisticsScreen() {
                   }}
                   footer={
                     <tr className="border-primary/30 bg-muted border-t-2 font-semibold">
-                      <th colSpan={2} scope="row" className="px-2 py-2">
+                      <th colSpan={3} scope="row" className="px-2 py-2">
                         Total ({members.length} staff)
                       </th>
                       {METRICS.map(([key]) => (
@@ -314,38 +243,40 @@ export function ReportStatisticsScreen() {
                   }
                 />
               </section>
-              <details className="rounded-lg border p-4 text-sm">
-                <summary className="cursor-pointer font-semibold">
-                  What these counts mean
-                </summary>
-                <ul className="text-muted-foreground mt-3 list-disc space-y-2 pl-5">
-                  <li>
-                    Reports received/filed use the report submission date. Received
-                    reports are allegations, not upheld complaints.
-                  </li>
-                  <li>
-                    Decisions use the decision comment date, including decisions on
-                    older reports and repeat decisions on the same case. Ordinary
-                    comments are excluded.
-                  </li>
-                  <li>
-                    Total decisions = warnings + silences + timeouts + bans + trade bans
-                    + escalations + clears. Reports received and filed are not added to
-                    this total.
-                  </li>
-                  <li>
-                    The current staff roster is used for both periods. Historical
-                    activity may predate a person’s staff appointment; former staff and
-                    deleted accounts are not represented. These are retained records,
-                    not a complete staff-work audit.
-                  </li>
-                  <li>
-                    Changes show absolute counts versus an equal-duration preceding
-                    window. A zero baseline is shown as no prior activity, not an
-                    infinite percentage increase.
-                  </li>
-                </ul>
-              </details>
+              <div className="px-3 pb-3">
+                <details className="rounded-lg border p-4 text-sm">
+                  <summary className="cursor-pointer font-semibold">
+                    What these counts mean
+                  </summary>
+                  <ul className="text-muted-foreground mt-3 list-disc space-y-2 pl-5">
+                    <li>
+                      Reports received/filed use the report submission date. Received
+                      reports are allegations, not upheld complaints.
+                    </li>
+                    <li>
+                      Decisions use the decision comment date, including decisions on
+                      older reports and repeat decisions on the same case. Ordinary
+                      comments are excluded.
+                    </li>
+                    <li>
+                      Total decisions = warnings + silences + timeouts + bans + trade
+                      bans + escalations + clears. Reports received and filed are not
+                      added to this total.
+                    </li>
+                    <li>
+                      The current staff roster is used for both periods. Historical
+                      activity may predate a person’s staff appointment; former staff
+                      and deleted accounts are not represented. These are retained
+                      records, not a complete staff-work audit.
+                    </li>
+                    <li>
+                      Changes show absolute counts versus an equal-duration preceding
+                      window. A zero baseline is shown as no prior activity, not an
+                      infinite percentage increase.
+                    </li>
+                  </ul>
+                </details>
+              </div>
             </>
           ) : null}
         </div>
@@ -437,45 +368,61 @@ const ActivityChart = ({ trend }: { trend: Stats["trend"] }) => {
   );
 };
 
-/** Use one clock snapshot so inclusive UTC presets remain stable across midnight. */
-const preset = (days: number, now = new Date()): ReportStatisticsInput => ({
-  startDate: getUtcDayKey(getUtcDayWindowStart(days, now)),
-  endDate: getUtcDayKey(now),
-  interval: "daily",
-});
 const formatDate = (date: string) =>
   new Date(date).toISOString().replace("T", " ").slice(0, 16);
 /** Export filtered staff and all-staff trends with explicit scopes and one CSV header. */
-const exportStatistics = (data: Stats, members: Row[]) => {
+const exportStatistics = (
+  data: Stats,
+  members: Row[],
+  search: string,
+  ranks: string[],
+) => {
   const totals = sumReportStatistics(members);
   const lines = [
     [
       "Row type",
       "Staff member / UTC period",
       "Metadata value",
+      "User type",
+      "Rank",
       ...METRICS.map(([, title]) => title),
     ],
     ["Metadata", "Window start (UTC)", data.start],
     ["Metadata", "Window end exclusive (UTC)", data.end],
     ["Metadata", "Previous start (UTC)", data.previousStart],
     ["Metadata", "Previous end (UTC)", data.previousEnd],
-    ["Metadata", "Trend scope", "All current staff; table totals follow the search"],
+    [
+      "Metadata",
+      "Trend scope",
+      "All current staff; table totals follow the name and rank filters",
+    ],
+    ["Metadata", "Staff name filter", search.trim() || "All staff"],
+    ["Metadata", "Staff rank filter", ranks.join(", ") || "All ranks"],
+    [
+      "Metadata",
+      "Roster scope",
+      "Current user types and ranks, including for historical dates",
+    ],
     ...members.map((member) => [
       "Staff",
       member.username,
       "",
+      member.role,
+      member.rank,
       ...METRICS.map(([key]) => member[key]),
     ]),
-    ["Total", "Filtered staff", "", ...METRICS.map(([key]) => totals[key])],
+    ["Total", "Filtered staff", "", "", "", ...METRICS.map(([key]) => totals[key])],
     ...data.trend.map((row) => [
       "Trend",
       row.date,
+      "",
+      "",
       "",
       ...METRICS.map(([key]) => row[key]),
     ]),
   ];
   const quoted = lines.map((row) =>
-    Array.from({ length: METRICS.length + 3 }, (_, index) => {
+    Array.from({ length: METRICS.length + 5 }, (_, index) => {
       const text = String(row[index] ?? "");
       return `"${(/^[\s]*[=+@-]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
     }),
@@ -497,4 +444,4 @@ const METRICS = [
 ] as const;
 type Stats = RouterOutputs["reports"]["getReportStatistics"];
 type Row = Stats["staff"][number];
-type SortKey = "username" | (typeof METRICS)[number][0];
+type SortKey = "username" | "role" | (typeof METRICS)[number][0];

@@ -1,3 +1,4 @@
+import type { UserRank, UserRole } from "@/drizzle/constants";
 import type { ReportAction } from "@/drizzle/schema";
 import {
   DAY_S,
@@ -94,7 +95,13 @@ const decisionKeys = {
 } as const;
 
 export type StatisticsCounts = ReturnType<typeof emptyCounts>;
-type StatisticsStaff = { userId: string; username: string; avatar: string | null };
+type StatisticsStaff = {
+  userId: string;
+  username: string;
+  avatar: string | null;
+  role: UserRole;
+  rank: UserRank;
+};
 export type StatisticsEvent = {
   userId: string;
   date: string;

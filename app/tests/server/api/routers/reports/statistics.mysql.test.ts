@@ -22,6 +22,7 @@ describeWithDatabase("report statistics", () => {
         userId: "statistics-moderator",
         username: "StatisticsModerator",
         role: "MODERATOR",
+        rank: "JONIN",
       },
     ]);
   });
@@ -61,7 +62,12 @@ describeWithDatabase("report statistics", () => {
       interval: "daily",
     });
     expect(result.staff).toEqual([
-      expect.objectContaining({ userId: "statistics-moderator", total: 0 }),
+      expect.objectContaining({
+        userId: "statistics-moderator",
+        role: "MODERATOR",
+        rank: "JONIN",
+        total: 0,
+      }),
     ]);
     expect(result.totals.total).toBe(0);
     expect(result.trend).toHaveLength(3);
