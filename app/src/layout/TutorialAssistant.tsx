@@ -45,6 +45,7 @@ import {
   useTutorialCatchUp,
   useTutorialStep,
 } from "@/hooks/tutorial";
+import { useTutorialFightNudge } from "@/hooks/tutorialFightNudge";
 import { characterStorageKey } from "@/hooks/useActivityDock";
 import { useStoryGuidance, useStoryObjectiveGuidance } from "@/hooks/useStoryGuidance";
 import {
@@ -410,6 +411,7 @@ const PlayerTutorialAssistant: React.FC<
     arrivedStep,
     lessonStep,
     currentStep: savedStep,
+    fightGuide,
     updateTutorialStep,
     handleNextStep,
     handleNextStepAsync,
@@ -880,6 +882,11 @@ const PlayerTutorialAssistant: React.FC<
                   "Your Energy had already refilled, so the <b>Energy queue</b> went straight to work: it trained Defence and is empty again. It does the same while you are away.",
               }
             : currentStep);
+  // A press in a guided fight that does not do what the lesson asks is answered at once.
+  const fightNudge = useTutorialFightNudge({
+    guide: fightGuide,
+    step: currentTutorialStep ?? undefined,
+  });
 
   // The quest the current step talks about, with its live tracker
   const relatedQuest = (() => {
@@ -1521,6 +1528,7 @@ const PlayerTutorialAssistant: React.FC<
             pin={highlight.pin}
             holeClassName="pointer-events-none bg-transparent"
             onPress={isHighlightNext ? () => handleNextStep() : undefined}
+            nudge={fightNudge?.key}
           />
         )}
 
@@ -1542,6 +1550,7 @@ const PlayerTutorialAssistant: React.FC<
               : `${currentTutorialStep.id}:${isModalDialogOpen ? "dialog" : "page"}`
           }
           action={isQuestOverlay ? undefined : (sceneLead?.action ?? stepAction)}
+          nudge={isQuestOverlay ? undefined : fightNudge}
           // A call to press Next names the dock's own button, not the highlight.
           onAction={
             highlight &&
@@ -1816,6 +1825,8 @@ const AssistantDialog: React.FC<{
   action?: string;
   /** Shows the control the call to action names, when it has one. */
   onAction?: () => void;
+  /** Why the player's last press did nothing; see `CoachCard`. */
+  nudge?: { key: number; text: string };
   /** What Lemu says, shown above the call to action. */
   lead?: React.ReactNode;
   children?: React.ReactNode;
@@ -1847,6 +1858,7 @@ const AssistantDialog: React.FC<{
   stepId,
   action,
   onAction,
+  nudge,
   lead,
   children,
   footer,
@@ -1908,6 +1920,7 @@ const AssistantDialog: React.FC<{
         progress={progress}
         action={action}
         onAction={onAction}
+        nudge={nudge}
         lead={lead}
         footer={
           pendingFooter ? (

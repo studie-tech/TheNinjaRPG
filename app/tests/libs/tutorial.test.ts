@@ -22,6 +22,7 @@ import {
   getTutorialChapterProgress,
   getTutorialCombatCoaching,
   getTutorialCombatGuidance,
+  getTutorialFightNudge,
   getTutorialHighlightedQuestId,
   getTutorialNextLessonPage,
   getTutorialObjectiveSector,
@@ -1451,5 +1452,93 @@ describe("lessons that hold the player back", () => {
         lessonStep: step("bond-travel-wake"),
       }),
     ).toBe(false);
+  });
+});
+
+describe("getTutorialFightNudge", () => {
+  const options = [
+    {
+      id: "basicAttack",
+      name: "Basic Attack",
+      type: "basic" as const,
+      range: 1,
+      isUsable: true,
+    },
+    {
+      id: "meditate",
+      name: "Meditate",
+      type: "basic" as const,
+      range: 0,
+      isUsable: true,
+    },
+    {
+      id: "move",
+      name: "Move",
+      type: "basic" as const,
+      range: 1,
+      isUsable: false,
+    },
+    {
+      id: "slash",
+      name: "Sonic Slash",
+      type: "jutsu" as const,
+      range: 3,
+      isUsable: false,
+      isRecharging: true,
+    },
+    { id: "wait", name: "End Turn", type: "basic" as const, range: 0, isUsable: true },
+  ];
+  const nudge = (
+    press: Parameters<typeof getTutorialFightNudge>[0]["press"],
+    pointsAt?: Parameters<typeof getTutorialFightNudge>[0]["pointsAt"],
+    isPlayersTurn = true,
+  ) => getTutorialFightNudge({ press, pointsAt, isPlayersTurn, options });
+  const basicAttack = { kind: "action", actionId: "basicAttack" } as const;
+
+  it("names the pressed action when the lesson asks for another one", () => {
+    expect(nudge({ kind: "action", actionId: "meditate" }, basicAttack)).toBe(
+      "Not Meditate yet.",
+    );
+    expect(nudge({ kind: "action", actionId: "meditate" }, { kind: "tile" })).toBe(
+      "Not Meditate yet.",
+    );
+  });
+
+  it("stays quiet for the action the lesson asks for", () => {
+    expect(nudge(basicAttack, basicAttack)).toBeUndefined();
+  });
+
+  it("explains why an action cannot be used, on any turn the player has", () => {
+    expect(nudge({ kind: "action", actionId: "move" }, basicAttack)).toBe(
+      "Move needs more Action Points than you have left.",
+    );
+    expect(nudge({ kind: "action", actionId: "slash" })).toBe(
+      "Sonic Slash is still recharging.",
+    );
+  });
+
+  it("leaves a free choice on a coached turn and End Turn alone", () => {
+    expect(nudge({ kind: "action", actionId: "meditate" })).toBeUndefined();
+    expect(nudge({ kind: "action", actionId: "wait" }, basicAttack)).toBeUndefined();
+  });
+
+  it("answers the action-point bar and the field", () => {
+    expect(nudge({ kind: "actionPoints" }, basicAttack)).toBe(
+      "That bar only counts your Action Points.",
+    );
+    expect(nudge({ kind: "field" }, basicAttack)).toBe("Not the field yet.");
+    expect(nudge({ kind: "field" }, { kind: "tile" })).toBeUndefined();
+    expect(nudge({ kind: "field" })).toBeUndefined();
+  });
+
+  it("asks the player to wait during the opponent's turn", () => {
+    const wait = "Your opponent is acting: wait for your turn.";
+    expect(nudge(basicAttack, undefined, false)).toBe(wait);
+    expect(nudge({ kind: "actionPoints" }, undefined, false)).toBe(wait);
+    expect(nudge({ kind: "field" }, undefined, false)).toBeUndefined();
+  });
+
+  it("ignores an action the fight does not offer", () => {
+    expect(nudge({ kind: "action", actionId: "unknown" }, basicAttack)).toBeUndefined();
   });
 });

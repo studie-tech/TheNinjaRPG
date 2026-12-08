@@ -141,6 +141,10 @@
   --animate-spotlight-ping: spotlight-ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
   /* A hex ring's pulse, scaled per axis through --hex-ping-x/y to spread the same 10px. */
   --animate-spotlight-hex-ping: spotlight-hex-ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+  /* A press the tutorial did not ask for shakes its call to action... */
+  --animate-tutorial-nudge: tutorial-nudge 0.45s ease-in-out 2;
+  /* ...and swells the spotlight around the control it asks for. */
+  --animate-spotlight-nudge: spotlight-nudge 0.6s ease-in-out 3;
   /* A speech bubble pops in from its speaker. */
   --animate-speech-pop: speech-pop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
   /* Loading placeholders pulse below their resting 20% opacity, on the compositor. */
@@ -180,6 +184,34 @@
     80%,
     100% {
       box-shadow: 0 0 0 10px rgb(252 211 77 / 0);
+    }
+  }
+
+  @keyframes tutorial-nudge {
+    0%,
+    100% {
+      transform: translateX(0);
+      box-shadow: 0 0 0 0 rgb(245 158 11 / 0);
+    }
+    25% {
+      transform: translateX(-4px);
+    }
+    50% {
+      box-shadow: 0 0 0 4px rgb(245 158 11 / 0.45);
+    }
+    75% {
+      transform: translateX(4px);
+    }
+  }
+
+  @keyframes spotlight-nudge {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.12);
+      filter: drop-shadow(0 0 12px rgb(245 158 11 / 0.95));
     }
   }
 

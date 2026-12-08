@@ -685,6 +685,8 @@ export type TutorialCombatOption = {
   range: number;
   /** Enough action points left and not on cooldown. */
   isUsable: boolean;
+  /** Still recharging from its last use, whatever the action points. */
+  isRecharging?: boolean;
 };
 
 /** What the combat lesson asks the player to do next. */
@@ -809,6 +811,53 @@ export const getTutorialCombatCoaching = (info: {
     return { ...base, ...about, situation: "target" };
   }
   return { ...base, situation: canStillAct ? "choose" : "spent" };
+};
+
+/** A press on one of a guided fight's controls. */
+export type TutorialFightPress =
+  | { kind: "action"; actionId: string }
+  | { kind: "actionPoints" }
+  | { kind: "field" };
+
+/** What a guided fight's lesson points at: one action, or a tile on the field. */
+export type TutorialFightPointer =
+  | { kind: "action"; actionId: string }
+  | { kind: "tile" };
+
+/**
+ * What Lemu says when the player presses a control of a guided fight that does not do what
+ * the lesson asks: a dimmed or unavailable action, the Action Point bar, or the field before
+ * the action the lesson points at is selected. It says why; the lesson's call to action
+ * beside it says what to do instead. Undefined for the control the lesson asks for, for End
+ * Turn (which ends the turn, and the lesson moves on with it), for an action chosen freely on
+ * a coached turn, and for a field tap on the opponent's turn, which inspects a fighter.
+ */
+export const getTutorialFightNudge = (info: {
+  press: TutorialFightPress;
+  pointsAt?: TutorialFightPointer;
+  isPlayersTurn: boolean;
+  options: readonly TutorialCombatOption[];
+}): string | undefined => {
+  const { press, pointsAt, isPlayersTurn, options } = info;
+  if (!isPlayersTurn) {
+    return press.kind === "field"
+      ? undefined
+      : "Your opponent is acting: wait for your turn.";
+  }
+  if (press.kind === "actionPoints") return "That bar only counts your Action Points.";
+  if (press.kind === "field") {
+    return pointsAt?.kind === "action" ? "Not the field yet." : undefined;
+  }
+  if (pointsAt?.kind === "action" && press.actionId === pointsAt.actionId) return;
+  const option = options.find((each) => each.id === press.actionId);
+  if (!option) return;
+  if (!option.isUsable) {
+    return option.isRecharging
+      ? `${option.name} is still recharging.`
+      : `${option.name} needs more Action Points than you have left.`;
+  }
+  if (option.id === "wait" || !pointsAt) return;
+  return `Not ${option.name} yet.`;
 };
 
 /** Jutsu first, then thrown tools, then the basic attack. */
