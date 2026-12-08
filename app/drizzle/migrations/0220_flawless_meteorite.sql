@@ -2914,3 +2914,5 @@ JOIN JSON_TABLE('[["hair-flowing",{"url":"https://uploadthing.b-cdn.net/f/Hzww9E
 SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
 WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
   AND asset.`characterManifest` = source.previousManifest;
+-- Modular wrap designs preserve staff-owned definitions.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('spiral-scout-wrap', 'Spiral wrap tunic', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAtpNvMoZUC4muiGcQNzjfEndY5y1w20B8hTW', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaxS1X7YYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk","sha256":"d8f5e7bebce5114d7453e190f8438df33a98b230d40d3aba1fcb2751d8ef460e","bytes":1850,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
