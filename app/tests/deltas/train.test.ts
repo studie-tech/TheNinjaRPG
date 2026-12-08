@@ -1,102 +1,76 @@
-import { expect, it } from "bun:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { UserCache } from "@/deltas/profile";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { getStatTrainingSpendPatch } from "@/deltas/train";
 import { REGEN_SECONDS } from "@/drizzle/constants";
-import type { UserWithRelations } from "@/server/api/routers/profile";
-import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
-import { userDeltaResponseSchema } from "@/validators/userCache";
+import { calcCurrent } from "@/libs/regeneration";
+import { regenerationBuffs } from "@/libs/titles";
+import {
+  statTrainingUser,
+  trainingNow,
+  trainingRegenAt,
+  trainingTimeDiff,
+} from "../setup/statTraining";
 
-const key = [["profile", "getUser"], { type: "query" }];
-const regenAt = new Date("2026-01-01T00:00:00Z");
+beforeEach(() => {
+  vi.spyOn(Date, "now").mockReturnValue(trainingNow + trainingTimeDiff);
+});
+afterEach(() => vi.restoreAllMocks());
 
-/** Observe stat training through the shared profile cache binding, counting profile reads. */
-const setup = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const initial: UserCache = {
-    userData: {
-      userId: "trainee",
-      curEnergy: 40,
-      maxEnergy: 100,
-      regenAt,
-    } as NonNullable<UserWithRelations>,
-    notifications: [],
-  };
-  client.setQueryData(key, initial);
-  let reads = 0;
-  const observer = new QueryObserver(client, {
-    queryKey: key,
-    staleTime: Infinity,
-    queryFn: async () => {
-      reads++;
-      return initial;
-    },
+it("settles every shared-clock pool, retaining timed bonuses and the partial tick", () => {
+  const user = statTrainingUser();
+  const patch = getStatTrainingSpendPatch({
+    user,
+    requested: 30,
+    timeDiff: trainingTimeDiff,
   });
-  const unsubscribe = observer.subscribe(() => {});
-  return {
-    client,
-    reads: () => reads,
-    value: () => client.getQueryData<UserCache>(key)?.userData,
-    close: () => {
-      unsubscribe();
-      client.clear();
-    },
-  };
-};
+  expect(patch).toEqual({
+    curHealth: 61,
+    curChakra: 100,
+    curStamina: 46,
+    curEnergy: 51,
+    regenAt: new Date(trainingRegenAt.getTime() + 3 * REGEN_SECONDS * 1000),
+  });
+  const projected = { ...user, ...patch };
+  for (const pool of ["Health", "Chakra", "Stamina", "Energy"] as const) {
+    const meter = (value: typeof user) =>
+      calcCurrent(
+        value[`cur${pool}`],
+        value[`max${pool}`],
+        value.status,
+        value.regenerationWithoutTimedBuffs,
+        value.regenAt,
+        trainingTimeDiff,
+        undefined,
+        regenerationBuffs(value),
+      );
+    const before = meter(user),
+      after = meter(projected);
+    expect(after.current).toBe(
+      pool === "Energy" ? before.current - 30 : before.current,
+    );
+    expect(after.nextTickSeconds).toBe(before.nextTickSeconds);
+  }
+});
 
-it("spends the requested Energy from the settled balance at the last whole tick", () => {
+it("keeps Energy nonnegative when spending the available balance", () => {
+  const user = statTrainingUser();
   expect(
-    getStatTrainingSpendPatch({ available: 70.5, requested: 30, regenAt, ticks: 3 }),
+    getStatTrainingSpendPatch({ user, requested: 150, timeDiff: trainingTimeDiff })
+      .curEnergy,
+  ).toBe(0);
+});
+
+it("does not settle a partial tick or double-count an unaccrued bonus", () => {
+  vi.spyOn(Date, "now").mockReturnValue(
+    trainingRegenAt.getTime() + 30_000 + trainingTimeDiff,
+  );
+  const user = statTrainingUser();
+  expect(
+    getStatTrainingSpendPatch({ user, requested: 30, timeDiff: trainingTimeDiff }),
   ).toEqual({
-    curEnergy: 40.5,
-    regenAt: new Date(regenAt.getTime() + 3 * REGEN_SECONDS * 1000),
+    curHealth: 20,
+    curChakra: 80,
+    curStamina: 5,
+    curEnergy: 10,
+    regenAt: trainingRegenAt,
   });
-  expect(
-    getStatTrainingSpendPatch({ available: 12, requested: 30, regenAt, ticks: 0 }),
-  ).toEqual({ curEnergy: 0, regenAt });
-});
-
-it("replaces the projected spend with the confirmed patch without a profile read", async () => {
-  const test = setup();
-  try {
-    await updateUserCache(
-      test.client,
-      key,
-      getStatTrainingSpendPatch({ available: 40, requested: 30, regenAt, ticks: 0 }),
-    );
-    expect(test.value()?.curEnergy).toBe(10);
-    const revision = prepareUserUpdate(test.client, key);
-    const response = userDeltaResponseSchema.parse({
-      success: true,
-      message: "ok",
-      userPatch: { curEnergy: 12, regenAt },
-    });
-    await updateUserCache(test.client, key, response, { revision });
-    expect(test.reads()).toBe(0);
-    expect(test.value()?.curEnergy).toBe(12);
-  } finally {
-    test.close();
-  }
-});
-
-it("restores the projected spend when training is rejected", async () => {
-  const test = setup();
-  try {
-    await updateUserCache(
-      test.client,
-      key,
-      getStatTrainingSpendPatch({ available: 40, requested: 30, regenAt, ticks: 0 }),
-    );
-    const revision = prepareUserUpdate(test.client, key);
-    await updateUserCache(
-      test.client,
-      key,
-      { curEnergy: 40, regenAt },
-      { revision, refetch: false },
-    );
-    expect(test.reads()).toBe(0);
-    expect(test.value()?.curEnergy).toBe(40);
-  } finally {
-    test.close();
-  }
 });

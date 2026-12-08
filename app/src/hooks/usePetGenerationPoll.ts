@@ -13,23 +13,37 @@ export const usePetGenerationPoll = (
   pets: readonly PetGenerationState[] | undefined,
 ) => {
   const utils = api.useUtils();
-  const { data: status } = api.pets.getGenerationStatus.useQuery(undefined, {
-    enabled: isPolling,
-    staleTime: 0,
-    refetchOnMount: "always",
-    refetchInterval: isPolling ? PET_GENERATION_POLL_MS : false,
-  });
-  // Each polled snapshot reloads the views at most once, even while their refetch is pending.
-  const reconciled = useRef<typeof status>(undefined);
+  const { data: status, dataUpdatedAt } = api.pets.getGenerationStatus.useQuery(
+    undefined,
+    {
+      enabled: isPolling,
+      staleTime: 0,
+      refetchOnMount: "always",
+      refetchInterval: isPolling ? PET_GENERATION_POLL_MS : false,
+    },
+  );
+  // Equal snapshots retain their identity. A later completed poll can retry failed view reads.
+  const reconciled = useRef(0);
+  const isRefreshing = useRef(false);
   useEffect(() => {
-    if (!isPolling || !status || !pets || reconciled.current === status) return;
+    if (
+      !isPolling ||
+      !status ||
+      !pets ||
+      isRefreshing.current ||
+      reconciled.current === dataUpdatedAt
+    )
+      return;
     if (!hasPetGenerationChanged(pets, status)) return;
-    reconciled.current = status;
+    reconciled.current = dataUpdatedAt;
+    isRefreshing.current = true;
     void Promise.all([
       utils.pets.getPet.invalidate(),
       utils.pets.getCollection.invalidate(),
-    ]);
-  }, [isPolling, status, pets, utils]);
+    ]).finally(() => {
+      isRefreshing.current = false;
+    });
+  }, [isPolling, status, dataUpdatedAt, pets, utils]);
 };
 
 /** Whether polled artwork progress adds, removes or changes a companion the view shows. */

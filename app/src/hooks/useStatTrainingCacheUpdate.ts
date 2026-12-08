@@ -1,8 +1,6 @@
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { getStatTrainingSpendPatch } from "@/deltas/train";
-import { trainingEnergyNow } from "@/libs/regeneration";
 import type { UserWithRelations } from "@/routers/profile";
-import { regenTicksSince } from "@/utils/time";
 import { useUserInfo } from "@/utils/UserContext";
 
 /**
@@ -19,14 +17,18 @@ export const useStatTrainingCacheUpdate = () => {
     requested: number,
   ) => {
     if (!userData.regenAt) return { revision: prepareUserUpdate() };
-    const previous = { curEnergy: userData.curEnergy, regenAt: userData.regenAt };
-    const available = trainingEnergyNow(userData, timeDiff);
+    const previous = {
+      curHealth: userData.curHealth,
+      curChakra: userData.curChakra,
+      curStamina: userData.curStamina,
+      curEnergy: userData.curEnergy,
+      regenAt: userData.regenAt,
+    };
     const applied = await updateUser(
       getStatTrainingSpendPatch({
-        available,
+        user: { ...userData, regenAt: userData.regenAt },
         requested,
-        regenAt: userData.regenAt,
-        ticks: regenTicksSince(userData.regenAt, timeDiff),
+        timeDiff,
       }),
     );
     return { revision: prepareUserUpdate(), previous: applied ? previous : undefined };
