@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as chartLibrary from "chart.js/auto";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
@@ -10,6 +10,11 @@ import * as ContentBox from "@/layout/ContentBox";
 import { buildReportStatistics } from "@/libs/reportStatistics";
 import * as dom from "@/utils/dom";
 import { getReportStatisticsWindow } from "@/utils/time";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../../setup/browserGlobals";
 import { mockUserContextValue } from "../../setup/userContext";
 
 let query: { data: unknown; isFetching: boolean; isPending: boolean; isError: boolean };
@@ -20,6 +25,7 @@ const useQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
 }));
 
 beforeEach(() => {
+  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   setSystemTime(new Date("2026-12-05T12:00:00Z"));
   vi.clearAllMocks();
   query = { data: undefined, isFetching: false, isPending: false, isError: true };
@@ -27,8 +33,11 @@ beforeEach(() => {
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   vi.spyOn(Avatar, "default").mockImplementation(() => null);
   vi.spyOn(ContentBox, "default").mockImplementation(
-    ({ title, subtitle, children }) => (
-      <section aria-label={`${title}: ${subtitle}`}>{children}</section>
+    ({ title, subtitle, children, topRightContent }) => (
+      <section aria-label={`${title}: ${subtitle}`}>
+        <header>{topRightContent}</header>
+        {children}
+      </section>
     ),
   );
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -36,8 +45,15 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => {
+    await flushRadixFocus();
+  });
   cleanup();
+  await act(async () => {
+    await flushRadixFocus();
+  });
+  restoreBrowserGlobals();
   setSystemTime();
   vi.restoreAllMocks();
 });
@@ -115,8 +131,20 @@ const fixture = () => {
   };
   return buildReportStatistics(
     [
-      { userId: "mod", username: "Mod", avatar: null },
-      { userId: "second", username: "Second", avatar: null },
+      {
+        userId: "mod",
+        username: "Mod",
+        avatar: null,
+        role: "MODERATOR",
+        rank: "JONIN",
+      },
+      {
+        userId: "second",
+        username: "Second",
+        avatar: null,
+        role: "OWNER",
+        rank: "GENIN",
+      },
     ],
     [{ userId: "mod", date: "2026-12-01", period: "current", count: 10 }],
     [],
@@ -150,6 +178,7 @@ it("sorts numeric counts, exposes sort direction and recomputes searched totals"
   fireEvent.click(view.getByRole("button", { name: "Sort by Total decisions" }));
   expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Mod");
   expect(table.querySelector('[aria-sort="ascending"]')).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
   expect(table.querySelectorAll("tbody tr").length).toBe(1);
   expect(table.querySelector("tfoot")?.textContent).toContain("Total (1 staff)");
@@ -160,6 +189,7 @@ it("validates date ranges and applies complete date/interval inputs", () => {
   signIn("MODERATOR");
   query = { isFetching: false, isPending: false, isError: false, data: fixture() };
   const view = render(<ReportStatistics />);
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.change(view.getByLabelText("Start date"), {
     target: { value: "2026-12-03" },
   });
@@ -184,6 +214,7 @@ it("validates date ranges and applies complete date/interval inputs", () => {
 it("keeps the selected grouping when applying a date preset", () => {
   signIn("MODERATOR");
   const view = render(<ReportStatistics />);
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.change(view.getByLabelText("Group by"), { target: { value: "weekly" } });
   fireEvent.click(view.getByRole("button", { name: "7 days" }));
   expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
@@ -198,7 +229,9 @@ it("exports rectangular CSV rows with filtered staff totals and all-staff trends
   const download = vi.spyOn(dom, "downloadCsv").mockImplementation(() => undefined);
   query = { isFetching: false, isPending: false, isError: false, data: fixture() };
   const view = render(<ReportStatistics />);
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
   fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
   fireEvent.click(view.getByRole("button", { name: "Export CSV" }));
   const [rows, filename] = download.mock.calls[0]!;
   expect(filename).toBe("staff-report-statistics.csv");
@@ -209,11 +242,77 @@ it("exports rectangular CSV rows with filtered staff totals and all-staff trends
     '"Metadata value"',
   ]);
   expect(rows.filter((row) => row[0] === '"Staff"')).toHaveLength(1);
-  expect(rows.find((row) => row[0] === '"Total"')?.[3]).toBe('"2"');
+  expect(rows.find((row) => row[0] === '"Total"')?.[5]).toBe('"2"');
   expect(
-    rows.find((row) => row[0] === '"Trend"' && row[1] === '"2026-12-02"')?.[3],
+    rows.find((row) => row[0] === '"Trend"' && row[1] === '"2026-12-02"')?.[5],
   ).toBe('"10"');
   expect(rows.find((row) => row[1] === '"Window start (UTC)"')?.[2]).toBe(
     '"2026-12-01T00:00:00.000Z"',
   );
+});
+
+it("uses icon-only header actions and sorts the user type column", () => {
+  signIn("MODERATOR");
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  for (const name of ["Refresh", "Export CSV", "Filter"]) {
+    const button = view.getByRole("button", { name });
+    expect(button.closest("header")).toBeTruthy();
+    expect(button.textContent).toBe("");
+  }
+  expect(ContentBox.default).toHaveBeenCalledWith(
+    expect.objectContaining({ padding: false }),
+    undefined,
+  );
+  const table = view.getByRole("region", { name: "Staff activity table" });
+  fireEvent.click(view.getByRole("button", { name: "Sort by User type" }));
+  expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Owner");
+  fireEvent.click(view.getByRole("button", { name: "Sort by User type" }));
+  expect(table.querySelectorAll("tbody tr")[0]?.textContent).toContain("Moderator");
+  fireEvent.click(view.getByRole("button", { name: "Refresh" }));
+  expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+it("combines multiple ranks, recomputes totals, exports their context and resets filters", () => {
+  signIn("MODERATOR");
+  const download = vi.spyOn(dom, "downloadCsv").mockImplementation(() => undefined);
+  query = { isFetching: false, isPending: false, isError: false, data: fixture() };
+  const view = render(<ReportStatistics />);
+  const table = view.getByRole("region", { name: "Staff activity table" });
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.click(view.getByRole("combobox", { name: "User ranks" }));
+  fireEvent.click(view.getByRole("option", { name: "JONIN" }));
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(table.querySelector("tfoot td")?.textContent).toBe("2");
+  fireEvent.click(view.getByRole("option", { name: "GENIN" }));
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(table.querySelector("tfoot td")?.textContent).toBe("12");
+  fireEvent.keyDown(view.getByRole("option", { name: "GENIN" }), {
+    key: "Escape",
+  });
+  fireEvent.change(view.getByLabelText("Find staff"), { target: { value: "Mod" } });
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(view.getByRole("button", { name: "Export CSV" }));
+  const [rows] = download.mock.calls[0]!;
+  expect(rows.find((row) => row[1] === '"Staff rank filter"')?.[2]).toBe(
+    '"JONIN, GENIN"',
+  );
+  expect(rows.find((row) => row[0] === '"Staff"')?.slice(3, 5)).toEqual([
+    '"MODERATOR"',
+    '"JONIN"',
+  ]);
+  expect(rows.find((row) => row[0] === '"Total"')?.[5]).toBe('"2"');
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.click(view.getByRole("button", { name: "Reset filters" }));
+  expect(view.getByLabelText("Find staff")).toHaveProperty("value", "");
+  expect(view.getByRole("combobox", { name: "User ranks" }).textContent).toContain(
+    "All ranks",
+  );
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
+    startDate: "2026-11-06",
+    endDate: "2026-12-05",
+    interval: "daily",
+  });
 });

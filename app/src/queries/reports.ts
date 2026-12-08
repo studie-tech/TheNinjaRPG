@@ -441,6 +441,8 @@ export const selectUserDataForGetReportStatistics = (
       userId: userData.userId,
       username: userData.username,
       avatar: userData.avatar,
+      role: userData.role,
+      rank: userData.rank,
     })
     .from(userData)
     .where(ne(userData.role, "USER"));

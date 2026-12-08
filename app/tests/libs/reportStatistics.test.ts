@@ -54,8 +54,20 @@ it("preserves inactive staff, excludes ordinary comments and keeps accusations o
   };
   const result = buildReportStatistics(
     [
-      { userId: "mod", username: "Mod", avatar: null },
-      { userId: "idle", username: "Idle", avatar: null },
+      {
+        userId: "mod",
+        username: "Mod",
+        avatar: null,
+        role: "MODERATOR",
+        rank: "JONIN",
+      },
+      {
+        userId: "idle",
+        username: "Idle",
+        avatar: null,
+        role: "CONTENT",
+        rank: "CHUNIN",
+      },
     ],
     [{ ...event, count: 9 }],
     [event],

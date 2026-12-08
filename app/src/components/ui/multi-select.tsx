@@ -19,6 +19,7 @@ export type OptionType = {
 };
 
 interface MultiSelectProps {
+  "aria-label"?: string;
   options: OptionType[];
   selected: string[];
   /** Label saved values missing from options without making them selectable. */
@@ -33,6 +34,7 @@ interface MultiSelectProps {
 }
 
 function MultiSelect({
+  "aria-label": ariaLabel,
   options,
   selected,
   getSelectedLabel,
@@ -86,6 +88,7 @@ function MultiSelect({
       <PopoverTrigger asChild>
         <div
           role="combobox"
+          aria-label={ariaLabel}
           aria-expanded={disabled ? false : open}
           aria-disabled={disabled}
           tabIndex={disabled ? -1 : 0}
