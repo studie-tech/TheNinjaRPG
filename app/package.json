@@ -100,6 +100,7 @@
     "chart.js": "^4.6.1",
     "chartjs-chart-wordcloud": "^4.4.5",
     "class-variance-authority": "^0.7.1",
+    "clipper2-ts": "^3.0.0",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "cytoscape": "^3.35.0",

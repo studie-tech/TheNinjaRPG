@@ -1,0 +1,449 @@
+import type { Path64, Paths64, PolyPath64 } from "clipper2-ts";
+import {
+  booleanOpWithPolyTree,
+  ClipType,
+  FillRule,
+  isPositive,
+  PolyTree64,
+} from "clipper2-ts";
+import { type Grid, ring } from "honeycomb-grid";
+import type { MultiPolygon, Pair, Polygon } from "polygon-clipping";
+import { ShapeUtils, Triangle, Vector2, Vector3 } from "three";
+import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
+import type { TerrainHex } from "@/libs/hexgrid";
+import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import {
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+  worldTerrainHeight,
+} from "@/libs/rendering/world3d/terrain";
+import { VILLAGE_ART } from "@/libs/rendering/worldArt";
+
+/** Clip narrow village lanes to their physical cells; boardwalks retain real plank edges and a walkable deck. */
+export const buildWorldRoadLayout = async (
+  grid: Grid<TerrainHex>,
+  roads: ReadonlySet<string>,
+  sector: number,
+  options: {
+    entrances?: readonly { x: number; z: number }[];
+    signal?: AbortSignal;
+    layout?: ReturnType<typeof getVillageRoadLayout>;
+  } = {},
+) => {
+  const { signal, entrances = [] } = options;
+  signal?.throwIfAborted();
+  let slice = performance.now();
+  const yieldWork = async () => {
+    signal?.throwIfAborted();
+    if (performance.now() - slice >= 4) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+      slice = performance.now();
+    }
+  };
+  const layout = options.layout ?? getVillageRoadLayout(grid, roads),
+    cells = new Map<
+      TerrainHex,
+      { paths: Polygon[]; bridges: Polygon[]; angle: number }
+    >(),
+    positions: number[] = [],
+    colours: number[] = [],
+    decks = new Map<TerrainHex, { triangles: Triangle[]; height: number }>(),
+    foot = new Vector3(),
+    nearFoot = new Vector3(),
+    width = grid.toArray()[0]?.width ?? 1,
+    palette = VILLAGE_ART[sector]?.roads ?? ["#a39273", "#b3a282", "#8a795f"],
+    pathColour = linearRenderColor(palette[1]),
+    wood = ["#9c8256", "#a68b60", "#947b53"].map(linearRenderColor);
+  const add = (points: Pair[], tiles: TerrainHex[], bridge: boolean, angle = 0) => {
+    const candidates = new Set(
+      tiles.flatMap((tile) => [
+        tile,
+        ...grid.traverse(ring({ center: tile, radius: 1 })),
+      ]),
+    );
+    // Integer 0.1 mm ground coordinates keep shared hex cuts coincident across successive boolean joins.
+    const encode = ([x, y]: Pair): Pair => {
+      const p = worldGroundPoint({ x, y }, width);
+      return [Math.round(p.x * precision), Math.round(p.z * precision)];
+    };
+    const polygon: Polygon = [points.map(encode)];
+    for (const tile of candidates) {
+      const boundary: Polygon = [
+        tile.corners.map((point) => encode([point.x, point.y])),
+      ];
+      const clipped = clip(ClipType.Intersection, [polygon], [boundary]);
+      if (!clipped.length) continue;
+      let cell = cells.get(tile);
+      if (!cell) {
+        cell = { paths: [], bridges: [], angle };
+        cells.set(tile, cell);
+      }
+      const onDeck = bridge || !!tile.spec?.isWater;
+      (onDeck ? cell.bridges : cell.paths).push(...clipped);
+      if (onDeck) cell.angle = angle;
+    }
+  };
+  for (const node of layout.nodes) {
+    await yieldWork();
+    const radius = node.tile.width * (node.bridge ? 0.18 : 0.16);
+    add(
+      Array.from({ length: 8 }, (_, side): Pair => {
+        const angle = (side * Math.PI) / 4;
+        return [
+          node.x + Math.cos(angle) * radius,
+          node.y + Math.sin(angle) * radius * 0.5,
+        ];
+      }),
+      [node.tile],
+      node.bridge,
+    );
+  }
+  for (const { a, b, bridge, halfWidth } of layout.segments) {
+    await yieldWork();
+    const dx = b.x - a.x,
+      dy = (b.y - a.y) * 2,
+      length = Math.hypot(dx, dy),
+      px = (-dy / length) * halfWidth,
+      py = (dx / length) * halfWidth * 0.5;
+    add(
+      [
+        [a.x - px, a.y - py],
+        [a.x + px, a.y + py],
+        [b.x + px, b.y + py],
+        [b.x - px, b.y - py],
+      ],
+      [a.tile, b.tile],
+      bridge,
+      Math.atan2(
+        worldGroundPoint(b, b.tile.width).z - worldGroundPoint(a, a.tile.width).z,
+        worldGroundPoint(b, b.tile.width).x - worldGroundPoint(a, a.tile.width).x,
+      ),
+    );
+  }
+  // Native door anchors are physical stair feet; the shared projected forecourt can land farther along the lane.
+  for (const entrance of entrances) {
+    await yieldWork();
+    const point = {
+      x: (entrance.x * width) / (2 * WORLD_HEX_RADIUS),
+      y: (-entrance.z * width * HEX_ASPECT_RATIO) / (Math.sqrt(3) * WORLD_HEX_RADIUS),
+    };
+    const tile = grid.pointToHex(point, { allowOutside: false });
+    if (!tile) continue;
+    const radius = width * 0.26;
+    add(
+      Array.from({ length: 8 }, (_, side): Pair => {
+        const a = (side * Math.PI) / 4;
+        return [point.x + Math.cos(a) * radius, point.y + Math.sin(a) * radius * 0.5];
+      }),
+      [tile],
+      false,
+    );
+    const nearest = layout.nodes.reduce<
+      { node: (typeof layout.nodes)[number]; distance: number } | undefined
+    >((best, node) => {
+      const p = worldGroundPoint(node, width),
+        distance = Math.hypot(p.x - entrance.x, p.z - entrance.z);
+      return !best || distance < best.distance ? { node, distance } : best;
+    }, undefined);
+    if (!nearest || nearest.distance < 0.01 || nearest.distance > WORLD_HEX_RADIUS * 5)
+      continue;
+    const end = nearest.node,
+      dx = end.x - point.x,
+      dy = (end.y - point.y) * 2,
+      length = Math.hypot(dx, dy),
+      halfWidth = width * 0.16,
+      px = (-dy / length) * halfWidth,
+      py = (dx / length) * halfWidth * 0.5;
+    add(
+      [
+        [point.x - px, point.y - py],
+        [point.x + px, point.y + py],
+        [end.x + px, end.y + py],
+        [end.x - px, end.y - py],
+      ],
+      [tile, end.tile],
+      false,
+      Math.atan2(
+        worldGroundPoint(end, width).z - entrance.z,
+        worldGroundPoint(end, width).x - entrance.x,
+      ),
+    );
+  }
+  const physical = (polygon: Polygon) =>
+    polygon.map((contour) =>
+      contour.slice(0, -1).map(([x, z]): Pair => [x / precision, z / precision]),
+    );
+  for (const [tile, cell] of cells) {
+    await yieldWork();
+    const height = worldGroundHeight(tile);
+    const bridges = join(cell.bridges);
+    if (cell.paths.length && !tile.spec?.isWater) {
+      const joined = join(cell.paths),
+        paths = bridges.length ? clip(ClipType.Difference, joined, bridges) : joined;
+      for (const polygon of paths)
+        appendSurface(
+          physical(polygon),
+          height + 0.008,
+          pathColour,
+          positions,
+          colours,
+        );
+    }
+    if (!bridges.length) continue;
+    const polygons = bridges.map(physical),
+      deck = Math.max(height + 0.008, -0.04);
+    decks.set(tile, { triangles: polygons.flatMap(triangulate), height: deck });
+    // One global plank lattice keeps joints aligned when a crossing passes a hex edge.
+    const axis = { x: Math.cos(cell.angle), z: Math.sin(cell.angle) },
+      side = { x: -axis.z, z: axis.x },
+      points = polygons.flat(2),
+      projections = polygons
+        .flat()
+        .flatMap((contour) => contour.map(([x, z]) => x * axis.x + z * axis.z)),
+      cross = polygons
+        .flat()
+        .flatMap((contour) => contour.map(([x, z]) => x * side.x + z * side.z)),
+      from = Math.floor(Math.min(...projections) / 0.22),
+      to = Math.ceil(Math.max(...projections) / 0.22),
+      left = Math.min(...cross) - 0.01,
+      right = Math.max(...cross) + 0.01;
+    if (!points.length) continue;
+    if (tile.spec?.isWater) {
+      const timber = linearRenderColor("#69513b"),
+        base = worldTerrainHeight(tile) + 0.015;
+      for (const cross of [left + 0.14, right - 0.14]) {
+        const beam: Pair[] = [
+          [from * 0.22, cross - 0.045],
+          [to * 0.22, cross - 0.045],
+          [to * 0.22, cross + 0.045],
+          [from * 0.22, cross + 0.045],
+        ];
+        const rectangle: Polygon = [
+          beam.map(
+            ([u, v]): Pair => [
+              Math.round((axis.x * u + side.x * v) * precision),
+              Math.round((axis.z * u + side.z * v) * precision),
+            ],
+          ),
+        ];
+        for (const polygon of clip(ClipType.Intersection, bridges, [rectangle]))
+          appendSurface(
+            physical(polygon),
+            deck - 0.07,
+            timber,
+            positions,
+            colours,
+            0.12,
+          );
+        for (
+          let post = Math.ceil((from * 0.22) / 2);
+          post <= Math.floor((to * 0.22) / 2);
+          post++
+        ) {
+          const u = post * 2,
+            x = axis.x * u + side.x * cross,
+            z = axis.z * u + side.z * cross,
+            half = 0.065;
+          const square: Polygon = [
+            [
+              [x - half, z - half],
+              [x + half, z - half],
+              [x + half, z + half],
+              [x - half, z + half],
+            ].map(
+              ([px = 0, pz = 0]): Pair => [
+                Math.round(px * precision),
+                Math.round(pz * precision),
+              ],
+            ),
+          ];
+          for (const polygon of clip(ClipType.Intersection, bridges, [square])) {
+            const surface = physical(polygon),
+              outer = surface[0];
+            if (
+              !outer ||
+              Math.abs(ShapeUtils.area(outer.map(([px, pz]) => new Vector2(px, pz)))) <
+                half * half * 2.8
+            )
+              continue;
+            appendSurface(
+              surface,
+              deck - 0.07,
+              timber,
+              positions,
+              colours,
+              Math.max(0, deck - 0.07 - base),
+            );
+          }
+        }
+      }
+    }
+    for (let plank = from; plank < to; plank++) {
+      const a = plank * 0.22 + 0.006,
+        b = (plank + 1) * 0.22 - 0.006;
+      const bounds: Pair[] = [
+        [a, left],
+        [b, left],
+        [b, right],
+        [a, right],
+      ];
+      const strip: Polygon = [
+        bounds.map(
+          ([u, v]): Pair => [
+            Math.round((axis.x * u + side.x * v) * precision),
+            Math.round((axis.z * u + side.z * v) * precision),
+          ],
+        ),
+      ];
+      for (const polygon of clip(ClipType.Intersection, bridges, [strip]))
+        appendSurface(
+          physical(polygon),
+          deck,
+          wood[((plank % wood.length) + wood.length) % wood.length] ?? pathColour,
+          positions,
+          colours,
+          0.07,
+        );
+    }
+  }
+  signal?.throwIfAborted();
+  return {
+    positions: new Float32Array(positions),
+    colours: new Float32Array(colours),
+    /** Resolve only the deck below the exact foot point; adjacent water keeps its own surface. */
+    heightAt: (x: number, z: number) => {
+      if (!decks.size) return undefined;
+      const tile = grid.pointToHex(
+        {
+          x: (x * width) / (2 * WORLD_HEX_RADIUS),
+          y: (-z * width * HEX_ASPECT_RATIO) / (Math.sqrt(3) * WORLD_HEX_RADIUS),
+        },
+        { allowOutside: false },
+      );
+      const deck = tile && decks.get(tile);
+      if (!deck) return undefined;
+      foot.set(x, 0, z);
+      return deck.triangles.some(
+        (triangle) =>
+          triangle.containsPoint(foot) ||
+          triangle.closestPointToPoint(foot, nearFoot).distanceToSquared(foot) <=
+            0.0005 ** 2,
+      )
+        ? deck.height
+        : undefined;
+    },
+  };
+};
+
+const appendSurface = (
+  polygon: Polygon,
+  height: number,
+  colour: LinearColor,
+  positions: number[],
+  colours: number[],
+  thickness = 0,
+) => {
+  const contours = polygon.map((contour) => contour.map(([x, z]) => new Vector2(x, z))),
+    outer = contours[0];
+  if (!outer?.length) return;
+  const triangle = (a: number[], b: number[], c: number[]) => {
+    positions.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) colours.push(colour.r, colour.g, colour.b);
+  };
+  for (const face of triangulate(polygon))
+    triangle(
+      [face.a.x, height, face.a.z],
+      [face.b.x, height, face.b.z],
+      [face.c.x, height, face.c.z],
+    );
+  if (!thickness) return;
+  for (const [index, contour] of contours.entries()) {
+    const ordered =
+      ShapeUtils.isClockWise(contour) === (index === 0)
+        ? contour
+        : [...contour].reverse();
+    for (const [i, a] of ordered.entries()) {
+      const b = ordered[(i + 1) % ordered.length];
+      if (!b) continue;
+      triangle([a.x, height, a.y], [a.x, height - thickness, a.y], [b.x, height, b.y]);
+      triangle(
+        [b.x, height, b.y],
+        [a.x, height - thickness, a.y],
+        [b.x, height - thickness, b.y],
+      );
+    }
+  }
+};
+
+const triangulate = (polygon: Polygon) => {
+  const contours = polygon.map((contour) => contour.map(([x, z]) => new Vector2(x, z))),
+    points = contours.flat(),
+    outer = contours[0];
+  if (!outer?.length) return [];
+  return ShapeUtils.triangulateShape(outer, contours.slice(1)).flatMap((face) => {
+    const [a, b, c] = face.map((index) => points[index]);
+    if (!a || !b || !c) return [];
+    const triangle = new Triangle(
+      new Vector3(a.x, 0, a.y),
+      new Vector3(b.x, 0, b.y),
+      new Vector3(c.x, 0, c.y),
+    );
+    if (triangle.getArea() < 1e-10) return [];
+    if (triangle.getNormal(new Vector3()).y < 0)
+      [triangle.b, triangle.c] = [triangle.c, triangle.b];
+    return [triangle];
+  });
+};
+
+const join = (polygons: Polygon[]) =>
+  polygons.length ? clip(ClipType.Union, polygons) : [];
+
+const precision = 10_000;
+
+const clip = (
+  operation: ClipType,
+  subject: MultiPolygon,
+  clipping: MultiPolygon = [],
+): MultiPolygon => {
+  const paths = (polygons: MultiPolygon): Paths64 =>
+    polygons.flatMap((polygon) =>
+      polygon.map((contour, index) => {
+        const path = contour.map(([x, y]) => ({ x, y }));
+        return isPositive(path) === (index === 0) ? path : path.reverse();
+      }),
+    );
+  const tree = new PolyTree64();
+  booleanOpWithPolyTree(
+    operation,
+    paths(subject),
+    paths(clipping),
+    tree,
+    FillRule.NonZero,
+  );
+  const result: MultiPolygon = [];
+  const ring = (path: Path64): Pair[] => {
+    const points = path.map(({ x, y }): Pair => [x, y]);
+    const first = points[0];
+    if (first) points.push([...first]);
+    return points;
+  };
+  const collect = (parent: PolyPath64) => {
+    for (let i = 0; i < parent.count; i++) {
+      const node = parent.child(i);
+      if (node.polygon && !node.isHole) {
+        const polygon: Polygon = [ring(node.polygon)];
+        for (let child = 0; child < node.count; child++) {
+          const hole = node.child(child);
+          if (hole.polygon && hole.isHole) polygon.push(ring(hole.polygon));
+        }
+        result.push(polygon);
+      }
+      collect(node);
+    }
+  };
+  collect(tree);
+  return result;
+};

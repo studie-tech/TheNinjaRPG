@@ -13,8 +13,13 @@ import {
   objectFootprints,
   sectorRelief,
 } from "@/libs/rendering/terrainElevation";
-import { planVillageLandscape } from "@/libs/rendering/villageLandscape";
+import {
+  getVillageRoadLayout,
+  planVillageLandscape,
+} from "@/libs/rendering/villageLandscape";
+import { createWorldRoads } from "@/libs/rendering/world3d/roads";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
+import { worldStructureLayout } from "@/libs/rendering/world3d/structureLayout";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
 import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
@@ -34,6 +39,7 @@ export const createWorldSector = async (options: {
   options.signal.throwIfAborted();
   const container = new Group();
   let world: ReturnType<typeof createWorldTerrainMesh> | undefined;
+  let paths: Awaited<ReturnType<typeof createWorldRoads>> | undefined;
   let structures: Awaited<ReturnType<typeof createWorldStructures>> | undefined;
   let walls: Awaited<ReturnType<typeof createWorldVillageWalls>> | undefined;
   let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined;
@@ -43,6 +49,7 @@ export const createWorldSector = async (options: {
     disposed = true;
     container.removeFromParent();
     world?.dispose();
+    paths?.dispose();
     structures?.dispose();
     walls?.dispose();
     scenery?.dispose();
@@ -81,7 +88,8 @@ export const createWorldSector = async (options: {
       applyTerrainField(grid, field, (tile) => !!tile.spec?.isWater);
     }
     const roads = planVillageLandscape(grid, data.structures ?? [], villageWallPlan);
-    const terrain = buildWorldTerrain(grid, roads);
+    const roadLayout = getVillageRoadLayout(grid, roads);
+    const terrain = buildWorldTerrain(grid);
     world = createWorldTerrainMesh(terrain);
     container.add(world.container);
     // Settle independent owners before propagating a failure, so successful loads are released.
@@ -93,14 +101,24 @@ export const createWorldSector = async (options: {
       wall: villageWallPlan,
       lightLayout: options.lightLayout ?? false,
       roads,
+      roadLayout,
       locations: data.locations,
       mapAssets: data.mapAssets,
     });
-    const [structureResult, wallResult, sceneryResult] = await Promise.allSettled([
-      createWorldStructures(data.structures ?? [], grid, options.signal),
-      createWorldVillageWalls(grid, villageWallPlan, options.signal),
-      createWorldScenery(descriptions, grid, options.signal),
-    ]);
+    const [structureResult, wallResult, sceneryResult, roadResult] =
+      await Promise.allSettled([
+        createWorldStructures(data.structures ?? [], grid, options.signal),
+        createWorldVillageWalls(grid, villageWallPlan, options.signal),
+        createWorldScenery(descriptions, grid, options.signal),
+        createWorldRoads(grid, roads, data.sector, {
+          entrances: worldStructureLayout(data.structures ?? [], grid).map(
+            (site) => site.point,
+          ),
+          signal: options.signal,
+          layout: roadLayout,
+        }),
+      ]);
+    if (roadResult.status === "fulfilled") paths = roadResult.value;
     if (sceneryResult.status === "fulfilled") scenery = sceneryResult.value;
     if (structureResult.status === "rejected") {
       if (wallResult.status === "fulfilled") wallResult.value.dispose();
@@ -116,12 +134,19 @@ export const createWorldSector = async (options: {
     if (wallResult.status === "rejected") throw wallResult.reason;
     walls = wallResult.value;
     if (sceneryResult.status === "rejected") throw sceneryResult.reason;
+    if (roadResult.status === "rejected") throw roadResult.reason;
     options.signal.throwIfAborted();
-    container.add(structures.container, walls.container, sceneryResult.value.container);
+    container.add(
+      structures.container,
+      walls.container,
+      sceneryResult.value.container,
+      roadResult.value.container,
+    );
     return {
       container,
       grid,
       terrain: world,
+      roads: roadResult.value,
       structures,
       walls,
       scenery: sceneryResult.value,

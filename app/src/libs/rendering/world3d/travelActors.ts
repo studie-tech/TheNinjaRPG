@@ -44,6 +44,8 @@ export const createWorldTravelActors = (options: {
     x: number,
     y: number,
   ) => { x: number; y: number; z: number } | null;
+  /** Deck support is evaluated after crowd offsets, so nearby water stays at its own height. */
+  surface?: (x: number, z: number, height: number) => number;
   /** Camera-space sphere membership includes preload/retention padding in physical metres. */
   near: (point: { x: number; y: number; z: number }, radius: number) => boolean;
   map: (duty: boolean) => NormalizedSectorMap | undefined;
@@ -366,6 +368,7 @@ export const createWorldTravelActors = (options: {
           record.turnAt = now + 3000 + Math.random() * 4000;
         }
         if (walking) record.turnAt = now + 3000;
+        y = options.surface?.(x, z, y) ?? y;
         record.root.position.set(x, y, z);
         const centre = { x, y: y + 1, z };
         const own = user?.userId === snapshot.viewer?.userId;
