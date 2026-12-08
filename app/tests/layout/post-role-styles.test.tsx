@@ -261,7 +261,9 @@ describe("post username and role styling", () => {
     );
     const titleOptions = ticket.getByText("Actions").parentElement;
     const title = ticket.getByText("Ticket");
-    expect(title.className).toBe("min-w-0 flex-1 font-bold text-2xl tracking-tight");
+    expect(title.className).toBe(
+      "min-w-0 flex-1 text-2xl font-bold tracking-tight break-words",
+    );
     expect(titleOptions?.className).toBe("mr-2 shrink-0");
     expect(titleOptions?.parentElement).toBe(title.parentElement);
     expect(ticket.getAllByText("Actions")).toHaveLength(1);

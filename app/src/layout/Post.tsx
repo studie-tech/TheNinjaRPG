@@ -123,7 +123,7 @@ const Post: React.FC<PostProps> = (props) => {
         <div className={cn("flex flex-col", !props.footer && "h-full justify-center")}>
           {props.title && (
             <div className="flex basis-1/5 items-start gap-2">
-              <h3 className="min-w-0 flex-1 font-bold text-2xl tracking-tight">
+              <h3 className="min-w-0 flex-1 text-2xl font-bold tracking-tight break-words">
                 {props.title}
               </h3>
               {headerOptions}
