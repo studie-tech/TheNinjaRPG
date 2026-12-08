@@ -1489,8 +1489,6 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
     });
   }
   const hasMove = data.effects.find((e) => e.type === "move");
-  const hasSwap = data.effects.find((e) => e.type === "swap");
-  const hasPuppet = data.effects.find((e) => e.type === "puppet");
   // Movement uses the clicked destination, so expansion must not imply extra landing tiles.
   if (hasMove && ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0)) {
     ctx.addIssue({
@@ -1499,7 +1497,11 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
       message: "Move tags cannot use an expanded method size.",
     });
   }
-  if (hasSwap) {
+  for (const [type, name] of [
+    ["swap", "Swap"],
+    ["puppet", "Puppet"],
+  ] as const) {
+    if (!data.effects.some((effect) => effect.type === type)) continue;
     if (
       data.target === "SELF" ||
       data.target === "GROUND" ||
@@ -1508,48 +1510,21 @@ const SuperRefineBase = (data: ContentBaseValidatorType, ctx: z.RefinementCtx) =
       ctx.addIssue({
         code: "custom",
         path: ["target"],
-        message: "Swap tags must target another combatant.",
+        message: `${name} tags must target another combatant.`,
       });
     }
     if (data.method !== "SINGLE") {
       ctx.addIssue({
         code: "custom",
         path: ["method"],
-        message: "Swap tags require the SINGLE attack method.",
+        message: `${name} tags require the SINGLE attack method.`,
       });
     }
     if ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0) {
       ctx.addIssue({
         code: "custom",
         path: ["methodSize"],
-        message: "Swap tags cannot use an expanded method size.",
-      });
-    }
-  }
-  if (hasPuppet) {
-    if (
-      data.target === "SELF" ||
-      data.target === "GROUND" ||
-      data.target === "EMPTY_GROUND"
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["target"],
-        message: "Puppet tags must target another combatant.",
-      });
-    }
-    if (data.method !== "SINGLE") {
-      ctx.addIssue({
-        code: "custom",
-        path: ["method"],
-        message: "Puppet tags require the SINGLE attack method.",
-      });
-    }
-    if ((data.methodSize?.x ?? 0) > 0 || (data.methodSize?.y ?? 0) > 0) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["methodSize"],
-        message: "Puppet tags cannot use an expanded method size.",
+        message: `${name} tags cannot use an expanded method size.`,
       });
     }
   }

@@ -21,6 +21,7 @@ import {
   DamageTag,
   ItemValidator,
   JutsuValidator,
+  PuppetTag,
   SageModeValidator,
   SkillTreeValidator,
   SummonTag,
@@ -202,6 +203,36 @@ describe("SwapTag schema & authoring validation", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it("reports both tag names and field paths for invalid mixed swap and puppet actions", () => {
+    const result = JutsuValidator.safeParse({
+      ...baseJutsu(),
+      target: "GROUND",
+      method: "AOE_CIRCLE_SPAWN",
+      methodSize: { x: 1, y: 1 },
+      effects: [SwapTag.parse({}), PuppetTag.parse({})],
+    });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    for (const name of ["Swap", "Puppet"]) {
+      expect(result.error.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: ["target"],
+            message: `${name} tags must target another combatant.`,
+          }),
+          expect.objectContaining({
+            path: ["method"],
+            message: `${name} tags require the SINGLE attack method.`,
+          }),
+          expect.objectContaining({
+            path: ["methodSize"],
+            message: `${name} tags cannot use an expanded method size.`,
+          }),
+        ]),
+      );
+    }
   });
 
   it("accepts a combat consumable item carrying swap", () => {
