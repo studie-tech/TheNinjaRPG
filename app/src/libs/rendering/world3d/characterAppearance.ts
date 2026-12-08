@@ -356,17 +356,18 @@ const characterModelPiece = (
     if (!found) throw new Error("Character model part is unavailable");
     return found;
   };
-  const meshes: SkinnedMesh[] = [];
+  // Overlapping node selections own the same physical surface only once.
+  const meshes = new Set<SkinnedMesh>();
   for (const part of plan.variant.parts) {
     const root = node(part.node);
     if (!part.skinned) continue;
     root.traverse((object) => {
-      if (object instanceof SkinnedMesh) meshes.push(object);
+      if (object instanceof SkinnedMesh) meshes.add(object);
     });
   }
   return {
     root: model.scene,
-    meshes,
+    meshes: [...meshes],
     attachments: plan.variant.attachments.map((entry) => ({
       node: node(entry.node),
       bone: entry.bone,
