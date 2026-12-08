@@ -12,6 +12,7 @@ import {
   Scene,
   Vector3,
 } from "three";
+import * as highlights from "@/libs/rendering/combatHighlights";
 import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
 import * as playback from "@/libs/rendering/scenes/combatPlayback";
@@ -23,7 +24,7 @@ import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { readVisualEffects } from "@/libs/visualEffects";
-import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
@@ -209,6 +210,52 @@ const fixture = () => {
     },
   };
 };
+
+it("keeps native targeting aligned with the session controlling a puppeted actor", async () => {
+  const f = fixture(),
+    plan = vi.spyOn(highlights, "combatHighlightPlan");
+  f.state.battle.round = 2;
+  f.state.battle.activeUserId = "attacker";
+  f.state.battle.usersEffects = [
+    makeEffect(
+      "puppet",
+      { power: 100, apControl: 50, rounds: 2 },
+      {
+        creatorId: "target",
+        targetId: "attacker",
+        createdRound: 1,
+        isNew: false,
+        castThisRound: false,
+      },
+    ),
+  ];
+  f.state.viewer = {
+    userId: "attacker",
+    username: "Attacker",
+    avatar: "",
+    avatarLight: "",
+  };
+  const field = await createWorldCombatScene(f.options);
+  try {
+    f.advance(100);
+    expect(plan).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sessionUserId: "attacker",
+        canUse: false,
+      }),
+    );
+    f.state.viewer = { ...f.state.viewer, userId: "target" };
+    f.advance(200);
+    expect(plan).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sessionUserId: "target",
+        canUse: true,
+      }),
+    );
+  } finally {
+    field.dispose();
+  }
+});
 
 it("keeps initial arrivals quiet, presents physical terrain and releases its owners on disposal", async () => {
   const f = fixture();
