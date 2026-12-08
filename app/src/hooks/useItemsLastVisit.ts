@@ -47,8 +47,8 @@ export const useItemsLastVisit = (
   useEffect(() => {
     const finished = wasFetching.current && !inventory.isFetching;
     wasFetching.current = inventory.isFetching;
-    // A fetch running before the page opened, or one completing in a background tab, was
-    // not seen on this visit.
+    // A fetch that ends without new data (cancelled) leaves the cached read from before the
+    // page opened, and a fetch completing in a background tab is not seen.
     if (!finished || !current || inventory.dataUpdatedAt < current.openedAt) return;
     if (document.visibilityState !== "visible") return;
     store(lastVisitKey(current.userId));

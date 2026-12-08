@@ -114,6 +114,20 @@ describe("useItemsLastVisit", () => {
     expect(window.localStorage.getItem(KEY)).toBe("2026-03-01T00:00:11.000Z");
   });
 
+  it("does not store a fetch that ends without new data", () => {
+    window.localStorage.setItem(KEY, "2026-02-01T00:00:00.000Z");
+    const { rerender } = renderVisit();
+    // A cancelled fetch leaves the cached read from before the page opened.
+    rerender({
+      inventory: {
+        isFetching: false,
+        dataUpdatedAt: OPENED - 60_000,
+        errorUpdatedAt: 0,
+      },
+    });
+    expect(window.localStorage.getItem(KEY)).toBe("2026-02-01T00:00:00.000Z");
+  });
+
   it("does not store a fetch that completes while the tab is hidden", () => {
     window.localStorage.setItem(KEY, "2026-02-01T00:00:00.000Z");
     setVisibility("hidden");

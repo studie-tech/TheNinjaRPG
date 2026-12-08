@@ -38,7 +38,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
           quantity: 8,
           level: 1,
           storedAtHome,
-          receivedAt: new Date("2026-01-01T00:00:00Z"),
+          receivedAt: new Date("2026-03-01T00:00:00Z"),
         },
         {
           id: "z-high",
@@ -48,7 +48,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
           level: 15,
           experience: 91,
           storedAtHome,
-          receivedAt: new Date("2026-03-01T00:00:00Z"),
+          receivedAt: new Date("2026-01-01T00:00:00Z"),
         },
         {
           id: "b-middle",
@@ -86,15 +86,16 @@ describeWithDatabase("consumable merges across ownership levels", () => {
         level: 15,
         experience: 91,
       });
-      // The keeper that takes in units takes the newest receipt time among them; the cache
-      // patch above carries it too.
+      // Keepers that take in units take the newest receipt time of the stack giving them up;
+      // the cache patch above carries it too.
       expect(rows.find((row) => row.id === "b-middle")).toMatchObject({
         quantity: 8,
         level: 9,
       });
-      expect(rows.find((row) => row.id === "b-middle")?.receivedAt).toEqual(
+      expect(rows.map((row) => row.receivedAt)).toEqual([
         new Date("2026-03-01T00:00:00Z"),
-      );
+        new Date("2026-03-01T00:00:00Z"),
+      ]);
     },
   );
 

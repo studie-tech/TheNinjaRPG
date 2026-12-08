@@ -658,20 +658,25 @@ export const getInventoryQuantityChanges = (
   });
 
 /**
- * Give each merge target that takes in units from other stacks the newest receipt time of
- * its bucket, so units just received keep their New mark wherever the merge puts them.
- * Targets align with `rows` by index.
+ * Give each merge target that takes in units from other stacks the newest receipt time among
+ * the stacks giving units up, when that is newer than its own, so units just received keep
+ * their New mark wherever the merge puts them. Targets align with `rows` by index.
  */
 export const withMergeReceipts = <T extends { id: string; quantity: number }>(
   rows: Pick<UserItem, "id" | "quantity" | "receivedAt">[],
   targets: T[],
 ): (T & { receivedAt?: Date })[] => {
-  const latest = new Date(Math.max(...rows.map((row) => row.receivedAt.getTime())));
-  return targets.map((target, index) =>
-    target.quantity > (rows[index]?.quantity ?? 0)
-      ? { ...target, receivedAt: latest }
-      : target,
+  const donated = Math.max(
+    ...rows
+      .filter((row, index) => (targets[index]?.quantity ?? 0) < row.quantity)
+      .map((row) => row.receivedAt.getTime()),
   );
+  return targets.map((target, index) => {
+    const row = rows[index];
+    return row && target.quantity > row.quantity && donated > row.receivedAt.getTime()
+      ? { ...target, receivedAt: new Date(donated) }
+      : target;
+  });
 };
 
 /**

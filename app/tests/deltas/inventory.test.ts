@@ -235,6 +235,41 @@ it("gives merge keepers that take in units the newest receipt time and patches i
   ]);
 });
 
+it("does not give a growing merge keeper the receipt time of a stack that gives nothing", () => {
+  const rows = [
+    { id: "a", quantity: 10, receivedAt: new Date("2026-03-01T00:00:00Z") },
+    { id: "b", quantity: 2, receivedAt: new Date("2026-01-01T00:00:00Z") },
+    { id: "c", quantity: 3, receivedAt: new Date("2026-01-02T00:00:00Z") },
+  ];
+  expect(
+    withMergeReceipts(rows, [
+      { id: "a", quantity: 10 },
+      { id: "b", quantity: 5 },
+      { id: "c", quantity: 0 },
+    ]),
+  ).toEqual([
+    { id: "a", quantity: 10 },
+    { id: "b", quantity: 5, receivedAt: new Date("2026-01-02T00:00:00Z") },
+    { id: "c", quantity: 0 },
+  ]);
+  // A keeper newer than every stack it takes units from keeps its own time.
+  expect(
+    withMergeReceipts(
+      [
+        { id: "a", quantity: 2, receivedAt: new Date("2026-03-01T00:00:00Z") },
+        { id: "b", quantity: 3, receivedAt: new Date("2026-01-01T00:00:00Z") },
+      ],
+      [
+        { id: "a", quantity: 5 },
+        { id: "b", quantity: 0 },
+      ],
+    ),
+  ).toEqual([
+    { id: "a", quantity: 5 },
+    { id: "b", quantity: 0 },
+  ]);
+});
+
 it("patches confirmed consumption and merges without losing variant or keeper metadata", () => {
   const before = [
     { id: "one", itemId: "herb", quantity: 2, variants: ["red"], level: 15 },
