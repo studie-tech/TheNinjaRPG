@@ -48,11 +48,10 @@ export const useFirstBattlePreload = (isLessonShown: boolean) => {
     const preload = async () => {
       prepareCombatEntry();
       const profile = userRef.current;
-      const [catalog, cast, assets] = await Promise.all([
+      // The lesson's map scene has already settled the CDN-cached cast query.
+      const cast = utils.travel.getStoryCast.getData();
+      const [catalog, assets] = await Promise.all([
         fetchCharacterSceneCatalog(utils),
-        utils.travel.getStoryCast.fetch(undefined, {
-          staleTime: Number.POSITIVE_INFINITY,
-        }),
         utils.misc.getAllGameAssetNames.fetch({ ids: [...BATTLE_SFX_ASSET_IDS] }),
       ]);
       const appearance = profile ? resolveSpriteAppearance(profile) : undefined;
