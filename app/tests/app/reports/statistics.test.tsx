@@ -76,9 +76,9 @@ it("retries a failed chart without fetching unchanged statistics", async () => {
   const destroy = vi.fn();
   const draw = vi
     .spyOn(chartLibrary, "Chart")
-    .mockImplementationOnce(() => {
+    .mockImplementationOnce((() => {
       throw new Error("Chart initialization failed");
-    })
+    }) as never)
     .mockImplementation((() => ({ destroy })) as never);
   query = { isFetching: false, isPending: false, isError: false, data: fixture() };
   const view = render(<ReportStatistics />);
@@ -90,6 +90,22 @@ it("retries a failed chart without fetching unchanged statistics", async () => {
   expect(refetch).not.toHaveBeenCalled();
   view.unmount();
   expect(destroy).toHaveBeenCalledTimes(1);
+});
+
+it("mounts period counts only while their disclosure is open", async () => {
+  signIn("MODERATOR");
+  const data = fixture();
+  data.trend = Array.from({ length: 366 }, () => data.trend[0]!);
+  query = { isFetching: false, isPending: false, isError: false, data };
+  const view = render(<ReportStatistics />);
+  const disclosure = view.getByText("View counts by day").closest("details")!;
+  expect(disclosure.querySelector("table")).toBeNull();
+  fireEvent.click(view.getByText("View counts by day"));
+  await waitFor(() =>
+    expect(disclosure.querySelectorAll("tbody tr")).toHaveLength(366),
+  );
+  fireEvent.click(view.getByText("View counts by day"));
+  await waitFor(() => expect(disclosure.querySelector("table")).toBeNull());
 });
 
 const fixture = () => {

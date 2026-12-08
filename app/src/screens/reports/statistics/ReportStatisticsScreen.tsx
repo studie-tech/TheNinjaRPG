@@ -29,6 +29,7 @@ export function ReportStatisticsScreen() {
   const [filters, setFilters] = useState<ReportStatisticsInput>(() => preset(30));
   const [draft, setDraft] = useState(filters);
   const [search, setSearch] = useState("");
+  const [periodDataOpen, setPeriodDataOpen] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({
     key: "total",
     direction: "desc",
@@ -237,23 +238,28 @@ export function ReportStatisticsScreen() {
               >
                 <h3 className="font-semibold">Activity over time</h3>
                 <ActivityChart trend={data.trend} />
-                <details>
+                <details
+                  open={periodDataOpen}
+                  onToggle={(event) => setPeriodDataOpen(event.currentTarget.open)}
+                >
                   <summary className="cursor-pointer text-sm">
                     View counts by{" "}
                     {filters.interval === "daily" ? "day" : "week starting Monday"}
                   </summary>
-                  <Table
-                    compact
-                    data={data.trend}
-                    columns={[
-                      { key: "date", header: "UTC period", type: "string" },
-                      ...METRICS.map(([key, header]) => ({
-                        key,
-                        header,
-                        type: "number" as const,
-                      })),
-                    ]}
-                  />
+                  {periodDataOpen && (
+                    <Table
+                      compact
+                      data={data.trend}
+                      columns={[
+                        { key: "date", header: "UTC period", type: "string" },
+                        ...METRICS.map(([key, header]) => ({
+                          key,
+                          header,
+                          type: "number" as const,
+                        })),
+                      ]}
+                    />
+                  )}
                 </details>
               </section>
               <section className="space-y-3" aria-label="Staff activity table">
