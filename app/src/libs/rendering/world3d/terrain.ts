@@ -23,26 +23,25 @@ export const worldGroundHeight = (tile: TerrainHex) =>
     ? -0.18
     : Math.max(0, tile.terrace ?? 0) * LAND_STEP * Math.sqrt(3);
 
+/** Solid terrain elevation keeps bridge supports on the same seabed as the visible water pass. */
+export const worldTerrainHeight = (tile: TerrainHex) =>
+  tile.spec?.isWater
+    ? worldGroundHeight(tile) -
+      Math.max(1, -(tile.terrace ?? -1)) * SEABED_STEP * Math.sqrt(3)
+    : worldGroundHeight(tile);
+
 /**
  * One colour mesh per solid/water pass, with only exposed cliff faces. Triangle ownership
  * preserves exact elevated-hex picking without per-tile objects or a second hit-test plane.
  */
-export const buildWorldTerrain = (
-  grid: Grid<TerrainHex>,
-  roads: ReadonlySet<string> = new Set(),
-) => {
+export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
   const tiles = grid.toArray();
   const first = tiles[0];
   const solid = buffer(),
     water = buffer();
   if (!first) return { solid: finish(solid), water: finish(water), tiles };
   const width = first.width;
-  const heights = tiles.map((tile) =>
-    tile.spec?.isWater
-      ? worldGroundHeight(tile) -
-        Math.max(1, -(tile.terrace ?? -1)) * SEABED_STEP * Math.sqrt(3)
-      : worldGroundHeight(tile),
-  );
+  const heights = tiles.map(worldTerrainHeight);
   const edges = new Map<string, number[]>();
   const edgeKey = (a: Point, b: Point) => {
     const key = (p: Point) => `${Math.round(p.x * 1e5)},${Math.round(p.z * 1e5)}`;
@@ -77,13 +76,10 @@ export const buildWorldTerrain = (
       throw new Error("3D terrain cell geometry is missing");
     const center = worldGroundPoint(tile, width);
     const material = resolveWorldTerrain(spec);
-    const road = roads.has(`${tile.col},${tile.row}`);
     const colour = linearRenderColor(
-      road
-        ? "#b3a282"
-        : spec.isWater
-          ? "#687d78"
-          : material.colors[tile.level < 0.45 ? 0 : tile.level < 0.8 ? 1 : 2],
+      spec.isWater
+        ? "#687d78"
+        : material.colors[tile.level < 0.45 ? 0 : tile.level < 0.8 ? 1 : 2],
     );
     const side = linearRenderColor(spec.isWater ? "#566d67" : "#77745e");
     for (let i = 0; i < points.length; i++) {
