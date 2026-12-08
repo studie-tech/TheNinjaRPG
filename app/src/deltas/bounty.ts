@@ -106,7 +106,8 @@ export const getRemoveAllTrackersBountyBoardChange = ({
 /**
  * Apply a confirmed bounty change to the loaded pages of one board filter. Withhold a
  * membership change so reconciliation refreshes the offset-based pages without skipping
- * unseen rows; a change outside the loaded pages leaves them as they are.
+ * unseen rows. Individual hunter changes also refresh staff identities, which the change
+ * does not include; a change outside the loaded pages leaves them as they are.
  */
 export const applyBountyBoardChange = (
   current: BountyBoardPages,
@@ -122,11 +123,12 @@ export const applyBountyBoardChange = (
       page.data.some(
         (row) =>
           row.id === change.id &&
-          matches(row) !==
-            matches({
-              status: change.status ?? row.status,
-              collectedAt: change.collectedAt ?? row.collectedAt,
-            }),
+          ((change.hunters != null && row.huntingUsers !== undefined) ||
+            matches(row) !==
+              matches({
+                status: change.status ?? row.status,
+                collectedAt: change.collectedAt ?? row.collectedAt,
+              })),
       ),
     )
   )

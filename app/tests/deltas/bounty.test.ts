@@ -3,6 +3,7 @@ import {
   applyBountyBoardChange,
   getAddMoneyBountyBoardChange,
   getCollectBountyBoardChange,
+  getRemoveAllTrackersBountyBoardChange,
   getRetractBountyBoardChange,
   getRetractBountyUserUpdate,
   getSignupBountyBoardChange,
@@ -50,13 +51,77 @@ describe("bounty board changes", () => {
     expect(rowsOf(stopped)[1]).toMatchObject({ huntersCount: 2, youSignedUp: false });
   });
 
+  it.each([
+    ["signup", getSignupBountyBoardChange, []],
+    ["stop tracking", getStopTrackingBountyBoardChange, [{ username: "Staff" }]],
+  ] as const)(
+    "refreshes staff hunter identities after %s",
+    (_, buildChange, huntingUsers) => {
+      const current = board(
+        row("a"),
+        row("b", {
+          huntingUsers,
+          huntersCount: huntingUsers.length,
+          youSignedUp: huntingUsers.length > 0,
+        }),
+      );
+      expect(
+        applyBountyBoardChange(
+          current,
+          buildChange({ bountyId: "b" }).bountyChange,
+          "OPEN",
+        ),
+      ).toBeUndefined();
+      expect(rowsOf(current)[1]).toMatchObject({
+        huntingUsers,
+        huntersCount: huntingUsers.length,
+        youSignedUp: huntingUsers.length > 0,
+      });
+    },
+  );
+
+  it("keeps staff identities on unaffected rows while patching a player row", () => {
+    const current = board(row("a", { huntingUsers: [] }), row("b"));
+    const updated = applyBountyBoardChange(
+      current,
+      getSignupBountyBoardChange({ bountyId: "b" }).bountyChange,
+      "OPEN",
+    );
+    expect(rowsOf(updated)[0]).toBe(rowsOf(current)[0]);
+    expect(rowsOf(updated)[1]).toMatchObject({ huntersCount: 3, youSignedUp: true });
+  });
+
+  it("leaves staff rows unchanged when the changed bounty is not loaded", () => {
+    const current = board(row("a", { huntingUsers: [] }));
+    const updated = applyBountyBoardChange(
+      current,
+      getStopTrackingBountyBoardChange({ bountyId: "unloaded" }).bountyChange,
+      "OPEN",
+    );
+    expect(rowsOf(updated)[0]).toBe(rowsOf(current)[0]);
+  });
+
+  it("clears every staff hunter identity without a refresh", () => {
+    const cleared = applyBountyBoardChange(
+      board(row("a", { huntingUsers: [{ username: "Staff" }], youSignedUp: true })),
+      getRemoveAllTrackersBountyBoardChange({ bountyId: "a" }).bountyChange,
+      "OPEN",
+    );
+    expect(rowsOf(cleared)[0]).toMatchObject({
+      huntingUsers: [],
+      huntersCount: 0,
+      youSignedUp: false,
+    });
+  });
+
   it("raises a bounty by the confirmed contribution", () => {
+    const huntingUsers = [{ username: "Staff" }];
     const raised = applyBountyBoardChange(
-      board(row("a")),
+      board(row("a", { huntingUsers })),
       getAddMoneyBountyBoardChange({ bountyId: "a", amountRyo: 250 }).bountyChange,
       "OPEN",
     );
-    expect(rowsOf(raised)[0]).toMatchObject({ amountRyo: 1250 });
+    expect(rowsOf(raised)[0]).toMatchObject({ amountRyo: 1250, huntingUsers });
   });
 
   it("closes a collected hunt and releases every hunter", () => {
