@@ -7,6 +7,8 @@ import type { Item, Jutsu, SageMode } from "@/drizzle/schema";
 import {
   actionPointsAfterAction,
   availableUserActions,
+  getActionPointCost,
+  insertAction,
   performBattleAction,
 } from "@/libs/combat/actions";
 import { performAIaction } from "@/libs/combat/ai_v2";
@@ -20,6 +22,11 @@ import {
   isPuppetImmune,
   puppetActionBlockedReason,
 } from "@/libs/combat/puppet";
+import {
+  captureBattleReplayAction,
+  createBattleReplayRecorder,
+} from "@/libs/combat/replay";
+import { replayActionDetails } from "@/libs/combat/replayView";
 import { validateActionTarget } from "@/libs/combat/targetValidation";
 import { alignBattle } from "@/libs/combat/turn";
 import type { BattleUserJutsu, CombatAction } from "@/libs/combat/types";
@@ -809,6 +816,7 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
   it("blocks flee, basic clear/cleanse, and sage mode activation while keeping normal actions", () => {
     const battle = buildPuppetBattle(40);
     const ids = availableUserActions(battle, "p2", true, true).map((a) => a.id);
+    expect(ids).not.toContain("item-potion");
     expect(ids).not.toContain("flee");
     expect(ids).not.toContain("j-flee");
     expect(ids).not.toContain("clear");
@@ -821,7 +829,6 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
         "j-attack",
         "j-heal",
         "item-kunai",
-        "item-potion",
         "wait",
       ]),
     );
@@ -834,6 +841,7 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
   it("blocks items with imbued flee while puppeted and imbued swap while immobilized", () => {
     const battle = buildPuppetBattle(40);
     const victim = battle.usersState.find((u) => u.userId === "p2")!;
+    battle.extraState.items["item-potion"]!.destroyOnUse = false;
     const potionItem = victim.items.find((i) => i.id === "ui-potion")!;
     potionItem.imbuementEffects = [
       makeUserEffect("flee", { power: 100, target: "SELF" }),
@@ -923,16 +931,50 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
     ).toBe(60);
   });
 
-  it("consumes destroyOnUse consumables normally in non-practice battles", () => {
+  it("rejects a stale consumable action before spending pools, AP, items, or puppet control", () => {
     const battle = buildPuppetBattle(40);
     const grid = getBattleGrid(1, battle);
+    const potionAction = availableUserActions(
+      { ...battle, usersEffects: [] },
+      "p2",
+      true,
+      true,
+    ).find((a) => a.id === "item-potion")!;
+    potionAction.chakraCost = 10;
+    potionAction.staminaCost = 10;
+    const victim = battle.usersState[1]!;
+    const before = structuredClone(victim);
+    const effectsBefore = structuredClone(battle.usersEffects);
+    expect(
+      insertAction({
+        battle,
+        action: potionAction,
+        grid,
+        actorId: "p2",
+        longitude: 2,
+        latitude: 1,
+      }),
+    ).toBe(false);
+    expect(victim.actionPoints).toBe(before.actionPoints);
+    expect(victim.curHealth).toBe(before.curHealth);
+    expect(victim.curChakra).toBe(before.curChakra);
+    expect(victim.curStamina).toBe(before.curStamina);
+    expect(victim.items).toEqual(before.items);
+    expect(victim.usedActions).toEqual(before.usedActions);
+    expect(battle.usersEffects).toEqual(effectsBefore);
+    expect(battle.usersState[0]!.curHealth).toBe(3000);
+  });
+
+  it("lets the victim use their consumable after puppet control ends", () => {
+    const battle = buildPuppetBattle(40);
+    battle.usersEffects = [];
     const potionAction = availableUserActions(battle, "p2", true, true).find(
       (a) => a.id === "item-potion",
     )!;
     const res = performBattleAction({
       battle,
       action: potionAction,
-      grid,
+      grid: getBattleGrid(1, battle),
       actorId: "p2",
       longitude: 2,
       latitude: 1,
@@ -940,8 +982,7 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
     expect(
       res.newBattle.usersState[1]!.items.find((i) => i.id === "ui-potion")?.quantity,
     ).toBe(1);
-    // SELF heal consumable resolves on the puppeteer instead of the puppet
-    expect(res.newBattle.usersState[0]!.curHealth).toBe(4000);
+    expect(res.newBattle.usersState[1]!.actionPoints).toBe(80);
   });
 
   it("redirects SELF buffs and heals to the puppeteer while keeping SELF debuffs on the puppet", () => {
@@ -1025,6 +1066,14 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
     const waitAction = availableUserActions(battle, "p2", true, true).find(
       (a) => a.id === "wait",
     )!;
+    expect(
+      getActionPointCost("p2", battle, { ...waitAction, actionCostPerc: 60 }),
+    ).toBe(0);
+    const recorder = createBattleReplayRecorder(battle);
+    const replayAction = captureBattleReplayAction(
+      waitAction,
+      getActionPointCost("p2", battle, waitAction),
+    );
     const res = performBattleAction({
       battle,
       action: waitAction,
@@ -1035,6 +1084,20 @@ describe("puppet split-turn AP, allegiance, restricted actions, and handoff", ()
     });
     expect(isActorPuppeted(res.newBattle, "p2")).toBe(false);
     expect(res.newBattle.usersState[1]!.actionPoints).toBe(100);
+    expect(waitAction.actionCostPerc).toBe(0);
+    const replay = recorder.record(res.newBattle, 1, replayAction);
+    expect(
+      replayActionDetails({
+        actionId: "wait",
+        description: waitAction.battleDescription,
+        replay,
+      }),
+    ).toMatchObject({ name: "End Puppet Control", apCost: 0 });
+    const endTurn = availableUserActions(res.newBattle, "p2", true, true).find(
+      (action) => action.id === "wait",
+    )!;
+    expect(endTurn.name).toBe("End Turn");
+    expect(getActionPointCost("p2", res.newBattle, endTurn)).toBe(100);
   });
 
   it("resets roundStartAt when puppet control ends so post-action alignBattle keeps the victim's turn", () => {

@@ -203,7 +203,7 @@ export const SYSTEM_GUIDE_ARTICLES: GuideSeedArticle[] = [
       h2("Control"),
       ul([
         "<strong>stun</strong> — skip or restrict actions.",
-        "<strong>puppet</strong> — take control of another combatant for up to the configured control AP using their jutsu, items, and movement (shares a global cooldown with stun).",
+        "<strong>puppet</strong> — take control of another combatant for up to the configured control AP using their jutsu, reusable items, and movement (shares a global cooldown with stun). Items destroyed on use cannot be used under puppet control.",
         "<strong>seal</strong> — block jutsu of matching types.",
         "<strong>move / moveprevent / swap</strong> — force, freeze, or exchange hex positions.",
         "<strong>disarm</strong> — stop weapon attacks.",

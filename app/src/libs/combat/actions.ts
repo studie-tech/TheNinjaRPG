@@ -211,7 +211,7 @@ export const availableUserActions = (
             healthCost: 0,
             chakraCost: 0,
             staminaCost: 0,
-            actionCostPerc: availableActionPoints,
+            actionCostPerc: isPuppeted ? 0 : availableActionPoints,
             range: 0,
             updatedAt: Date.now(),
             cooldown: 0,
@@ -310,6 +310,7 @@ export const availableUserActions = (
             const item = getItem(battle, ui.itemId);
             if (!item) return false;
             if (item.preventBattleUsage) return false;
+            if (isPuppeted && item.destroyOnUse) return false;
             if (!fitsBattleUsage(battle.battleType, item.battleUsageType)) return false;
             if (NonActionItemTypes.includes(item.itemType)) return false;
             if (ui.equipped === "NONE") return false;
@@ -1061,13 +1062,18 @@ export const insertAction = (info: {
   // Check if the user can perform the action
   const userHex = user.hex;
   if (!userHex || !targetTile) return false;
+  // A stale action must not let a puppeteer spend the victim's consumable inventory.
+  const activePuppet = resolvePuppetController(battle, actorId);
+  if (activePuppet && action.type === "item") {
+    const userItem = user.items.find((item) => item.id === action.userItemId);
+    if (userItem && getItem(battle, userItem.itemId)?.destroyOnUse) return false;
+  }
   // Check pools cost
   const { hpCost, cpCost, spCost } = calcPoolCost(action, usersEffects, user);
   if (user.curHealth < hpCost) throw new Error("Not enough health");
   if (user.curChakra < cpCost) throw new Error("Not enough chakra");
   if (user.curStamina < spCost) throw new Error("Not enough stamina");
   // How much time passed since last action
-  const activePuppet = resolvePuppetController(battle, actorId);
   const { apAvailableAfter, apAfter } = actionPointsAfterAction(user, battle, action);
   if (apAvailableAfter < 0) return false;
   // Early puppet release ends only the puppet phase and preserves the target's unspent AP.
@@ -1828,6 +1834,9 @@ export const getActionPointCost = (
   if (!userId || !battle || !action) {
     return Math.max(0, action?.actionCostPerc || 0);
   }
+
+  // Releasing control preserves the victim's AP, including for stale action previews.
+  if (action.id === "wait" && isActorPuppeted(battle, userId)) return 0;
 
   const timeCompressionApIncrease = getTemporalApDelta(
     battle,
