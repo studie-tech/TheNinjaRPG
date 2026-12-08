@@ -881,7 +881,7 @@ const Combat: React.FC<CombatProps> = (props) => {
       character?.userId &&
       inspectsBattlefieldTap(
         battle,
-        userIdRef.current,
+        suid ?? userIdRef.current,
         character.userId,
         // Sprite bounds can cross tiles, so either the pointer or fighter tile can aim.
         isValid || (!!check && actionAimsAtFighter(check, character.userId)),

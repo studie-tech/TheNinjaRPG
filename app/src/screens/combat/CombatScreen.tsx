@@ -746,7 +746,7 @@ export function CombatScreen() {
           {isControllingPuppet && user && (
             <div
               role="status"
-              className="rounded-md border border-purple-500/40 bg-purple-950/30 px-2.5 py-1.5 text-xs text-purple-200"
+              className="rounded-md border border-purple-500/40 bg-purple-100 px-2.5 py-1.5 text-xs text-purple-900 dark:bg-purple-950/30 dark:text-purple-200"
             >
               Puppet Control: Controlling <b>{user.username}</b> (
               {Math.max(0, availableActionPoints ?? 0)} AP remaining)
@@ -755,7 +755,7 @@ export function CombatScreen() {
           {activeVictimPuppet && (
             <div
               role="status"
-              className="rounded-md border border-amber-500/40 bg-amber-950/30 px-2.5 py-1.5 text-xs text-amber-200"
+              className="rounded-md border border-amber-500/40 bg-amber-100 px-2.5 py-1.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
             >
               Puppeted: <b>{activeVictimPuppet.controller.username}</b> is controlling
               your turn ({Math.max(0, availableActionPoints ?? 0)} AP remaining)

@@ -8,6 +8,7 @@ import * as combatHooks from "@/hooks/combat";
 import * as gameScene from "@/hooks/game-scene";
 import * as navigation from "@/hooks/navigation";
 import * as tutorialHooks from "@/hooks/tutorial";
+import * as combatInspection from "@/hooks/useCombatInspection";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
 import * as pageActive from "@/hooks/usePageActive";
 import * as sectorCache from "@/hooks/useSectorCacheUpdate";
@@ -28,13 +29,19 @@ import type {
   CombatResult,
   ReturnedBattle,
 } from "@/libs/combat/types";
+import { createHexGrid } from "@/libs/hexgrid";
 import * as combatScene from "@/libs/rendering/scenes/combat";
 import * as toast from "@/libs/toast";
 import * as tutorialLib from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
 import { combatActionIdAtom } from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
-import { makeCompleteBattle, makeEffect, makeUser } from "../setup/combat";
+import {
+  makeCombatAction,
+  makeCompleteBattle,
+  makeEffect,
+  makeUser,
+} from "../setup/combat";
 import { mockUserContextValue } from "../setup/userContext";
 
 type Profile = {
@@ -280,7 +287,7 @@ const result = (values: Partial<CombatResult> = {}) =>
 
 const mount = (
   battleState: BattleState,
-  extra: { arenaActions?: ReactNode; showAggro?: boolean } = {},
+  extra: { arenaActions?: ReactNode; showAggro?: boolean; userId?: string } = {},
 ) => {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
@@ -293,7 +300,7 @@ const mount = (
         ref={controls}
         battleState={current}
         action={action}
-        userId="player"
+        userId={extra.userId ?? "player"}
         setBattleState={state.setBattleState}
         config={
           {
@@ -973,12 +980,12 @@ describe("action selection after an action", () => {
 
 describe("battlefield details", () => {
   /** Builds the scene through Combat's own factory and returns the callbacks it hands the field. */
-  const startScene = () => {
+  const startScene = (current: object | null = null) => {
     let factory: ((...args: unknown[]) => Promise<unknown>) | undefined;
     let options: Parameters<typeof combatScene.createCombatScene>[0] | undefined;
     stub(gameScene, "useGameScene", (_name: string, _mount: unknown, build: never) => {
       factory = build;
-      return { scene: { current: null }, isReady: true, error: false };
+      return { scene: { current }, isReady: true, error: false };
     });
     stub(combatScene, "createCombatScene", async (sceneOptions: never) => {
       options = sceneOptions;
@@ -987,6 +994,81 @@ describe("battlefield details", () => {
     return { factory: () => factory, options: () => options };
   };
   const opponent = { tileKey: "3,2", userId: "opponent", position: { x: 40, y: 40 } };
+
+  it.each(["player", "minion"])(
+    "keeps inspection when a controlled opponent heals the session ally %s",
+    async (targetId) => {
+      const base = makeBattle({ round: 2, width: 8, height: 6 });
+      const battle = {
+        ...base,
+        usersState: base.usersState.map((user, index) => ({
+          ...user,
+          controllerId: user.userId,
+          longitude: index + 1,
+          latitude: 1,
+          round: user.userId === "opponent" ? 1 : 2,
+          actionPoints: 100,
+          direction:
+            user.userId === "opponent" ? ("right" as const) : ("left" as const),
+        })),
+        usersEffects: [
+          makeEffect(
+            "puppet",
+            { apControl: 50, rounds: 2 },
+            {
+              creatorId: "player",
+              targetId: "opponent",
+              createdRound: 1,
+              isNew: false,
+            },
+          ),
+        ],
+      };
+      const inspectTapped = vi.fn();
+      stub(combatInspection, "useCombatInspection", () => ({ inspectTapped }));
+      const grid = createHexGrid(50, battle.width, battle.height);
+      const scene = startScene({ grid, refresh: () => {}, isPresenting: () => false });
+      const { rerender } = mount(
+        { battle, result: null, isPending: false },
+        { userId: "opponent" },
+      );
+      rerender(
+        { battle, result: null, isPending: false },
+        makeCombatAction({
+          id: "ally-heal",
+          target: "ALLY",
+          range: 5,
+          effects: [
+            makeEffect("heal", { power: 50, calculation: "static", rounds: 0 }),
+          ],
+        }),
+      );
+      await act(async () => {
+        await scene.factory()?.(
+          document.createElement("div"),
+          new AbortController().signal,
+          () => {},
+        );
+      });
+      const target = battle.usersState.find((user) => user.userId === targetId)!;
+      act(() =>
+        scene
+          .options()
+          ?.onTap(grid.getHex({ col: target.longitude, row: target.latitude })!, {
+            ...opponent,
+            userId: targetId,
+          }),
+      );
+      expect(state.perform).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionId: "ally-heal",
+          longitude: target.longitude,
+          latitude: target.latitude,
+        }),
+      );
+      expect(inspectTapped).not.toHaveBeenCalled();
+    },
+  );
 
   it("closes a tapped fighter's aggro card on a press anywhere, so it never covers the actions", async () => {
     // The minion faces the two fighters, so their aggro toward it is shown.
