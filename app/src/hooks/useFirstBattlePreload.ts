@@ -52,7 +52,10 @@ export const useFirstBattlePreload = (isLessonShown: boolean) => {
       const cast = utils.travel.getStoryCast.getData();
       const [catalog, assets] = await Promise.all([
         fetchCharacterSceneCatalog(utils),
-        utils.misc.getAllGameAssetNames.fetch({ ids: [...BATTLE_SFX_ASSET_IDS] }),
+        // Optional sound loading must not trigger the query cache's refresh toast.
+        utils.client.misc.getAllGameAssetNames.query({
+          ids: [...BATTLE_SFX_ASSET_IDS],
+        }),
       ]);
       const appearance = profile ? resolveSpriteAppearance(profile) : undefined;
       if (appearance)
