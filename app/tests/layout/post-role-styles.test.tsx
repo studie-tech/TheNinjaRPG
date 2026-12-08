@@ -159,7 +159,7 @@ describe("post username and role styling", () => {
       } else {
         const style = roleStyles[role];
         expect(badge?.className).toBe(
-          `${style.badge} m-1 rounded-md p-1 ${style.darkText ? "text-black" : ""}`,
+          `${style.badge} rounded-md p-1 ${style.darkText ? "text-black" : ""}`,
         );
         expect(view.getByText("Poster").className).toBe(`${style.name} font-bold`);
       }
@@ -192,14 +192,42 @@ describe("post username and role styling", () => {
     const leader = { ...poster("USER"), villageKageId: "poster" };
     const kage = render(<Post user={leader}>Body</Post>);
     expect(kage.getByText("Kage").className).toBe(
-      "m-1 rounded-md bg-slate-300 p-1 text-black",
+      "rounded-md bg-slate-300 p-1 text-black",
     );
     expect(kage.queryByText("Daimyo")).toBeNull();
     cleanup();
     const daimyo = render(<Post user={{ ...leader, isOutlaw: true }}>Body</Post>);
     expect(daimyo.getByText("Daimyo").className).toBe(
-      "m-1 rounded-md bg-slate-300 p-1 text-black",
+      "rounded-md bg-slate-300 p-1 text-black",
     );
     expect(daimyo.queryByText("Kage")).toBeNull();
+  });
+
+  it("lays the badges out in a wrapping flex row so wrapped pills cannot overlap", () => {
+    vi.spyOn(Avatar, "default").mockImplementation(() => null);
+    const view = render(
+      <Post
+        user={{
+          ...poster("MODERATOR"),
+          displayTitle: "Shadow Monarch",
+          villageKageId: "poster",
+          villageName: "Tsukimori",
+          villageHexColor: "#b91c1c",
+        }}
+      >
+        Body
+      </Post>,
+    );
+    const badges = [
+      "Lvl. 50",
+      "Jonin",
+      "Shadow Monarch",
+      "Kage",
+      "Moderator",
+      "Tsukimori",
+    ].map((text) => view.getByText(text));
+    const row = view.getByText("Lvl. 50").parentElement;
+    expect(row?.className).toBe("flex flex-wrap gap-2 pt-1 pb-4 text-xs");
+    for (const badge of badges) expect(badge.parentElement).toBe(row);
   });
 });
