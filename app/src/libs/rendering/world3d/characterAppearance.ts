@@ -106,13 +106,16 @@ export const loadCharacterModelAppearance = async (
       requestedAnimation,
     );
     const custom = plan.find((piece) => piece.animations);
+    const canonical = definitions.get("body");
+    const rig = custom?.variant ?? canonical?.variants[appearance.body].main[0];
+    if (!rig) throw new Error("Canonical character rig is unavailable");
+    const equipment = plan
+      .filter((piece) => piece.equipmentMotion?.rig.media.sha256 === rig.media.sha256)
+      .sort((a, b) => (a.motionPriority ?? 0) - (b.motionPriority ?? 0))[0];
+    const motions = equipment?.equipmentMotion?.animations ?? custom?.animations;
     const animations = new Map(
       [...new Set([requestedAnimation, ...(options.animations ?? [])])].map((name) => {
-        const lease = acquireCharacterModelAnimation(
-          appearance.body,
-          name,
-          custom?.animations,
-        );
+        const lease = acquireCharacterModelAnimation(appearance.body, name, motions);
         releases.push(lease.release);
         return [name, lease.resource] as const;
       }),
@@ -123,9 +126,6 @@ export const loadCharacterModelAppearance = async (
       releases.push(lease.release);
       return lease.resource;
     };
-    const canonical = definitions.get("body");
-    const rig = custom?.variant ?? canonical?.variants[appearance.body].main[0];
-    if (!rig) throw new Error("Canonical character rig is unavailable");
     const detail = options.detail ?? "full";
     const variants = [rig, ...plan.map((piece) => piece.variant)];
     const media = (variant: typeof rig, level: CharacterModelDetail) =>
@@ -140,23 +140,23 @@ export const loadCharacterModelAppearance = async (
           const cloth = readCharacterClothMotions(model);
           if (cloth && piece.variant.attachments.length)
             throw new Error("Baked garments cannot use rigid hand attachments.");
-          validateCharacterClothMotionSources(
+          const clothClips = validateCharacterClothMotionSources(
             cloth,
-            custom?.animations ?? motionReferences[appearance.body],
+            motions ?? motionReferences[appearance.body],
           );
-          return { piece: characterModelPiece(model, piece), cloth };
+          return { piece: characterModelPiece(model, piece), clothClips };
         }),
       ),
     ]);
     signal.throwIfAborted();
-    const additions = pieces.flatMap(({ cloth }) => cloth?.clips ?? []);
+    const additions = pieces.flatMap(({ clothClips }) => clothClips);
     const composed = clips.map((clip) => composeCharacterClothMotion(clip, additions));
     const animationSources: CharacterModelMotionSources | undefined = additions.length
       ? {
-          motions: custom?.animations ?? motionReferences[appearance.body],
+          motions: motions ?? motionReferences[appearance.body],
           cloth: additions,
         }
-      : custom?.animations;
+      : motions;
     actor = createCharacterModel(
       base.scene,
       pieces.map(({ piece }) => piece),
@@ -287,6 +287,17 @@ export const characterModelAppearancePlan = (
         ...(profile.metadata.category === "body" && variants.animations
           ? { animations: variants.animations }
           : {}),
+        ...(variant === chosen[0] && variants.motionSets
+          ? {
+              equipmentMotion:
+                chosen === variants.main
+                  ? variants.motionSets.main
+                  : variants.motionSets.offhand,
+              motionPriority:
+                priority(layer) * 3 +
+                (layer.slot === "HAND_1" ? 0 : layer.slot === "HAND_2" ? 1 : 2),
+            }
+          : {}),
       }));
     });
 };
@@ -301,6 +312,8 @@ export const characterModelLayoutsMatch = (
     const other = next[index];
     return (
       part.variant === other?.variant &&
+      part.equipmentMotion === other?.equipmentMotion &&
+      part.motionPriority === other?.motionPriority &&
       (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
       [...(part.hiddenRegions ?? [])].every((region) =>
         other?.hiddenRegions?.has(region),

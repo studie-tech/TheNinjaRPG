@@ -135,10 +135,24 @@ const animations = z.record(
 );
 export type CharacterModelAnimations = z.infer<typeof animations>;
 
+/** Equipment clips bind to an immutable body template without taking ownership of its geometry. */
+const equipmentMotion = z.object({
+  rig: variant
+    .pick({ media: true, parts: true })
+    .refine(
+      (rig) => rig.parts.some((part) => part.skinned),
+      "Equipment motions require a skinned body template.",
+    ),
+  animations,
+});
+
 const body = z.object({
   main: z.array(variant).min(1).max(4),
   offhand: z.array(variant).min(1).max(4).optional(),
   animations: animations.optional(),
+  motionSets: z
+    .object({ main: equipmentMotion, offhand: equipmentMotion.optional() })
+    .optional(),
 });
 const {
   category,
@@ -213,6 +227,19 @@ export const characterModelProfileValidator = z
             body.main[0]?.parts.some((part) => part.skinned)),
       ),
     "Custom motions require a body with a skinned first main piece.",
+  )
+  .refine(
+    (model) =>
+      Object.values(model.variants).every(
+        ({ main, offhand, motionSets }) =>
+          !motionSets ||
+          (model.metadata.category === "equipment" &&
+            main.some((part) =>
+              part.attachments.some(({ bone }) => ["hand_r", "hand_l"].includes(bone)),
+            ) &&
+            !!motionSets.offhand === !!offhand?.length),
+      ),
+    "Equipment motion sets must match the design's physical hand variants.",
   );
 
 export type CharacterModelProfile = z.infer<typeof characterModelProfileValidator>;
