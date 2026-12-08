@@ -55,3 +55,31 @@ export const nativeCharacterModel = (profile = "shirt"): CharacterModelProfile =
     presentation: { surfaces: design.surfaces, thumbnails: design.thumbnails },
   };
 };
+
+/** Physical hand fixtures bind equipment motion to a separate body without borrowing its geometry. */
+export const nativeCharacterEquipment = (
+  rig: CharacterModelProfile,
+  profile = "weapon",
+): CharacterModelProfile => {
+  const model = nativeCharacterModel(profile);
+  model.metadata.replacementSlots = [];
+  model.metadata.replacesBodyParts = [];
+  for (const body of ["male", "female"] as const) {
+    const source = model.variants[body],
+      main = source.main[0]!;
+    main.media = { ...main.media, url: `${main.media.url}-${profile}-right` };
+    main.parts[0]!.skinned = false;
+    main.attachments = [{ node: "Outfit", bone: "hand_r" }];
+    const left = structuredClone(main);
+    left.media = { ...main.media, url: `${main.media.url}-left` };
+    left.attachments[0]!.bone = "hand_l";
+    source.offhand = [left];
+    const bodyRig = rig.variants[body].main[0]!;
+    const motions = () => ({
+      rig: { media: bodyRig.media, parts: bodyRig.parts },
+      animations: nativeCharacterAnimations(),
+    });
+    source.motionSets = { main: motions(), offhand: motions() };
+  }
+  return model;
+};
