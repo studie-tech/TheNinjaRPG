@@ -30,7 +30,6 @@ const giver = (
 });
 const player = {
   canPlayHiddenQuests: false,
-  inQuestParty: false,
   boundPlacementIds: new Set<string>(),
 };
 
@@ -66,10 +65,6 @@ describe("isPlacementShownToViewer", () => {
         boundPlacementIds: new Set(["tree"]),
       }),
     ).toBe(true));
-  it("keeps it for a quest-team member, whose helper attempt the sector read cannot see", () =>
-    expect(isPlacementShownToViewer(pending, { ...player, inQuestParty: true })).toBe(
-      true,
-    ));
   it("shows a quest giver once a pool quest is published", () =>
     expect(
       isPlacementShownToViewer(giver([{ hidden: true }, { hidden: false }]), player),

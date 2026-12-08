@@ -244,6 +244,7 @@ export const findUserDataForGetSectorData = (
         columns: { id: true, name: true, image: true, villageId: true },
       },
       village: { columns: { kageId: true } },
+      questParty: { with: { quest: true } },
     },
   });
 

@@ -254,15 +254,13 @@ describe("travel.getSectorData query scheduling", () => {
     },
   );
 
-  it("keeps an unpublished quest giver for a quest-team member", async () => {
+  it("hides an unbound unpublished quest giver when the viewer has a stale quest-team ID", async () => {
     const test = makeCaller({
       questPartyId: "party",
       placements: [placement(SECTOR, true, [true])],
     });
     const result = await test.caller.getSectorData({ sector: SECTOR });
-    expect(result.overworldAis?.map((p) => p.npcPlacementId)).toEqual([
-      `npc-${SECTOR}`,
-    ]);
+    expect(result.overworldAis).toEqual([]);
   });
 
   it("keeps an unpublished quest giver for a player whose active quest points at it", async () => {

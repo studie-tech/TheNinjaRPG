@@ -141,6 +141,7 @@ import { structureDefinitions } from "@/server/utils/caches/structureDefinitions
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
+import { applyQuestParty } from "@/server/utils/questParty";
 import { withQuestDefinitions } from "@/server/utils/questRevisions";
 import {
   fetchPublishedSectorMap,
@@ -534,7 +535,9 @@ export const travelRouter = createTRPCRouter({
             villageData?.structures,
           )
         : [];
-      const activeQuests = getUserQuests({ ...user, userQuests, completedQuests });
+      const questUser = { ...user, userQuests, completedQuests };
+      if (user.questParty?.quest) applyQuestParty(questUser, user.questParty);
+      const activeQuests = getUserQuests(questUser);
       const boundPlacementIds = new Set(
         activeQuests.flatMap((entry) =>
           entry.content.objectives.map((objective) => objective.overworldPlacementId),
@@ -542,7 +545,6 @@ export const travelRouter = createTRPCRouter({
       );
       const viewerSees = {
         canPlayHiddenQuests: canPlayHiddenQuests(getContentRole(user)),
-        inQuestParty: !!user.questPartyId,
         boundPlacementIds,
       };
       const overworldAis = placements.flatMap((p) => {
@@ -586,7 +588,7 @@ export const travelRouter = createTRPCRouter({
         }));
       // Reuse landmark visibility and inheritance rules; remote coordinates carry no NPC actions.
       const visibleLocations = getQuestMapLocations(
-        { ...user, userQuests: activeQuests },
+        { ...questUser, userQuests: activeQuests },
         [],
         questPlacements,
       );

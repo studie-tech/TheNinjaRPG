@@ -1117,7 +1117,9 @@ export const questsRouter = createTRPCRouter({
           deleteRaidParticipationForDelete(ctx.drizzle, input),
           deleteRaidDamageThresholdForDelete(ctx.drizzle, input),
           deleteUserRaidBuffForDelete(ctx.drizzle, input),
-          deleteOverworldAiPlacementQuestForDelete(ctx.drizzle, input),
+          deleteOverworldAiPlacementQuestForDelete(ctx.drizzle, input).then(
+            invalidateOverworldSectorPlacements,
+          ),
           deleteUserQuestAttemptForDelete(ctx.drizzle, input),
           insertActionLogForDelete(ctx.drizzle, ctx, entry),
         ]);
