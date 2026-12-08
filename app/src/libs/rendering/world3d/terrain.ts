@@ -38,8 +38,10 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
   const tiles = grid.toArray();
   const first = tiles[0];
   const solid = buffer(),
-    water = buffer();
-  if (!first) return { solid: finish(solid), water: finish(water), tiles };
+    water = buffer(),
+    shore: number[] = [];
+  const finishWater = () => ({ ...finish(water), shore: new Uint8Array(shore) });
+  if (!first) return { solid: finish(solid), water: finishWater(), tiles };
   const width = first.width;
   const heights = tiles.map(worldTerrainHeight);
   const edges = new Map<string, number[]>();
@@ -67,6 +69,23 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
     }
     return points;
   });
+  // Only actual land/water joins create a shore; unloaded map edges remain open water.
+  const shoreline: [Point, Point][] = [];
+  if (tiles.some((tile) => !tile.spec?.isWater))
+    for (const [index, points] of polygons.entries()) {
+      if (!tiles[index]?.spec?.isWater) continue;
+      for (const [i, a] of points.entries()) {
+        const b = points[(i + 1) % points.length];
+        if (!b) continue;
+        if (
+          edges
+            .get(edgeKey(a, b))
+            ?.some((owner) => owner !== index && !tiles[owner]?.spec?.isWater)
+        )
+          shoreline.push([a, b]);
+      }
+    }
+  const distanceToShore = shoreDistance(shoreline);
   for (const [index, tile] of tiles.entries()) {
     const spec = tile.spec;
     if (!spec) throw new Error("3D terrain requires resolved tile materials");
@@ -82,6 +101,12 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
         : material.colors[tile.level < 0.45 ? 0 : tile.level < 0.8 ? 1 : 2],
     );
     const side = linearRenderColor(spec.isWater ? "#566d67" : "#77745e");
+    const shoreSamples =
+      spec.isWater && !tile.frozen && shoreline.length > 0
+        ? points.map((point) => Math.round(distanceToShore(point) * 255))
+        : undefined;
+    const nearShore = shoreSamples?.some((sample) => sample < 255);
+    const centreSample = nearShore ? Math.round(distanceToShore(center) * 255) : 255;
     for (let i = 0; i < points.length; i++) {
       const a = points[i],
         b = points[(i + 1) % points.length];
@@ -117,11 +142,74 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
       if (spec.isWater) {
         const tint = linearRenderColor(tile.frozen ? "#b3dae2" : "#5c9b9d");
         const y = worldGroundHeight(tile);
-        triangle(water, { ...center, y }, { ...a, y }, { ...b, y }, tint, index);
+        if (nearShore) {
+          // Midpoints preserve open channels where separate banks meet the ends of an edge.
+          const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y };
+          triangle(water, { ...center, y }, { ...a, y }, middle, tint, index);
+          triangle(water, { ...center, y }, middle, { ...b, y }, tint, index);
+          const middleSample = Math.round(distanceToShore(middle) * 255);
+          shore.push(
+            centreSample,
+            shoreSamples?.[i] ?? 255,
+            middleSample,
+            centreSample,
+            middleSample,
+            shoreSamples?.[(i + 1) % points.length] ?? 255,
+          );
+        } else {
+          triangle(water, { ...center, y }, { ...a, y }, { ...b, y }, tint, index);
+          shore.push(255, 255, 255);
+        }
       }
     }
   }
-  return { solid: finish(solid), water: finish(water), tiles };
+  return { solid: finish(solid), water: finishWater(), tiles };
+};
+
+/** Index only the short coastal band, so inland oceans do not scan the sector's entire coastline. */
+const shoreDistance = (segments: readonly (readonly [Point, Point])[]) => {
+  const reach = 1.25,
+    cell = WORLD_HEX_RADIUS * 2,
+    buckets = new Map<string, (readonly [Point, Point])[]>();
+  for (const segment of segments) {
+    const [a, b] = segment;
+    for (
+      let x = Math.floor((Math.min(a.x, b.x) - reach) / cell);
+      x <= Math.floor((Math.max(a.x, b.x) + reach) / cell);
+      x++
+    )
+      for (
+        let z = Math.floor((Math.min(a.z, b.z) - reach) / cell);
+        z <= Math.floor((Math.max(a.z, b.z) + reach) / cell);
+        z++
+      ) {
+        const key = `${x},${z}`;
+        const bucket = buckets.get(key) ?? [];
+        bucket.push(segment);
+        buckets.set(key, bucket);
+      }
+  }
+  return (point: Point) => {
+    let nearest = reach * reach;
+    for (const [a, b] of buckets.get(
+      `${Math.floor(point.x / cell)},${Math.floor(point.z / cell)}`,
+    ) ?? []) {
+      const dx = b.x - a.x,
+        dz = b.z - a.z,
+        t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz),
+          ),
+        );
+      nearest = Math.min(
+        nearest,
+        (point.x - a.x - t * dx) ** 2 + (point.z - a.z - t * dz) ** 2,
+      );
+    }
+    return Math.sqrt(nearest) / reach;
+  };
 };
 
 const buffer = () => ({
