@@ -22,6 +22,7 @@ export const attributes = [
   "Scar",
   "Long Hair",
   "Flowing Hair",
+  "Windswept Hair",
   "Short Hair",
   "Bob Hair",
   "Messy Hair",
@@ -130,6 +131,7 @@ export const hairstyles = [
   "Short Hair",
   "Long Hair",
   "Flowing Hair",
+  "Windswept Hair",
   "Bob Hair",
   "Messy Hair",
   "Ponytail",
@@ -223,6 +225,7 @@ const characterColorGroups: Record<"Hair" | "Eyes" | "Skin", readonly string[]> 
 export const hairStyleProfiles = {
   "Long Hair": "hair-long",
   "Flowing Hair": "hair-flowing",
+  "Windswept Hair": "hair-windswept",
   "Short Hair": "hair-short",
   "Bob Hair": "hair-bob",
   "Messy Hair": "hair-messy",

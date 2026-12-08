@@ -6,6 +6,98 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
     {
       appearance: {
         version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+          },
+          {
+            slot: "hair",
+            profile: "hair-windswept",
+            color: "white",
+          },
+          {
+            slot: "CHEST",
+            profile: "close-segmented-armour",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "gray",
+              trim: "black",
+              secondary: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "field-armguards",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "gray",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HANDS",
+            profile: "fingerless-gloves",
+            color: "black",
+          },
+          {
+            slot: "SHOULDER",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "gray",
+              trim: "black",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "LEGS",
+            profile: "lapped-hip-guards",
+            color: "black",
+            materialColors: {
+              metal: "gray",
+              leather: "black",
+              cloth: "black",
+            },
+          },
+        ],
+      },
+      files: ["ai-sprite-20261018-CtJJwiyX3Vch5WcqBQGVF-main-20941ae16687.webp"],
+    },
+    {
+      appearance: {
+        version: 1,
         body: "male",
         layers: [
           {
