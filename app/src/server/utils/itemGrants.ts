@@ -8,6 +8,7 @@ import {
   updateUserItemForGrantUserItems,
 } from "@/queries/item";
 import type { DrizzleClient } from "@/server/db";
+import { runRewardTasks } from "@/server/utils/concurrency";
 
 /**
  * Add granted items to a player's backpack. Grants of one item are combined, fill the
@@ -89,12 +90,9 @@ export const grantUserItems = async (
     );
     return { itemUnstacked, itemStacks };
   };
-  const filled: Awaited<ReturnType<typeof fillItem>>[] = [];
-  if (options.inTransaction) {
-    for (const entry of totals) filled.push(await fillItem(entry));
-  } else {
-    filled.push(...(await Promise.all([...totals].map(fillItem))));
-  }
+  const filled = await runRewardTasks(options.inTransaction ?? false)(
+    [...totals].map((entry) => () => fillItem(entry)),
+  );
   for (const { itemUnstacked, itemStacks } of filled) {
     unstacked.push(...itemUnstacked);
     stacks.push(...itemStacks);
