@@ -76,7 +76,9 @@ const Post: React.FC<PostProps> = (props) => {
   const UsernameBlock = props.user && (
     <div className="flex basis-1/4 items-start gap-2">
       <div className="min-w-0 flex-1">
-        <div className={`${userColor} font-bold`}>{props.user.username}</div>
+        <div className={`${userColor} font-bold wrap-anywhere`}>
+          {props.user.username}
+        </div>
         <div className="flex flex-wrap gap-2 pt-1 pb-4 text-xs">
           <span className="rounded-md bg-slate-300 p-1 text-black">
             Lvl. {props.user.level}
@@ -123,14 +125,16 @@ const Post: React.FC<PostProps> = (props) => {
         <div className={cn("flex flex-col", !props.footer && "h-full justify-center")}>
           {props.title && (
             <div className="flex basis-1/5 items-start gap-2">
-              <h3 className="min-w-0 flex-1 text-2xl font-bold tracking-tight break-words">
+              <h3 className="min-w-0 flex-1 text-2xl font-bold tracking-tight wrap-anywhere">
                 {props.title}
               </h3>
               {headerOptions}
             </div>
           )}
           {UsernameBlock}
-          <div className="relative basis-3/4 font-normal">{props.children}</div>
+          <div className="relative basis-3/4 font-normal break-words [&_pre]:overflow-x-auto">
+            {props.children}
+          </div>
         </div>
         {props.footer && <div className="mt-auto pt-2">{props.footer}</div>}
       </div>

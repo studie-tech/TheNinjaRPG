@@ -161,7 +161,9 @@ describe("post username and role styling", () => {
         expect(badge?.className).toBe(
           `${style.badge} rounded-md p-1 ${style.darkText ? "text-black" : ""}`,
         );
-        expect(view.getByText("Poster").className).toBe(`${style.name} font-bold`);
+        expect(view.getByText("Poster").className).toBe(
+          `${style.name} font-bold wrap-anywhere`,
+        );
       }
       cleanup();
     }
@@ -170,6 +172,9 @@ describe("post username and role styling", () => {
   it("centres the content column unless a footer is pinned below it", () => {
     vi.spyOn(Avatar, "default").mockImplementation(() => null);
     const plain = render(<Post user={poster("USER")}>Body</Post>).getByText("Body");
+    expect(plain.className).toBe(
+      "relative basis-3/4 font-normal break-words [&_pre]:overflow-x-auto",
+    );
     expect(plain.parentElement?.className).toBe("flex flex-col h-full justify-center");
     expect(plain.parentElement?.parentElement?.className).toBe(
       "min-w-0 grow basis-1/2",
@@ -264,7 +269,7 @@ describe("post username and role styling", () => {
     const titleOptions = ticket.getByText("Actions").parentElement;
     const title = ticket.getByText("Ticket");
     expect(title.className).toBe(
-      "min-w-0 flex-1 text-2xl font-bold tracking-tight break-words",
+      "min-w-0 flex-1 text-2xl font-bold tracking-tight wrap-anywhere",
     );
     expect(titleOptions?.className).toBe("mr-2 shrink-0");
     expect(titleOptions?.parentElement).toBe(title.parentElement);
