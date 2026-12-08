@@ -25,6 +25,7 @@ import {
   type TowerDefenseInputMode,
   TowerDefenseOverlay,
   TowerDefensePanel,
+  tdToggledMode,
 } from "@/layout/TowerDefenseHud";
 import type { TowerDefenseSceneView } from "@/libs/rendering/scenes/towerDefense";
 import { cn } from "@/libs/shadui";
@@ -151,9 +152,11 @@ export const TowerDefensePlayfield = (props: {
       const seal = TD_SEALS.find((id) => SEAL_HOTKEYS[id].toLowerCase() === key);
       if (seal) act(["seal", seal, ...aim()]);
       else if (key === " ") act(["sub"]);
-      else if (key === "b") setMode((value) => (value === "blink" ? "aim" : "blink"));
-      else if (key === "t") setMode((value) => (value === "trap" ? "aim" : "trap"));
-      else if (key === "n") act(["call"]);
+      else if (key === "b" || key === "t") {
+        const state = getSession()?.state;
+        const move = key === "b" ? "blink" : "trap";
+        setMode((value) => tdToggledMode(state, value, move));
+      } else if (key === "n") act(["call"]);
       else if (key === "p") setPaused("player", !pausedByPlayer);
       else if (key === "escape") setMode("aim");
       else if (/^\d$/.test(key)) {
@@ -163,7 +166,7 @@ export const TowerDefensePlayfield = (props: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [act, aim, pausedByPlayer, props.suspended, run.phase, setPaused]);
+  }, [act, aim, getSession, pausedByPlayer, props.suspended, run.phase, setPaused]);
 
   const {
     setStageElement,

@@ -64,6 +64,7 @@ import {
   tdChallengeFinalWave,
   tdErasForWave,
   tdJutsuUnlocked,
+  tdMoveReady,
   tdSealArtUnlocked,
   tdSentryCost,
   tdShopCost,
@@ -88,6 +89,21 @@ export const SEAL_GLYPHS: Record<TdSeal, string> = {
   dog: "戌",
   bird: "酉",
 };
+/**
+ * The input mode the Blink or Tag control switches to, from its button or hotkey: it
+ * closes its own mode, and opens it only while the move is ready, so a press during
+ * Blink's recharge or with no tags left keeps the current mode instead of offering a
+ * tap the run would refuse.
+ */
+export const tdToggledMode = (
+  state: TdState | null | undefined,
+  current: TowerDefenseInputMode,
+  mode: "blink" | "trap",
+): TowerDefenseInputMode => {
+  if (current === mode) return "aim";
+  return state && tdMoveReady(state, mode) ? mode : current;
+};
+
 const TARGET_LABELS: Record<TdTargetMode, string> = {
   near: "Nearest",
   strong: "Strongest",
@@ -369,7 +385,7 @@ export const TowerDefenseActionBar = (props: {
       </ActionButton>
       <ActionButton
         title="Blink: tap a spot near the centre to teleport (B)"
-        onClick={() => props.onMode(props.mode === "blink" ? "aim" : "blink")}
+        onClick={() => props.onMode(tdToggledMode(state, props.mode, "blink"))}
         hotkey="B"
         active={props.mode === "blink"}
         remaining={hero.blinkReadyAt - tick}
@@ -380,10 +396,10 @@ export const TowerDefenseActionBar = (props: {
       </ActionButton>
       <ActionButton
         title="Explosive tag: tap where to place it (T)"
-        onClick={() => props.onMode(props.mode === "trap" ? "aim" : "trap")}
+        onClick={() => props.onMode(tdToggledMode(state, props.mode, "trap"))}
         hotkey="T"
         active={props.mode === "trap"}
-        disabled={hero.trapCharges <= 0}
+        disabled={!tdMoveReady(state, "trap")}
         wide
       >
         <span className="text-xs font-semibold">Tag ×{hero.trapCharges}</span>
