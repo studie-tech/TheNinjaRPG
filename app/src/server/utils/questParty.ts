@@ -234,8 +234,14 @@ export const resetQuestPartyProgress = async (
  * their persisted history is never reopened by this projection.
  */
 export const applyQuestParty = (
-  user: NonNullable<UserWithRelations>,
-  party: LoadedQuestParty,
+  user: Pick<
+    NonNullable<UserWithRelations>,
+    "userId" | "questData" | "completedQuests" | "userQuests"
+  >,
+  party: Pick<
+    LoadedQuestParty,
+    "id" | "questId" | "quest" | "memberIds" | "tracker" | "createdAt"
+  >,
 ) => {
   if (!party.quest || !party.memberIds.includes(user.userId)) return;
   const personal = user.questData?.find((entry) => entry.id === party.questId);

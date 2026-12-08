@@ -12,6 +12,7 @@ import { type OverworldHabitat, OverworldHabitats } from "@/drizzle/constants";
 import { overworldAiPlacement, type UserQuest } from "@/drizzle/schema";
 import { isCarriedUserItem } from "@/libs/item";
 import {
+  emptyQuestGiverMessage,
   findActionableBoundObjective,
   hasFriendlyBindingToPlacement,
   isMultiCopyPlacement,
@@ -89,7 +90,11 @@ import {
 import { commitQuestObjectiveRewards } from "@/server/utils/questConsequences";
 import { fetchPublishedSectorMap, habitatSectorPool } from "@/server/utils/sectorMap";
 import { getVillageChoiceBlock } from "@/server/utils/villageChoice";
-import { canChangeContent } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canPlayHiddenQuests,
+  getContentRole,
+} from "@/utils/permissions";
 import type { ZodAllTags } from "@/validators/combat";
 import { idSchema } from "@/validators/misc";
 import { OverworldPlacementSchema } from "@/validators/overworldAi";
@@ -899,7 +904,14 @@ const rollOverworldQuestGiver = async ({
   if (eligible.length === 0) {
     return recoverIdleInteraction(ctx.drizzle, readiness, {
       success: true,
-      message: "The NPC has nothing available for you right now.",
+      message: emptyQuestGiverMessage({
+        npcName: placement.aiTemplate?.username,
+        interactionType: placement.interactionType,
+        questPool: placement.questPool.map((p) => ({
+          quest: questsById.get(p.questId) ?? null,
+        })),
+        canPlayHiddenQuests: canPlayHiddenQuests(getContentRole(activeUser)),
+      }),
       userPatch: noUserChange,
     });
   }

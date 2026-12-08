@@ -536,6 +536,48 @@ export const pickWeightedQuest = (
 };
 
 /**
+ * A friendly quest giver whose whole quest pool is still unpublished (hidden or deleted), so it
+ * has nothing a player can receive until staff publish one of those quests.
+ */
+export const isUnpublishedQuestGiver = (placement: {
+  interactionType: OverworldInteractionType;
+  questPool: { quest: { hidden: boolean } | null }[];
+}): boolean =>
+  placement.interactionType === "FRIENDLY" &&
+  placement.questPool.length > 0 &&
+  placement.questPool.every((entry) => !entry.quest || entry.quest.hidden);
+
+/**
+ * Whether the sector map shows a placement to this viewer. Unpublished quest givers stay off the
+ * map for players, so they are not clicked and reported as broken; staff who can play hidden
+ * quests still see them to test, and a player whose active quest points at the NPC keeps it.
+ */
+export const isPlacementShownToViewer = (
+  placement: Parameters<typeof isUnpublishedQuestGiver>[0] & { id: string },
+  viewer: {
+    canPlayHiddenQuests: boolean;
+    boundPlacementIds: ReadonlySet<string | undefined>;
+  },
+): boolean =>
+  viewer.canPlayHiddenQuests ||
+  viewer.boundPlacementIds.has(placement.id) ||
+  !isUnpublishedQuestGiver(placement);
+
+/**
+ * What a quest giver says when nothing in its pool is eligible. Unpublished quests are content
+ * still being built, which players should not read as a broken NPC or a requirement they miss.
+ */
+export const emptyQuestGiverMessage = (
+  args: Parameters<typeof isUnpublishedQuestGiver>[0] & {
+    npcName?: string | null;
+    canPlayHiddenQuests: boolean;
+  },
+): string =>
+  !args.canPlayHiddenQuests && isUnpublishedQuestGiver(args)
+    ? `${args.npcName || "The NPC"} has nothing for you yet. Check back later.`
+    : "The NPC has nothing available for you right now.";
+
+/**
  * Finds the first reachable, unfinished objective bound to a placement while preserving the
  * caller's objective subtype. `ignoreItemOwnership` supports client-side delivery CTA prediction;
  * the server performs the authoritative inventory check.
