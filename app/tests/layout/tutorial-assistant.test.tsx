@@ -621,7 +621,14 @@ describe("TutorialAssistant completion sync", () => {
     const { userData } = profile();
     mocks.client.setQueryData(key, { userData: { ...userData, rank, userQuests: [] } });
   };
-  const collapsed = () => localStorage.setItem("activityDockOpen:actor", "false");
+  /** The player collapsed the dock on the current lesson. */
+  const collapsed = () => {
+    localStorage.setItem("activityDockOpen:actor", "false");
+    localStorage.setItem(
+      "activityDockCollapsedLesson:actor",
+      JSON.stringify("welcome"),
+    );
+  };
 
   it("finishes the tutorial of a graduate whose lesson is collapsed", async () => {
     graduate("GENIN");

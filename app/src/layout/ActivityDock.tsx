@@ -104,6 +104,11 @@ export function ActivityDock({
     characterStorageKey("activityDockTab", user?.userId),
     isStoryPlayer ? "tutorial" : "quests",
   );
+  // The main tutorial's lesson the player last collapsed the dock on.
+  const [collapsedLesson, setCollapsedLesson] = useLocalStorage<string | null>(
+    characterStorageKey("activityDockCollapsedLesson", user?.userId),
+    null,
+  );
   const [guidedView, setGuidedView] = useState<GuidedView | null>(null);
   const guided = guidedLesson
     ? guidedView?.lessonId === guidedLesson.id
@@ -121,8 +126,27 @@ export function ActivityDock({
   const open =
     awaitsAnswer ||
     ((guided ? guided.open : storedOpen === true) && chat.owner === null);
-  const changeOpen = (next: boolean) =>
-    guided ? setGuidedView({ ...guided, open: next }) : setOpen(next);
+  const tutorialStep = user?.tutorialStep ?? 0;
+  const isTutorialRunning = isTutorialActive(user);
+  const lessonStep = isTutorialRunning ? TUTORIAL_STEPS[tutorialStep] : undefined;
+  const mainLessonId = guided ? undefined : lessonStep?.id;
+  const changeOpen = (next: boolean) => {
+    if (guided) {
+      setGuidedView({ ...guided, open: next });
+      return;
+    }
+    setOpen(next);
+    if (!next) setCollapsedLesson(mainLessonId ?? null);
+  };
+  // The player's collapse holds for the lesson it was made on, through its fight and
+  // across reloads; the next lesson opens the dock on the tutorial tab. Phones too: a
+  // lesson always shows in the open dock there, and its pointer and spotlight with it.
+  useEffect(() => {
+    if (!mainLessonId || storedOpen === true || collapsedLesson === mainLessonId)
+      return;
+    setTab("tutorial");
+    setOpen(true);
+  }, [mainLessonId, storedOpen, collapsedLesson, setOpen, setTab]);
   const changeTab = (next: string) => {
     const value = next === "tutorial" ? "tutorial" : "quests";
     if (guided) setGuidedView({ ...guided, tab: value });
@@ -209,9 +233,6 @@ export function ActivityDock({
   const lessonQuest = questsLesson
     ? user?.userQuests?.find((entry) => entry.questId === questsLesson.questId)
     : undefined;
-  const tutorialStep = user?.tutorialStep ?? 0;
-  const isTutorialRunning = isTutorialActive(user);
-  const lessonStep = isTutorialRunning ? TUTORIAL_STEPS[tutorialStep] : undefined;
   const lessonProgress = questsLesson
     ? JSON.stringify([
         lessonQuest?.endAt ?? null,

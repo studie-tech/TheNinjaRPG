@@ -134,7 +134,7 @@ afterEach(() => {
 
 it("returns focus to the bottom Activity control when collapsed", () => {
   document.documentElement.setAttribute("data-mobile-activity-nav", "true");
-  localStorage.setItem(`activityDockOpen:${user.userId}`, "false");
+  collapseOn(TUTORIAL_STEPS[0]!.id);
   const view = render(
     <>
       <ActivityDockButton />
@@ -628,4 +628,112 @@ it("keeps Quests open on a new step answered there, showing that step's prompt",
   view.rerender(<ActivityDock>Lesson</ActivityDock>);
   expect(view.queryByText("Lesson")).toBeNull();
   expect(view.getByText(getQuestsTabLesson(user)!.prompt)).toBeTruthy();
+});
+
+/** A dock the player collapsed on the lesson `lessonId`, as a reload finds it. */
+const collapseOn = (lessonId: string) => {
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "false");
+  localStorage.setItem(
+    `activityDockCollapsedLesson:${user.userId}`,
+    JSON.stringify(lessonId),
+  );
+};
+const stepIndex = (id: string) => TUTORIAL_STEPS.findIndex((step) => step.id === id);
+
+it("keeps a collapse through its lesson's fight and shows the next lesson", () => {
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/combat");
+  user.tutorialStep = stepIndex("combat-battlefield");
+  const view = render(
+    <ActivityDock hiddenLesson="Hidden sync">Fight lesson</ActivityDock>,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+  expect(view.queryByText("Fight lesson")).toBeNull();
+  // The fight goes on with the field in view, after a reload too.
+  view.rerender(<ActivityDock hiddenLesson="Hidden sync">Fight lesson</ActivityDock>);
+  expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+  view.unmount();
+  const reloaded = render(
+    <ActivityDock hiddenLesson="Hidden sync">Fight lesson</ActivityDock>,
+  );
+  expect(reloaded.getByRole("button", { name: "Open Activity" })).toBeTruthy();
+  expect(reloaded.getByText("Hidden sync")).toBeTruthy();
+  // Winning moves the tutorial on: the claim, then Assign XP, show again.
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/profile");
+  for (const id of ["combat-claim-reward", "combat-assign-notice"]) {
+    user = { ...user, tutorialStep: stepIndex(id) };
+    reloaded.rerender(
+      <ActivityDock hiddenLesson="Hidden sync">Next lesson</ActivityDock>,
+    );
+    expect(reloaded.getByText("Next lesson")).toBeTruthy();
+    expect(reloaded.queryByText("Hidden sync")).toBeNull();
+    expect(
+      reloaded.getByRole("tab", { name: "Tutorial" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    fireEvent.click(reloaded.getByRole("button", { name: "Collapse Activity" }));
+  }
+  expect(reloaded.queryByText("Next lesson")).toBeNull();
+});
+
+it("shows the next lesson on the tutorial tab in a dock collapsed on Quests", () => {
+  user.tutorialStep = stepIndex("combat-claim-reward");
+  const view = render(<ActivityDock>Lesson</ActivityDock>);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Quests" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+  user = { ...user, tutorialStep: stepIndex("combat-assign-notice") };
+  view.rerender(<ActivityDock>Lesson</ActivityDock>);
+  expect(view.getByText("Lesson")).toBeTruthy();
+  expect(
+    view.getByRole("tab", { name: "Tutorial" }).getAttribute("aria-selected"),
+  ).toBe("true");
+});
+
+it("opens the next lesson on a phone, where the bottom Activity control collapsed it", () => {
+  document.documentElement.setAttribute("data-mobile-activity-nav", "true");
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (() => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as never;
+  try {
+    user.tutorialStep = stepIndex("combat-turns");
+    const view = render(
+      <>
+        <ActivityDockButton />
+        <ActivityDock>Phone lesson</ActivityDock>
+      </>,
+    );
+    const trigger = view.getByRole("button", { name: "Activity" });
+    fireEvent.click(trigger);
+    expect(view.queryByText("Phone lesson")).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    user = { ...user, tutorialStep: stepIndex("combat-assign-notice") };
+    view.rerender(
+      <>
+        <ActivityDockButton />
+        <ActivityDock>Phone lesson</ActivityDock>
+      </>,
+    );
+    expect(view.getByText("Phone lesson")).toBeTruthy();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  } finally {
+    window.matchMedia = matchMedia;
+  }
+});
+
+it("shows the current lesson in a dock collapsed without a lesson recorded", () => {
+  localStorage.setItem(`activityDockOpen:${user.userId}`, "false");
+  user.tutorialStep = stepIndex("combat-assign-notice");
+  const view = render(<ActivityDock>Assign lesson</ActivityDock>);
+  expect(view.getByText("Assign lesson")).toBeTruthy();
+});
+
+it("leaves a dock collapsed after the tutorial closed", () => {
+  collapseOn(TUTORIAL_STEPS.at(-1)!.id);
+  user.tutorialStep = TUTORIAL_STEPS.length;
+  const view = render(<ActivityDock>Story so far</ActivityDock>);
+  expect(view.getByRole("button", { name: "Open Activity" })).toBeTruthy();
 });
