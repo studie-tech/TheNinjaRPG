@@ -1,6 +1,7 @@
 import { staffAudit } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 /**
  * Database access for profile; authorization and transaction scopes stay in callers.
  */
@@ -1222,6 +1223,7 @@ export const updateUserDataForUpdateUser = (
     sector: number;
   },
   receiptId?: string,
+  reviewedSageModes: { id: string; hidden: boolean }[] = [],
 ) => {
   const values = {
     userId: target.userId,
@@ -1284,6 +1286,11 @@ export const updateUserDataForUpdateUser = (
         : eq(userData[field], target[field]),
     ),
     values.isElder !== undefined ? eq(userData.isElder, target.isElder) : undefined,
+    ...reviewedSageModes.map(
+      (mode) =>
+        sql`EXISTS (SELECT 1 FROM ${sageMode} WHERE ${sageMode.id} = ${mode.id} AND ${sageMode.hidden} = ${mode.hidden})`,
+    ),
+    villageChanged ? isNull(userData.clanId) : undefined,
     villageChanged
       ? target.villageId === null
         ? isNull(userData.villageId)
@@ -1311,6 +1318,7 @@ export const updateUserDataForUpdateUser = (
     .map(([field, value]) => sql`${columns[field as keyof typeof columns]} = ${value}`);
   return client.execute(sql`UPDATE ${userData}
       JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
       SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
       WHERE ${guard}`);
 };
@@ -1999,10 +2007,12 @@ export const insertActionLogForAwardExperience = (
 export const updateUserDataForAwardExperienceToAll = (
   client: Pick<DrizzleClient, "execute">,
   receiptId: string,
+  actorId: string,
   input: { amount: number },
 ) =>
   client.execute(sql`UPDATE ${userData}
-    INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} IS NULL AND ${staffAudit.appliedAt} IS NULL
+    INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.actorId} = ${actorId} AND ${staffAudit.targetId} IS NULL AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
     SET ${userData.earnedExperience} = ${userData.earnedExperience} + ${input.amount},
       ${userData.petExperience} = ${petExperienceGainSql(input.amount)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)`);
 
@@ -2062,7 +2072,7 @@ export const listJutsuForComputeUserContentChanges = (
   newJutsuIds: string[],
 ) =>
   client.query.jutsu.findMany({
-    where: inArray(jutsu.id, oldJutsuIds.concat(newJutsuIds)),
+    where: inArray(jutsu.id, [...new Set(oldJutsuIds.concat(newJutsuIds))]),
     columns: { id: true, name: true, updatedAt: true },
   });
 
@@ -2073,7 +2083,7 @@ export const listItemForComputeUserContentChanges = (
   newItemIds: string[],
 ) =>
   client.query.item.findMany({
-    where: inArray(item.id, oldItemIds.concat(newItemIds)),
+    where: inArray(item.id, [...new Set(oldItemIds.concat(newItemIds))]),
     columns: { id: true, name: true, updatedAt: true },
   });
 

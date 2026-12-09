@@ -25,6 +25,7 @@ import {
   auctionListing,
   item,
   staffAudit,
+  storeUserIdAlias,
   userData,
   userItem,
   userItemImbuement,
@@ -488,6 +489,7 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
           ${buyerBalance} = ${buyerBalance} - ${raise?.amountToDeduct ?? 0},
           ${userData.updatedAt} = ${nextSnapshotSql(userData.updatedAt)}
       WHERE ${and(
+        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
         listingGuard,
         itemGuard,
         raise?.bidderGuard,

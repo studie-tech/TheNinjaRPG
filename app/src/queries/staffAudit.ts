@@ -61,6 +61,12 @@ export const completeStaffAudit = (
       ),
     );
 
+/** Join live receipt participants and reject retirement markers in the same delivery statement. */
+export const liveStaffAuditParticipantJoins = () => sql`
+  INNER JOIN ${userData} auditActor ON auditActor.userId = ${staffAudit.actorId}
+  INNER JOIN ${userData} auditTarget ON auditTarget.userId = COALESCE(${staffAudit.targetId}, ${staffAudit.actorId})
+    AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`;
+
 /** Add actual owned-copy identities after a transactional inventory write, before publication. */
 export const setStaffAuditAssets = (
   client: Pick<DrizzleClient, "update">,
@@ -130,8 +136,9 @@ export const listPublicStaffAudit = (
     cursor?: { at: Date; id: string };
     limit: number;
   },
-) =>
-  client
+) => {
+  const searchPattern = input.search?.replace(/[\\%_]/g, "\\$&");
+  return client
     .select({
       id: staffAudit.id,
       correlationId: staffAudit.correlationId,
@@ -166,11 +173,11 @@ export const listPublicStaffAudit = (
         input.end ? lt(staffAudit.appliedAt, input.end) : undefined,
         input.search
           ? or(
-              like(staffAudit.actorName, `%${input.search}%`),
-              like(staffAudit.targetName, `%${input.search}%`),
+              like(staffAudit.actorName, `%${searchPattern}%`),
+              like(staffAudit.targetName, `%${searchPattern}%`),
               eq(staffAudit.sourceId, input.search),
               eq(staffAudit.correlationId, input.search),
-              sql`JSON_SEARCH(${staffAudit.assets}, 'one', ${input.search}, NULL, '$[*].definitionId', '$[*].instanceId', '$[*].sourceInstanceId') IS NOT NULL`,
+              sql`JSON_SEARCH(${staffAudit.assets}, 'one', ${searchPattern}, ${"\\"}, '$[*].definitionId', '$[*].instanceId', '$[*].sourceInstanceId') IS NOT NULL`,
             )
           : undefined,
         input.cursor
@@ -186,6 +193,7 @@ export const listPublicStaffAudit = (
     )
     .orderBy(desc(staffAudit.appliedAt), desc(staffAudit.id))
     .limit(input.limit + 1);
+};
 
 /** Delete account associations without erasing the committed gameplay facts. */
 export const unlinkStaffAuditUser = (

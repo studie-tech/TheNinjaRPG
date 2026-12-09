@@ -17,7 +17,8 @@ import { humanizeConstant, humanizeIdentifier } from "@/utils/string";
 
 /** Select a staff identity, then inspect its committed public grants and transfers. */
 export function StaffAuditScreen() {
-  const [subjectId, setSubjectId] = useState("");
+  const [subjectKey, setSubjectKey] = useState("");
+  const subjectId = subjectKey.startsWith("account:") ? subjectKey.slice(8) : undefined;
   const filters = useStaffAuditFiltering();
   const input = getStaffAuditFilter(filters);
   const { startDate, endDate } = filters.values;
@@ -26,27 +27,25 @@ export function StaffAuditScreen() {
   // Correcting the visible range must not enable a still-invalid debounced query.
   const invalidAppliedDates =
     !!applied.startDate && !!applied.endDate && applied.startDate > applied.endDate;
+  const hasPendingFilters =
+    filters.values.search !== applied.search ||
+    startDate !== applied.startDate ||
+    endDate !== applied.endDate;
   const subjects = api.staffAudit.getSubjects.useQuery(undefined, { retry: false });
   const subject = subjects.data?.find((value) => value.userId === subjectId);
   useEffect(() => {
     // Retired or renamed identities must not leave an invisible participant filter.
-    if (
-      subjectId &&
-      subjectId !== "all" &&
-      subjects.isSuccess &&
-      !subjects.isFetching &&
-      !subject
-    )
-      setSubjectId("");
+    if (subjectId && subjects.isSuccess && !subjects.isFetching && !subject)
+      setSubjectKey("");
   }, [subjectId, subject, subjects.isSuccess, subjects.isFetching]);
   const events = api.staffAudit.getEvents.useInfiniteQuery(
     {
       ...input,
-      participantId: subjectId && subjectId !== "all" ? subjectId : undefined,
+      participantId: subjectId,
       limit: 20,
     },
     {
-      enabled: !!subjectId && !invalidDates && !invalidAppliedDates,
+      enabled: !!subjectKey && !invalidDates && !invalidAppliedDates,
       getNextPageParam: (page) => page.nextCursor,
       retry: false,
     },
@@ -55,7 +54,7 @@ export function StaffAuditScreen() {
   const options = [
     { value: "all", label: "All staff activity" },
     ...(subjects.data ?? []).map((value) => ({
-      value: value.userId,
+      value: `account:${value.userId}`,
       label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Former staff"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
     })),
   ];
@@ -76,12 +75,13 @@ export function StaffAuditScreen() {
               subjects.isFetching ||
               events.isFetching ||
               invalidDates ||
-              invalidAppliedDates
+              invalidAppliedDates ||
+              hasPendingFilters
             }
             onClick={() =>
               void Promise.all([
                 subjects.refetch(),
-                ...(subjectId ? [events.refetch()] : []),
+                ...(subjectKey ? [events.refetch()] : []),
               ])
             }
           >
@@ -98,17 +98,17 @@ export function StaffAuditScreen() {
         <SearchSelect
           id="audit-subject"
           label="Staff member or staff account"
-          value={subjectId}
+          value={subjectKey}
           options={options}
           placeholder={
-            subjectId
+            subjectKey
               ? "Selected account"
               : subjects.isPending
                 ? "Loading staff activity…"
                 : "Select a staff member or staff account"
           }
           searchLabel="Search staff"
-          onChange={setSubjectId}
+          onChange={setSubjectKey}
         />
         <p className="text-muted-foreground mt-2 text-sm">
           Review recorded activity involving the selected member, including grants and
@@ -128,7 +128,7 @@ export function StaffAuditScreen() {
           </p>
         )}
       </div>
-      {!subjectId ? (
+      {!subjectKey ? (
         <div className="border-t py-8 text-center">
           <UsersRound
             aria-hidden
@@ -147,7 +147,7 @@ export function StaffAuditScreen() {
         <>
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-t pt-3">
             <h2 className="font-semibold">
-              {subjectId === "all"
+              {subjectKey === "all"
                 ? "All staff activity"
                 : subject
                   ? `${subject.username}’s activity`

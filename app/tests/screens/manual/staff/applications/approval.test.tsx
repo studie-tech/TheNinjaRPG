@@ -8,6 +8,7 @@ import {
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import { StaffApprovalGroups } from "@/drizzle/constants";
 import * as Avatar from "@/layout/Avatar";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Conversation from "@/layout/Conversation";
@@ -20,6 +21,7 @@ type Result = RouterOutputs["applications"]["approve"];
 type Input = RouterInputs["applications"]["approve"];
 let queryClient: QueryClient;
 let response: Result;
+let approvals: { group: string; state: "APPROVED" | "REJECTED" }[];
 let deferredApproval: Promise<Result> | undefined;
 const invalidateApplication = vi.fn(async () => undefined);
 const invalidateList = vi.fn(async () => undefined);
@@ -27,6 +29,7 @@ const invalidateList = vi.fn(async () => undefined);
 beforeEach(() => {
   vi.clearAllMocks();
   deferredApproval = undefined;
+  approvals = [];
   queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   mockUserContextValue({ data: { userId: "owner", role: "OWNER" } } as never);
   vi.spyOn(ContentBox, "default").mockImplementation(
@@ -57,7 +60,7 @@ beforeEach(() => {
             id: input.id,
             targetRole: "CONTENT",
             state: "PENDING",
-            approvals: [],
+            approvals,
             applicantUserId: "player",
             conversationId: "conversation",
           },
@@ -152,5 +155,21 @@ it("reconciles the application submitted before the selection changed", async ()
     expect(invalidateApplication).toHaveBeenCalledWith({ id: "application" }),
   );
   expect(invalidateApplication).not.toHaveBeenCalledWith({ id: "other-application" });
+  expect(invalidateList).toHaveBeenCalledTimes(1);
+});
+
+it("offers promotion retry after every approval was saved", async () => {
+  approvals = StaffApprovalGroups.map((group) => ({ group, state: "APPROVED" }));
+  response = { success: true, message: "Applicant promoted" };
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <ApplicationDetailScreen params={{ applicationId: "application" }} />
+    </QueryClientProvider>,
+  );
+  expect(view.queryByRole("button", { name: "Approve" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Retry promotion" }));
+  await waitFor(() =>
+    expect(invalidateApplication).toHaveBeenCalledWith({ id: "application" }),
+  );
   expect(invalidateList).toHaveBeenCalledTimes(1);
 });

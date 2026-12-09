@@ -7,21 +7,26 @@ import {
   jutsu,
   sageMode,
   staffAudit,
+  storeUserIdAlias,
   userData,
   userItem,
   userJutsu,
   village,
 } from "@/drizzle/schema";
 import * as actualModerator from "@/libs/moderator";
+import { updateUserDataForInstantJoinAndLead } from "@/queries/clan";
 import { clearKageCandidateElderPosition } from "@/queries/kage";
+import * as profileQueries from "@/queries/profile";
 import { updateUserDataForLeaveVillage } from "@/queries/village";
 import { profileRouter } from "@/server/api/routers/profile";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import { type UpdateUserInput, updateUserSchema } from "@/validators/user";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
+import { overrideQuery } from "../../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -56,6 +61,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     stubRateLimitTransport();
     await resetTables(
       staffAudit,
+      storeUserIdAlias,
       sageMode,
       actionLog,
       userItem,
@@ -513,6 +519,125 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     ).toBe(false);
   });
 
+  it("rejects an oversized copy plan before loading definition snapshots", async () => {
+    const lookup = vi.spyOn(profileQueries, "listItemForComputeUserContentChanges");
+    const before = await inventory();
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ items: Array(20000).fill("new-item") }),
+    });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("2000");
+    expect(lookup).not.toHaveBeenCalled();
+    expect(await inventory()).toEqual(before);
+  });
+  it("omits an unchanged Sage Mode even if parallel definition reads see different visibility", async () => {
+    const db = await getTestDatabase();
+    await db.insert(sageMode).values({
+      id: "mode",
+      name: "Mode",
+      image: "image",
+      description: "mode",
+      hidden: false,
+    });
+    await db
+      .update(userData)
+      .set({ sageModeId: "mode" })
+      .where(eq(userData.userId, OWNER));
+    let targetLoaded!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      targetLoaded = resolve;
+    });
+    const withTargetRead = overrideQuery(db, "userData", {
+      findFirst: async (read, ...args) => {
+        const target = await read(...args);
+        if (target?.userId === OWNER) targetLoaded();
+        return target;
+      },
+    });
+    const racing = overrideQuery(withTargetRead, "sageMode", {
+      findFirst: async (read, ...args) => {
+        await ready;
+        await db.update(sageMode).set({ hidden: true }).where(eq(sageMode.id, "mode"));
+        return read(...args);
+      },
+    });
+    const result = await callerForDatabase(profileRouter, STAFF, racing).updateUser({
+      id: OWNER,
+      data: editData({ sageModeId: "mode", rankedLp: 15 }),
+    });
+    expect(result.success).toBe(true);
+    expect(
+      (await db.query.staffAudit.findFirst())?.changes.some(
+        (change) => change.field === "sageModeId",
+      ),
+    ).toBe(false);
+  });
+  it.each([false, true])(
+    "rejects changed Sage Mode visibility at commit with inventory changes %s",
+    async (withInventory) => {
+      const db = await getTestDatabase();
+      await db.insert(sageMode).values({
+        id: "mode",
+        name: "Mode",
+        image: "image",
+        description: "mode",
+        hidden: false,
+      });
+      vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+        async () => {
+          await db
+            .update(sageMode)
+            .set({ hidden: true })
+            .where(eq(sageMode.id, "mode"));
+          return { allowUpdate: true, comment: "" };
+        },
+      );
+      const before = await inventory();
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({ sageModeId: "mode", ...(withInventory ? { items: [] } : {}) }),
+      });
+      expect(result.success).toBe(false);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+          ?.sageModeId,
+      ).toBeNull();
+      expect(
+        (await (await callerFor(staffAuditRouter, "anonymous")).getEvents({})).data,
+      ).toHaveLength(0);
+      expect(await inventory()).toEqual(before);
+    },
+  );
+  it("rejects a village move after the target joins a clan during moderation", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(village)
+      .values({ id: "new-village", name: "New village", sector: 2, kageId: STAFF });
+    await db
+      .update(userData)
+      .set({ role: "CODING-ADMIN" })
+      .where(eq(userData.userId, OWNER));
+    vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+      async () => {
+        await updateUserDataForInstantJoinAndLead(
+          db,
+          { id: "joined-clan", village: { id: "inventory-village" } },
+          { userId: OWNER },
+        );
+        return { allowUpdate: true, comment: "" };
+      },
+    );
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ villageId: "new-village", role: "CODING-ADMIN" }),
+    });
+    expect(result.success).toBe(false);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+        ?.villageId,
+    ).toBe("inventory-village");
+  });
   it.each([2000, 2001])(
     "bounds the assembled asset set at %s mixed grants and removals",
     async (count) => {

@@ -13,7 +13,10 @@ import {
 } from "@/drizzle/schema";
 import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
 import { insertBankTransfersForTransfer } from "@/queries/bank";
-import { updateUserDataForAwardExperienceToAll } from "@/queries/profile";
+import {
+  updateUserDataForAwardExperienceToAll,
+  updateUserDataForUpdateUser,
+} from "@/queries/profile";
 import {
   completeCurrencyAwardAudits,
   completeStaffAudit,
@@ -24,6 +27,7 @@ import {
 import {
   adjustSilverWithAudit,
   approveStaffWithAudit,
+  awardExperienceWithAudit,
   transferBankWithAudit,
 } from "@/queries/staffAuditWrites";
 import { bankRouter } from "@/server/api/routers/bank";
@@ -241,6 +245,99 @@ describeWithDatabase("public committed staff audit", () => {
       (await (await publicCaller()).getSubjects()).map((value) => value.userId),
     ).toContain("player");
   });
+  it.each(["global", "xp", "silver", "profile"] as const)(
+    "rejects a pending %s delivery after the actor was unlinked and deleted",
+    async (kind) => {
+      const db = await getTestDatabase();
+      const target = (await db.query.userData.findFirst({
+        where: eq(userData.userId, "player"),
+      }))!;
+      const id = await prepareStaffAudit(db, {
+        actorId: "staff",
+        targetId: kind === "global" ? undefined : "player",
+        kind: "EXPERIENCE_AWARD",
+        changes: [],
+      });
+      if (!id) throw new Error("Expected pending receipt");
+      await retireStoreUserId(db, "staff");
+      await unlinkStaffAuditUser(db, "staff");
+      await db.delete(userData).where(eq(userData.userId, "staff"));
+      const result =
+        kind === "global"
+          ? await updateUserDataForAwardExperienceToAll(db, id, "staff", { amount: 5 })
+          : kind === "xp"
+            ? await awardExperienceWithAudit(db, id, "player", 5)
+            : kind === "silver"
+              ? await adjustSilverWithAudit(db, id, "player", 5)
+              : await updateUserDataForUpdateUser(
+                  db,
+                  target,
+                  false,
+                  { data: { ...target, rankedLp: 5 } },
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  false,
+                  true,
+                  false,
+                  { type: "VILLAGE", sector: 1 },
+                  id,
+                );
+      expect(result.rowsAffected).toBe(0);
+      expect(
+        (await db.query.staffAudit.findFirst({ where: eq(staffAudit.id, id) }))
+          ?.appliedAt,
+      ).toBeNull();
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "player") }),
+      ).toEqual(target);
+    },
+  );
+  it.each(["staff", "player"])(
+    "rejects a silver delivery after %s retires but before receipt scrubbing",
+    async (retiredId) => {
+      const db = await getTestDatabase();
+      const id = await intent();
+      await retireStoreUserId(db, retiredId);
+      expect((await adjustSilverWithAudit(db, id!, "player", 5)).rowsAffected).toBe(0);
+      expect((await db.query.staffAudit.findFirst())?.appliedAt).toBeNull();
+    },
+  );
+  it("treats participant text and owned-copy patterns as literal search terms", async () => {
+    const db = await getTestDatabase();
+    for (const [name, copy] of [
+      ["Name_one", "copy_%\\tail"],
+      ["NameXone", "copyxa%\\tail"],
+    ] as const) {
+      const receipt = await intent();
+      await db
+        .update(staffAudit)
+        .set({
+          actorName: name,
+          assets: [
+            {
+              type: "item",
+              operation: "grant",
+              definitionId: "definition",
+              instanceId: copy,
+              quantity: 1,
+            },
+          ],
+        })
+        .where(eq(staffAudit.id, receipt!));
+      await completeStaffAudit(db, receipt!);
+    }
+    const caller = await publicCaller();
+    expect(
+      (await caller.getEvents({ search: "Name_one" })).data.map((row) => row.actorName),
+    ).toEqual(["Name_one"]);
+    expect((await caller.getEvents({ search: "copy_%\\tail" })).data).toHaveLength(1);
+    expect(
+      (await caller.getEvents({ search: "_" })).data.map((row) => row.actorName),
+    ).toEqual(["Name_one"]);
+  });
   it("commits an adjustment once and refuses a replay or insufficient balance", async () => {
     const db = await getTestDatabase();
     const id = await intent("staff", -5);
@@ -423,8 +520,11 @@ describeWithDatabase("public committed staff audit", () => {
       { field: "experience", effect: "delta", party: "all", before: null, after: 2 },
     ]);
     expect(
-      (await updateUserDataForAwardExperienceToAll(db, events[0]!.id, { amount: 2 }))
-        .rowsAffected,
+      (
+        await updateUserDataForAwardExperienceToAll(db, events[0]!.id, "staff", {
+          amount: 2,
+        })
+      ).rowsAffected,
     ).toBe(0);
     expect(await db.select().from(userData)).toEqual(after);
   });
@@ -441,7 +541,8 @@ describeWithDatabase("public committed staff audit", () => {
     if (!id) throw new Error("Expected a pending global award receipt");
     await db.delete(userData);
     expect(
-      (await updateUserDataForAwardExperienceToAll(db, id, { amount: 2 })).rowsAffected,
+      (await updateUserDataForAwardExperienceToAll(db, id, "staff", { amount: 2 }))
+        .rowsAffected,
     ).toBe(0);
     expect((await db.select().from(staffAudit))[0]?.appliedAt).toBeNull();
     expect((await (await publicCaller()).getEvents({})).data).toHaveLength(0);

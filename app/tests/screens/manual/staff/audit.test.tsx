@@ -290,3 +290,46 @@ it("creates asset rows only while their receipt details are expanded", () => {
   expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
   expect(view.getByText("receipt-id")).toBeTruthy();
 });
+
+it("keeps an account whose ID is all distinct from all staff activity", () => {
+  subjects.mockReturnValue({
+    isSuccess: true,
+    refetch: refetchSubjects,
+    data: [{ userId: "all", username: "Special", role: "USER", staffAccount: true }],
+  });
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view, "Special · Staff account");
+  expect(query.mock.calls.at(-1)?.[0].participantId).toBe("all");
+  expect(view.getByRole("heading", { name: "Special’s activity" })).toBeTruthy();
+  selectStaff(view, "All staff activity");
+  expect(query.mock.calls.at(-1)?.[0].participantId).toBeUndefined();
+});
+it.each([
+  {
+    field: "search",
+    label: "Player, source, correlation or copy ID",
+    value: "fresh-copy",
+  },
+  { field: "startDate", label: "From (UTC)", value: "2026-12-01" },
+  { field: "endDate", label: "Through (UTC)", value: "2026-12-10" },
+])(
+  "refresh waits for the visible $field filter to apply",
+  async ({ field, label, value }) => {
+    const view = render(<StaffAuditScreen />);
+    selectStaff(view);
+    fireEvent.click(view.getByRole("button", { name: "Filter" }));
+    const input = view.getByText(label).parentElement!.querySelector("input")!;
+    fireEvent.change(input, { target: { value } });
+    const refresh = view.getByRole("button", {
+      name: "Refresh activity",
+      hidden: true,
+    });
+    expect(refresh.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(refresh);
+    expect(refetch).not.toHaveBeenCalled();
+    await waitFor(() => expect(query.mock.calls.at(-1)?.[0][field]).toBe(value));
+    expect(refresh.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(refresh);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  },
+);

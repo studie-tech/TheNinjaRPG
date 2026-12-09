@@ -13,6 +13,7 @@ import {
 } from "@/drizzle/schema";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import { nextSnapshotSql } from "@/queries/concurrency";
+import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 
 /** Value and receipt are existing rows: one guarded joined UPDATE commits both or neither. */
@@ -24,6 +25,7 @@ export const adjustSilverWithAudit = (
 ) =>
   client.execute(sql`UPDATE ${userData}
     INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
     SET ${userData.seichiSilver} = ${userData.seichiSilver} + ${delta}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
     WHERE ${userData.userId} = ${userId} AND ${userData.seichiSilver} + ${delta} >= 0`);
 
@@ -36,6 +38,7 @@ export const adjustItemWithAudit = (
 ) =>
   client.execute(sql`UPDATE ${userItem}
     INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userItem.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
     SET ${userItem.level} = ${input.level}, ${userItem.updatedAt} = ${nextSnapshotSql(userItem.updatedAt)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
     WHERE ${and(eq(userItem.id, input.userItemId), eq(userItem.userId, input.userId), eq(userItem.itemId, owned.itemId), eq(userItem.level, owned.level), eq(userItem.experience, owned.experience), eq(userItem.quantity, owned.quantity), sql`${userItem.quantity} > 0`)}`);
 
@@ -48,6 +51,7 @@ export const adjustJutsuWithAudit = (
 ) =>
   client.execute(sql`UPDATE ${userJutsu}
     INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userJutsu.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
     SET ${userJutsu.level} = ${input.level}, ${userJutsu.reskinId} = ${input.reskinId === undefined ? owned.reskinId : input.reskinId},
       ${userJutsu.updatedAt} = ${nextSnapshotSql(userJutsu.updatedAt)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
     WHERE ${and(
@@ -86,6 +90,7 @@ export const awardExperienceWithAudit = (
   amount: number,
 ) =>
   client.execute(sql`UPDATE ${userData} INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
+    ${liveStaffAuditParticipantJoins()}
  SET ${userData.earnedExperience} = ${userData.earnedExperience} + ${amount}, ${userData.petExperience} = ${petExperienceGainSql(amount)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
  WHERE ${userData.userId} = ${userId}`);
 
@@ -97,8 +102,9 @@ export const approveStaffWithAudit = (
 ) =>
   client.execute(sql`UPDATE ${staffApplication} a
  JOIN ${userData} u ON u.userId = a.applicantUserId
- JOIN ${staffAudit} s ON s.id = ${id} AND s.targetId = u.userId AND s.appliedAt IS NULL AND u.role = s.targetRole
- SET u.role = ${app.targetRole}, a.state = 'APPROVED', a.updatedAt = CURRENT_TIMESTAMP(3), s.appliedAt = CURRENT_TIMESTAMP(3)
+ JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = u.userId AND ${staffAudit.appliedAt} IS NULL AND u.role = ${staffAudit.targetRole}
+ ${liveStaffAuditParticipantJoins()}
+ SET u.role = ${app.targetRole}, a.state = 'APPROVED', a.updatedAt = CURRENT_TIMESTAMP(3), ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
  WHERE a.id = ${app.id} AND a.applicantUserId = ${app.applicantUserId} AND a.targetRole = ${app.targetRole} AND a.state <> 'APPROVED'
  AND (SELECT COUNT(DISTINCT p.\`group\`) FROM ${staffApplicationApproval} p WHERE p.applicationId = a.id AND p.state = 'APPROVED' AND p.\`group\` IN (${sql.join(
    StaffApprovalGroups.map((group) => sql`${group}`),

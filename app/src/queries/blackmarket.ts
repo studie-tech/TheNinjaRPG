@@ -25,7 +25,13 @@ import {
   RYO_CAP,
   RYO_FOR_REP_RESERVE,
 } from "@/drizzle/constants";
-import { actionLog, ryoTrade, staffAudit, userData } from "@/drizzle/schema";
+import {
+  actionLog,
+  ryoTrade,
+  staffAudit,
+  storeUserIdAlias,
+  userData,
+} from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { Gender } from "@/validators/register";
 
@@ -237,6 +243,7 @@ export const executeResultForTakeOffer = (
         ${buyer.reputationPoints} = ${buyer.reputationPoints} + ${offer.repsForSale},
         ${creator.bank} = ${creator.bank} + ${offer.requestedRyo}
     WHERE ${and(
+      sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
       eq(ryoTrade.id, offer.id),
       eq(buyer.isBanned, false),
       eq(buyer.isTradeBanned, false),

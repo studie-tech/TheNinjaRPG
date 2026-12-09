@@ -12,6 +12,7 @@ import {
   userJutsu,
   userQueue,
 } from "@/drizzle/schema";
+import { updateUserDataForHandleRotation } from "@/queries/elder";
 import { updateUserDataForBuy } from "@/queries/item";
 import {
   completeStaffAudit,
@@ -86,6 +87,30 @@ describeWithDatabase("debug clone audit consistency", () => {
     ).toMatchObject([{ quantity: 3 }]);
   });
 
+  it("rejects a clone after the destination loses its reviewed Elder office", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ isElder: true, villageId: "elder-village" });
+    const racing = new Proxy(db, {
+      get(target, key, receiver) {
+        if (key !== "transaction") return Reflect.get(target, key, receiver);
+        return async (work: Parameters<typeof db.transaction>[0]) => {
+          await updateUserDataForHandleRotation(db, ["elder-village"]);
+          return db.transaction(work);
+        };
+      },
+    });
+    const result = await callerForDatabase(
+      staffRouter,
+      staffId,
+      racing,
+    ).cloneUserForDebug({ userId: sourceId });
+    expect(result.success).toBe(false);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, staffId) }))
+        ?.isElder,
+    ).toBe(false);
+    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+  });
   it("rejects active merge claims before replacing any staff inventory", async () => {
     const db = await getTestDatabase();
     await insertUserItems([

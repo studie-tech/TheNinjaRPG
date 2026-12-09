@@ -4,7 +4,7 @@ import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { StaffApprovalGroup } from "@/drizzle/constants";
+import { type StaffApprovalGroup, StaffApprovalGroups } from "@/drizzle/constants";
 import AvatarImage from "@/layout/Avatar";
 import ContentBox from "@/layout/ContentBox";
 import Conversation from "@/layout/Conversation";
@@ -53,6 +53,11 @@ export function ApplicationDetailScreen({
       ? app?.approvals?.find((a) => a.group === approvalGroup)?.state
       : undefined;
 
+  const isPromotionReady = StaffApprovalGroups.every((group) =>
+    app.approvals.some(
+      (approval) => approval.group === group && approval.state === "APPROVED",
+    ),
+  );
   return (
     <>
       <ContentBox
@@ -62,7 +67,12 @@ export function ApplicationDetailScreen({
         topRightContent={
           canApprove && app.state !== "APPROVED" ? (
             <div className="flex gap-2">
-              {staffVote !== "APPROVED" && <ApproveButton applicationId={app.id} />}
+              {(staffVote !== "APPROVED" || isPromotionReady) && (
+                <ApproveButton
+                  applicationId={app.id}
+                  isPromotionRetry={isPromotionReady}
+                />
+              )}
               {staffVote !== "REJECTED" && <RejectButton applicationId={app.id} />}
             </div>
           ) : undefined
@@ -144,7 +154,10 @@ const ApprovalBadge: React.FC<{
   );
 };
 
-const ApproveButton: React.FC<{ applicationId: string }> = ({ applicationId }) => {
+const ApproveButton: React.FC<{
+  applicationId: string;
+  isPromotionRetry?: boolean;
+}> = ({ applicationId, isPromotionRetry }) => {
   const utils = api.useUtils();
   const { mutate, isPending } = api.applications.approve.useMutation({
     onSuccess: async (data, variables) => {
@@ -160,7 +173,7 @@ const ApproveButton: React.FC<{ applicationId: string }> = ({ applicationId }) =
   return (
     <Button disabled={isPending} onClick={() => mutate({ id: applicationId })}>
       <ThumbsUp className="mr-2 h-5 w-5" />
-      Approve
+      {isPromotionRetry ? "Retry promotion" : "Approve"}
     </Button>
   );
 };

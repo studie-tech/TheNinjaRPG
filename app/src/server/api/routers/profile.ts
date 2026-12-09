@@ -1813,6 +1813,7 @@ export const profileRouter = createTRPCRouter({
         newJutsuIds,
         oldItemIds,
         newItemIds,
+        maxAssets: STAFF_AUDIT_MAX_ASSETS,
       });
       const assetCount =
         contentChanges.insertedItemIds.length +
@@ -1847,6 +1848,17 @@ export const profileRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
 
+      // Receipt visibility must still match both reviewed definitions when the edit commits.
+      const reviewedSageModes = sageModeChanged
+        ? [
+            ...(target.sageModeId
+              ? [{ id: target.sageModeId, hidden: target.sageMode?.hidden ?? false }]
+              : []),
+            ...(input.data.sageModeId
+              ? [{ id: input.data.sageModeId, hidden: sageExists?.hidden ?? false }]
+              : []),
+          ]
+        : [];
       const auditInput = {
         actorId: ctx.userId,
         actorRole: user.role,
@@ -1863,7 +1875,11 @@ export const profileRouter = createTRPCRouter({
             {
               ...input.data,
               villageId: villageChanged ? input.data.villageId : undefined,
-              sageModeId: sageExists?.hidden ? null : input.data.sageModeId,
+              sageModeId: sageModeChanged
+                ? sageExists?.hidden
+                  ? null
+                  : input.data.sageModeId
+                : undefined,
             },
           ),
           ...(bloodlineChanged && target.bloodrightSpent
@@ -1902,6 +1918,7 @@ export const profileRouter = createTRPCRouter({
           roleChanged,
           village,
           receiptId,
+          reviewedSageModes,
         );
         if (!updated.rowsAffected)
           return errorResponse(
@@ -1936,6 +1953,8 @@ export const profileRouter = createTRPCRouter({
                   rankedLpChanged,
                   roleChanged,
                   village,
+                  undefined,
+                  reviewedSageModes,
                 )
               ).rowsAffected,
               1,
@@ -2993,7 +3012,9 @@ export const profileRouter = createTRPCRouter({
       });
       if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
       const result = await retryOnDeadlock(() =>
-        updateUserDataForAwardExperienceToAll(ctx.drizzle, receiptId, { amount }),
+        updateUserDataForAwardExperienceToAll(ctx.drizzle, receiptId, ctx.userId, {
+          amount,
+        }),
       );
       if (result.rowsAffected === 0)
         return errorResponse("Failed to award experience to users");
@@ -3045,6 +3066,7 @@ export const computeUserContentChanges = async (props: {
   newJutsuIds: string[];
   oldItemIds: string[];
   newItemIds: string[];
+  maxAssets?: number;
 }) => {
   const { client } = props;
 
@@ -3059,7 +3081,16 @@ export const computeUserContentChanges = async (props: {
     oldJutsuIds.join(",") !== newJutsuIds.join(",") ||
     oldItemIds.join(",") !== newItemIds.join(",");
 
-  // difference arrays
+  const plan = {
+    deletedJutsuIds: changed
+      ? oldJutsuIds.filter((id) => !newJutsuIds.includes(id))
+      : [],
+    deletedItemIds: changed ? oldItemIds.filter((id) => !newItemIds.includes(id)) : [],
+    insertedJutsuIds: changed
+      ? newJutsuIds.filter((id) => !oldJutsuIds.includes(id))
+      : [],
+    insertedItemIds: changed ? newItemIds.filter((id) => !oldItemIds.includes(id)) : [],
+  };
   let jutsuChanges: string[] = [];
   let itemChanges: string[] = [];
   const definitionSnapshots: {
@@ -3069,7 +3100,16 @@ export const computeUserContentChanges = async (props: {
     definitionVersion: string;
   }[] = [];
 
-  // Resolve names for the diff shown to users & the action log
+  // Oversized edits retain their copy plan so the caller can reject before definition reads or rendering.
+  const assetCount =
+    plan.insertedItemIds.length +
+    plan.insertedJutsuIds.length +
+    oldItemIds.filter((id) => plan.deletedItemIds.includes(id)).length +
+    oldJutsuIds.filter((id) => plan.deletedJutsuIds.includes(id)).length;
+  if (props.maxAssets !== undefined && assetCount > props.maxAssets)
+    return { ...plan, definitionSnapshots, jutsuChanges, itemChanges };
+
+  // Resolve names for the diff shown to users & the action log.
   if (changed) {
     const [jutsuData, itemData] = await Promise.all([
       listJutsuForComputeUserContentChanges(client, oldJutsuIds, newJutsuIds),
@@ -3103,14 +3143,7 @@ export const computeUserContentChanges = async (props: {
     definitionSnapshots,
     jutsuChanges,
     itemChanges,
-    deletedJutsuIds: changed
-      ? oldJutsuIds.filter((id) => !newJutsuIds.includes(id))
-      : [],
-    deletedItemIds: changed ? oldItemIds.filter((id) => !newItemIds.includes(id)) : [],
-    insertedJutsuIds: changed
-      ? newJutsuIds.filter((id) => !oldJutsuIds.includes(id))
-      : [],
-    insertedItemIds: changed ? newItemIds.filter((id) => !oldItemIds.includes(id)) : [],
+    ...plan,
   };
 };
 
