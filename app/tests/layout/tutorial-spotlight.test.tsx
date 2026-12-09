@@ -503,9 +503,12 @@ it("rings the projected corners of a rotated map hex and rejects malformed geome
       shape={shape}
       pointer={false}
       ping={false}
+      nudge={1}
     />,
   );
   const ring = document.querySelector("polygon.stroke-amber-400");
+  expect(document.querySelectorAll("polygon.stroke-amber-400")).toHaveLength(1);
+  expect(ring?.closest('[class*="animate-spotlight-nudge"]')).not.toBeNull();
   expect(ring?.getAttribute("points")).toBe("0,60 20,20 65,0 100,40 80,80 35,100");
   const hole = document.querySelector('polygon[fill="black"]');
   expect(hole?.getAttribute("points")).toBe(
