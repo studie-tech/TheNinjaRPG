@@ -26,6 +26,156 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             materialColors: {
               cloth: "black",
               secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-bob",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-coat",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              gem: "black",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "red",
+          },
+          {
+            slot: "BELT",
+            profile: "belt-double",
+            color: "red",
+          },
+          {
+            slot: "HANDS",
+            profile: "fingerless-gloves",
+            color: "black",
+          },
+        ],
+      },
+      files: [
+        "content-AIIydZ6pbGGpU1JTXPNRP-0.webp",
+        "thumbnail-adG0NzQWm_h2PD5PQdNls.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "pants",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "hood",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-coat",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              gem: "black",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "belt",
+            color: "black",
+          },
+          {
+            slot: "HANDS",
+            profile: "fingerless-gloves",
+            color: "black",
+          },
+        ],
+      },
+      files: [
+        "content-L-g9faFE3GKLVRSs-LTid-0.webp",
+        "thumbnail-Lx9kRwgV8kZZFQcG7AuyA.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
               trim: "gray",
             },
           },
