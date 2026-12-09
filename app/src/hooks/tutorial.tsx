@@ -28,6 +28,7 @@ import {
   TUTORIAL_COMBAT_TILE_ID,
   type TutorialCombatCoaching,
   type TutorialCombatGuidance,
+  type TutorialCombatOption,
   type TutorialTrigger,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -129,26 +130,43 @@ export const useTutorialStep = () => {
     }
   })();
 
+  // The player's side of the guided battle while they fight it by hand.
+  const self =
+    battle && userId && isGuidedCombat
+      ? battle.usersState.find((u) => u.userId === userId)
+      : undefined;
+  const isManual = !!self && !self.isAutoCombat;
+  const actions =
+    battle && userId && isManual ? availableUserActions(battle, userId) : [];
+  const options: TutorialCombatOption[] =
+    battle && self && isManual
+      ? actions.map((action) => {
+          const isRecharging =
+            !!action.cooldown &&
+            !!action.lastUsedRound &&
+            battle.round - action.lastUsedRound < action.cooldown;
+          return {
+            id: action.id,
+            name: action.name,
+            type: action.type,
+            range: action.range,
+            isUsable:
+              actionPointsAfterAction(self, battle, action).canAct && !isRecharging,
+            isRecharging,
+          };
+        })
+      : [];
+
+  const distanceToEnemy =
+    battle && userId && isManual && isPlayersTurn !== undefined
+      ? getDistanceToClosestEnemy(battle, userId)
+      : null;
+
   // Live guidance for the hands-on combat lesson
   const combatGuidance = (() => {
-    if (!battle || !userId || !isGuidedCombat) return undefined;
-    const self = battle.usersState.find((u) => u.userId === userId);
-    if (!self) return undefined;
+    if (!battle || !userId || !self || !staticStep) return undefined;
     if (self.isAutoCombat) return { kind: "auto" } as const;
     if (isPlayersTurn === undefined) return undefined;
-    const actions = availableUserActions(battle, userId);
-    const options = actions.map((action) => ({
-      id: action.id,
-      name: action.name,
-      type: action.type,
-      range: action.range,
-      isUsable:
-        actionPointsAfterAction(self, battle, action).canAct &&
-        (!action.cooldown ||
-          !action.lastUsedRound ||
-          battle.round - action.lastUsedRound >= action.cooldown),
-    }));
-    const distanceToEnemy = getDistanceToClosestEnemy(battle, userId);
     const selectedId = actions.find(
       (action) => getActionSelectionId(action) === selectedActionId,
     )?.id;
@@ -413,6 +431,14 @@ export const useTutorialStep = () => {
     combatTarget:
       guidanceKind === "target" && guidanceActionId
         ? { actionId: guidanceActionId, reason: guidanceReason }
+        : undefined,
+    /**
+     * The guided battle as the lesson reads it while the player fights it by hand: its
+     * version, whose turn it is and what each of the player's actions can do now.
+     */
+    fightGuide:
+      battle && isManual && isPlayersTurn !== undefined
+        ? { version: battle.version, isPlayersTurn, distanceToEnemy, options }
         : undefined,
     updateTutorialStep,
     handleNextStep,

@@ -161,3 +161,42 @@ it("lets the call to action show the control it names", () => {
   view.rerender(<CoachCard title="Item Shop" action="Tap Item shop." />);
   expect(view.queryByRole("button", { name: "Tap Item shop." })).toBeNull();
 });
+
+describe("coach card nudge", () => {
+  const card = (props: { action?: string; nudge?: { key: number; text: string } }) => (
+    <CoachCard title="In reach: attack!" foldKey="attack" {...props} />
+  );
+  const shownNudge = (view: ReturnType<typeof render>) =>
+    view.container.querySelector("[data-coach-nudge]");
+
+  it("shows why a press did nothing above the call to action, replaying for a new press", () => {
+    const view = render(card({ action: "Select Basic Attack." }));
+    expect(shownNudge(view)).toBeNull();
+    view.rerender(
+      card({
+        action: "Select Basic Attack.",
+        nudge: { key: 1, text: "Not Meditate yet." },
+      }),
+    );
+    const nudge = shownNudge(view);
+    expect(nudge?.textContent).toBe("Not Meditate yet.");
+    expect(nudge?.parentElement?.textContent).toContain("Select Basic Attack.");
+    view.rerender(
+      card({
+        action: "Select Basic Attack.",
+        nudge: { key: 2, text: "Not Meditate yet." },
+      }),
+    );
+    // A new key remounts the callout, which restarts its shake.
+    expect(shownNudge(view)).not.toBe(nudge);
+  });
+
+  it("shows the nudge alone for a lesson without a call to action", () => {
+    const view = render(
+      card({ nudge: { key: 1, text: "Your opponent is acting: wait for your turn." } }),
+    );
+    expect(shownNudge(view)?.textContent).toBe(
+      "Your opponent is acting: wait for your turn.",
+    );
+  });
+});

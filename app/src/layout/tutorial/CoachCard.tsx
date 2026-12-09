@@ -21,6 +21,7 @@ export const CoachCard = ({
   progress,
   action,
   onAction,
+  nudge,
   lead,
   children,
   footer,
@@ -39,6 +40,11 @@ export const CoachCard = ({
   action?: string;
   /** Makes the callout a button, for a call to action that names a control to show. */
   onAction?: () => void;
+  /**
+   * Why the player's last press did nothing, shown in the callout above the call to action
+   * (or alone, for a step without one), which shakes for it. A new `key` shakes it again.
+   */
+  nudge?: { key: number; text: string };
   /** What the coach says, shown above the call to action. */
   lead?: ReactNode;
   children?: ReactNode;
@@ -211,26 +217,31 @@ export const CoachCard = ({
               {children}
             </fieldset>
           </div>
-          {(action || footer) && (
+          {(action || nudge || footer) && (
             <fieldset
               disabled={isBusy}
               className="border-border bg-card space-y-3 rounded-b-xl border-t px-4 py-3 md:px-5 @max-[34rem]/dock:space-y-2 @max-[34rem]/dock:py-2 @min-[44rem]/dock:max-w-72 @min-[44rem]/dock:shrink-0 @min-[44rem]/dock:self-end @min-[44rem]/dock:border-t-0"
             >
-              {action &&
-                (onAction ? (
+              {(action || nudge) &&
+                (action && onAction ? (
                   <button
+                    key={nudge?.key}
                     type="button"
                     onClick={onAction}
                     className={cn(
                       ACTION_CALLOUT,
                       "w-full text-left hover:bg-amber-500/25",
+                      nudge && NUDGED_CALLOUT,
                     )}
                   >
-                    <ActionCalloutContent action={action} />
+                    <ActionCalloutContent action={action} nudge={nudge?.text} />
                   </button>
                 ) : (
-                  <p className={ACTION_CALLOUT}>
-                    <ActionCalloutContent action={action} />
+                  <p
+                    key={nudge?.key}
+                    className={cn(ACTION_CALLOUT, nudge && NUDGED_CALLOUT)}
+                  >
+                    <ActionCalloutContent action={action} nudge={nudge?.text} />
                   </p>
                 ))}
               {footer}
@@ -242,14 +253,30 @@ export const CoachCard = ({
   );
 };
 
-/** The amber call to action: what to tap, after the pointer icon. */
-const ActionCalloutContent = ({ action }: { action: string }) => (
+/** The amber call to action: what to tap, after the pointer icon and any nudge. */
+const ActionCalloutContent = ({
+  action,
+  nudge,
+}: {
+  action?: string;
+  nudge?: string;
+}) => (
   <>
     <MousePointerClick
       className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
       aria-hidden="true"
     />
-    <span>{action}</span>
+    <span className="min-w-0">
+      {nudge && (
+        <span
+          data-coach-nudge=""
+          className="block font-bold text-amber-800 dark:text-amber-200"
+        >
+          {nudge}
+        </span>
+      )}
+      {action && <span className={cn(nudge && "font-medium")}>{action}</span>}
+    </span>
   </>
 );
 
@@ -279,5 +306,8 @@ export const isLeadInTheWay = (dock: Element, lead: HTMLElement) => {
 const ACTION_CALLOUT =
   "flex items-start gap-2 rounded-lg border border-amber-500/70 bg-amber-500/15 px-3 py-2 text-base font-semibold @max-[34rem]/dock:py-1.5 @max-[34rem]/dock:text-lg @max-[34rem]/dock:leading-snug";
 const FOLDED_LEAD_REM = 3.375;
+/** A callout answering a press: it shakes and glows, unless motion is reduced. */
+const NUDGED_CALLOUT =
+  "border-amber-500 bg-amber-500/25 motion-safe:animate-tutorial-nudge";
 /** Share of the screen's height an open lesson may take before a tap on the page folds it. */
 const MAX_OPEN_DOCK_SHARE = 0.5;

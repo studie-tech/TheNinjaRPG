@@ -46,6 +46,7 @@ export const Spotlight = ({
   shape = "rect",
   pin,
   onPress,
+  nudge,
   children,
 }: {
   box: SpotlightBox;
@@ -67,6 +68,8 @@ export const Spotlight = ({
   pin?: string;
   /** Takes the presses in the hole, for something shown rather than used. */
   onPress?: () => void;
+  /** Swells the hole's ring a few times; a new value swells it again. */
+  nudge?: number;
   /** Rendered inside the ring, such as a button covering the hole. */
   children?: ReactNode;
 }) => {
@@ -129,35 +132,43 @@ export const Spotlight = ({
         className={cn("absolute", shape === "rect" && "rounded-lg", holeClassName)}
         style={spotlightHoleStyle(box)}
       >
-        {shape === "hex" ? (
-          <HexRing box={box} ping={ping} pin={getPinCutout(pin, box)} />
-        ) : (
-          ping && (
-            <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
-          )
-        )}
         <div
+          key={nudge}
           className={cn(
-            "absolute inset-0 z-[1]",
-            shape === "rect" &&
-              "rounded-lg border-[3px] border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.8)]",
+            "absolute inset-0",
+            nudge !== undefined && "motion-safe:animate-spotlight-nudge",
           )}
         >
-          {onPress && (
-            // The lesson's Next button says the same to a keyboard or screen reader.
-            <button
-              type="button"
-              aria-hidden="true"
-              tabIndex={-1}
-              data-spotlight-press=""
-              className="pointer-events-auto absolute inset-0 cursor-pointer rounded-lg"
-              onClick={(event) => {
-                event.stopPropagation();
-                onPress();
-              }}
-            />
+          {shape === "hex" ? (
+            <HexRing box={box} ping={ping} pin={getPinCutout(pin, box)} />
+          ) : (
+            ping && (
+              <span className="animate-spotlight-ping pointer-events-none absolute inset-0 rounded-lg motion-reduce:animate-none" />
+            )
           )}
-          {children}
+          <div
+            className={cn(
+              "absolute inset-0 z-[1]",
+              shape === "rect" &&
+                "rounded-lg border-[3px] border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.8)]",
+            )}
+          >
+            {onPress && (
+              // The lesson's Next button says the same to a keyboard or screen reader.
+              <button
+                type="button"
+                aria-hidden="true"
+                tabIndex={-1}
+                data-spotlight-press=""
+                className="pointer-events-auto absolute inset-0 cursor-pointer rounded-lg"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onPress();
+                }}
+              />
+            )}
+            {children}
+          </div>
         </div>
       </div>
       {pointer && <SpotlightPointer box={box} />}
