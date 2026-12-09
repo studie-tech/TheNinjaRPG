@@ -610,6 +610,7 @@ export const createWorldTravelScene = async (
             ...data,
             decorationAssets: snapshot.decorations,
             terrainRegistry: snapshot.terrains,
+            mapAssets: snapshot.mapAssets,
           },
         }).finally(() => pending.delete(controller));
         if (disposed || token !== generation) {
