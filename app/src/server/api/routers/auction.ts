@@ -63,7 +63,7 @@ import {
   updateUserItemForSettleAuction,
 } from "@/queries/auction";
 import { fetchUser, findUserIdentityById, findUserRoleById } from "@/queries/profile";
-import { completeStaffAudit } from "@/queries/staffAudit";
+import { completeStaffAudit, insertAuctionRefundAudits } from "@/queries/staffAudit";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -1006,30 +1006,20 @@ const settleAuction = async (
       (await completeStaffAudit(tx, receiptId)).rowsAffected,
       "Auction receipt changed",
     );
-  for (const bid of refunds) {
-    const refundId = await prepareStaffAudit(tx, {
+  if (refunds.length) {
+    const receipts = await insertAuctionRefundAudits(tx, {
       actorId: auction.sellerId,
-      targetId: bid.bidderId,
-      allowBannedActor: true,
-      kind: "AUCTION_REFUND",
       sourceId: auction.id,
       correlationId: receiptId ?? auction.id,
-      changes: [
-        {
-          field: auction.currencyType === "MONEY" ? "bank" : "reputationPoints",
-          effect: "delta",
-          party: "target",
-          before: null,
-          after: bid.amount,
-        },
-      ],
+      field: auction.currencyType === "MONEY" ? "bank" : "reputationPoints",
+      refunds: refunds.map((bid) => ({
+        id: nanoid(),
+        targetId: bid.bidderId,
+        amount: bid.amount,
+      })),
     });
-    if (!refundId)
-      return throwAuctionSettlementConflict("Refund receipt participant unavailable");
-    requireAuctionSettlementWrite(
-      (await completeStaffAudit(tx, refundId)).rowsAffected,
-      "Refund receipt changed",
-    );
+    if (receipts.rowsAffected !== refunds.length)
+      throwAuctionSettlementConflict("Refund receipt participant unavailable");
   }
 
   return {

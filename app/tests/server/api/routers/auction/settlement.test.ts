@@ -157,6 +157,10 @@ describeWithDatabase("auction settlement", () => {
     it(`settles concurrent completions once in ${currency}`, async () => {
       await seedAuction(currency);
       const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ staffAccount: true })
+        .where(eq(userData.userId, "loser"));
       const results = await Promise.all([
         completeAuctionInternal(db, "auction"),
         completeAuctionInternal(db, "auction"),
@@ -190,6 +194,27 @@ describeWithDatabase("auction settlement", () => {
         (await db.select().from(auctionBid).where(eq(auctionBid.id, "losing-bid")))[0]
           ?.status,
       ).toBe("REFUNDED");
+      const refund = (await db.select().from(staffAudit)).find(
+        (row) => row.kind === "AUCTION_REFUND",
+      );
+      expect(refund).toMatchObject({
+        actorId: "seller",
+        actorName: "Seller",
+        actorRole: "USER",
+        actorStaffAccount: false,
+        targetId: "loser",
+        targetName: "Loser",
+        targetRole: "USER",
+        targetStaffAccount: true,
+        isPublic: true,
+        sourceId: "auction",
+        assets: [],
+        privateReason: "",
+        changes: [
+          { field: balance, effect: "delta", party: "target", before: null, after: 70 },
+        ],
+      });
+      expect(refund?.appliedAt).toBeInstanceOf(Date);
       expect(queuePush).toHaveBeenCalledTimes(1);
       expect((await completeAuctionInternal(db, "auction")).success).toBe(false);
       expect(await balances(balance)).toEqual({
@@ -651,6 +676,10 @@ describeWithDatabase("auction settlement", () => {
       bank: 0,
     }));
     await insertUsers(recipients);
+    await db
+      .update(userData)
+      .set({ role: "OWNER", isBanned: true })
+      .where(eq(userData.userId, "seller"));
     await db.insert(auctionBid).values(
       recipients.map((user, index) => ({
         id: `extra-${index}`,
@@ -667,8 +696,34 @@ describeWithDatabase("auction settlement", () => {
     expect((await db.select().from(auctionListing))[0]?.status).toBe("ACTIVE");
     expect((await db.select().from(userItem))[0]?.isInAuction).toBe(true);
     expect(queuePush).not.toHaveBeenCalled();
+    expect(await db.select().from(staffAudit)).toEqual([]);
     await insertUsers([{ userId: "refund-74", username: "Refund74", bank: 0 }]);
-    expect((await completeAuctionInternal(db, "auction")).success).toBe(true);
+    const recorded = await recordQueries(() => completeAuctionInternal(db, "auction"));
+    expect(recorded.result.success).toBe(true);
+    expect(
+      recorded.statements.filter(
+        (statement) =>
+          /^\s*(INSERT|UPDATE)/i.test(statement) && statement.includes("StaffAudit"),
+      ).length,
+    ).toBeLessThanOrEqual(3);
+    const receipts = await db.select().from(staffAudit);
+    const transfer = receipts.find((row) => row.kind === "AUCTION_TRANSFER");
+    const refundReceipts = receipts.filter((row) => row.kind === "AUCTION_REFUND");
+    expect(refundReceipts).toHaveLength(76);
+    expect(
+      refundReceipts.every(
+        (row) =>
+          row.appliedAt !== null && row.correlationId === transfer?.id && row.isPublic,
+      ),
+    ).toBe(true);
+    expect(
+      Object.fromEntries(
+        refundReceipts.map((row) => [row.targetId, row.changes[0]?.after]),
+      ),
+    ).toEqual({
+      loser: 70,
+      ...Object.fromEntries(recipients.map((user, index) => [user.userId, index + 1])),
+    });
     const delivered = await balances("bank");
     expect(delivered.seller).toBe(1095);
     for (let index = 0; index < 75; index++)

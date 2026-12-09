@@ -179,3 +179,33 @@ export const completeCurrencyAwardAudits = (
         sql`${staffAudit.appliedAt} IS NULL`,
       ),
     );
+
+/**
+ * Publish escrow refunds within their settlement transaction in one statement.
+ * Participant bans do not prevent returning funds already reserved in escrow.
+ */
+export const insertAuctionRefundAudits = (
+  client: Pick<DrizzleClient, "execute">,
+  input: {
+    actorId: string;
+    sourceId: string;
+    correlationId: string;
+    field: "bank" | "reputationPoints";
+    refunds: { id: string; targetId: string; amount: number }[];
+  },
+) =>
+  client.execute(sql`INSERT INTO ${staffAudit}
+ (id,correlationId,kind,sourceId,actorId,targetId,actorName,targetName,actorRole,targetRole,actorStaffAccount,targetStaffAccount,isPublic,changes,assets,privateReason,appliedAt)
+ SELECT refund.id,${input.correlationId},'AUCTION_REFUND',${input.sourceId},a.userId,b.userId,a.username,b.username,a.role,b.role,a.staffAccount,b.staffAccount,
+ (a.role <> 'USER' OR a.staffAccount OR b.role <> 'USER' OR b.staffAccount),
+ JSON_ARRAY(JSON_OBJECT('field',${input.field},'effect','delta','party','target','before',NULL,'after',refund.amount)),JSON_ARRAY(),'',CURRENT_TIMESTAMP(3)
+ FROM ${userData} a
+ JOIN (${sql.join(
+   input.refunds.map(
+     (row) =>
+       sql`SELECT ${row.id} AS id,${row.targetId} AS targetId,${row.amount} AS amount`,
+   ),
+   sql` UNION ALL `,
+ )}) refund ON true
+ JOIN ${userData} b ON b.userId = refund.targetId
+ WHERE a.userId = ${input.actorId}`);
