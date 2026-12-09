@@ -154,11 +154,14 @@ export const minigameRouter = createTRPCRouter({
 });
 
 /** Run tokens signed for each run game; Kessen names its match directly. */
-const RUN_TOKEN_SCHEMAS = {
+const RUN_TOKEN_SCHEMAS: Record<
+  Exclude<MinigameGame, "kessen">,
+  z.ZodType<{ userId: string; nonce: string }>
+> = {
   towerDefense: towerDefenseRunTokenSchema,
   chakraStorm: chakraStormRunTokenSchema,
   silentBlade: silentBladeRunTokenSchema,
-} satisfies Record<Exclude<MinigameGame, "kessen">, unknown>;
+};
 
 /**
  * The session a page names: the nonce of the caller's own signed run, or a Kessen match id

@@ -164,7 +164,7 @@ export const useKessenMatch = (matchId: string | null, started = false) => {
     }
     const data = sent.value;
     await reconcile(snapshot, data);
-    if (data.match)
+    if ("match" in data && data.match)
       finishTurn({
         active: data.match.status === "ACTIVE",
         status: "userPatch" in data ? data.userPatch?.status : undefined,

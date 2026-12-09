@@ -357,7 +357,7 @@ describeWithDatabase("minigame readiness plan", () => {
     expect(Object.keys(readiness.set).sort()).toEqual(["minigameSeenAt", "status"]);
     expect(readiness.user.status).toBe("AWAKE");
     expect(readiness.user.minigameSeenAt).toBeInstanceOf(Date);
-    expect(readiness.userRecovery?.activity.status).toBe("AWAKE");
+    expect(readiness.userRecovery?.activity?.status).toBe("AWAKE");
     expect(readiness.userRecovery?.userPatch ?? {}).not.toHaveProperty(
       "minigameSeenAt",
     );

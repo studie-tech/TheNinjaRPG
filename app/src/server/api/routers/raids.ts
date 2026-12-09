@@ -610,6 +610,9 @@ export const raidsRouter = createTRPCRouter({
       if (user.status === "ASLEEP") {
         return reject("You cannot ready up while sleeping");
       }
+      if (user.status === "MINIGAME") {
+        return reject("You cannot ready up while in a minigame");
+      }
       if (
         user.status === "QUEUED" &&
         queueEntry?.clanBattle?.battleType !== "RAID_BATTLE"
