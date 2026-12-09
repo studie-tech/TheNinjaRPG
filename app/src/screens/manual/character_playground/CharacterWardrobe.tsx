@@ -284,24 +284,28 @@ export function CharacterWardrobe({
             {matches
               .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
               .map((design) => {
-                const worn = categoryLayers.some(
+                const worn = categoryLayers.find(
                   (layer) => layer.enabled && layer.profile === design.id,
                 );
                 return (
                   <button
                     key={design.id}
                     type="button"
-                    aria-pressed={worn}
+                    aria-pressed={!!worn}
                     aria-label={`Wear ${wardrobeName(design.name)}`}
                     className={cn(
                       cardClass,
                       worn && "border-primary bg-accent ring-1 ring-primary",
                     )}
                     onClick={() =>
-                      onWear(
-                        design as Design & { characterConfig: CharacterDesignConfig },
-                        hand,
-                      )
+                      worn
+                        ? onSelect(worn.slot)
+                        : onWear(
+                            design as Design & {
+                              characterConfig: CharacterDesignConfig;
+                            },
+                            hand,
+                          )
                     }
                   >
                     {worn && (
