@@ -31,6 +31,78 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-spikes",
+            color: "black",
+          },
+          {
+            slot: "beard",
+            profile: "beard-full",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "open-field-vest",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "belt-double",
+            color: "red",
+          },
+          {
+            slot: "HAND_1",
+            profile: "crystal-fists",
+            color: "original",
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-vSIyNIXT4Vbgq4WrwCaNQ-main-de6b31a02872.webp",
+        "ai-sprite-20261018-vSIyNIXT4Vbgq4WrwCaNQ-thumbnail-09923a791e8b.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "olive",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "olive",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
             profile: "footarmour",
             color: "black",
             materialColors: {
