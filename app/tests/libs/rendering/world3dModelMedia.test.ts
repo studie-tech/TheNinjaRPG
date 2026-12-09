@@ -77,6 +77,57 @@ describe("3D model delivery", () => {
     }
   });
 
+  it("shares recovery from a dropped connection between model consumers", async () => {
+    const source = fixture(),
+      fetch = globalThis.fetch;
+    source.reference.url += "-connection-recovery";
+    let calls = 0;
+    globalThis.fetch = Object.assign(async () => {
+      if (++calls === 1) throw new TypeError("Failed to fetch");
+      return new Response(source.packed);
+    }, fetch);
+    const a = acquireModelMedia(source.reference),
+      b = acquireModelMedia(source.reference);
+    try {
+      const [one, two] = await Promise.all([a.resource, b.resource]);
+      expect(one).toBe(two);
+      expect(one.scene).toBeDefined();
+      expect(calls).toBe(2);
+    } finally {
+      a.release();
+      b.release();
+      globalThis.fetch = fetch;
+    }
+  });
+
+  it("does not repeat missing media or cancelled requests", async () => {
+    const source = fixture(),
+      fetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = Object.assign(async () => {
+      calls++;
+      return new Response(null, { status: 404 });
+    }, fetch);
+    try {
+      await expect(
+        readModelMedia(source.reference, new AbortController().signal),
+      ).rejects.toThrow("Could not load world media");
+      expect(calls).toBe(1);
+      const controller = new AbortController();
+      globalThis.fetch = Object.assign(async () => {
+        calls++;
+        controller.abort(new DOMException("Cancelled", "AbortError"));
+        throw controller.signal.reason;
+      }, fetch);
+      await expect(readModelMedia(source.reference, controller.signal)).rejects.toThrow(
+        "Cancelled",
+      );
+      expect(calls).toBe(2);
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+
   it("rejects corrupted delivery and excess packed or decoded data before model parsing", async () => {
     const source = fixture(),
       fetch = globalThis.fetch;
