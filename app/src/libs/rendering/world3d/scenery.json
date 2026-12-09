@@ -626,6 +626,10 @@
     {
       "image": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ61C1UvDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "profile": "camp.pouch"
+    },
+    {
+      "image": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HrNYX6nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
+      "profile": "coast.submerged-shelf"
     }
   ],
   "models": {
@@ -1363,6 +1367,16 @@
       },
       "displayHeight": 0.9195266588830484,
       "randomRotation": true
+    },
+    "coast.submerged-shelf": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyHzTD3ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "sha256": "a6068167ce6672bc77d674c45d92a8ac7882c94dd6d6b216e9e208b3d2572beb",
+        "bytes": 12096,
+        "decodedBytes": 18844
+      },
+      "displayHeight": 2.8801402203989372,
+      "randomRotation": false
     }
   }
 }
