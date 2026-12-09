@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,9 @@ import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import Modal from "@/layout/Modal";
+import type { ModerationEvidence } from "@/libs/moderation/evidence";
+import { parseHtml } from "@/utils/parse";
 import { canBanUsers } from "@/utils/permissions";
 import { humanizeConstant } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
@@ -35,6 +38,7 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
     "disagreements",
   );
   const [selectedId, setSelectedId] = useState("");
+  const inspectTrigger = useRef<HTMLButtonElement>(null);
   const [ruleFilter, setRuleFilter] = useState<
     "all" | (typeof MODERATION_REVIEW_RULES)[number]
   >("all");
@@ -164,6 +168,7 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
                   {humanizeConstant(entry.system)} ·{" "}
                   {entry.createdAt.toISOString().slice(0, 10)}
                 </p>
+                <p className="text-muted-foreground break-all">Case {entry.id}</p>
                 <p>
                   AI: {humanizeConstant(entry.predictedStatus ?? "NO_PREDICTION")} ·
                   Staff: {humanizeConstant(entry.status)}
@@ -175,8 +180,11 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
               </div>
               <Button
                 variant="outline"
-                onClick={() => setSelectedId(entry.id)}
-                aria-pressed={selectedId === entry.id}
+                onClick={(event) => {
+                  inspectTrigger.current = event.currentTarget;
+                  setSelectedId(entry.id);
+                }}
+                aria-haspopup="dialog"
               >
                 Inspect case
               </Button>
@@ -185,7 +193,15 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
         </div>
       )}
       {selectedId && (
-        <CaseReview key={selectedId} id={selectedId} filters={queryFilters} />
+        <Modal
+          title="Case evidence"
+          isOpen
+          setIsOpen={() => setSelectedId("")}
+          returnFocusRef={inspectTrigger}
+          className="sm:max-w-3xl"
+        >
+          <CaseReview key={selectedId} id={selectedId} filters={queryFilters} />
+        </Modal>
       )}
     </ContentBox>
   );
@@ -212,8 +228,7 @@ function CaseReview({
   );
   const busy = label.isPending || shadow.isPending;
   return (
-    <section className="mt-5 border-t pt-4" aria-label="Selected evaluation case">
-      <h3 className="font-semibold">Case evidence</h3>
+    <section aria-label="Selected evaluation case">
       {feedback && <FeedbackAlert feedback={feedback} />}
       {query.isPending ? (
         <Loader explanation="Loading case evidence" />
@@ -236,9 +251,7 @@ function CaseReview({
             Review the attributed evidence before opening the AI result. Missing
             account, image or battle evidence requires human verification.
           </p>
-          <pre className="my-3 max-h-96 overflow-auto rounded-md border p-3 text-xs break-words whitespace-pre-wrap">
-            {JSON.stringify(data.evidence, null, 2)}
-          </pre>
+          <CaseEvidence evidence={data.evidence} />
           <details className="my-3 text-sm">
             <summary className="cursor-pointer font-semibold">
               Original prediction and shadow result
@@ -280,8 +293,8 @@ function CaseReview({
           </Button>
           {!data.enabled && (
             <p className="mt-2 text-sm">
-              The operator can enable this pilot with MODERATION_SHADOW_ENABLED=true.
-              Staff labeling remains available.
+              Shadow evaluation is currently unavailable. Staff labeling remains
+              available.
             </p>
           )}
           <h4 className="mt-5 font-semibold">Independent label</h4>
@@ -392,4 +405,101 @@ function CaseReview({
       )}
     </section>
   );
+}
+
+function CaseEvidence({ evidence }: { evidence: ModerationEvidence }) {
+  return (
+    <div className="my-3 space-y-3 text-sm break-words">
+      <p className="text-muted-foreground">
+        {humanizeConstant(evidence.surface)} · {humanizeConstant(evidence.visibility)}
+        {evidence.reportedAuthorId && (
+          <span className="block break-all">
+            Reported author: {evidence.reportedAuthorId}
+          </span>
+        )}
+      </p>
+      <div className="rounded-md border p-3">
+        <h4 className="font-semibold">Reported content</h4>
+        {Object.keys(evidence.target).length ? (
+          Object.entries(evidence.target)
+            .filter(([key]) => !key.endsWith("Markup"))
+            .map(([key, text]) => (
+              <div key={key} className="mt-2">
+                <h5 className="font-semibold">{humanizeConstant(key)}</h5>
+                <EvidenceText text={text} markup={evidence.target[`${key}Markup`]} />
+              </div>
+            ))
+        ) : (
+          <p>No reported text is available.</p>
+        )}
+        <EvidenceLinks links={evidence.linkDestinations} />
+      </div>
+      {evidence.reporterAllegation && (
+        <div>
+          <h4 className="font-semibold">Reporter allegation · unverified</h4>
+          <p className="whitespace-pre-wrap">{evidence.reporterAllegation}</p>
+        </div>
+      )}
+      {!!evidence.evidenceLimitations.length && (
+        <div className="rounded-md border p-3">
+          <h4 className="font-semibold">Evidence limitations</h4>
+          <ul className="list-disc pl-5">
+            {evidence.evidenceLimitations.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div>
+        <h4 className="font-semibold">Conversation context · oldest first</h4>
+        <p className="text-muted-foreground">
+          Context and quoted accusations do not establish an offense. Quote attribution
+          is unverified.
+        </p>
+        {evidence.conversation.length ? (
+          <ol aria-label="Conversation messages" className="mt-2 space-y-2">
+            {evidence.conversation.map((message, index) => (
+              <li key={`${message.at}-${index}`} className="rounded-md border p-3">
+                <p className="font-semibold break-all">
+                  {message.authorId === message.displayedSpeakerId
+                    ? "Author"
+                    : "Displayed speaker"}
+                  : {message.authorName} · {message.displayedSpeakerId}
+                </p>
+                <p className="text-muted-foreground break-all">
+                  {message.authorId !== message.displayedSpeakerId && (
+                    <>Responsible author: {message.authorId}</>
+                  )}
+                  <time className="block" dateTime={message.at}>
+                    {message.at.replace("T", " ").replace(/\.\d+Z$/, " UTC")}
+                  </time>
+                </p>
+                <EvidenceText text={message.content} markup={message.quotedMarkup} />
+                <EvidenceLinks links={message.linkDestinations} />
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>No conversation context was supplied.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EvidenceText({ text, markup }: { text: string; markup?: string }) {
+  return <div className="whitespace-pre-wrap">{markup ? parseHtml(markup) : text}</div>;
+}
+
+function EvidenceLinks({ links }: { links: string[] }) {
+  return links.length ? (
+    <div className="mt-2">
+      <h5 className="font-semibold">Link destinations</h5>
+      <ul className="list-disc pl-5 break-all">
+        {links.map((url, index) => (
+          <li key={`${url}-${index}`}>{url}</li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
 }
