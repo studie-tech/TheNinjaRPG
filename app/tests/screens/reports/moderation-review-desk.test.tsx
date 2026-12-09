@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render as renderView,
+  within,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Link from "@/layout/Link";
@@ -7,6 +14,11 @@ import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import { ModerationReviewDesk } from "@/screens/reports/bot-performance/ModerationReviewDesk";
 import { stubDialog } from "../../setup/dialog";
 import { mockUserContextValue } from "../../setup/userContext";
+
+const render = (element: ReactNode) =>
+  renderView(
+    <QueryClientProvider client={new QueryClient()}>{element}</QueryClientProvider>,
+  );
 
 const filters = { days: 30, interval: "daily", surface: "all" } as const;
 const cases = vi.fn();
@@ -39,6 +51,7 @@ beforeEach(() => {
   detail.mockReset();
   label.mockReset();
   shadow.mockReset();
+  refetch.mockReset();
   cases.mockReturnValue({
     data: { cases: [entry], enabled: false, policyVersion: "content-triage-shadow-v1" },
     isPending: false,
@@ -60,6 +73,7 @@ beforeEach(() => {
         evidenceLimitations: [],
         conversation: [],
       } satisfies ModerationEvidence,
+      shadowModel: "model",
       evidenceHash: "a".repeat(64),
       eligible: true,
       canRunShadow: true,
@@ -81,12 +95,18 @@ beforeEach(() => {
     useUtils: () => ({
       reports: {
         getModerationReviewCases: { invalidate: vi.fn() },
-        getModerationReviewCase: { invalidate: vi.fn() },
+        getModerationReviewCase: { invalidate: vi.fn(), getData: () => detail().data },
       },
     }),
     reports: {
-      getModerationReviewCases: { useQuery: cases },
-      getModerationReviewCase: { useQuery: detail },
+      getModerationReviewCases: {
+        useQuery: cases,
+        _def: () => ({ path: ["reports", "getModerationReviewCases"] }),
+      },
+      getModerationReviewCase: {
+        useQuery: detail,
+        _def: () => ({ path: ["reports", "getModerationReviewCase"] }),
+      },
       labelModerationReviewCase: {
         useMutation: () => ({ mutate: label, isPending: false }),
       },
@@ -245,4 +265,33 @@ it("shows a recoverable case-list error without claiming an empty selection", ()
   const view = render(<ModerationReviewDesk filters={filters} />);
   expect(view.getByRole("alert").textContent).toContain("Could not load cases");
   expect(view.queryByText("No cases match this selection.")).toBeNull();
+});
+
+it("offers an explicit read for a retained pending shadow attempt", () => {
+  const query = detail();
+  detail.mockReturnValue({
+    ...query,
+    data: {
+      ...query.data,
+      enabled: true,
+      shadows: [
+        {
+          id: "pending",
+          state: "PENDING",
+          model: "model",
+          policyVersion: "content-triage-shadow-v1",
+        },
+      ],
+    },
+  });
+  const view = render(<ModerationReviewDesk filters={filters} />);
+  fireEvent.click(view.getByRole("button", { name: "Inspect case" }));
+  const dialog = within(view.getByRole("dialog"));
+  expect(
+    (dialog.getByRole("button", { name: "Run shadow evaluation" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(dialog.getByRole("button", { name: "Refresh result" }));
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(shadow).not.toHaveBeenCalled();
 });

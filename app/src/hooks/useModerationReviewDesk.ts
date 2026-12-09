@@ -1,34 +1,86 @@
-import { api } from "@/app/_trpc/client";
+import { getQueryKey } from "@trpc/react-query";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
+import {
+  getSavedModerationReviewCase,
+  getSavedModerationReviewCases,
+} from "@/deltas/moderationReview";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import type { MODERATION_REVIEW_RULES } from "@/validators/moderationReview";
 
-/** Bind review reconciliation to the case and filters captured when the action starts. */
+/** Bind review reconciliation to the case, filters and settled revisions captured at action start. */
 export const useModerationReviewDesk = (filters: ReviewFilters, id: string) => {
   const utils = api.useUtils();
   const feedback = useMutationFeedback();
+  const list = useQueryCacheUpdate<
+    RouterOutputs["reports"]["getModerationReviewCases"]
+  >(getQueryKey(api.reports.getModerationReviewCases, filters, "query"));
+  const detail = useQueryCacheUpdate<
+    RouterOutputs["reports"]["getModerationReviewCase"]
+  >(getQueryKey(api.reports.getModerationReviewCase, { id }, "query"));
+  const prepare = () => {
+    const detailSnapshot = detail.prepareUpdate();
+    return {
+      list: list.prepareUpdate(),
+      detail: detailSnapshot,
+      before:
+        detailSnapshot.revision === undefined
+          ? undefined
+          : utils.reports.getModerationReviewCase.getData({ id }),
+      filters,
+    };
+  };
   const reconcile = async (
-    context: { filters: ReviewFilters; id: string } | undefined,
+    result: RouterOutputs["reports"]["labelModerationReviewCase"],
+    context: ReturnType<typeof prepare> | undefined,
   ) => {
-    if (!context) return;
-    // New server-assigned review/attempt identities and eligibility require these bounded reads.
+    feedback.report(result);
+    if (!context || (!result.change && !result.reconcile && !result.success)) return;
+    const change = result.change;
     await Promise.all([
-      utils.reports.getModerationReviewCases.invalidate(context.filters),
-      utils.reports.getModerationReviewCase.invalidate({ id: context.id }),
+      list.updateCache(
+        change
+          ? (current) =>
+              getSavedModerationReviewCases(
+                current,
+                context.before,
+                change,
+                context.filters,
+              )
+          : undefined,
+        context.list,
+      ),
+      detail.updateCache(
+        change ? (current) => getSavedModerationReviewCase(current, change) : undefined,
+        context.detail,
+      ),
     ]);
   };
   const label = api.reports.labelModerationReviewCase.useMutation({
-    onMutate: () => ({ filters, id }),
-    onSuccess: async (result, _input, context) => {
-      feedback.report(result);
-      await reconcile(context);
-    },
+    onMutate: prepare,
+    onSuccess: (result, _input, context) => reconcile(result, context),
+    onError: (_error, _input, context) =>
+      reconcile(
+        {
+          success: false,
+          message: "Could not confirm the saved review. Reloading this case.",
+          reconcile: true,
+        },
+        context,
+      ),
   });
   const shadow = api.reports.runModerationShadow.useMutation({
-    onMutate: () => ({ filters, id }),
-    onSuccess: async (result, _input, context) => {
-      feedback.report(result);
-      await reconcile(context);
-    },
+    onMutate: prepare,
+    onSuccess: (result, _input, context) => reconcile(result, context),
+    onError: (_error, _input, context) =>
+      reconcile(
+        {
+          success: false,
+          message: "Could not confirm the shadow attempt. Reloading this case.",
+          reconcile: true,
+        },
+        context,
+      ),
   });
   return { label, shadow, feedback: feedback.feedback };
 };

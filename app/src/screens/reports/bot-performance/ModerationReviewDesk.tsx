@@ -274,10 +274,19 @@ function CaseReview({
                   {currentShadow.model} · {currentShadow.policyVersion}
                 </p>
                 {currentShadow.state === "PENDING" && (
-                  <p>
-                    This attempt is pending. Refresh to check its result; an interrupted
-                    attempt is retained to avoid duplicate charges.
-                  </p>
+                  <div>
+                    <p>
+                      This attempt is pending. Refresh to check its result; an
+                      interrupted attempt is retained to avoid duplicate charges.
+                    </p>
+                    <Button
+                      variant="outline"
+                      disabled={query.isFetching}
+                      onClick={() => void query.refetch()}
+                    >
+                      Refresh result
+                    </Button>
+                  </div>
                 )}
               </>
             ) : (

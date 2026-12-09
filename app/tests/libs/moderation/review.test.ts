@@ -1,9 +1,9 @@
 import { expect, it } from "bun:test";
+import { summarizeModerationEvaluation } from "@/libs/moderation/evaluation";
 import {
   constrainShadowDecision,
   moderationReviewSnapshot,
   shadowEvidenceGate,
-  summarizeModerationEvaluation,
 } from "@/libs/moderation/review";
 
 it.each(["public", "private", undefined, "invalid"])(

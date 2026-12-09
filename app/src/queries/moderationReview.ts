@@ -20,6 +20,7 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { getModerationEvaluationRoles } from "@/utils/permissions";
+import { MODERATION_SHADOW_POLICY } from "@/validators/moderationReview";
 
 /** The candidate cohort contains reported cases only; it is not a sample of all scanned posts. */
 export const listModerationReviewCases = (
@@ -61,7 +62,65 @@ export const listModerationReviewCases = (
     limit: 200,
   });
 
-/** Read immutable labels and shadow attempts for the selected cases. */
+/** Read only current evidence/policy label comparisons for the bounded case cohort. */
+export const listModerationLabelSummaries = (
+  client: Pick<DrizzleClient, "query">,
+  cohort: { id: string; evidenceHash: string }[],
+) =>
+  client.query.moderationReview.findMany({
+    columns: {
+      reportId: true,
+      evidenceHash: true,
+      policyVersion: true,
+      outcome: true,
+      rule: true,
+    },
+    where: and(
+      inArray(
+        moderationReview.reportId,
+        cohort.map((row) => row.id),
+      ),
+      inArray(
+        moderationReview.evidenceHash,
+        cohort.map((row) => row.evidenceHash),
+      ),
+      eq(moderationReview.policyVersion, MODERATION_SHADOW_POLICY),
+    ),
+  });
+
+/** Read current evidence/policy/model comparisons without reasoning or historical attempts. */
+export const listModerationShadowSummaries = (
+  client: Pick<DrizzleClient, "query">,
+  cohort: { id: string; evidenceHash: string; shadowModel: string }[],
+) =>
+  client.query.moderationShadow.findMany({
+    columns: {
+      reportId: true,
+      evidenceHash: true,
+      policyVersion: true,
+      model: true,
+      state: true,
+      disposition: true,
+      rule: true,
+    },
+    where: and(
+      inArray(
+        moderationShadow.reportId,
+        cohort.map((row) => row.id),
+      ),
+      inArray(
+        moderationShadow.evidenceHash,
+        cohort.map((row) => row.evidenceHash),
+      ),
+      inArray(moderationShadow.model, [
+        ...new Set(cohort.map((row) => row.shadowModel)),
+      ]),
+      eq(moderationShadow.policyVersion, MODERATION_SHADOW_POLICY),
+    ),
+    orderBy: [desc(moderationShadow.createdAt), desc(moderationShadow.id)],
+  });
+
+/** Read full immutable labels for the selected case detail. */
 export const listModerationLabels = (
   client: Pick<DrizzleClient, "query">,
   ids: string[],
@@ -70,6 +129,7 @@ export const listModerationLabels = (
     where: inArray(moderationReview.reportId, ids),
     orderBy: [desc(moderationReview.createdAt), desc(moderationReview.id)],
   });
+/** Read full immutable shadow evidence for the selected case detail. */
 export const listModerationShadows = (
   client: Pick<DrizzleClient, "query">,
   ids: string[],
@@ -78,10 +138,12 @@ export const listModerationShadows = (
     where: inArray(moderationShadow.reportId, ids),
     orderBy: [desc(moderationShadow.createdAt), desc(moderationShadow.id)],
   });
+/** Load the report snapshot used for evidence attribution and atomic write guards. */
 export const findModerationReviewReport = (
   client: Pick<DrizzleClient, "query">,
   id: string,
 ) => client.query.userReport.findFirst({ where: eq(userReport.id, id) });
+/** Identify prior decision makers who must recuse themselves from independent labeling. */
 export const listModerationDecisionMakers = (
   client: Pick<DrizzleClient, "selectDistinct">,
   reportId: string,
@@ -121,8 +183,8 @@ export const insertModerationReview = (
   row: typeof moderationReview.$inferInsert,
 ) =>
   client.execute(sql`
- INSERT INTO ${moderationReview} (id,reportId,reviewerId,evidenceHash,policyVersion,outcome,\`rule\`,rationale)
- SELECT ${row.id},${row.reportId},${row.reviewerId},${row.evidenceHash},${row.policyVersion},${row.outcome},${row.rule},${row.rationale}
+ INSERT INTO ${moderationReview} (id,reportId,reviewerId,evidenceHash,policyVersion,outcome,\`rule\`,rationale,createdAt)
+ SELECT ${row.id},${row.reportId},${row.reviewerId},${row.evidenceHash},${row.policyVersion},${row.outcome},${row.rule},${row.rationale},${row.createdAt ?? new Date()}
  FROM ${userReport} JOIN ${userData} reviewer ON reviewer.userId = ${row.reviewerId}
  WHERE ${reviewSnapshotGuard(report)} AND reviewer.isBanned = false
  AND reviewer.role IN (${sql.join(
@@ -139,8 +201,8 @@ export const claimModerationShadow = (
   row: typeof moderationShadow.$inferInsert,
 ) =>
   client.execute(sql`
- INSERT INTO ${moderationShadow} (id,reportId,requestedById,evidenceHash,policyVersion,model)
- SELECT ${row.id},${row.reportId},${row.requestedById},${row.evidenceHash},${row.policyVersion},${row.model}
+ INSERT INTO ${moderationShadow} (id,reportId,requestedById,evidenceHash,policyVersion,model,createdAt)
+ SELECT ${row.id},${row.reportId},${row.requestedById},${row.evidenceHash},${row.policyVersion},${row.model},${row.createdAt ?? new Date()}
  FROM ${userReport} JOIN ${userData} requester ON requester.userId = ${row.requestedById}
  WHERE ${reviewSnapshotGuard(report)} AND requester.isBanned = false
  AND requester.role IN (${sql.join(
@@ -155,12 +217,18 @@ export const finishModerationShadow = (
   id: string,
   values: Pick<
     typeof moderationShadow.$inferInsert,
-    "state" | "disposition" | "rule" | "reasoning"
+    "state" | "disposition" | "rule" | "reasoning" | "completedAt"
   >,
 ) =>
   client
     .update(moderationShadow)
-    .set({ ...values, completedAt: new Date() })
+    .set({
+      state: values.state,
+      disposition: values.disposition,
+      rule: values.rule,
+      reasoning: values.reasoning,
+      completedAt: values.completedAt ?? new Date(),
+    })
     .where(and(eq(moderationShadow.id, id), eq(moderationShadow.state, "PENDING")));
 
 /** Remove moderation artifacts before their source reports or reviewer/requester accounts are deleted. */
@@ -182,6 +250,7 @@ export const deleteModerationReviewsForUser = (
       ),
     ),
   );
+/** Remove attempts owned by a deleted account or attached to its deleted reports. */
 export const deleteModerationShadowsForUser = (
   client: Pick<DrizzleClient, "delete" | "select">,
   id: string,
@@ -210,6 +279,7 @@ export const renameModerationReviewUser = (
     .update(moderationReview)
     .set({ reviewerId: to })
     .where(eq(moderationReview.reviewerId, from));
+/** Preserve shadow request ownership when a staff character ID changes. */
 export const renameModerationShadowUser = (
   client: Pick<DrizzleClient, "update">,
   from: string,

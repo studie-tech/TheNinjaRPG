@@ -12,7 +12,11 @@ import {
 import { env } from "@/env/server.mjs";
 import { moderationReviewSnapshot } from "@/libs/moderation/review";
 import * as moderator from "@/libs/moderator";
-import { insertModerationReview } from "@/queries/moderationReview";
+import {
+  insertModerationReview,
+  listModerationLabelSummaries,
+  listModerationShadowSummaries,
+} from "@/queries/moderationReview";
 import { reportsRouter } from "@/server/api/routers/reports";
 import * as budget from "@/server/utils/moderationShadow";
 import { MODERATION_SHADOW_POLICY } from "@/validators/moderationReview";
@@ -149,7 +153,11 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
     },
   );
   it("records one immutable independent label and leaves sanctions untouched", async () => {
-    expect((await label()).success).toBe(true);
+    const saved = await label();
+    expect(saved.success).toBe(true);
+    expect(saved.change?.review).toEqual(
+      (await (await getTestDatabase()).select().from(moderationReview))[0],
+    );
     expect((await label()).success).toBe(false);
     const db = await getTestDatabase();
     expect(await db.select().from(moderationReview)).toHaveLength(1);
@@ -163,7 +171,7 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
     expect(
       await (await caller("reporter")).getModerationReviewCase({ id: "case" }),
     ).toMatchObject({ eligible: false, canRunShadow: true });
-    expect((await label("reporter")).success).toBe(false);
+    expect(await label("reporter")).toMatchObject({ success: false, reconcile: true });
     const db = await getTestDatabase();
     await db.insert(userReportComment).values({
       id: "decision",
@@ -209,7 +217,10 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
       .update(userReport)
       .set({ reason: "Changed report evidence" })
       .where(eq(userReport.id, "case"));
-    expect((await label("reviewer", hash)).success).toBe(false);
+    expect(await label("reviewer", hash)).toMatchObject({
+      success: false,
+      reconcile: true,
+    });
   });
   it("guards the final INSERT against a change after the server read", async () => {
     const db = await getTestDatabase();
@@ -276,6 +287,56 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
       state: "COMPLETE",
     });
   });
+  it("keeps full rationale in detail while returning compact cohort shadow state", async () => {
+    const api = await caller();
+    await label();
+    vi.spyOn(moderator, "generateShadowModerationDecision").mockResolvedValue({
+      disposition: "REVIEW",
+      rule: "HARASSMENT",
+      reasoning: "r".repeat(4000),
+    });
+    const result = await api.runModerationShadow({
+      id: "case",
+      evidenceHash: (await detail()).evidenceHash,
+    });
+    expect(result.change?.shadow).toEqual(
+      (await (await getTestDatabase()).select().from(moderationShadow))[0],
+    );
+    const cohort = await api.getModerationReviewCases({ category: "all" });
+    expect(cohort.cases[0]?.shadow).toEqual({ state: "COMPLETE" });
+    expect(cohort.evaluation).toMatchObject({ supportedReview: 1, evaluated: 1 });
+    const full = await detail();
+    const db = await getTestDatabase();
+    const storedReview = (await db.select().from(moderationReview))[0]!;
+    const storedShadow = (await db.select().from(moderationShadow))[0]!;
+    await db.insert(moderationReview).values([
+      {
+        ...storedReview,
+        id: "old-evidence-label",
+        reviewerId: "second",
+        evidenceHash: "b".repeat(64),
+      },
+      { ...storedReview, id: "old-policy-label", policyVersion: "old-policy" },
+    ]);
+    await db.insert(moderationShadow).values([
+      { ...storedShadow, id: "old-evidence-shadow", evidenceHash: "b".repeat(64) },
+      { ...storedShadow, id: "old-policy-shadow", policyVersion: "old-policy" },
+      { ...storedShadow, id: "old-model-shadow", model: "retired-model" },
+    ]);
+    const selection = [
+      { id: full.id, evidenceHash: full.evidenceHash, shadowModel: full.shadowModel },
+    ];
+    const [labels, shadows] = await Promise.all([
+      listModerationLabelSummaries(db, selection),
+      listModerationShadowSummaries(db, selection),
+    ]);
+    expect(labels).toHaveLength(1);
+    expect(shadows).toHaveLength(1);
+    expect(labels[0]).not.toHaveProperty("rationale");
+    expect(shadows[0]).not.toHaveProperty("reasoning");
+    expect(full.shadows[0]?.reasoning).toHaveLength(4000);
+    expect(full.labels[0]?.rationale).toContain("harassment rule");
+  });
   it("fails closed when the pilot is disabled or its shared allowance is exhausted", async () => {
     const model = vi.spyOn(moderator, "generateShadowModerationDecision");
     const hash = (await detail()).evidenceHash;
@@ -302,11 +363,15 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
     const hash = (await detail()).evidenceHash;
     const api = await caller();
     expect(
-      (await api.runModerationShadow({ id: "case", evidenceHash: hash })).success,
-    ).toBe(false);
+      await api.runModerationShadow({ id: "case", evidenceHash: hash }),
+    ).toMatchObject({
+      success: false,
+      change: { shadow: { state: "ERROR", disposition: null } },
+      reconcile: false,
+    });
     expect(
-      (await api.runModerationShadow({ id: "case", evidenceHash: hash })).success,
-    ).toBe(false);
+      await api.runModerationShadow({ id: "case", evidenceHash: hash }),
+    ).toMatchObject({ success: false, reconcile: true });
     expect(model).toHaveBeenCalledTimes(1);
     expect(
       (await (await getTestDatabase()).select().from(moderationShadow))[0],
