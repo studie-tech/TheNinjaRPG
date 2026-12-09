@@ -1179,3 +1179,43 @@ it("keeps the single-shoulder wrap and back-carried staff on the monk's exact ar
     }),
   ).toBe(player);
 });
+
+it("keeps the fitted tank and arm markings scoped to the fighter's exact artwork", () => {
+  const image =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-user_2ue4TutSeewDxpR7CqT4IhC7b-main-91bcad7dfc8a.webp";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "fitted-tank-top",
+    materialColors: { cloth: "black", trim: "black", secondary: "black" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "TATTOO")).toMatchObject({
+    profile: "spiral-arm-ink",
+    color: "black",
+  });
+  expect(look?.layers.find((layer) => layer.slot === "facialHair")?.profile).toBe(
+    "beard-full",
+  );
+  expect(
+    look?.layers.some((layer) => layer.slot === "HAND_1" || layer.slot === "HAND_2"),
+  ).toBe(false);
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-user_2ue4TutSeewDxpR7CqT4IhC7b-thumbnail-9dc6bff2bb18.png?width=128",
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
