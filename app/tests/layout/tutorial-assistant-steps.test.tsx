@@ -1576,6 +1576,49 @@ describe("a round without pointers", () => {
     expect(hole()).toBeTruthy();
   });
 
+  it("counts a detour taken while Activity is collapsed", async () => {
+    const view = show(index, { earnedExperience: 2000 }, "/profile", assignXp);
+    await waitFor(() => lesson(view, step.title));
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+    navigate(view, "/users");
+    navigate(view, "/profile");
+    fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
+    await waitFor(() => lesson(view, step.title));
+    await waitFor(() => expect(hole()).toBeTruthy());
+  });
+
+  it("asks only for the level once nothing is left to assign, before any pointers", async () => {
+    const view = show(
+      index,
+      { earnedExperience: 0, level: 3 },
+      "/profile",
+      <Target id="tutorial-level-up-btn" />,
+    );
+    const region = await waitFor(() => lesson(view, step.title));
+    expect(region.textContent).toContain(
+      textOf(parseHtml(String(pointers.onceAssigned.description))),
+    );
+    expect(region.textContent).toContain(String(pointers.onceAssigned.action));
+    expect(region.textContent).not.toContain("Assign your experience");
+    expect(hole()).toBeFalsy();
+  });
+
+  it("opens the Character tab for a lost player whose Level up waits there", async () => {
+    const view = show(index, { earnedExperience: 0, level: 3 }, "/profile");
+    await waitFor(() => lesson(view, step.title));
+    navigate(view, "/users", <Target id="tutorial-profile" />);
+    await waitFor(() => expect(hole()).toBeTruthy());
+    // Back on the profile, on a tab other than Character, which holds Level up.
+    navigate(view, "/profile", <Target id="tutorial-Character" />);
+    const region = await waitFor(() => {
+      const shown = lesson(view, step.title);
+      expect(shown.textContent).toContain("Open the Character tab.");
+      return shown;
+    });
+    expect(region.textContent).not.toContain("Tap Profile in the main menu.");
+    expect(hole()).toBeTruthy();
+  });
+
   it("points the way again once the player has idled past the reading time", () => {
     vi.useFakeTimers();
     const lostMs = Math.ceil((lessonReadingSeconds(step) + 20) * 1000);

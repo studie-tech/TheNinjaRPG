@@ -162,7 +162,10 @@ export interface TutorialStepConfig {
       | "sidebarDescription"
       | "revealId"
     >;
-    /** What Lemu says on `pages` once nothing is left to assign: only the level is. */
+    /**
+     * What Lemu says once nothing is left to assign, with or without pointers: only the
+     * level is.
+     */
     onceAssigned: Pick<TutorialStepConfig, "description" | "action">;
   };
   onCombatWin?: string;
@@ -248,14 +251,19 @@ const levelUpTarget = {
   elementActions: { "tutorial-level-up-modal-proceed": "Tap Awesome! to level up." },
 };
 // The pointers a round of assigning and levelling brings back: Level up and its
-// confirmation, the experience page's choice, then Assign XP; and the pages on its way.
+// confirmation, the experience page's choice, then Assign XP, and the profile's Character
+// tab, which holds Level up, from its other tabs; and the pages on its way.
 const assignAndLevelUpPointers = {
   elementIds: [
     ...levelUpTarget.elementIds,
     ...assignElements,
     "tutorial-unassigned-stats",
+    "tutorial-Character",
   ],
-  elementActions: levelUpTarget.elementActions,
+  elementActions: {
+    ...levelUpTarget.elementActions,
+    "tutorial-Character": "Open the Character tab.",
+  },
   pages: ["/profile", "/profile/experience"],
   wayPage: "/profile/experience",
 };
