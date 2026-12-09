@@ -129,6 +129,7 @@ export const PUBLIC_PAGE_ROUTES = [
   "/manual/staff",
   "/manual/staff/applications",
   "/manual/staff/applications/[applicationId]",
+  "/manual/staff/audit",
   "/manual/title",
   "/manual/title/edit/[titleid]",
   "/manual/tournaments",
