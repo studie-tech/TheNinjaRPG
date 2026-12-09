@@ -322,8 +322,8 @@ export const kageDefenseProcedures = {
           return {
             success: true,
             message: hall.village.kage?.isAi
-              ? "Checked in. Remain awake and start the title fight at the appointed time."
-              : "Checked in. Remain awake; the Kage starts the battle.",
+              ? "Checked in. Stay available and start the title fight at the appointed time."
+              : "Checked in. Stay available; the Kage starts the battle.",
             ...getKageDefenseCheckInUserUpdate(),
           };
         },

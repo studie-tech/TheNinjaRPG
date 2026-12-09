@@ -22,6 +22,7 @@ import {
   UserStatuses,
 } from "@/drizzle/constants";
 import { type UserData, userData } from "@/drizzle/schema";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
@@ -823,7 +824,7 @@ export const travelRouter = createTRPCRouter({
       } else {
         const latest = await fetchUser(ctx.drizzle, ctx.userId);
         if (latest.status !== "AWAKE") {
-          return errorResponse(`Status is: ${latest.status.toLowerCase()}`);
+          return errorResponse(actionStatusMessage(latest.status));
         } else if (latest.sector !== departureSector) {
           return errorResponse("Your location changed; please try again");
         } else {

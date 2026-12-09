@@ -10,6 +10,7 @@ export const actionStatusMessage = (status: UserStatus, name = "You") => {
     TRAVEL: "traveling. Finish traveling before taking this action",
     BATTLE: "in battle. Finish the battle before taking this action",
     QUEUED: "queued for battle. Leave the queue before taking this action",
+    MINIGAME: "in a minigame. Leave the minigame first",
   };
   return `${name} ${are} ${states[status]}.`;
 };
@@ -20,9 +21,13 @@ export const AUTO_WAKE_MESSAGE = "This action woke you up.";
 export const AUTO_CHECKOUT_MESSAGE =
   "This action checked you out of the hospital for free.";
 
+/** Confirmed notice of an action that ended the player's minigame protection. */
+export const AUTO_LEAVE_MINIGAME_MESSAGE = "This action ended your minigame.";
+
 /**
  * Admit explicit recovery attempts, respecting the sleep preference. Hospital affordability
  * is checked by the server, so a hospitalized actor may still receive a checkout rejection.
+ * An action from a minigame ends the minigame's protection.
  */
 export const canAttemptAwakeAction = (
   user: { status: UserStatus; autoWakeUp?: boolean } | null | undefined,
@@ -30,6 +35,7 @@ export const canAttemptAwakeAction = (
   !!user &&
   (user.status === "AWAKE" ||
     user.status === "HOSPITALIZED" ||
+    user.status === "MINIGAME" ||
     (user.status === "ASLEEP" && user.autoWakeUp !== false));
 
 /** Project availability for client-side prerequisite hints; the server validates real status. */

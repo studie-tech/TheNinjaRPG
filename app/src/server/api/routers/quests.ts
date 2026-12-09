@@ -33,7 +33,7 @@ import {
   userData,
   userPet,
 } from "@/drizzle/schema";
-import { actionPrerequisiteUser } from "@/libs/actionReadiness";
+import { actionPrerequisiteUser, actionStatusMessage } from "@/libs/actionReadiness";
 import {
   deletedReason,
   editedReason,
@@ -1524,7 +1524,7 @@ export const questsRouter = createTRPCRouter({
         user.status !== "AWAKE" &&
         !(isBetweenPyramidBattles(user) && isolatedRun?.questId === input.questId)
       ) {
-        return errorResponse("Must be awake to finish quests");
+        return errorResponse(actionStatusMessage(user.status));
       }
       if (
         user.questParty?.questId === input.questId &&

@@ -6,6 +6,7 @@ import {
   SUPPLY_REQUEST_PAYOUT_PERCENT,
 } from "@/drizzle/constants";
 import type { Item, UserData, UserItem } from "@/drizzle/schema";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 import { periodStart } from "@/utils/time";
 
 /** Select the profession XP field used to credit a supply submission. */
@@ -67,7 +68,7 @@ export const supplyRequestBlockMessage = (
   now = new Date(),
 ) => {
   if (user.isBanned) return "Banned characters cannot submit supplies.";
-  if (user.status !== "AWAKE") return "You must be awake to submit supplies.";
+  if (user.status !== "AWAKE") return actionStatusMessage(user.status);
   if (user.sector !== MAP_WAKE_ISLAND_SECTOR)
     return "Visit the Administration Building on Wake Island to submit supplies.";
   if (!user.occupation)

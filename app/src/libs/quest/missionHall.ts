@@ -340,6 +340,8 @@ export const questProgressBlockedMessage = (
       return "You are in battle. Finish the battle to continue this quest.";
     case "QUEUED":
       return "You are queued for battle. Leave the queue to continue this quest.";
+    case "MINIGAME":
+      return "You are in a minigame. Leave it to continue this quest.";
   }
 };
 

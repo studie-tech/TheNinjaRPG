@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { QUEST_PARTY_TYPES } from "@/drizzle/constants";
 import { type Quest, questParty, userData } from "@/drizzle/schema";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 import { questCoopParty, transitionCoopParty } from "@/libs/coop";
 import { isQuestComplete } from "@/libs/objectives";
 import { getServerPusher } from "@/libs/pusher";
@@ -565,7 +566,7 @@ const teamQuestBlock = (
   definition: Quest | undefined,
 ) => {
   if (user.isBanned || user.isAi) return "You cannot join quest teams";
-  if (user.status !== "AWAKE") return "You must be awake to join a quest team";
+  if (user.status !== "AWAKE") return actionStatusMessage(user.status);
   if (
     !definition?.teamEnabled ||
     !QUEST_PARTY_TYPES.some((type) => type === definition.questType)

@@ -1,4 +1,5 @@
 import { getUserProgressionUpdate } from "@/deltas/profile";
+import type { UserStatus } from "@/drizzle/constants";
 import type { fetchUpdatedUser } from "@/routers/profile";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
@@ -54,7 +55,7 @@ export const confirmRaidBattleUpdate = (
 export const getRaidQueueExpectedUpdate = ({
   userStatus,
 }: {
-  userStatus: "AWAKE" | "HOSPITALIZED" | "TRAVEL" | "BATTLE" | "QUEUED" | "ASLEEP";
+  userStatus: UserStatus;
 }) => ({
   userDelta: {},
   userExpected: { status: userStatus },

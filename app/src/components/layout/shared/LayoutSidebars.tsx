@@ -675,6 +675,7 @@ const UNAVAILABLE_STATUS_LABELS: Partial<Record<UserStatus, string>> = {
   ASLEEP: "Asleep",
   TRAVEL: "Travelling",
   QUEUED: "Queued",
+  MINIGAME: "In a minigame",
 };
 
 /** Phone-sized hit area around each header icon; the frames' desktop bars keep it compact. */
