@@ -71,7 +71,7 @@ describeWithDatabase("battle AI control preference scope", () => {
       for (const enabled of [true, true, false, false]) {
         expect(
           await caller.toggleAutoCombat({ battleId: BATTLE, enabled }),
-        ).toMatchObject({ success: true, userPatch: {} });
+        ).toMatchObject({ success: true, userPatch: {}, preferenceSaveFailed: false });
         const saved = (await db.query.battle.findFirst({
           where: eq(battle.id, BATTLE),
         }))!;
@@ -140,7 +140,11 @@ describeWithDatabase("battle AI control preference scope", () => {
         enabled: true,
         rememberPvpDefault: true,
       }),
-    ).toMatchObject({ success: true, userPatch: { defaultAutoCombat: true } });
+    ).toMatchObject({
+      success: true,
+      userPatch: { defaultAutoCombat: true },
+      preferenceSaveFailed: false,
+    });
     const profile = (await db.query.userData.findFirst({
       where: eq(userData.userId, USER),
     }))!;
