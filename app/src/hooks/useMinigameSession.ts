@@ -31,8 +31,9 @@ const LAPSE_MS = MINIGAME_LAPSE_MINUTES * 60_000;
 
 /**
  * The minigame protection of one game page. The page names its session (`track`), and
- * the hook enters protection after a start, reports in every 2.5 minutes while the page is
- * visible, and maps each answer to one of four states. Requests are ordered by one
+ * the hook enters protection after a start, reports in when the session is named and then
+ * every 2.5 minutes while the page is visible and the profile holds MINIGAME, and maps each
+ * answer to one of four states. Requests are ordered by one
  * counter: no stamp is sent while an `enter` or `leave` is pending, and an answer older
  * than the latest `enter`, `leave` or end request is dropped. Claims and match ends call
  * `end` first, which waits for a pending `enter`. Restricted ranks and guests never
@@ -210,9 +211,11 @@ export const useMinigameSession = (game: MinigameGame) => {
         await waiting.done;
       }
       // Hiding first stops the reporting; the leave's own answer still patches the profile.
+      const leaving = sessionRef.current;
       if (next === "hidden") show({ state: "hidden" });
       await sendBarrier("leave", () => leaveNow({ originSocketId: socketId }));
-      if (next === "hidden") endedRef.current = true;
+      // A session tracked while the leave was in flight is not ended by its answer.
+      if (next === "hidden" && sessionRef.current === leaving) endedRef.current = true;
     },
     [enabled, leaveNow, sendBarrier, show, socketId],
   );
@@ -249,9 +252,13 @@ export const useMinigameSession = (game: MinigameGame) => {
     [pauseUnlessUnprotected, show],
   );
 
-  const reportsIn = enabled && !!session && view.state !== "hidden";
+  // Only a MINIGAME status has anything to report: a page that is not protected (outside
+  // an eligible place, or after a leave) stops stamping until an enter, a Resume or a
+  // profile refetch shows MINIGAME again.
+  const reportsIn =
+    enabled && !!session && view.state !== "hidden" && profile?.status === "MINIGAME";
 
-  // Report in on mount, whenever the page becomes visible, and every interval while visible.
+  // Report in whenever the page becomes visible and every interval while visible.
   useEffect(() => {
     if (!reportsIn) return;
     let timer: ReturnType<typeof setInterval> | undefined;

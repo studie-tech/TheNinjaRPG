@@ -335,7 +335,8 @@ function KessenHall() {
     if (
       id === null &&
       match.match?.status === "ACTIVE" &&
-      match.minigame.state === "protected"
+      // Protected or paused (reconnecting): the player may still hold MINIGAME.
+      (match.minigame.state === "protected" || match.minigame.state === "paused")
     )
       void match.minigame.leave("hidden");
     setChosenMatchId(id);

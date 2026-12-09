@@ -157,12 +157,17 @@ describe("states", () => {
     expect(result.current.isAvailable).toBe(false);
   });
 
-  it("keeps the unprotected reason on a paused answer, and stamps but never enters", async () => {
-    const { result } = render();
+  it("stops reporting in while not protected and keeps the unprotected reason", async () => {
+    const { result, rerender } = render();
     act(() => result.current.track("token-1", "enter"));
     await answer("enter", awakeAnswer("sleepLocation"));
     expect(result.current.state).toBe("unprotected");
     expect(result.current.reason).toBe("sleepLocation");
+    act(() => becomeVisible());
+    expect(kinds()).toEqual(["enter"]);
+    // Another tab entered: the profile shows MINIGAME, and reporting resumes, never entering.
+    status = "MINIGAME";
+    rerender();
     act(() => becomeVisible());
     expect(kinds()).toEqual(["enter", "seen"]);
     await answer("seen", awakeAnswer());
@@ -229,6 +234,7 @@ describe("states", () => {
 
 describe("interleavings", () => {
   it("sends no stamp while an enter or leave is pending", async () => {
+    status = "MINIGAME";
     const { result } = render();
     act(() => result.current.track("token-1", "enter"));
     act(() => becomeVisible());
@@ -273,6 +279,7 @@ describe("interleavings", () => {
   });
 
   it("drops a stamp in flight when a Kessen turn starts and keeps reporting in", async () => {
+    status = "MINIGAME";
     const { result } = render();
     act(() => result.current.track("match-1", "stamp"));
     await answer("seen", protectedAnswer);
@@ -297,6 +304,7 @@ describe("interleavings", () => {
   });
 
   it("never lets a late protected answer overwrite a confirmed leave", async () => {
+    status = "MINIGAME";
     const { result } = render();
     act(() => result.current.track("token-1", "stamp"));
     await answer("seen", protectedAnswer);
@@ -337,6 +345,37 @@ describe("interleavings", () => {
     expect(result.current.state).toBe("hidden");
   });
 
+  it("keeps a session tracked while a leave was in flight", async () => {
+    status = "MINIGAME";
+    const { result } = render();
+    act(() => result.current.track("token-1", "stamp"));
+    await answer("seen", protectedAnswer);
+    act(() => void result.current.leave("hidden"));
+    // The new session's first stamp waits for the leave; it then reports in as usual.
+    act(() => result.current.track("token-2", "stamp"));
+    await answer("leave", awakeAnswer());
+    act(() => becomeVisible());
+    expect(last("seen")?.input).toMatchObject({ session: "token-2" });
+    await answer("seen", protectedAnswer);
+    expect(result.current.state).toBe("protected");
+  });
+
+  it("runs no interval while the profile is not MINIGAME", async () => {
+    const intervals: number[] = [];
+    const original = globalThis.setInterval;
+    vi.spyOn(globalThis, "setInterval").mockImplementation(((
+      handler: () => void,
+      timeout?: number,
+    ) => {
+      intervals.push(timeout ?? 0);
+      return original(handler, timeout);
+    }) as typeof setInterval);
+    const { result } = render();
+    act(() => result.current.track("token-1", "stamp"));
+    await answer("seen", awakeAnswer());
+    expect(intervals).not.toContain(MINIGAME_STAMP_INTERVAL_MS);
+  });
+
   it("calls leave for a discarded run and stays hidden", async () => {
     const { result } = render();
     act(() => result.current.track("token-1", "stamp"));
@@ -373,6 +412,7 @@ describe("interleavings", () => {
   });
 
   it("ignores a refetch that started before the latest request", async () => {
+    status = "MINIGAME";
     const { result } = render();
     act(() => result.current.track("token-1", "stamp"));
     await answer("seen", protectedAnswer);
@@ -395,6 +435,7 @@ describe("interleavings", () => {
   });
 
   it("keeps reporting in on the interval while visible", async () => {
+    status = "MINIGAME";
     const intervals: number[] = [];
     const original = globalThis.setInterval;
     vi.spyOn(globalThis, "setInterval").mockImplementation(((
