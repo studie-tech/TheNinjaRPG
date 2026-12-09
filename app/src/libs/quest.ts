@@ -1526,8 +1526,9 @@ const onboardingStateValue = (user: TrackerUser, task: OnboardingStateTask) => {
           ? 0
           : undefined;
     case "job_contract_completed": {
-      // Hunting and gathering jobs work through contract quests; a crafter's job is
-      // crafting itself, so any crafting experience counts as a finished contract.
+      // Gathering jobs (and legacy hunting) work through contract quests; hunters finish
+      // habitat contracts, which leave no quest history; a crafter's job is crafting
+      // itself, so any crafting experience counts as a finished contract.
       const contracts = user.completedQuests.reduce(
         (total, history) =>
           history.questType === "hunting" || history.questType === "gathering"
@@ -1535,7 +1536,11 @@ const onboardingStateValue = (user: TrackerUser, task: OnboardingStateTask) => {
             : total,
         0,
       );
-      return contracts + (user.craftingExperience > 0 ? 1 : 0);
+      return (
+        contracts +
+        Number(user.huntingContractsCompleted ?? 0) +
+        (user.craftingExperience > 0 ? 1 : 0)
+      );
     }
   }
 };

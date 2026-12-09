@@ -219,7 +219,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   job_contract_completed: {
     page: "/occupation",
-    how: "Contracts are your trade's daily work.",
+    how: "Contracts are your trade's daily work. A hunting contract counts once you win its last hunt; for crafters, any crafted item counts.",
     action: "Complete a job contract.",
     targets: [],
   },

@@ -3,6 +3,7 @@ import {
   dungeon,
   dungeonMember,
   dungeonRun,
+  huntingReceipt,
   quest,
   raidParticipation,
   userData,
@@ -18,7 +19,15 @@ import {
 
 describeWithDatabase("achievement completion receipts", () => {
   beforeEach(async () =>
-    resetTables(dungeon, dungeonMember, dungeonRun, quest, raidParticipation, userData),
+    resetTables(
+      dungeon,
+      dungeonMember,
+      dungeonRun,
+      huntingReceipt,
+      quest,
+      raidParticipation,
+      userData,
+    ),
   );
 
   it("counts each successful dungeon and defeated raid once for its contributors", async () => {
@@ -78,5 +87,47 @@ describeWithDatabase("achievement completion receipts", () => {
       expect(Number(other?.dungeonsCompleted)).toBe(0);
       expect(Number(other?.raidsCompleted)).toBe(1);
     }
+  });
+
+  it("counts each hunting contract finished by its last allowed victory", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([{ userId: "hunter" }, { userId: "other" }]);
+    const receipt = (
+      battleId: string,
+      userId: string,
+      outcome: "Won" | "Lost",
+      remaining: number,
+    ) => ({
+      battleId,
+      userId,
+      contractId: "contract",
+      createdAt: new Date(),
+      result: {
+        battleId,
+        outcome,
+        contractName: "Boar",
+        experience: 0,
+        totalExperience: 0,
+        remaining,
+        cooldownUntil: null,
+        materials: [],
+      },
+    });
+    await db
+      .insert(huntingReceipt)
+      .values([
+        receipt("b1", "hunter", "Won", 1),
+        receipt("b2", "hunter", "Won", 0),
+        receipt("b3", "hunter", "Lost", 0),
+        receipt("b4", "hunter", "Won", 0),
+        receipt("b5", "other", "Won", 2),
+      ]);
+    const users = await db.query.userData.findMany({
+      extras: (table) => activityCompletionExtras(table.userId),
+    });
+    const hunter = users.find((user) => user.userId === "hunter");
+    const other = users.find((user) => user.userId === "other");
+    expect(Number(hunter?.huntingContractsCompleted)).toBe(2);
+    expect(Number(other?.huntingContractsCompleted)).toBe(0);
   });
 });
