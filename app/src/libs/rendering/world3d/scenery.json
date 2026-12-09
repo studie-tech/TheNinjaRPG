@@ -630,6 +630,38 @@
     {
       "image": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HrNYX6nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
       "profile": "coast.submerged-shelf"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzwLHjIqY7EeYLC1pXB0nTPo9vMg35tkqhJm6O",
+      "profile": "wreck.skyglass.anchor"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzpAzB3mCToatIj3q1EcUVmCM7KRrQ2d4ObS0H",
+      "profile": "wreck.skyglass.cargo"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzxsHhnwDZouNGF4UVirBmDjJE9Av510SeWbdK",
+      "profile": "wreck.skyglass.figurehead"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIztljhplzGhyvTwHIbs5xCj3PVfDMUm2z4pn6u",
+      "profile": "wreck.skyglass.hull"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzs2e9kBrlLAVWTe9qjz8XnkCBJ1UNaci4Gx5d",
+      "profile": "wreck.skyglass.kelp"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzOlC4l4XzoIuGqYDf1svPE609d34JeMUQBS8i",
+      "profile": "wreck.skyglass.lantern"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz52O7eSk4sAT0ftkQShaR5EpVFJWLueXM6co2",
+      "profile": "wreck.skyglass.mast"
+    },
+    {
+      "image": "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz48ar73ZAqlIcWXTdkU8Gpz39eEjMFSVxv7r6",
+      "profile": "wreck.skyglass.planks"
     }
   ],
   "models": {
@@ -1376,6 +1408,86 @@
         "decodedBytes": 18844
       },
       "displayHeight": 2.8801402203989372,
+      "randomRotation": false
+    },
+    "wreck.skyglass.anchor": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvfb7w1nEmSnXwslYEpV1yOeNL8gMtqhjPdf3",
+        "bytes": 134629,
+        "sha256": "3da2f30678158006ae7906532264932e5cbbfbe7f2ff1cc0d49ce0758cc5573d",
+        "decodedBytes": 143936
+      },
+      "displayHeight": 1.6752586463412331,
+      "randomRotation": false
+    },
+    "wreck.skyglass.cargo": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJc73ZUGSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
+        "bytes": 111109,
+        "sha256": "3ecefbf1e8fbc61393b31cb325e53a449d84c0d9c5a283bc8a7ee4f30af7c9e5",
+        "decodedBytes": 116688
+      },
+      "displayHeight": 2.200645508465713,
+      "randomRotation": false
+    },
+    "wreck.skyglass.figurehead": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyUgrZKukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+        "bytes": 113933,
+        "sha256": "dbe2f7d8eab81898ea90537ccd52de8998cc58754fd1744587b7b548bdd9a2f3",
+        "decodedBytes": 119536
+      },
+      "displayHeight": 2.0129343067203553,
+      "randomRotation": false
+    },
+    "wreck.skyglass.hull": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeQ5JHVyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 140056,
+        "sha256": "00c6660a0b1edb4a8dda48b653d09c51dd883525d2cae218bc129c55ebc0923d",
+        "decodedBytes": 150836
+      },
+      "displayHeight": 2.0013988542856658,
+      "randomRotation": false
+    },
+    "wreck.skyglass.kelp": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5AkgxY797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+        "bytes": 102868,
+        "sha256": "79d37441ba829b3448158935864969b7ca03e8399bb6d2196d9b2cf6f0ea318d",
+        "decodedBytes": 108712
+      },
+      "displayHeight": 2.081619915251509,
+      "randomRotation": false
+    },
+    "wreck.skyglass.lantern": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeJboQEyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
+        "bytes": 132314,
+        "sha256": "9fab81d280759f55810babe47bc5077d63105feeebc786369185089ae82ae0c0",
+        "decodedBytes": 140848
+      },
+      "displayHeight": 2.126698627791908,
+      "randomRotation": false
+    },
+    "wreck.skyglass.mast": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuRLAN4CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
+        "bytes": 170581,
+        "sha256": "08ca6759b032a2531e2cbf49cf9bbea01e4b4ab7ecb75fc80ccb9ec63b50a096",
+        "decodedBytes": 183388
+      },
+      "displayHeight": 1.8823331662642018,
+      "randomRotation": false
+    },
+    "wreck.skyglass.planks": {
+      "media": {
+        "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJabEEuSYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+        "bytes": 142992,
+        "sha256": "f5c0106d0cf1c5635715d5ce6d6ba91efafbdeee0f04579d09f2b6fd10019752",
+        "decodedBytes": 147196
+      },
+      "displayHeight": 1.2390301350338946,
       "randomRotation": false
     }
   }
