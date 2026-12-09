@@ -60,7 +60,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           },
           {
             slot: "BELT",
-            profile: "belt-double",
+            profile: "obi",
             color: "red",
           },
           {
