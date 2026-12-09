@@ -447,7 +447,13 @@ const PlayerTutorialAssistant: React.FC<
           showNextButton: true,
         }
       : savedStep,
-    { tripPhase, pathname, isSidebarShown: !usesGameMenuDrawer },
+    {
+      tripPhase,
+      pathname,
+      isSidebarShown: !usesGameMenuDrawer,
+      skippedTrials: hasSkippedTrials(userData),
+      hasUnassignedExperience: (userData?.earnedExperience ?? 0) > 0,
+    },
   );
 
   const { checkRewards, isCheckingRewards } = useCheckRewards();
@@ -2705,22 +2711,38 @@ const getPostTutorialQuest = (
 /**
  * A lesson in the words for where the player is: following their character while a trip
  * is under way, only the walk left once they stand in the step's sector, and no call to
- * open the page its game-menu entry leads to while they are on it.
+ * open the page its game-menu entry leads to while they are on it. A player who skipped
+ * the lessons practising it with Express Trials is led by its pointers, and to the
+ * experience first while some is left to assign.
  */
 const placeLesson = (
-  saved: TutorialStepConfig | undefined,
+  lesson: TutorialStepConfig | undefined,
   {
     tripPhase,
     pathname,
     isSidebarShown,
+    skippedTrials,
+    hasUnassignedExperience,
   }: {
     tripPhase: ReturnType<typeof getTutorialTripPhase>;
     pathname: string;
     /** The game menu is the sidebar beside the page rather than a drawer. */
     isSidebarShown: boolean;
+    /** The player took Express Trials past the Academy Trials' lessons. */
+    skippedTrials: boolean;
+    hasUnassignedExperience: boolean;
   },
 ): TutorialStepConfig | undefined => {
-  if (!saved) return saved;
+  if (!lesson) return lesson;
+  const express = skippedTrials ? lesson.expressTrials : undefined;
+  const saved = express
+    ? {
+        ...lesson,
+        elementIds: express.elementIds,
+        elementActions: express.elementActions,
+        ...(hasUnassignedExperience ? express.whileUnassigned : {}),
+      }
+    : lesson;
   const description = isSidebarShown ? saved.sidebarDescription : undefined;
   const step = description ? { ...saved, description } : saved;
   if (tripPhase === "travelling") {
@@ -3169,6 +3191,14 @@ const STORY_CARD_OVERRIDES = [
   "story-exam",
   "story-recap",
 ];
+
+/**
+ * Whether a returning player came past the Academy Trials with Express Trials, which skip
+ * the Bondkeeper's companion that the trials' own lessons hand out before graduation.
+ */
+const hasSkippedTrials = (
+  user: { playedBefore?: boolean | null; petAcquisitions?: number | null } | undefined,
+) => !!user?.playedBefore && !user.petAcquisitions;
 
 /** Where Express Trials pick the tutorial up: reaching the level the Genin exam asks for. */
 const EXPRESS_TRIALS_EXAM_STEP = TUTORIAL_STEPS.findIndex(
