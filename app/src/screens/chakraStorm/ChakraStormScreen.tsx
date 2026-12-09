@@ -12,6 +12,7 @@ import { ChakraStormPlayfield } from "@/layout/ChakraStormPlayfield";
 import ContentBox from "@/layout/ContentBox";
 import { useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
+import { MinigameProtection } from "@/layout/MinigameProtection";
 import { QUEST_LOGBOOK_HREF, QuestChallengeRoute } from "@/layout/QuestChallenge";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { CS_STAGE_INFO, CS_STAGES, type CsStage } from "@/libs/chakraStorm/content";
@@ -187,6 +188,7 @@ export function ChakraStormScreen() {
       onBack={run.leave}
       padding={false}
     >
+      <MinigameProtection minigame={run.minigame} />
       <ChakraStormPlayfield
         run={run}
         Arena={ChakraStormArena}

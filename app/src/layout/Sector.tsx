@@ -62,7 +62,11 @@ import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
-import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import {
+  canAttemptAwakeAction,
+  canWalk,
+  LEAVE_MINIGAME_TO_MOVE_MESSAGE,
+} from "@/libs/actionReadiness";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
@@ -385,6 +389,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     ) {
       buildingEntryRef.current = null;
       setOpeningServiceId(null);
+    }
+    // A tap, key or route never walks a player out of a minigame; they leave it first.
+    if (point && userRef.current?.status === "MINIGAME") {
+      showMutationToast({ success: false, message: LEAVE_MINIGAME_TO_MOVE_MESSAGE });
+      return;
     }
     if (point) travel.scene.current?.recenter();
     routeTargetRef.current = point ? { sector: sectorRef.current, ...point } : null;
@@ -1093,7 +1102,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     walkAnimatingRef.current = true;
     const heading = worldMotionHeading(first, last);
     for (const tile of path) {
-      if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
+      if (!mountedRef.current || !canWalk(userRef.current)) break;
       const before = animatedPositionRef.current ?? {
         x: userData.longitude,
         y: userData.latitude,
@@ -1155,7 +1164,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     const heading = worldMotionHeading(first, last);
     // Keep the origin for heading, but only animate tiles ahead of the actor.
     for (const unifiedTile of unifiedPath.slice(1)) {
-      if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
+      if (!mountedRef.current || !canWalk(userRef.current)) break;
       const before = {
         sector: sectorRef.current,
         ...(animatedPositionRef.current ?? {
@@ -1776,10 +1785,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   /** One entry action queues the walk and opens its page once the server confirms arrival. */
   const enterBuilding = (service: VillageStructure) => {
     if (buildingEntryRef.current || !isActiveRef.current) return;
-    if (!canAttemptAwakeAction(userRef.current)) {
+    if (!canWalk(userRef.current)) {
       showMutationToast({
         success: false,
-        message: "You cannot enter a building right now.",
+        message:
+          userRef.current?.status === "MINIGAME"
+            ? LEAVE_MINIGAME_TO_MOVE_MESSAGE
+            : "You cannot enter a building right now.",
       });
       return;
     }
@@ -2278,7 +2290,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     const destination = routeTargetRef.current;
     const user = userRef.current;
     if (!destination || !originRef.current || !pathFinderRef.current || !user) return;
-    if (!canAttemptAwakeAction(user)) {
+    if (!canWalk(user)) {
       routeTargetRef.current = null;
       return;
     }

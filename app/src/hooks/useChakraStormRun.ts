@@ -7,6 +7,7 @@ import {
   getChakraStormTrainingUpdate,
 } from "@/deltas/chakraStorm";
 import type { CsSfx } from "@/drizzle/constants";
+import { useMinigameSession } from "@/hooks/useMinigameSession";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { encodeCsActions } from "@/libs/chakraStorm/actionLog";
 import {
@@ -138,7 +139,13 @@ export const useChakraStormRun = (userId: string | undefined) => {
 
   // Server progress for signed-in players
   const utils = api.useUtils();
-  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const { prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
+  // A signed run holds minigame protection from its start until its claim; its token
+  // lives only in this page, so a reload loses the run and its protection lapses.
+  const minigame = useMinigameSession("chakraStorm");
+  const { track: trackMinigame, end: endMinigame, leave: leaveMinigame } = minigame;
+  /** Signed runs whose claim paid, so leaving their results needs no leave request. */
+  const paidTokens = useRef(new Set<string>());
   const progressQuery = api.chakraStorm.getProgress.useQuery(undefined, {
     enabled: signedIn,
   });
@@ -201,6 +208,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
     setOutcome((previous) =>
       previous ? { ...previous, claim: "pending", message: undefined } : previous,
     );
+    await endMinigame();
     const snapshot = prepareUpdate();
     const revision = prepareUserUpdate();
     const response = await claimSigned({
@@ -239,7 +247,12 @@ export const useChakraStormRun = (userId: string | undefined) => {
           snapshot,
         );
       void updateUser(result, { revision });
-    } else if (result.alreadyClaimed) void utils.chakraStorm.getProgress.invalidate();
+    } else if (result.alreadyClaimed) {
+      // An earlier attempt paid out, but its response never arrived.
+      void utils.chakraStorm.getProgress.invalidate();
+      void refreshUser();
+    }
+    if (result.success || result.alreadyClaimed) paidTokens.current.add(current.token);
     setOutcome((previous) =>
       previous
         ? {
@@ -254,7 +267,16 @@ export const useChakraStormRun = (userId: string | undefined) => {
           }
         : previous,
     );
-  }, [claimSigned, prepareUpdate, prepareUserUpdate, updateCache, updateUser, utils]);
+  }, [
+    claimSigned,
+    endMinigame,
+    prepareUpdate,
+    prepareUserUpdate,
+    refreshUser,
+    updateCache,
+    updateUser,
+    utils,
+  ]);
 
   const finish = useCallback(
     (state: CsState) => {
@@ -385,8 +407,9 @@ export const useChakraStormRun = (userId: string | undefined) => {
       setRunId(seed);
       setPhase("playing");
       publish();
+      trackMinigame(token, "enter");
     },
-    [progress, publish, signedIn, startSigned],
+    [progress, publish, signedIn, startSigned, trackMinigame],
   );
 
   /**
@@ -400,12 +423,15 @@ export const useChakraStormRun = (userId: string | undefined) => {
       setPausedState(true);
       return;
     }
+    // Leaving a signed run unclaimed gives up its protection.
+    if (current?.token && !paidTokens.current.has(current.token))
+      void leaveMinigame("hidden");
     session.current = null;
     setRunId(null);
     setHud(null);
     setAnnouncement(null);
     setPhase("lobby");
-  }, []);
+  }, [leaveMinigame]);
 
   const setPaused = useCallback((value: boolean) => {
     pausedRef.current = value;
@@ -564,6 +590,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
     setPaused,
     advance,
     getSession,
+    minigame,
   };
 };
 

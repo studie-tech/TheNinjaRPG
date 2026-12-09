@@ -47,6 +47,7 @@ import Countdown from "@/layout/Countdown";
 import Image from "@/layout/Image";
 import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
+import { MinigameStatusLeave } from "@/layout/MinigameProtection";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
 import StatusBar from "@/layout/StatusBar";
 import { VisualizeEffects } from "@/layout/VisualizeEffects";
@@ -383,6 +384,8 @@ export const StatusLink: React.FC<{
           QUEUED <Swords className="ml-1 h-6 w-6 hover:text-orange-500" />
         </span>
       );
+    case "MINIGAME":
+      return <MinigameStatusLeave />;
     case "AWAKE":
       if (hasLocation) {
         return (

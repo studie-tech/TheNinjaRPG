@@ -1,6 +1,7 @@
 "use client";
 
 import { getQueryKey } from "@trpc/react-query";
+import { useEffect, useRef } from "react";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import {
   getKessenHubAfterClaim,
@@ -14,6 +15,7 @@ import {
 import { errorText, settle } from "@/hooks/kessen/settle";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import { useMinigameSession } from "@/hooks/useMinigameSession";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useUserInfo } from "@/utils/UserContext";
 import type { KessenEvent, KessenMatchPayload } from "@/validators/kessen";
@@ -42,9 +44,11 @@ type TurnResponse =
  * the profile. The inventory (and the hub after a first win) refreshes in the background
  * so playback starts at once. A transport or server failure resolves at once with a
  * rejection the table shows next to the action; the outcome is unknown, so the match,
- * hub, profile and inventory are read again in the background.
+ * hub, profile and inventory are read again in the background. An ACTIVE match holds
+ * minigame protection: one this page `started` enters it, one opened later (a reload)
+ * reports in, and the turn that ends the match ends it.
  */
-export const useKessenMatch = (matchId: string | null) => {
+export const useKessenMatch = (matchId: string | null, started = false) => {
   const input = { matchId: matchId ?? "" };
   const query = api.kessen.getMatch.useQuery(input, {
     enabled: !!matchId,
@@ -60,6 +64,23 @@ export const useKessenMatch = (matchId: string | null) => {
   const playTurn = api.kessen.playTurn.useMutation();
   const concedeMatch = api.kessen.concede.useMutation();
   const claimFirstWinChoice = api.kessen.claimFirstWinChoice.useMutation();
+  const minigame = useMinigameSession("kessen");
+  const {
+    track: trackMinigame,
+    beginTurn,
+    finishTurn,
+    isAvailable: canHoldMinigame,
+  } = minigame;
+  const trackedMatch = useRef<string | null>(null);
+  const activeMatchId =
+    canHoldMinigame && query.data?.match?.status === "ACTIVE"
+      ? query.data.match.id
+      : null;
+  useEffect(() => {
+    if (activeMatchId === trackedMatch.current) return;
+    trackedMatch.current = activeMatchId;
+    trackMinigame(activeMatchId, started ? "enter" : "stamp");
+  }, [activeMatchId, started, trackMinigame]);
 
   /** Capture the caches this match's key points at when the action starts. */
   const prepare = () => ({
@@ -134,6 +155,8 @@ export const useKessenMatch = (matchId: string | null) => {
     const current = query.data?.match;
     if (!current) return { ok: false, message: "The match is still loading." };
     const snapshot = prepare();
+    // Stamp answers sent before the turn no longer count.
+    beginTurn();
     const sent = await settle(() => request(current));
     if (!sent.ok) {
       void recover(current.id);
@@ -141,6 +164,11 @@ export const useKessenMatch = (matchId: string | null) => {
     }
     const data = sent.value;
     await reconcile(snapshot, data);
+    if (data.match)
+      finishTurn({
+        active: data.match.status === "ACTIVE",
+        status: "userPatch" in data ? data.userPatch?.status : undefined,
+      });
     return {
       ok: data.success,
       payload: "match" in data ? data.match : undefined,
@@ -197,5 +225,6 @@ export const useKessenMatch = (matchId: string | null) => {
     claimChoice,
     isActing:
       playTurn.isPending || concedeMatch.isPending || claimFirstWinChoice.isPending,
+    minigame,
   };
 };

@@ -25,7 +25,7 @@ import { useConsumeItem } from "@/hooks/useItemActions";
 import { useMapAssetLibrary } from "@/hooks/useMapAssetLibrary";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
-import { canAttemptAwakeAction } from "@/libs/actionReadiness";
+import { canAttemptAwakeAction, canWalk } from "@/libs/actionReadiness";
 import { unpackSectorEntry, type WithUnpackedMap } from "@/libs/sector-map/packing";
 import {
   findNearestWalkableCoordinate,
@@ -828,7 +828,7 @@ export function useTravelSession(isInteractive = true) {
     if (
       !autoDestination ||
       !userData ||
-      !canAttemptAwakeAction(userData) ||
+      !canWalk(userData) ||
       userData.sector !== autoDestination.sector ||
       !currentSectorMap ||
       isStartingTravel

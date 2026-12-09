@@ -44,3 +44,15 @@ export const actionPrerequisiteUser = <
 >(
   user: T,
 ): T => (canAttemptAwakeAction(user) ? { ...user, status: "AWAKE" } : user);
+
+/**
+ * Walking on the map: a recovery-capable player, but never one inside a minigame. A stray
+ * tap or a resumed walk must not silently end minigame protection, so that player leaves
+ * the minigame first. A move that still reaches the server ends it through readiness.
+ */
+export const canWalk = (
+  user: { status: UserStatus; autoWakeUp?: boolean } | null | undefined,
+) => canAttemptAwakeAction(user) && user?.status !== "MINIGAME";
+
+/** Why a walk from a minigame does not start. */
+export const LEAVE_MINIGAME_TO_MOVE_MESSAGE = "Leave the minigame to move.";

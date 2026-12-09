@@ -1,9 +1,10 @@
 import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { nanoid } from "nanoid";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getDojoPurchaseUpdate, getRunClaimUpdate } from "@/deltas/towerDefense";
+import { useMinigameSession } from "@/hooks/useMinigameSession";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import {
   RETRY_SAVED_MESSAGE,
@@ -28,10 +29,19 @@ const GUEST_STORAGE_KEY = "towerDefenseRun:guest";
 /**
  * A tower-defense run on the game server: signed-in players start signed runs and claim
  * them for scrolls, ryo and the daily Guard Hall duty, and buy Guard Hall upgrades. Guests
- * play the same game locally without a token, so nothing is claimed or saved.
+ * play the same game locally without a token, so nothing is claimed or saved. A signed run
+ * holds minigame protection from its start, and a run resumed or saved in the lobby after
+ * a reload keeps reporting in, until its claim or a discard ends it.
  */
 export const useTowerDefenseRun = (userId: string | undefined) => {
   const utils = api.useUtils();
+  const minigame = useMinigameSession("towerDefense");
+  const { track: trackMinigame, end: endMinigame, leave: leaveMinigame } = minigame;
+  /** The token of the run this page started, which enters protection; others only stamp. */
+  const startedToken = useRef<string | null>(null);
+  /** Runs whose claim or discard ended their protection. */
+  const endedTokens = useRef(new Set<string>());
+  const trackedToken = useRef<string | null>(null);
   const { prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
   const { prepareUpdate, updateCache } = useQueryCacheUpdate<
     RouterOutputs["towerDefense"]["getProgress"]
@@ -62,6 +72,7 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
         showMutationToast(result);
         return null;
       }
+      startedToken.current = result.token;
       return { config: result.config, token: result.token };
     },
     [startSignedRun, userId],
@@ -69,6 +80,9 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
 
   const claimRun = useCallback<TowerDefenseBackend["claimRun"]>(
     async ({ token, actions, endTick, state, unsaved }) => {
+      // The claim ends the run's protection; it waits for a pending enter first.
+      endedTokens.current.add(token);
+      await endMinigame();
       const snapshot = prepareUpdate();
       const userRevision = prepareUserUpdate();
       const response = await claimSignedRun({
@@ -132,6 +146,7 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
     },
     [
       claimSignedRun,
+      endMinigame,
       prepareUpdate,
       prepareUserUpdate,
       refreshUser,
@@ -151,6 +166,29 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
     [claimRun, isStarting, startRun, userId],
   );
   const session = useTowerDefenseSession(backend);
+
+  // The run on the page, or the saved one the lobby offers after a reload, names the session.
+  const pageToken =
+    (session.phase === "lobby" ? session.saved?.token : session.getSession()?.token) ??
+    null;
+  const { isAvailable: canHoldMinigame } = minigame;
+  useEffect(() => {
+    const token = pageToken && !endedTokens.current.has(pageToken) ? pageToken : null;
+    const key = canHoldMinigame ? token : null;
+    if (key === trackedToken.current) return;
+    trackedToken.current = key;
+    trackMinigame(key, key && key === startedToken.current ? "enter" : "stamp");
+  }, [canHoldMinigame, pageToken, trackMinigame]);
+
+  /** Discarding the saved run gives up its protection too. */
+  const { discardSaved: discardSavedRun, saved } = session;
+  const discardSaved = useCallback(() => {
+    const token = saved?.token;
+    discardSavedRun();
+    if (!token) return;
+    endedTokens.current.add(token);
+    void leaveMinigame("hidden");
+  }, [discardSavedRun, leaveMinigame, saved]);
 
   const buyDojo = useCallback(
     async (upgradeId: TdDojoUpgrade) => {
@@ -173,5 +211,5 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
     [prepareUpdate, purchase, updateCache],
   );
 
-  return { ...session, isPurchasing, buyDojo };
+  return { ...session, discardSaved, isPurchasing, buyDojo, minigame };
 };

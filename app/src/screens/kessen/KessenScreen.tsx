@@ -67,6 +67,7 @@ import { StarterChoice } from "@/layout/kessen/hub/StarterChoice";
 import { useKessenMotion } from "@/layout/kessen/useKessenMotion";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { MinigameProtection } from "@/layout/MinigameProtection";
 import NavTabs from "@/layout/NavTabs";
 import { QueryError } from "@/layout/QueryError";
 import { QUEST_LOGBOOK_HREF } from "@/layout/QuestChallenge";
@@ -236,7 +237,9 @@ function KessenHall() {
   if (chosenMatchId === undefined && hub) setChosenMatchId(hub.activeMatch?.id ?? null);
   const matchId =
     chosenMatchId === undefined ? (hub?.activeMatch?.id ?? null) : chosenMatchId;
-  const match = useKessenMatch(matchId);
+  // A match this page started enters minigame protection; one opened later reports in.
+  const [startedMatchId, setStartedMatchId] = useState<string | null>(null);
+  const match = useKessenMatch(matchId, !!matchId && matchId === startedMatchId);
   // The duel at the table. A duel in progress opens on arrival and whenever a new one
   // begins (the lobby names it); once it ends its table stays open on the result.
   const [duelId, setDuelId] = useState<string | null>(null);
@@ -353,6 +356,7 @@ function KessenHall() {
       return false;
     }
     setLastStart(request);
+    setStartedMatchId(outcome.match.id);
     openMatch(outcome.match.id);
     return true;
   };
@@ -381,6 +385,7 @@ function KessenHall() {
       return;
     }
     setStartingLesson(null);
+    setStartedMatchId(outcome.match.id);
     openMatch(outcome.match.id);
   };
 
@@ -572,25 +577,30 @@ function KessenHall() {
         }}
       />
     ) : matchId && payload ? (
-      <KessenMatchView
-        key={payload.id}
-        payload={payload}
-        catalog={catalog.cards}
-        onAction={match.play}
-        onConcede={match.concede}
-        onClose={closeTable}
-        onRematch={rematch}
-        rematchLabel={
-          playedChallenge ? (challengeWon ? "Open logbook" : "Try again") : undefined
-        }
-        isStarting={isStarting}
-        startError={startError}
-        onEditDeck={payload.mode === "lesson" || playedChallenge ? undefined : editDeck}
-        onClaimChoice={match.claimChoice}
-        onStartLesson={(lessonKey, replaceActive) =>
-          void startLessonMatch(lessonKey, replaceActive)
-        }
-      />
+      <>
+        <MinigameProtection minigame={match.minigame} />
+        <KessenMatchView
+          key={payload.id}
+          payload={payload}
+          catalog={catalog.cards}
+          onAction={match.play}
+          onConcede={match.concede}
+          onClose={closeTable}
+          onRematch={rematch}
+          rematchLabel={
+            playedChallenge ? (challengeWon ? "Open logbook" : "Try again") : undefined
+          }
+          isStarting={isStarting}
+          startError={startError}
+          onEditDeck={
+            payload.mode === "lesson" || playedChallenge ? undefined : editDeck
+          }
+          onClaimChoice={match.claimChoice}
+          onStartLesson={(lessonKey, replaceActive) =>
+            void startLessonMatch(lessonKey, replaceActive)
+          }
+        />
+      </>
     ) : matchId && match.isPending ? (
       <Loader explanation="Loading your match" />
     ) : matchId ? (

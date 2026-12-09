@@ -359,6 +359,16 @@ export const usePusherHandler = (
               void utils.coop.dungeon.getState.invalidate();
               router.push("/dungeon");
             }
+          } else if (data.type === "minigameStatus") {
+            // Another tab or device entered or left a minigame. The event carries no
+            // status, so it only refreshes the profile; the originating page reconciles
+            // its own response.
+            if (
+              data.originSocketId &&
+              data.originSocketId === pusher.connection.socket_id
+            )
+              return;
+            await utils.profile.getUser.invalidate();
           } else if (data.type === "questTeam") {
             // Membership changes affect the roster, personal quest projection and reward offers.
             await Promise.all([

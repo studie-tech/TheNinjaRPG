@@ -1,6 +1,7 @@
 import { expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { VillageStructure } from "@/drizzle/schema";
+import { canWalk, LEAVE_MINIGAME_TO_MOVE_MESSAGE } from "@/libs/actionReadiness";
 import { deferred } from "../setup/deferred";
 
 // Exercise the scene's movement controller without WebGL, as in sector-movement-feedback.test.ts.
@@ -68,6 +69,8 @@ const setup = () => {
     windowNavRef: { current: null as object | null },
     sectorMap: {},
     canAttemptAwakeAction: () => true,
+    canWalk,
+    LEAVE_MINIGAME_TO_MOVE_MESSAGE,
     isOnSectorMapEdge: () => true,
     snapMovementPosition: vi.fn((data: Position) => {
       scope.sectorRef.current = data.sector;
@@ -636,3 +639,34 @@ it.each(["none", "before animation", "during animation", "during refresh"])(
     }
   },
 );
+
+it("never walks a player out of a minigame from a tap, a key, a building or a resumed route", () => {
+  const test = setup();
+  test.scope.userRef.current = { status: "MINIGAME", location: "" };
+  const setTarget = evaluate(
+    `${block("  const setTarget = (point", "  const pendingNpcInteractRef")}\nreturn setTarget;`,
+    {
+      ...test.scope,
+      travel: { scene: { current: { recenter: vi.fn() } } },
+      continueMovement: vi.fn(),
+    },
+  ) as (point: { x: number; y: number } | null) => void;
+  test.scope.routeTargetRef.current = null;
+  setTarget({ x: 3, y: 4 });
+  expect(test.scope.routeTargetRef.current).toBeNull();
+  expect(test.scope.showMutationToast).toHaveBeenLastCalledWith({
+    success: false,
+    message: LEAVE_MINIGAME_TO_MOVE_MESSAGE,
+  });
+  test.enterBuilding(bank);
+  expect(test.scope.setTarget).not.toHaveBeenCalled();
+  expect(test.scope.showMutationToast).toHaveBeenLastCalledWith({
+    success: false,
+    message: LEAVE_MINIGAME_TO_MOVE_MESSAGE,
+  });
+  test.scope.movePendingRef.current = false;
+  test.scope.routeTargetRef.current = { sector: 1, x: 9, y: 9 };
+  test.continueMovement();
+  expect(test.scope.routeTargetRef.current).toBeNull();
+  expect(test.scope.moveStepAsync).not.toHaveBeenCalled();
+});
