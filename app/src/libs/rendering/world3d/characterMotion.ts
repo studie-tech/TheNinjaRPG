@@ -89,10 +89,14 @@ export const createCharacterModelMotion = async (options: {
     const held = clips.get(animation);
     if (held) return held.promise;
     if (disposed || failed(animation)) return Promise.resolve();
+    const model = models.find((record) =>
+      record.model.matchesAnimationLayout(animation),
+    );
+    if (!model) return Promise.resolve();
     const lease = acquireCharacterModelAnimation(
       options.appearance.body,
       animation,
-      initial.animationSources,
+      model.model.animationSources,
     );
     const record: Clip = { lease, promise: Promise.resolve() };
     clips.set(animation, record);
@@ -172,6 +176,8 @@ export const createCharacterModelMotion = async (options: {
     if (disposed) return;
     try {
       await Promise.all([loadClip(animation), loadLayout(animation)]);
+      // A new physical grip supplies its own motion sources once its layout has loaded.
+      await loadClip(animation);
       const clip = clips.get(animation)?.clip;
       if (!clip || disposed || failed(animation)) return;
       await Promise.all(
