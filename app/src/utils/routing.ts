@@ -65,7 +65,10 @@ export const pushToCombat = (
   router.push("/combat");
 };
 
-/** Route unavailable actors to their activity page or let their screen host close it. */
+/**
+ * Route unavailable actors to their activity page or let their screen host close it. A
+ * player in a minigame counts as available.
+ */
 export const useAwake = (
   userData: UserWithRelations,
   {
@@ -82,8 +85,11 @@ export const useAwake = (
   const pathname = usePublicPathname();
   const userStatus = userData?.status;
   const canRecover = allowActionRecovery && canAttemptAwakeAction(userData);
+  // A player in a minigame keeps the page: its actions end the minigame through readiness,
+  // or name Leave where they need the player awake.
+  const isMinigame = userStatus === "MINIGAME";
   useEffect(() => {
-    if (canRecover) return;
+    if (canRecover || isMinigame) return;
     if (userStatus && userStatus !== "AWAKE" && onUnavailable) {
       onUnavailable();
       return;
@@ -97,6 +103,6 @@ export const useAwake = (
     } else if (userStatus === "ASLEEP") {
       void router.replace("/home");
     }
-  }, [pathname, userStatus, router, canRecover, onUnavailable]);
-  return userStatus === "AWAKE";
+  }, [pathname, userStatus, router, canRecover, isMinigame, onUnavailable]);
+  return userStatus === "AWAKE" || isMinigame;
 };

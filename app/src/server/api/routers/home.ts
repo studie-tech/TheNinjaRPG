@@ -11,6 +11,7 @@ import {
   MAX_BULK_SELL_ITEMS,
 } from "@/drizzle/constants";
 import { userData, userItem } from "@/drizzle/schema";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 import {
   getHomeLayout,
   type HomeFurniture,
@@ -318,7 +319,7 @@ export const homeRouter = createTRPCRouter({
           : null;
       if (user.isBanned) return errorResponse("You are banned");
       if (!["ASLEEP", "AWAKE"].includes(user.status)) {
-        return errorResponse("Invalid status, must be awake or asleep");
+        return errorResponse(actionStatusMessage(user.status));
       }
       const locationError =
         newStatus === "ASLEEP"

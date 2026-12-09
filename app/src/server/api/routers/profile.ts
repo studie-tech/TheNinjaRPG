@@ -75,6 +75,7 @@ import {
   type Village,
   type VillageAlliance,
 } from "@/drizzle/schema";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 import { getReskinnedBloodline } from "@/libs/bloodline";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import { characterFeatureProfile } from "@/libs/characterSprites/features";
@@ -295,6 +296,7 @@ import {
   updateVillageForFetchUpdatedUserOnce,
   upsertHistoricalIp,
 } from "@/queries/profile";
+
 import { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchQuest, fetchQuestDiscoverySummaryCandidates } from "@/queries/quests";
 import {
@@ -2174,7 +2176,7 @@ export const profileRouter = createTRPCRouter({
       }
 
       if (hasElementAllocation && user.status !== "AWAKE") {
-        return errorResponse("Must be awake to assign elemental experience");
+        return errorResponse(actionStatusMessage(user.status));
       }
       // Mutate: points stop at the rank cap and only the points that land are spent. A
       // stat already stored above its cap keeps its value; it counts again after a rank-up.

@@ -217,6 +217,28 @@ describeWithDatabase("profile useUnusedExperiencePoints against a real MySQL", (
     );
   });
 
+  it("ends a minigame for elemental allocation and keeps it for stats alone", async () => {
+    await assigner({
+      status: "MINIGAME",
+      minigameSeenAt: new Date(),
+      regeneration: 0,
+      isOutlaw: true,
+      primaryElement: "Fire",
+      secondaryElement: "Water",
+    });
+    const api = await callerFor(profileRouter, USER_ID);
+    expect((await api.useUnusedExperiencePoints({ offence: 10 })).success).toBe(true);
+    expect((await readUser()).status).toBe("MINIGAME");
+    expect(await api.useUnusedExperiencePoints({ Wind: 1 })).toMatchObject({
+      success: true,
+      actionNotice: "This action ended your minigame.",
+    });
+    expect(await readUser()).toMatchObject({
+      status: "AWAKE",
+      elementalMastery: { Wind: 1 },
+    });
+  });
+
   it("keeps combat and discipline allocation available asleep while rejecting mixed elemental allocation", async () => {
     await assigner({ status: "ASLEEP", autoWakeUp: false });
     const api = await callerFor(profileRouter, USER_ID);

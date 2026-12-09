@@ -117,4 +117,22 @@ describeWithDatabase("sleep status concurrency", () => {
       });
     },
   );
+
+  it("names the minigame to leave instead of an invalid status", async () => {
+    await resetTables(userData);
+    const database = await getTestDatabase();
+    await insertUsers([{ userId, username: userId, status: "MINIGAME" }]);
+    const user = await database.query.userData.findFirst({
+      where: eq(userData.userId, userId),
+    });
+    stubProfile(
+      "fetchUpdatedUser",
+      async () => ({ user: { ...user, sector: 1, village: { sector: 1 } } }) as never,
+    );
+    const caller = await callerForDatabase(homeRouter, userId, database);
+    expect(await caller.toggleSleep()).toMatchObject({
+      success: false,
+      message: "You are in a minigame. Leave the minigame first.",
+    });
+  });
 });

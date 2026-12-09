@@ -93,3 +93,21 @@ it("keeps an awake hosted screen open", () => {
   expect(close).not.toHaveBeenCalled();
   expect(replace).not.toHaveBeenCalled();
 });
+
+it("keeps a player in a minigame on the page without navigating", () => {
+  const replace = vi.fn();
+  const close = vi.fn();
+  vi.spyOn(router, "useNavigationRouter").mockReturnValue({ replace } as never);
+  vi.spyOn(routing, "usePublicPathname").mockReturnValue("/itemshop");
+  const view = render(
+    <ActivityGuard
+      status="MINIGAME"
+      autoWakeUp={false}
+      allowActionRecovery={false}
+      onUnavailable={close}
+    />,
+  );
+  expect(view.getByText("Awake")).toBeTruthy();
+  expect(close).not.toHaveBeenCalled();
+  expect(replace).not.toHaveBeenCalled();
+});
