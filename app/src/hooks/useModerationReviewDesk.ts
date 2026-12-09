@@ -1,3 +1,4 @@
+import { hashKey } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import {
@@ -37,6 +38,7 @@ export const useModerationReviewDesk = (filters: ReviewFilters, id: string) => {
     feedback.report(result);
     if (!context || (!result.change && !result.reconcile && !result.success)) return;
     const change = result.change;
+    const patchedKey = hashKey(context.list.key);
     await Promise.all([
       list.updateCache(
         change
@@ -54,6 +56,9 @@ export const useModerationReviewDesk = (filters: ReviewFilters, id: string) => {
         change ? (current) => getSavedModerationReviewCase(current, change) : undefined,
         context.detail,
       ),
+      utils.reports.getModerationReviewCases.invalidate(undefined, {
+        predicate: (query) => hashKey(query.queryKey) !== patchedKey,
+      }),
     ]);
   };
   const label = api.reports.labelModerationReviewCase.useMutation({
