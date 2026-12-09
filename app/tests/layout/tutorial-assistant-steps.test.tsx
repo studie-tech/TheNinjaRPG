@@ -1497,19 +1497,50 @@ describe("a round without pointers", () => {
     expect(prompt.textContent).toContain(pointers.whileUnassigned.gameMenuLead!);
   });
 
-  it("points at Level up for a lost player with nothing left to assign", async () => {
-    const view = show(
-      index,
-      { earnedExperience: 0, level: 3 },
-      "/profile",
-      <Target id="tutorial-level-up-btn" />,
-    );
+  it("leads a lost player with nothing left to assign back to Level up", async () => {
+    const levelUp = <Target id="tutorial-level-up-btn" />;
+    const view = show(index, { earnedExperience: 0, level: 3 }, "/profile", levelUp);
     await waitFor(() => lesson(view, step.title));
     expect(hole()).toBeFalsy();
-    navigate(view, "/users", <Target id="tutorial-level-up-btn" />);
-    const region = await waitFor(() => lesson(view, step.title));
-    expect(region.textContent).toContain(textOf(parseHtml(pointers.description!)));
-    expect(region.textContent).not.toContain("Tap the highlighted menu button.");
+    // Level up stands on neither this page nor its menus: the way back starts at Profile.
+    navigate(view, "/users", <Target id="tutorial-profile" />);
+    const way = await waitFor(() => {
+      const region = lesson(view, step.title);
+      expect(region.textContent).toContain("Tap Profile in the main menu.");
+      return region;
+    });
+    expect(way.textContent).toContain("You have earned a level. Let's take it.");
+    expect(hole()).toBeTruthy();
+    navigate(view, "/profile", levelUp);
+    const region = await waitFor(() => {
+      const shown = lesson(view, step.title);
+      expect(shown.textContent).toContain(textOf(parseHtml(pointers.description!)));
+      return shown;
+    });
+    expect(region.textContent).not.toContain("Tap Profile in the main menu.");
+    expect(hole()).toBeTruthy();
+  });
+
+  it("does not take a return to the page the round opened on as lost", async () => {
+    const view = show(index, { earnedExperience: 2000 }, "/inbox", assignXp);
+    await waitFor(() => lesson(view, step.title));
+    navigate(view, "/profile");
+    navigate(view, "/inbox");
+    await act(async () => {});
+    expect(hole()).toBeFalsy();
+    navigate(view, "/users");
+    await waitFor(() => expect(hole()).toBeTruthy());
+  });
+
+  it("keeps the pointers it brought back while Activity is collapsed and reopened", async () => {
+    const view = show(index, { earnedExperience: 2000 }, "/profile", assignXp);
+    await waitFor(() => lesson(view, step.title));
+    navigate(view, "/inbox");
+    await waitFor(() => expect(hole()).toBeTruthy());
+    fireEvent.click(view.getByRole("button", { name: "Collapse Activity" }));
+    expect(hole()).toBeFalsy();
+    fireEvent.click(view.getByRole("button", { name: "Open Activity" }));
+    await waitFor(() => lesson(view, step.title));
     expect(hole()).toBeTruthy();
   });
 

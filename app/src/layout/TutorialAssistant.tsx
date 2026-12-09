@@ -129,6 +129,7 @@ import {
   TUTORIAL_HOSPITALIZED_STEP,
   TUTORIAL_STEPS,
 } from "@/libs/tutorialSteps";
+import { getTutorialWay } from "@/libs/tutorialWay";
 import type { UserWithRelations } from "@/routers/profile";
 import { getScrollBehavior } from "@/utils/dom";
 import { parseHtml } from "@/utils/parse";
@@ -216,6 +217,8 @@ const TutorialAssistant: React.FC<TutorialAssistantProps> = (props) => {
   // now. The main tutorial's saved step is untouched and its assistant returns, leading
   // the player back to its page as on any reopening, once the lesson clears.
   const guidedLesson = useAtomValue(guidedLessonAtom);
+  // Kept here, outside the dock's content, which unmounts while the dock is collapsed.
+  const lessonWatch = React.useState<LessonWatch>();
   // Account-scoped presentation resets when the player changes; progress stays in the profile.
   if (!userData || isBrowserAuthPath(pathname)) return null;
   return (
@@ -231,7 +234,11 @@ const TutorialAssistant: React.FC<TutorialAssistantProps> = (props) => {
       {guidedLesson ? (
         <GuidedLessonAssistant step={guidedLesson.step} />
       ) : (
-        <PlayerTutorialAssistant {...props} tutorialIdentityRef={tutorialIdentityRef} />
+        <PlayerTutorialAssistant
+          {...props}
+          tutorialIdentityRef={tutorialIdentityRef}
+          lessonWatch={lessonWatch}
+        />
       )}
     </ActivityDock>
   );
@@ -320,9 +327,13 @@ const TutorialCompletionSync: React.FC = () => {
 };
 
 const PlayerTutorialAssistant: React.FC<
-  TutorialAssistantProps & { tutorialIdentityRef: TutorialIdentityRef }
+  TutorialAssistantProps & {
+    tutorialIdentityRef: TutorialIdentityRef;
+    lessonWatch: LessonWatchState;
+  }
 > = ({
   tutorialIdentityRef,
+  lessonWatch,
   rightSideBarOpen,
   setRightSideBarOpen,
   rightSideBarRef,
@@ -442,12 +453,18 @@ const PlayerTutorialAssistant: React.FC<
 
   // Where the player is on the trip the lesson sends them on, which changes its words.
   const tripPhase = getTutorialTripPhase(savedStep, userData);
-  const isLostInLesson = useIsLostInLesson(savedStep, pathname, {
-    isWatching:
-      userData?.tutorialOn !== false &&
-      userData?.status === "AWAKE" &&
-      pathname !== "/combat",
-  });
+  const isLostInLesson = useIsLostInLesson(
+    lessonWatch,
+    userData?.userId,
+    savedStep,
+    pathname,
+    {
+      isWatching:
+        userData?.tutorialOn !== false &&
+        userData?.status === "AWAKE" &&
+        pathname !== "/combat",
+    },
+  );
   const currentStep = placeLesson(
     isStreakClaimDone && savedStep?.afterAction
       ? {
@@ -2742,7 +2759,8 @@ const getPostTutorialQuest = (
  * is under way, only the walk left once they stand in the step's sector, and no call to
  * open the page its game-menu entry leads to while they are on it. Outside combat, a
  * round that faded its pointers out brings them back for a player who needs them, and
- * leads to the experience first while some is left to assign.
+ * leads to the experience first while some is left to assign, or along the way back to
+ * its pages once none is.
  */
 const placeLesson = (
   lesson: TutorialStepConfig | undefined,
@@ -2768,6 +2786,16 @@ const placeLesson = (
   if (!lesson) return lesson;
   const pointers =
     needsPointers && pathname !== "/combat" ? lesson.fadedPointers : undefined;
+  const way =
+    pointers && !hasUnassignedExperience && !pointers.pages.includes(pathname)
+      ? getTutorialWay({
+          page: pointers.wayPage,
+          pathname,
+          sector: undefined,
+          village: undefined,
+          hasUnassignedExperience,
+        })
+      : undefined;
   const saved = pointers
     ? {
         ...lesson,
@@ -2775,6 +2803,13 @@ const placeLesson = (
         elementIds: pointers.elementIds,
         elementActions: pointers.elementActions,
         ...(hasUnassignedExperience ? pointers.whileUnassigned : {}),
+        ...(way && {
+          description: way.lead,
+          action: way.action,
+          elementIds: way.elementIds,
+          requiresGameMenu: way.isInGameMenu,
+          gameMenuLead: way.lead,
+        }),
       }
     : lesson;
   const description = isSidebarShown ? saved.sidebarDescription : undefined;
@@ -2813,45 +2848,70 @@ const navigateWithRetry = (navigate: () => void) => {
  * its reading time and a further wait, or off to a page that is not on the round's way,
  * other than a fight or the hospital, which take the player there. The page the round
  * opened on does not count, and once lost the round keeps its pointers until it moves on.
- * Nothing is watched while `isWatching` says no.
+ * The watch lives in `TutorialAssistant`, so it outlasts the dock being collapsed, and
+ * belongs to one account and step. Nothing is watched while `isWatching` says no.
  */
 const useIsLostInLesson = (
+  [watch, setWatch]: LessonWatchState,
+  userId: string | undefined,
   step: TutorialStepConfig | undefined,
   pathname: string,
   { isWatching }: { isWatching: boolean },
 ) => {
-  const stepId = step?.fadedPointers ? step.id : undefined;
-  const [watch, setWatch] = useState<LessonWatch>();
-  if (watch?.stepId !== stepId) {
-    setWatch(stepId ? { stepId, pathname, isLost: false } : undefined);
-  } else if (watch && !watch.isLost && watch.pathname !== pathname) {
-    const isOffTheWay =
-      !step?.fadedPointers?.pages.includes(pathname) &&
-      !PAGES_HOLDING_THE_PLAYER.includes(pathname);
-    setWatch({ stepId: watch.stepId, pathname, isLost: isOffTheWay });
-  }
-  const isLost = !!stepId && watch?.stepId === stepId && watch.isLost;
+  const stepId = userId && step?.fadedPointers ? step.id : undefined;
+  const pages = step?.fadedPointers?.pages;
+  useEffect(() => {
+    setWatch((current) => {
+      if (!userId || !stepId) return undefined;
+      if (current?.userId !== userId || current.stepId !== stepId)
+        return { userId, stepId, openedOn: pathname, pathname, isLost: false };
+      if (current.isLost || current.pathname === pathname) return current;
+      const isOffTheWay =
+        pathname !== current.openedOn &&
+        !pages?.includes(pathname) &&
+        !PAGES_HOLDING_THE_PLAYER.includes(pathname);
+      return { ...current, pathname, isLost: isOffTheWay };
+    });
+  }, [setWatch, userId, stepId, pages, pathname]);
+  const isLost =
+    !!stepId && watch?.stepId === stepId && watch.userId === userId && watch.isLost;
   const readingMs = step ? lessonReadingSeconds(step) * 1000 : 0;
   useEffect(() => {
     if (!stepId || isLost || !isWatching) return;
     const idleMs = LOST_IDLE_SECONDS * 1000;
     const markLost = () =>
       setWatch((current) =>
-        current?.stepId === stepId ? { ...current, isLost: true } : current,
+        current?.stepId === stepId && current.userId === userId
+          ? { ...current, isLost: true }
+          : current,
       );
     return waitForIdle(idleMs, markLost, {
       firstMs: readingMs + idleMs,
       canEnd: () => !hasOpenModalDialog(),
     });
-  }, [stepId, isLost, isWatching, readingMs]);
+  }, [setWatch, userId, stepId, isLost, isWatching, readingMs]);
   return isLost;
 };
 
 /** Pages a fight or a wound takes the player to, which do not show them lost. */
 const PAGES_HOLDING_THE_PLAYER = ["/combat", "/hospital"];
 
-/** The round watched for a lost player: the page they were last on, and whether they are. */
-type LessonWatch = { stepId: string; pathname: string; isLost: boolean };
+/**
+ * The round watched for a lost player: whose it is, the page it opened on and the one they
+ * were last on, and whether they are lost.
+ */
+type LessonWatch = {
+  userId: string;
+  stepId: string;
+  openedOn: string;
+  pathname: string;
+  isLost: boolean;
+};
+
+type LessonWatchState = [
+  LessonWatch | undefined,
+  React.Dispatch<React.SetStateAction<LessonWatch | undefined>>,
+];
 
 /** Events that show the player is acting on the page. */
 const PLAYER_ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel"] as const;

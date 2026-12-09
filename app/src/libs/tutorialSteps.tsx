@@ -146,7 +146,13 @@ export interface TutorialStepConfig {
   fadedPointers?: Pick<TutorialStepConfig, "elementIds" | "elementActions"> & {
     /** What Lemu says instead, where the step's own words say it has no pointers. */
     description?: string;
+    /** The pages its pointers stand on. */
     pages: string[];
+    /**
+     * The page whose way, from `getTutorialWay`, leads a player off `pages` back to the
+     * pointers once nothing is left to assign.
+     */
+    wayPage: string;
     whileUnassigned: Pick<
       TutorialStepConfig,
       | "requiresGameMenu"
@@ -249,6 +255,7 @@ const assignAndLevelUpPointers = {
   ],
   elementActions: levelUpTarget.elementActions,
   pages: ["/profile", "/profile/experience"],
+  wayPage: "/profile/experience",
 };
 // The way to Assign XP in such a round, while experience is left to assign.
 const assignExperienceWay = {
