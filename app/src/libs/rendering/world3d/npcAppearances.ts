@@ -20,6 +20,98 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             eyes: "brown",
           },
           {
+            slot: "hair",
+            profile: "hair-low-spikes",
+            color: "black",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "open-toe-training-sandals",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              secondary: "brown",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "fitted-tank-top",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              trim: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "WRISTS",
+            profile: "cloth-wrist-wraps",
+            color: "black",
+          },
+          {
+            slot: "NECK",
+            profile: "necklace",
+            color: "gold",
+            materialColors: {
+              metal: "gold",
+            },
+          },
+          {
+            slot: "WAIST",
+            profile: "hanging-side-sash",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              leather: "black",
+              trim: "brown",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "facialHair",
+            profile: "beard-full",
+            color: "black",
+          },
+          {
+            slot: "TATTOO",
+            profile: "spiral-arm-ink",
+            color: "black",
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-user_2ue4TutSeewDxpR7CqT4IhC7b-main-91bcad7dfc8a.webp",
+        "ai-sprite-20261018-user_2ue4TutSeewDxpR7CqT4IhC7b-thumbnail-9dc6bff2bb18.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
             slot: "legs",
             profile: "loose-field-trousers",
             color: "blue",
