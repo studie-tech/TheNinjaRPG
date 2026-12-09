@@ -18,6 +18,7 @@ const setup = (recipe = defaultCharacterPlaygroundRecipe()) => {
   const onWear = vi.fn();
   const onPatch = vi.fn();
   const onRemove = vi.fn();
+  const onSelect = vi.fn();
   const view = render(
     <CharacterWardrobe
       designs={characterAssets.map((asset) => ({
@@ -26,13 +27,13 @@ const setup = (recipe = defaultCharacterPlaygroundRecipe()) => {
       }))}
       recipe={recipe}
       selected="hair"
-      onSelect={vi.fn()}
+      onSelect={onSelect}
       onWear={onWear}
       onPatch={onPatch}
       onRemove={onRemove}
     />,
   );
-  return { view, onWear, onPatch, onRemove };
+  return { view, onWear, onPatch, onRemove, onSelect };
 };
 
 it("wears visual choices directly, offers bald and updates named color swatches", () => {
@@ -91,4 +92,24 @@ it("sends only the edited dye channel instead of a snapshot of other colours", (
   expect(Object.values(onPatch.mock.calls.at(-1)?.[1].materialColors ?? {})).toEqual([
     "red",
   ]);
+});
+
+it("selects a worn piece without equipping it again and resetting its dyes", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers.push(
+    { slot: "greaves", profile: "legarmour", color: "blue", enabled: true },
+    { slot: "trousers", profile: "leggings", color: "red", enabled: true },
+  );
+  const { view, onWear, onSelect } = setup(recipe);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Clothing" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(view.getByRole("button", { name: "Bottoms" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Search wardrobe" }), {
+    target: { value: "legarmour" },
+  });
+  fireEvent.click(view.getByRole("button", { name: "Wear Legarmour" }));
+  expect(onSelect).toHaveBeenCalledWith("greaves");
+  expect(onWear).not.toHaveBeenCalled();
 });

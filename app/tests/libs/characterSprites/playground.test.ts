@@ -163,7 +163,7 @@ it("replaces leg garments in the same clothing destination even without skin cov
   );
   expect(recipe.layers.some((layer) => layer.profile === "shorts")).toBe(false);
   expect(recipe.layers.find((layer) => layer.profile === "skirt")?.slot).toBe(
-    "wardrobe-bottoms",
+    "wardrobe-bottoms-hips",
   );
   expect(recipe.layers.some((layer) => layer.slot === "legs")).toBe(true);
 });
@@ -183,6 +183,65 @@ it("equips independent hands without stacking weapons on one hand", () => {
     mirror: true,
   });
   expect(recipe.layers.some((layer) => layer.profile === "katana")).toBe(false);
+});
+
+it.each([
+  ["pants", "legarmour"],
+  ["legarmour", "pants"],
+] as const)(
+  "keeps trousers and calf guards when wearing %s before %s",
+  (first, next) => {
+    let recipe = wear(defaultCharacterPlaygroundRecipe(), first);
+    const saved = recipe.layers.at(-1)!;
+    saved.materialColors = { metal: "blue", leather: "brown" };
+    recipe = wear(recipe, next);
+    expect(recipe.layers).toContainEqual(saved);
+    expect(recipe.layers.some((layer) => layer.profile === next)).toBe(true);
+    recipe = wear(recipe, "leggings");
+    expect(recipe.layers.some((layer) => layer.profile === "legarmour")).toBe(true);
+    expect(recipe.layers.some((layer) => layer.profile === "leggings")).toBe(true);
+    const alternate = {
+      id: "fitted-greaves",
+      characterConfig: configs.get("legarmour")!,
+    };
+    const library = new Map([...configs, [alternate.id, alternate.characterConfig]]);
+    recipe = wearCharacterDesign(recipe, alternate, library);
+    expect(recipe.layers.some((layer) => layer.profile === "legarmour")).toBe(false);
+    expect(recipe.layers.some((layer) => layer.profile === "leggings")).toBe(true);
+    expect(recipe.layers.some((layer) => layer.profile === alternate.id)).toBe(true);
+    expect(parseCharacterPlaygroundRecipe(JSON.stringify(recipe), library)).toEqual(
+      recipe,
+    );
+  },
+);
+
+it.each([
+  ["pants", "legarmour"],
+  ["legarmour", "pants"],
+] as const)("retains imported %s while adding %s", (first, next) => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  const imported = {
+    profile: first,
+    slot: "wardrobe-bottoms",
+    color: "blue",
+    enabled: true,
+  };
+  recipe.layers.push(imported);
+  const changed = wear(recipe, next);
+  expect(changed.layers).toContainEqual(imported);
+  expect(changed.layers.some((layer) => layer.profile === next)).toBe(true);
+  expect(parseCharacterPlaygroundRecipe(JSON.stringify(changed), configs)).toEqual(
+    changed,
+  );
+});
+
+it("keeps a full outfit under calf armour and clears it when selecting trousers", () => {
+  let recipe = wear(defaultCharacterPlaygroundRecipe(), "outfit-shinobi");
+  recipe = wear(recipe, "legarmour");
+  expect(recipe.layers.some((layer) => layer.profile === "outfit-shinobi")).toBe(true);
+  recipe = wear(recipe, "leggings");
+  expect(recipe.layers.some((layer) => layer.profile === "outfit-shinobi")).toBe(false);
+  expect(recipe.layers.some((layer) => layer.profile === "legarmour")).toBe(true);
 });
 
 it("retains natural colors when changing a face or hairstyle and permits bounded extra pieces", () => {
