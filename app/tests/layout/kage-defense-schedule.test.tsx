@@ -17,6 +17,7 @@ import {
   KAGE_DEFENSE_INSTANT_REQUEST_MINUTES,
   KAGE_PRESTIGE_COST,
 } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as ContentBox from "@/layout/ContentBox";
 import { KageDefense } from "@/layout/KageDefense";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -26,6 +27,10 @@ const publish = vi.fn();
 let hall: Record<string, unknown>;
 
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   publish.mockClear();
   hall = {

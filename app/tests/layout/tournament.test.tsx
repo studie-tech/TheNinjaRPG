@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as Avatar from "@/layout/Avatar";
 import * as ContentBox from "@/layout/ContentBox";
@@ -13,6 +14,10 @@ import * as uploadthing from "@/utils/uploadthing";
 const createTournament = vi.fn();
 
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
   createTournament.mockClear();
   const mutation = () => ({ mutate: vi.fn(), isPending: false });
   Object.assign(vi.spyOn(client, "api" as never), {

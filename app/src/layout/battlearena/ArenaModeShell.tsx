@@ -4,6 +4,7 @@ import { Swords, Target, Triangle, Trophy, Users } from "lucide-react";
 import type React from "react";
 import { api } from "@/app/_trpc/client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCombatPreload } from "@/hooks/combatEntry";
 import {
   ARENA_MODE_LABELS,
   ARENA_MODES,
@@ -20,7 +21,9 @@ export function ArenaModeShell({ mode, onSelect, children }: ArenaModeShellProps
     userId: u.userId,
     userQuests: u.userQuests,
     questData: u.questData,
+    status: u.status,
   }));
+  useCombatPreload(userData?.status === "AWAKE" || userData?.status === "ASLEEP");
   const { data: challenges } = api.sparring.getUserChallenges.useQuery(undefined, {
     staleTime: 5000,
     enabled: canReadAccount,

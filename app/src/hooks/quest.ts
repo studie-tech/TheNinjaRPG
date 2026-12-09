@@ -25,6 +25,7 @@ import {
   UserRanks,
 } from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
+import { useCombatEntry } from "@/hooks/combatEntry";
 import { useContentSubmit } from "@/hooks/contentSubmit";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
@@ -55,9 +56,13 @@ import { MASTERY_EXPERIENCE_FIELDS } from "@/validators/rewards";
  */
 export const useRetryQuestBattle = () => {
   const utils = api.useUtils();
+  const { prepareCombatEntry } = useCombatEntry();
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const { mutate, isPending } = api.quests.retryBattle.useMutation({
-    onMutate: prepareUserUpdate,
+    onMutate: () => {
+      prepareCombatEntry();
+      return prepareUserUpdate();
+    },
     onSuccess: async (data, _variables, revision) => {
       showMutationToast(data);
       if (data.success) await updateUser(data, { revision });

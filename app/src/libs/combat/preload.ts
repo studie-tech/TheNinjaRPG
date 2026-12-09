@@ -1,5 +1,4 @@
 import {
-  BLACKSTEEL_DOUBLE_AI_ID,
   IMG_AVATAR_DEFAULT,
   IMG_BASIC_ATTACK,
   IMG_BASIC_MEDITATE,
@@ -28,7 +27,7 @@ const COMBAT_PORTRAIT_WIDTH = 256;
 /** Cell size of an NPC's animation sheet on the battlefield (`createCharacterAnimation`). */
 const COMBAT_ANIMATION_CELL = 128;
 
-/** The actions the first battle offers before the player has learned a jutsu. */
+/** The basic actions shared by combat action bars. */
 const OPENING_ACTION_IMAGES = [
   IMG_BASIC_ATTACK,
   IMG_BASIC_MEDITATE,
@@ -38,8 +37,8 @@ const OPENING_ACTION_IMAGES = [
 
 /**
  * Whether to download the tutorial's first battle ahead of it: during the opening lessons on
- * Horizon's map, while the player is awake and not yet fighting. Every other player loads a
- * battle when it starts.
+ * Horizon's map, while the player is awake and not yet fighting. Other combat entry points
+ * request the same shared warmup independently.
  */
 export const shouldPreloadFirstBattle = (input: {
   step: { id?: string } | null | undefined;
@@ -87,21 +86,16 @@ export const openingPoseSheetUrls = (
   return [...new Set(urls.map((url) => textureImageUrl(url, 0)))];
 };
 
-/**
- * The smoke double's portrait and idle sheet as the battlefield requests them, then the
- * images of the opening actions below the field.
- */
-export const firstBattleArtUrls = (
-  cast:
-    | Record<string, { avatar: string | null; sheets?: CharacterAnimations }>
-    | undefined,
-) => {
-  const double = cast?.[BLACKSTEEL_DOUBLE_AI_ID];
-  const idle = resolveSpriteAnimation(double?.sheets, "idle");
+/** The known opponent's opening art and the shared action images, at their combat renditions. */
+export const combatArtUrls = (opponent?: {
+  avatar: string | null;
+  sheets?: CharacterAnimations;
+}) => {
+  const idle = resolveSpriteAnimation(opponent?.sheets, "idle");
   return {
-    textures: double
+    textures: opponent
       ? [
-          sceneTextureUrl(double.avatar || IMG_AVATAR_DEFAULT, COMBAT_PORTRAIT_WIDTH),
+          sceneTextureUrl(opponent.avatar || IMG_AVATAR_DEFAULT, COMBAT_PORTRAIT_WIDTH),
           ...(idle ? [animationTextureUrl(idle, COMBAT_ANIMATION_CELL)] : []),
         ]
       : [],

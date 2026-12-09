@@ -15,6 +15,7 @@ import {
   TUTORIAL_STEPS_COUNT,
   TUTORIAL_STEPS_FINGERPRINT,
 } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
 import type * as TutorialHooks from "@/hooks/tutorial";
 import * as image from "@/layout/Image";
 import * as logbook from "@/layout/Logbook";
@@ -129,6 +130,10 @@ const spies: { mockRestore: () => void }[] = [];
 let restoreDialogs = () => {};
 
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
   localStorage.clear();
   installBrowserGlobals({ resizeObserver: true, animationFrame: () => 0 });
   getDefaultStore().set(chatPanelAtom, { owner: null, tab: "tavern" });

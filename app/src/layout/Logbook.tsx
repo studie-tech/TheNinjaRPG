@@ -13,6 +13,7 @@ import {
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
 import type { UserQuest } from "@/drizzle/schema";
+import { useCombatPreload } from "@/hooks/combatEntry";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useQuestRewardCacheUpdate } from "@/hooks/useQuestRewardCacheUpdate";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
@@ -546,6 +547,21 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
       objectiveId: activeObjective.id,
       lessonStep: TUTORIAL_STEPS[userData?.tutorialStep ?? -1],
     });
+  useCombatPreload(
+    canProgress &&
+      !holdsDialogForClaim &&
+      !isAnsweredInLesson &&
+      activeObjective?.task === "dialog" &&
+      !activeObjective.overworldPlacementId &&
+      activeObjective.nextObjectiveId.some((choice) =>
+        quest.content.objectives.some(
+          (objective) =>
+            objective.task === "start_battle" &&
+            objective.id ===
+              dialogChoiceContentId(choice.nextObjectiveId, activeObjective.id),
+        ),
+      ),
+  );
   // An older reward still waiting, such as an opening level check, leads the entry, so
   // the claim comes before the conversation's next answer and the answer before the
   // objectives already behind the player.

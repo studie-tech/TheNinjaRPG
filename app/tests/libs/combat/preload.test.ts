@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
-  BLACKSTEEL_DOUBLE_AI_ID,
+  IMG_AVATAR_DEFAULT,
   IMG_BASIC_ATTACK,
   IMG_BASIC_MEDITATE,
   IMG_BASIC_MOVE,
@@ -8,10 +8,10 @@ import {
 } from "@/drizzle/constants";
 import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import {
-  firstBattleArtUrls,
+  combatArtUrls,
   openingPoseSheetUrls,
   shouldPreloadFirstBattle,
-} from "@/libs/combat/firstBattlePreload";
+} from "@/libs/combat/preload";
 import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { SpriteAppearance } from "@/validators/characterSprites";
@@ -134,7 +134,7 @@ describe("openingPoseSheetUrls", () => {
   });
 });
 
-describe("firstBattleArtUrls", () => {
+describe("combatArtUrls", () => {
   const idle: CharacterAnimation = {
     id: "idle",
     name: "Idle",
@@ -153,10 +153,8 @@ describe("firstBattleArtUrls", () => {
     IMG_BASIC_WAIT,
   ];
 
-  it("requests the double's portrait and idle sheet as the battlefield does", () => {
-    const art = firstBattleArtUrls({
-      [BLACKSTEEL_DOUBLE_AI_ID]: { avatar: `${LEGACY}/double.webp`, sheets: { idle } },
-    });
+  it("requests a known opponent's portrait and idle sheet as the battlefield does", () => {
+    const art = combatArtUrls({ avatar: `${LEGACY}/double.webp`, sheets: { idle } });
     expect(art.textures).toEqual([
       `${CDN}/double.webp?width=256`,
       `${CDN}/double-idle-small`,
@@ -164,8 +162,17 @@ describe("firstBattleArtUrls", () => {
     expect(art.images).toEqual(actionImages.map((image) => `${image}?width=125`));
   });
 
-  it("still preloads the action images without the story cast", () => {
-    const art = firstBattleArtUrls(undefined);
+  it("warms an arena selection with only its portrait available", () => {
+    expect(combatArtUrls({ avatar: `${LEGACY}/arena.webp` }).textures).toEqual([
+      `${CDN}/arena.webp?width=256`,
+    ]);
+    expect(combatArtUrls({ avatar: null }).textures).toEqual([
+      `${IMG_AVATAR_DEFAULT}?width=256`,
+    ]);
+  });
+
+  it("still preloads the action images without a known opponent", () => {
+    const art = combatArtUrls(undefined);
     expect(art.textures).toEqual([]);
     expect(art.images).toHaveLength(actionImages.length);
   });
