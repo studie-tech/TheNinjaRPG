@@ -544,6 +544,66 @@ it("rejects incomplete or invalid garment dye labels before publication", async 
   await expect(validateZonedModel([2, 2])).rejects.toThrow("label each model vertex");
   await expect(validateZonedModel([2, 8, 2])).rejects.toThrow("invalid cloth region");
 });
+
+it.each(["valid", "stale", "invalid", "released"] as const)(
+  "validates %s ground-contact metadata before saving geometry",
+  async (kind) => {
+    const model = nativeCharacterModel(),
+      payloads = new Map<string, Uint8Array>();
+    for (const body of ["male", "female"] as const) {
+      const raw = zonedModel([1, 1, 1], "root", 0, undefined, {
+          rigid: kind === "released",
+        }),
+        length = new DataView(raw.buffer).getUint32(12, true),
+        data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+      data.scenes[0].extras = {
+        characterGroundContact: {
+          version: 1,
+          motions: {
+            die: [
+              {
+                source:
+                  kind === "stale" ? "f".repeat(64) : motionReferences[body].die.sha256,
+                times: [0, 0.5, 1],
+                heights: [0, kind === "invalid" ? -0.02 : 0.02, 0.01],
+              },
+            ],
+          },
+        },
+      };
+      const encoded = glb(data, raw.subarray(28 + length)),
+        bytes = gzipSync(encoded),
+        media = {
+          url: `https://uploadthing.b-cdn.net/f/contact-${body}`,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          bytes: bytes.length,
+          decodedBytes: encoded.length,
+        };
+      payloads.set(media.url, bytes);
+      const variant = model.variants[body].main[0]!;
+      variant.media = media;
+      if (kind === "released") {
+        variant.parts[0]!.skinned = false;
+        variant.attachments = [{ node: "Outfit", bone: "root" }];
+      }
+    }
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const bytes = payloads.get(String(input));
+      if (!bytes) throw new Error("Unexpected contact resource");
+      return new Response(new Uint8Array(bytes).buffer);
+    });
+    const pending = validateCharacterModelResources(model, null);
+    if (kind === "valid") await expect(pending).resolves.toBeDefined();
+    else
+      await expect(pending).rejects.toThrow(
+        kind === "stale"
+          ? "body motions"
+          : kind === "released"
+            ? "Released equipment"
+            : undefined,
+      );
+  },
+);
 it("validates every authored emitter before publishing a model", async () => {
   const emitters = {
     origins: [0, 0, 0, 0, 0.2, 0, 0, 0.4, 0],

@@ -2,6 +2,10 @@ import { AnimationClip, QuaternionKeyframeTrack } from "three";
 import references from "@/drizzle/data/characterModels/animations.json";
 import { characterPreviewAnimation } from "@/libs/characterSprites/actions";
 import { composeCharacterClothMotion } from "@/libs/rendering/world3d/characterClothMotions";
+import {
+  type CharacterGroundContact,
+  composeCharacterGroundMotion,
+} from "@/libs/rendering/world3d/characterGroundContact";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type {
   CharacterModelAnimations,
@@ -30,9 +34,13 @@ export const acquireCharacterModelAnimation = (
       const clip = model.animations.find((entry) => entry.name === key);
       if (!clip) throw new Error("Character animation is unavailable");
       return sources && "motions" in sources
-        ? composeCharacterGripMotion(
-            composeCharacterClothMotion(clip, sources.cloth),
-            sources.grips ?? [],
+        ? composeCharacterGroundMotion(
+            composeCharacterGripMotion(
+              composeCharacterClothMotion(clip, sources.cloth),
+              sources.grips ?? [],
+            ),
+            (motions ?? references[body])[key].sha256,
+            sources.contacts,
           )
         : clip;
     }),
@@ -47,6 +55,7 @@ export type CharacterModelMotionSources =
       motions: CharacterModelAnimations;
       cloth: readonly AnimationClip[];
       grips?: readonly CharacterModelGrip[];
+      contacts?: readonly CharacterGroundContact[];
     };
 
 /** Share fitted finger tracks across outfits; defeat retains its authored equipment-release pose. */
