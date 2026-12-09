@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as countdown from "@/layout/Countdown";
 import * as image from "@/layout/Image";
 import * as link from "@/layout/Link";
@@ -18,6 +19,10 @@ const { TUTORIAL_LAST_TRAVEL_LESSON, TUTORIAL_STEPS } = steps;
 describe("collection objective countdown", () => {
   let actor: Record<string, unknown>;
   beforeEach(() => {
+    vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+      prepareCombatEntry: vi.fn(),
+      loadBattle: vi.fn(),
+    });
     Object.assign(vi.spyOn(client, "api" as never), {
       useUtils: () => ({}),
       quests: {

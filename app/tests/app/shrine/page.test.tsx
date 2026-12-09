@@ -5,6 +5,7 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import Shrine from "@/app/[shell]/shrine/page";
 import { MAP_RESERVED_SECTORS, VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as contentBox from "@/layout/ContentBox";
 import * as countdown from "@/layout/Countdown";
 import * as ramen from "@/layout/RamenShop";
@@ -25,6 +26,10 @@ let sectorData: SectorData;
 let battles: ShrineBattle[];
 
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
   vi.clearAllMocks();
   villageId = "neutral";
   sideVillageId = "attacker";

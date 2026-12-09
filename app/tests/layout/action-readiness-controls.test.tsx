@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import * as nextNavigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import TerritoryWarPage from "@/app/[shell]/territory-war/page";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as navigation from "@/hooks/navigation";
 import * as ContentBox from "@/layout/ContentBox";
 import { ClanBattles } from "@/layout/clan/ClanBattles";
@@ -18,6 +19,10 @@ const util = new Proxy(
   { get: () => new Proxy({}, { get: () => ({ invalidate }) }) },
 );
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
   actor = {
     userId: "actor",
     username: "Actor",

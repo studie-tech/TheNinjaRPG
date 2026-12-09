@@ -65,6 +65,7 @@ const targets = [
   ["layout/TutorialSettings.tsx", ["TutorialSettings"]],
   ["components/layout/shared/LayoutNotifications.tsx", ["MobileNotificationsPopover"]],
   ["hooks/tutorial.tsx", ["useTutorialStep"]],
+  ["hooks/combatEntry.ts", ["useCombatEntry", "useCombatPreload"]],
   [
     "layout/TutorialAssistant.tsx",
     ["PlayerTutorialAssistant", "GuidedLessonAssistant", "GuestGuidedLesson"],

@@ -8,6 +8,7 @@ import * as dialogComponents from "@/components/ui/dialog";
 import * as sortableList from "@/components/ui/sortable-list";
 import type { UserPatch } from "@/deltas/profile";
 import { TUTORIAL_STEPS_COUNT, TUTORIAL_STEPS_FINGERPRINT } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as objective from "@/layout/Objective";
 import TutorialAssistant from "@/layout/TutorialAssistant";
@@ -188,6 +189,10 @@ const assistantElement = () => (
 
 let close: (() => void) | undefined;
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
   mockApi();
   vi.spyOn(UserContext, "useUserData").mockImplementation(
     () =>

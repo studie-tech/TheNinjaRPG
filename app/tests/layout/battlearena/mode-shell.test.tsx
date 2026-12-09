@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import * as combatHooks from "@/hooks/combat";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as loadoutNames from "@/hooks/useLoadoutNames";
 import { ArenaModeShell } from "@/layout/battlearena/ArenaModeShell";
 import { BattleSetupPanel } from "@/layout/battlearena/BattleSetupPanel";
@@ -16,6 +17,11 @@ import { mockUserContextValue } from "../../setup/userContext";
 const setAutoCombat = vi.fn();
 
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
+  vi.spyOn(combatEntry, "useCombatPreload").mockImplementation(() => {});
   installBrowserGlobals();
   Object.assign(vi.spyOn(client, "api" as never), {
     sparring: {

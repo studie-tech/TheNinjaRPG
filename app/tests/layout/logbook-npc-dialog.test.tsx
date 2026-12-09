@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, vi } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
@@ -9,13 +9,19 @@ import {
   LEMU_SCENE_CHARACTER_IDS,
   TUTORIAL_STARTER_QUEST_ID,
 } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
-import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import * as tutorialSteps from "@/libs/tutorialSteps";
 import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
+
+// Assistant suites replace the lesson definitions, and Bun shares module mocks.
+const realStepsPath = "../../src/libs/tutorialSteps.tsx?real";
+const realSteps = (await import(realStepsPath)) as typeof tutorialSteps;
+let previousSteps: typeof tutorialSteps;
 
 const procedure = {
   useQuery: () => ({ data: undefined }),
@@ -28,6 +34,13 @@ const router = (): unknown =>
   });
 
 beforeEach(() => {
+  previousSteps = { ...tutorialSteps };
+  mock.module("@/libs/tutorialSteps", () => realSteps);
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
+  vi.spyOn(combatEntry, "useCombatPreload").mockImplementation(() => {});
   vi.clearAllMocks();
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => router(),
@@ -62,6 +75,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  mock.module("@/libs/tutorialSteps", () => previousSteps);
 });
 
 /** Render a consecutive quest whose active step is a dialog, optionally bound to an NPC. */
@@ -200,7 +214,7 @@ describe("logbook dialog steps", () => {
   it("answers a trials conversation in the logbook at the lesson that tells it", () => {
     renderDialogStep(undefined, true, true, {
       dialogId: STARTER_QUEST_OBJECTIVES.accept,
-      tutorialStep: TUTORIAL_STEPS.findIndex(
+      tutorialStep: tutorialSteps.TUTORIAL_STEPS.findIndex(
         (step) => step.id === "academy-accept-trials",
       ),
     });

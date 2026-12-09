@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
+import * as combatEntry from "@/hooks/combatEntry";
 import { KageDefense } from "@/layout/KageDefense";
 import { pushToCombat } from "@/utils/routing";
 import { mockUserContextValue } from "../setup/userContext";
@@ -13,14 +14,18 @@ type Options = {
 const updateUser = vi.fn(async () => undefined);
 const push = vi.fn();
 const invalidate = vi.fn(async () => undefined);
-const prefetchBattle = vi.fn(async () => undefined);
+const loadBattle = vi.fn();
 let options: Options;
 
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle,
+  });
   updateUser.mockClear();
   push.mockClear();
   invalidate.mockClear();
-  prefetchBattle.mockClear();
+  loadBattle.mockClear();
   const mutation = {
     useMutation: (mutationOptions: Options) => {
       options = mutationOptions;
@@ -31,7 +36,6 @@ beforeEach(() => {
     useUtils: () => ({
       kage: { getDefenses: { invalidate } },
       village: { get: { invalidate } },
-      combat: { getBattle: { prefetch: prefetchBattle } },
     }),
     kage: new Proxy(
       { getDefenses: { useQuery: () => ({ isPending: true }) } },
@@ -55,7 +59,7 @@ const battleStart = { success: true, message: "Started", battleId: "kage-battle"
 it("applies the battle response and navigates through the shared battle entry", async () => {
   render(<KageDefense user={{ userId: "kage", villageId: "village" } as never} />);
   await options.onSuccess(battleStart, undefined, 7);
-  expect(prefetchBattle).toHaveBeenCalledWith({ battleId: "kage-battle" });
+  expect(loadBattle).toHaveBeenCalledWith("kage-battle");
   expect(updateUser).toHaveBeenCalledWith(battleStart, { revision: 7, refetch: false });
   expect(push).toHaveBeenCalledTimes(1);
   // The hall is left, so its reads are only marked stale and refetch on return.
@@ -68,7 +72,7 @@ it("refreshes the hall in place after an action that starts no battle", async ()
   render(<KageDefense user={{ userId: "kage", villageId: "village" } as never} />);
   await options.onSuccess({ success: true, message: "Saved" });
   expect(push).not.toHaveBeenCalled();
-  expect(prefetchBattle).not.toHaveBeenCalled();
+  expect(loadBattle).not.toHaveBeenCalled();
   for (const call of invalidate.mock.calls as unknown[][]) expect(call).toEqual([]);
   expect(invalidate).toHaveBeenCalledTimes(2);
 });

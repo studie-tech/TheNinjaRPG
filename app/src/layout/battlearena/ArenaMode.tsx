@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Progress } from "@/components/ui/progress";
 import { BATTLE_ARENA_DAILY_LIMIT, IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import { useAutoCombatSetting } from "@/hooks/combat";
+import { useCombatPreload } from "@/hooks/combatEntry";
 import { useSleepToggle } from "@/hooks/sleep";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useStartArenaBattle } from "@/hooks/useStartArenaBattle";
@@ -69,13 +70,18 @@ export function ArenaMode({ aiId, setAiId }: ArenaModeProps) {
     if (aiId) start({ aiId, autoCombat: autoCombat && !isTutorialFight });
   };
 
+  const selected = opponents?.find((opponent) => opponent.userId === aiId);
+  useCombatPreload(
+    !!userData && userData.dailyArenaFights < BATTLE_ARENA_DAILY_LIMIT,
+    selected,
+  );
+
   if (!userData) return <Loader explanation="Loading userdata" />;
 
   const fightsUsed = userData.dailyArenaFights;
   const canDoArena = fightsUsed < BATTLE_ARENA_DAILY_LIMIT;
   const isAsleep = userData.status === "ASLEEP" && userData.autoWakeUp === false;
   const bestMatchId = opponents?.[0]?.userId;
-  const selected = opponents?.find((opponent) => opponent.userId === aiId);
 
   const fightsCounter =
     BATTLE_ARENA_DAILY_LIMIT < 1000 ? (

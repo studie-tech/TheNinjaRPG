@@ -3,6 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import * as client from "@/app/_trpc/client";
 import { MAP_WAR_TORN_BATTLEGROUND_SECTOR } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as image from "@/layout/Image";
 import * as link from "@/layout/Link";
 import { Objective } from "@/layout/Objective";
@@ -19,6 +20,10 @@ const FARM_TASKS = [
 
 describe("objective action guide", () => {
   beforeEach(() => {
+    vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+      prepareCombatEntry: vi.fn(),
+      loadBattle: vi.fn(),
+    });
     Object.assign(vi.spyOn(client, "api" as never), {
       useUtils: () => ({}),
       quests: {

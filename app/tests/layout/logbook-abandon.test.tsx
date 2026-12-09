@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import type { QuestType, UserRole } from "@/drizzle/constants";
 import { QuestTypes } from "@/drizzle/constants";
+import * as combatEntry from "@/hooks/combatEntry";
 import * as logbook from "@/layout/Logbook";
 import * as Modal from "@/layout/Modal";
 import { canAbandonQuestType } from "@/utils/permissions";
@@ -56,6 +57,11 @@ const renderEntry = (
 const abandonButton = () => screen.queryByRole("button", { name: "Abandon Contract" });
 
 beforeEach(() => {
+  vi.spyOn(combatEntry, "useCombatEntry").mockReturnValue({
+    prepareCombatEntry: vi.fn(),
+    loadBattle: vi.fn(),
+  });
+  vi.spyOn(combatEntry, "useCombatPreload").mockImplementation(() => {});
   vi.clearAllMocks();
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => router(),

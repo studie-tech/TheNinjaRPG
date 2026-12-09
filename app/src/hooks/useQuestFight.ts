@@ -1,3 +1,4 @@
+import { useCombatEntry } from "@/hooks/combatEntry";
 import { useRetryQuestBattle } from "@/hooks/quest";
 import { useCheckRewards } from "@/layout/Logbook";
 import { canRetryQuestBattle } from "@/libs/objectives";
@@ -21,6 +22,7 @@ export const useQuestFight = (info: {
   }));
   const { checkRewards, isCheckingRewards } = useCheckRewards();
   const { retryBattle, isRetrying } = useRetryQuestBattle();
+  const { prepareCombatEntry } = useCombatEntry();
   const goals = user?.questData?.find((tracker) => tracker.id === questId)?.goals;
   const goal = (id: string | undefined) => goals?.find((entry) => entry.id === id);
   const isAnswer = goal(dialogId)?.done === false;
@@ -31,6 +33,7 @@ export const useQuestFight = (info: {
     isPending,
     start: () => {
       if (isPending) return;
+      prepareCombatEntry();
       if (isAnswer) checkRewards({ questId, nextObjectiveId: battleId });
       else retryBattle({ questId });
     },

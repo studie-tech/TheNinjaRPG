@@ -1,6 +1,10 @@
+import { withAbortTimeout } from "@/utils/http";
+
 /** Bunny pull zones that support the image optimizer query parameters. */
 const BUNNY_CDN_HOSTS = ["uploadthing.b-cdn.net", "tnr-storage-cdn.b-cdn.net"];
 const LEGACY_UPLOADTHING_HOSTS = ["utfs.io", "ui0arpl8sm.ufs.sh"];
+// Match the runtime character-media download budget so slow connections can finish.
+const MEDIA_PREFETCH_TIMEOUT_MS = 30_000;
 
 export const isBunnyCdnUrl = (url: string) => {
   try {
@@ -94,5 +98,51 @@ export const getImageDimensions = (
       URL.revokeObjectURL(url);
       reject(new Error("Unable to read this image. Please choose another file."));
     };
+    image.src = url;
+  });
+
+/**
+ * Download media into the browser's HTTP cache before a scene requests the same URLs, a few
+ * at a time and at low priority so the current page's own requests go first. `textures` are
+ * fetched the way scenes and character media fetch them; `images` load as `<img>` elements
+ * do. A failed or timed-out download is skipped; the scene requests it again.
+ */
+export const prefetchMedia = async (
+  media: { textures?: string[]; images?: string[] },
+  concurrency = 2,
+) => {
+  const queue = [
+    ...[...new Set(media.textures)].map((url) => () => prefetchTexture(url)),
+    ...[...new Set(media.images)].map((url) => () => prefetchImage(url)),
+  ];
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) await next();
+  };
+  await Promise.all(Array.from({ length: concurrency }, worker));
+};
+
+/** Reads the whole body, so the response is complete in the cache. */
+const prefetchTexture = (url: string) =>
+  withAbortTimeout(async (signal) => {
+    const response = await fetch(url, { priority: "low", signal });
+    await response.arrayBuffer();
+  }, MEDIA_PREFETCH_TIMEOUT_MS).catch(() => undefined);
+
+const prefetchImage = (url: string) =>
+  new Promise<void>((resolve) => {
+    const image = new Image();
+    image.fetchPriority = "low";
+    const finish = () => {
+      clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      finish();
+      image.removeAttribute("src");
+    }, MEDIA_PREFETCH_TIMEOUT_MS);
+    image.onload = finish;
+    image.onerror = finish;
     image.src = url;
   });

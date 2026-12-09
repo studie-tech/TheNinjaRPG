@@ -34,6 +34,7 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
+import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
@@ -2757,6 +2758,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     onStoryTapRef.current = storyScene.onStoryTap;
     cameraFocusRef.current = cameraFocus;
   });
+  // A tutorial player's first battle downloads while its lesson waits for their tap.
+  useFirstBattlePreload(!!storyScene.target);
   // Speech leaves the player's character and the ground to tap in view.
   const storyTargetBox =
     storyScene.target?.kind === "actor" ? STORY_FIGURE_BOX : TILE_HEX_BOX;

@@ -8,6 +8,15 @@ import {
   DMG_GEN_WEIGHT,
   DMG_STATS_SCALING,
   ElementNames,
+  ID_ANIMATION_HEAL,
+  ID_ANIMATION_HIT,
+  ID_ANIMATION_SMOKE,
+  ID_SFX_CLEANSE,
+  ID_SFX_CLEAR,
+  ID_SFX_HEAL,
+  ID_SFX_HIT,
+  ID_SFX_MOVE,
+  ID_SFX_SMOKE,
   RANKED_BLOODLINE_EFFECT_MULT,
 } from "@/drizzle/constants";
 import type { ActionEffect } from "@/libs/combat/types";
@@ -75,6 +84,22 @@ export const INITIATIVE_PVP_STREAK_BONUSES = [
   0.02, 0.015, 0.01, 0.005, 0.0025,
 ] as const;
 export const COMBAT_LOBBY_SECONDS = 15;
+
+/** Effect animations every battle lists for its field, ahead of its effects' own. */
+export const BATTLE_TEXTURE_ASSET_IDS = [
+  ID_ANIMATION_SMOKE,
+  ID_ANIMATION_HIT,
+  ID_ANIMATION_HEAL,
+] as const;
+/** Sounds every battle lists for its field, ahead of its effects' own. */
+export const BATTLE_SFX_ASSET_IDS = [
+  ID_SFX_SMOKE,
+  ID_SFX_HIT,
+  ID_SFX_HEAL,
+  ID_SFX_MOVE,
+  ID_SFX_CLEANSE,
+  ID_SFX_CLEAR,
+] as const;
 
 export const SPAR_EXPIRY_SECONDS = 120;
 
