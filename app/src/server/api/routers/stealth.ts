@@ -5,6 +5,7 @@ import {
   STEALTH_SENSORY_CAP,
   STEALTH_TRAIN_GAIN_PER_MINUTE,
 } from "@/drizzle/constants";
+import { publicStatus } from "@/libs/minigame";
 import { withMercenaryParticipation } from "@/libs/objectiveWar";
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { getPvpBoost } from "@/libs/pvpExperience";
@@ -303,7 +304,12 @@ export const stealthRouter = createTRPCRouter({
                 villageId: disguise ? null : u.villageId,
                 level: disguise ? null : u.level,
                 isMasked: !!disguise,
-                canAttack: canShowMapAttack(viewer, u, false, wars),
+                canAttack: canShowMapAttack(
+                  viewer,
+                  { ...u, status: publicStatus(u, new Date()) },
+                  false,
+                  wars,
+                ),
               };
             }),
             lastSensoryAt,

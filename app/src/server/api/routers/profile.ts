@@ -3594,7 +3594,7 @@ const fetchUpdatedUserOnce = async (
   if (
     user &&
     !settlement.hasRejectedPassiveRegen &&
-    ["AWAKE", "ASLEEP"].includes(user.status)
+    ["AWAKE", "ASLEEP", "MINIGAME"].includes(user.status)
   ) {
     // Get activity rewards if any & update timers
     const now = new Date();
@@ -3669,7 +3669,7 @@ const fetchUpdatedUserOnce = async (
       // Sleeping recovery must persist before action readiness builds its snapshot guards.
       const defersSettlement =
         props.deferPassiveSettlement &&
-        user.status === "AWAKE" &&
+        ["AWAKE", "MINIGAME"].includes(user.status) &&
         !queuedTraining &&
         !queuedMastery &&
         !hasMissingElements &&

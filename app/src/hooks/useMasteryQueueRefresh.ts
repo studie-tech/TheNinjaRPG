@@ -20,6 +20,6 @@ export const useMasteryQueueRefresh = (
     [finishesAt, elementalFinishesAt],
     onRefresh,
     timeDiff,
-    enabled && !!user && ["AWAKE", "ASLEEP"].includes(user.status),
+    enabled && !!user && ["AWAKE", "ASLEEP", "MINIGAME"].includes(user.status),
   );
 };

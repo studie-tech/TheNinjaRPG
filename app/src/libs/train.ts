@@ -736,10 +736,11 @@ export const settleEnergyTrainingQueue = (
   const rateAtTick = (tick: number) =>
     statsPerEnergy(user, settings, new Date(regenAt + tick * REGEN_SECONDS * 1000));
   let rate = rateAtTick(0);
-  // Sleeping is permitted for a previously authorized queue; all other training guards apply.
+  // Sleeping or a minigame is permitted for a previously authorized queue; all other
+  // training guards apply.
   const canTrain = !statTrainingBlockMessage({
     ...user,
-    status: user.status === "ASLEEP" ? "AWAKE" : user.status,
+    status: ["ASLEEP", "MINIGAME"].includes(user.status) ? "AWAKE" : user.status,
   });
   const caps = getUserCaps(user.rank);
   while (canTrain && entries.length > 0 && rate > 0) {

@@ -78,6 +78,8 @@ const sectorUserColumns = {
   stealthActive: true,
   stealthActivatedAt: true,
   stealth: true,
+  // Read only to derive the public status; `toSectorParticipants` strips it.
+  minigameSeenAt: true,
 } as const;
 
 /** Sprite and ANBU relations a sector-map player needs for viewer-specific art and disguises. */

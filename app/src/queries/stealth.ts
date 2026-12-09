@@ -67,6 +67,8 @@ export const listUserDataForUseSensory = (
       experience: true,
       rank: true,
       status: true,
+      // Read only to derive the public status of a minigame presence.
+      minigameSeenAt: true,
       isBanned: true,
     },
     with: { anbuSquad: { columns: { villageId: true } } },

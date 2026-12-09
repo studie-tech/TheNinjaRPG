@@ -445,8 +445,9 @@ export const travelRouter = createTRPCRouter({
       }
 
       // Guard: Only awake/travel/queued users can scout
-      // QUEUED is included so users in raid queues can still see war/sector data
-      if (!["AWAKE", "TRAVEL", "QUEUED"].includes(user.status)) {
+      // QUEUED is included so users in raid queues can still see war/sector data, and
+      // MINIGAME so a map open beside a minigame keeps working.
+      if (!["AWAKE", "TRAVEL", "QUEUED", "MINIGAME"].includes(user.status)) {
         return {
           users: [],
           villageRevision: null,
@@ -483,7 +484,7 @@ export const travelRouter = createTRPCRouter({
             : [];
       // Keep the caller's ban/activity exceptions outside the indexed sector range query.
       // Project only the public sector fields from the already-loaded caller snapshot.
-      if (user.status === "AWAKE" && !user.isAi) {
+      if (["AWAKE", "MINIGAME"].includes(user.status) && !user.isAi) {
         users.push({
           attributes: user.attributes,
           cosmeticSlots: user.cosmeticSlots,
@@ -516,6 +517,7 @@ export const travelRouter = createTRPCRouter({
           stealthActive: user.stealthActive,
           stealthActivatedAt: user.stealthActivatedAt,
           stealth: user.stealth,
+          minigameSeenAt: user.minigameSeenAt,
           anbuSquad: user.anbuSquad,
         });
       }
@@ -677,7 +679,7 @@ export const travelRouter = createTRPCRouter({
       }
       // The snapshot's scouting guard; a viewer elsewhere reloads its own sector instead.
       if (
-        !["AWAKE", "TRAVEL", "QUEUED"].includes(viewer.status) ||
+        !["AWAKE", "TRAVEL", "QUEUED", "MINIGAME"].includes(viewer.status) ||
         viewer.sector !== input.sector
       ) {
         return [];
@@ -1421,7 +1423,8 @@ type SectorVillageRow = NonNullable<Awaited<ReturnType<typeof findSectorVillage>
 /**
  * Present other players to one viewer: drop finished fights and stealthed players, then
  * replace mercenary and foreign ANBU identities with their disguises. Raw traits and
- * inventory stay server-side; only the resolved sprite appearance leaves.
+ * inventory stay server-side; only the resolved sprite appearance leaves. A minigame
+ * presence shows as MINIGAME only while live, and its timestamp never leaves.
  */
 const toSectorParticipants = (
   viewer: { userId: string; villageId: string | null },
@@ -1431,6 +1434,10 @@ const toSectorParticipants = (
 ) =>
   filterLiveSectorBattleUsers(users, liveBattleIds)
     .filter((u) => u.userId === viewer.userId || !isUserCurrentlyStealthed(u))
+    .map(({ minigameSeenAt, ...u }) => ({
+      ...u,
+      status: publicStatus({ status: u.status, minigameSeenAt }, new Date()),
+    }))
     .map((u) => {
       const disguise = getMapDisguise(viewer, u, warData);
       const warRelationship = getWarRelationship(warData, viewer, u) ?? null;

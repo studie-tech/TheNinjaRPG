@@ -330,10 +330,11 @@ export const bulkSellMessage = (
   ].join(" ");
 };
 
-/** Statuses that may use home storage; sleeping at home is allowed. */
+/** Statuses that may use home storage; sleeping at home or playing a minigame is allowed. */
 export const HOME_STORAGE_STATUSES = [
   "AWAKE",
   "ASLEEP",
+  "MINIGAME",
 ] as const satisfies UserStatus[];
 
 /**

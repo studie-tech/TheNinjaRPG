@@ -169,7 +169,7 @@ export const shrineRouter = createTRPCRouter({
       ]);
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
       // The scouting guard of travel.getSectorData, which shares these war fields.
-      if (!["AWAKE", "TRAVEL", "QUEUED"].includes(user.status)) {
+      if (!["AWAKE", "TRAVEL", "QUEUED", "MINIGAME"].includes(user.status)) {
         return { sectorData: null, isHome: false, warData: null };
       }
       // Crossings can leave a stale query key. Never return another sector's data.

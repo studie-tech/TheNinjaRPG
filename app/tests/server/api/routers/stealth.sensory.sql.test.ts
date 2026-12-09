@@ -200,6 +200,24 @@ describeWithDatabase("sensory reveals", () => {
     expect(supporter?.stealthActive).toBe(true);
   });
 
+  it("offers an attack on a lapsed minigame presence but not a live one", async () => {
+    await insertUsers([
+      hidden("playing", "foe", {
+        status: "MINIGAME",
+        minigameSeenAt: new Date(Date.now() - 60_000),
+      }),
+      hidden("lapsed", "foe", {
+        status: "MINIGAME",
+        minigameSeenAt: new Date(Date.now() - 9 * 60_000),
+      }),
+    ]);
+    const detected = await scan();
+    expect(
+      Object.fromEntries(detected.map((user) => [user.userId, user.canAttack])),
+    ).toEqual({ playing: false, lapsed: true });
+    for (const user of detected) expect(user).not.toHaveProperty("minigameSeenAt");
+  });
+
   it("offers no attack on a target the server would refuse", async () => {
     await insertUsers([
       hidden("student", "foe", { rank: "STUDENT" }),

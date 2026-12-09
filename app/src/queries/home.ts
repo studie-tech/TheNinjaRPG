@@ -357,5 +357,5 @@ const homeFurnitureWriteGuard = (
     eq(userData.villageId, user.villageId ?? ""),
     eq(userData.sector, user.sector),
     eq(userData.isOutlaw, user.isOutlaw),
-    inArray(userData.status, ["AWAKE", "ASLEEP"]),
+    inArray(userData.status, ["AWAKE", "ASLEEP", "MINIGAME"]),
   );

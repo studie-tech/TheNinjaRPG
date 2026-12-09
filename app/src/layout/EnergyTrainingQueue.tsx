@@ -31,7 +31,7 @@ export const EnergyTrainingQueue = ({
   const capacity = getQueueTotalCapacity(user);
   const block = statTrainingBlockMessage({
     ...user,
-    status: user.status === "ASLEEP" ? "AWAKE" : user.status,
+    status: ["ASLEEP", "MINIGAME"].includes(user.status) ? "AWAKE" : user.status,
   });
   return (
     <ContentBox

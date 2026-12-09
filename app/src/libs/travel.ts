@@ -217,7 +217,7 @@ export const globalTravelFinishPatch = (
 export const SECTOR_BATTLE_STALE_SECONDS = COMBAT_LOBBY_SECONDS + COMBAT_SECONDS * 5;
 
 /** Statuses that place another player on the sector map. */
-export const SECTOR_PRESENCE_STATUSES = ["AWAKE", "BATTLE"] as const;
+export const SECTOR_PRESENCE_STATUSES = ["AWAKE", "BATTLE", "MINIGAME"] as const;
 
 /** Most players one sector arrival read resolves. */
 export const SECTOR_ARRIVAL_BATCH_LIMIT = 50;

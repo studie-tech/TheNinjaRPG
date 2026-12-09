@@ -30,7 +30,7 @@ export const calcCurrent = (
     regen !== undefined &&
     status !== undefined &&
     regenAt &&
-    ["AWAKE", "ASLEEP", "TRAVEL"].includes(status)
+    ["AWAKE", "ASLEEP", "TRAVEL", "MINIGAME"].includes(status)
   ) {
     const minutes = regenTicksSince(regenAt, timeDiff);
     if (regen >= 0) {

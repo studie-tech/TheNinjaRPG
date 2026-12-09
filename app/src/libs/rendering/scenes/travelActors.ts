@@ -279,7 +279,7 @@ export const createTravelActors = (
       );
     });
     const candidates = visibleUsers.flatMap((user) => {
-      if (!canShowUser(snapshot, user) || user.status !== "AWAKE") return [];
+      if (!canShowUser(snapshot, user) || !isOnMapStatus(user.status)) return [];
       const tile = tileFor(user);
       return tile ? [{ user, key: travelActorKey(user), onScreen: tile.onScreen }] : [];
     });
@@ -361,7 +361,11 @@ export const createTravelActors = (
     for (const recipe of recipes) {
       let signature = signatures.get(recipe.parts);
       if (signature === undefined) {
-        signature = JSON.stringify([recipe.parts, recipe.user?.allianceStatus]);
+        signature = JSON.stringify([
+          recipe.parts,
+          recipe.user?.allianceStatus,
+          recipe.user?.status === "MINIGAME",
+        ]);
         signatures.set(recipe.parts, signature);
       }
       const previous = records.get(recipe.key);
@@ -512,6 +516,23 @@ export const createTravelActors = (
         shield.scale.set(recipe.tile.height / 80, -recipe.tile.height / 80);
         root.addChild(shield);
         layers?.overlay.attach(shield);
+      }
+      if (recipe.user?.status === "MINIGAME") {
+        // A small game card marks a player protected inside a minigame; the map shows no
+        // attack control for them.
+        const card = new Graphics()
+          .roundRect(-12, 0, 24, 18, 5)
+          .fill(0xc9b8f2)
+          .stroke({ color: 0x2a1d4a, width: 2 })
+          .circle(-5, 9, 3)
+          .fill(0x2a1d4a)
+          .circle(5, 9, 3)
+          .fill(0x2a1d4a);
+        card.label = "minigame-badge";
+        card.position.set(recipe.tile.width * 0.5, recipe.tile.height * 1.5);
+        card.scale.set(recipe.tile.height / 80, -recipe.tile.height / 80);
+        root.addChild(card);
+        layers?.overlay.attach(card);
       }
       records.set(recipe.key, record);
       byRoot.set(root, record);
@@ -1369,7 +1390,7 @@ export const travelActorRecipes = (
     if (!first) continue;
     const tile = snapshot.grid.getHex({ col: first.longitude, row: first.latitude });
     if (!tile) continue;
-    const awake = tileUsers.filter((user) => user.status === "AWAKE");
+    const awake = tileUsers.filter((user) => isOnMapStatus(user.status));
     const selected = snapshot.characterKeys;
     const shown = selected
       ? awake.filter((user) => selected.has(travelActorKey(user)))
@@ -1949,3 +1970,7 @@ export type TravelMotionStep = {
   direction: WorldMotionDirection;
   facing: 1 | -1;
 };
+
+/** Statuses drawn as a standing character: awake players and those inside a minigame. */
+const isOnMapStatus = (status: SectorUser["status"]) =>
+  status === "AWAKE" || status === "MINIGAME";

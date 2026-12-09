@@ -160,6 +160,48 @@ describeWithDatabase("travel.getSectorData player visibility", () => {
     },
   );
 
+  it("shows a minigame presence only while it is live, never its timestamp", async () => {
+    await insertUsers([
+      {
+        userId: "playing",
+        status: "MINIGAME",
+        minigameSeenAt: new Date(Date.now() - 60_000),
+        sector: SECTOR,
+      },
+      {
+        userId: "lapsed",
+        status: "MINIGAME",
+        minigameSeenAt: new Date(Date.now() - 9 * 60_000),
+        sector: SECTOR,
+      },
+    ]);
+    // A caller inside a minigame still reads the map it has open.
+    await (await getTestDatabase())
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+      .where(eq(userData.userId, VIEWER));
+    const result = await (await callerFor(travelRouter, VIEWER)).getSectorData({
+      sector: SECTOR,
+    });
+    const statuses = Object.fromEntries(result.users.map((u) => [u.userId, u.status]));
+    expect(statuses).toEqual({
+      active: "AWAKE",
+      playing: "MINIGAME",
+      lapsed: "AWAKE",
+      [VIEWER]: "MINIGAME",
+    });
+    for (const user of result.users) expect(user).not.toHaveProperty("minigameSeenAt");
+    const arrivals = await (await callerFor(travelRouter, VIEWER)).getSectorUsers({
+      sector: SECTOR,
+      userIds: ["playing", "lapsed"],
+    });
+    expect(Object.fromEntries(arrivals.map((u) => [u.userId, u.status]))).toEqual({
+      playing: "MINIGAME",
+      lapsed: "AWAKE",
+    });
+    for (const user of arrivals) expect(user).not.toHaveProperty("minigameSeenAt");
+  });
+
   it("still masks enemy ANBU members after merging the caller", async () => {
     await (await getTestDatabase())
       .update(userData)

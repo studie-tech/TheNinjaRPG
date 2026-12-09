@@ -903,7 +903,7 @@ const homeFurnitureAccessError = (
   if (user.isBanned) return "You are banned";
   if (!user.village || user.sector !== user.village.sector)
     return "Return to your own village to furnish your home";
-  if (!["AWAKE", "ASLEEP"].includes(user.status))
+  if (!["AWAKE", "ASLEEP", "MINIGAME"].includes(user.status))
     return "You cannot furnish your home right now";
   return null;
 };
