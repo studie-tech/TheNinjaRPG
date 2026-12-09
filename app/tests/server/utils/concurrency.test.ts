@@ -4,7 +4,6 @@ import { QueryBuilder } from "drizzle-orm/mysql-core";
 import { bloodlineRolls, userData, userItem } from "@/drizzle/schema";
 import { clearActiveNpcQuest, refundPityCredit } from "@/queries/concurrency";
 import {
-  adjustSeichiSilverAtomically,
   battleClaimRollbackStatus,
   claimActiveNpcQuest,
   claimUserSnapshot,
@@ -338,29 +337,6 @@ describe("active NPC quest slot", () => {
       .where(clearWhere)
       .toSQL();
     expect(rendered.params).toEqual(["user-1", "quest-1"]);
-  });
-});
-
-describe("adjustSeichiSilverAtomically", () => {
-  it("succeeds on a positive delta (no floor predicate)", async () => {
-    const { client, update } = updateChain(1);
-    const ok = await adjustSeichiSilverAtomically({
-      client,
-      userId: "u1",
-      delta: 100,
-    });
-    expect(update).toHaveBeenCalledTimes(1);
-    expect(ok).toBe(true);
-  });
-
-  it("fails when a subtraction is blocked by the balance floor (0 rows)", async () => {
-    const { client } = updateChain(0);
-    const ok = await adjustSeichiSilverAtomically({
-      client,
-      userId: "u1",
-      delta: -100,
-    });
-    expect(ok).toBe(false);
   });
 });
 

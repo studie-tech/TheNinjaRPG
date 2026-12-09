@@ -2834,8 +2834,8 @@ export const profileRouter = createTRPCRouter({
       if (!target) return errorResponse("User not found");
       // Early sufficiency check: gives the admin the precise "Insufficient"
       // message and keeps the AI moderator from seeing a negative projected
-      // balance. The atomic CAS in adjustSeichiSilverAtomically remains the
-      // authoritative floor against a concurrent earn/spend.
+      // balance. The audited balance update enforces the authoritative floor
+      // against a concurrent earn/spend.
       if (input.delta < 0 && target.seichiSilver + input.delta < 0) {
         return errorResponse("Insufficient Seichi Silver");
       }

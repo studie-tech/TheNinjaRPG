@@ -22,7 +22,6 @@ import {
   selectMpvpBattleUserForBattleClaimRollbackStatus,
   updateBloodlineRollsForRemoveBloodlineFromPoolAtomically,
   updateBloodlineRollsForReservePityCredit,
-  updateUserDataForAdjustSeichiSilverAtomically,
   updateUserDataForClaimActiveNpcQuest,
   updateUserDataForClaimUserSnapshot,
   updateUserItemForRestoreStaleUserItemMergeClaims,
@@ -245,30 +244,6 @@ export const userItemMergeQuantityCase = (
     targets.map((target) => sql`WHEN ${target.id} THEN ${target.quantity}`),
     sql.raw(" "),
   )} ELSE ${userItem.quantity} END`;
-
-type AdjustSeichiSilverParams = {
-  client: DrizzleClient;
-  userId: string;
-  delta: number;
-};
-
-/**
- * Atomically adds `delta` to a user's Seichi Silver. For a negative delta a CAS floor
- * (`seichiSilver >= -delta`) prevents the balance going negative and guards against clobbering a
- * concurrent earn/spend. Returns false when the floor blocks the change (no row updated).
- */
-export const adjustSeichiSilverAtomically = async ({
-  client,
-  userId,
-  delta,
-}: AdjustSeichiSilverParams) => {
-  const result = await updateUserDataForAdjustSeichiSilverAtomically(
-    client,
-    delta,
-    userId,
-  );
-  return result.rowsAffected === 1;
-};
 
 type RemoveBloodlineFromPoolParams = {
   client: DrizzleClient;
