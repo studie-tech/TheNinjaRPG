@@ -8,7 +8,6 @@ import {
   HOME_MAX_INVITATIONS,
   HomeTypeDetails,
   HomeTypes,
-  MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   MAX_BULK_SELL_ITEMS,
 } from "@/drizzle/constants";
 import { userData, userItem } from "@/drizzle/schema";
@@ -19,6 +18,7 @@ import {
   homeLayoutOwnershipError,
   homeLayoutPlacementError,
   recoverHomeLayout,
+  sleepLocationError,
 } from "@/libs/home";
 import { getHomeRooms, homeRoomStylesError } from "@/libs/homeProperty";
 import {
@@ -312,26 +312,21 @@ export const homeRouter = createTRPCRouter({
       // Derived
       const newStatus: UserStatus = user.status === "ASLEEP" ? "AWAKE" : "ASLEEP";
       // Guards
-      if (user.isOutlaw) {
-        const sectorVillage = await fetchSectorVillage(ctx.drizzle, user.sector);
-        if (
-          newStatus === "ASLEEP" &&
-          sectorVillage &&
-          !["OUTLAW", "HIDEOUT", "STRONGHOLD"].includes(sectorVillage.type)
-        ) {
-          return errorResponse("You can't sleep in a village as an outlaw");
-        }
-      }
+      const sectorVillage =
+        user.isOutlaw && newStatus === "ASLEEP"
+          ? await fetchSectorVillage(ctx.drizzle, user.sector)
+          : null;
       if (user.isBanned) return errorResponse("You are banned");
       if (!["ASLEEP", "AWAKE"].includes(user.status)) {
         return errorResponse("Invalid status, must be awake or asleep");
       }
-      if (user.sector !== user.village?.sector && !user.isOutlaw) {
-        return errorResponse("Wrong sector");
-      }
-      if (newStatus === "ASLEEP" && user.sector === MAP_WAR_TORN_BATTLEGROUND_SECTOR) {
-        return errorResponse("You cannot sleep in the war-torn battleground");
-      }
+      const locationError =
+        newStatus === "ASLEEP"
+          ? sleepLocationError(user, sectorVillage?.type)
+          : user.sector !== user.village?.sector && !user.isOutlaw
+            ? "Wrong sector"
+            : null;
+      if (locationError) return errorResponse(locationError);
       // Mutate
       // Combat can change status after the profile read; neither direction may replace it.
       const result = await updateUserDataForToggleSleep(

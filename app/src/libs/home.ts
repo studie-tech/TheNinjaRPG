@@ -6,6 +6,8 @@ import {
   type HomeFurnitureAction,
   type HomeFurnitureRotation,
   type HomeType,
+  MAP_WAR_TORN_BATTLEGROUND_SECTOR,
+  type SECTOR_TYPES,
 } from "@/drizzle/constants";
 import {
   getHomeFloorAnchors,
@@ -478,3 +480,34 @@ const doHomeBoundsOverlap = (a: FurnitureImageBounds, b: FurnitureImageBounds) =
   b.y + b.height > a.y + HOME_GEOMETRY_EPSILON;
 
 type HomePoint = { x: number; y: number };
+
+/** Village types an outlaw may sleep beside; any other village in the sector refuses sleep. */
+export const OUTLAW_SLEEP_VILLAGE_TYPES = ["OUTLAW", "HIDEOUT", "STRONGHOLD"] as const;
+
+/**
+ * Why the player cannot fall asleep where they stand: non-outlaws sleep only in their own
+ * village's sector, outlaws only where no village other than an outlaw base stands, and
+ * nobody in the war-torn battleground. `sectorVillageType` is the first village of the
+ * player's sector, ordered as `fetchSectorVillage` orders it. `sleepLocationSql` in
+ * `queries/minigame.ts` is the same rule in SQL. Null when sleeping is allowed here.
+ */
+export const sleepLocationError = (
+  user: { isOutlaw: boolean; sector: number; village?: { sector: number } | null },
+  sectorVillageType: SectorVillageType | null | undefined,
+): string | null => {
+  if (user.isOutlaw) {
+    if (
+      sectorVillageType &&
+      !(OUTLAW_SLEEP_VILLAGE_TYPES as readonly SectorVillageType[]).includes(
+        sectorVillageType,
+      )
+    )
+      return "You can't sleep in a village as an outlaw";
+  } else if (user.sector !== user.village?.sector) return "Wrong sector";
+  if (user.sector === MAP_WAR_TORN_BATTLEGROUND_SECTOR)
+    return "You cannot sleep in the war-torn battleground";
+  return null;
+};
+
+/** The kind of a village or base, as `Village.type` stores it. */
+type SectorVillageType = (typeof SECTOR_TYPES)[number];
