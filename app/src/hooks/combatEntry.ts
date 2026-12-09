@@ -40,7 +40,7 @@ export const useCombatEntry = () => {
         setTimeout(() => {
           router.prefetch("/combat");
           void loadCombat().catch(() => undefined);
-          void import("@/libs/combat/preload")
+          void loadCombatPreload()
             .then(({ combatArtUrls, openingPoseSheetUrls }) => {
               const profile = userRef.current;
               const appearance = profile ? resolveSpriteAppearance(profile) : undefined;
@@ -119,6 +119,9 @@ export const useCombatPreload = (
     if (enabled) prepareCombatEntry(opponent);
   }, [enabled, opponent, prepareCombatEntry]);
 };
+
+/** Keep preload imports lazy and outside hooks so the React Compiler can compile them. */
+const loadCombatPreload = () => import("@/libs/combat/preload");
 
 // Browser clients own these immutable media requests; account switches create a new client.
 const combatPreloads = new WeakMap<object, Map<string, Promise<void>>>();
