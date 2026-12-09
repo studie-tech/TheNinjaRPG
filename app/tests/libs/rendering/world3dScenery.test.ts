@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import {
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  Raycaster,
+  Vector3,
+} from "three";
 import { SB_PROP_ART } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
@@ -142,6 +149,64 @@ describe("physical scenery layout", () => {
     definitions.models.tree!.displayHeight = 0;
     expect(worldSceneryLayout([source], grid, definitions).missingAssets).toBe(1);
   });
+  it("keeps destination artwork facing forward with separate owners and excludes its overlay pins", () => {
+    const grid = ground(),
+      tile = grid.toArray()[0]!,
+      base = description({ x: tile.x, groundY: tile.y }),
+      result = worldSceneryLayout(
+        [
+          base,
+          {
+            ...base,
+            id: "location:first",
+            kind: "questStructure",
+            locationId: "first",
+          },
+          {
+            ...base,
+            id: "location:second",
+            kind: "questStructure",
+            locationId: "second",
+          },
+          {
+            ...base,
+            id: "location-pin:first",
+            kind: "questStructure",
+            locationId: "first",
+            image: "https://example.com/pin.webp",
+          },
+        ],
+        grid,
+        catalog(),
+      );
+    expect(result.missingAssets).toBe(0);
+    expect(result.groups.size).toBe(3);
+    expect(result.groups.get("tree")?.locationId).toBeUndefined();
+    for (const id of ["first", "second"]) {
+      const owner = [...result.groups.values()].find(
+        (group) => group.locationId === id,
+      )!;
+      expect(owner.matrices).toHaveLength(1);
+      expect(
+        new Vector3(0, 0, 1).transformDirection(owner.matrices[0]!).toArray(),
+      ).toEqual([0, 0, 1]);
+    }
+    expect(
+      worldSceneryLayout(
+        [
+          {
+            ...base,
+            id: "location:changed",
+            kind: "questStructure",
+            locationId: "changed",
+            image: "https://example.com/changed.webp",
+          },
+        ],
+        grid,
+        catalog(),
+      ).missingAssets,
+    ).toBe(1);
+  });
 });
 
 const sourceModel = () => {
@@ -151,6 +216,57 @@ const sourceModel = () => {
   scene.add(new Mesh(geometry, material));
   return { scene, geometry, material };
 };
+it("keeps each destination clickable when shared artwork is split into spatial instance cells", async () => {
+  const grid = ground(),
+    tiles = [grid.toArray()[0]!, grid.toArray()[15]!, grid.toArray()[7]!],
+    result = worldSceneryLayout(
+      tiles.map((tile, index) =>
+        description({
+          id: index < 2 ? `location:${index}` : "decoration",
+          kind: index < 2 ? "questStructure" : "decoration",
+          locationId: index < 2 ? String(index) : undefined,
+          x: tile.x,
+          groundY: tile.y,
+        }),
+      ),
+      grid,
+      catalog(),
+    );
+  vi.spyOn(layout, "worldSceneryLayout").mockReturnValue(result);
+  const source = sourceModel(),
+    release = vi.fn();
+  vi.spyOn(media, "acquireModelMedia").mockImplementation(() => ({
+    resource: Promise.resolve({ scene: source.scene }) as ReturnType<
+      typeof media.acquireModelMedia
+    >["resource"],
+    release,
+  }));
+  const scenery = await createWorldScenery(
+    [],
+    grid,
+    new AbortController().signal,
+    0.01,
+  );
+  scenery.container.updateMatrixWorld(true);
+  for (const [index, tile] of tiles.entries()) {
+    const point = worldGroundPoint(tile, tile.width),
+      ray = new Raycaster(
+        new Vector3(point.x, worldGroundHeight(tile) + 10, point.z),
+        new Vector3(0, -1, 0),
+      ),
+      hit = ray.intersectObject(scenery.container, true)[0];
+    expect(hit).toBeDefined();
+    let owner: string | undefined;
+    for (let node = hit?.object; node; node = node.parent ?? undefined)
+      owner ??= node.userData.locationId;
+    expect(owner).toBe(index < 2 ? String(index) : undefined);
+  }
+  expect(scenery.missingAssets).toBe(0);
+  scenery.dispose();
+  expect(release).toHaveBeenCalledTimes(3);
+  source.geometry.dispose();
+  source.material.dispose();
+});
 it("releases active and pending leases on cancellation without disposing shared source geometry", async () => {
   const definitions = catalog(),
     grid = ground(),

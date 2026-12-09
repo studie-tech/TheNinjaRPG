@@ -180,6 +180,35 @@ const fixture = () => {
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 75));
 
+it("resolves quest and dungeon scenery from the travel asset registry", async () => {
+  const f = fixture();
+  f.state.mapAssets = [{ id: "shelter", imageUrl: "shelter.webp", renderScale: 1.3 }];
+  f.state.locations = ["quest:lookout", "dungeon:entrance"].map((id, index) => ({
+    id,
+    sector: 724,
+    longitude: 4 + index,
+    latitude: 3,
+    name: id,
+    description: "",
+    assetId: "shelter",
+    scale: 1,
+  }));
+  const rendered = vi.spyOn(scenery, "createWorldScenery");
+  const scene = await createWorldTravelScene(f.options);
+  const descriptions = rendered.mock.calls.flatMap(([entries]) => entries);
+  for (const location of f.state.locations)
+    expect(descriptions).toContainEqual(
+      expect.objectContaining({
+        id: `location:${location.id}`,
+        locationId: location.id,
+        kind: "questStructure",
+        image: "shelter.webp",
+      }),
+    );
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
 it("keeps weather running independently when character animations are disabled", async () => {
   const f = fixture();
   f.game.visualEffects.spriteAnimations = false;

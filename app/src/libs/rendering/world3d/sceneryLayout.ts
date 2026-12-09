@@ -26,11 +26,25 @@ export const worldSceneryLayout = (
   );
   const groups = new Map<
     string,
-    { definition: WorldSceneryCatalog["models"][string]; matrices: Matrix4[] }
+    {
+      definition: WorldSceneryCatalog["models"][string];
+      matrices: Matrix4[];
+      locationId?: string;
+    }
   >();
   let missingAssets = 0;
   for (const description of descriptions) {
-    if (!["decoration", "garden", "street-light"].includes(description.kind)) continue;
+    const locationId =
+      description.kind === "questStructure" &&
+      description.locationId &&
+      description.id === `location:${description.locationId}`
+        ? description.locationId
+        : undefined;
+    if (
+      !locationId &&
+      !["decoration", "garden", "street-light"].includes(description.kind)
+    )
+      continue;
     const contact = description.groundPoint ?? {
       x: description.x,
       y: description.groundY,
@@ -49,16 +63,20 @@ export const worldSceneryLayout = (
     const point = worldGroundPoint(contact, tile.width);
     const yaw =
       description.rotation ||
-      (definition.randomRotation ? alea(description.id)() * Math.PI * 2 : 0);
+      (!locationId && definition.randomRotation
+        ? alea(description.id)() * Math.PI * 2
+        : 0);
     const matrix = new Matrix4().compose(
       new Vector3(point.x, worldGroundHeight(tile), point.z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw),
       new Vector3(scale, scale, scale),
     );
-    let group = groups.get(profile);
+    // Sparse destinations retain their own click owner, as village campuses do; spatial cells cannot mix their identities.
+    const key = locationId ? JSON.stringify([profile, locationId]) : profile;
+    let group = groups.get(key);
     if (!group) {
-      group = { definition, matrices: [] };
-      groups.set(profile, group);
+      group = { definition, matrices: [], locationId };
+      groups.set(key, group);
     }
     group.matrices.push(matrix);
   }
