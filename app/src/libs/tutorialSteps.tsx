@@ -23,14 +23,15 @@ import {
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 
+/** The trials' chapters; `topics` names what their lessons teach, for the skip warning. */
 export const TUTORIAL_CHAPTERS = [
-  { id: "arrival", title: "A Violet Flash" },
-  { id: "academy", title: "Academy Trials" },
-  { id: "tools", title: "Tools of the Trade" },
-  { id: "mission", title: "The Missing Pup" },
-  { id: "bond", title: "Bondkeepers" },
-  { id: "genin", title: "Graduation" },
-  { id: "exam", title: "The Genin Exam" },
+  { id: "arrival", title: "A Violet Flash", topics: ["combat"] },
+  { id: "academy", title: "Academy Trials", topics: ["levelling up", "training"] },
+  { id: "tools", title: "Tools of the Trade", topics: ["items", "the Battle Arena"] },
+  { id: "mission", title: "The Missing Pup", topics: ["missions"] },
+  { id: "bond", title: "Bondkeepers", topics: ["companions"] },
+  { id: "genin", title: "Graduation", topics: [] },
+  { id: "exam", title: "The Genin Exam", topics: ["the Genin exam"] },
 ] as const;
 export type TutorialChapterId = (typeof TUTORIAL_CHAPTERS)[number]["id"];
 

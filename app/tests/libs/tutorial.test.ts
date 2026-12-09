@@ -30,6 +30,7 @@ import {
   getTutorialStepPath,
   getTutorialStrandedBattleStepId,
   getTutorialTakeQuestId,
+  getTutorialTopicsAhead,
   getTutorialTripPhase,
   hasOutgrownTutorial,
   isDialogAheadOfLesson,
@@ -541,6 +542,34 @@ describe("getTutorialChapterProgress", () => {
 
   it("has no progress past the last step", () => {
     expect(getTutorialChapterProgress(steps, 5)).toBeUndefined();
+  });
+});
+
+describe("getTutorialTopicsAhead", () => {
+  const steps = [
+    { chapter: "a" },
+    { chapter: "b" },
+    { chapter: "b" },
+    { chapter: "c" },
+  ];
+  const chapters = [
+    { id: "a", topics: ["combat"] },
+    { id: "b", topics: ["training", "items"] },
+    { id: "c", topics: [] },
+  ];
+
+  it("lists the topics of the current chapter and every later one", () => {
+    expect(getTutorialTopicsAhead(steps, chapters, 0)).toEqual([
+      "combat",
+      "training",
+      "items",
+    ]);
+    expect(getTutorialTopicsAhead(steps, chapters, 2)).toEqual(["training", "items"]);
+    expect(getTutorialTopicsAhead(steps, chapters, 3)).toEqual([]);
+  });
+
+  it("has no topics past the last step", () => {
+    expect(getTutorialTopicsAhead(steps, chapters, 4)).toEqual([]);
   });
 });
 
