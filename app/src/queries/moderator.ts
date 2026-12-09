@@ -1,17 +1,22 @@
 /**
  * Database access for moderator; authorization and transaction scopes stay in callers.
  */
-import { and, desc, eq, isNull, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, lte, ne } from "drizzle-orm";
 import type { Moderation } from "openai/resources/moderations";
 import type { AutomoderationCategory } from "@/drizzle/constants";
 import {
+  MODERATION_BATTLE_ACTION_LIMIT,
   MODERATION_PROMPT_VERSION,
   OPENAI_MODERATION_MODEL,
   REPORT_CONTEXT_WINDOW,
 } from "@/drizzle/constants";
 import {
+  battleAction,
+  battleHistory,
+  conversation,
   conversationComment,
   forumPost,
+  forumThread,
   moderationScan,
   userData,
   userReportComment,
@@ -89,6 +94,7 @@ export const updateModerationScanForModerateContent3 = (
 const additionalContextColumns = (
   table: typeof conversationComment | typeof forumPost,
 ) => ({
+  id: table.id,
   userId: table.userId,
   authorId: table.authorId,
   username: userData.username,
@@ -112,6 +118,7 @@ export const selectConversationCommentForGetAdditionalContext = (
   conversationId: string,
   excludeId: undefined | string,
   timestamp: undefined | null | Date,
+  followingUntil?: Date,
 ) =>
   client
     .select(additionalContextColumns(conversationComment))
@@ -122,11 +129,22 @@ export const selectConversationCommentForGetAdditionalContext = (
         eq(conversationComment.conversationId, conversationId),
         // Match notices contain no player-written evidence and must not consume the context window.
         isNull(conversationComment.challengeMatch),
+        eq(conversationComment.isStaffOnly, false),
         excludeId ? ne(conversationComment.id, excludeId) : undefined,
-        lt(conversationComment.createdAt, timestamp || new Date()),
+        followingUntil
+          ? and(
+              gte(conversationComment.createdAt, timestamp || new Date()),
+              lte(conversationComment.createdAt, followingUntil),
+            )
+          : lt(conversationComment.createdAt, timestamp || new Date()),
       ),
     )
-    .orderBy(desc(conversationComment.createdAt))
+    .orderBy(
+      followingUntil
+        ? asc(conversationComment.createdAt)
+        : desc(conversationComment.createdAt),
+      followingUntil ? asc(conversationComment.id) : desc(conversationComment.id),
+    )
     .limit(REPORT_CONTEXT_WINDOW);
 
 /**
@@ -138,6 +156,7 @@ export const selectForumPostForGetAdditionalContext = (
   conversationId: string,
   excludeId: undefined | string,
   timestamp: undefined | null | Date,
+  followingUntil?: Date,
 ) =>
   client
     .select(additionalContextColumns(forumPost))
@@ -149,10 +168,18 @@ export const selectForumPostForGetAdditionalContext = (
         eq(forumPost.isApproved, true),
         isNull(forumPost.deletedAt),
         excludeId ? ne(forumPost.id, excludeId) : undefined,
-        lt(forumPost.createdAt, timestamp || new Date()),
+        followingUntil
+          ? and(
+              gte(forumPost.createdAt, timestamp || new Date()),
+              lte(forumPost.createdAt, followingUntil),
+            )
+          : lt(forumPost.createdAt, timestamp || new Date()),
       ),
     )
-    .orderBy(desc(forumPost.createdAt))
+    .orderBy(
+      followingUntil ? asc(forumPost.createdAt) : desc(forumPost.createdAt),
+      followingUntil ? asc(forumPost.id) : desc(forumPost.id),
+    )
     .limit(REPORT_CONTEXT_WINDOW);
 
 /** Build the reported-flag update for one conversation comment. */
@@ -180,3 +207,97 @@ export const updateUserReportCommentForUpdateReportedStatus = (
     .update(userReportComment)
     .set({ isReported: true })
     .where(eq(userReportComment.id, relationId));
+
+/** Read only public-facing profile fields needed to inspect the reported account presentation. */
+export const findProfileForModeration = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    columns: {
+      userId: true,
+      username: true,
+      avatar: true,
+      avatarLight: true,
+      createdAt: true,
+      isAi: true,
+    },
+    with: {
+      nindo: { columns: { content: true } },
+      activeTitle: { columns: { name: true } },
+    },
+  });
+
+/** Resolve actual conversation visibility and membership before collecting report context. */
+export const findConversationForModeration = (
+  client: Pick<DrizzleClient, "query">,
+  id: string,
+) =>
+  client.query.conversation.findFirst({
+    where: eq(conversation.id, id),
+    with: { users: true },
+  });
+
+/** Give the model the thread topic rather than treating every post as a detached statement. */
+export const findThreadForModeration = (
+  client: Pick<DrizzleClient, "query">,
+  id: string,
+) =>
+  client.query.forumThread.findFirst({
+    where: eq(forumThread.id, id),
+    columns: { id: true, title: true },
+  });
+
+/** Bound the retained battle narration; replay snapshots and private player state are excluded. */
+export const listBattleActionsForModeration = (
+  client: Pick<DrizzleClient, "select">,
+  battleId: string,
+) =>
+  client
+    .select({
+      id: battleAction.id,
+      userId: battleAction.userId,
+      createdAt: battleAction.createdAt,
+      round: battleAction.battleRound,
+      version: battleAction.battleVersion,
+      actionId: battleAction.actionId,
+      description: battleAction.description,
+    })
+    .from(battleAction)
+    .where(eq(battleAction.battleId, battleId))
+    .orderBy(
+      desc(battleAction.battleRound),
+      desc(battleAction.battleVersion),
+      desc(battleAction.id),
+    )
+    .limit(MODERATION_BATTLE_ACTION_LIMIT + 1);
+
+/** Retained participants and recorded outcomes contextualize battle actions without inferring an exploit. */
+export const findBattleHistoryForModeration = (
+  client: Pick<DrizzleClient, "query">,
+  battleId: string,
+) =>
+  client.query.battleHistory.findFirst({
+    where: eq(battleHistory.battleId, battleId),
+    orderBy: desc(battleHistory.createdAt),
+  });
+
+/** Resolve the original source timestamp so deferred scans anchor context to the message, not callback timing. */
+export const findModerationSourceTime = (
+  client: Pick<DrizzleClient, "query">,
+  system: AutomoderationCategory,
+  id: string,
+) => {
+  if (system === "comment" || system === "privateMessage")
+    return client.query.conversationComment.findFirst({
+      where: eq(conversationComment.id, id),
+      columns: { createdAt: true, userId: true, authorId: true },
+    });
+  if (system === "forumPost")
+    return client.query.forumPost.findFirst({
+      where: eq(forumPost.id, id),
+      columns: { createdAt: true, userId: true, authorId: true },
+    });
+  return Promise.resolve(undefined);
+};

@@ -12,7 +12,11 @@ export const deferModeration = (
   info: Parameters<typeof moderateContent>[1],
 ) => {
   // Anchor conversation context to posting time, even if the callback starts later.
-  const snapshot = { ...info, createdAt: info.createdAt ?? new Date() };
+  const snapshot = {
+    ...info,
+    createdAt: info.createdAt ?? new Date(),
+    observedAt: new Date(),
+  };
   after(async () => {
     try {
       await moderateContent(client, snapshot);

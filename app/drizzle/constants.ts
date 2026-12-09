@@ -2030,7 +2030,7 @@ export const OPENAI_REVIEW_MODEL = "gpt-6-luna";
 /** OpenAI's moderation endpoint model, used as the text gate and for image screening. */
 export const OPENAI_OMNI_MODERATION_MODEL = "omni-moderation-latest";
 export const OPENAI_MODERATION_MODEL = "gpt-4o-mini";
-export const MODERATION_PROMPT_VERSION = "evidence-v1";
+export const MODERATION_PROMPT_VERSION = "evidence-v2";
 export const MODERATION_SCAN_RETENTION_DAYS = 90;
 export const OPENAI_REPORT_EMBEDDING_MODEL = "text-embedding-3-small";
 export const REPORT_EMBEDDING_DIMENSIONS = 1536;
@@ -3179,6 +3179,10 @@ export const repTradeLevelMessage = `You must reach level ${REP_TRADE_MIN_LEVEL}
 export const PARENTAL_MAX_APPROVED_PLAYERS = 50;
 
 export const REPORT_CONTEXT_WINDOW = 20;
+export const MODERATION_IMAGE_LIMIT = 4;
+export const MODERATION_BATTLE_ACTION_LIMIT = 100;
+export const MODERATION_TEXT_LIMIT = 12000;
+export const MODERATION_CONTEXT_TEXT_LIMIT = 48000;
 /** How long a report timeout silences the reported user. */
 export const REPORT_TIMEOUT_HOURS = 1;
 

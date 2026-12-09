@@ -1,5 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import { buildModerationEvidence } from "@/libs/moderation/evidence";
+import {
+  MODERATION_CONTEXT_TEXT_LIMIT,
+  MODERATION_IMAGE_LIMIT,
+  MODERATION_TEXT_LIMIT,
+} from "@/drizzle/constants";
+import {
+  buildModerationEvidence,
+  trustedModerationImage,
+} from "@/libs/moderation/evidence";
+import { moderationDecisionMessages } from "@/libs/moderation/prompt";
 import sanitize, { htmlToModerationInput } from "@/utils/sanitize";
 import { moderationDecisionSchema } from "@/validators/moderation";
 import type { AdditionalContext } from "@/validators/reports";
@@ -114,4 +123,147 @@ describe("moderation evidence", () => {
       }).success,
     ).toBe(true);
   });
+});
+
+it("attaches bounded trusted images with distinct target and context provenance", () => {
+  const image = "https://uploadthing.b-cdn.net/f/reported.webp";
+  const evidence = buildModerationEvidence({
+    system: "concept_art",
+    sourceId: "image",
+    infraction: { image, prompt: "An unverified generation instruction" },
+    context: [
+      context(
+        '<img src="https://uploadthing.b-cdn.net/f/context.webp" />',
+        "2026-01-01T11:00Z",
+      ),
+    ],
+  });
+  expect(evidence.images.map((item) => item.url)).toEqual([
+    image,
+    "https://uploadthing.b-cdn.net/f/context.webp",
+  ]);
+  expect(evidence.evidenceLimitations).not.toContain("Image pixels are not supplied.");
+  const message = moderationDecisionMessages(evidence, [])[0]!;
+  expect(Array.isArray(message.content)).toBe(true);
+  if (typeof message.content === "string")
+    throw new Error("Expected multimodal content");
+  const files = message.content.filter((part) => part.type === "file");
+  expect(files).toHaveLength(2);
+  expect(files[0]).toMatchObject({
+    mediaType: "image",
+    data: { type: "url", url: new URL(image) },
+  });
+  expect(message.content[1]).toMatchObject({
+    type: "text",
+    text: expect.stringContaining("reported image"),
+  });
+});
+
+it("never attaches arbitrary destinations or media beyond the image budget", () => {
+  for (const url of [
+    "http://uploadthing.b-cdn.net/f/a",
+    "https://uploadthing.b-cdn.net.evil.example/a",
+    "https://user:pass@uploadthing.b-cdn.net/a",
+    "https://127.0.0.1/a",
+    "data:image/png;base64,abc",
+    "https://uploadthing.b-cdn.net:444/a",
+  ])
+    expect(trustedModerationImage(url)).toBeUndefined();
+  expect(trustedModerationImage("https://utfs.io/f/image.webp")).toBe(
+    "https://uploadthing.b-cdn.net/f/image.webp",
+  );
+  const evidence = buildModerationEvidence({
+    system: "forumPost",
+    infraction: {
+      content: Array.from(
+        { length: MODERATION_IMAGE_LIMIT + 1 },
+        (_, i) => `<img src="https://uploadthing.b-cdn.net/f/${i}.webp" />`,
+      ).join(""),
+    },
+  });
+  expect(evidence.images).toHaveLength(MODERATION_IMAGE_LIMIT);
+  expect(evidence.evidenceLimitations.join(" ")).toContain("image attachment limit");
+});
+
+it("prioritizes nearby context within the text budget and discloses truncation", () => {
+  const now = new Date("2026-01-02T12:00Z");
+  const evidence = buildModerationEvidence({
+    system: "conversation_comment",
+    infraction: { content: "x".repeat(MODERATION_TEXT_LIMIT + 1) },
+    targetAt: now,
+    observedAt: now,
+    context: Array.from({ length: 20 }, (_, i) => ({
+      ...context(
+        "a".repeat(MODERATION_TEXT_LIMIT),
+        new Date(+now - (i + 1) * 1000).toISOString(),
+      ),
+      id: String(i),
+    })),
+  });
+  expect(evidence.target.content?.length).toBe(MODERATION_TEXT_LIMIT);
+  expect(
+    evidence.conversation.reduce((n, row) => n + row.content.length, 0),
+  ).toBeLessThanOrEqual(MODERATION_CONTEXT_TEXT_LIMIT);
+  expect(evidence.conversation.find((row) => row.id === "0")?.content.length).toBe(
+    MODERATION_TEXT_LIMIT,
+  );
+  expect(evidence.contextSelection).toMatchObject({
+    wholeConversation: false,
+    excludesStaffNotes: true,
+  });
+  expect(evidence.evidenceLimitations.join(" ")).toContain("truncated");
+  expect(evidence.visibility).toBe("unknown");
+});
+
+it("includes nindo and title without private account facts and labels video limitations", () => {
+  const profile = buildModerationEvidence({
+    system: "user_profile",
+    infraction: {
+      nindo: "<p>My ninja way</p>",
+      title: "Chosen title",
+      password: "secret",
+      lastIp: "secret",
+    },
+  });
+  expect(profile.target).toMatchObject({
+    nindo: "My ninja way",
+    title: "Chosen title",
+  });
+  expect(JSON.stringify(profile)).not.toContain("secret");
+  expect(
+    buildModerationEvidence({
+      system: "concept_art",
+      infraction: { mediaType: "video", prompt: "Only a prompt" },
+    }).evidenceLimitations.join(" "),
+  ).toContain("Video frames");
+});
+
+it("distinguishes the target's responsible author from its displayed speaker", () => {
+  const evidence = buildModerationEvidence({
+    system: "conversation_comment",
+    reportedUserId: "staff-author",
+    infraction: {
+      content: "Role-play dialogue",
+      userId: "npc-speaker",
+      authorId: "staff-author",
+    },
+  });
+  expect(evidence.reportedAuthorId).toBe("staff-author");
+  expect(evidence.sourceRecordAuthorId).toBe("staff-author");
+  expect(evidence.displayedSpeakerId).toBe("npc-speaker");
+});
+
+it("prioritizes the reported image over images named in an unverified generation prompt", () => {
+  const image = "https://uploadthing.b-cdn.net/f/primary.webp";
+  const prompt = Array.from(
+    { length: MODERATION_IMAGE_LIMIT + 1 },
+    (_, i) => `<img src="https://uploadthing.b-cdn.net/f/prompt-${i}.webp" />`,
+  ).join("");
+  const evidence = buildModerationEvidence({
+    system: "concept_art",
+    infraction: { image, prompt },
+  });
+  expect(evidence.images).toEqual([
+    { url: image, origin: "reported image", sourceId: undefined },
+  ]);
 });

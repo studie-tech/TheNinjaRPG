@@ -12,8 +12,12 @@ import {
   MODERATION_INSTRUCTIONS,
   type ModerationEvidence,
 } from "@/libs/moderation/evidence";
+import { moderationDecisionMessages } from "@/libs/moderation/prompt";
 import { getRelatedReports } from "@/libs/moderation/reportSearch";
 import {
+  findConversationForModeration,
+  findModerationSourceTime,
+  findThreadForModeration,
   insertModerationScanForModerateContent,
   markConversationCommentReported,
   markForumPostReported,
@@ -67,6 +71,7 @@ export const moderateContent = async (
     relationId: string;
     contextId?: string;
     createdAt?: Date;
+    observedAt?: Date;
   },
 ) => {
   const { content, userId, relationType, relationId, contextId } = info;
@@ -84,28 +89,72 @@ export const moderateContent = async (
   let reportId: string | null = null;
   try {
     const openai = await getOpenAI();
+    const gateEvidence = buildModerationEvidence({
+      system: relationType,
+      infraction: relationType === "userAvatar" ? { avatar: content } : { content },
+    });
     const moderation = await openai.moderations.create({
       model: gateModel,
-      input: htmlToModerationInput(content),
+      input:
+        gateEvidence.images.length > 0
+          ? [
+              { type: "text", text: htmlToModerationInput(content) },
+              ...gateEvidence.images.map((image) => ({
+                type: "image_url" as const,
+                image_url: { url: image.url },
+              })),
+            ]
+          : htmlToModerationInput(content),
     });
     const result = moderation.results?.[0];
     if (!result) throw new Error("Moderation returned no result");
     await updateModerationScanForModerateContent(client, result, scanId);
     if (!result.flagged) return;
     stage = "decision";
+    const observedAt = info.observedAt ?? new Date();
+    const [sourceTime, topic] = await Promise.all([
+      findModerationSourceTime(client, relationType, relationId),
+      contextId
+        ? ["comment", "privateMessage"].includes(relationType)
+          ? findConversationForModeration(client, contextId)
+          : relationType === "forumPost"
+            ? findThreadForModeration(client, contextId)
+            : Promise.resolve(undefined)
+        : Promise.resolve(undefined),
+    ]);
+    const targetAt = sourceTime?.createdAt ?? info.createdAt ?? observedAt;
     const context = await getAdditionalContext(
       client,
       relationType,
-      info.createdAt ?? new Date(),
+      targetAt,
       contextId,
       relationId,
+      observedAt,
     );
     const evidence = buildModerationEvidence({
-      infraction: { content },
+      infraction:
+        relationType === "userAvatar"
+          ? { content, avatar: content }
+          : {
+              content,
+              userId: sourceTime?.userId ?? userId,
+              authorId: sourceTime?.authorId ?? userId,
+            },
       context,
       system: relationType,
       sourceId: relationId,
       reportedUserId: userId,
+      targetAt,
+      observedAt,
+      topic,
+      visibility:
+        topic && "isPublic" in topic
+          ? topic.isPublic
+            ? "public"
+            : "private"
+          : relationType === "forumPost"
+            ? "public"
+            : "unknown",
     });
     const { decision, aiInterpretation } = await generateModerationDecision(
       client,
@@ -138,7 +187,7 @@ export const moderateContent = async (
         userId: TERR_BOT_ID,
         reportedUserId: userId,
         system: relationType,
-        infraction: { id: relationId, userId, content },
+        infraction: { id: relationId, userId, content, moderationEvidence: evidence },
         reason: decision.reasoning,
         aiInterpretation,
         predictedStatus: decision.createReport,
@@ -168,29 +217,24 @@ export const getAdditionalContext = async (
   timestamp?: Date | null,
   conversationId?: string | null,
   excludeId?: string,
+  observedAt?: Date,
 ) => {
   if (!conversationId) return [];
-  switch (system) {
-    case "comment":
-    case "privateMessage":
-    case "conversation_comment":
-      return await selectConversationCommentForGetAdditionalContext(
-        client,
-        conversationId,
-        excludeId,
-        timestamp,
-      );
-    case "forumPost":
-    case "forum_comment":
-      return await selectForumPostForGetAdditionalContext(
-        client,
-        conversationId,
-        excludeId,
-        timestamp,
-      );
-    default:
-      return [];
-  }
+  const selectContext = ["comment", "privateMessage", "conversation_comment"].includes(
+    system,
+  )
+    ? selectConversationCommentForGetAdditionalContext
+    : ["forumPost", "forum_comment"].includes(system)
+      ? selectForumPostForGetAdditionalContext
+      : null;
+  if (!selectContext) return [];
+  const [before, after] = await Promise.all([
+    selectContext(client, conversationId, excludeId, timestamp),
+    observedAt
+      ? selectContext(client, conversationId, excludeId, timestamp, observedAt)
+      : Promise.resolve([]),
+  ]);
+  return [...before, ...after];
 };
 
 /**
@@ -232,14 +276,14 @@ export const generateModerationDecision = async (
     output: Output.object({ schema: moderationDecisionSchema }),
     instructions: MODERATION_INSTRUCTIONS,
     abortSignal,
-    prompt: JSON.stringify({
+    messages: moderationDecisionMessages(
       evidence,
-      precedents: previous.map((report) => ({
+      previous.map((report) => ({
         summary: report.aiInterpretation,
         staffOutcome: report.status,
         staffReason: report.comment,
       })),
-    }),
+    ),
   });
   return { decision: output, aiInterpretation };
 };

@@ -56,7 +56,10 @@ describe("deferred moderation", () => {
     const createdAt = new Date("2026-01-01T00:00:00Z");
     deferModeration(client, { ...info, createdAt });
     await callbacks[0]!();
-    expect(moderate).toHaveBeenCalledWith(client, { ...info, createdAt });
+    expect(moderate).toHaveBeenCalledWith(
+      client,
+      expect.objectContaining({ ...info, createdAt, observedAt: expect.any(Date) }),
+    );
   });
 
   it("retains failure reporting until flushing completes without rejecting the background task", async () => {

@@ -40,7 +40,6 @@ import {
   actionLog,
   automatedModeration,
   battleAction,
-  conversation,
   conversationComment,
   historicalAvatar,
   historicalIp,
@@ -676,7 +675,14 @@ export const selectUserReportForGetAll = (
   const { reporterUserId, ...rest } = getTableColumns(userReport);
   return client
     .select({
-      UserReport: staffUser ? getTableColumns(userReport) : rest,
+      // Evidence snapshots are available on case detail; the report feed does not render them.
+      UserReport: {
+        ...(staffUser ? getTableColumns(userReport) : rest),
+        infraction:
+          sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence')`.mapWith(
+            userReport.infraction,
+          ),
+      },
       reportedUser: getTableColumns(reportedUser),
     })
     .from(userReport)
@@ -777,16 +783,6 @@ export const updateUserDataForAcceptWarning = (
     .update(userData)
     .set({ isWarned: false })
     .where(eq(userData.userId, ctx.userId));
-
-/** Build the `conversation` lookup for `getInfraction`, selecting only `isPublic`, using predicates on `id`. */
-export const findConversationForGetInfraction = (
-  client: Pick<DrizzleClient, "query">,
-  commentData: { conversationId: string },
-) =>
-  client.query.conversation.findFirst({
-    columns: { isPublic: true },
-    where: eq(conversation.id, commentData.conversationId),
-  });
 
 /** Build the `battleAction` update for `create`, setting `updatedAt`, using predicates on `id`. */
 export const updateBattleActionForCreate = (

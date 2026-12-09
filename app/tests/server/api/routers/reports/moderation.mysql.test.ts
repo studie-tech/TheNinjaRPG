@@ -3,16 +3,27 @@ import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import { Moderations } from "openai/resources/moderations";
 import { GET as runIndexer } from "@/app/api/indexer/route";
-import { TERR_BOT_ID } from "@/drizzle/constants";
+import {
+  MODERATION_BATTLE_ACTION_LIMIT,
+  MODERATION_PROMPT_VERSION,
+  TERR_BOT_ID,
+} from "@/drizzle/constants";
 import {
   automatedModeration,
+  battleAction,
+  battleHistory,
+  conceptImage,
+  conversation,
+  conversationComment,
   forumBoard,
   forumGrant,
   forumPost,
   forumSection,
   forumThread,
   moderationScan,
+  user2conversation,
   userData,
+  userNindo,
   userReport,
 } from "@/drizzle/schema";
 import * as gameSettings from "@/libs/gamesettings";
@@ -43,6 +54,13 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     const db = await getTestDatabase();
     await resetTables(
       automatedModeration,
+      conversationComment,
+      user2conversation,
+      conversation,
+      userNindo,
+      conceptImage,
+      battleAction,
+      battleHistory,
       moderationScan,
       userReport,
       forumGrant,
@@ -115,10 +133,212 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     const stored = await db.query.userReport.findFirst();
     expect(stored?.predictedAt).toBeInstanceOf(Date);
     expect(stored?.predictionModel).toBe("gpt-4o-mini");
-    expect(stored?.promptVersion).toBe("evidence-v1");
+    expect(stored?.promptVersion).toBe(MODERATION_PROMPT_VERSION);
     expect(decide.mock.calls[0]![2]?.excludeReportId).toBe(stored?.id);
     expect(stored?.infraction).toMatchObject({ id: "target-post", threadId: "thread" });
     expect(stored?.infraction).not.toHaveProperty("thread");
+    const staff = callerForDatabase(reportsRouter, "staff", db);
+    const feed = await staff.getAll({ limit: 20 });
+    expect(feed.data[0]?.UserReport.infraction).not.toHaveProperty(
+      "moderationEvidence",
+    );
+    expect((await staff.get({ id: stored!.id }))?.report.infraction).toHaveProperty(
+      "moderationEvidence.version",
+      MODERATION_PROMPT_VERSION,
+    );
+  });
+
+  it("snapshots later forum clarifications, source times and the thread topic", async () => {
+    const db = await getTestDatabase();
+    await db.insert(forumPost).values({
+      id: "later-clarification",
+      threadId: "thread",
+      userId: "reporter",
+      authorId: "reporter",
+      content: "This was a quote from the game story.",
+      createdAt: new Date(Date.now() - 1000),
+    });
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      aiInterpretation: "Summary",
+    });
+    await callerForDatabase(reportsRouter, "reporter", db).create(reportInput);
+    const evidence = decide.mock.calls[0]![1];
+    expect(evidence.topic).toMatchObject({ id: "thread", title: "Discussion" });
+    expect(evidence.conversation.map((row) => row.content)).toContain(
+      "This was a quote from the game story.",
+    );
+    expect(evidence.targetAt).toBeDefined();
+    expect(evidence.observedAt).toBeDefined();
+    const stored = await db.query.userReport.findFirst();
+    expect(stored?.infraction).toMatchObject({
+      moderationEvidence: { topic: evidence.topic, observedAt: evidence.observedAt },
+    });
+  });
+
+  it("rejects inaccessible private sources and records actual privacy for authorized reports and scans", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(conversation)
+      .values({ id: "private-source", title: "Private discussion", isPublic: false });
+    await db.insert(conversationComment).values({
+      id: "private-target",
+      conversationId: "private-source",
+      userId: "target",
+      authorId: "target",
+      content: "Reported private words",
+    });
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      aiInterpretation: "Summary",
+    });
+    const caller = callerForDatabase(reportsRouter, "reporter", db);
+    const input = {
+      ...reportInput,
+      system: "conversation_comment" as const,
+      system_id: "private-target",
+    };
+    expect((await caller.create(input)).success).toBe(false);
+    expect(decide).not.toHaveBeenCalled();
+    expect(await db.query.userReport.findMany()).toHaveLength(0);
+    await db
+      .insert(user2conversation)
+      .values({ conversationId: "private-source", userId: "reporter" });
+    expect((await caller.create(input)).success).toBe(true);
+    expect(decide.mock.calls[0]?.[1]).toMatchObject({
+      visibility: "private",
+      topic: { title: "Private discussion" },
+    });
+    const gate = unflaggedModeration();
+    gate.results[0]!.flagged = true;
+    vi.spyOn(Moderations.prototype, "create").mockResolvedValue(gate);
+    await moderator.moderateContent(db, {
+      content: "Reported private words",
+      userId: "target",
+      relationType: "comment",
+      relationId: "private-target",
+      contextId: "private-source",
+    });
+    expect(decide.mock.calls.at(-1)?.[1].visibility).toBe("private");
+  });
+
+  it("supplies profile nindo and avatar evidence without private account fields", async () => {
+    const db = await getTestDatabase();
+    const avatar = "https://uploadthing.b-cdn.net/f/profile.webp";
+    await db
+      .update(userData)
+      .set({ avatar, lastIp: "private-address" })
+      .where(eq(userData.userId, "target"));
+    await db.insert(userNindo).values({
+      id: "nindo",
+      userId: "target",
+      content: "<p>The reported ninja way</p>",
+    });
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      aiInterpretation: "Summary",
+    });
+    await callerForDatabase(reportsRouter, "reporter", db).create({
+      ...reportInput,
+      system: "user_profile",
+      system_id: "target",
+    });
+    const evidence = decide.mock.calls[0]![1];
+    expect(evidence.target.nindo).toBe("The reported ninja way");
+    expect(evidence.images[0]?.url).toBe(avatar);
+    expect(JSON.stringify(evidence)).not.toContain("private-address");
+    expect(
+      JSON.stringify((await db.query.userReport.findFirst())?.infraction),
+    ).not.toContain("private-address");
+  });
+
+  it("includes art pixels and retained battle actions rather than treating prompts or links as their contents", async () => {
+    const db = await getTestDatabase();
+    const image = "https://uploadthing.b-cdn.net/f/concept.webp";
+    await db.insert(conceptImage).values({
+      id: "art",
+      userId: "target",
+      prompt: "An unverified generation prompt",
+      image,
+      status: "succeeded",
+    });
+    await db.insert(battleAction).values([
+      {
+        id: "action-first",
+        battleId: "case-battle",
+        battleVersion: 1,
+        battleRound: 1,
+        userId: "target",
+        actionId: "strike",
+        description: "<p>Target used a normal strike.</p>",
+        appliedEffects: [],
+      },
+      {
+        id: "action-later",
+        battleId: "case-battle",
+        battleVersion: 2,
+        battleRound: 2,
+        userId: "reporter",
+        actionId: "wait",
+        description: "Opponent waited.",
+        appliedEffects: [],
+      },
+    ]);
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      aiInterpretation: "Summary",
+    });
+    const caller = callerForDatabase(reportsRouter, "reporter", db);
+    await caller.create({ ...reportInput, system: "concept_art", system_id: "art" });
+    expect(decide.mock.calls[0]?.[1].images[0]?.url).toBe(image);
+    await caller.create({
+      ...reportInput,
+      system: "battle_log",
+      system_id: "case-battle",
+    });
+    expect(decide.mock.calls[1]?.[1].battle?.actions).toMatchObject([
+      { actorId: "target", round: 1, description: "Target used a normal strike." },
+      { actorId: "reporter", round: 2 },
+    ]);
+    await caller.create({
+      ...reportInput,
+      system: "battle_log",
+      system_id: "expired-battle",
+    });
+    expect(decide.mock.calls[2]?.[1].evidenceLimitations.join(" ")).toContain(
+      "expired",
+    );
+  });
+
+  it("bounds large battle snapshots and marks the omitted narration", async () => {
+    const db = await getTestDatabase();
+    await db.insert(battleAction).values(
+      Array.from({ length: MODERATION_BATTLE_ACTION_LIMIT + 1 }, (_, round) => ({
+        id: `round-${round}`,
+        battleId: "large-battle",
+        battleVersion: 1,
+        battleRound: round,
+        userId: "target",
+        actionId: "wait",
+        description: `Round ${round}`,
+        appliedEffects: [],
+      })),
+    );
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      aiInterpretation: "Summary",
+    });
+    await callerForDatabase(reportsRouter, "reporter", db).create({
+      ...reportInput,
+      system: "battle_log",
+      system_id: "large-battle",
+    });
+    const evidence = decide.mock.calls[0]![1];
+    expect(evidence.battle?.actions).toHaveLength(MODERATION_BATTLE_ACTION_LIMIT);
+    expect(evidence.battle?.actions[0]?.round).toBe(1);
+    expect(evidence.battle?.actions.at(-1)?.round).toBe(MODERATION_BATTLE_ACTION_LIMIT);
+    expect(evidence.battle?.truncated).toBe(true);
+    expect(evidence.evidenceLimitations.join(" ")).toContain("retained battle actions");
   });
 
   it("answers the player with the report saved before the prediction runs", async () => {
@@ -240,6 +460,35 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       rows.find((row) => row.outcome === "GATE_CLEAR")?.completedAt,
     ).toBeInstanceOf(Date);
     expect(rows.find((row) => row.outcome === "ERROR")?.errorStage).toBe("gate");
+  });
+
+  it("sends trusted embedded images through the gate and preserves them for the decision model", async () => {
+    const db = await getTestDatabase();
+    const image = "https://uploadthing.b-cdn.net/f/posted.webp";
+    const gateResult = unflaggedModeration();
+    gateResult.results[0]!.flagged = true;
+    const gate = vi
+      .spyOn(Moderations.prototype, "create")
+      .mockResolvedValue(gateResult);
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { createReport: "REPORT_CLEARED", reasoning: "Normal game image" },
+      aiInterpretation: "Summary",
+    });
+    await moderator.moderateContent(db, {
+      content: `<img src="${image}" />`,
+      userId: "target",
+      relationType: "forumPost",
+      relationId: "target-post",
+      contextId: "thread",
+    });
+    expect(gate.mock.calls[0]?.[0].input).toEqual(
+      expect.arrayContaining([{ type: "image_url", image_url: { url: image } }]),
+    );
+    expect(decide.mock.calls[0]?.[1].images[0]?.url).toBe(image);
+    const target = await db.query.forumPost.findFirst({
+      where: eq(forumPost.id, "target-post"),
+    });
+    expect(decide.mock.calls[0]?.[1].targetAt).toBe(target?.createdAt.toISOString());
   });
 
   it("backfills a summary without rewriting the historical prediction", async () => {
