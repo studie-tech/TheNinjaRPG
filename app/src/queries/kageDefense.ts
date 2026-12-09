@@ -181,7 +181,7 @@ export const executeResultForRequestInstantDefense = (
             AND JSON_UNQUOTE(JSON_EXTRACT(${village.kageSchedule}, '$.kageId')) = ${ctx.userId}
             AND JSON_UNQUOTE(JSON_EXTRACT(${village.kageSchedule}, '$.tenure')) = ${tenure.toISOString()}
             AND JSON_UNQUOTE(JSON_EXTRACT(${village.kageSchedule}, '$.paused')) = 'false'
-            AND ${userData.status} = 'AWAKE' AND ${userData.isAi} = FALSE
+            AND ${userData.status} IN ('AWAKE', 'MINIGAME') AND ${userData.isAi} = FALSE
             AND ${kageDefendedChallenges.id} = ${input.id}
             AND ${kageDefendedChallenges.status} = 'SCHEDULED'
             AND ${kageDefendedChallenges.kageId} = ${ctx.userId}

@@ -256,7 +256,8 @@ export const syncLockedKageDefense = async (
     if (
       missedObservation ||
       !m.checkedInAt ||
-      row.user.status !== "AWAKE" ||
+      // A challenger in a minigame is present: the fight would pull them out.
+      !["AWAKE", "MINIGAME"].includes(row.user.status) ||
       v.kage?.isAi
     ) {
       if (missedObservation)

@@ -587,6 +587,38 @@ describeWithDatabase("scheduled Kage defenses", () => {
     },
   );
 
+  it("invites from a minigame and pulls the protected Kage into the title fight", async () => {
+    const m = await join();
+    const db = await getTestDatabase();
+    const protect = (userId: string) =>
+      db
+        .update(userData)
+        .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+        .where(eq(userData.userId, userId));
+    // An invitation is not a fight, so the Kage stays protected.
+    await protect("defender");
+    const defender = await callerFor(kageRouter, "defender");
+    expect((await defender.requestInstantDefense({ id: m.id })).success).toBe(true);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "defender") }))
+        ?.status,
+    ).toBe("MINIGAME");
+    const invitation = (await defender.getDefenses({ villageId })).hall!.schedule!
+      .instantChallenge!;
+    const started = await (await callerFor(kageRouter, "first")).startDefense({
+      id: m.id,
+      instantRequestId: invitation.id,
+    });
+    expect(started.success).toBe(true);
+    const fights = await db.query.battle.findMany();
+    expect(fights).toHaveLength(1);
+    expect(
+      (await db.query.userData.findMany())
+        .filter((u) => ["first", "defender"].includes(u.userId))
+        .every((u) => u.status === "BATTLE" && u.battleId === fights[0]!.id),
+    ).toBe(true);
+  });
+
   it("reads completed defense history while waiting challengers retain no result", async () => {
     // Keep the public village middleware active without requiring Redis for its SQL read.
     stubRateLimitTransport();
@@ -1107,6 +1139,20 @@ describeWithDatabase("scheduled Kage defenses", () => {
         })
       )?.status,
     ).toBe("SCHEDULED");
+  });
+  it("counts a checked-in challenger in a minigame as present", async () => {
+    const m = await due();
+    await (await callerFor(kageRouter, "first")).checkInDefense({ id: m.id });
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+      .where(eq(userData.userId, "first"));
+    setSystemTime(new Date(m.scheduledAt!.getTime() + 4 * 60_000));
+    await syncKageDefense(db, villageId);
+    setSystemTime(new Date(m.scheduledAt!.getTime() + 6 * 60_000));
+    await syncKageDefense(db, villageId);
+    expect((await db.query.village.findFirst())?.kageSchedule?.missedStarts).toBe(1);
   });
   it("does not blame the Kage if a checked-in challenger leaves ordinary play", async () => {
     const m = await due();

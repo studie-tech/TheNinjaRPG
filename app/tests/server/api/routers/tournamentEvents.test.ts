@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import * as nextServer from "next/server";
 import {
   ENERGY_PVP_WIN_REWARD,
@@ -1403,6 +1403,22 @@ describeWithDatabase("event tournament persistence", () => {
       releaseFighting.resolve();
       await Promise.allSettled([launching, recovering]);
     }
+  });
+
+  it("pulls both entrants out of their minigames into the event game", async () => {
+    const { database, game, accept } = await readyEvent();
+    await database
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+      .where(inArray(userData.userId, game.userIds));
+    expect((await accept(game.userIds[1]!)).success).toBe(true);
+    expect(await database.query.battle.findMany()).toMatchObject([
+      { id: game.battleId },
+    ]);
+    const entrants = await database.query.userData.findMany({
+      where: inArray(userData.userId, game.userIds),
+    });
+    expect(entrants.map((user) => user.status)).toEqual(["BATTLE", "BATTLE"]);
   });
 
   it("claims one token and battle for concurrent ready acceptance", async () => {

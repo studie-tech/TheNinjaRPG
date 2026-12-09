@@ -728,7 +728,8 @@ const launchEventGame = async (client: DrizzleClient, id: string, seriesId: stri
   ]);
   const available = users.filter(
     (u) =>
-      u.status === "AWAKE" &&
+      // The game pulls an entrant out of a minigame.
+      ["AWAKE", "MINIGAME"].includes(u.status) &&
       !u.battleId &&
       !u.isBanned &&
       u.sector === MAP_WAKE_ISLAND_SECTOR,
