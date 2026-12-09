@@ -1253,11 +1253,12 @@ export type TournamentMatchState = (typeof TournamentMatchStates)[number];
 export const AutoBattleTypes: readonly BattleType[] = ["KAGE_AI", "CLAN_CHALLENGE"];
 
 /**
- * Battle types that always start under manual control, whatever the player's
- * stored defaultAutoCombat says: every PvP type, plus SHRINE_WAR, whose shrine
+ * Battle types that start under manual control, whatever the player's stored
+ * defaultAutoCombat says: every PvP type, plus SHRINE_WAR, whose shrine
  * lobbies put human attackers against human defenders and which counts as an
- * act of war (it lifts the attacker's immunity like a PvP attack). Nobody can
- * leave their profile fighting other players unattended. SHRINE_WAR stays out
+ * act of war (it lifts the attacker's immunity like a PvP attack). Only a
+ * player's separate opt-in defaultPvpAutoCombat starts them on auto, so nobody
+ * leaves their profile fighting other players unattended by default. SHRINE_WAR stays out
  * of PvpBattleTypes because that list also drives the lobby timer, initiative
  * order and PvP rewards, which shrine battles deliberately do not share.
  */

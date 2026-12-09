@@ -437,23 +437,27 @@ export type CombatPreferences = ReturnType<typeof useCombatPreferences>;
 /**
  * Whether new battles should start with the player's own AI profile in control
  * (auto combat). Persisted on the user rather than in localStorage so the
- * choice follows the player across devices. Toggling it in a non-PvP battle
- * remembers the preference for next time; PvP choices apply only to that fight.
- * Defaults to true for every account.
+ * choice follows the player across devices. `defaultAutoCombat` covers non-PvP
+ * battles and defaults to true; toggling auto combat in such a battle
+ * remembers it for next time. `defaultPvpAutoCombat` is the opt-in for PvP
+ * battles and shrine wars and defaults to false; PvP toggles apply only to
+ * that fight unless the player chooses to remember them.
  *
  * Returns a [value, setValue] pair mirroring useLocalStorage, so call sites
  * read the same either way.
  */
-export const useAutoCombatSetting = (): [boolean, (enabled: boolean) => void] => {
+export const useAutoCombatSetting = (
+  preference: AutoCombatPreference = "defaultAutoCombat",
+): [boolean, (enabled: boolean) => void] => {
   const utils = api.useUtils();
   const { data: userData, updateUser } = useUserDataSelector((u) => ({
-    defaultAutoCombat: u.defaultAutoCombat,
+    enabled: u[preference],
   }));
   const { mutate: updatePreferences } = api.profile.updatePreferences.useMutation({
     // Flicking the switch back and forth would otherwise leave two writes in
     // flight with no ordering guarantee, and whichever landed last would win;
     // a shared scope makes react-query run them one after the other.
-    scope: { id: "defaultAutoCombat" },
+    scope: { id: preference },
     // The switch moved before the server confirmed anything, so a write that
     // does not land has to be undone. Refetching rather than restoring a
     // remembered value keeps the cache on server truth even if the failure
@@ -467,15 +471,22 @@ export const useAutoCombatSetting = (): [boolean, (enabled: boolean) => void] =>
       await utils.profile.getUser.invalidate();
     },
   });
-  const enabled = userData?.defaultAutoCombat ?? true;
+  const enabled = userData?.enabled ?? preference === "defaultAutoCombat";
   const setEnabled = useCallback(
     (next: boolean) => {
       // Update the cached user first so the switch responds immediately; the
       // mutation persists the same value.
-      void updateUser({ defaultAutoCombat: next });
-      updatePreferences({ defaultAutoCombat: next });
+      const patch =
+        preference === "defaultAutoCombat"
+          ? { defaultAutoCombat: next }
+          : { defaultPvpAutoCombat: next };
+      void updateUser(patch);
+      updatePreferences(patch);
     },
-    [updateUser, updatePreferences],
+    [preference, updateUser, updatePreferences],
   );
   return [enabled, setEnabled];
 };
+
+/** The stored auto-combat defaults: non-PvP battles, or the opt-in for PvP battles. */
+type AutoCombatPreference = "defaultAutoCombat" | "defaultPvpAutoCombat";

@@ -9,12 +9,15 @@ import {
   combatCacheIntegerDelta,
   combatCacheItems,
   combatProfilePatch,
+  getAutoCombatPreferencePatch,
   getCombatAdmissionUserUpdate,
   getCombatInventoryUpdate,
 } from "@/deltas/combat";
 import {
+  AutoCombatBattleTypes,
   CombatStatNames,
   ELEMENTAL_MASTERY_CAP,
+  ManualStartBattleTypes,
   MasteryNames,
 } from "@/drizzle/constants";
 import { battle } from "@/drizzle/schema";
@@ -626,6 +629,35 @@ describe("confirmed combat profile reconciliation", () => {
       expect(snapshot.hadTrainingQueue).toBe(true);
       expect(canCacheCombatCompletion(battle, result, "viewer")).toBe(false);
       expect(combatProfilePatch({ ...current, ...training }, update)).toBeUndefined();
+    },
+  );
+});
+
+describe("getAutoCombatPreferencePatch", () => {
+  it.each(AutoCombatBattleTypes)(
+    "remembers a %s toggle as the non-PvP default only",
+    (battleType) => {
+      for (const enabled of [true, false]) {
+        expect(getAutoCombatPreferencePatch(battleType, enabled)).toEqual({
+          defaultAutoCombat: enabled,
+        });
+        expect(getAutoCombatPreferencePatch(battleType, enabled, true)).toEqual({
+          defaultAutoCombat: enabled,
+        });
+      }
+    },
+  );
+
+  it.each(ManualStartBattleTypes)(
+    "keeps a %s toggle local unless the PvP default is remembered",
+    (battleType) => {
+      for (const enabled of [true, false]) {
+        expect(getAutoCombatPreferencePatch(battleType, enabled)).toEqual({});
+        expect(getAutoCombatPreferencePatch(battleType, enabled, false)).toEqual({});
+        expect(getAutoCombatPreferencePatch(battleType, enabled, true)).toEqual({
+          defaultPvpAutoCombat: enabled,
+        });
+      }
     },
   );
 });

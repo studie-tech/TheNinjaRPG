@@ -42,7 +42,30 @@ it("requires confirmation to enable PvP AI and leaves cancellation manual", () =
   fireEvent.click(toggle);
   fireEvent.click(view.getByRole("button", { name: "Enable auto combat" }));
   expect(view.onChange).toHaveBeenCalledTimes(1);
-  expect(view.onChange).toHaveBeenCalledWith(true);
+  expect(view.onChange).toHaveBeenCalledWith(true, false);
+});
+
+it("saves a confirmed PvP handover as the PvP default only when asked", () => {
+  const view = mount();
+  expect(view.getByText(/New PvP battles start with manual control/)).toBeDefined();
+  fireEvent.click(view.getByRole("switch", { name: "Auto combat" }));
+  fireEvent.click(
+    view.getByRole("checkbox", {
+      name: "Also start future PvP battles with auto combat",
+    }),
+  );
+  fireEvent.click(view.getByRole("button", { name: "Enable auto combat" }));
+  expect(view.onChange).toHaveBeenCalledTimes(1);
+  expect(view.onChange).toHaveBeenCalledWith(true, true);
+});
+
+it("explains an opted-in PvP default without offering to save it again", () => {
+  const view = mount({ isPvpDefault: true });
+  expect(view.getByText(/New PvP battles start with auto combat/)).toBeDefined();
+  fireEvent.click(view.getByRole("switch", { name: "Auto combat" }));
+  expect(view.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Enable auto combat" }));
+  expect(view.onChange).toHaveBeenCalledWith(true, false);
 });
 
 it("shows restored AI state and returns to manual without confirmation", () => {
@@ -105,7 +128,7 @@ it("confirms a PvP handover from inside the settings popover", () => {
   fireEvent.pointerDown(confirm);
   fireEvent.click(confirm);
   expect(onChange).toHaveBeenCalledTimes(1);
-  expect(onChange).toHaveBeenCalledWith(true);
+  expect(onChange).toHaveBeenCalledWith(true, false);
 });
 
 it("returns control directly through the battlefield badge and blocks duplicate pending clicks", () => {

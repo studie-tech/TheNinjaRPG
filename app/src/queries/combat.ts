@@ -554,16 +554,12 @@ export const updateBattleForIAmHere = (
       and(eq(battle.id, input.battleId), eq(battle.version, userBattle.version - 1)),
     );
 
-/** Build the `userData` update for `rememberPreference`, setting `defaultAutoCombat`, using predicates on `userId`. */
+/** Build the `userData` update for `rememberPreference`, setting the remembered auto-combat default, using predicates on `userId`. */
 export const updateUserDataForRememberPreference = (
   client: Pick<DrizzleClient, "update">,
-  input: { enabled: false | true },
+  preference: { defaultAutoCombat?: boolean; defaultPvpAutoCombat?: boolean },
   ctx: { userId: string },
-) =>
-  client
-    .update(userData)
-    .set({ defaultAutoCombat: input.enabled })
-    .where(eq(userData.userId, ctx.userId));
+) => client.update(userData).set(preference).where(eq(userData.userId, ctx.userId));
 
 /** Build the `battle` update for `toggleAutoCombat`, using predicates on `id` and `version`. */
 export const updateBattleForToggleAutoCombat = (

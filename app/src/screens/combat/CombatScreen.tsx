@@ -90,6 +90,7 @@ export function CombatScreen() {
     undefined,
   );
   const [autoCombat] = useAutoCombatSetting();
+  const [pvpAutoCombat] = useAutoCombatSetting("defaultPvpAutoCombat");
 
   useEffect(() => {
     const shouldRestoreFocus = wasBattleFocusRef.current && !config.battleFocus;
@@ -603,8 +604,11 @@ export function CombatScreen() {
         isActive={isAutoCombatActive}
         isPending={isTogglingAutoCombat}
         requiresConfirmation={ManualStartBattleTypes.includes(battle.battleType)}
+        isPvpDefault={pvpAutoCombat}
         error={autoCombatError}
-        onChange={(enabled) => toggleAutoCombat({ battleId: battle.id, enabled })}
+        onChange={(enabled, rememberPvpDefault) =>
+          toggleAutoCombat({ battleId: battle.id, enabled, rememberPvpDefault })
+        }
       />
     );
   }, [
@@ -614,6 +618,7 @@ export function CombatScreen() {
     isAutoCombatActive,
     isTutorialRunning,
     isTogglingAutoCombat,
+    pvpAutoCombat,
     autoCombatError,
     toggleAutoCombat,
   ]);

@@ -20,7 +20,12 @@ import { equipLimitFixture } from "../../../../setup/jutsuEquipLimits";
 
 const participant = (
   userId: string,
-  opts: { isAi?: boolean; defaultAutoCombat?: boolean; villageId?: string } = {},
+  opts: {
+    isAi?: boolean;
+    defaultAutoCombat?: boolean;
+    defaultPvpAutoCombat?: boolean;
+    villageId?: string;
+  } = {},
 ) => ({
   ...makeInitiationUser({
     userId,
@@ -28,6 +33,7 @@ const participant = (
     isAi: opts.isAi ?? false,
   }),
   defaultAutoCombat: opts.defaultAutoCombat ?? true,
+  defaultPvpAutoCombat: opts.defaultPvpAutoCombat ?? false,
   inArena: opts.isAi ?? false,
 });
 
@@ -126,6 +132,52 @@ describe("initiateBattle auto combat start", () => {
       { autoCombatUserIds: ["attacker"] },
     );
     expect(auto.attacker).toBe(false);
+  });
+
+  it.each(["COMBAT", "SPARRING", "RANKED_PVP", "SHRINE_WAR"] as const)(
+    "starts each opted-in human on auto in %s, on either side",
+    async (battleType) => {
+      const players = [
+        participant("attacker", { defaultPvpAutoCombat: true }),
+        participant("defender", { villageId: "b", defaultPvpAutoCombat: true }),
+      ];
+      // Ranked matches admit only players waiting in the queue.
+      if (battleType === "RANKED_PVP") for (const p of players) p.status = "QUEUED";
+      const { auto } = await startBattle(battleType, players, {
+        userIds: ["attacker"],
+        targetIds: ["defender"],
+      });
+      expect(auto).toEqual({ attacker: true, defender: true });
+    },
+  );
+
+  it("keeps PvP participants manual unless they opted in themselves", async () => {
+    const { auto } = await startBattle(
+      "COMBAT",
+      [
+        participant("attacker", { defaultAutoCombat: true }),
+        participant("defender", { villageId: "b", defaultPvpAutoCombat: true }),
+      ],
+      {
+        userIds: ["attacker"],
+        targetIds: ["defender"],
+        autoCombatUserIds: ["attacker"],
+        autoCombatFromDefaults: true,
+      },
+    );
+    expect(auto).toEqual({ attacker: false, defender: true });
+  });
+
+  it("leaves non-PvP battles to the non-PvP default", async () => {
+    const { auto } = await startBattle(
+      "RANDOM_ENCOUNTER",
+      [
+        participant("hunter", { defaultAutoCombat: false, defaultPvpAutoCombat: true }),
+        participant("beast", { isAi: true, villageId: "b" }),
+      ],
+      { autoCombatFromDefaults: true },
+    );
+    expect(auto.hunter).toBe(false);
   });
 
   it("reads each group member's own preference when starting from defaults", async () => {

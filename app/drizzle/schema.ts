@@ -3423,6 +3423,7 @@ export const userData = mysqlTable(
     ),
     showBattleDescription: boolean("showBattleDescription").default(true).notNull(),
     defaultAutoCombat: boolean("defaultAutoCombat").default(true).notNull(),
+    defaultPvpAutoCombat: boolean("defaultPvpAutoCombat").default(false).notNull(),
     showPvpRecord: boolean("showPvpRecord").default(false).notNull(),
     // Statistics
     pvpFights: int("pvpFights").default(0).notNull(),

@@ -80,9 +80,49 @@ describeWithDatabase("battle AI control preference scope", () => {
           where: eq(userData.userId, USER),
         }))!;
         expect(profile.defaultAutoCombat).toBe(false);
+        expect(profile.defaultPvpAutoCombat).toBe(false);
       }
     },
   );
+
+  it.each(ManualStartBattleTypes.filter((type) => !AutoBattleTypes.includes(type)))(
+    "saves a %s handover as the PvP default only when asked",
+    async (battleType) => {
+      const { db, caller } = await seed(battleType, false);
+      for (const enabled of [true, false]) {
+        expect(
+          await caller.toggleAutoCombat({
+            battleId: BATTLE,
+            enabled,
+            rememberPvpDefault: true,
+          }),
+        ).toMatchObject({
+          success: true,
+          userPatch: { defaultPvpAutoCombat: enabled },
+        });
+        const profile = (await db.query.userData.findFirst({
+          where: eq(userData.userId, USER),
+        }))!;
+        expect(profile.defaultPvpAutoCombat).toBe(enabled);
+        expect(profile.defaultAutoCombat).toBe(false);
+      }
+    },
+  );
+
+  it("ignores a PvP default request in battles that remember the non-PvP default", async () => {
+    const { db, caller } = await seed("ARENA", false);
+    expect(
+      await caller.toggleAutoCombat({
+        battleId: BATTLE,
+        enabled: true,
+        rememberPvpDefault: true,
+      }),
+    ).toMatchObject({ success: true, userPatch: { defaultAutoCombat: true } });
+    const profile = (await db.query.userData.findFirst({
+      where: eq(userData.userId, USER),
+    }))!;
+    expect(profile.defaultPvpAutoCombat).toBe(false);
+  });
 
   it("does not turn off the PvE default when taking back a PvP fight", async () => {
     const { db, caller } = await seed("COMBAT", true);

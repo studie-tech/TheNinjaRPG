@@ -4,14 +4,19 @@ import { Bot, Loader2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import Modal from "@/layout/Modal";
 
-/** The settings switch confirms PvP handover and explains the saved PvE preference. */
+/**
+ * The settings switch confirms PvP handover, offering to save it as the opt-in PvP
+ * default, and explains the saved PvE preference.
+ */
 export const AutoCombatControl = (props: AutoCombatControlProps) => {
   const id = useId();
   const [isConfirming, setIsConfirming] = useState(false);
+  const [rememberPvpDefault, setRememberPvpDefault] = useState(false);
   const switchRef = useRef<HTMLButtonElement>(null);
   return (
     <div className="space-y-1">
@@ -33,9 +38,11 @@ export const AutoCombatControl = (props: AutoCombatControlProps) => {
         />
       </div>
       <p id={`${id}-help`} className="text-muted-foreground text-xs">
-        {props.requiresConfirmation
-          ? "Applies to this battle only. New PvP battles start with manual control."
-          : "Also sets your auto combat preference for future non-PvP battles."}
+        {!props.requiresConfirmation
+          ? "Also sets your auto combat preference for future non-PvP battles."
+          : props.isPvpDefault
+            ? "Applies to this battle only. New PvP battles start with auto combat; change this in your battle settings."
+            : "Applies to this battle only. New PvP battles start with manual control."}
       </p>
       {props.error && <p role="alert">{props.error}</p>}
       <Modal
@@ -45,15 +52,27 @@ export const AutoCombatControl = (props: AutoCombatControlProps) => {
         returnFocusRef={switchRef}
         proceed_label="Enable auto combat"
         isLoading={props.isPending}
-        onAccept={() => props.onChange(true)}
+        onAccept={() => props.onChange(true, rememberPvpDefault)}
       >
         <p>
           Your AI profile will choose and perform actions immediately using your current
           loadout. Turn auto combat off at any time to take control again.
         </p>
-        <p>
-          This choice applies only to this battle. Your next PvP battle starts manually.
-        </p>
+        {props.isPvpDefault ? (
+          <p>New PvP battles already start with auto combat.</p>
+        ) : (
+          <div className="flex min-h-11 items-center gap-2">
+            <Checkbox
+              id={`${id}-remember`}
+              checked={rememberPvpDefault}
+              disabled={props.isPending}
+              onCheckedChange={(checked) => setRememberPvpDefault(checked === true)}
+            />
+            <Label htmlFor={`${id}-remember`}>
+              Also start future PvP battles with auto combat
+            </Label>
+          </div>
+        )}
       </Modal>
     </div>
   );
@@ -106,6 +125,9 @@ interface AutoCombatControlProps {
   isActive: boolean;
   isPending: boolean;
   requiresConfirmation: boolean;
+  /** The player's opt-in to start PvP battles with auto combat. */
+  isPvpDefault?: boolean;
   error?: string;
-  onChange: (enabled: boolean) => void;
+  /** `rememberPvpDefault` is true when a confirmed PvP handover should become the PvP default. */
+  onChange: (enabled: boolean, rememberPvpDefault?: boolean) => void;
 }
