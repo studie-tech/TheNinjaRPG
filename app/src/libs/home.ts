@@ -486,9 +486,9 @@ export const OUTLAW_SLEEP_VILLAGE_TYPES = ["OUTLAW", "HIDEOUT", "STRONGHOLD"] as
 
 /**
  * Why the player cannot fall asleep where they stand: non-outlaws sleep only in their own
- * village's sector, outlaws only where no village other than an outlaw base stands, and
- * nobody in the war-torn battleground. `sectorVillageType` is the first village of the
- * player's sector, ordered as `fetchSectorVillage` orders it. `sleepLocationSql` in
+ * village's sector, outlaws only where the sector's village is an outlaw base or there is
+ * none, and nobody in the war-torn battleground. `sectorVillageType` is the type of the
+ * player's sector's village, as `fetchSectorVillage` reads it. `sleepLocationSql` in
  * `queries/minigame.ts` is the same rule in SQL. Null when sleeping is allowed here.
  */
 export const sleepLocationError = (

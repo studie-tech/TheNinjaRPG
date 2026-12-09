@@ -56,6 +56,7 @@ import {
   ratelimitMiddleware,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { publishMinigameStatus } from "@/server/utils/minigame";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
 import {
@@ -256,6 +257,8 @@ export const silentBladeRouter = createTRPCRouter({
                 id: stale.nonce,
               })
             : undefined;
+        if ((restored?.rowsAffected ?? 0) > 0)
+          publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
         return withMinigameRestorePatch(
           {
             ...errorResponse(
@@ -281,6 +284,8 @@ export const silentBladeRouter = createTRPCRouter({
         if (!refused.permanent) return errorResponse(refused.message);
         // The run can never be claimed, so it no longer holds minigame protection.
         const restored = await restoreFromMinigame(ctx.drizzle, ctx.userId, session);
+        if (restored.rowsAffected > 0)
+          publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
         return withMinigameRestorePatch(
           refusedForGood(refused.message),
           restored.rowsAffected > 0,
@@ -299,6 +304,8 @@ export const silentBladeRouter = createTRPCRouter({
         findSilentBladeClaimant(ctx.drizzle, ctx),
         restoreFromMinigame(ctx.drizzle, ctx.userId, session),
       ]);
+      if (restored.rowsAffected > 0)
+        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
       const response = await (async () => {
         if (receipt)
           return {

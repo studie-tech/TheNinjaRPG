@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "bun:test";
+import { beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { GET as expireMatches } from "@/app/api/kessen-match-expiry/route";
 import {
@@ -37,6 +37,7 @@ import { buildKessenPackEffects } from "@/libs/kessen/packContents";
 import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import { CARD_ENGINE_VERSION } from "@/libs/kessen/rules";
 import type { KessenAction } from "@/libs/kessen/types";
+import { Pusher } from "@/libs/pusher";
 import { kessenRouter } from "@/server/api/routers/kessen";
 import { kessenCollectionRouter } from "@/server/api/routers/kessenCollection";
 import { KESSEN_PACKS } from "@/server/utils/kessenPacks";
@@ -1534,6 +1535,7 @@ describeWithDatabase("kessen router", () => {
   });
 
   it("ends minigame protection on a concession, but not on a stale one", async () => {
+    const trigger = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     await setProgress({ academy: FIRST_LESSON_DONE });
     const caller = await api();
     const started = await caller.startMatch({
@@ -1558,6 +1560,11 @@ describeWithDatabase("kessen router", () => {
       userPatch: { status: "AWAKE" },
     });
     expect(await playerStatus()).toBe("AWAKE");
+    expect(trigger).toHaveBeenCalledWith(PLAYER, "event", {
+      type: "minigameStatus",
+      originSocketId: undefined,
+    });
+    trigger.mockRestore();
   });
 
   it("ends minigame protection when a match on retired rules expires", async () => {

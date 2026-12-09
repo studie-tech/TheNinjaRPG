@@ -360,6 +360,8 @@ describeWithDatabase("minigame router", () => {
     await ageBy(30);
     events = [];
     expect(await (await api()).leave({ originSocketId: "socket-1" })).toMatchObject({
+      success: true,
+      message: "You left the minigame.",
       protected: false,
       userPatch: { status: "AWAKE" },
     });
@@ -377,9 +379,17 @@ describeWithDatabase("minigame router", () => {
           channel === "5" && (data as { status?: string }).status === "AWAKE",
       ),
     ).toBe(true);
-    // A second leave changes nothing.
+    // A second leave changes nothing, and answers the real status so a stale page catches up.
     events = [];
-    expect(await (await api()).leave()).toMatchObject({ message: "" });
+    expect(await (await api()).leave()).toMatchObject({
+      success: false,
+      message: "",
+      userPatch: { status: "AWAKE" },
+    });
     expect(events).toEqual([]);
+    await set({ status: "ASLEEP" });
+    expect(await (await api()).leave()).toMatchObject({
+      userPatch: { status: "ASLEEP" },
+    });
   });
 });

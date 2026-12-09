@@ -12,6 +12,7 @@ import {
   sleepLocationSql,
   sweepLapsedMinigame,
 } from "@/queries/minigame";
+import { fetchSectorVillage } from "@/queries/village";
 import { insertUsers } from "../setup/factories";
 import {
   describeWithDatabase,
@@ -122,6 +123,29 @@ describeWithDatabase("minigame SQL fragments", () => {
       }).toEqual({
         name: entry.name,
         value: expected || entry.sector === MAP_WAKE_ISLAND_SECTOR,
+      });
+    }
+  });
+
+  it("agrees with toggleSleep's village lookup for outlaws by sector type", async () => {
+    // `Village_sector_key` keeps one village per sector.
+    const db = await getTestDatabase();
+    await db.insert(village).values([
+      { id: "o", name: "O", sector: 50, kageId: "k", type: "OUTLAW" },
+      { id: "s", name: "S", sector: 51, kageId: "k", type: "STRONGHOLD" },
+      { id: "v", name: "V", sector: 52, kageId: "k", type: "VILLAGE" },
+    ]);
+    for (const sector of [50, 51, 52, 53]) {
+      await db
+        .update(userData)
+        .set({ isOutlaw: true, sector })
+        .where(eq(userData.userId, userId));
+      const first = await fetchSectorVillage(db, sector);
+      const expected =
+        sleepLocationError({ isOutlaw: true, sector }, first?.type) === null;
+      expect({ sector, value: await evaluate(sleepLocationSql()) }).toEqual({
+        sector,
+        value: expected,
       });
     }
   });

@@ -106,6 +106,7 @@ import {
   settleKessenPayout,
   unsettledKessenResult,
 } from "@/server/utils/kessenPayout";
+import { publishMinigameStatus } from "@/server/utils/minigame";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { getUtcDayKey, periodStart } from "@/utils/time";
 import { parseJsonFields } from "@/utils/typeutils";
@@ -489,6 +490,7 @@ export const kessenRouter = createTRPCRouter({
         restoredFirst ? undefined : restoreKessenMinigame(ctx.drizzle, activeMatch),
       ]);
       const restored = ((restoredFirst ?? restoredAlongside)?.rowsAffected ?? 0) > 0;
+      if (restored) publishMinigameStatus(ctx.drizzle, userId, "AWAKE");
       const response = await (async () => {
         if (recorded && !recorded.ok) return refuseTurn(match, recorded.message);
         const plan = planKessenFinish({
@@ -574,6 +576,8 @@ export const kessenRouter = createTRPCRouter({
       const match = row as KessenMatch;
       // Conceding ends the match's minigame protection while it is still ACTIVE.
       const restored = await restoreKessenMinigame(ctx.drizzle, match);
+      if (restored.rowsAffected > 0)
+        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
       const conceded: KessenStoredMatch = {
         ...storedOf(match),
         result: { ...UNREWARDED_RESULT, winner: 1, reason: CONCEDED_REASON },
@@ -783,6 +787,7 @@ const rejectTurn = async (
   if (row.engineVersion !== CARD_ENGINE_VERSION) {
     // The match can no longer be played, so it no longer holds minigame protection.
     const restored = await restoreKessenMinigame(client, row);
+    if (restored.rowsAffected > 0) publishMinigameStatus(client, row.userId, "AWAKE");
     const write = await updateKessenMatchForExpiry(client, row, now);
     return withMinigameRestorePatch(
       write.rowsAffected !== 1

@@ -69,14 +69,19 @@ export const minigamePvpAllowed = () =>
 
 /**
  * The sleep-location rule of `sleepLocationError` (`libs/home.ts`): non-outlaws only in
- * their own village's sector, outlaws only where no village other than an outlaw base
- * stands, and never the war-torn battleground.
+ * their own village's sector, outlaws only where the sector's village (read as
+ * `fetchSectorVillage` reads it) is an outlaw base or there is none, and never the
+ * war-torn battleground.
  */
 export const sleepLocationSql = () =>
-  sql<boolean>`COALESCE(CASE WHEN ${q(userData.isOutlaw)} THEN NOT EXISTS (SELECT 1 FROM ${village} WHERE ${q(village.sector)} = ${q(userData.sector)} AND ${q(village.type)} NOT IN (${sql.join(
+  sql<boolean>`COALESCE(CASE WHEN ${q(userData.isOutlaw)} THEN COALESCE((SELECT ${q(village.type)} FROM ${village} WHERE ${q(village.sector)} = ${q(userData.sector)} ORDER BY ${sectorVillageOrder()} LIMIT 1) IN (${sql.join(
     OUTLAW_SLEEP_VILLAGE_TYPES.map((type) => sql`${type}`),
     sql`, `,
-  )})) ELSE EXISTS (SELECT 1 FROM ${village} WHERE ${q(village.id)} = ${q(userData.villageId)} AND ${q(village.sector)} = ${q(userData.sector)}) END AND ${q(userData.sector)} <> ${MAP_WAR_TORN_BATTLEGROUND_SECTOR}, FALSE)`;
+  )}), TRUE) ELSE EXISTS (SELECT 1 FROM ${village} WHERE ${q(village.id)} = ${q(userData.villageId)} AND ${q(village.sector)} = ${q(userData.sector)}) END AND ${q(userData.sector)} <> ${MAP_WAR_TORN_BATTLEGROUND_SECTOR}, FALSE)`;
+
+/** `fetchSectorVillage`'s order of the villages in one sector. */
+const sectorVillageOrder = () =>
+  sql`FIELD(${q(village.type)}, 'SAFEZONE', 'HIDEOUT', 'STRONGHOLD', 'OUTLAW')`;
 
 /** Each named eligibility condition of a minigame presence, as a NULL-safe boolean. */
 export const minigameEligibility = (): Record<MinigameEligibility, SQL<boolean>> => ({
@@ -271,6 +276,17 @@ export const findMinigameBroadcastUser = (
       stealthActivatedAt: userData.stealthActivatedAt,
       stealth: userData.stealth,
     })
+    .from(userData)
+    .where(eq(userData.userId, userId))
+    .limit(1);
+
+/** Build the selection of the player's status, for a leave that found nothing to end. */
+export const selectMinigameStatus = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+) =>
+  client
+    .select({ status: userData.status })
     .from(userData)
     .where(eq(userData.userId, userId))
     .limit(1);

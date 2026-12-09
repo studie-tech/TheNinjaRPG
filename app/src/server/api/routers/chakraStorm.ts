@@ -57,6 +57,7 @@ import {
   reserveChakraStormReplay,
   verifyChakraStormRun,
 } from "@/server/utils/chakraStormClaims";
+import { publishMinigameStatus } from "@/server/utils/minigame";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
@@ -216,6 +217,8 @@ export const chakraStormRouter = createTRPCRouter({
                 id: stale.nonce,
               })
             : undefined;
+        if ((restored?.rowsAffected ?? 0) > 0)
+          publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
         return withMinigameRestorePatch(
           {
             ...errorResponse(
@@ -241,6 +244,8 @@ export const chakraStormRouter = createTRPCRouter({
         if (!refused.permanent) return errorResponse(refused.message);
         // The run can never be claimed, so it no longer holds minigame protection.
         const restored = await restoreFromMinigame(ctx.drizzle, ctx.userId, session);
+        if (restored.rowsAffected > 0)
+          publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
         return withMinigameRestorePatch(
           refusedForGood(refused.message),
           restored.rowsAffected > 0,
@@ -259,6 +264,8 @@ export const chakraStormRouter = createTRPCRouter({
         findChakraStormClaimant(ctx.drizzle, ctx),
         restoreFromMinigame(ctx.drizzle, ctx.userId, session),
       ]);
+      if (restored.rowsAffected > 0)
+        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
       const response = await (async () => {
         if (receipt)
           return {

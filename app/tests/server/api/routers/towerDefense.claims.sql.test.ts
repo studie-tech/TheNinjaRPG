@@ -10,6 +10,7 @@ import {
   village,
 } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
+import { Pusher } from "@/libs/pusher";
 import {
   TD_WAVE_TICKS,
   tdDailyReward,
@@ -427,12 +428,18 @@ describeWithDatabase("tower defense claims end minigame protection", () => {
   it("restores on a paid claim and on refusals before and after the replay", async () => {
     const { api, claim, playedFor } = await playedRun();
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + playedFor);
+    const trigger = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     await protect();
     expect(await api.claimRun({ ...claim, actions: "not a log" })).toMatchObject({
       permanent: true,
       userPatch: { status: "AWAKE" },
     });
     expect((await presence())?.status).toBe("AWAKE");
+    // Other tabs and the sector learn about the restore.
+    expect(trigger).toHaveBeenCalledWith("td-user", "event", {
+      type: "minigameStatus",
+      originSocketId: undefined,
+    });
     await protect();
     expect(await api.claimRun({ ...claim, endTick: claim.endTick - 1 })).toMatchObject({
       permanent: true,

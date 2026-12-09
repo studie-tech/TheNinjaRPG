@@ -1,4 +1,3 @@
-import { after } from "next/server";
 import { z } from "zod";
 import { getMinigameStatusUpdate } from "@/deltas/minigame";
 import type { UserStatus } from "@/drizzle/constants";
@@ -10,15 +9,13 @@ import {
   minigameAnswerFrom,
   toMinigameLookup,
 } from "@/libs/minigame";
-import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
-import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import {
   demoteMinigame,
   enterMinigame,
-  findMinigameBroadcastUser,
   leaveMinigame,
   type MinigameSession,
   selectMinigameLookup,
+  selectMinigameStatus,
   stampMinigame,
 } from "@/queries/minigame";
 import {
@@ -26,7 +23,7 @@ import {
   protectedProcedure,
   ratelimitMiddleware,
 } from "@/server/api/trpc";
-import type { DrizzleClient } from "@/server/db";
+import { publishMinigameStatus } from "@/server/utils/minigame";
 import { verifyRunToken } from "@/server/utils/runTokens";
 import { chakraStormRunTokenSchema } from "@/validators/chakraStorm";
 import { silentBladeRunTokenSchema } from "@/validators/silentBlade";
@@ -66,7 +63,7 @@ export const minigameRouter = createTRPCRouter({
     .meta({
       mcp: {
         description:
-          "Protect yourself from PvP while playing a single-player minigame (Tower Defense, Chakra Storm, Silent Blade or a Kessen NPC match). Only where you could sleep, or on Wake Island. You must then call minigame.seen every 2.5 minutes or protection lapses after 8, and you cannot move or start PvP until you call minigame.leave or act; starting PvP stays refused for 60 seconds after protection ends",
+          "Protect yourself from PvP while playing a single-player minigame (Tower Defense, Chakra Storm, Silent Blade or a Kessen NPC match). Only where you could sleep, or on Wake Island. Call minigame.seen every 2.5 minutes or protection lapses after 8. Attacking or robbing is refused while protected and for 60 seconds after protection ends; any other action that would wake a sleeper, moving included, ends protection. Call minigame.leave to end it yourself",
       },
     })
     .use(ratelimitMiddleware)
@@ -77,7 +74,12 @@ export const minigameRouter = createTRPCRouter({
       if (!session) return answer({ protected: false, ended: true });
       const entered = await enterMinigame(ctx.drizzle, ctx.userId, session);
       if (entered.rowsAffected > 0) {
-        publishStatus(ctx.drizzle, ctx.userId, "MINIGAME", input.originSocketId);
+        publishMinigameStatus(
+          ctx.drizzle,
+          ctx.userId,
+          "MINIGAME",
+          input.originSocketId,
+        );
         return answer({ protected: true }, "MINIGAME");
       }
       const lookup = toMinigameLookup(
@@ -111,7 +113,7 @@ export const minigameRouter = createTRPCRouter({
         (await selectMinigameLookup(ctx.drizzle, ctx.userId, session))[0],
       );
       if (demoted.rowsAffected > 0) {
-        publishStatus(ctx.drizzle, ctx.userId, "AWAKE", input.originSocketId);
+        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE", input.originSocketId);
         // The lookup never reads `live`; with every condition met, the presence lapsed.
         const found = minigameAnswerFrom(lookup && { ...lookup, status: "AWAKE" });
         return answer(
@@ -130,13 +132,18 @@ export const minigameRouter = createTRPCRouter({
     .output(answerOutput)
     .mutation(async ({ ctx, input }) => {
       const left = await leaveMinigame(ctx.drizzle, ctx.userId);
-      if (left.rowsAffected > 0)
-        publishStatus(ctx.drizzle, ctx.userId, "AWAKE", input?.originSocketId);
-      return {
-        ...answer({ protected: false }),
-        message: left.rowsAffected > 0 ? "You left the minigame." : "",
-        ...(left.rowsAffected > 0 ? getMinigameStatusUpdate("AWAKE") : {}),
-      };
+      if (left.rowsAffected > 0) {
+        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE", input?.originSocketId);
+        return {
+          success: true,
+          message: "You left the minigame.",
+          protected: false,
+          ...getMinigameStatusUpdate("AWAKE"),
+        };
+      }
+      // Nothing to end: the status the page shows is stale, so the answer corrects it.
+      const [current] = await selectMinigameStatus(ctx.drizzle, ctx.userId);
+      return answer({ protected: false }, current?.status);
     }),
 });
 
@@ -171,26 +178,3 @@ const answer = (found: MinigameAnswer, status?: UserStatus) => ({
   ...found,
   ...getMinigameStatusUpdate(status),
 });
-
-/**
- * After the response, show the new status on the player's sector (unless stealthed) and tell
- * the player's other tabs to refresh their profile. The event carries no status, so events
- * arriving out of order are harmless.
- */
-const publishStatus = (
-  client: DrizzleClient,
-  userId: string,
-  status: UserStatus,
-  originSocketId: string | undefined,
-) => {
-  after(async () => {
-    const pusher = getServerPusher();
-    const [user] = await findMinigameBroadcastUser(client, userId);
-    await Promise.all([
-      pusher.trigger(userId, "event", { type: "minigameStatus", originSocketId }),
-      user && !isUserCurrentlyStealthed(user)
-        ? updateUserOnMap(pusher, user.sector, { ...user, status })
-        : undefined,
-    ]);
-  });
-};
