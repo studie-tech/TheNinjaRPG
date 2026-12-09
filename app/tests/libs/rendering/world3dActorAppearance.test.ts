@@ -1049,6 +1049,34 @@ it.each([
   },
 );
 
+it.each([
+  "ai-sprite-20261018-vSIyNIXT4Vbgq4WrwCaNQ-main-de6b31a02872.webp",
+  "ai-sprite-20261018-vSIyNIXT4Vbgq4WrwCaNQ-thumbnail-09923a791e8b.png",
+])("keeps the crystal brawler scoped to its exact media %s", (file) => {
+  const avatar = `https://uploadthing.b-cdn.net/f/${file}`;
+  const appearance = resolveWorldActorAppearance({ isAi: true, avatar });
+  expect(appearance?.body).toBe("male");
+  expect(appearance?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "open-field-vest",
+    materialColors: { cloth: "black", leather: "black", secondary: "black" },
+  });
+  expect(appearance?.layers.find((layer) => layer.slot === "HAND_1")).toMatchObject({
+    profile: "crystal-fists",
+    color: "original",
+  });
+  expect(appearance?.layers.find((layer) => layer.slot === "beard")?.profile).toBe(
+    "beard-full",
+  );
+  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
+  ).toBe(player);
+});
+
 it.each(["38zpjSGsFIuWvgfy3iyqk.webp", "thumbnail-8NBZUsk6S53MxKm6k0ak5.png"])(
   "keeps the armoured brawler scoped to its exact media %s",
   (file) => {
