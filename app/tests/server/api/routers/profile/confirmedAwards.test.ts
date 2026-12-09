@@ -113,7 +113,8 @@ describe("confirmed self awards", () => {
       expect(result.success).toBe(true);
       expect(result.userDelta).toEqual(delta);
       expect(database.query.userData.findFirst).toHaveBeenCalledTimes(1);
-      expect(database.update).toHaveBeenCalledTimes(2);
+      expect(database.execute).toHaveBeenCalledTimes(2);
+      expect(database.transaction).not.toHaveBeenCalled();
     },
   );
 

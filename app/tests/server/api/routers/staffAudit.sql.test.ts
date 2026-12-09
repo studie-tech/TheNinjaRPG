@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { RYO_CAP, StaffApprovalGroups } from "@/drizzle/constants";
 import {
+  actionLog,
   bankTransfers,
   staffApplication,
   staffApplicationApproval,
@@ -10,6 +11,7 @@ import {
   userRewards,
 } from "@/drizzle/schema";
 import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
+import { updateUserDataForAwardExperienceToAll } from "@/queries/profile";
 import {
   completeStaffAudit,
   renameStaffAuditUser,
@@ -43,6 +45,7 @@ describeWithDatabase("public committed staff audit", () => {
   beforeEach(async () => {
     stubRateLimitTransport();
     await resetTables(
+      actionLog,
       staffAudit,
       bankTransfers,
       userRewards,
@@ -75,6 +78,7 @@ describeWithDatabase("public committed staff audit", () => {
           operation: "grant",
           definitionId: "definition",
           instanceId: "copy-123",
+          sourceInstanceId: "source-copy-456",
           quantity: 1,
         },
       ],
@@ -139,6 +143,9 @@ describeWithDatabase("public committed staff audit", () => {
     for (const id of ids) await completeStaffAudit(db, id!);
     await db.update(staffAudit).set({ appliedAt: new Date("2026-12-08T23:59:59Z") });
     const caller = await publicCaller();
+    expect((await caller.getEvents({ search: "source-copy-456" })).data).toHaveLength(
+      3,
+    );
     const first = await caller.getEvents({
       limit: 2,
       search: "copy-123",
@@ -312,6 +319,53 @@ describeWithDatabase("public committed staff audit", () => {
     expect(events.find((row) => row.kind === "EXPERIENCE_AWARD")?.changes).toEqual([
       { field: "experience", effect: "delta", before: null, after: 2 },
     ]);
+  });
+
+  it("commits rounded global experience with one receipt and refuses replay even if the private log fails", async () => {
+    const db = await getTestDatabase();
+    const before = await db.select().from(userData);
+    const brokenLog = failStatements(db, actionLog, 1, { operations: ["insert"] });
+    expect(
+      (
+        await callerForDatabase(profileRouter, "staff", brokenLog).awardExperienceToAll(
+          { amount: 1.5 },
+        )
+      ).success,
+    ).toBe(true);
+    const after = await db.select().from(userData);
+    for (const user of after)
+      expect(
+        user.earnedExperience -
+          before.find((row) => row.userId === user.userId)!.earnedExperience,
+      ).toBe(2);
+    const events = (await (await publicCaller()).getEvents({})).data;
+    expect(events).toHaveLength(1);
+    expect(events[0]?.changes).toEqual([
+      { field: "experience", effect: "delta", party: "all", before: null, after: 2 },
+    ]);
+    expect(
+      (await updateUserDataForAwardExperienceToAll(db, events[0]!.id, { amount: 2 }))
+        .rowsAffected,
+    ).toBe(0);
+    expect(await db.select().from(userData)).toEqual(after);
+  });
+
+  it("does not publish a global experience receipt when no recipients remain", async () => {
+    const db = await getTestDatabase();
+    const id = await prepareStaffAudit(db, {
+      actorId: "staff",
+      kind: "EXPERIENCE_AWARD",
+      changes: [
+        { field: "experience", effect: "delta", party: "all", before: null, after: 2 },
+      ],
+    });
+    if (!id) throw new Error("Expected a pending global award receipt");
+    await db.delete(userData);
+    expect(
+      (await updateUserDataForAwardExperienceToAll(db, id, { amount: 2 })).rowsAffected,
+    ).toBe(0);
+    expect((await db.select().from(staffAudit))[0]?.appliedAt).toBeNull();
+    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(0);
   });
 
   it("promotes and publishes the appointment only after every approval group still agrees", async () => {

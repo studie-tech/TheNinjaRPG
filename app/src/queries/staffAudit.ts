@@ -84,7 +84,7 @@ export const listPublicStaffAudit = (
               like(staffAudit.targetName, `%${input.search}%`),
               eq(staffAudit.sourceId, input.search),
               eq(staffAudit.correlationId, input.search),
-              sql`JSON_SEARCH(${staffAudit.assets}, 'one', ${input.search}, NULL, '$[*].definitionId', '$[*].instanceId') IS NOT NULL`,
+              sql`JSON_SEARCH(${staffAudit.assets}, 'one', ${input.search}, NULL, '$[*].definitionId', '$[*].instanceId', '$[*].sourceInstanceId') IS NOT NULL`,
             )
           : undefined,
         input.cursor

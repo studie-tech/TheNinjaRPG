@@ -89,7 +89,6 @@ import {
   villageStructure,
   war,
 } from "@/drizzle/schema";
-import { bloodrightSwapRefund } from "@/libs/bloodright";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import {
@@ -1990,15 +1989,16 @@ export const insertActionLogForAwardExperience = (
     relatedImage: target.avatarLight,
   });
 
-/** Build the `userData` update for `awardExperienceToAll`, setting `earnedExperience` and `petExperience`. */
+/** Credit every player and publish the pending global receipt in one guarded statement. */
 export const updateUserDataForAwardExperienceToAll = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
+  receiptId: string,
   input: { amount: number },
 ) =>
-  client.update(userData).set({
-    earnedExperience: sql`${userData.earnedExperience} + ${input.amount}`,
-    petExperience: petExperienceGainSql(input.amount),
-  });
+  client.execute(sql`UPDATE ${userData}
+    INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} IS NULL AND ${staffAudit.appliedAt} IS NULL
+    SET ${userData.earnedExperience} = ${userData.earnedExperience} + ${input.amount},
+      ${userData.petExperience} = ${petExperienceGainSql(input.amount)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)`);
 
 /** Build the `actionLog` insert for `awardExperienceToAll`. */
 export const insertActionLogForAwardExperienceToAll = (

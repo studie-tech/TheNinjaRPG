@@ -2975,32 +2975,34 @@ export const profileRouter = createTRPCRouter({
       }
 
       const amount = Math.round(input.amount);
-      // A bulk update has a variable recipient set; its one receipt must commit only after all credits succeed.
-      const receipt = await runStaffAuditTransaction(
-        ctx.drizzle,
-        {
-          actorId: awarder.userId,
-          actorRole: awarder.role,
-          kind: "EXPERIENCE_AWARD",
-          changes: [
-            {
-              field: "experience",
-              effect: "delta",
-              party: "all",
-              before: null,
-              after: amount,
-            },
-          ],
-        },
-        async (tx) => {
-          requireStaffAuditWrite(
-            (await updateUserDataForAwardExperienceToAll(tx, { amount })).rowsAffected,
-          );
-          await insertActionLogForAwardExperienceToAll(tx, ctx, { amount }, awarder);
-        },
+      const receiptId = await prepareStaffAudit(ctx.drizzle, {
+        actorId: awarder.userId,
+        actorRole: awarder.role,
+        kind: "EXPERIENCE_AWARD",
+        changes: [
+          {
+            field: "experience",
+            effect: "delta",
+            party: "all",
+            before: null,
+            after: amount,
+          },
+        ],
+      });
+      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
+      const result = await retryOnDeadlock(() =>
+        updateUserDataForAwardExperienceToAll(ctx.drizzle, receiptId, { amount }),
       );
-      if (!receipt.committed)
+      if (result.rowsAffected === 0)
         return errorResponse("Failed to award experience to users");
+
+      // The public receipt commits with every credit; this private log is ancillary.
+      await insertActionLogForAwardExperienceToAll(
+        ctx.drizzle,
+        ctx,
+        { amount },
+        awarder,
+      ).catch(() => undefined);
 
       return {
         success: true,
