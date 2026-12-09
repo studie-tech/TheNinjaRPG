@@ -62,6 +62,7 @@ beforeEach(() => {
       } satisfies ModerationEvidence,
       evidenceHash: "a".repeat(64),
       eligible: true,
+      canRunShadow: true,
       alreadyReviewed: false,
       enabled: false,
       labels: [],
@@ -203,6 +204,40 @@ it("withholds the labeling form when the reviewer must recuse", () => {
   const view = render(<ModerationReviewDesk filters={filters} />);
   fireEvent.click(view.getByRole("button", { name: "Inspect case" }));
   expect(view.getByText(/prior decision makers must recuse/)).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Record independent label" })).toBeNull();
+});
+it("disables shadow evaluation when the viewer cannot evaluate the case", () => {
+  const query = detail();
+  detail.mockReturnValue({
+    ...query,
+    data: { ...query.data, enabled: true, eligible: false, canRunShadow: false },
+  });
+  const view = render(<ModerationReviewDesk filters={filters} />);
+  fireEvent.click(view.getByRole("button", { name: "Inspect case" }));
+  const button = view.getByRole("button", {
+    name: "Run shadow evaluation",
+  }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(
+    view.getByText(/do not have permission to run shadow evaluation/),
+  ).toBeTruthy();
+  fireEvent.click(button);
+  expect(shadow).not.toHaveBeenCalled();
+});
+it("allows shadow evaluation when only independent labeling requires recusal", () => {
+  const query = detail();
+  detail.mockReturnValue({
+    ...query,
+    data: { ...query.data, enabled: true, eligible: false },
+  });
+  const view = render(<ModerationReviewDesk filters={filters} />);
+  fireEvent.click(view.getByRole("button", { name: "Inspect case" }));
+  const button = view.getByRole("button", {
+    name: "Run shadow evaluation",
+  }) as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  expect(shadow).toHaveBeenCalledWith({ id: "case", evidenceHash: "a".repeat(64) });
   expect(view.queryByRole("button", { name: "Record independent label" })).toBeNull();
 });
 it("shows a recoverable case-list error without claiming an empty selection", () => {

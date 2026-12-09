@@ -160,6 +160,9 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
     ).toBe(false);
   });
   it("requires recusal by the reporter and prior decision makers", async () => {
+    expect(
+      await (await caller("reporter")).getModerationReviewCase({ id: "case" }),
+    ).toMatchObject({ eligible: false, canRunShadow: true });
     expect((await label("reporter")).success).toBe(false);
     const db = await getTestDatabase();
     await db.insert(userReportComment).values({
@@ -169,8 +172,36 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
       content: "Prior decision",
       decision: "REPORT_CLEARED",
     });
+    expect(await detail()).toMatchObject({ eligible: false, canRunShadow: true });
     expect((await label()).success).toBe(false);
     expect((await label("second")).success).toBe(true);
+  });
+  it("returns shadow permission for escalated cases separately from read access", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userReport)
+      .set({ status: "BAN_ESCALATED" })
+      .where(eq(userReport.id, "case"));
+    const restricted = await detail();
+    expect(restricted).toMatchObject({ eligible: false, canRunShadow: false });
+    expect(
+      (
+        await (
+          await caller()
+        ).runModerationShadow({
+          id: "case",
+          evidenceHash: restricted.evidenceHash,
+        })
+      ).success,
+    ).toBe(false);
+    expect(budget.claimModerationShadowBudget).not.toHaveBeenCalled();
+    await db
+      .update(userData)
+      .set({ role: "HEAD_MODERATOR" })
+      .where(eq(userData.userId, "second"));
+    expect(
+      await (await caller("second")).getModerationReviewCase({ id: "case" }),
+    ).toMatchObject({ eligible: true, canRunShadow: true });
   });
   it("refuses stale evidence before saving an independent outcome", async () => {
     const hash = (await detail()).evidenceHash;

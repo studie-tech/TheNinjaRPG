@@ -286,11 +286,16 @@ function CaseReview({
           </details>
           <Button
             variant="outline"
-            disabled={busy || !data.enabled || !!currentShadow}
+            disabled={busy || !data.enabled || !data.canRunShadow || !!currentShadow}
             onClick={() => shadow.mutate({ id, evidenceHash: data.evidenceHash })}
           >
             {shadow.isPending ? "Evaluating…" : "Run shadow evaluation"}
           </Button>
+          {!data.canRunShadow && (
+            <p className="mt-2 text-sm">
+              You do not have permission to run shadow evaluation for this case.
+            </p>
+          )}
           {!data.enabled && (
             <p className="mt-2 text-sm">
               Shadow evaluation is currently unavailable. Staff labeling remains

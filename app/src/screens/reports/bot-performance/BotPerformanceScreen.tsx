@@ -17,7 +17,7 @@ import Loader from "@/layout/Loader";
 import Table from "@/layout/Table";
 import { ModerationReviewDesk } from "@/screens/reports/bot-performance/ModerationReviewDesk";
 import { downloadCsv } from "@/utils/dom";
-import { isStaffRole } from "@/utils/permissions";
+import { canBanUsers, isStaffRole } from "@/utils/permissions";
 import { formatPercent } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { ModBotPerformanceInput } from "@/validators/reports";
@@ -264,9 +264,11 @@ export function BotPerformanceScreen() {
                       <h3 className="font-semibold">
                         Original predictions vs current staff outcomes
                       </h3>
-                      <a className="text-sm underline" href="#moderation-review-desk">
-                        Inspect disagreement cases
-                      </a>
+                      {canBanUsers(userData) && (
+                        <a className="text-sm underline" href="#moderation-review-desk">
+                          Inspect disagreement cases
+                        </a>
+                      )}
                       <p className="text-muted-foreground text-sm">
                         {summary.evaluated} reviewed reports with a timestamped original
                         prediction · {summary.excludedPredictions} reviewed reports

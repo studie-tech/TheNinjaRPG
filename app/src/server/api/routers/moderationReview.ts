@@ -164,8 +164,9 @@ export const moderationReviewProcedures = {
         listModerationShadows(ctx.drizzle, [report.id]),
       ]);
       const snapshot = moderationReviewSnapshot(report);
+      const canRunShadow = canEvaluateModerationCase(user, report);
       const eligible =
-        canEvaluateModerationCase(user, report) &&
+        canRunShadow &&
         report.reporterUserId !== user.userId &&
         report.reportedUserId !== user.userId &&
         !makers.some((row) => row.userId === user.userId);
@@ -178,6 +179,7 @@ export const moderationReviewProcedures = {
           ? "deterministic-evidence-gate"
           : OPENAI_MODERATION_MODEL,
         eligible,
+        canRunShadow,
         labels: labels.filter((row) => row.evidenceHash === snapshot.evidenceHash),
         shadows: shadows.filter((row) => row.evidenceHash === snapshot.evidenceHash),
         alreadyReviewed: labels.some(
