@@ -49,6 +49,30 @@ it("offers native identity colours, actual shared surfaces and cloth zones witho
   expect(characterDesignEyes(config, "female", "black")).toEqual(["blue", "green"]);
 });
 
+it("keeps body-covering two-hand weapons in the weapon picker", () => {
+  const config = nativeCharacterDesign();
+  config.replacementSlots = [];
+  config.replacesBodyParts = ["hands", "lower-arms"];
+  config.held = true;
+  expect(characterWardrobeCategory(config)).toBe("arms");
+  config.twoHandedAnimations = ["punch", "walk"];
+  expect(characterWardrobeCategory(config)).toBe("weapons");
+  const recipe = wearCharacterDesign(
+    {
+      version: 1,
+      body: "male",
+      animation: "walk",
+      direction: 3,
+      layers: [],
+    },
+    { id: "fists", characterConfig: config },
+    new Map([["fists", config]]),
+  );
+  expect(recipe.layers[0]).toMatchObject({ slot: "weapon-right", mirror: false });
+  config.held = false;
+  expect(characterWardrobeCategory(config)).toBe("arms");
+});
+
 it("dresses native held equipment and validates imported palettes and identities without sprite entries", () => {
   const config = nativeCharacterDesign();
   config.replacesBodyParts = [];
