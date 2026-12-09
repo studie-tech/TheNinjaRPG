@@ -2832,7 +2832,7 @@ export const WAR_ALLY_MAX_PAYMENT_PERCENTAGE = 0.2; // Maximum payment as percen
 // Faction raids share war combat with a separate outcome policy.
 export const FACTION_RAID_COST = 40_000;
 export const FACTION_RAID_MIN_MEMBERS = 20;
-export const FACTION_RAID_STRUCTURE_HP = 2_000;
+export const FACTION_RAID_STRUCTURE_HP = 1_000;
 export const FACTION_RAID_DAILY_DRAIN = 300;
 export const FACTION_RAID_MAX_DAYS = 2;
 export const FACTION_RAID_REWARD = 100_000;

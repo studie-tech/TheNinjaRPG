@@ -580,7 +580,12 @@ describeWithDatabase("faction war declarations", () => {
     await declare(LEADER, FACTION);
     const db = await getTestDatabase();
     const [raid] = await db.select().from(war);
-    expect(raid).toMatchObject({ attackerWarHealth: 2000, defenderWarHealth: 2000 });
+    expect(raid).toMatchObject({
+      attackerWarHealth: 1000,
+      defenderWarHealth: 1000,
+      attackerWarHealthMax: 1000,
+      defenderWarHealthMax: 1000,
+    });
     await db.update(war).set({ defenderWarHealth: 0 }).where(eq(war.id, raid!.id));
     const active = (await fetchActiveWar(db, raid!.id))!;
     await Promise.all([handleWarEnd(active, db), handleWarEnd(active, db)]);
