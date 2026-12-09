@@ -1,0 +1,72 @@
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import {
+  characterModelAppearancePlan,
+  characterModelMotionPlan,
+} from "@/libs/rendering/world3d/characterAppearance";
+import {
+  acquireCharacterModelProfile,
+  type CharacterModelSources,
+} from "@/libs/rendering/world3d/modelProfile";
+import { prefetchMedia } from "@/utils/image";
+import type {
+  CharacterModelDetail,
+  CharacterModelProfile,
+} from "@/validators/characterModel";
+import type { SpriteAppearance } from "@/validators/characterSprites";
+
+/** Raw native geometry, shared textures and the opening combat clip for the selected rig and hand. */
+export const openingModelMediaUrls = (
+  appearance: SpriteAppearance,
+  definitions: ReadonlyMap<string, CharacterModelProfile>,
+  detail: CharacterModelDetail = "medium",
+) => {
+  const plan = characterModelAppearancePlan(appearance, definitions, "combat");
+  const { rig, motions } = characterModelMotionPlan(
+    plan,
+    definitions.get("body"),
+    appearance.body,
+  );
+  const media = [rig, ...plan.map((piece) => piece.variant)].map(
+    (variant) =>
+      (detail === "full" ? undefined : variant.detail?.[detail]) ?? variant.media,
+  );
+  media.push((motions ?? motionReferences[appearance.body]).combat);
+  return [
+    ...new Set(
+      media.flatMap((reference) => [
+        reference.url,
+        ...(reference.textures?.map((texture) => texture.url) ?? []),
+      ]),
+    ),
+  ];
+};
+
+/** Warm one outfit through shared definitions and bounded low-priority HTTP reads, without creating an actor. */
+export const preloadCombatCharacter = async (
+  appearance: SpriteAppearance,
+  sources: CharacterModelSources,
+) => {
+  const references = await sources();
+  const ids = [
+    ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
+  ];
+  const releases: (() => void)[] = [];
+  try {
+    const definitions = new Map(
+      await Promise.all(
+        ids.map(async (id) => {
+          const reference = references[id];
+          if (reference?.format !== "model")
+            throw new Error("Combat character model is unavailable");
+          const lease = acquireCharacterModelProfile(id, reference);
+          releases.push(lease.release);
+          return [id, await lease.resource] as const;
+        }),
+      ),
+    );
+    // The middle gameplay tier avoids downloading preview geometry for background warmup.
+    await prefetchMedia({ textures: openingModelMediaUrls(appearance, definitions) });
+  } finally {
+    for (const release of releases) release();
+  }
+};
