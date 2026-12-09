@@ -7,9 +7,11 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { BATTLE_SFX_ASSET_IDS } from "@/libs/combat/constants";
 import type { combatArtUrls } from "@/libs/combat/preload";
 import type { ReturnedBattle } from "@/libs/combat/types";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { preloadAudioBuffers } from "@/utils/audio";
 import { prefetchMedia } from "@/utils/image";
 import { useUserDataRef } from "@/utils/UserContext";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** The battlefield scene, shared by the pages that render it and the battle starts that warm it. */
 export const loadCombat = () => import("@/layout/Combat");
@@ -40,7 +42,7 @@ export const useCombatEntry = () => {
           router.prefetch("/combat");
           void loadCombat().catch(() => undefined);
           void loadCombatPreload()
-            .then(({ combatArtUrls, openingPoseSheetUrls }) => {
+            .then(({ combatArtUrls }) => {
               const profile = userRef.current;
               const appearance = profile ? resolveSpriteAppearance(profile) : undefined;
               const art = combatArtUrls(opponent);
@@ -59,21 +61,35 @@ export const useCombatEntry = () => {
                   }),
                 );
               };
-              once(`player:${JSON.stringify(appearance)}`, async () => {
-                const catalog = await fetchCharacterSceneCatalog(utils);
-                if (appearance)
-                  await catalog.ensureProfiles?.(
-                    appearance.layers.map((layer) => layer.profile),
-                  );
-                // Outfit sheets take longest; common action images follow them at low priority.
-                await prefetchMedia({
-                  textures: appearance ? openingPoseSheetUrls(catalog, appearance) : [],
-                  images: art.images,
-                });
-              });
+              const sources = async () => {
+                const rows = await utils.gameAsset.getCharacterLibrary.fetch(
+                  undefined,
+                  {
+                    staleTime: 5 * 60 * 1000,
+                    trpc: { context: { skipBatch: true } },
+                  },
+                );
+                return Object.fromEntries(
+                  rows.map((row) => [
+                    row.id,
+                    row.characterManifest?.format === "model"
+                      ? row.characterManifest
+                      : null,
+                  ]),
+                );
+              };
+              once("actions", () => prefetchMedia({ images: art.images }));
+              if (appearance)
+                once(`player:${JSON.stringify(appearance)}`, () =>
+                  preloadCombatCharacter(appearance, sources),
+                );
               if (opponent)
-                once(`opponent:${JSON.stringify(art.textures)}`, () =>
-                  prefetchMedia({ textures: art.textures }),
+                once(
+                  `opponent:${JSON.stringify([art.appearance, art.textures])}`,
+                  () =>
+                    art.appearance
+                      ? preloadCombatCharacter(art.appearance, sources)
+                      : prefetchMedia({ textures: art.textures }),
                 );
               once("sounds", async () => {
                 // Optional metadata bypasses query-cache refresh toasts and never holds up artwork.
@@ -121,6 +137,15 @@ export const useCombatPreload = (
 
 /** Keep preload imports lazy and outside hooks so the React Compiler can compile them. */
 const loadCombatPreload = () => import("@/libs/combat/preload");
+
+/** Keep native model code independent of action-image and optional sound warmup. */
+const preloadCombatCharacter = async (
+  appearance: SpriteAppearance,
+  sources: CharacterModelSources,
+) => {
+  const preload = await import("@/libs/rendering/world3d/characterPreload");
+  await preload.preloadCombatCharacter(appearance, sources);
+};
 
 // Browser clients own these immutable media requests; account switches create a new client.
 const combatPreloads = new WeakMap<object, Map<string, Promise<void>>>();
