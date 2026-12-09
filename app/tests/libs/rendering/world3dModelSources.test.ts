@@ -136,6 +136,45 @@ it("gives the primary hand motion priority independently of layer order", async 
   );
   actor.dispose();
 });
+
+it.each(["standard", "another-rig"] as const)(
+  "keeps %s primary motions when the secondary weapon has custom motions",
+  async (kind) => {
+    const f = setup(),
+      primary = nativeCharacterEquipment(f.body, "primary"),
+      secondary = nativeCharacterEquipment(f.body, "secondary");
+    if (kind === "standard") delete primary.variants.female.motionSets;
+    else
+      primary.variants.female.motionSets!.main.rig.media = {
+        ...primary.variants.female.motionSets!.main.rig.media,
+        sha256: "e".repeat(64),
+      };
+    const actor = await loadCharacterModelAppearance(
+      {
+        ...appearance,
+        layers: [
+          { profile: "body", slot: "body", color: "light" },
+          { profile: secondary.profile, slot: "HAND_2", color: "gray", mirror: true },
+          { profile: primary.profile, slot: "HAND_1", color: "gray" },
+        ],
+      },
+      "walk",
+      new AbortController().signal,
+      {
+        profiles: new Map([
+          ["body", f.body],
+          [primary.profile, primary],
+          [secondary.profile, secondary],
+        ]),
+      },
+    );
+    try {
+      expect(actor.animationSources).toBeUndefined();
+    } finally {
+      actor.dispose();
+    }
+  },
+);
 const reference = (id: string): CharacterManifestReference => ({
   url: `https://uploadthing.b-cdn.net/f/${id}`,
   sha256: (id === "shirt" ? "b" : "a").repeat(64),
