@@ -222,10 +222,14 @@ const setup = () => {
   };
 };
 
-it("carries an authored loose-accessory drop through the manifest loader", async () => {
+it.each([
+  ["headAttach", true],
+  ["hand_r", false],
+  ["hand_l", false],
+] as const)("loads %s defeat policy (%s)", async (bone, dropOnDefeat) => {
   const f = setup();
   f.shirt.variants.female.main[0]!.attachments = [
-    { node: "Outfit", bone: "headAttach", dropOnDefeat: true },
+    { node: "Outfit", bone, dropOnDefeat },
   ];
   const actor = await loadCharacterModelAppearance(
     appearance,
@@ -234,7 +238,7 @@ it("carries an authored loose-accessory drop through the manifest loader", async
   );
   try {
     expect(f.assemble.mock.calls.at(-1)?.[1][1]?.attachments).toEqual([
-      { node: expect.any(Group), bone: "headAttach", dropOnDefeat: true },
+      { node: expect.any(Group), bone, dropOnDefeat },
     ]);
   } finally {
     actor.dispose();

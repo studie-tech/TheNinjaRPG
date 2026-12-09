@@ -202,9 +202,8 @@ export const createCharacterModel = (
         });
         bone.add(socket);
         if (
-          attachment.bone === "hand_r" ||
-          attachment.bone === "hand_l" ||
-          attachment.dropOnDefeat
+          attachment.dropOnDefeat ??
+          (attachment.bone === "hand_r" || attachment.bone === "hand_l")
         )
           dropSockets.push(socket);
       }
@@ -277,7 +276,7 @@ export type CharacterModelPiece = {
   attachments: readonly {
     node: Object3D;
     bone: string;
-    /** Opt loose accessories into the shared ground-safe fall; fixed equipment stays attached. */
+    /** Hands release equipment by default; false keeps worn pieces attached on defeat. */
     dropOnDefeat?: boolean;
   }[];
   /** Resolved linear palette values; omitted selections retain the model's original albedo. */
