@@ -306,7 +306,7 @@ describeWithDatabase("finished crafts in the backpack", () => {
     ).toEqual([["kit-carried", 7, crafted.receivedAt]]);
   });
 
-  it("gives a merged stack that takes in units the newest receipt time of its bucket", async () => {
+  it("gives a merged stack that takes in units the newest receipt time of the stacks giving up units", async () => {
     const longAgo = new Date("2026-01-01T00:00:00Z");
     const lately = new Date("2026-02-01T00:00:00Z");
     // Merging keeps the lowest IDs: a full stack, then one that takes in the newer units.

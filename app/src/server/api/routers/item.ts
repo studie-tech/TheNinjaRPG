@@ -4993,7 +4993,7 @@ async function executeMergeStacksForItemBucket(
     selectUserDataForExecuteMergeStacksForItemBucket(drizzle, userId, ownerWhere),
   );
 
-  // Restores every row this attempt touched back to its original quantity in one UPDATE. The
+  // Restores every row this attempt touched back to its original quantity and receipt time in one UPDATE. The
   // `updatedAt = claimedAt` stamp scopes the write to our own claims/publishes, and the per-row
   // quantity guard matches a still-claimed row (-q) and, once the publish has been sent, an
   // already-published one (its target), so even a partially applied publish is fully undone.
