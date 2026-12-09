@@ -18,6 +18,11 @@ import {
 } from "@/libs/rendering/world3d/characterClothMotions";
 import type { CharacterModelColors } from "@/libs/rendering/world3d/characterColors";
 import {
+  composeCharacterGroundMotion,
+  configureCharacterGroundContact,
+  readCharacterGroundContact,
+} from "@/libs/rendering/world3d/characterGroundContact";
+import {
   type CharacterModelPiece,
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
@@ -29,6 +34,7 @@ import {
   readCharacterModelIndex,
 } from "@/libs/rendering/world3d/modelProfile";
 import type {
+  CharacterModelAnimations,
   CharacterModelDetail,
   CharacterModelProfile,
 } from "@/validators/characterModel";
@@ -142,7 +148,17 @@ export const loadCharacterModelAppearance = async (
             cloth,
             motions ?? motionReferences[appearance.body],
           );
-          return { piece: characterModelPiece(model, piece), clothClips };
+          const contact = readCharacterGroundContact(model);
+          if (
+            contact &&
+            piece.variant.attachments.some(({ dropOnDefeat }) => dropOnDefeat !== false)
+          )
+            throw new Error("Released equipment cannot ground the character.");
+          return {
+            piece: characterModelPiece(model, piece),
+            clothClips,
+            contact,
+          };
         }),
       ),
     ]);
@@ -157,21 +173,30 @@ export const loadCharacterModelAppearance = async (
           throw new Error("Equipment grip needs its attachment hand's finger joints.");
       }
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
+    const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
     const composed = clips.map((clip) =>
-      composeCharacterGripMotion(composeCharacterClothMotion(clip, additions), grips),
+      composeCharacterGroundMotion(
+        composeCharacterGripMotion(composeCharacterClothMotion(clip, additions), grips),
+        (motions ?? motionReferences[appearance.body])[
+          clip.name as keyof CharacterModelAnimations
+        ].sha256,
+        contacts,
+      ),
     );
     const animationSources: CharacterModelMotionSources | undefined =
-      additions.length || grips.length
+      additions.length || grips.length || contacts.length
         ? {
             motions: motions ?? motionReferences[appearance.body],
             cloth: additions,
             ...(grips.length ? { grips } : {}),
+            ...(contacts.length ? { contacts } : {}),
           }
         : motions;
     actor = createCharacterModel(
       base.scene,
       pieces.map(({ piece }) => piece),
     );
+    if (contacts.length) configureCharacterGroundContact(actor.root);
     signal.throwIfAborted();
     await prepareCharacterCloth(actor.root, composed);
     signal.throwIfAborted();
