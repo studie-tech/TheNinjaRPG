@@ -306,6 +306,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["low-neck-wrap", "Low neck wrap"],
       ["studded-war-club", "Studded war club"],
       ["bound-shin-guards", "Wrapped shin guards"],
+      ["diagonal-field-cuirass", "Diagonal field cuirass"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -403,6 +404,7 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "low-neck-wrap", name: "Custom low neck wrap" },
       { ...asset, id: "studded-war-club", name: "Custom club" },
       { ...asset, id: "bound-shin-guards", name: "Custom shin guards" },
+      { ...asset, id: "diagonal-field-cuirass", name: "Custom chest plates" },
       { ...asset, id: "elemental-staff", name: "Custom staff" },
       { ...asset, id: "great-katana", name: "Custom blade" },
       { ...asset, id: "neck-wrap", name: "Custom collar" },
