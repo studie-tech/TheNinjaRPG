@@ -335,7 +335,7 @@ function KessenHall() {
     if (
       id === null &&
       match.match?.status === "ACTIVE" &&
-      match.minigame.state !== "hidden"
+      match.minigame.state === "protected"
     )
       void match.minigame.leave("hidden");
     setChosenMatchId(id);
@@ -1116,7 +1116,8 @@ const NoCharacter = ({ tabs }: { tabs: ReactNode }) => (
 const CardMasterStall = () => {
   const { data: userData } = useUserData();
   if (!userData) return null;
-  if (userData.status !== "AWAKE") {
+  // A player in a minigame shops as the Shop page lets them.
+  if (userData.status !== "AWAKE" && userData.status !== "MINIGAME") {
     return (
       <p className="text-muted-foreground text-[13px]">
         The Card Master serves players who are awake. Come back once you are free.

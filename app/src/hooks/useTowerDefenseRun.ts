@@ -42,7 +42,7 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
   /** Runs whose claim or discard ended their protection. */
   const endedTokens = useRef(new Set<string>());
   const trackedToken = useRef<string | null>(null);
-  const { prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
+  const { prepareUserUpdate, updateUser, refreshUser, pusher } = useUserInfo();
   const { prepareUpdate, updateCache } = useQueryCacheUpdate<
     RouterOutputs["towerDefense"]["getProgress"]
   >(getQueryKey(api.towerDefense.getProgress, undefined, "query"));
@@ -90,6 +90,7 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
         actions,
         endTick,
         simVersion: TD_SIM_VERSION,
+        originSocketId: pusher?.connection.socket_id,
       }).then(
         (result) => ({ result }),
         (error: unknown) => ({ error }),
@@ -152,6 +153,7 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
       endMinigame,
       prepareUpdate,
       prepareUserUpdate,
+      pusher,
       refreshUser,
       updateCache,
       updateUser,

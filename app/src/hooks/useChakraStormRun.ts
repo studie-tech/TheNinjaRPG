@@ -139,7 +139,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
 
   // Server progress for signed-in players
   const utils = api.useUtils();
-  const { prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
+  const { prepareUserUpdate, updateUser, refreshUser, pusher } = useUserInfo();
   // A signed run holds minigame protection from its start until its claim; its token
   // lives only in this page, so a reload loses the run and its protection lapses.
   const minigame = useMinigameSession("chakraStorm");
@@ -216,6 +216,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
       actions: encodeCsActions(current.log),
       endTick: state.tick,
       simVersion: CS_SIM_VERSION,
+      originSocketId: pusher?.connection.socket_id,
     }).then(
       (result) => ({ result }),
       () => ({ result: null }),
@@ -275,6 +276,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
     endMinigame,
     prepareUpdate,
     prepareUserUpdate,
+    pusher,
     refreshUser,
     updateCache,
     updateUser,

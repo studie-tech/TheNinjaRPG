@@ -133,7 +133,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const announcementTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const utils = api.useUtils();
-  const { prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
+  const { prepareUserUpdate, updateUser, refreshUser, pusher } = useUserInfo();
   // A signed run holds minigame protection from its start until its claim; its token
   // lives only in this page, so a reload loses the run and its protection lapses.
   const minigame = useMinigameSession("silentBlade");
@@ -209,6 +209,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       actions: encodeSbActions(current.log),
       endTick: state.tick,
       simVersion: SB_SIM_VERSION,
+      originSocketId: pusher?.connection.socket_id,
     }).catch(() => null);
     claiming.current = false;
     if (!result) {
@@ -265,6 +266,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
     endMinigame,
     prepareUpdate,
     prepareUserUpdate,
+    pusher,
     refreshUser,
     updateCache,
     updateUser,

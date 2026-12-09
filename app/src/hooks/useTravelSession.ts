@@ -25,7 +25,11 @@ import { useConsumeItem } from "@/hooks/useItemActions";
 import { useMapAssetLibrary } from "@/hooks/useMapAssetLibrary";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
-import { canAttemptAwakeAction, canWalk } from "@/libs/actionReadiness";
+import {
+  canAttemptAwakeAction,
+  canWalk,
+  LEAVE_MINIGAME_TO_MOVE_MESSAGE,
+} from "@/libs/actionReadiness";
 import { unpackSectorEntry, type WithUnpackedMap } from "@/libs/sector-map/packing";
 import {
   findNearestWalkableCoordinate,
@@ -828,7 +832,7 @@ export function useTravelSession(isInteractive = true) {
     if (
       !autoDestination ||
       !userData ||
-      !canWalk(userData) ||
+      !canAttemptAwakeAction(userData) ||
       userData.sector !== autoDestination.sector ||
       !currentSectorMap ||
       isStartingTravel
@@ -865,7 +869,10 @@ export function useTravelSession(isInteractive = true) {
       });
     } else {
       setActiveTab(sectorLink);
-      setTargetPosition(destination);
+      // A player in a minigame sees the sector but leaves the minigame before walking.
+      if (canWalk(userData)) setTargetPosition(destination);
+      else
+        showMutationToast({ success: false, message: LEAVE_MINIGAME_TO_MOVE_MESSAGE });
     }
     setAutoDestination(null);
   }, [autoDestination, userData, currentSectorMap, isStartingTravel, sectorLink]);

@@ -59,7 +59,7 @@ export const useKessenMatch = (matchId: string | null, started = false) => {
     getQueryKey(api.kessen.getMatch, input, "query"),
   );
   const hubCache = useKessenHubCache();
-  const { prepareUserUpdate, updateUser } = useUserInfo();
+  const { prepareUserUpdate, updateUser, pusher } = useUserInfo();
   const { invalidateInventory } = useInventoryCacheUpdate();
   const playTurn = api.kessen.playTurn.useMutation();
   const concedeMatch = api.kessen.concede.useMutation();
@@ -179,12 +179,21 @@ export const useKessenMatch = (matchId: string | null, started = false) => {
 
   const play = (action: KessenActionInput) =>
     send((current) =>
-      playTurn.mutateAsync({ matchId: current.id, version: current.version, action }),
+      playTurn.mutateAsync({
+        matchId: current.id,
+        version: current.version,
+        action,
+        originSocketId: pusher?.connection.socket_id,
+      }),
     );
 
   const concede = () =>
     send((current) =>
-      concedeMatch.mutateAsync({ matchId: current.id, version: current.version }),
+      concedeMatch.mutateAsync({
+        matchId: current.id,
+        version: current.version,
+        originSocketId: pusher?.connection.socket_id,
+      }),
     );
 
   /** Picks the card of a first-win choice (`result.firstWin.choice`). */
