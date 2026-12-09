@@ -1346,6 +1346,32 @@ describe("mobile game menu", () => {
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
 
+    it("points at the page's choice, not a game menu left open, on the experience page", async () => {
+      const sidebar = document.createElement("div");
+      const link = document.createElement("a");
+      link.id = "tutorial-unassigned-stats";
+      link.getBoundingClientRect = () => new DOMRect(1200, 300, 160, 40);
+      sidebar.append(link);
+      document.body.append(sidebar);
+      state.profile = makeProfile(index, { ...returning, earnedExperience: 5000 });
+      state.pathname = "/profile/experience";
+      const view = render(
+        <>
+          <Target id="tutorial-specialization-options" />
+          <TutorialAssistant
+            sidebarBreakpoint={4000}
+            rightSideBarOpen
+            setRightSideBarOpen={state.setRightSideBarOpen}
+            rightSideBarRef={{ current: sidebar }}
+          />
+        </>,
+      );
+      await waitFor(() => lesson(view, step.title));
+      const hole = overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg");
+      expect(hole?.style.transform).toBe("translate(32px, 292px)");
+      sidebar.remove();
+    });
+
     it("points at Level up once it is all assigned, with no call for the menu", async () => {
       const view = show(
         index,

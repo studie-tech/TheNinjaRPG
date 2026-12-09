@@ -2756,8 +2756,9 @@ const placeLesson = (
       autoTravelLabel: step.onArrival.autoTravelLabel ?? step.autoTravelLabel,
     };
   }
-  if (step.onEntryPage && pathname === step.gameMenuEntryPage) {
-    return { ...step, ...step.onEntryPage };
+  // On the page the entry opens, the target is on the page, not in a menu left open.
+  if (pathname === step.gameMenuEntryPage) {
+    return { ...step, ...step.onEntryPage, requiresGameMenu: false };
   }
   return step;
 };
