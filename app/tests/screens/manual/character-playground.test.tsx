@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import * as designs from "@/hooks/characterModels";
 import * as access from "@/hooks/useRequireRole";
@@ -74,6 +74,18 @@ it("inspects native motion and retains each staff character’s look across remo
   fireEvent.click(view.getByRole("button", { name: "Female" }));
   expect(read().appearance.body).toBe("female");
   expect(read().inspection.time).toBe(0.73);
+  act(() => {
+    fireEvent.click(view.getByRole("button", { name: "Hair color: Red" }));
+    fireEvent.click(view.getByRole("button", { name: "Male" }));
+    fireEvent.click(view.getByRole("button", { name: "Rotate right" }));
+  });
+  expect(read().appearance.body).toBe("male");
+  expect(
+    read().appearance.layers.find((layer: { slot: string }) => layer.slot === "hair")
+      .color,
+  ).toBe("red");
+  expect(read().inspection.time).toBe(0.73);
+  fireEvent.click(view.getByRole("button", { name: "Female" }));
   now = 6000;
   fireEvent.click(view.getByRole("button", { name: "Play animation" }));
   expect(read().inspection).toMatchObject({ playing: true, origin: 5270 });
