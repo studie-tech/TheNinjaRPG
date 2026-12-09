@@ -32,7 +32,7 @@ export const createWorldScenery = async (
   try {
     const layout = worldSceneryLayout(descriptions, grid, published);
     const missing = await Promise.all(
-      [...layout.groups.values()].map(async ({ definition, matrices }) => {
+      [...layout.groups.values()].map(async ({ definition, matrices, locationId }) => {
         const lease = acquireModelMedia(definition.media);
         leases.push(lease);
         try {
@@ -44,6 +44,7 @@ export const createWorldScenery = async (
             cellSize,
             definition.wind,
           );
+          if (locationId) batch.container.userData.locationId = locationId;
           instances.push(batch);
           container.add(batch.container);
           return 0;
