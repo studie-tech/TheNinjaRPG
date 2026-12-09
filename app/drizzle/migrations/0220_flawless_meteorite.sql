@@ -3122,3 +3122,7 @@ SET prior.`status` = 'ARCHIVED', prior.`updatedAt` = CURRENT_TIMESTAMP(3)
 WHERE prior.`id` = 'RJl-uOXFYoHlxcgkptJF3' AND prior.`sector` = 210
   AND prior.`version` = 8 AND prior.`status` = 'PUBLISHED'
   AND prior.`sourceHash` = '5885bdf64db8d6304bb156113f3c8bc7f9f278a87dfdbc95254557aa15dd6bb8';
+
+-- Modular equipment definitions preserve staff-owned entries.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('open-field-vest', 'Open field vest', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGtFMukRfoVrha0LP4mAS5KM7wtiZbUNXJxdC', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJErmeNDLfKL5D7TAFe29bymSaPCIQ846MdzGg","sha256":"f228467c2f8b3a9c7c9530d987a98bec33d98cff6de7e9d4e54b256fb3f11e2b","bytes":1716,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('crystal-fists', 'Crystal fists', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2P6bX4nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6PwNS4DfT5pyNCaUruzhPtAJqb8Kj9mc1nlH","sha256":"4048b162e213f287a3eeb47c4e2bf2157a2aa373b18900a371051fd03b57a84c","bytes":1306,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
