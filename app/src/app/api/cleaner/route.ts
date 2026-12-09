@@ -44,6 +44,7 @@ import {
   updateUserDataForGET2,
   updateUserDataForGET3,
 } from "@/queries/cleaner";
+import { sweepLapsedMinigame } from "@/queries/minigame";
 import { deleteExpiredVillageDutyPresence } from "@/queries/villageDuty";
 import { cleanupExpiredExclusiveRaids } from "@/routers/raids";
 import { completeExpiredGlobalTravel } from "@/routers/travel";
@@ -100,6 +101,9 @@ export async function GET(request: Request) {
 
     // Complete travel for users whose travel time has expired
     await completeExpiredGlobalTravel(drizzleDB);
+
+    // Wake players whose minigame page stopped reporting in, recording when it lapsed
+    await retryOnDeadlock(() => sweepLapsedMinigame(drizzleDB));
 
     // A device can end an orphaned activity after a cold launch without JavaScript knowing
     // its id. Keep a one-day retry window past endsAt for failed APNs endings, then drain
