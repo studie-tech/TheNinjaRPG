@@ -4,11 +4,14 @@ import {
   AutoCombatBattleTypes,
   type BattleType,
   BattleTypes,
+  KAGE_MIN_DAYS_IN_VILLAGE,
+  KAGE_PRESTIGE_REQUIREMENT,
   ManualStartBattleTypes,
   PvpBattleTypes,
+  TUTORIAL_ARENA_DUMMY_ID,
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
-import { battle, jutsu } from "@/drizzle/schema";
+import { battle, jutsu, userData } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import { HealTag } from "@/validators/combat";
@@ -166,6 +169,72 @@ describe("initiateBattle auto combat start", () => {
       },
     );
     expect(auto).toEqual({ attacker: false, defender: true });
+  });
+
+  it.each(["manual", "ai"] as const)(
+    "keeps a scheduled %s title fight in its agreed mode whatever the PvP default",
+    async (mode) => {
+      const ai = mode === "ai";
+      const challenger = {
+        ...participant("challenger", { defaultPvpAutoCombat: true }),
+        villagePrestige: KAGE_PRESTIGE_REQUIREMENT,
+        joinedVillageAt: new Date(
+          Date.now() - (KAGE_MIN_DAYS_IN_VILLAGE + 1) * 86400000,
+        ),
+      };
+      const kage = participant("kage", { defaultPvpAutoCombat: true });
+      const { client, saved } = fakeInitiationClient([challenger, kage], {
+        otherRows: [{ count: 0 }],
+      });
+      // Title fights commit the village and challenge receipts (one guarded row each)
+      // with both fighters' claims in one admission transaction.
+      Object.assign(client, {
+        transaction: (work: (tx: typeof client) => unknown) => work(client),
+        update: (table: object) => ({
+          set: () => ({
+            where: async () => ({ rowsAffected: table === userData ? 2 : 1 }),
+          }),
+        }),
+      });
+      const result = await initiateBattle(
+        {
+          client,
+          userIds: ["challenger"],
+          targetIds: ["kage"],
+          biome: "default",
+          // As kageDefense launches it: an agreed AI match requests both fighters.
+          autoCombatUserIds: ai ? ["challenger", "kage"] : undefined,
+          kageMatch: {
+            id: "match",
+            villageId: "a",
+            kageId: "kage",
+            tenure: "tenure",
+            battleId: "title-fight",
+            ai,
+          },
+        },
+        "KAGE_PVP",
+      );
+      expect(result).toMatchObject({ success: true });
+      const auto = Object.fromEntries(
+        saved()!.usersState.map((user) => [user.controllerId, !!user.isAutoCombat]),
+      );
+      expect(auto).toEqual({ challenger: ai, kage: ai });
+    },
+  );
+
+  it("keeps a tutorial-guided player manual in PvP despite the PvP default", async () => {
+    const student = {
+      ...participant("student", { defaultPvpAutoCombat: true }),
+      tutorialOn: true,
+      tutorialStep: 0,
+    };
+    const { auto } = await startBattle(
+      "COMBAT",
+      [student, participant(TUTORIAL_ARENA_DUMMY_ID, { isAi: true, villageId: "b" })],
+      {},
+    );
+    expect(auto.student).toBe(false);
   });
 
   it("leaves non-PvP battles to the non-PvP default", async () => {

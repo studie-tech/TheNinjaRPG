@@ -1,11 +1,14 @@
-import { afterEach, beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import * as client from "@/app/_trpc/client";
 import {
   COMBAT_LAYOUT_COMPONENTS,
   DEFAULT_LAYOUT_ORDER,
+  useAutoCombatSetting,
   useCombatPreferences,
 } from "@/hooks/combat";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
+import { mockUserContextValue } from "../setup/userContext";
 
 beforeEach(() => {
   installBrowserGlobals({ events: ["CustomEvent"] });
@@ -16,6 +19,7 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
   restoreBrowserGlobals();
+  vi.restoreAllMocks();
 });
 
 it("restores the desktop panel preference independently of battle focus", () => {
@@ -81,4 +85,53 @@ it("stores the resource bar visibility", () => {
   expect(
     JSON.parse(window.localStorage.getItem("combatResourceBarsVisibility") ?? "null"),
   ).toBe("off");
+});
+
+/** Serve a stored profile and capture the cache patch and saved preferences. */
+const mockAutoCombatProfile = (stored: Record<string, boolean>) => {
+  const updateUser = vi.fn(async () => true);
+  const mutate = vi.fn();
+  mockUserContextValue({ data: stored as never, updateUser });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({}),
+    profile: { updatePreferences: { useMutation: () => ({ mutate }) } },
+  });
+  return { updateUser, mutate };
+};
+
+it.each([
+  ["defaultAutoCombat", true],
+  ["defaultPvpAutoCombat", false],
+] as const)("falls back to %s=%s before the profile loads", (preference, fallback) => {
+  mockUserContextValue({ data: undefined });
+  Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({}),
+    profile: { updatePreferences: { useMutation: () => ({ mutate: vi.fn() }) } },
+  });
+  const { result } = renderHook(() => useAutoCombatSetting(preference));
+  expect(result.current[0]).toBe(fallback);
+});
+
+it("reads and saves only the PvP opt-in for the PvP preference", () => {
+  const { updateUser, mutate } = mockAutoCombatProfile({
+    defaultAutoCombat: true,
+    defaultPvpAutoCombat: false,
+  });
+  const { result } = renderHook(() => useAutoCombatSetting("defaultPvpAutoCombat"));
+  expect(result.current[0]).toBe(false);
+  act(() => result.current[1](true));
+  expect(updateUser).toHaveBeenCalledWith({ defaultPvpAutoCombat: true });
+  expect(mutate).toHaveBeenCalledWith({ defaultPvpAutoCombat: true });
+});
+
+it("keeps the non-PvP preference as the default", () => {
+  const { updateUser, mutate } = mockAutoCombatProfile({
+    defaultAutoCombat: false,
+    defaultPvpAutoCombat: true,
+  });
+  const { result } = renderHook(() => useAutoCombatSetting());
+  expect(result.current[0]).toBe(false);
+  act(() => result.current[1](true));
+  expect(updateUser).toHaveBeenCalledWith({ defaultAutoCombat: true });
+  expect(mutate).toHaveBeenCalledWith({ defaultAutoCombat: true });
 });

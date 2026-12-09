@@ -1,7 +1,7 @@
 "use client";
 
 import { Bot, Loader2 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useId, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,6 +18,11 @@ export const AutoCombatControl = (props: AutoCombatControlProps) => {
   const [isConfirming, setIsConfirming] = useState(false);
   const [rememberPvpDefault, setRememberPvpDefault] = useState(false);
   const switchRef = useRef<HTMLButtonElement>(null);
+  // Each confirmation starts unticked, so saving the PvP default is always a fresh choice.
+  const setConfirming: Dispatch<SetStateAction<boolean>> = (open) => {
+    setRememberPvpDefault(false);
+    setIsConfirming(open);
+  };
   return (
     <div className="space-y-1">
       <div className="flex min-h-11 items-center justify-between gap-3 py-2">
@@ -32,7 +37,7 @@ export const AutoCombatControl = (props: AutoCombatControlProps) => {
           checked={props.isActive}
           disabled={props.isPending}
           onCheckedChange={(enabled) => {
-            if (enabled && props.requiresConfirmation) setIsConfirming(true);
+            if (enabled && props.requiresConfirmation) setConfirming(true);
             else props.onChange(enabled);
           }}
         />
@@ -48,7 +53,7 @@ export const AutoCombatControl = (props: AutoCombatControlProps) => {
       <Modal
         title="Enable auto combat for this battle?"
         isOpen={isConfirming && !props.isActive}
-        setIsOpen={setIsConfirming}
+        setIsOpen={setConfirming}
         returnFocusRef={switchRef}
         proceed_label="Enable auto combat"
         isLoading={props.isPending}
@@ -61,14 +66,17 @@ export const AutoCombatControl = (props: AutoCombatControlProps) => {
         {props.isPvpDefault ? (
           <p>New PvP battles already start with auto combat.</p>
         ) : (
-          <div className="flex min-h-11 items-center gap-2">
+          <div className="flex min-h-[44px] items-center gap-2">
             <Checkbox
               id={`${id}-remember`}
               checked={rememberPvpDefault}
               disabled={props.isPending}
               onCheckedChange={(checked) => setRememberPvpDefault(checked === true)}
             />
-            <Label htmlFor={`${id}-remember`}>
+            <Label
+              htmlFor={`${id}-remember`}
+              className="flex min-h-[44px] flex-1 cursor-pointer items-center"
+            >
               Also start future PvP battles with auto combat
             </Label>
           </div>

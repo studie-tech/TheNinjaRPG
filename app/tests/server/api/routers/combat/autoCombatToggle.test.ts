@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import {
   AutoBattleTypes,
@@ -7,6 +8,7 @@ import {
 } from "@/drizzle/constants";
 import { battle, userData } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
+import * as combatQueries from "@/queries/combat";
 import { combatRouter } from "@/server/api/routers/combat";
 import { afterTasks } from "../../../../setup/after";
 import { makeCompleteBattle, makeUser } from "../../../../setup/combat";
@@ -108,6 +110,24 @@ describeWithDatabase("battle AI control preference scope", () => {
       }
     },
   );
+
+  it("keeps a handover whose preference save fails, without a profile patch", async () => {
+    const { db, caller } = await seed("COMBAT", false);
+    const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("");
+    vi.spyOn(combatQueries, "updateUserDataForRememberPreference").mockImplementation(
+      () => Promise.reject(new Error("write failed")) as never,
+    );
+    const response = await caller.toggleAutoCombat({
+      battleId: BATTLE,
+      enabled: true,
+      rememberPvpDefault: true,
+    });
+    expect(response).toMatchObject({ success: true });
+    expect("userPatch" in response && response.userPatch).toBeFalsy();
+    const saved = (await db.query.battle.findFirst({ where: eq(battle.id, BATTLE) }))!;
+    expect(saved.usersState.every((user) => !!user.isAutoCombat)).toBe(true);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
 
   it("ignores a PvP default request in battles that remember the non-PvP default", async () => {
     const { db, caller } = await seed("ARENA", false);

@@ -59,6 +59,23 @@ it("saves a confirmed PvP handover as the PvP default only when asked", () => {
   expect(view.onChange).toHaveBeenCalledWith(true, true);
 });
 
+it("starts each confirmation with the PvP default unticked", () => {
+  const view = mount();
+  const toggle = view.getByRole("switch", { name: "Auto combat" });
+  const remember = () =>
+    view.getByRole("checkbox", {
+      name: "Also start future PvP battles with auto combat",
+    });
+  fireEvent.click(toggle);
+  fireEvent.click(remember());
+  expect(remember().getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(view.getAllByRole("button", { name: "Close" }).at(-1)!);
+  fireEvent.click(toggle);
+  expect(remember().getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(view.getByRole("button", { name: "Enable auto combat" }));
+  expect(view.onChange).toHaveBeenCalledWith(true, false);
+});
+
 it("explains an opted-in PvP default without offering to save it again", () => {
   const view = mount({ isPvpDefault: true });
   expect(view.getByText(/New PvP battles start with auto combat/)).toBeDefined();

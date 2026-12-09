@@ -379,25 +379,29 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
               )}
             </div>
             <br />
-            <Switch
-              id="default-auto-combat"
-              checked={autoCombat}
-              onCheckedChange={setAutoCombat}
-            />
-            <Label htmlFor="default-auto-combat">
-              Start non-PvP battles with auto combat (your rules for the active jutsu
-              loadout fight for you)
-            </Label>
+            <div className="flex min-h-8 items-center gap-2">
+              <Switch
+                id="default-auto-combat"
+                checked={autoCombat}
+                onCheckedChange={setAutoCombat}
+              />
+              <Label htmlFor="default-auto-combat">
+                Start non-PvP battles with auto combat (your rules for the active jutsu
+                loadout fight for you)
+              </Label>
+            </div>
             <br />
-            <Switch
-              id="default-pvp-auto-combat"
-              checked={pvpAutoCombat}
-              onCheckedChange={setPvpAutoCombat}
-            />
-            <Label htmlFor="default-pvp-auto-combat">
-              Also start PvP battles and shrine wars with auto combat, whether you
-              attack or are attacked
-            </Label>
+            <div className="flex min-h-8 items-center gap-2">
+              <Switch
+                id="default-pvp-auto-combat"
+                checked={pvpAutoCombat}
+                onCheckedChange={setPvpAutoCombat}
+              />
+              <Label htmlFor="default-pvp-auto-combat">
+                Start PvP battles and shrine wars with auto combat, whether you attack
+                or are attacked.
+              </Label>
+            </div>
           </TabsContent>
           <TabsContent value="aiprofile">
             <div className="mb-3 flex flex-col gap-2 px-3">

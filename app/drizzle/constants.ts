@@ -1258,9 +1258,9 @@ export const AutoBattleTypes: readonly BattleType[] = ["KAGE_AI", "CLAN_CHALLENG
  * lobbies put human attackers against human defenders and which counts as an
  * act of war (it lifts the attacker's immunity like a PvP attack). Only a
  * player's separate opt-in defaultPvpAutoCombat starts them on auto, so nobody
- * leaves their profile fighting other players unattended by default. SHRINE_WAR stays out
- * of PvpBattleTypes because that list also drives the lobby timer, initiative
- * order and PvP rewards, which shrine battles deliberately do not share.
+ * leaves their profile fighting other players unattended by default. SHRINE_WAR
+ * stays out of PvpBattleTypes because that list also drives the lobby timer,
+ * initiative order and PvP rewards, which shrine battles deliberately do not share.
  */
 export const ManualStartBattleTypes: BattleType[] = [...PvpBattleTypes, "SHRINE_WAR"];
 

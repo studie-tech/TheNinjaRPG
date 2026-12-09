@@ -11,6 +11,9 @@ import { mockUserContextValue } from "../setup/userContext";
 
 /** Whether a "Reset rules" request is running. */
 let resetting = false;
+/** Setters returned for each stored auto-combat default. */
+let setAutoCombat = vi.fn();
+let setPvpAutoCombat = vi.fn();
 
 beforeEach(() => {
   resetting = false;
@@ -37,7 +40,14 @@ beforeEach(() => {
     jutsu: { getLoadouts: { useQuery: () => ({ data: [] }) } },
   });
   playerWithRules(null);
-  vi.spyOn(combat, "useAutoCombatSetting").mockImplementation(() => [false, vi.fn()]);
+  setAutoCombat = vi.fn();
+  setPvpAutoCombat = vi.fn();
+  // The non-PvP default is off and the PvP opt-in on, so each switch shows its own value.
+  vi.spyOn(combat, "useAutoCombatSetting").mockImplementation((preference) =>
+    preference === "defaultPvpAutoCombat"
+      ? [true, setPvpAutoCombat]
+      : [false, setAutoCombat],
+  );
   vi.spyOn(AiProfileEdit, "default").mockImplementation((({
     onDirtyChange,
     onTogglingChange,
@@ -189,4 +199,18 @@ it("keeps the loadout and Reset rules out of reach while the Default or Custom c
   fireEvent.click(view.getByRole("button", { name: "Switch to Default" }));
   expect(selector().disabled).toBe(true);
   expect(reset().disabled).toBe(true);
+});
+
+it("shows and saves the non-PvP and PvP auto combat defaults separately", () => {
+  const view = render(<BattleSettingsEdit userId="actor" />);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Settings" }));
+  const pve = view.getByRole("switch", { name: /Start non-PvP battles/ });
+  const pvp = view.getByRole("switch", { name: /Start PvP battles and shrine wars/ });
+  expect(pve.getAttribute("aria-checked")).toBe("false");
+  expect(pvp.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(pvp);
+  expect(setPvpAutoCombat).toHaveBeenCalledWith(false);
+  expect(setAutoCombat).not.toHaveBeenCalled();
+  fireEvent.click(pve);
+  expect(setAutoCombat).toHaveBeenCalledWith(true);
 });

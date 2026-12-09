@@ -148,6 +148,7 @@ const mount = (
     async (_input: {
       battleId: string;
       enabled: boolean;
+      rememberPvpDefault?: boolean;
     }): Promise<{ success: boolean; message: string; battle?: unknown }> => ({
       success: false,
       message: "",
@@ -934,6 +935,43 @@ it("reads the battle again when taking back auto combat fails", async () => {
   fireEvent.click(await view.findByRole("button", { name: "Disable auto combat" }));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   expect(view.getByRole("button", { name: "Disable auto combat" })).toBeTruthy();
+});
+
+it("sends a confirmed PvP handover with the choice to remember it", async () => {
+  const battle = makeCompleteBattle({
+    id: "pvp-handover",
+    battleType: "COMBAT",
+    usersState: [makeUser({ userId: "player", isAutoCombat: false })],
+  });
+  const read = vi.fn(async () => ({ battle, result: null }) as unknown as Response);
+  // The settings popover only hosts the control; render it in place.
+  vi.spyOn(combatSettings, "UserCombatSettings").mockImplementation((({
+    autoCombatControl,
+  }: {
+    autoCombatControl?: React.ReactNode;
+  }) => <>{autoCombatControl}</>) as never);
+  const { view, toggleAutoCombat, changeProfile } = mount(battle.id, read, {
+    layoutOrder: ["timer", "battlefield"],
+  });
+  // The tutorial only offers the switch to hand back a running auto battle.
+  changeProfile({ tutorialOn: false } as never);
+  fireEvent.click(await view.findByRole("switch", { name: "Auto combat" }));
+  expect(view.getByText(/New PvP battles start with manual control/)).toBeTruthy();
+  fireEvent.click(
+    view.getByRole("checkbox", {
+      name: "Also start future PvP battles with auto combat",
+    }),
+  );
+  const confirm = view.getByRole("button", { name: "Enable auto combat" });
+  fireEvent.pointerDown(confirm);
+  fireEvent.click(confirm);
+  await waitFor(() =>
+    expect(toggleAutoCombat.mock.calls[0]?.[0]).toEqual({
+      battleId: battle.id,
+      enabled: true,
+      rememberPvpDefault: true,
+    }),
+  );
 });
 
 it("keeps required AI matches read-only and removes the badge from finished battles", async () => {

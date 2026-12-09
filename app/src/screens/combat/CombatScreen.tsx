@@ -65,6 +65,7 @@ import {
   combatThemeHeldAtom,
   useRequiredUserDataSelector,
   userBattleAtom,
+  useUserDataSelector,
 } from "@/utils/UserContext";
 import type { StatSchemaType } from "@/validators/combat";
 
@@ -90,7 +91,9 @@ export function CombatScreen() {
     undefined,
   );
   const [autoCombat] = useAutoCombatSetting();
-  const [pvpAutoCombat] = useAutoCombatSetting("defaultPvpAutoCombat");
+  const { data: pvpAutoCombat = false } = useUserDataSelector(
+    (u) => u.defaultPvpAutoCombat,
+  );
 
   useEffect(() => {
     const shouldRestoreFocus = wasBattleFocusRef.current && !config.battleFocus;

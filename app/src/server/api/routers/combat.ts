@@ -1826,16 +1826,26 @@ export const combatRouter = createTRPCRouter({
 
       // PvP handovers belong to this encounter unless the player opts in to
       // remembering them; PvE toggles update the non-PvP default. Either is
-      // saved only after the battle change succeeds.
+      // saved only after the battle change succeeds. A failed save leaves the
+      // battle change standing and returns no patch, so the client keeps the
+      // stored default it already shows instead of reporting the toggle failed.
       const rememberPreference = async (battleType: BattleType) => {
         const patch = getAutoCombatPreferencePatch(
           battleType,
           input.enabled,
           input.rememberPvpDefault,
         );
-        if (Object.keys(patch).length > 0)
+        if (Object.keys(patch).length === 0) return patch;
+        try {
           await updateUserDataForRememberPreference(ctx.drizzle, patch, ctx);
-        return patch;
+          return patch;
+        } catch (error) {
+          Sentry.captureException(error, {
+            level: "warning",
+            tags: { source: "autoCombatPreference" },
+          });
+          return undefined;
+        }
       };
 
       // Retry loop
@@ -3487,12 +3497,14 @@ export const initiateBattle = async (
           )
           .map((u) => u.userId)
       : [];
-  const startingAutoUserIds =
-    AutoCombatBattleTypes.includes(battleType) ||
+  const startingAutoUserIds = [
+    ...(AutoCombatBattleTypes.includes(battleType) ||
     info.tournamentGame ||
     info.kageMatch?.ai
-      ? [...autoCombatUserIds, ...pvpAutoCombatUserIds]
-      : pvpAutoCombatUserIds;
+      ? autoCombatUserIds
+      : []),
+    ...pvpAutoCombatUserIds,
+  ];
   if (startingAutoUserIds.length) {
     usersState.forEach((user) => {
       if (
