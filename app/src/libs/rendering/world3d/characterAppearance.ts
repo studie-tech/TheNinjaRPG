@@ -106,18 +106,10 @@ export const loadCharacterModelAppearance = async (
       definitions,
       requestedAnimation,
     );
-    const custom = plan.find((piece) => piece.animations);
-    const canonical = definitions.get("body");
-    const rig = custom?.variant ?? canonical?.variants[appearance.body].main[0];
-    if (!rig) throw new Error("Canonical character rig is unavailable");
-    const equipment = plan
-      .filter((piece) => piece.equipmentMotion?.rig.media.sha256 === rig.media.sha256)
-      .sort((a, b) => (a.motionPriority ?? 0) - (b.motionPriority ?? 0))[0];
-    const motions = equipment?.equipmentMotion?.animations ?? custom?.animations;
-    const grips = plan.flatMap((piece) =>
-      piece.variant.attachments.flatMap((attachment) =>
-        attachment.grip ? [attachment.grip] : [],
-      ),
+    const { rig, motions, grips } = characterModelMotionPlan(
+      plan,
+      definitions.get("body"),
+      appearance.body,
     );
     const animations = new Map(
       [...new Set([requestedAnimation, ...(options.animations ?? [])])].map((name) => {
@@ -319,6 +311,27 @@ export const characterModelAppearancePlan = (
           : {}),
       }));
     });
+};
+
+/** Select the same body, physical-hand motion and finger grips for loading and background warmup. */
+export const characterModelMotionPlan = (
+  plan: ReturnType<typeof characterModelAppearancePlan>,
+  canonical: CharacterModelProfile | undefined,
+  body: SpriteAppearance["body"],
+) => {
+  const custom = plan.find((piece) => piece.animations);
+  const rig = custom?.variant ?? canonical?.variants[body].main[0];
+  if (!rig) throw new Error("Canonical character rig is unavailable");
+  const equipment = plan
+    .filter((piece) => piece.equipmentMotion?.rig.media.sha256 === rig.media.sha256)
+    .sort((a, b) => (a.motionPriority ?? 0) - (b.motionPriority ?? 0))[0];
+  const motions = equipment?.equipmentMotion?.animations ?? custom?.animations;
+  const grips = plan.flatMap((piece) =>
+    piece.variant.attachments.flatMap((attachment) =>
+      attachment.grip ? [attachment.grip] : [],
+    ),
+  );
+  return { rig, motions, grips };
 };
 
 /** Motion changes retain geometry only when physical pieces and body-region masks remain identical. */

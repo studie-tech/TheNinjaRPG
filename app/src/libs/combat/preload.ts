@@ -5,17 +5,7 @@ import {
   IMG_BASIC_MOVE,
   IMG_BASIC_WAIT,
 } from "@/drizzle/constants";
-import {
-  type CharacterCatalog,
-  spriteLayerSheets,
-  visibleSpriteLayers,
-} from "@/libs/characterSprites/catalog";
-import { animationTextureUrl } from "@/libs/rendering/animationTextures";
-import { sceneTextureUrl } from "@/libs/rendering/assets";
-import {
-  type CharacterAnimations,
-  resolveSpriteAnimation,
-} from "@/libs/spriteAnimations";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { isTutorialArrivalStep } from "@/libs/tutorial";
 import { bunnyImageUrl, textureImageUrl } from "@/utils/image";
 import type { SpriteAppearance } from "@/validators/characterSprites";
@@ -24,8 +14,6 @@ import type { SpriteAppearance } from "@/validators/characterSprites";
 const ACTION_IMAGE_WIDTH = 125;
 /** Rendition of an NPC portrait on the battlefield (`combatActorParts`). */
 const COMBAT_PORTRAIT_WIDTH = 256;
-/** Cell size of an NPC's animation sheet on the battlefield (`createCharacterAnimation`). */
-const COMBAT_ANIMATION_CELL = 128;
 
 /** The basic actions shared by combat action bars. */
 const OPENING_ACTION_IMAGES = [
@@ -46,59 +34,25 @@ export const shouldPreloadFirstBattle = (input: {
   battleId: string | null | undefined;
 }) => isTutorialArrivalStep(input.step) && input.status === "AWAKE" && !input.battleId;
 
-/**
- * The player's layered sheets for the pose a battle opens in, as the battlefield requests
- * them: every sheet whose layout draws that pose, and every sheet of an outfit part that never
- * draws it. The pose is idle when every part draws it, otherwise standing.
- */
-export const openingPoseSheetUrls = (
-  catalog: CharacterCatalog,
-  appearance: SpriteAppearance,
-) => {
-  const parts = visibleSpriteLayers(catalog, appearance).map((layer) => {
-    const sheets = spriteLayerSheets(catalog, appearance, layer, "all").flatMap(
-      (sheet) => (sheet.offhand ? [sheet, sheet.offhand] : [sheet]),
-    );
-    const clips = (sheet: (typeof sheets)[number]) =>
-      Object.keys(catalog.layouts[sheet.layout]?.clips ?? {});
-    // Parts author their poses together; a pose missing from every sheet of a part is drawn neutral.
-    const authored = new Map<string | undefined, Set<string>>();
-    for (const sheet of sheets)
-      authored.set(
-        sheet.component,
-        new Set([...(authored.get(sheet.component) ?? []), ...clips(sheet)]),
-      );
-    return { sheets, clips, authored };
-  });
-  const pose = parts.every(({ authored }) =>
-    [...authored.values()].every((clips) => clips.has("idle")),
-  )
-    ? "idle"
-    : "stand";
-  const urls = parts.flatMap(({ sheets, clips, authored }) =>
-    sheets
-      .filter(
-        (sheet) =>
-          !authored.get(sheet.component)?.has(pose) || clips(sheet).includes(pose),
-      )
-      .flatMap((sheet) => [sheet.image, ...(sheet.depth ? [sheet.depth] : [])]),
-  );
-  return [...new Set(urls.map((url) => textureImageUrl(url, 0)))];
-};
-
-/** The known opponent's opening art and the shared action images, at their combat renditions. */
+/** A known NPC warms its exact native outfit, or its portrait when no modular model is available. */
 export const combatArtUrls = (opponent?: {
   avatar: string | null;
-  sheets?: CharacterAnimations;
+  spriteAppearance?: SpriteAppearance;
 }) => {
-  const idle = resolveSpriteAnimation(opponent?.sheets, "idle");
+  const appearance = opponent
+    ? resolveWorldActorAppearance({ ...opponent, isAi: true })
+    : undefined;
   return {
-    textures: opponent
-      ? [
-          sceneTextureUrl(opponent.avatar || IMG_AVATAR_DEFAULT, COMBAT_PORTRAIT_WIDTH),
-          ...(idle ? [animationTextureUrl(idle, COMBAT_ANIMATION_CELL)] : []),
-        ]
-      : [],
+    appearance,
+    textures:
+      opponent && !appearance
+        ? [
+            textureImageUrl(
+              opponent.avatar || IMG_AVATAR_DEFAULT,
+              COMBAT_PORTRAIT_WIDTH,
+            ),
+          ]
+        : [],
     images: OPENING_ACTION_IMAGES.map((image) =>
       bunnyImageUrl(image, ACTION_IMAGE_WIDTH),
     ),

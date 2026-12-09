@@ -52,7 +52,6 @@ const renderPlayfield = (state: TdState) => {
       run={run}
       Arena={Arena}
       appearance={{} as PlayfieldProps["appearance"]}
-      roster={{} as PlayfieldProps["roster"]}
       sfxOn={false}
       playSound={() => undefined}
       isGuest
