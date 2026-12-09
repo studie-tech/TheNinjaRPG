@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { getKessenPayoutUserUpdate } from "@/deltas/kessen";
+import { withMinigameRestorePatch } from "@/deltas/minigame";
 import { getQuestChallengeUserUpdate } from "@/deltas/questChallenge";
 import {
   KESSEN_DAILY_DROP_ROLLS,
@@ -84,6 +85,7 @@ import {
   listKessenGauntletLeaders,
 } from "@/queries/kessenGauntlet";
 import { listActiveKessenMatchesForPlayers } from "@/queries/kessenPvp";
+import { restoreKessenMinigame } from "@/queries/minigame";
 import { fetchUser } from "@/queries/profile";
 import { fetchQuestTrackerState } from "@/queries/quests";
 import { fetchUpdatedUser, type UserWithRelations } from "@/routers/profile";
@@ -450,100 +452,115 @@ export const kessenRouter = createTRPCRouter({
       // The match ended through play: read what the payout needs, then claim the match.
       // A quest challenge win records its objective first, while the match is still
       // ACTIVE at this version, so a failed recording leaves the turn unplayed and the
-      // player plays it again in full.
+      // player plays it again in full. The match's minigame protection ends while the
+      // match is still ACTIVE too: before a challenge win is recorded, so its follow-up
+      // battle sees the player awake, and alongside the reads for every other ending.
       const winner = ai.engine.result?.winner ?? null;
       const challenge = stored.challenge ?? null;
       const objectivePossible = winner === 0 && stored.mode !== "lesson" && !challenge;
-      const [progressRows, npcRows, ownedRows, questUser, questState, recorded] =
-        await Promise.all([
-          findKessenProgress(ctx.drizzle, userId),
-          findKessenNpcProgressRows(ctx.drizzle, userId, npc.key),
-          listOwnedKessenCardCounts(ctx.drizzle, userId),
-          objectivePossible ? fetchUser(ctx.drizzle, userId) : null,
-          objectivePossible ? fetchQuestTrackerState(ctx.drizzle, userId) : null,
-          challenge && winner === 0
-            ? recordQuestChallengeWin({
-                client: ctx.drizzle,
-                userId,
-                challenge,
-                task: "win_kessen_challenge",
-                runIsActive: kessenMatchIsActive(ctx.drizzle, {
-                  id: match.id,
-                  userId,
-                  version: match.version,
-                }),
-              })
-            : null,
-        ]);
-      if (recorded && !recorded.ok) return refuseTurn(match, recorded.message);
-      const plan = planKessenFinish({
-        dropSeed: match.seed,
-        npc,
-        tier,
-        stored: next,
-        startedAt: match.startedAt,
-        now,
-        progress: progressRows[0] ?? null,
-        npcProgress: npcRows[0] ?? null,
-        owned: ownedCardCounts(ownedRows).all,
-      });
-      // The status CAS stores a result that pays nothing plus the plan; the settled
-      // result replaces both once the claims ran, and `resumeKessenSettlement` finishes
-      // a match whose request ends in between.
-      const finished: KessenStoredMatch = {
-        ...next,
-        result: unsettledKessenResult(plan),
-        settlement: plan,
-      };
-      const claim = await updateKessenMatchForTurn(ctx.drizzle, match, {
-        state: finished,
-        now,
-        status: "FINISHED",
-        rewarded: false,
-      });
-      if (claim.rowsAffected !== 1) return staleTurn(ctx.drizzle, userId, match.id);
-
-      const settled = await settleKessenPayout({
-        client: ctx.drizzle,
-        userId,
-        match: {
-          id: match.id,
-          npcKey: npc.key,
-          version: match.version + 1,
-          finishedAt: now,
-        },
-        state: finished,
-        plan,
-        questData: kessenObjectiveTrackers(
-          kessenTrackerUser(questUser, questState),
-          plan.objective,
-        ),
-        now,
-      });
-      if (!settled) return staleTurn(ctx.drizzle, userId, match.id);
-      const completedFor = recorded?.ok ? recorded.completedFor : undefined;
-      return {
-        success: true,
-        message: challenge
-          ? challengeResultMessage(winner, !!completedFor)
-          : resultMessage(settled.result),
-        match: toPayload({
-          ...match,
+      const activeMatch = { id: match.id, userId, version: match.version };
+      const restoredFirst =
+        challenge && winner === 0
+          ? await restoreKessenMinigame(ctx.drizzle, activeMatch)
+          : undefined;
+      const [
+        progressRows,
+        npcRows,
+        ownedRows,
+        questUser,
+        questState,
+        recorded,
+        restoredAlongside,
+      ] = await Promise.all([
+        findKessenProgress(ctx.drizzle, userId),
+        findKessenNpcProgressRows(ctx.drizzle, userId, npc.key),
+        listOwnedKessenCardCounts(ctx.drizzle, userId),
+        objectivePossible ? fetchUser(ctx.drizzle, userId) : null,
+        objectivePossible ? fetchQuestTrackerState(ctx.drizzle, userId) : null,
+        challenge && winner === 0
+          ? recordQuestChallengeWin({
+              client: ctx.drizzle,
+              userId,
+              challenge,
+              task: "win_kessen_challenge",
+              runIsActive: kessenMatchIsActive(ctx.drizzle, activeMatch),
+            })
+          : null,
+        restoredFirst ? undefined : restoreKessenMinigame(ctx.drizzle, activeMatch),
+      ]);
+      const restored = ((restoredFirst ?? restoredAlongside)?.rowsAffected ?? 0) > 0;
+      const response = await (async () => {
+        if (recorded && !recorded.ok) return refuseTurn(match, recorded.message);
+        const plan = planKessenFinish({
+          dropSeed: match.seed,
+          npc,
+          tier,
+          stored: next,
+          startedAt: match.startedAt,
+          now,
+          progress: progressRows[0] ?? null,
+          npcProgress: npcRows[0] ?? null,
+          owned: ownedCardCounts(ownedRows).all,
+        });
+        // The status CAS stores a result that pays nothing plus the plan; the settled
+        // result replaces both once the claims ran, and `resumeKessenSettlement` finishes
+        // a match whose request ends in between.
+        const finished: KessenStoredMatch = {
+          ...next,
+          result: unsettledKessenResult(plan),
+          settlement: plan,
+        };
+        const claim = await updateKessenMatchForTurn(ctx.drizzle, match, {
+          state: finished,
+          now,
           status: "FINISHED",
-          rewarded: settled.result.rewarded,
-          version: settled.version,
-          state: asJson(settled.state),
-          finishedAt: now,
-        }),
-        events: redacted,
-        granted: settled.grants,
-        ...(challenge
-          ? getQuestChallengeUserUpdate(
-              completedFor,
-              recorded?.ok ? recorded.battle : undefined,
-            )
-          : getKessenPayoutUserUpdate(settled.ryo)),
-      };
+          rewarded: false,
+        });
+        if (claim.rowsAffected !== 1) return staleTurn(ctx.drizzle, userId, match.id);
+
+        const settled = await settleKessenPayout({
+          client: ctx.drizzle,
+          userId,
+          match: {
+            id: match.id,
+            npcKey: npc.key,
+            version: match.version + 1,
+            finishedAt: now,
+          },
+          state: finished,
+          plan,
+          questData: kessenObjectiveTrackers(
+            kessenTrackerUser(questUser, questState),
+            plan.objective,
+          ),
+          now,
+        });
+        if (!settled) return staleTurn(ctx.drizzle, userId, match.id);
+        const completedFor = recorded?.ok ? recorded.completedFor : undefined;
+        return {
+          success: true,
+          message: challenge
+            ? challengeResultMessage(winner, !!completedFor)
+            : resultMessage(settled.result),
+          match: toPayload({
+            ...match,
+            status: "FINISHED",
+            rewarded: settled.result.rewarded,
+            version: settled.version,
+            state: asJson(settled.state),
+            finishedAt: now,
+          }),
+          events: redacted,
+          granted: settled.grants,
+          ...(challenge
+            ? getQuestChallengeUserUpdate(
+                completedFor,
+                recorded?.ok ? recorded.battle : undefined,
+              )
+            : getKessenPayoutUserUpdate(settled.ryo)),
+        };
+      })();
+      return withMinigameRestorePatch(response, restored);
     }),
 
   concede: protectedProcedure
@@ -555,6 +572,8 @@ export const kessenRouter = createTRPCRouter({
       const rejected = await rejectTurn(ctx.drizzle, row, input.version, now);
       if (rejected) return rejected;
       const match = row as KessenMatch;
+      // Conceding ends the match's minigame protection while it is still ACTIVE.
+      const restored = await restoreKessenMinigame(ctx.drizzle, match);
       const conceded: KessenStoredMatch = {
         ...storedOf(match),
         result: { ...UNREWARDED_RESULT, winner: 1, reason: CONCEDED_REASON },
@@ -565,18 +584,21 @@ export const kessenRouter = createTRPCRouter({
         status: "CONCEDED",
         rewarded: false,
       });
-      if (write.rowsAffected !== 1) return staleTurn(ctx.drizzle, ctx.userId, match.id);
-      return {
-        success: true,
-        message: "You conceded the match.",
-        match: toPayload({
-          ...match,
-          status: "CONCEDED",
-          version: match.version + 1,
-          state: asJson(conceded),
-          finishedAt: now,
-        }),
-      };
+      const response =
+        write.rowsAffected !== 1
+          ? await staleTurn(ctx.drizzle, ctx.userId, match.id)
+          : {
+              success: true,
+              message: "You conceded the match.",
+              match: toPayload({
+                ...match,
+                status: "CONCEDED",
+                version: match.version + 1,
+                state: asJson(conceded),
+                finishedAt: now,
+              }),
+            };
+      return withMinigameRestorePatch(response, restored.rowsAffected > 0);
     }),
 
   claimFirstWinChoice: protectedProcedure
@@ -759,19 +781,25 @@ const rejectTurn = async (
     return { ...errorResponse("This match is over."), match: toPayload(current) };
   }
   if (row.engineVersion !== CARD_ENGINE_VERSION) {
+    // The match can no longer be played, so it no longer holds minigame protection.
+    const restored = await restoreKessenMinigame(client, row);
     const write = await updateKessenMatchForExpiry(client, row, now);
-    if (write.rowsAffected !== 1) return staleTurn(client, row.userId, row.id);
-    return {
-      ...errorResponse(
-        "The Kessen rules changed since this match began, so it ended without a reward.",
-      ),
-      match: toPayload({
-        ...row,
-        status: "EXPIRED",
-        version: row.version + 1,
-        finishedAt: now,
-      }),
-    };
+    return withMinigameRestorePatch(
+      write.rowsAffected !== 1
+        ? await staleTurn(client, row.userId, row.id)
+        : {
+            ...errorResponse(
+              "The Kessen rules changed since this match began, so it ended without a reward.",
+            ),
+            match: toPayload({
+              ...row,
+              status: "EXPIRED",
+              version: row.version + 1,
+              finishedAt: now,
+            }),
+          },
+      restored.rowsAffected > 0,
+    );
   }
   if (row.version !== version) {
     return { ...errorResponse(STALE_TURN), match: toPayload(row) };

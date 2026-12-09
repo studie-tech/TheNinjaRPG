@@ -211,4 +211,64 @@ describeWithDatabase("chakra storm quest challenges", () => {
       true,
     );
   });
+
+  it("ends minigame protection before recording the objective", async () => {
+    await assignChallenge({ stage: "horizon", surviveMinutes: 1 });
+    await moveTo(spot);
+    const api = await callerFor(chakraStormRouter, userId);
+    const seed = vi.spyOn(ids, "nanoid").mockReturnValueOnce("cs-challenge-0");
+    const started = await api.startRun({ stage: "horizon", challenge: request });
+    seed.mockRestore();
+    const { claim } = await playAndClaim(api, started);
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+      .where(eq(userData.userId, userId));
+    const claimed = await claim();
+    expect(claimed).toMatchObject({
+      success: true,
+      userPatch: { status: "AWAKE" },
+    });
+    expect((await goal())?.done).toBe(true);
+    const [row] = await database
+      .select({ status: userData.status })
+      .from(userData)
+      .where(eq(userData.userId, userId));
+    expect(row?.status).toBe("AWAKE");
+  });
+
+  it("restores on the sim-version refusal only for the caller's own token", async () => {
+    const api = await callerFor(chakraStormRouter, userId);
+    const started = await api.startRun({ stage: "horizon" });
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+      .where(eq(userData.userId, userId));
+    const stale = {
+      token: started.token ?? "",
+      actions: "",
+      endTick: 0,
+      simVersion: CS_SIM_VERSION - 1,
+    };
+    expect(await api.claimRun({ ...stale, token: `${stale.token}x` })).toMatchObject({
+      permanent: true,
+      reloadRequired: true,
+    });
+    const status = async () =>
+      (
+        await database
+          .select({ status: userData.status })
+          .from(userData)
+          .where(eq(userData.userId, userId))
+      )[0]?.status;
+    expect(await status()).toBe("MINIGAME");
+    expect(await api.claimRun(stale)).toMatchObject({
+      permanent: true,
+      reloadRequired: true,
+      userPatch: { status: "AWAKE" },
+    });
+    expect(await status()).toBe("AWAKE");
+  });
 });

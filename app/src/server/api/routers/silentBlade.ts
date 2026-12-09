@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { withMinigameRestorePatch } from "@/deltas/minigame";
 import { getQuestChallengeUserUpdate } from "@/deltas/questChallenge";
 import {
   getElusiveAttemptUserUpdate,
@@ -27,6 +28,7 @@ import {
 } from "@/libs/silentBlade/progress";
 import { SB_SIM_VERSION, sbChallengeWon } from "@/libs/silentBlade/sim";
 import { tdDailyReward } from "@/libs/towerDefense/balance";
+import { restoreFromMinigame } from "@/queries/minigame";
 import {
   findSilentBladeClaimant,
   findSilentBladeClaimReceipt,
@@ -243,14 +245,28 @@ export const silentBladeRouter = createTRPCRouter({
       if (!areSilentBladeClaimsEnabled())
         return errorResponse(SILENT_BLADE_CLAIMS_PAUSED_MESSAGE);
       // A page on older rules played a run this replay would not reproduce.
-      if (input.simVersion !== SB_SIM_VERSION)
-        return {
-          ...errorResponse(
-            "Silent Blade was updated during your contract, so it cannot be verified. Reload the page for the new version.",
-          ),
-          permanent: true,
-          reloadRequired: true,
-        };
+      if (input.simVersion !== SB_SIM_VERSION) {
+        // A reload loses the run from page memory, so it no longer holds minigame
+        // protection; the token is verified as the caller's before that.
+        const stale = verifyRunToken(input.token, silentBladeRunTokenSchema);
+        const restored =
+          stale && stale.userId === ctx.userId
+            ? await restoreFromMinigame(ctx.drizzle, ctx.userId, {
+                game: "silentBlade",
+                id: stale.nonce,
+              })
+            : undefined;
+        return withMinigameRestorePatch(
+          {
+            ...errorResponse(
+              "Silent Blade was updated during your contract, so it cannot be verified. Reload the page for the new version.",
+            ),
+            permanent: true,
+            reloadRequired: true,
+          },
+          (restored?.rowsAffected ?? 0) > 0,
+        );
+      }
       const token = verifyRunToken(input.token, silentBladeRunTokenSchema);
       if (!token) return refusedForGood("This contract's token is invalid.");
       if (token.userId !== ctx.userId)
@@ -260,132 +276,147 @@ export const silentBladeRouter = createTRPCRouter({
         endTick: input.endTick,
         now: Date.now(),
       });
-      if (refused)
-        return refused.permanent
-          ? refusedForGood(refused.message)
-          : errorResponse(refused.message);
+      const session = { game: "silentBlade", id: token.nonce } as const;
+      if (refused) {
+        if (!refused.permanent) return errorResponse(refused.message);
+        // The run can never be claimed, so it no longer holds minigame protection.
+        const restored = await restoreFromMinigame(ctx.drizzle, ctx.userId, session);
+        return withMinigameRestorePatch(
+          refusedForGood(refused.message),
+          restored.rowsAffected > 0,
+        );
+      }
       const claimKey = silentBladeClaimKey(token.nonce);
       // The replay is reserved alongside the lookups to keep one round trip. A retry of a
       // run already paid spends a reservation it does not use, which only happens when a
-      // claim's response is lost.
-      const [receipt, canReplay, row, claimant] = await Promise.all([
+      // claim's response is lost. The run's minigame protection ends in the same round
+      // trip, so everything after it (a quest challenge's follow-up battle among them)
+      // sees the player awake.
+      const [receipt, canReplay, row, claimant, restored] = await Promise.all([
         findSilentBladeClaimReceipt(ctx.drizzle, claimKey),
         reserveSilentBladeReplay(ctx.userId),
         findSilentBladeProgress(ctx.drizzle, ctx),
         findSilentBladeClaimant(ctx.drizzle, ctx),
+        restoreFromMinigame(ctx.drizzle, ctx.userId, session),
       ]);
-      if (receipt)
-        return {
-          ...errorResponse("This contract has already been claimed."),
-          alreadyClaimed: true,
-          marksEarned: receipt.marksEarned,
-        };
-      if (!claimant || !row) return errorResponse("User not found.");
-      if (row.activeRun !== token.nonce) return refusedForGood(REPLACED_RUN_MESSAGE);
-      if (!canReplay) return errorResponse(SILENT_BLADE_REPLAY_LIMIT_MESSAGE);
-      const actions = decodeSbActions(input.actions, SB_MAX_ACTIONS);
-      if (!actions) return refusedForGood("This contract's record could not be read.");
-      const result = await verifySilentBladeRun({
-        token,
-        actions,
-        endTick: input.endTick,
-      });
-      // The replay is deterministic, so a refused log stays refused.
-      if (!result.ok) return refusedForGood(result.message);
-      const { run } = result;
-      const receiptOf = (marks: number) => ({
-        claimKey,
-        villageId: claimant.villageId,
-        contract: run.key,
-        won: run.won,
-        stars: run.stars.length,
-        ticks: result.ticks,
-        takedowns: run.takedowns,
-        alarms: run.alarms,
-        marks,
-      });
-      if (token.challenge)
-        return await settleBladeChallenge(ctx, {
-          nonce: token.nonce,
-          challenge: token.challenge,
-          won: sbChallengeWon(run.won, run.alarms, token.challenge),
-          receipt: receiptOf(0),
-          contracts: progressFrom(row).contracts,
+      const response = await (async () => {
+        if (receipt)
+          return {
+            ...errorResponse("This contract has already been claimed."),
+            alreadyClaimed: true,
+            marksEarned: receipt.marksEarned,
+          };
+        if (!claimant || !row) return errorResponse("User not found.");
+        if (row.activeRun !== token.nonce) return refusedForGood(REPLACED_RUN_MESSAGE);
+        if (!canReplay) return errorResponse(SILENT_BLADE_REPLAY_LIMIT_MESSAGE);
+        const actions = decodeSbActions(input.actions, SB_MAX_ACTIONS);
+        if (!actions)
+          return refusedForGood("This contract's record could not be read.");
+        const result = await verifySilentBladeRun({
+          token,
+          actions,
+          endTick: input.endTick,
         });
-      const previous = progressFrom(row);
-      const settled = settleSbRun(previous, run);
-      const paid = await updateSilentBladeProgressForClaimRun(ctx.drizzle, ctx, {
-        nonce: token.nonce,
-        marks: settled.marks,
-        elusiveTargets: settled.progress.elusiveTally - previous.elusiveTally,
-        contracts: settled.progress.contracts,
-      });
-      // A simultaneous claim of this run paid it, or a newer run replaced it meanwhile.
-      if (paid.rowsAffected === 0) return refusedForGood(REPLACED_RUN_MESSAGE);
-      const paidAt = new Date();
-      const dutyReward =
-        token.level.kind === "daily" && run.won ? tdDailyReward(claimant.level) : null;
-      // The elusive run could start only once this week and has just retired, so its
-      // bounty pays once.
-      const bounty =
-        token.level.kind === "elusive" && run.won
-          ? sbElusiveBounty(claimant.level)
-          : null;
-      const [duty] = await Promise.all([
-        dutyReward
-          ? updateUserDataForSilentBladeDuty(ctx.drizzle, ctx, {
-              ryo: dutyReward.ryo,
-              prestige: dutyReward.prestige,
-              paidAt,
-              dayStart: periodStart("daily", paidAt),
-            })
-          : undefined,
-        bounty
-          ? updateUserDataForSilentBladeBounty(ctx.drizzle, ctx, bounty)
-          : undefined,
-        bounty && bounty.villageTokens > 0 && claimant.villageId
-          ? incrementVillageTokens(
-              ctx.drizzle,
-              bounty.villageTokens,
-              claimant.villageId,
-            )
-          : undefined,
-        insertSilentBladeClaimReceipt(ctx.drizzle, ctx, receiptOf(settled.marks)),
-      ]);
-      // The report pays only when no payout has happened yet this UTC day.
-      const reward = duty && duty.rowsAffected > 0 ? dutyReward : null;
-      if (reward && reward.villageTokens > 0 && claimant.villageId)
-        await incrementVillageTokens(
-          ctx.drizzle,
-          reward.villageTokens,
-          claimant.villageId,
-        );
-      const summary = run.won
-        ? `Contract cleared: +${settled.marks.toLocaleString()} marks.`
-        : token.level.kind === "elusive"
-          ? "The elusive target slipped away. A new one arrives on Monday."
-          : "Contract failed. Slip away and try again.";
-      const update = bounty
-        ? getElusiveBountyUserUpdate({ bounty, villageId: claimant.villageId })
-        : getShadowDenReportUserUpdate({
-            reward,
-            villageId: claimant.villageId,
-            paidAt,
+        // The replay is deterministic, so a refused log stays refused.
+        if (!result.ok) return refusedForGood(result.message);
+        const { run } = result;
+        const receiptOf = (marks: number) => ({
+          claimKey,
+          villageId: claimant.villageId,
+          contract: run.key,
+          won: run.won,
+          stars: run.stars.length,
+          ticks: result.ticks,
+          takedowns: run.takedowns,
+          alarms: run.alarms,
+          marks,
+        });
+        if (token.challenge)
+          return await settleBladeChallenge(ctx, {
+            nonce: token.nonce,
+            challenge: token.challenge,
+            won: sbChallengeWon(run.won, run.alarms, token.challenge),
+            receipt: receiptOf(0),
+            contracts: progressFrom(row).contracts,
           });
-      const paidOut = reward ?? bounty;
-      return {
-        success: true,
-        message: paidOut
-          ? `${summary} ${reward ? "Daily Shadow Den report delivered" : "Elusive bounty paid"}: +${paidOut.ryo.toLocaleString()} ryo, +${paidOut.prestige} prestige${claimant.villageId ? ` and +${paidOut.villageTokens} tokens for your village` : ""}.`
-          : summary,
-        marksEarned: settled.marks,
-        record: settled.isBest ? (settled.progress.contracts[run.key] ?? null) : null,
-        unlocked: settled.unlocked,
-        dailyReward: reward ?? undefined,
-        bounty: bounty ?? undefined,
-        userDelta: update.userDelta,
-        userPatch: update.userPatch,
-      };
+        const previous = progressFrom(row);
+        const settled = settleSbRun(previous, run);
+        const paid = await updateSilentBladeProgressForClaimRun(ctx.drizzle, ctx, {
+          nonce: token.nonce,
+          marks: settled.marks,
+          elusiveTargets: settled.progress.elusiveTally - previous.elusiveTally,
+          contracts: settled.progress.contracts,
+        });
+        // A simultaneous claim of this run paid it, or a newer run replaced it meanwhile.
+        if (paid.rowsAffected === 0) return refusedForGood(REPLACED_RUN_MESSAGE);
+        const paidAt = new Date();
+        const dutyReward =
+          token.level.kind === "daily" && run.won
+            ? tdDailyReward(claimant.level)
+            : null;
+        // The elusive run could start only once this week and has just retired, so its
+        // bounty pays once.
+        const bounty =
+          token.level.kind === "elusive" && run.won
+            ? sbElusiveBounty(claimant.level)
+            : null;
+        const [duty] = await Promise.all([
+          dutyReward
+            ? updateUserDataForSilentBladeDuty(ctx.drizzle, ctx, {
+                ryo: dutyReward.ryo,
+                prestige: dutyReward.prestige,
+                paidAt,
+                dayStart: periodStart("daily", paidAt),
+              })
+            : undefined,
+          bounty
+            ? updateUserDataForSilentBladeBounty(ctx.drizzle, ctx, bounty)
+            : undefined,
+          bounty && bounty.villageTokens > 0 && claimant.villageId
+            ? incrementVillageTokens(
+                ctx.drizzle,
+                bounty.villageTokens,
+                claimant.villageId,
+              )
+            : undefined,
+          insertSilentBladeClaimReceipt(ctx.drizzle, ctx, receiptOf(settled.marks)),
+        ]);
+        // The report pays only when no payout has happened yet this UTC day.
+        const reward = duty && duty.rowsAffected > 0 ? dutyReward : null;
+        if (reward && reward.villageTokens > 0 && claimant.villageId)
+          await incrementVillageTokens(
+            ctx.drizzle,
+            reward.villageTokens,
+            claimant.villageId,
+          );
+        const summary = run.won
+          ? `Contract cleared: +${settled.marks.toLocaleString()} marks.`
+          : token.level.kind === "elusive"
+            ? "The elusive target slipped away. A new one arrives on Monday."
+            : "Contract failed. Slip away and try again.";
+        const update = bounty
+          ? getElusiveBountyUserUpdate({ bounty, villageId: claimant.villageId })
+          : getShadowDenReportUserUpdate({
+              reward,
+              villageId: claimant.villageId,
+              paidAt,
+            });
+        const paidOut = reward ?? bounty;
+        return {
+          success: true,
+          message: paidOut
+            ? `${summary} ${reward ? "Daily Shadow Den report delivered" : "Elusive bounty paid"}: +${paidOut.ryo.toLocaleString()} ryo, +${paidOut.prestige} prestige${claimant.villageId ? ` and +${paidOut.villageTokens} tokens for your village` : ""}.`
+            : summary,
+          marksEarned: settled.marks,
+          record: settled.isBest ? (settled.progress.contracts[run.key] ?? null) : null,
+          unlocked: settled.unlocked,
+          dailyReward: reward ?? undefined,
+          bounty: bounty ?? undefined,
+          userDelta: update.userDelta,
+          userPatch: update.userPatch,
+        };
+      })();
+      return withMinigameRestorePatch(response, restored.rowsAffected > 0);
     }),
 
   /** Buy the next level of a Shadow Den technique with marks. */

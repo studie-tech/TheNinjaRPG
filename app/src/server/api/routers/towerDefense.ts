@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { withMinigameRestorePatch } from "@/deltas/minigame";
 import { getQuestChallengeUserUpdate } from "@/deltas/questChallenge";
 import { withOnboardingQuestPatch } from "@/deltas/quests";
 import { getDailyDutyUserUpdate } from "@/deltas/towerDefense";
@@ -18,6 +19,7 @@ import {
   tdCheckpoints,
 } from "@/libs/towerDefense/content";
 import { TD_SIM_VERSION, tdDojoPurchase } from "@/libs/towerDefense/sim";
+import { restoreFromMinigame } from "@/queries/minigame";
 import {
   findTowerDefenseClaimant,
   findTowerDefenseClaimReceipt,
@@ -234,116 +236,128 @@ export const towerDefenseRouter = createTRPCRouter({
         endTick: input.endTick,
         now,
       });
-      if (refused)
-        return refused.permanent
-          ? refusedForGood(refused.message)
-          : errorResponse(refused.message);
+      const session = { game: "towerDefense", id: token.nonce } as const;
+      if (refused) {
+        if (!refused.permanent) return errorResponse(refused.message);
+        // The run can never be claimed, so it no longer holds minigame protection.
+        const restored = await restoreFromMinigame(ctx.drizzle, ctx.userId, session);
+        return withMinigameRestorePatch(
+          refusedForGood(refused.message),
+          restored.rowsAffected > 0,
+        );
+      }
       const claimKey = towerDefenseClaimKey(token.nonce);
       // The replay is reserved alongside the receipt lookup to keep one round trip. A
       // retry of a run already paid spends a reservation it does not use, which only
-      // happens when a claim's response is lost.
-      const [receipt, canReplay, claimant] = await Promise.all([
+      // happens when a claim's response is lost. The run's minigame protection ends in
+      // the same round trip, so everything after it (a quest challenge's follow-up battle
+      // among them) sees the player awake.
+      const [receipt, canReplay, claimant, restored] = await Promise.all([
         findTowerDefenseClaimReceipt(ctx.drizzle, claimKey),
         reserveTowerDefenseReplay(ctx.userId, input.endTick),
         findTowerDefenseClaimant(ctx.drizzle, ctx),
+        restoreFromMinigame(ctx.drizzle, ctx.userId, session),
       ]);
-      if (receipt)
-        return alreadyClaimed({
-          wave: receipt.wave,
-          kills: receipt.score,
-          points: receipt.pointsEarned,
+      const response = await (async () => {
+        if (receipt)
+          return alreadyClaimed({
+            wave: receipt.wave,
+            kills: receipt.score,
+            points: receipt.pointsEarned,
+          });
+        if (!claimant) return errorResponse("User not found.");
+        if (claimant.towerDefenseActiveRun !== token.nonce)
+          return refusedForGood(REPLACED_RUN_MESSAGE);
+        if (!canReplay) return errorResponse(TOWER_DEFENSE_REPLAY_LIMIT_MESSAGE);
+        const actions = decodeTdActions(input.actions);
+        if (!actions) return refusedForGood("This run's record could not be read.");
+        const result = await verifyTowerDefenseRun({
+          token,
+          actions,
+          endTick: input.endTick,
         });
-      if (!claimant) return errorResponse("User not found.");
-      if (claimant.towerDefenseActiveRun !== token.nonce)
-        return refusedForGood(REPLACED_RUN_MESSAGE);
-      if (!canReplay) return errorResponse(TOWER_DEFENSE_REPLAY_LIMIT_MESSAGE);
-      const actions = decodeTdActions(input.actions);
-      if (!actions) return refusedForGood("This run's record could not be read.");
-      const result = await verifyTowerDefenseRun({
-        token,
-        actions,
-        endTick: input.endTick,
-      });
-      // The replay is deterministic, so a refused log stays refused.
-      if (!result.ok) return refusedForGood(result.message);
-      if (token.challenge)
-        return await settleChallengeRun(ctx, {
+        // The replay is deterministic, so a refused log stays refused.
+        if (!result.ok) return refusedForGood(result.message);
+        if (token.challenge)
+          return await settleChallengeRun(ctx, {
+            nonce: token.nonce,
+            challenge: token.challenge,
+            claimKey,
+            result,
+          });
+        const paid = await updateUserDataForClaimTowerDefenseRun(ctx.drizzle, ctx, {
           nonce: token.nonce,
-          challenge: token.challenge,
-          claimKey,
-          result,
-        });
-      const paid = await updateUserDataForClaimTowerDefenseRun(ctx.drizzle, ctx, {
-        nonce: token.nonce,
-        points: result.points,
-        wave: result.wave,
-      });
-      // A simultaneous claim of this run paid it, or a newer run replaced it meanwhile.
-      if (paid.rowsAffected === 0) return refusedForGood(REPLACED_RUN_MESSAGE);
-      const paidAt = new Date();
-      const dutyReward = tdFulfilsDailyDuty(token.startWave, result.wave)
-        ? dailyDutyReward(claimant.rank, claimant.level)
-        : null;
-      const [duty] = await Promise.all([
-        dutyReward
-          ? updateUserDataForTowerDefenseDuty(ctx.drizzle, ctx, {
-              ryo: dutyReward.ryo,
-              prestige: dutyReward.prestige,
-              experience: dutyReward.experience,
-              paidAt,
-              dayStart: periodStart("daily", paidAt),
-            })
-          : undefined,
-        insertTowerDefenseClaimReceipt(ctx.drizzle, ctx, {
-          claimKey,
-          wave: result.wave,
-          kills: result.kills,
           points: result.points,
-        }),
-        insertTowerDefenseRun(ctx.drizzle, ctx, {
-          seed: token.seed,
-          startWave: token.startWave,
+          wave: result.wave,
+        });
+        // A simultaneous claim of this run paid it, or a newer run replaced it meanwhile.
+        if (paid.rowsAffected === 0) return refusedForGood(REPLACED_RUN_MESSAGE);
+        const paidAt = new Date();
+        const dutyReward = tdFulfilsDailyDuty(token.startWave, result.wave)
+          ? dailyDutyReward(claimant.rank, claimant.level)
+          : null;
+        const [duty] = await Promise.all([
+          dutyReward
+            ? updateUserDataForTowerDefenseDuty(ctx.drizzle, ctx, {
+                ryo: dutyReward.ryo,
+                prestige: dutyReward.prestige,
+                experience: dutyReward.experience,
+                paidAt,
+                dayStart: periodStart("daily", paidAt),
+              })
+            : undefined,
+          insertTowerDefenseClaimReceipt(ctx.drizzle, ctx, {
+            claimKey,
+            wave: result.wave,
+            kills: result.kills,
+            points: result.points,
+          }),
+          insertTowerDefenseRun(ctx.drizzle, ctx, {
+            seed: token.seed,
+            startWave: token.startWave,
+            wave: result.wave,
+            kills: result.kills,
+            startedAt: new Date(token.issuedAt),
+          }),
+        ]);
+        // The duty pays only when no payout has happened yet this UTC day.
+        const reward = duty && duty.rowsAffected > 0 ? dutyReward : null;
+        if (reward && claimant.villageId)
+          await incrementVillageTokens(
+            ctx.drizzle,
+            reward.villageTokens,
+            claimant.villageId,
+          );
+        const questData = reward
+          ? await recordOnboardingTask({
+              client: ctx.drizzle,
+              userId: ctx.userId,
+              task: "tower_defense_duty",
+              questData: claimant.questData,
+            })
+          : undefined;
+        const summary =
+          result.points > 0
+            ? `Reached wave ${result.wave} and earned ${result.points.toLocaleString()} scroll${result.points === 1 ? "" : "s"}!`
+            : `Reached wave ${result.wave}.`;
+        const dutyUpdate = withOnboardingQuestPatch(
+          getDailyDutyUserUpdate({ reward, villageId: claimant.villageId, paidAt }),
+          questData,
+        );
+        return {
+          success: true,
+          message: reward
+            ? `${summary} Daily Guard Hall duty done: ${describeDailyDutyReward(reward, !!claimant.villageId)}`
+            : summary,
+          pointsEarned: result.points,
           wave: result.wave,
           kills: result.kills,
-          startedAt: new Date(token.issuedAt),
-        }),
-      ]);
-      // The duty pays only when no payout has happened yet this UTC day.
-      const reward = duty && duty.rowsAffected > 0 ? dutyReward : null;
-      if (reward && claimant.villageId)
-        await incrementVillageTokens(
-          ctx.drizzle,
-          reward.villageTokens,
-          claimant.villageId,
-        );
-      const questData = reward
-        ? await recordOnboardingTask({
-            client: ctx.drizzle,
-            userId: ctx.userId,
-            task: "tower_defense_duty",
-            questData: claimant.questData,
-          })
-        : undefined;
-      const summary =
-        result.points > 0
-          ? `Reached wave ${result.wave} and earned ${result.points.toLocaleString()} scroll${result.points === 1 ? "" : "s"}!`
-          : `Reached wave ${result.wave}.`;
-      const dutyUpdate = withOnboardingQuestPatch(
-        getDailyDutyUserUpdate({ reward, villageId: claimant.villageId, paidAt }),
-        questData,
-      );
-      return {
-        success: true,
-        message: reward
-          ? `${summary} Daily Guard Hall duty done: ${describeDailyDutyReward(reward, !!claimant.villageId)}`
-          : summary,
-        pointsEarned: result.points,
-        wave: result.wave,
-        kills: result.kills,
-        dailyReward: reward ?? undefined,
-        userDelta: dutyUpdate.userDelta,
-        userPatch: dutyUpdate.userPatch,
-      };
+          dailyReward: reward ?? undefined,
+          userDelta: dutyUpdate.userDelta,
+          userPatch: dutyUpdate.userPatch,
+        };
+      })();
+      return withMinigameRestorePatch(response, restored.rowsAffected > 0);
     }),
 
   /** Buy the next level of a Guard Hall upgrade with scrolls. */

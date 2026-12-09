@@ -321,4 +321,47 @@ describeWithDatabase("silent blade contracts", () => {
     });
     expect(standings[1]).toMatchObject({ points: 0, agents: 0 });
   });
+
+  it("ends minigame protection on a claim and on the sim-version refusal", async () => {
+    const api = await callerFor(silentBladeRouter, userId);
+    const database = await getTestDatabase();
+    const protect = () =>
+      database
+        .update(userData)
+        .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+        .where(eq(userData.userId, userId));
+    const status = async () =>
+      (
+        await database
+          .select({ status: userData.status })
+          .from(userData)
+          .where(eq(userData.userId, userId))
+      )[0]?.status;
+    const started = await api.startRun({ level: first });
+    const { claim } = await playAndClaim(api, started);
+    await protect();
+    expect(await claim()).toMatchObject({
+      success: true,
+      userPatch: { status: "AWAKE" },
+    });
+    expect(await status()).toBe("AWAKE");
+    const next = await api.startRun({ level: first });
+    await protect();
+    const stale = {
+      token: next.token ?? "",
+      actions: "",
+      endTick: 0,
+      simVersion: SB_SIM_VERSION - 1,
+    };
+    expect(await api.claimRun({ ...stale, token: `${stale.token}x` })).toMatchObject({
+      permanent: true,
+    });
+    expect(await status()).toBe("MINIGAME");
+    expect(await api.claimRun(stale)).toMatchObject({
+      permanent: true,
+      reloadRequired: true,
+      userPatch: { status: "AWAKE" },
+    });
+    expect(await status()).toBe("AWAKE");
+  });
 });

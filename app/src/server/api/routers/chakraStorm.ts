@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { getScoutingReportUserUpdate } from "@/deltas/chakraStorm";
+import { withMinigameRestorePatch } from "@/deltas/minigame";
 import { getQuestChallengeUserUpdate } from "@/deltas/questChallenge";
 import { withOnboardingQuestPatch } from "@/deltas/quests";
 import { decodeCsActions } from "@/libs/chakraStorm/actionLog";
@@ -35,6 +36,7 @@ import {
   updateUserDataForChakraStormDuty,
   upsertChakraStormProgressForStartRun,
 } from "@/queries/chakraStorm";
+import { restoreFromMinigame } from "@/queries/minigame";
 import { incrementVillageTokens } from "@/queries/village";
 import { fetchUpdatedUser, type UserWithRelations } from "@/routers/profile";
 import {
@@ -203,14 +205,28 @@ export const chakraStormRouter = createTRPCRouter({
       if (!areChakraStormClaimsEnabled())
         return errorResponse(CHAKRA_STORM_CLAIMS_PAUSED_MESSAGE);
       // A page on older rules played a run this replay would not reproduce.
-      if (input.simVersion !== CS_SIM_VERSION)
-        return {
-          ...errorResponse(
-            "Chakra Storm was updated during your run, so it cannot be verified. Reload the page for the new version.",
-          ),
-          permanent: true,
-          reloadRequired: true,
-        };
+      if (input.simVersion !== CS_SIM_VERSION) {
+        // A reload loses the run from page memory, so it no longer holds minigame
+        // protection; the token is verified as the caller's before that.
+        const stale = verifyRunToken(input.token, chakraStormRunTokenSchema);
+        const restored =
+          stale && stale.userId === ctx.userId
+            ? await restoreFromMinigame(ctx.drizzle, ctx.userId, {
+                game: "chakraStorm",
+                id: stale.nonce,
+              })
+            : undefined;
+        return withMinigameRestorePatch(
+          {
+            ...errorResponse(
+              "Chakra Storm was updated during your run, so it cannot be verified. Reload the page for the new version.",
+            ),
+            permanent: true,
+            reloadRequired: true,
+          },
+          (restored?.rowsAffected ?? 0) > 0,
+        );
+      }
       const token = verifyRunToken(input.token, chakraStormRunTokenSchema);
       if (!token) return refusedForGood("This run's token is invalid.");
       if (token.userId !== ctx.userId)
@@ -220,116 +236,132 @@ export const chakraStormRouter = createTRPCRouter({
         endTick: input.endTick,
         now: Date.now(),
       });
-      if (refused)
-        return refused.permanent
-          ? refusedForGood(refused.message)
-          : errorResponse(refused.message);
+      const session = { game: "chakraStorm", id: token.nonce } as const;
+      if (refused) {
+        if (!refused.permanent) return errorResponse(refused.message);
+        // The run can never be claimed, so it no longer holds minigame protection.
+        const restored = await restoreFromMinigame(ctx.drizzle, ctx.userId, session);
+        return withMinigameRestorePatch(
+          refusedForGood(refused.message),
+          restored.rowsAffected > 0,
+        );
+      }
       const claimKey = chakraStormClaimKey(token.nonce);
       // The replay is reserved alongside the lookups to keep one round trip. A retry of a
       // run already paid spends a reservation it does not use, which only happens when a
-      // claim's response is lost.
-      const [receipt, canReplay, row, claimant] = await Promise.all([
+      // claim's response is lost. The run's minigame protection ends in the same round
+      // trip, so everything after it (a quest challenge's follow-up battle among them)
+      // sees the player awake.
+      const [receipt, canReplay, row, claimant, restored] = await Promise.all([
         findChakraStormClaimReceipt(ctx.drizzle, claimKey),
         reserveChakraStormReplay(ctx.userId, input.endTick),
         findChakraStormProgress(ctx.drizzle, ctx),
         findChakraStormClaimant(ctx.drizzle, ctx),
+        restoreFromMinigame(ctx.drizzle, ctx.userId, session),
       ]);
-      if (receipt)
-        return {
-          ...errorResponse("This run has already been claimed."),
-          alreadyClaimed: true,
-          intelEarned: receipt.intelEarned,
-        };
-      if (!claimant || !row) return errorResponse("User not found.");
-      if (row.activeRun !== token.nonce) return refusedForGood(REPLACED_RUN_MESSAGE);
-      if (!canReplay) return errorResponse(CHAKRA_STORM_REPLAY_LIMIT_MESSAGE);
-      const actions = decodeCsActions(input.actions, CS_MAX_ACTIONS);
-      if (!actions) return refusedForGood("This run's record could not be read.");
-      const result = await verifyChakraStormRun({
-        token,
-        actions,
-        endTick: input.endTick,
-      });
-      // The replay is deterministic, so a refused log stays refused.
-      if (!result.ok) return refusedForGood(result.message);
-      const run = {
-        stage: token.stage,
-        seconds: result.seconds,
-        kills: result.kills,
-        level: result.level,
-        won: result.won,
-        bosses: result.bosses,
-      };
-      if (token.challenge)
-        return await settleStormChallenge(ctx, {
-          nonce: token.nonce,
-          challenge: token.challenge,
-          claimKey,
-          run,
-          stages: progressFrom(row).stages,
+      const response = await (async () => {
+        if (receipt)
+          return {
+            ...errorResponse("This run has already been claimed."),
+            alreadyClaimed: true,
+            intelEarned: receipt.intelEarned,
+          };
+        if (!claimant || !row) return errorResponse("User not found.");
+        if (row.activeRun !== token.nonce) return refusedForGood(REPLACED_RUN_MESSAGE);
+        if (!canReplay) return errorResponse(CHAKRA_STORM_REPLAY_LIMIT_MESSAGE);
+        const actions = decodeCsActions(input.actions, CS_MAX_ACTIONS);
+        if (!actions) return refusedForGood("This run's record could not be read.");
+        const result = await verifyChakraStormRun({
+          token,
+          actions,
+          endTick: input.endTick,
         });
-      const settled = settleCsRun(progressFrom(row), run);
-      const paid = await updateChakraStormProgressForClaimRun(ctx.drizzle, ctx, {
-        nonce: token.nonce,
-        intel: settled.intel,
-        stages: settled.progress.stages,
-      });
-      // A simultaneous claim of this run paid it, or a newer run replaced it meanwhile.
-      if (paid.rowsAffected === 0) return refusedForGood(REPLACED_RUN_MESSAGE);
-      const paidAt = new Date();
-      const dutyReward =
-        result.seconds >= CS_DAILY_SECONDS
-          ? dailyDutyReward(claimant.rank, claimant.level)
-          : null;
-      const [duty] = await Promise.all([
-        dutyReward
-          ? updateUserDataForChakraStormDuty(ctx.drizzle, ctx, {
-              ryo: dutyReward.ryo,
-              prestige: dutyReward.prestige,
-              experience: dutyReward.experience,
-              paidAt,
-              dayStart: periodStart("daily", paidAt),
-            })
-          : undefined,
-        insertChakraStormClaimReceipt(ctx.drizzle, ctx, {
-          claimKey,
-          ...run,
+        // The replay is deterministic, so a refused log stays refused.
+        if (!result.ok) return refusedForGood(result.message);
+        const run = {
+          stage: token.stage,
+          seconds: result.seconds,
+          kills: result.kills,
+          level: result.level,
+          won: result.won,
+          bosses: result.bosses,
+        };
+        if (token.challenge)
+          return await settleStormChallenge(ctx, {
+            nonce: token.nonce,
+            challenge: token.challenge,
+            claimKey,
+            run,
+            stages: progressFrom(row).stages,
+          });
+        const settled = settleCsRun(progressFrom(row), run);
+        const paid = await updateChakraStormProgressForClaimRun(ctx.drizzle, ctx, {
+          nonce: token.nonce,
           intel: settled.intel,
-        }),
-      ]);
-      // The report pays only when no payout has happened yet this UTC day.
-      const reward = duty && duty.rowsAffected > 0 ? dutyReward : null;
-      if (reward && claimant.villageId)
-        await incrementVillageTokens(
-          ctx.drizzle,
-          reward.villageTokens,
-          claimant.villageId,
+          stages: settled.progress.stages,
+        });
+        // A simultaneous claim of this run paid it, or a newer run replaced it meanwhile.
+        if (paid.rowsAffected === 0) return refusedForGood(REPLACED_RUN_MESSAGE);
+        const paidAt = new Date();
+        const dutyReward =
+          result.seconds >= CS_DAILY_SECONDS
+            ? dailyDutyReward(claimant.rank, claimant.level)
+            : null;
+        const [duty] = await Promise.all([
+          dutyReward
+            ? updateUserDataForChakraStormDuty(ctx.drizzle, ctx, {
+                ryo: dutyReward.ryo,
+                prestige: dutyReward.prestige,
+                experience: dutyReward.experience,
+                paidAt,
+                dayStart: periodStart("daily", paidAt),
+              })
+            : undefined,
+          insertChakraStormClaimReceipt(ctx.drizzle, ctx, {
+            claimKey,
+            ...run,
+            intel: settled.intel,
+          }),
+        ]);
+        // The report pays only when no payout has happened yet this UTC day.
+        const reward = duty && duty.rowsAffected > 0 ? dutyReward : null;
+        if (reward && claimant.villageId)
+          await incrementVillageTokens(
+            ctx.drizzle,
+            reward.villageTokens,
+            claimant.villageId,
+          );
+        const questData = reward
+          ? await recordOnboardingTask({
+              client: ctx.drizzle,
+              userId: ctx.userId,
+              task: "chakra_storm_scout",
+              questData: claimant.questData,
+            })
+          : undefined;
+        const summary = `${result.won ? "Scouting complete" : "Back from scouting"}: +${settled.intel.toLocaleString()} intel.`;
+        const update = withOnboardingQuestPatch(
+          getScoutingReportUserUpdate({
+            reward,
+            villageId: claimant.villageId,
+            paidAt,
+          }),
+          questData,
         );
-      const questData = reward
-        ? await recordOnboardingTask({
-            client: ctx.drizzle,
-            userId: ctx.userId,
-            task: "chakra_storm_scout",
-            questData: claimant.questData,
-          })
-        : undefined;
-      const summary = `${result.won ? "Scouting complete" : "Back from scouting"}: +${settled.intel.toLocaleString()} intel.`;
-      const update = withOnboardingQuestPatch(
-        getScoutingReportUserUpdate({ reward, villageId: claimant.villageId, paidAt }),
-        questData,
-      );
-      return {
-        success: true,
-        message: reward
-          ? `${summary} Daily scouting report delivered: ${describeDailyDutyReward(reward, !!claimant.villageId)}`
-          : summary,
-        intelEarned: settled.intel,
-        record: settled.isBest ? (settled.progress.stages[run.stage] ?? null) : null,
-        unlocked: settled.unlocked,
-        dailyReward: reward ?? undefined,
-        userDelta: update.userDelta,
-        userPatch: update.userPatch,
-      };
+        return {
+          success: true,
+          message: reward
+            ? `${summary} Daily scouting report delivered: ${describeDailyDutyReward(reward, !!claimant.villageId)}`
+            : summary,
+          intelEarned: settled.intel,
+          record: settled.isBest ? (settled.progress.stages[run.stage] ?? null) : null,
+          unlocked: settled.unlocked,
+          dailyReward: reward ?? undefined,
+          userDelta: update.userDelta,
+          userPatch: update.userPatch,
+        };
+      })();
+      return withMinigameRestorePatch(response, restored.rowsAffected > 0);
     }),
 
   /** Buy the next level of a Training Hall upgrade with intel. */

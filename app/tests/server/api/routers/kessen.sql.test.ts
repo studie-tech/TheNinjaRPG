@@ -154,6 +154,22 @@ const reseed = async (matchId: string, seed: string) => {
     .where(eq(kessenMatch.id, matchId));
 };
 
+/** Hold the MINIGAME status as an open match page does. */
+const holdMinigame = async () =>
+  (await db())
+    .update(userData)
+    .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+    .where(eq(userData.userId, PLAYER));
+const playerStatus = async () =>
+  (
+    await (
+      await db()
+    )
+      .select({ status: userData.status })
+      .from(userData)
+      .where(eq(userData.userId, PLAYER))
+  )[0]?.status;
+
 /** Ryo the match's auto-sold surplus drops paid. */
 const soldRyo = (result: KessenMatchPayload["result"] | undefined) =>
   (result?.drops ?? []).reduce((sum, drop) => sum + (drop.soldFor ?? 0), 0);
@@ -1432,6 +1448,7 @@ describeWithDatabase("kessen router", () => {
         throw new Error(started.message);
       await reseed(started.match.id, seed);
       await backdate(started.match.id);
+      await holdMinigame();
       const played = await playOut(started.match.id, { caller });
       if (played.match?.result?.winner === 0) {
         won = played;
@@ -1452,6 +1469,11 @@ describeWithDatabase("kessen router", () => {
       ?.goals.find((entry) => entry.id === TABLE_REQUEST.objectiveId);
     expect(patched?.done).toBe(true);
     expect((await tableGoal())?.done).toBe(true);
+    // The win ended the match's minigame protection before the objective was recorded.
+    expect(last && "userPatch" in last ? last.userPatch?.status : undefined).toBe(
+      "AWAKE",
+    );
+    expect(await playerStatus()).toBe("AWAKE");
     expect(won.match.result).toMatchObject({
       winner: 0,
       rewarded: false,
@@ -1480,5 +1502,89 @@ describeWithDatabase("kessen router", () => {
       challenge: TABLE_REQUEST,
     });
     expect(again.success).toBe(false);
+  });
+
+  it("keeps minigame protection while the match goes on and ends it with the match", async () => {
+    await setProgress({ academy: FIRST_LESSON_DONE });
+    const caller = await api();
+    const started = await caller.startMatch({
+      npcKey: "lemu",
+      mode: "standard",
+      deck: { source: "loaner", faction: "AKASUMI" },
+    });
+    const id = "match" in started ? (started.match?.id as string) : "";
+    await reseed(id, SEEDS[0] as string);
+    await holdMinigame();
+    const { match } = await caller.getMatch({ matchId: id });
+    if (!match) throw new Error("Match not found");
+    const turn = await caller.playTurn({
+      matchId: id,
+      version: match.version,
+      action: humanAction(match),
+    });
+    expect(turn.success).toBe(true);
+    expect("userPatch" in turn ? turn.userPatch : undefined).toBeUndefined();
+    expect(await playerStatus()).toBe("MINIGAME");
+    const { responses } = await playOut(id);
+    const last = responses.at(-1);
+    expect(last && "userPatch" in last ? last.userPatch?.status : undefined).toBe(
+      "AWAKE",
+    );
+    expect(await playerStatus()).toBe("AWAKE");
+  });
+
+  it("ends minigame protection on a concession, but not on a stale one", async () => {
+    await setProgress({ academy: FIRST_LESSON_DONE });
+    const caller = await api();
+    const started = await caller.startMatch({
+      npcKey: "lemu",
+      mode: "standard",
+      deck: { source: "loaner", faction: "AKASUMI" },
+    });
+    const match = "match" in started ? (started.match as KessenMatchPayload) : null;
+    await holdMinigame();
+    expect(
+      await caller.concede({ matchId: match?.id as string, version: 99 }),
+    ).toMatchObject({ success: false });
+    expect(await playerStatus()).toBe("MINIGAME");
+    expect(
+      await caller.concede({
+        matchId: match?.id as string,
+        version: match?.version as number,
+      }),
+    ).toMatchObject({
+      success: true,
+      match: { status: "CONCEDED" },
+      userPatch: { status: "AWAKE" },
+    });
+    expect(await playerStatus()).toBe("AWAKE");
+  });
+
+  it("ends minigame protection when a match on retired rules expires", async () => {
+    await setProgress({ academy: FIRST_LESSON_DONE });
+    const caller = await api();
+    const started = await caller.startMatch({
+      npcKey: "lemu",
+      mode: "standard",
+      deck: { source: "loaner", faction: "AKASUMI" },
+    });
+    const match = "match" in started ? (started.match as KessenMatchPayload) : null;
+    await (await db())
+      .update(kessenMatch)
+      .set({ engineVersion: CARD_ENGINE_VERSION - 1 })
+      .where(eq(kessenMatch.id, match?.id as string));
+    await holdMinigame();
+    expect(
+      await caller.playTurn({
+        matchId: match?.id as string,
+        version: match?.version as number,
+        action: { t: "pass" },
+      }),
+    ).toMatchObject({
+      success: false,
+      match: { status: "EXPIRED" },
+      userPatch: { status: "AWAKE" },
+    });
+    expect(await playerStatus()).toBe("AWAKE");
   });
 });

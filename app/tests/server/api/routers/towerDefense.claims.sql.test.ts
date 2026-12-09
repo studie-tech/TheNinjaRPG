@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as ids from "nanoid";
 import { TD_DAILY_WAVES } from "@/drizzle/constants";
 import {
@@ -18,7 +18,10 @@ import {
 import { TD_SIM_VERSION, type TdRunConfig, tdDojoCost } from "@/libs/towerDefense/sim";
 import { updateUserDataForDailyCounters } from "@/queries/profile";
 import { towerDefenseRouter } from "@/server/api/routers/towerDefense";
-import { TOWER_DEFENSE_CLAIMS_PAUSED_MESSAGE } from "@/server/utils/towerDefenseClaims";
+import {
+  TD_TOKEN_LIFETIME_MS,
+  TOWER_DEFENSE_CLAIMS_PAUSED_MESSAGE,
+} from "@/server/utils/towerDefenseClaims";
 import { encodeLog, playBotRun } from "../../../libs/towerDefense/bot";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
@@ -377,5 +380,125 @@ describeWithDatabase("tower defense runs and the Dojo", () => {
       .where(eq(userData.userId, "td-user"));
     expect((await api.purchaseDojoUpgrade({ upgradeId: "hp" })).success).toBe(false);
     expect((await api.getProgress()).dojo.hp).toBeUndefined();
+  });
+});
+
+describeWithDatabase("tower defense claims end minigame protection", () => {
+  const configured = env.TOWER_DEFENSE_CLAIMS_ENABLED;
+  beforeEach(async () => {
+    env.TOWER_DEFENSE_CLAIMS_ENABLED = "true";
+    await resetTables(towerDefenseClaimReceipt, towerDefenseRun, userData, village);
+    await insertUsers([{ userId: "td-user", level: 60 }, { userId: "td-other" }]);
+    stubRateLimitTransport();
+  });
+  afterEach(() => {
+    Object.assign(env, { TOWER_DEFENSE_CLAIMS_ENABLED: configured });
+    vi.restoreAllMocks();
+  });
+
+  /** Hold MINIGAME as if the page had entered for the latest run a moment ago. */
+  const protect = async () =>
+    (await getTestDatabase())
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: sql`NOW(3) - INTERVAL 30 SECOND` })
+      .where(eq(userData.userId, "td-user"));
+  const presence = async () => {
+    const [row] = await (await getTestDatabase())
+      .select({ status: userData.status, seen: userData.minigameSeenAt })
+      .from(userData)
+      .where(eq(userData.userId, "td-user"));
+    return row;
+  };
+  /** A started run, played by the bot, with the clock past its playing time. */
+  const playedRun = async () => {
+    const api = await callerFor(towerDefenseRouter, "td-user");
+    const started = await api.startRun({ startWave: 1 });
+    if (!started.token || !started.config) throw new Error("Run did not start");
+    const { state, log } = play(started.config);
+    const claim = {
+      token: started.token,
+      actions: encodeLog(log),
+      endTick: state.tick,
+      simVersion: TD_SIM_VERSION,
+    };
+    return { api, claim, playedFor: state.tick * 100 + 60_000 };
+  };
+
+  it("restores on a paid claim and on refusals before and after the replay", async () => {
+    const { api, claim, playedFor } = await playedRun();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + playedFor);
+    await protect();
+    expect(await api.claimRun({ ...claim, actions: "not a log" })).toMatchObject({
+      permanent: true,
+      userPatch: { status: "AWAKE" },
+    });
+    expect((await presence())?.status).toBe("AWAKE");
+    await protect();
+    expect(await api.claimRun({ ...claim, endTick: claim.endTick - 1 })).toMatchObject({
+      permanent: true,
+      userPatch: { status: "AWAKE" },
+    });
+    await protect();
+    expect(await api.claimRun(claim)).toMatchObject({
+      success: true,
+      userPatch: { status: "AWAKE" },
+    });
+    expect((await presence())?.status).toBe("AWAKE");
+  });
+
+  it("restores when the run is too old to claim, after checking the token", async () => {
+    const { api, claim } = await playedRun();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + TD_TOKEN_LIFETIME_MS + 60_000);
+    await protect();
+    expect(
+      await (await callerFor(towerDefenseRouter, "td-other")).claimRun(claim),
+    ).toMatchObject({ permanent: true });
+    expect((await presence())?.status).toBe("MINIGAME");
+    expect(await api.claimRun(claim)).toMatchObject({
+      permanent: true,
+      message: "This run is too old to claim.",
+      userPatch: { status: "AWAKE" },
+    });
+    expect((await presence())?.status).toBe("AWAKE");
+  });
+
+  it("restores nothing on reloads, paused claims, early claims, replaced runs and retries", async () => {
+    const { api, claim, playedFor } = await playedRun();
+    await protect();
+    // Too fast: the clock has not moved past the run's playing time.
+    expect(await api.claimRun(claim)).toMatchObject({ success: false });
+    expect((await presence())?.status).toBe("MINIGAME");
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + playedFor);
+    const outdated = await api.claimRun({ ...claim, simVersion: TD_SIM_VERSION - 1 });
+    expect(outdated).toMatchObject({ reloadRequired: true });
+    expect(outdated.userPatch).toBeUndefined();
+    env.TOWER_DEFENSE_CLAIMS_ENABLED = undefined;
+    expect(await api.claimRun(claim)).toMatchObject({ success: false });
+    env.TOWER_DEFENSE_CLAIMS_ENABLED = "true";
+    expect((await presence())?.status).toBe("MINIGAME");
+    // A second tab started a newer run, whose protection the old run's claim leaves alone.
+    await api.startRun({ startWave: 1 });
+    const replaced = await api.claimRun(claim);
+    expect(replaced).toMatchObject({ permanent: true });
+    expect(replaced.userPatch).toBeUndefined();
+    expect((await presence())?.status).toBe("MINIGAME");
+  });
+
+  it("keeps an earlier leave's time, and with it the PvP delay", async () => {
+    const { api, claim, playedFor } = await playedRun();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + playedFor);
+    const leftAt = new Date(Date.now() - 10_000);
+    await (await getTestDatabase())
+      .update(userData)
+      .set({ status: "AWAKE", minigameSeenAt: leftAt })
+      .where(eq(userData.userId, "td-user"));
+    const claimed = await api.claimRun(claim);
+    expect(claimed).toMatchObject({ success: true });
+    expect(claimed.userPatch?.status).toBeUndefined();
+    expect((await presence())?.seen?.getTime()).toBe(leftAt.getTime());
+    // The retry answered from the receipt restores nothing either.
+    await protect();
+    expect(await api.claimRun(claim)).toMatchObject({ alreadyClaimed: true });
+    expect((await presence())?.status).toBe("MINIGAME");
   });
 });
