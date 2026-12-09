@@ -28,6 +28,7 @@ beforeEach(() => {
   refetch.mockReset();
   refetchSubjects.mockReset();
   subjects.mockReset().mockReturnValue({
+    isSuccess: true,
     refetch: refetchSubjects,
     data: [
       { userId: "staff", username: "Staff", role: "OWNER", staffAccount: false },
@@ -95,6 +96,42 @@ it("scopes receipts by stable staff identity and offers all staff activity", () 
   selectStaff(view, "All staff activity");
   expect(query.mock.calls.at(-1)?.[0].participantId).toBeUndefined();
   expect(view.getByRole("heading", { name: "All staff activity" })).toBeTruthy();
+});
+it("clears a selected identity removed by a successful staff-list refresh", () => {
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  subjects.mockReturnValue({
+    data: [],
+    isSuccess: true,
+    isFetching: false,
+    refetch: refetchSubjects,
+  });
+  view.rerender(<StaffAuditScreen />);
+  expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+  expect(view.queryByRole("heading", { name: "All staff activity" })).toBeNull();
+  selectStaff(view, "All staff activity");
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+});
+it("preserves a selected identity while the staff list is loading or unavailable", () => {
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  for (const status of [
+    { isSuccess: true, isFetching: true },
+    { isSuccess: false, isFetching: false, isError: true },
+  ]) {
+    subjects.mockReturnValue({ data: [], refetch: refetchSubjects, ...status });
+    view.rerender(<StaffAuditScreen />);
+    expect(query.mock.calls.at(-1)?.[0]).toMatchObject({ participantId: "staff" });
+    expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+    expect(
+      view.getByRole("heading", { name: "Selected account’s activity" }),
+    ).toBeTruthy();
+    expect(
+      view.getByRole("combobox", { name: "Staff member or staff account" }).textContent,
+    ).toContain("Selected account");
+    expect(view.queryByRole("heading", { name: "All staff activity" })).toBeNull();
+  }
 });
 it("recovers a failed staff picker without blocking the all-activity option", () => {
   const retry = vi.fn();

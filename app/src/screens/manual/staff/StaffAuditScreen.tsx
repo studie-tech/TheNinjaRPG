@@ -1,7 +1,7 @@
 "use client";
 
 import { Info, RefreshCw, UsersRound } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -27,6 +27,18 @@ export function StaffAuditScreen() {
   const invalidAppliedDates =
     !!applied.startDate && !!applied.endDate && applied.startDate > applied.endDate;
   const subjects = api.staffAudit.getSubjects.useQuery(undefined, { retry: false });
+  const subject = subjects.data?.find((value) => value.userId === subjectId);
+  useEffect(() => {
+    // Retired or renamed identities must not leave an invisible participant filter.
+    if (
+      subjectId &&
+      subjectId !== "all" &&
+      subjects.isSuccess &&
+      !subjects.isFetching &&
+      !subject
+    )
+      setSubjectId("");
+  }, [subjectId, subject, subjects.isSuccess, subjects.isFetching]);
   const events = api.staffAudit.getEvents.useInfiniteQuery(
     {
       ...input,
@@ -40,7 +52,6 @@ export function StaffAuditScreen() {
     },
   );
   const rows = events.data?.pages.flatMap((page) => page.data) ?? [];
-  const subject = subjects.data?.find((value) => value.userId === subjectId);
   const options = [
     { value: "all", label: "All staff activity" },
     ...(subjects.data ?? []).map((value) => ({
@@ -90,9 +101,11 @@ export function StaffAuditScreen() {
           value={subjectId}
           options={options}
           placeholder={
-            subjects.isPending
-              ? "Loading staff activity…"
-              : "Select a staff member or staff account"
+            subjectId
+              ? "Selected account"
+              : subjects.isPending
+                ? "Loading staff activity…"
+                : "Select a staff member or staff account"
           }
           searchLabel="Search staff"
           onChange={setSubjectId}
@@ -134,7 +147,11 @@ export function StaffAuditScreen() {
         <>
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-t pt-3">
             <h2 className="font-semibold">
-              {subject ? `${subject.username}’s activity` : "All staff activity"}
+              {subjectId === "all"
+                ? "All staff activity"
+                : subject
+                  ? `${subject.username}’s activity`
+                  : "Selected account’s activity"}
             </h2>
             <span className="text-muted-foreground text-xs">Newest first · UTC</span>
           </div>
