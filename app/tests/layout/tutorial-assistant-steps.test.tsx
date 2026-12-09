@@ -1313,6 +1313,126 @@ describe("mobile game menu", () => {
     expect(region.textContent).toContain(step.onEntryPage!.action);
     expect(region.textContent).not.toContain(step.action!);
   });
+
+  describe("Express Trials at level 5's lesson", () => {
+    const index = TUTORIAL_STEPS.findIndex((step) => step.id === "genin-level-up");
+    const step = TUTORIAL_STEPS[index]!;
+    const express = step.expressTrials!;
+    // Express Trials skip the companion the trials hand out.
+    const returning = { level: 1, playedBefore: true, petAcquisitions: 0 };
+
+    it("sends a phone to the menu for Assign XP, then asks for the levels on its page", async () => {
+      const menu = show(
+        index,
+        { ...returning, earnedExperience: 5000 },
+        "/profile",
+        <Target id="tutorial-gameBtn" box={new DOMRect(700, 10, 40, 40)} />,
+        4000,
+      );
+      const prompt = await waitFor(() => lesson(menu, step.title));
+      expect(prompt.getAttribute("data-tutorial-step")).toBe("menu-genin-level-up");
+      expect(prompt.textContent).toContain(express.whileUnassigned.gameMenuLead!);
+      cleanup();
+      const page = show(
+        index,
+        { ...returning, earnedExperience: 5000 },
+        "/profile/experience",
+        <Target id="tutorial-specialization-options" />,
+        4000,
+      );
+      const region = await waitFor(() => lesson(page, step.title));
+      expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
+      expect(region.textContent).toContain(express.whileUnassigned.onEntryPage!.action);
+      expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+    });
+
+    it("points at the page's choice, not a game menu left open, on the experience page", async () => {
+      const sidebar = document.createElement("div");
+      const link = document.createElement("a");
+      link.id = "tutorial-unassigned-stats";
+      link.getBoundingClientRect = () => new DOMRect(1200, 300, 160, 40);
+      sidebar.append(link);
+      document.body.append(sidebar);
+      state.profile = makeProfile(index, { ...returning, earnedExperience: 5000 });
+      state.pathname = "/profile/experience";
+      const view = render(
+        <>
+          <Target id="tutorial-specialization-options" />
+          <TutorialAssistant
+            sidebarBreakpoint={4000}
+            rightSideBarOpen
+            setRightSideBarOpen={state.setRightSideBarOpen}
+            rightSideBarRef={{ current: sidebar }}
+          />
+        </>,
+      );
+      await waitFor(() => lesson(view, step.title));
+      const hole = overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg");
+      expect(hole?.style.transform).toBe("translate(32px, 292px)");
+      sidebar.remove();
+    });
+
+    it("points at Level up once it is all assigned, with no call for the menu", async () => {
+      const view = show(
+        index,
+        { ...returning, earnedExperience: 0 },
+        "/profile",
+        <Target id="tutorial-level-up-btn" />,
+        4000,
+      );
+      const region = await waitFor(() => lesson(view, step.title));
+      expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
+      expect(region.textContent).toContain(step.action!);
+      expect(region.textContent).not.toContain("Tap the highlighted menu button.");
+      expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+    });
+
+    it.each([0, 5000])(
+      "keeps the result screen's Return pointer with %i unassigned experience",
+      async (earnedExperience) => {
+        const view = show(
+          index,
+          { ...returning, earnedExperience },
+          "/combat",
+          <Target id="return" />,
+          4000,
+        );
+        const region = await waitFor(() => lesson(view, "Battle over"));
+        expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
+        expect(region.textContent).toContain("That's the fight done.");
+        const hole = overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg");
+        expect(hole?.style.transform).toBe("translate(32px, 292px)");
+      },
+    );
+
+    it("names the sidebar's Assign XP on a wide screen", async () => {
+      const view = show(
+        index,
+        { ...returning, earnedExperience: 5000 },
+        "/profile",
+        <Target id="tutorial-unassigned-stats" />,
+      );
+      const region = await waitFor(() => lesson(view, step.title));
+      expect(region.textContent).toContain(
+        textOf(parseHtml(express.whileUnassigned.sidebarDescription!)),
+      );
+      expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+    });
+
+    it("leaves a player who practised in the trials to find it alone", async () => {
+      const view = show(
+        index,
+        { level: 4, playedBefore: true, petAcquisitions: 1, earnedExperience: 1000 },
+        "/profile",
+        <Target id="tutorial-unassigned-stats" />,
+        4000,
+      );
+      const region = await waitFor(() => lesson(view, step.title));
+      expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
+      expect(region.textContent).toContain(textOf(parseHtml(String(step.description))));
+      expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeFalsy();
+    });
+  });
 });
 
 it.each(["arenaStart", "buyItem", "trainStats", "buyRamen"] as const)(

@@ -137,6 +137,21 @@ export interface TutorialStepConfig {
   };
   /** What Lemu says instead where the game menu is the sidebar beside the page. */
   sidebarDescription?: string;
+  /**
+   * How the step leads a player who skipped the lessons that practise it with Express
+   * Trials: its pointers, and the way to the experience while some is left to assign.
+   */
+  expressTrials?: Pick<TutorialStepConfig, "elementIds" | "elementActions"> & {
+    whileUnassigned: Pick<
+      TutorialStepConfig,
+      | "requiresGameMenu"
+      | "gameMenuLead"
+      | "gameMenuEntryPage"
+      | "onEntryPage"
+      | "sidebarDescription"
+      | "revealId"
+    >;
+  };
   onCombatWin?: string;
   onCombatLoss?: string;
   /**
@@ -854,6 +869,29 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     description:
       "The Genin exam asks for level 5. Spend your experience on the stats you want, then take the levels it covers.",
     action: "Assign your experience and reach level 5.",
+    // Express Trials start here at level 1, with all of it unassigned and none of the
+    // rounds before that show where it waits and where the Level up button is.
+    expressTrials: {
+      elementIds: [
+        ...levelUpTarget.elementIds,
+        ...assignElements,
+        "tutorial-unassigned-stats",
+      ],
+      elementActions: levelUpTarget.elementActions,
+      whileUnassigned: {
+        sidebarDescription:
+          "The Genin exam asks for level 5. Your experience waits under <b>Assign XP</b>, in the <b>Notifications</b> at the top of the right sidebar: spend it on the stats you want, then take the levels it covers.",
+        requiresGameMenu: true,
+        gameMenuLead: "Your experience waits under Assign XP in the game menu.",
+        gameMenuEntryPage: "/profile/experience",
+        onEntryPage: {
+          description:
+            "Spend your experience on the stats you want: a specialization, or <b>Advanced</b> to place each point yourself. Then take the levels it covers.",
+          action: "Assign your experience, then level up to level 5.",
+        },
+        revealId: "tutorial-specialization-options",
+      },
+    },
     page: TUTORIAL_ANY_PAGE,
     advanceOn: "levelUp",
   },
