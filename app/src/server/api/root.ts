@@ -46,6 +46,7 @@ import { mapTerrainRouter } from "./routers/mapTerrain";
 import { marriageRouter } from "./routers/marriage";
 import { merchRouter } from "./routers/merch";
 import { metaRouter } from "./routers/meta";
+import { minigameRouter } from "./routers/minigame";
 import { miscRouter } from "./routers/misc";
 import { nativeAuthRouter } from "./routers/nativeAuth";
 import { occupationRouter } from "./routers/occupation";
@@ -171,6 +172,7 @@ export const appRouter = createTRPCRouter({
   villageMission: villageMissionRouter,
   villageDuty: villageDutyRouter,
   marriage: marriageRouter,
+  minigame: minigameRouter,
   staff: staffRouter,
   linkPromotion: linkPromotionRouter,
   war: warRouter,

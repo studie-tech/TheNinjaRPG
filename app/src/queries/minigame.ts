@@ -248,3 +248,29 @@ export const selectMinigameLookup = (
     .from(userData)
     .where(eq(userData.userId, userId))
     .limit(1);
+
+/** Build the selection of what a sector broadcast of the player's status shows. */
+export const findMinigameBroadcastUser = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+) =>
+  client
+    .select({
+      userId: userData.userId,
+      sector: userData.sector,
+      longitude: userData.longitude,
+      latitude: userData.latitude,
+      location: userData.location,
+      villageId: userData.villageId,
+      battleId: userData.battleId,
+      level: userData.level,
+      experience: userData.experience,
+      rank: userData.rank,
+      isElder: userData.isElder,
+      stealthActive: userData.stealthActive,
+      stealthActivatedAt: userData.stealthActivatedAt,
+      stealth: userData.stealth,
+    })
+    .from(userData)
+    .where(eq(userData.userId, userId))
+    .limit(1);
