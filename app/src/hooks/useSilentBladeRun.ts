@@ -241,6 +241,9 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       // An earlier attempt paid out, but its response never arrived.
       void utils.silentBlade.getProgress.invalidate();
       void refreshUser();
+    } else if (result.userPatch) {
+      // A refusal can still have ended the run's minigame protection.
+      void updateUser(result, { revision });
     }
     if (result.success || result.alreadyClaimed) paidTokens.current.add(current.token);
     setOutcome((previous) =>

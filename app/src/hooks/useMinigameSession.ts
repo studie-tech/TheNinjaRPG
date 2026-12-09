@@ -199,7 +199,13 @@ export const useMinigameSession = (game: MinigameGame) => {
    */
   const leave = useCallback(
     async (next: "paused" | "hidden" = "paused") => {
-      if (!enabled || pendingBarrier.current?.kind === "enter") return;
+      if (!enabled) return;
+      const waiting = pendingBarrier.current;
+      if (waiting?.kind === "enter") {
+        // The Leave button waits for the enter; ending the session waits for it to answer.
+        if (next === "paused") return;
+        await waiting.done;
+      }
       // Hiding first stops the reporting; the leave's own answer still patches the profile.
       if (next === "hidden") show({ state: "hidden" });
       await sendBarrier("leave", () => leaveNow({ originSocketId: socketId }));

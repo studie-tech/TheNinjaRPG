@@ -133,6 +133,9 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
         // An earlier attempt paid out, but its response never arrived.
         void utils.towerDefense.getProgress.invalidate();
         void refreshUser();
+      } else if (result.userPatch) {
+        // A refusal can still have ended the run's minigame protection.
+        void updateUser(result, { revision: userRevision });
       }
       return {
         // A refusal for good can only repeat; a paid or already paid run is done.

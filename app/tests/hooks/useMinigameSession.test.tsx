@@ -311,6 +311,20 @@ describe("interleavings", () => {
     expect(updateUser).toHaveBeenCalledTimes(2);
   });
 
+  it("ends a session after its pending enter answers, but ignores Leave meanwhile", async () => {
+    const { result } = render();
+    act(() => result.current.track("token-1", "enter"));
+    act(() => void result.current.leave());
+    expect(kinds()).toEqual(["enter"]);
+    act(() => void result.current.leave("hidden"));
+    await flush();
+    expect(kinds()).toEqual(["enter"]);
+    await answer("enter", protectedAnswer);
+    expect(kinds()).toEqual(["enter", "leave"]);
+    await answer("leave", awakeAnswer());
+    expect(result.current.state).toBe("hidden");
+  });
+
   it("calls leave for a discarded run and stays hidden", async () => {
     const { result } = render();
     act(() => result.current.track("token-1", "stamp"));
