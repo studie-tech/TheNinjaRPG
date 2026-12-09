@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { noCase } from "change-case";
 import { Loader2 } from "lucide-react";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,6 @@ import {
 } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
-import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { getElementImg } from "@/layout/ElementImage";
 import Image from "@/layout/Image";
@@ -44,6 +43,7 @@ import SliderField, { formatSliderNumber } from "@/layout/SliderField";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { providedElements } from "@/libs/elementalMastery";
 import { withCappedStats } from "@/libs/profile";
+import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import { isInArray } from "@/utils/array";
 import { round } from "@/utils/math";
@@ -259,10 +259,8 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
   const [pendingSpecialization, setPendingSpecialization] = useState<string | null>(
     null,
   );
-
-  useEffect(() => {
-    if (!isPending) setPendingSpecialization(null);
-  }, [isPending]);
+  // The preset the player has tapped, whose split and Assign button are shown.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Caps as the room left above each stat, which the preset split fills
   const { schema: statSchema, maxValues } = createAssignedExperienceSchema(
@@ -350,7 +348,7 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
 
   /**
    * Points this preset adds per stat: an even split, with whatever a capped stat cannot take
-   * spilled onto the stats that still have room. The confirm dialog renders this same result,
+   * spilled onto the stats that still have room. The chosen card renders this same result,
    * so the preview always matches what gets applied.
    */
   const getSpecializationSplit = (
@@ -377,17 +375,27 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
     return added;
   };
 
-  const handleSpecializationSelect = (
-    option: (typeof specializationOptions)[number],
-  ) => {
+  /**
+   * Assign the chosen preset once the caller has settled it; a refused assignment, including
+   * one refused before any request, keeps it chosen for another try.
+   */
+  const handleAssign = async (option: (typeof specializationOptions)[number]) => {
     setPendingSpecialization(option.id);
-    onAccept({ ...defaultValues, ...getSpecializationSplit(option) });
+    const accepted = await onAccept({
+      ...defaultValues,
+      ...getSpecializationSplit(option),
+    });
+    setPendingSpecialization(null);
+    if (accepted !== false) setSelectedId(null);
   };
 
+  // Tapping a preset only chooses it. Its split and the Assign button open inside the
+  // card, so presets are compared by tapping them in turn and the confirmation stays
+  // where the player is looking. `items-start` keeps the neighbours at their own height.
   return (
     <div
       id="tutorial-specialization-options"
-      className="grid grid-cols-2 sm:grid-cols-4"
+      className="grid grid-cols-2 items-start sm:grid-cols-4"
       aria-busy={isPending}
     >
       {specializationOptions.map((option) => {
@@ -397,91 +405,112 @@ const SimpleDistribution: React.FC<SimpleDistributionProps> = (props) => {
           (isInArray(option.id, BasicElementName) &&
             !canAttemptAwakeAction(userData)) ||
           cappedStats.length === option.stats.length;
+        const isLocked = isDisabled || isPending || pendingSpecialization !== null;
+        const isSelected = selectedId === option.id && !isDisabled;
         const isAssigning = pendingSpecialization === option.id;
         const split = getSpecializationSplit(option);
         const placed = round(Object.values(split).reduce((a, b) => a + b, 0));
         const isCapLimited = placed < round(availableStats);
 
         return (
-          <Confirm
-            id="tutorial-specialization-confirm"
+          <div
             key={option.id}
-            title={`Confirm ${option.name} Specialization`}
-            disabled={isDisabled || isPending || pendingSpecialization !== null}
-            button={
-              <div
-                className={`flex flex-col items-center ${isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:opacity-70"}`}
-              >
-                <Image
-                  src={option.image}
-                  alt={option.name}
-                  width={128}
-                  height={128}
-                  className="w-full rounded-lg"
-                  priority={true}
-                />
-                <p className="mt-2 text-center text-sm font-bold">{option.name}</p>
-                {isAssigning ? (
-                  <p
-                    className="mt-1 inline-flex items-center text-center text-xs font-semibold"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <Loader2
-                      className="mr-1 h-3.5 w-3.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                    {pendingLabel}
-                  </p>
-                ) : (
-                  <p className="text-muted-foreground mt-1 text-center text-xs">
-                    {option.description}
-                  </p>
-                )}
-                {isDisabled && (
-                  <p className="mt-1 text-center text-xs font-semibold text-red-500">
-                    {isInArray(option.id, BasicElementName)
-                      ? !canAttemptAwakeAction(userData)
-                        ? "Must be awake"
-                        : providedElements(userData).includes(option.id)
-                          ? "Already provided"
-                          : "Fully mastered"
-                      : "Stats maxed"}
-                  </p>
-                )}
-              </div>
-            }
-            onAccept={() => handleSpecializationSelect(option)}
+            className={cn(
+              "flex min-w-0 flex-col items-center rounded-lg border p-1 transition-colors",
+              isSelected ? "border-primary bg-primary/5" : "border-transparent",
+            )}
           >
-            <div>
-              <p className="mb-2">
-                {isCapLimited
-                  ? `This will distribute ${placed.toLocaleString()} of ${availableStats.toLocaleString()} stat points across:`
-                  : `This will distribute ${availableStats.toLocaleString()} stat points across:`}
-              </p>
-              <ul className="mb-2 list-inside list-disc">
-                {option.stats.map((stat, index) => {
-                  const isCapped = cappedStats.includes(stat);
-                  const points = split[stat] ?? 0;
-                  return (
-                    <li
-                      key={`${stat}-${index}`}
-                      className={`capitalize ${isCapped ? "font-semibold text-red-500" : ""}`}
-                    >
-                      {capitalizeFirstLetter(noCase(stat))} (+
-                      {points.toLocaleString()}){isCapped && " (currently maxed)"}
-                    </li>
-                  );
-                })}
-              </ul>
-              {isCapLimited && (
-                <p>
-                  Caps leave the other {round(availableStats - placed).toLocaleString()}{" "}
-                  points unassigned.
+            <button
+              type="button"
+              aria-pressed={isSelected}
+              aria-disabled={isLocked}
+              className={cn(
+                "focus-visible:ring-ring flex w-full flex-col items-center rounded-md focus-visible:ring-2 focus-visible:outline-hidden",
+                isDisabled
+                  ? "cursor-not-allowed opacity-50"
+                  : isLocked
+                    ? "cursor-default"
+                    : "cursor-pointer hover:opacity-70",
+              )}
+              onClick={() => {
+                if (!isLocked) setSelectedId(option.id);
+              }}
+            >
+              <Image
+                src={option.image}
+                alt={option.name}
+                width={128}
+                height={128}
+                className="w-full rounded-lg"
+                priority={true}
+              />
+              <p className="mt-2 text-center text-sm font-bold">{option.name}</p>
+              {!isSelected && (
+                <p className="text-muted-foreground mt-1 text-center text-xs">
+                  {option.description}
                 </p>
               )}
-            </div>
-          </Confirm>
+              {isDisabled && (
+                <p className="mt-1 text-center text-xs font-semibold text-red-500">
+                  {isInArray(option.id, BasicElementName)
+                    ? !canAttemptAwakeAction(userData)
+                      ? "Must be awake"
+                      : providedElements(userData).includes(option.id)
+                        ? "Already provided"
+                        : "Fully mastered"
+                    : "Stats maxed"}
+                </p>
+              )}
+            </button>
+            {isSelected && (
+              <div className="mt-1 w-full px-1 pb-1 text-center text-xs">
+                <ul aria-label={`${option.name} split`}>
+                  {option.stats.map((stat) => {
+                    const isStatCapped = cappedStats.includes(stat);
+                    return (
+                      <li
+                        key={stat}
+                        className={isStatCapped ? "font-semibold text-red-500" : ""}
+                      >
+                        {capitalizeFirstLetter(noCase(stat))} +
+                        {(split[stat] ?? 0).toLocaleString()}
+                        {isStatCapped && " (maxed)"}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {isCapLimited && (
+                  <p className="text-muted-foreground mt-1">
+                    Caps leave {round(availableStats - placed).toLocaleString()} points
+                    unassigned.
+                  </p>
+                )}
+                <Button
+                  id={`tutorial-specialization-assign-${option.id}`}
+                  size="sm"
+                  className="mt-3 w-full"
+                  disabled={isPending || pendingSpecialization !== null}
+                  onClick={() => void handleAssign(option)}
+                >
+                  {isAssigning ? (
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      className="inline-flex items-center"
+                    >
+                      <Loader2
+                        className="mr-1 h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      {pendingLabel}
+                    </span>
+                  ) : (
+                    "Assign"
+                  )}
+                </Button>
+              </div>
+            )}
+          </div>
         );
       })}
     </div>

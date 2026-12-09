@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import {
   ELEMENTAL_MASTERY_CAP,
   getCombatStatCap,
   getUserCaps,
 } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
-import * as Modal from "@/layout/Modal";
 import DistributeStatsForm from "@/layout/StatsDistributionForm";
+import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import type { UserWithRelations } from "@/routers/profile";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 
@@ -17,16 +17,6 @@ beforeEach(() => {
     currentStep: null,
     completeTutorialAction: vi.fn(async () => {}),
   } as unknown as ReturnType<typeof tutorial.useTutorialStep>);
-  vi.spyOn(Modal, "default").mockImplementation(({ isOpen, onAccept, children }) =>
-    isOpen ? (
-      <div role="dialog">
-        <button type="button" onClick={onAccept}>
-          Proceed
-        </button>
-        {children}
-      </div>
-    ) : null,
-  );
 });
 
 afterEach(() => {
@@ -91,18 +81,22 @@ describe("simple experience presets", () => {
     }
   });
 
-  it("previews capped stats and applies the spilled split on top of zero defaults", () => {
+  it("previews capped stats in the chosen card and applies the spilled split on Assign", () => {
     const accept = vi.fn();
     const view = mount(accept);
     fireEvent.click(preset(view, "Mind"));
-    const items = [...view.getByRole("dialog").querySelectorAll("li")];
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(accept).not.toHaveBeenCalled();
+    const items = [
+      ...view.getByRole("list", { name: "Mind split" }).querySelectorAll("li"),
+    ];
     expect(items.map((item) => [item.textContent, item.className])).toEqual([
-      ["Willpower (+901)", "capitalize "],
-      ["Intelligence (+100)", "capitalize "],
-      ["Offence (+0) (currently maxed)", "capitalize font-semibold text-red-500"],
-      ["Defence (+0) (currently maxed)", "capitalize font-semibold text-red-500"],
+      ["Willpower +901", ""],
+      ["Intelligence +100", ""],
+      ["Offence +0 (maxed)", "font-semibold text-red-500"],
+      ["Defence +0 (maxed)", "font-semibold text-red-500"],
     ]);
-    fireEvent.click(view.getByRole("button", { name: "Proceed" }));
+    fireEvent.click(view.getByRole("button", { name: "Assign" }));
     expect(accept).toHaveBeenCalledTimes(1);
     expect(accept.mock.calls[0]![0]).toEqual(
       expect.objectContaining({
@@ -114,6 +108,73 @@ describe("simple experience presets", () => {
         willpower: 901,
       }),
     );
+  });
+
+  it("compares presets by tapping them in turn, one chosen at a time", () => {
+    const accept = vi.fn();
+    const view = mount(accept);
+    fireEvent.click(preset(view, "Mind"));
+    fireEvent.click(preset(view, "Tactics"));
+    expect(preset(view, "Mind").getAttribute("aria-pressed")).toBe("false");
+    expect(preset(view, "Tactics").getAttribute("aria-pressed")).toBe("true");
+    expect(view.queryByRole("list", { name: "Mind split" })).toBeNull();
+    expect(view.getByRole("list", { name: "Tactics split" }).textContent).toContain(
+      "Speed +0 (maxed)",
+    );
+    expect(view.getAllByRole("button", { name: "Assign" })).toHaveLength(1);
+    // A preset with every stat capped cannot be chosen.
+    fireEvent.click(preset(view, "Body"));
+    expect(view.queryByRole("list", { name: "Body split" })).toBeNull();
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  it("keeps a refused preset chosen and closes an accepted one", async () => {
+    let settle: (accepted: boolean) => void = () => {};
+    const accept = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    const view = mount(accept);
+    fireEvent.click(preset(view, "Mind"));
+    fireEvent.click(view.getByRole("button", { name: "Assign" }));
+    // While it is assigned, the card says so and the others cannot be chosen.
+    expect(view.getByRole("status").textContent).toBe("Assigning");
+    fireEvent.click(preset(view, "Tactics"));
+    expect(preset(view, "Tactics").getAttribute("aria-pressed")).toBe("false");
+    await act(async () => settle(false));
+    expect(preset(view, "Mind").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(view.getByRole("button", { name: "Assign" }));
+    await act(async () => settle(true));
+    expect(preset(view, "Mind").getAttribute("aria-pressed")).toBe("false");
+    expect(view.queryByRole("button", { name: "Assign" })).toBeNull();
+  });
+
+  it("gives each combat preset's Assign a target of the assignment lesson", () => {
+    const lesson = TUTORIAL_STEPS.find((step) => step.id === "combat-assign-form")!;
+    const view = mount(vi.fn(), {
+      ...trainee,
+      offence: 0,
+      defence: 0,
+      strength: 0,
+      speed: 0,
+      intelligence: 0,
+    } as typeof trainee);
+    for (const name of ["Mind", "Body", "Resolve", "Tactics"]) {
+      fireEvent.click(preset(view, name));
+      const card = preset(view, name).parentElement!;
+      const id = within(card).getByRole("button", { name: "Assign" }).id;
+      expect(lesson.elementIds).toContain(id);
+      expect(lesson.elementActions?.[id]).toBe(
+        "Tap Assign, or tap another path to compare.",
+      );
+    }
+    // The other paths stay lit beside the chosen one's Assign.
+    expect(lesson.marks).toContainEqual({
+      selector: "#tutorial-specialization-options",
+      label: "",
+    });
   });
 
   it("labels elemental presets that cannot take points", () => {
