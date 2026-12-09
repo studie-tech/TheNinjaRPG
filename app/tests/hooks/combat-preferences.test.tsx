@@ -88,7 +88,7 @@ it("stores the resource bar visibility", () => {
 });
 
 /** Serve a stored profile and capture the cache patch and saved preferences. */
-const mockAutoCombatProfile = (stored: Record<string, boolean>) => {
+const mockAutoCombatProfile = (stored?: Record<string, boolean>) => {
   const updateUser = vi.fn(async () => true);
   const mutate = vi.fn();
   mockUserContextValue({ data: stored as never, updateUser });
@@ -103,11 +103,7 @@ it.each([
   ["defaultAutoCombat", true],
   ["defaultPvpAutoCombat", false],
 ] as const)("falls back to %s=%s before the profile loads", (preference, fallback) => {
-  mockUserContextValue({ data: undefined });
-  Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({}),
-    profile: { updatePreferences: { useMutation: () => ({ mutate: vi.fn() }) } },
-  });
+  mockAutoCombatProfile();
   const { result } = renderHook(() => useAutoCombatSetting(preference));
   expect(result.current[0]).toBe(fallback);
 });

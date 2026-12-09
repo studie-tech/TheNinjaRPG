@@ -399,7 +399,7 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
               />
               <Label htmlFor="default-pvp-auto-combat">
                 Start PvP battles and shrine wars with auto combat, whether you attack
-                or are attacked.
+                or are attacked
               </Label>
             </div>
           </TabsContent>

@@ -1847,6 +1847,19 @@ export const combatRouter = createTRPCRouter({
           return undefined;
         }
       };
+      /** Tell the player when the battle changed but their default was not saved. */
+      const withPreferenceNotice = (
+        message: string,
+        userPatch: Awaited<ReturnType<typeof rememberPreference>>,
+      ) =>
+        userPatch
+          ? message
+          : [
+              message,
+              "Your auto combat default could not be saved; set it in battle settings",
+            ]
+              .filter(Boolean)
+              .join(". ");
 
       // Retry loop
       while (attempts < MAX_RETRIES) {
@@ -1883,7 +1896,7 @@ export const combatRouter = createTRPCRouter({
           return {
             success: true,
             userPatch,
-            message: "",
+            message: withPreferenceNotice("", userPatch),
             battle: maskBattle(userBattle, ctx.userId),
           };
         }
@@ -1915,9 +1928,12 @@ export const combatRouter = createTRPCRouter({
           return {
             success: true,
             userPatch,
-            message: input.enabled
-              ? "Your AI profile has taken over the battle"
-              : "You have taken back control of the battle",
+            message: withPreferenceNotice(
+              input.enabled
+                ? "Your AI profile has taken over the battle"
+                : "You have taken back control of the battle",
+              userPatch,
+            ),
             battle: maskBattle(userBattle, ctx.userId),
           };
         }

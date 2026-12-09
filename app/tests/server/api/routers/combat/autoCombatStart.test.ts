@@ -11,7 +11,7 @@ import {
   TUTORIAL_ARENA_DUMMY_ID,
 } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
-import { battle, jutsu, userData } from "@/drizzle/schema";
+import { jutsu, userData } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import { HealTag } from "@/validators/combat";

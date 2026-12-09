@@ -123,6 +123,9 @@ describeWithDatabase("battle AI control preference scope", () => {
       rememberPvpDefault: true,
     });
     expect(response).toMatchObject({ success: true });
+    expect(response.message).toContain(
+      "Your auto combat default could not be saved; set it in battle settings",
+    );
     expect("userPatch" in response && response.userPatch).toBeFalsy();
     const saved = (await db.query.battle.findFirst({ where: eq(battle.id, BATTLE) }))!;
     expect(saved.usersState.every((user) => !!user.isAutoCombat)).toBe(true);
