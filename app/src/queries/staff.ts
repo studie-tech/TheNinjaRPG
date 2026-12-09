@@ -416,7 +416,7 @@ export const updateAnbuSquadForCloneUserForDebug = (
     })
     .where(eq(anbuSquad.id, user.anbuId));
 
-/** Build the `userData` update for `cloneUserForDebug`, using predicates on `userId`. */
+/** Apply a debug clone only while the caller's loaded account snapshot still matches. */
 export const updateUserDataForCloneUserForDebug = (
   client: Pick<DrizzleClient, "update">,
   target: {
@@ -467,7 +467,7 @@ export const updateUserDataForCloneUserForDebug = (
   },
   ctx: {
     userId: string;
-    snapshot?: {
+    snapshot: {
       updatedAt: Date;
       money: number;
       bank: number;
@@ -529,46 +529,42 @@ export const updateUserDataForCloneUserForDebug = (
     .where(
       and(
         eq(userData.userId, ctx.userId),
-        ctx.snapshot
-          ? and(
-              eq(userData.updatedAt, ctx.snapshot.updatedAt),
-              eq(userData.money, ctx.snapshot.money),
-              eq(userData.bank, ctx.snapshot.bank),
-              eq(userData.seichiSilver, ctx.snapshot.seichiSilver),
-              eq(userData.experience, ctx.snapshot.experience),
-              eq(userData.earnedExperience, ctx.snapshot.earnedExperience),
-            )
-          : undefined,
+        eq(userData.updatedAt, ctx.snapshot.updatedAt),
+        eq(userData.money, ctx.snapshot.money),
+        eq(userData.bank, ctx.snapshot.bank),
+        eq(userData.seichiSilver, ctx.snapshot.seichiSilver),
+        eq(userData.experience, ctx.snapshot.experience),
+        eq(userData.earnedExperience, ctx.snapshot.earnedExperience),
       ),
     );
 
-/** Build the `userJutsu` insert for `cloneUserForDebug`. */
+/** Clone jutsus with the caller's audit copy IDs, ordered to match the loaded jutsus. */
 export const insertUserJutsuForCloneUserForDebug = (
   client: Pick<DrizzleClient, "insert">,
   targetJutsus: import("@/drizzle/schema").UserJutsu[],
   ctx: { userId: string },
-  copyIds?: string[],
+  copyIds: string[],
 ) =>
   client.insert(userJutsu).values(
     targetJutsus.map((userjutsu, index) => ({
       ...userjutsu,
       userId: ctx.userId,
-      id: copyIds?.[index] ?? nanoid(),
+      id: copyIds[index] as string,
     })),
   );
 
-/** Build the `userItem` insert for `cloneUserForDebug`. */
+/** Clone items with the caller's audit copy IDs, ordered to match the loaded items. */
 export const insertUserItemForCloneUserForDebug = (
   client: Pick<DrizzleClient, "insert">,
   targetItems: import("@/drizzle/schema").UserItem[],
   ctx: { userId: string },
-  copyIds?: string[],
+  copyIds: string[],
 ) =>
   client.insert(userItem).values(
     targetItems.map((useritem, index) => ({
       ...useritem,
       userId: ctx.userId,
-      id: copyIds?.[index] ?? nanoid(),
+      id: copyIds[index] as string,
     })),
   );
 
