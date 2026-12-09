@@ -216,6 +216,6 @@ export const sanitizeModerationEvidenceMarkup = (html: string) =>
       "th",
     ],
     allowedAttributes: { blockquote: ["author", "date"] },
-    // Keep application embed shortcuts as text when the post parser runs.
-    textFilter: (text) => text.replace(/\[conceptart:/g, "&#91;conceptart:"),
-  });
+  })
+    // Stripping tags can join text into embed shortcuts before the post parser runs.
+    .replace(/\[conceptart:/g, "&#91;conceptart:");

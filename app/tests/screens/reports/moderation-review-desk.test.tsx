@@ -13,6 +13,7 @@ import * as ContentBox from "@/layout/ContentBox";
 import * as Link from "@/layout/Link";
 import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import { ModerationReviewDesk } from "@/screens/reports/bot-performance/ModerationReviewDesk";
+import sanitize from "@/utils/sanitize";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -367,48 +368,68 @@ it("preserves same-version drafts and clears all draft fields when evidence chan
   );
 });
 
-it("renders target and conversation quotes without resource-loading elements", () => {
-  const query = detail();
-  const markup =
-    '<blockquote author="Quoted author" date="12/08/2026"><strong>Quoted words</strong><img src="https://tracker.example/pixel"><iframe src="https://tracker.example/embed"></iframe><video src="https://tracker.example/video"></video>[conceptart:tracking]</blockquote>';
-  detail.mockReturnValue({
-    ...query,
-    data: {
-      ...query.data,
-      evidence: {
-        ...query.data.evidence,
-        target: { content: "Quoted words", contentMarkup: markup },
-        linkDestinations: [
-          "https://tracker.example/pixel",
-          "https://tracker.example/embed",
-        ],
-        conversation: [
-          {
-            authorId: "subject",
-            displayedSpeakerId: "subject",
-            authorName: "Subject",
-            at: "2026-12-08T12:00:00Z",
-            content: "Quoted words",
-            quotedMarkup: markup,
-            linkDestinations: ["https://tracker.example/context-pixel"],
-          },
-        ],
+it.each([
+  ["direct", "[conceptart:tracking]"],
+  [
+    "split by image",
+    '[concept<img src="https://tracker.example/split-pixel">art:tracking]',
+  ],
+  [
+    "split by iframe",
+    '[concept<iframe src="https://tracker.example/split-embed"></iframe>art:tracking]',
+  ],
+  [
+    "split by link",
+    '[concept<a href="https://tracker.example/split-link">art</a>:tracking]',
+  ],
+])(
+  "renders target and conversation quotes with %s shortcuts as text",
+  (_, shortcut) => {
+    const query = detail();
+    const markup = sanitize(
+      `<blockquote author="Quoted author" date="12/08/2026"><strong>Quoted words</strong><img src="https://tracker.example/pixel"><iframe src="https://tracker.example/embed"></iframe><video src="https://tracker.example/video"></video>${shortcut}</blockquote>`,
+    );
+    detail.mockReturnValue({
+      ...query,
+      data: {
+        ...query.data,
+        evidence: {
+          ...query.data.evidence,
+          target: { content: "Quoted words", contentMarkup: markup },
+          linkDestinations: [
+            "https://tracker.example/pixel",
+            "https://tracker.example/embed",
+          ],
+          conversation: [
+            {
+              authorId: "subject",
+              displayedSpeakerId: "subject",
+              authorName: "Subject",
+              at: "2026-12-08T12:00:00Z",
+              content: "Quoted words",
+              quotedMarkup: markup,
+              linkDestinations: ["https://tracker.example/context-pixel"],
+            },
+          ],
+        },
       },
-    },
-  });
-  const view = render(<ModerationReviewDesk filters={filters} />);
-  fireEvent.click(view.getByRole("button", { name: "Inspect case" }));
-  expect(view.container.querySelectorAll("blockquote strong")).toHaveLength(2);
-  expect(view.getAllByText("Quoted from Quoted author on 12/08/2026")).toHaveLength(2);
-  expect(
-    view.container.querySelector(
-      "img,iframe,video,audio,source,object,embed,conceptart",
-    ),
-  ).toBeNull();
-  expect(view.getByText("https://tracker.example/pixel")).toBeTruthy();
-  expect(view.getByText("https://tracker.example/context-pixel")).toBeTruthy();
-  expect(view.getAllByText("[conceptart:tracking]")).toHaveLength(2);
-});
+    });
+    const view = render(<ModerationReviewDesk filters={filters} />);
+    fireEvent.click(view.getByRole("button", { name: "Inspect case" }));
+    expect(view.container.querySelectorAll("blockquote strong")).toHaveLength(2);
+    expect(view.getAllByText("Quoted from Quoted author on 12/08/2026")).toHaveLength(
+      2,
+    );
+    expect(
+      view.container.querySelector(
+        "img,iframe,video,audio,source,object,embed,conceptart",
+      ),
+    ).toBeNull();
+    expect(view.getByText("https://tracker.example/pixel")).toBeTruthy();
+    expect(view.getByText("https://tracker.example/context-pixel")).toBeTruthy();
+    expect(view.getAllByText("[conceptart:tracking]")).toHaveLength(2);
+  },
+);
 
 it.each([false, true])(
   "restores focus to a desk control when the opener is removed=%s",
