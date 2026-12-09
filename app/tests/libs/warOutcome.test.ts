@@ -128,8 +128,22 @@ describe("computeWarOutcome", () => {
       });
     });
 
-    it("gives a deadline raid to the defender, and a mutual defeat too", () => {
-      expect(outcome(raid).winnerId).toBe("defender");
+    it("awards a deadline raid to the side with more health, and gives ties or mutual defeats to the defender", () => {
+      expect(outcome(raid)).toMatchObject({
+        isDraw: false,
+        status: "ATTACKER_VICTORY",
+        winnerId: "attacker",
+        share: FACTION_RAID_REWARD,
+        winnerTokens: FACTION_RAID_REWARD,
+      });
+      expect(outcome({ ...raid, attackerWarHealth: 30 })).toMatchObject({
+        isDraw: false,
+        status: "DEFENDER_VICTORY",
+        winnerId: "defender",
+        share: 0,
+        winnerTokens: 0,
+      });
+      expect(outcome({ ...raid, attackerWarHealth: 40 }).winnerId).toBe("defender");
       expect(
         outcome({ ...raid, attackerWarHealth: 0, defenderWarHealth: 0 }).winnerId,
       ).toBe("defender");
