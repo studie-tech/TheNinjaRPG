@@ -6,6 +6,102 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
     {
       appearance: {
         version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "olive",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "olive",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "footarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-spikes",
+            color: "black",
+          },
+          {
+            slot: "CHEST",
+            profile: "close-segmented-armour",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "black",
+              trim: "red",
+            },
+          },
+          {
+            slot: "HANDS",
+            profile: "gloves",
+            color: "gray",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "obi",
+            color: "orange",
+          },
+          {
+            slot: "BACK",
+            profile: "long-field-scarf",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              trim: "red",
+            },
+          },
+          {
+            slot: "SHOULDER",
+            profile: "field-shoulder-guards",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              metal: "gray",
+              trim: "red",
+            },
+          },
+          {
+            slot: "ARMS",
+            profile: "armarmour",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "gray",
+            },
+          },
+        ],
+      },
+      files: ["38zpjSGsFIuWvgfy3iyqk.webp", "thumbnail-8NBZUsk6S53MxKm6k0ak5.png"],
+    },
+    {
+      appearance: {
+        version: 1,
         body: "female",
         layers: [
           {
