@@ -4074,6 +4074,493 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         "ai-sprite-20261018-6Epsi6Q6XFmZi2XnV2EUg-main-4df3e91dcac1.webp",
       ],
     },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "black",
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "gray",
+          },
+          {
+            slot: "HANDS",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-T7TYehJfXths45JKAutZe-main-05c6b2e5aa80.webp",
+        "ai-sprite-20261018-T7TYehJfXths45JKAutZe-thumbnail-99202f0704e9.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "black",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "black",
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "HANDS",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "katana",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              trim: "black",
+              leather: "black",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261019-v3-yTHaQ_sdw-JW0C35W-Uo9-main-6ddffd33c551.webp",
+        "ai-sprite-20261019-v3-yTHaQ_sdw-JW0C35W-Uo9-thumbnail-4f1d86bbfbc6.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-wrap",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+              leather: "red",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "black",
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "HANDS",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "belt-double",
+            color: "red",
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-dKEz_VsgZjrfbtxt4ldo8-main-1671c31e4f14.webp",
+        "ai-sprite-20261018-dKEz_VsgZjrfbtxt4ldo8-thumbnail-351e65653d22.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              secondary: "brown",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-wrap",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              secondary: "brown",
+              trim: "black",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "brown",
+          },
+          {
+            slot: "FACE",
+            profile: "mask",
+            color: "black",
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "brown",
+          },
+          {
+            slot: "HANDS",
+            profile: "gloves",
+            color: "black",
+            materialColors: {
+              metal: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "long-field-scarf",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "sword",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              trim: "brown",
+              leather: "brown",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261019-v3-kHYEy1VxYMXj6etdI0LUW-main-31b8c51c1a04.webp",
+        "ai-sprite-20261019-v3-oLHZBrmZhEg2qpchCblNw-main-31b8c51c1a04.webp",
+        "ai-sprite-20261019-v3-oLHZBrmZhEg2qpchCblNw-thumbnail-8f0fdf671bd2.png",
+        "ai-sprite-20261019-v3-kHYEy1VxYMXj6etdI0LUW-thumbnail-8f0fdf671bd2.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "female",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-soft",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "green",
+              secondary: "black",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-coat",
+            color: "green",
+            materialColors: {
+              cloth: "green",
+              secondary: "green",
+              trim: "brown",
+            },
+          },
+          {
+            slot: "HEAD",
+            profile: "rounded-hood",
+            color: "green",
+          },
+          {
+            slot: "HAND_1",
+            profile: "leaf-spear",
+            color: "brown",
+            materialColors: {
+              wood: "brown",
+              metal: "silver",
+              leather: "black",
+              trim: "gray",
+            },
+          },
+        ],
+      },
+      files: [
+        "content-K3PiEiOZOkYKFCwVtHhT3-0.webp",
+        "thumbnail-HC7ILE4Kl0gbYMuvaC5CW.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "long-sleeved-field-coat",
+            color: "black",
+            materialColors: {
+              cloth: "black",
+              secondary: "black",
+              trim: "black",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "neck-wrap",
+            color: "black",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-knot",
+            color: "black",
+          },
+          {
+            slot: "beard",
+            profile: "beard-stubble",
+            color: "black",
+          },
+          {
+            slot: "BELT",
+            profile: "belt-double",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+            },
+          },
+        ],
+      },
+      files: [
+        "content-0V_CpyH3J27X49WFr_gHR-0.webp",
+        "thumbnail-DR2ABx4bAgudtZcLkOqxn.png",
+      ],
+    },
   ];
 
 /** Keep field clothing, wraps and held equipment independently selectable on authored NPCs. */
