@@ -11,6 +11,89 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           {
             slot: "body",
             profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-high-spikes",
+            color: "orange",
+          },
+          {
+            slot: "legs",
+            profile: "loose-field-trousers",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              secondary: "brown",
+              trim: "red",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "boots",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              secondary: "gold",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "open-field-vest",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              leather: "gold",
+              secondary: "black",
+            },
+          },
+          {
+            slot: "BELT",
+            profile: "hanging-side-sash",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              trim: "red",
+            },
+          },
+          {
+            slot: "WRISTS",
+            profile: "cloth-wrist-wraps",
+            color: "red",
+            materialColors: {
+              leather: "red",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "flame-fists",
+            color: "flame",
+            materialColors: {
+              gem: "flame",
+              secondary: "flame-core",
+            },
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-ZhpzON3NSg4ySyMdmDo2Z-main-5d605ceaaee4.webp",
+        "ai-sprite-20261018-ZhpzON3NSg4ySyMdmDo2Z-thumbnail-62ad3e9f801c.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
             color: "olive",
           },
           {
