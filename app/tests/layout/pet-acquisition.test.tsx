@@ -335,6 +335,100 @@ for (const collectionUnavailable of [false, true]) {
   );
 }
 
+it("loads a newly adopted companion rather than showing the active one in its place", async () => {
+  const active = {
+    id: "active",
+    name: "Existing",
+    rank: 1,
+    avatar: "/existing.webp",
+    artRank: 1,
+    generationStatus: "READY",
+  };
+  let claimed:
+    | (RouterInputs["pets"]["acquirePet"] & {
+        id: string;
+        rank: number;
+        avatar: string | null;
+        artRank: number;
+        generationStatus: string;
+      })
+    | null = null;
+  const claimedRead = deferred<void>();
+  const generation = deferred<void>();
+  const generate = vi.fn(async () => {
+    await generation.promise;
+    return { success: true, message: "Appearance ready" };
+  });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const trpcClient = fakeTrpcClient(async (path, input) => {
+    if (path === "pets.acquirePet") {
+      claimed = {
+        ...(input as RouterInputs["pets"]["acquirePet"]),
+        id: "new-companion",
+        rank: 1,
+        avatar: null,
+        artRank: 0,
+        generationStatus: "PENDING",
+      };
+      return { success: true, message: "Companion adopted", petId: claimed.id };
+    }
+    if (path === "pets.generateAppearance") return generate();
+    if (path === "pets.getGenerationStatus")
+      return petGenerationStatus([active, ...(claimed ? [claimed] : [])]);
+    if (path !== "pets.getPet") throw new Error(`Unexpected procedure ${path}`);
+    const isClaimedRead =
+      (input as RouterInputs["pets"]["getPet"])?.petId === "new-companion";
+    if (isClaimedRead) await claimedRead.promise;
+    return {
+      pet: isClaimedRead ? claimed : active,
+      pets: [active, ...(claimed ? [claimed] : [])],
+      activePetId: active.id,
+      slots: 4,
+      maxSlots: 6,
+      dayKey,
+      options,
+      optionCount: 3,
+      replacementCost: 30,
+      replacementSilverCost: 50,
+      canAcquire: true,
+      generationLimit: 3,
+      remainingGenerations: 3,
+      generationRetryAt: null,
+    };
+  });
+  try {
+    const view = render(
+      <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+        <PetAcquisition />
+      </TrpcTestProviders>,
+    );
+    await view.findByRole("group", { name: "Species" });
+    chooseFirstTraits(view);
+    fireEvent.change(view.getByLabelText("Companion name"), {
+      target: { value: "Miso" },
+    });
+    fireEvent.click(view.getByRole("radio", { name: "Male" }));
+    fireEvent.click(
+      view.getByRole("button", { name: "Confirm Form a new bond for 30 reputation?" }),
+    );
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    // The active companion's read stays behind until the new companion's own arrives.
+    expect(view.getByText("Forming your new bond...")).toBeDefined();
+    expect(view.queryByText("Existing")).toBeNull();
+    expect(view.queryByRole("link", { name: "Open pet profile" })).toBeNull();
+    claimedRead.resolve();
+    const profile = await view.findByRole("link", { name: "Open pet profile" });
+    expect(profile.getAttribute("href")).toBe("/profile?tab=pet&petId=new-companion");
+    expect(view.getByRole("heading", { name: "Miso" })).toBeDefined();
+  } finally {
+    claimedRead.resolve();
+    generation.resolve();
+    queryClient.clear();
+  }
+});
+
 it.each(["returned failure", "transport error"])(
   "refreshes companion data without fetching the profile after an appearance %s",
   async (outcome) => {
@@ -608,6 +702,54 @@ it("paces a portrait being painted from its server start and admits a slow one",
   }
 });
 
+it("paces a retried portrait from its new request rather than the expired attempt", async () => {
+  const expired = {
+    id: "saved",
+    name: "Miso",
+    rank: 1,
+    avatar: null,
+    artRank: 0,
+    generationStatus: "GENERATING",
+    generationStartedAt: new Date(Date.now() - 10 * 60_000),
+    paletteIndex: options.palettes[0]!.index,
+    characteristicIndex: options.characteristics[0]!.index,
+    auraIndex: options.auras[0]!.index,
+  };
+  const generation = deferred<unknown>();
+  const { view, queryClient, updateData } = renderAcquisition(
+    {
+      pet: expired,
+      pets: [expired],
+      activePetId: expired.id,
+      generationRetryAt: new Date(Date.now() - 1000),
+    },
+    () => generation.promise,
+  );
+  try {
+    fireEvent.click(await view.findByRole("button", { name: "Retry appearance" }));
+    const dialog = await view.findByRole("dialog", {
+      name: "Choose companion appearance",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Generate appearance" }),
+    );
+    await view.findByText(/Painting Miso's portrait/);
+    expect(view.getByText("Usually ready in about 20 seconds")).toBeDefined();
+    expect(view.queryByText("Almost there")).toBeNull();
+    // The new attempt's server start takes over once it is read.
+    const retried = { ...expired, generationStartedAt: new Date(Date.now() - 12_000) };
+    await updateData({
+      pet: retried,
+      pets: [retried],
+      generationRetryAt: new Date(Date.now() + 60_000),
+    });
+    await waitFor(() => expect(view.getByText(/^[78] s left$/)).toBeDefined());
+  } finally {
+    generation.resolve({ success: true, message: "Appearance ready" });
+    queryClient.clear();
+  }
+});
+
 it("preserves the current draft when a claimed species is removed from the offers", async () => {
   const { view, queryClient, updateData } = renderAcquisition({});
   try {
@@ -634,6 +776,45 @@ it("preserves the current draft when a claimed species is removed from the offer
     expect(view.getByText("Step 5 of 5")).toBeDefined();
     fireEvent.click(view.getByRole("button", { name: "Back" }));
     expect((view.getAllByRole("radio")[0] as HTMLInputElement).checked).toBe(true);
+  } finally {
+    queryClient.clear();
+  }
+});
+
+it("sends the naming step back to an earlier trait a refresh no longer offers", async () => {
+  const { view, queryClient, mutations, updateData } = renderAcquisition({});
+  try {
+    await view.findByRole("group", { name: "Species" });
+    chooseFirstTraits(view);
+    fireEvent.change(view.getByLabelText("Companion name"), {
+      target: { value: "Miso" },
+    });
+    fireEvent.click(view.getByRole("radio", { name: "Male" }));
+    await updateData({ options: { ...options, species: options.species.slice(1) } });
+    const missing = () => view.container.querySelector("#pet-step-missing");
+    await waitFor(() =>
+      expect(missing()?.textContent).toBe("Choose a species again to continue."),
+    );
+    const meet = view.getByRole("button", { name: "Meet my first companion" });
+    expect(meet.getAttribute("aria-disabled")).toBe("true");
+    expect(meet.getAttribute("aria-describedby")).toBe("pet-step-missing");
+    fireEvent.click(meet);
+    expect(view.getByRole("group", { name: "Species" })).toBeDefined();
+    expect(missing()?.textContent).toBe("Choose a species to continue.");
+    expect(missing()?.className).toContain("animate-tutorial-nudge");
+    expect(mutations).not.toHaveBeenCalled();
+    fireEvent.click(view.getAllByRole("radio")[0]!);
+    for (let step = 0; step < 4; step++)
+      fireEvent.click(view.getByRole("button", { name: "Continue" }));
+    expect((view.getByLabelText("Companion name") as HTMLInputElement).value).toBe(
+      "Miso",
+    );
+    expect(missing()).toBeNull();
+    expect(
+      view
+        .getByRole("button", { name: "Meet my first companion" })
+        .getAttribute("aria-disabled"),
+    ).toBeNull();
   } finally {
     queryClient.clear();
   }

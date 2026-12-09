@@ -312,7 +312,8 @@ export function PetAcquisition() {
       </ContentBox>
     );
 
-  const pet = data.pet;
+  // While a just-claimed companion loads, the previous read's companion is not it.
+  const pet = !acquiredPetId || data.pet?.id === acquiredPetId ? data.pet : null;
   const selectedTraits = traitStages.map((trait) =>
     data.options[trait.options].find(
       (option) => petTraitValue(option) === selection[trait.field],
@@ -322,6 +323,10 @@ export function PetAcquisition() {
   const hasSelection =
     selectedTraits.every(Boolean) && name.trim().length > 0 && gender !== null;
   const canMeetPet = data.canAcquire && canAfford && hasSelection && !isBusy;
+  // An earlier trait the naming step lacks, such as a species a refresh no longer offers.
+  const missingTrait = activeTrait
+    ? undefined
+    : traitStages.find((_, index) => !selectedTraits[index]);
   // What the open step still needs, shown beside its dimmed button.
   const missingChoice = isBusy
     ? null
@@ -329,9 +334,16 @@ export function PetAcquisition() {
       ? selectedTraits[stage]
         ? null
         : `Choose ${activeTrait.prompt} to continue.`
-      : getMissingIdentity(name, gender);
+      : missingTrait
+        ? `Choose ${missingTrait.prompt} again to continue.`
+        : getMissingIdentity(name, gender);
   /** Answer a press on a dimmed step button: shake its hint and move to the missing choice. */
   const pressMissing = () => {
+    if (missingTrait) {
+      changeStage(traitStages.indexOf(missingTrait));
+      setMissingPresses(1);
+      return;
+    }
     setMissingPresses((previous) => previous + 1);
     const missing = activeTrait
       ? document.querySelector<HTMLInputElement>(
@@ -379,6 +391,11 @@ export function PetAcquisition() {
   const retryAt = data.generationRetryAt;
   const canRetry =
     pet && !appearanceReady && (retryAt === null || retryAt.getTime() <= Date.now());
+  // A retryable attempt's start belongs to the expired attempt, not the one being requested.
+  const paintingStartedAt =
+    pet?.generationStatus === "GENERATING" && pet.generationStartedAt && !canRetry
+      ? pet.generationStartedAt.getTime() + timeDiff
+      : null;
   // Keep a final in-flight attempt pending until it finishes or its server lease expires.
   const needsAppearanceSupport =
     pet &&
@@ -538,12 +555,9 @@ export function PetAcquisition() {
                     </li>
                   </ol>
                   <PetPaintingProgress
+                    key={paintingStartedAt ?? "requested"}
                     petName={pet.name}
-                    startedAt={
-                      pet.generationStatus === "GENERATING" && pet.generationStartedAt
-                        ? pet.generationStartedAt.getTime() + timeDiff
-                        : null
-                    }
+                    startedAt={paintingStartedAt}
                   />
                 </div>
               ) : appearanceReady ? (
