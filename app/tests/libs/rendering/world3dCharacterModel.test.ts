@@ -27,6 +27,10 @@ import {
   characterEquipmentSockets,
   sampleCharacterEquipment,
 } from "@/libs/rendering/world3d/characterEquipment";
+import {
+  composeCharacterGroundMotion,
+  configureCharacterGroundContact,
+} from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
 
@@ -60,104 +64,180 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
-  it.each([
-    ["headAttach", undefined],
-    ["hand_r", false],
-    ["hand_l", false],
-  ] as const)("keeps worn pieces on %s", (bone, fixedDrop) => {
+  it("keeps CPU skinning and crowd bone tables on the same grounded pose", () => {
     const rig = template(),
-      source = new Group(),
-      hat = new Group(),
-      fixed = new Group(),
-      geometry = new BoxGeometry(0.7, 0.2, 0.7),
-      material = new MeshStandardMaterial();
-    rig.hand.name = bone;
-    hat.name = "Hat";
-    fixed.name = "Fixed accessory";
-    hat.position.y = 0.14;
-    hat.add(new Mesh(geometry, material));
-    source.add(hat, fixed);
-    const local = hat.position.clone(),
       actor = createCharacterModel(rig.root, [
         { root: rig.root, meshes: [rig.mesh], attachments: [] },
+      ]);
+    actor.root.position.set(2, 3, -4);
+    configureCharacterGroundContact(actor.root);
+    const source = "e".repeat(64),
+      base = new AnimationClip("die", 1, [
+        new NumberKeyframeTrack("hip.position[y]", [0, 1], [0, -1.02]),
+      ]),
+      clip = composeCharacterGroundMotion(base, source, [
         {
-          root: source,
-          meshes: [],
-          attachments: [
-            {
-              node: hat,
-              bone,
-              dropOnDefeat: bone === "headAttach" ? true : undefined,
-            },
-            { node: fixed, bone, dropOnDefeat: fixedDrop },
-          ],
+          version: 1,
+          motions: {
+            die: [{ source, times: [0, 1], heights: [0, 0.04] }],
+          },
         },
       ]),
-      dropped = actor.root.getObjectByName("Hat")!,
-      attached = actor.root.getObjectByName("Fixed accessory")!,
-      head = actor.root.getObjectByName(bone)!,
-      mixer = new AnimationMixer(actor.root),
-      rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI),
-      clip = new AnimationClip("die", 1, [
-        new NumberKeyframeTrack(`${bone}.position[y]`, [0, 1], [1, 0.05]),
-        new QuaternionKeyframeTrack(
-          `${bone}.quaternion`,
-          [0, 1],
-          [0, 0, 0, 1, ...rotation.toArray()],
-        ),
-      ]),
-      action = mixer.clipAction(clip);
-    action.setLoop(LoopOnce, 1);
+      mixer = new AnimationMixer(actor.root);
+    const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
     action.clampWhenFinished = true;
     action.play();
-    const sample = (seconds: number) => {
-      action.enabled = true;
-      action.paused = false;
-      mixer.setTime(seconds);
-      sampleCharacterEquipment(actor.root, mixer, clip, seconds);
-      actor.root.updateMatrixWorld(true);
-    };
-    try {
-      expect(characterEquipmentSockets(actor.root)).toEqual([dropped]);
-      sample(1);
-      expect(dropped.parent).toBe(actor.root);
-      expect(attached.parent).toBe(head);
-      const mesh = dropped.children[0] as Mesh,
-        positions = geometry.getAttribute("position"),
-        point = new Vector3();
-      let minimum = Infinity;
-      for (let i = 0; i < positions.count; i++)
-        minimum = Math.min(
-          minimum,
-          point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld).y,
+    mixer.setTime(1);
+    actor.root.updateMatrixWorld(true);
+    const points: Vector3[] = [];
+    actor.root.traverseVisible((node) => {
+      if (node instanceof SkinnedMesh)
+        points.push(
+          node.getVertexPosition(0, new Vector3()).applyMatrix4(node.matrixWorld),
         );
-      expect(minimum).toBeCloseTo(0.01, 5);
-      // Hand releases can land on either side; the original headgear has a rightward fall.
-      const x = new Vector3().setFromMatrixPosition(mesh.matrixWorld).x;
-      expect(bone === "headAttach" ? x : Math.abs(x)).toBeGreaterThan(
-        bone === "headAttach" ? 0.3 : 0.1,
-      );
-      sample(0.1);
-      expect(dropped.parent).toBe(head);
-      expect(dropped.position.toArray()).toEqual(local.toArray());
-      expect(attached.parent).toBe(head);
-      expect(hat.parent).toBe(source);
-      expect(hat.position.toArray()).toEqual(local.toArray());
-      const atlas = createCharacterPoseAtlas(actor, [clip]);
-      try {
-        expect(atlas.attachments.has(dropped)).toBe(true);
-        expect(dropped.parent).toBe(head);
-      } finally {
-        atlas.dispose();
-      }
+    });
+    expect(points).toHaveLength(1);
+    expect(points[0]!.y).toBeCloseTo(3.02);
+    expect(actor.root.position.toArray()).toEqual([2, 3, -4]);
+    mixer.stopAllAction();
+    const atlas = createCharacterPoseAtlas(actor, [clip]);
+    try {
+      const sample = atlas.sample("die", 1, false),
+        matrix = new Matrix4().fromArray(
+          atlas.texture.image.data as Float32Array,
+          sample.x * atlas.texture.image.width * 4 + 16,
+        );
+      expect(new Vector3(0, 1, 0).applyMatrix4(matrix).y).toBeCloseTo(0.02);
+      expect(rig.root.getObjectByName("character_ground_contact")).toBeUndefined();
+      expect(rig.hip.position.y).toBe(0);
     } finally {
-      mixer.stopAllAction();
+      atlas.dispose();
       mixer.uncacheRoot(actor.root);
       actor.dispose();
-      geometry.dispose();
-      material.dispose();
+      rig.mesh.skeleton.dispose();
+      rig.mesh.geometry.dispose();
+      (rig.mesh.material as MeshStandardMaterial).dispose();
     }
   });
+  it.each([
+    ["headAttach", undefined, false],
+    ["hand_r", false, false],
+    ["hand_l", false, false],
+    ["hand_r", false, true],
+  ] as const)(
+    "keeps worn pieces on %s (fixed %s, grounded %s)",
+    (bone, fixedDrop, grounded) => {
+      const rig = template(),
+        source = new Group(),
+        hat = new Group(),
+        fixed = new Group(),
+        geometry = new BoxGeometry(0.7, 0.2, 0.7),
+        material = new MeshStandardMaterial();
+      rig.hand.name = bone;
+      hat.name = "Hat";
+      fixed.name = "Fixed accessory";
+      hat.position.y = 0.14;
+      hat.add(new Mesh(geometry, material));
+      source.add(hat, fixed);
+      const local = hat.position.clone(),
+        actor = createCharacterModel(rig.root, [
+          { root: rig.root, meshes: [rig.mesh], attachments: [] },
+          {
+            root: source,
+            meshes: [],
+            attachments: [
+              {
+                node: hat,
+                bone,
+                dropOnDefeat: bone === "headAttach" ? true : undefined,
+              },
+              { node: fixed, bone, dropOnDefeat: fixedDrop },
+            ],
+          },
+        ]),
+        dropped = actor.root.getObjectByName("Hat")!,
+        attached = actor.root.getObjectByName("Fixed accessory")!,
+        head = actor.root.getObjectByName(bone)!,
+        mixer = new AnimationMixer(actor.root),
+        rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI),
+        bodyClip = new AnimationClip("die", 1, [
+          new NumberKeyframeTrack(`${bone}.position[y]`, [0, 1], [1, 0.05]),
+          new QuaternionKeyframeTrack(
+            `${bone}.quaternion`,
+            [0, 1],
+            [0, 0, 0, 1, ...rotation.toArray()],
+          ),
+        ]);
+      if (grounded) configureCharacterGroundContact(actor.root);
+      const motionHash = "e".repeat(64),
+        clip = composeCharacterGroundMotion(
+          bodyClip,
+          motionHash,
+          grounded
+            ? [
+                {
+                  version: 1,
+                  motions: {
+                    die: [{ source: motionHash, times: [0, 1], heights: [0, 0.05] }],
+                  },
+                },
+              ]
+            : [],
+        ),
+        action = mixer.clipAction(clip);
+      action.setLoop(LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.play();
+      const sample = (seconds: number) => {
+        action.enabled = true;
+        action.paused = false;
+        mixer.setTime(seconds);
+        sampleCharacterEquipment(actor.root, mixer, clip, seconds);
+        actor.root.updateMatrixWorld(true);
+      };
+      try {
+        expect(characterEquipmentSockets(actor.root)).toEqual([dropped]);
+        sample(1);
+        expect(dropped.parent).toBe(actor.root);
+        expect(attached.parent).toBe(head);
+        if (grounded) expect(head.getWorldPosition(new Vector3()).y).toBeCloseTo(0.1);
+        const mesh = dropped.children[0] as Mesh,
+          positions = geometry.getAttribute("position"),
+          point = new Vector3();
+        let minimum = Infinity;
+        for (let i = 0; i < positions.count; i++)
+          minimum = Math.min(
+            minimum,
+            point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld).y,
+          );
+        expect(minimum).toBeCloseTo(0.01, 5);
+        // Hand releases can land on either side; the original headgear has a rightward fall.
+        const x = new Vector3().setFromMatrixPosition(mesh.matrixWorld).x;
+        expect(bone === "headAttach" ? x : Math.abs(x)).toBeGreaterThan(
+          bone === "headAttach" ? 0.3 : 0.1,
+        );
+        sample(0.1);
+        expect(dropped.parent).toBe(head);
+        expect(dropped.position.toArray()).toEqual(local.toArray());
+        expect(attached.parent).toBe(head);
+        expect(hat.parent).toBe(source);
+        expect(hat.position.toArray()).toEqual(local.toArray());
+        const atlas = createCharacterPoseAtlas(actor, [clip]);
+        try {
+          expect(atlas.attachments.has(dropped)).toBe(true);
+          expect(dropped.parent).toBe(head);
+        } finally {
+          atlas.dispose();
+        }
+      } finally {
+        mixer.stopAllAction();
+        mixer.uncacheRoot(actor.root);
+        actor.dispose();
+        geometry.dispose();
+        material.dispose();
+      }
+    },
+  );
   it("batches equivalent label encodings and leased materials without reading pixels, keeping different samplers separate", () => {
     const rig = template(),
       garment = template();

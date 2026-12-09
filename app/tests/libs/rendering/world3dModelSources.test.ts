@@ -641,3 +641,55 @@ it("reuses full geometry for absent detail levels without changing dyes or cover
   );
   actor.dispose();
 });
+
+it.each(["male", "female"] as const)(
+  "composes initial %s outfit contact without fetching additional media",
+  async (body) => {
+    const f = setup(),
+      motions = nativeCharacterAnimations();
+    f.body.variants[body].animations = motions;
+    const original = f.mediaRead.getMockImplementation()!;
+    f.mediaRead.mockImplementation((reference) => {
+      const lease = original(reference);
+      return {
+        ...lease,
+        resource: lease.resource.then((model) => {
+          model.scene.userData.characterGroundContact = {
+            version: 1,
+            motions: {
+              walk: [
+                {
+                  source: motions.walk.sha256,
+                  times: [0, 0.5, 1],
+                  heights: [0, 0.03, 0],
+                },
+              ],
+            },
+          };
+          return model;
+        }),
+      };
+    });
+    const actor = await loadCharacterModelAppearance(
+      { ...appearance, body },
+      "walk",
+      new AbortController().signal,
+      {
+        profiles: new Map([
+          ["body", f.body],
+          ["shirt", f.shirt],
+        ]),
+      },
+    );
+    expect(actor.clip.tracks.at(-1)?.name).toBe("character_ground_contact.position[y]");
+    expect(actor.root.getObjectByName("character_ground_contact")).toBeTruthy();
+    expect(
+      actor.animationSources &&
+        "contacts" in actor.animationSources &&
+        actor.animationSources.contacts?.length,
+    ).toBe(2);
+    expect(f.mediaRead).toHaveBeenCalledTimes(3);
+    actor.dispose();
+    expect(f.releases.every((release) => release.mock.calls.length === 1)).toBe(true);
+  },
+);

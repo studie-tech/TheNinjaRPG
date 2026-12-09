@@ -1,11 +1,16 @@
 import type { AnimationClip, Camera, Matrix4 } from "three";
 import { Group } from "three";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import { acquireCharacterModelAnimation } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
+import { composeCharacterGroundMotion } from "@/libs/rendering/world3d/characterGroundContact";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
-import type { CharacterModelDetail } from "@/validators/characterModel";
+import type {
+  CharacterModelAnimations,
+  CharacterModelDetail,
+} from "@/validators/characterModel";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
@@ -81,7 +86,14 @@ export const createCharacterMotionCrowds = async (
             matching.map((other) => {
               const clip = family.clips.get(other);
               if (!clip) throw new Error("Character crowd motion is unavailable");
-              return [clip.name, clip] as const;
+              const sources = model.animationSources;
+              // Each geometry tier owns its clearance; body and cloth downloads stay shared.
+              const fitted = composeCharacterGroundMotion(
+                clip,
+                family.motions[clip.name as keyof CharacterModelAnimations].sha256,
+                sources && "motions" in sources ? sources.contacts : [],
+              );
+              return [clip.name, fitted] as const;
             }),
           ).values(),
         ];
@@ -160,6 +172,7 @@ export const createCharacterMotionCrowds = async (
         const family: Family = {
           appearance: look.appearance,
           clips: new Map(),
+          motions: motionReferences[look.appearance.body],
           failures: new Map(),
         };
         families[index] = family;
@@ -173,6 +186,10 @@ export const createCharacterMotionCrowds = async (
         let transferred = false;
         try {
           signal.throwIfAborted();
+          const sources = initial.animationSources;
+          family.motions =
+            (sources && "motions" in sources ? sources.motions : sources) ??
+            family.motions;
           const clips = await Promise.all(
             names.map(async (name) => {
               const lease = acquireCharacterModelAnimation(
@@ -249,6 +266,7 @@ type Geometry = {
 type Family = {
   appearance: SpriteAppearance;
   clips: Map<CharacterAnimationName, AnimationClip>;
+  motions: CharacterModelAnimations;
   geometry?: Geometry;
   failures: Map<CharacterModelDetail, number>;
   desired?: CharacterModelDetail;

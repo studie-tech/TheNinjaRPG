@@ -1,0 +1,161 @@
+import type { Object3D } from "three";
+import { AnimationClip, Group, LinearInterpolant, NumberKeyframeTrack } from "three";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { z } from "zod";
+import { characterAnimationNames } from "@/validators/characterSprites";
+
+const groundNode = "character_ground_contact";
+const groundTrack = `${groundNode}.position[y]`;
+const curveValidator = z
+  .object({
+    source: z.string().regex(/^[a-f0-9]{64}$/),
+    times: z.array(z.number().min(0).max(30)).min(2).max(1801),
+    heights: z.array(z.number().min(0).max(0.5)).min(2).max(1801),
+  })
+  .refine(
+    ({ times, heights }) =>
+      times.length === heights.length &&
+      times[0] === 0 &&
+      times.at(-1)! > 0 &&
+      times.every(
+        (time, index) => !index || Math.fround(time) > Math.fround(times[index - 1]!),
+      ) &&
+      heights.some((height) => height > 0),
+    "Ground contact needs ordered matching keys and a positive clearance.",
+  );
+const contactValidator = z
+  .object({
+    version: z.literal(1),
+    motions: z.partialRecord(
+      z.enum(characterAnimationNames.filter((name) => name !== "stand")),
+      z
+        .array(curveValidator)
+        .min(1)
+        .max(16)
+        .refine(
+          (curves) =>
+            new Set(curves.map((curve) => curve.source)).size === curves.length,
+        ),
+    ),
+  })
+  .refine(({ motions }) => {
+    const curves = Object.values(motions).flat();
+    return (
+      curves.length > 0 &&
+      curves.length <= 32 &&
+      curves.reduce((sum, curve) => sum + curve.times.length, 0) <= 8192
+    );
+  }, "Ground contact exceeds the model's keyframe budget.")
+  .refine(
+    ({ motions }) =>
+      ["idle", "walk", "combat"].every((name) =>
+        (motions[name as keyof typeof motions] ?? []).every(
+          (curve) => Math.abs(curve.heights[0]! - curve.heights.at(-1)!) <= 0.001,
+        ),
+      ),
+    "Looping ground contact must return to its starting height.",
+  );
+const inspected = new WeakMap<GLTF, CharacterGroundContact | null>();
+const composed = new WeakMap<AnimationClip, ClipCache>();
+const ungrounded = new WeakMap<AnimationClip, AnimationClip>();
+
+/** Read baked outfit clearance once per media lease, without scanning animated geometry. */
+export const readCharacterGroundContact = (model: GLTF) => {
+  if (inspected.has(model)) return inspected.get(model) ?? undefined;
+  const raw = model.scene.userData.characterGroundContact;
+  const contact = raw === undefined ? undefined : contactValidator.parse(raw);
+  if (contact && model.scene.getObjectByName(groundNode))
+    throw new Error("Character ground-contact node is reserved.");
+  inspected.set(model, contact ?? null);
+  return contact;
+};
+
+/** Keep map placement on the caller's root while body, garments and attachments settle together. */
+export const configureCharacterGroundContact = (root: Object3D) => {
+  if (root.getObjectByName(groundNode))
+    throw new Error("Character ground-contact node is reserved.");
+  const contact = new Group();
+  contact.name = groundNode;
+  contact.add(...root.children);
+  root.add(contact);
+};
+
+/** Compose a conservative shared clearance envelope, leaving the leased body clip unchanged. */
+export const composeCharacterGroundMotion = (
+  body: AnimationClip,
+  source: string,
+  contacts: readonly CharacterGroundContact[] = [],
+) => {
+  const curves = contacts.flatMap((contact) => {
+    const variants =
+      contact.motions[body.name as keyof CharacterGroundContact["motions"]];
+    if (!variants) return [];
+    const curve = variants.find((candidate) => candidate.source === source);
+    if (!curve || Math.abs(curve.times.at(-1)! - body.duration) > 1e-5)
+      throw new Error("Ground contact does not match the selected body motion.");
+    return [curve];
+  });
+  if (!curves.length) {
+    if (!body.tracks.some((track) => track.name === groundTrack)) return body;
+    let plain = ungrounded.get(body);
+    if (!plain) {
+      plain = new AnimationClip(
+        body.name,
+        body.duration,
+        body.tracks.filter((track) => track.name !== groundTrack),
+        body.blendMode,
+      );
+      ungrounded.set(body, plain);
+    }
+    return plain;
+  }
+  let cache = composed.get(body);
+  if (!cache) {
+    cache = { next: new WeakMap() };
+    composed.set(body, cache);
+  }
+  for (const curve of new Set(curves)) {
+    let child = cache.next.get(curve);
+    if (!child) {
+      child = { next: new WeakMap() };
+      cache.next.set(curve, child);
+    }
+    cache = child;
+  }
+  if (cache.clip) return cache.clip;
+  const times = [
+    ...new Set(
+      curves.flatMap((curve) =>
+        curve.times.map((time) => Math.fround(Math.min(time, body.duration))),
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  const samples = curves.map(
+    (curve) =>
+      new LinearInterpolant(
+        new Float32Array(curve.times),
+        new Float32Array(curve.heights),
+        1,
+      ),
+  );
+  // The chord between maxima bounds crossing linear curves without per-frame contact tests.
+  const heights = times.map((time) =>
+    Math.max(...samples.map((sample) => sample.evaluate(time)[0]!)),
+  );
+  cache.clip = new AnimationClip(
+    body.name,
+    body.duration,
+    [
+      ...body.tracks.filter((track) => track.name !== groundTrack),
+      new NumberKeyframeTrack(groundTrack, times, heights),
+    ],
+    body.blendMode,
+  );
+  return cache.clip;
+};
+
+export type CharacterGroundContact = z.infer<typeof contactValidator>;
+type ClipCache = {
+  next: WeakMap<z.infer<typeof curveValidator>, ClipCache>;
+  clip?: AnimationClip;
+};
