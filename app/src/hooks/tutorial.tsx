@@ -24,6 +24,7 @@ import {
   getTutorialCombatGuidance,
   getTutorialRewindStepIndex,
   getTutorialStepPath,
+  hasStruckThisRound,
   TUTORIAL_ANY_PAGE,
   TUTORIAL_COMBAT_TILE_ID,
   type TutorialCombatCoaching,
@@ -43,7 +44,10 @@ import {
 
 /** Steps the hands-on combat lesson replaces with live guidance once the fight is on. */
 const GUIDED_COMBAT_STEP_IDS = ["combat-fight", "arena-fight", "mission-find-pup"];
-/** Guided fights that coach from the first turn: the player has been shown a turn before. */
+/**
+ * Guided fights that point out only their first strike and coach from there on: the player
+ * has been shown a whole turn before.
+ */
 const COACHED_COMBAT_STEP_IDS = ["mission-find-pup"];
 /** Title of a lost lesson's rematch, whose advice stays on screen beside the fight. */
 export const TUTORIAL_REMATCH_TITLE = "Rematch";
@@ -171,9 +175,13 @@ export const useTutorialStep = () => {
       (action) => getActionSelectionId(action) === selectedActionId,
     )?.id;
     // Everyone acts once a round, so from round 2 the player has played a turn under
-    // instruction; from then on, and in a fight that instructs no turn, they choose and are
-    // only coached.
-    if (battle.round > 1 || COACHED_COMBAT_STEP_IDS.includes(staticStep.id)) {
+    // instruction; from then on, and in a fight that points out only its first strike once
+    // that has landed, they choose and are only coached.
+    if (
+      battle.round > 1 ||
+      (COACHED_COMBAT_STEP_IDS.includes(staticStep.id) &&
+        hasStruckThisRound(actions, battle.round))
+    ) {
       const coaching = getTutorialCombatCoaching({
         isPlayersTurn,
         distanceToEnemy,
@@ -181,8 +189,7 @@ export const useTutorialStep = () => {
         selectedActionId: selectedId,
         options,
       });
-      if (coaching.kind === "coach")
-        return { ...coaching, isOpening: battle.round === 1 };
+      if (coaching.kind === "coach") return coaching;
     }
     return {
       ...getTutorialCombatGuidance({
@@ -192,6 +199,10 @@ export const useTutorialStep = () => {
         options,
       }),
       distanceToEnemy,
+      // Nothing done yet: the fight's opening words lead its first instruction.
+      isOpening:
+        battle.round === 1 &&
+        !actions.some((action) => action.lastUsedRound === battle.round),
     };
   })();
   // Primitive fields, so the step below keeps its identity between renders
@@ -212,6 +223,8 @@ export const useTutorialStep = () => {
     combatGuidance && "distanceToEnemy" in combatGuidance
       ? combatGuidance.distanceToEnemy
       : null;
+  const isGuidanceOpening =
+    !!combatGuidance && "isOpening" in combatGuidance && combatGuidance.isOpening;
   // The coaching as one value, so the step below changes only when its words do.
   const coachingKey =
     combatGuidance?.kind === "coach" ? JSON.stringify(combatGuidance) : undefined;
@@ -299,7 +312,7 @@ export const useTutorialStep = () => {
         : battleOver;
     }
     if (coachingKey) {
-      return getCoachedCombatStep(staticStep, JSON.parse(coachingKey) as FightCoaching);
+      return describeCoachedTurn(staticStep, JSON.parse(coachingKey) as FightCoaching);
     }
     // Until the battle shows whose turn it is (loading, or between rounds), a fight
     // begun from another page keeps its lesson here rather than pointing back there.
@@ -323,7 +336,12 @@ export const useTutorialStep = () => {
             actionName: guidanceActionName,
             reason: guidanceReason,
           };
-    return getGuidedCombatStep(staticStep, guidance, guidanceDistance);
+    return getGuidedCombatStep(
+      staticStep,
+      guidance,
+      guidanceDistance,
+      isGuidanceOpening,
+    );
   }, [
     staticStep,
     way,
@@ -335,6 +353,7 @@ export const useTutorialStep = () => {
     guidanceActionName,
     guidanceReason,
     guidanceDistance,
+    isGuidanceOpening,
     coachingKey,
   ]);
 
@@ -518,8 +537,29 @@ const getWayStep = (
   gameMenuLead: typeof step.wayLead === "string" ? step.wayLead : way.lead,
 });
 
-/** The combat lesson's live instruction, worded for what the player should do now. */
+/**
+ * The combat lesson's live instruction, worded for what the player should do now. A fight
+ * with opening words says them in place of its first instruction's explanation, until the
+ * player does something: the action line names the control, and a phone keeps the
+ * battlefield in view below a short lesson.
+ */
 const getGuidedCombatStep = (
+  step: TutorialStepConfig,
+  guidance: TutorialCombatGuidance | { kind: "auto" },
+  distanceToEnemy: number | null,
+  isOpening: boolean,
+): TutorialStepConfig => {
+  const guided = describeGuidedTurn(step, guidance, distanceToEnemy);
+  if (!isOpening || !step.fightOpening || guidance.kind !== "select") return guided;
+  return {
+    ...guided,
+    title: step.fightOpening.title,
+    description: step.fightOpening.lead,
+  };
+};
+
+/** The instruction for one moment of a guided turn. */
+const describeGuidedTurn = (
   step: TutorialStepConfig,
   guidance: TutorialCombatGuidance | { kind: "auto" },
   distanceToEnemy: number | null,
@@ -609,29 +649,11 @@ const getGuidedCombatStep = (
 };
 
 /**
- * The combat lesson once the player has played a turn under instruction: Lemu describes
- * the situation and explains a choice that cannot work, and the player picks every action.
- * Phones show only the title and action during a fight, so each action line carries the
- * facts the player needs on its own.
+ * The combat lesson once the player has played a turn, or a fight's first strike, under
+ * instruction: Lemu describes the situation and explains a choice that cannot work, and the
+ * player picks every action. Phones show only the title and action during a fight, so each
+ * action line carries the facts the player needs on its own.
  */
-const getCoachedCombatStep = (
-  step: TutorialStepConfig,
-  coaching: FightCoaching,
-): TutorialStepConfig => {
-  const coached = describeCoachedTurn(step, coaching);
-  // A fight with opening words leads its first round with them, until the player picks
-  // something to do.
-  if (!coaching.isOpening || !step.fightOpening || coaching.situation !== "choose")
-    return coached;
-  return {
-    ...coached,
-    title: step.fightOpening.title,
-    description: `${step.fightOpening.lead} ${coached.description}`,
-    keepsLeadInFight: true,
-  };
-};
-
-/** The coaching for one situation of the player's turn. */
 const describeCoachedTurn = (
   step: TutorialStepConfig,
   coaching: FightCoaching,
@@ -716,7 +738,5 @@ const describeCoachedTurn = (
   }
 };
 
-/** The coaching for the player's turn, and whether the fight is in its first round. */
-type FightCoaching = Extract<TutorialCombatCoaching, { kind: "coach" }> & {
-  isOpening?: boolean;
-};
+/** The coaching for the player's turn. */
+type FightCoaching = Extract<TutorialCombatCoaching, { kind: "coach" }>;

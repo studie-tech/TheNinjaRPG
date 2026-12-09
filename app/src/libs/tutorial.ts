@@ -747,6 +747,15 @@ export const getTutorialCombatGuidance = (info: {
   return { kind: "wait" };
 };
 
+/**
+ * Whether the player has done more this round than walk: any action but Move used in it
+ * counts. A fight that points out only its first strike instructs until then.
+ */
+export const hasStruckThisRound = (
+  actions: readonly { id: string; lastUsedRound?: number }[],
+  round: number,
+) => actions.some((action) => action.id !== "move" && action.lastUsedRound === round);
+
 /** How the combat lesson coaches a player who already played one turn under instruction. */
 export type TutorialCombatCoaching =
   | { kind: "wait" }

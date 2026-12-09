@@ -5,6 +5,8 @@ import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
 import { TUTORIAL_ITEM_ID, TUTORIAL_STEPS_FINGERPRINT } from "@/drizzle/constants";
 import type * as TutorialHooks from "@/hooks/tutorial";
+import { getFightPointer } from "@/hooks/tutorialFightNudge";
+import { getTutorialFightNudge } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
@@ -98,7 +100,86 @@ describe("useTutorialStep combat subscriptions", () => {
     expect(result.current.currentStep?.action).toBeUndefined();
   });
 
-  it("coaches the courier fight from its first turn, where the first fights instruct", () => {
+  it("points out the courier fight's first strike, then coaches the rest of the turn", () => {
+    pathname = "/combat";
+    status = "BATTLE";
+    tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === "mission-find-pup");
+    const opening = TUTORIAL_STEPS[tutorialStep]!.fightOpening!;
+    const showRound = (
+      longitude: number,
+      used: { id: string; lastUsedRound: number }[],
+      actionPoints = 100,
+    ) =>
+      act(() =>
+        store.set(
+          UserContext.userBattleAtom,
+          makeCompleteBattle({
+            activeUserId: "u1",
+            round: 1,
+            roundStartAt: new Date(),
+            usersState: [
+              makeBattleUser("u1", {
+                direction: "left",
+                longitude,
+                actionPoints,
+                basicActions: used,
+                rank: "STUDENT",
+              }),
+              makeBattleUser("enemy", { longitude: 2, direction: "right" }),
+            ],
+          }),
+        ),
+      );
+    // The courier stands out of reach: the opening words lead the pointer at Move.
+    showRound(0, []);
+    const { result } = renderHook(() => useTutorialStep());
+    expect(result.current.currentStep?.title).toBe(opening.title);
+    expect(result.current.currentStep?.description).toBe(opening.lead);
+    expect(result.current.currentStep?.action).toBe("Select Move.");
+    expect(result.current.currentStep?.elementIds).toEqual([
+      "tutorial-combat-action-move",
+    ]);
+    // A tap on the field before the action is answered instead of doing nothing.
+    expect(
+      getTutorialFightNudge({
+        press: { kind: "field" },
+        pointsAt: getFightPointer(result.current.currentStep?.elementIds),
+        isPlayersTurn: true,
+        distanceToEnemy: 2,
+        options: [],
+      }),
+    ).toBe("Not the field yet.");
+    // A walk is no strike: the lesson points at the attack now in reach.
+    showRound(1, [{ id: "move", lastUsedRound: 1 }], 90);
+    expect(result.current.currentStep?.title).toBe("In reach: attack!");
+    expect(result.current.currentStep?.elementIds).toEqual([
+      "tutorial-combat-action-basicAttack",
+    ]);
+    act(() => store.set(UserContext.combatActionIdAtom, "basicAttack"));
+    expect(result.current.currentStep?.title).toBe("Pick your target");
+    expect(result.current.combatTarget).toEqual({
+      actionId: "basicAttack",
+      reason: "attack",
+    });
+    // Once it lands, the player picks the rest of the turn under coaching.
+    act(() => store.set(UserContext.combatActionIdAtom, undefined));
+    showRound(
+      1,
+      [
+        { id: "move", lastUsedRound: 1 },
+        { id: "basicAttack", lastUsedRound: 1 },
+      ],
+      70,
+    );
+    expect(result.current.currentStep?.title).toBe("Your call");
+    expect(result.current.currentStep?.action).toBe(
+      "70 AP · Select Basic Attack, then tap your opponent.",
+    );
+    expect(result.current.currentStep?.elementIds).toEqual([]);
+    expect(result.current.combatTarget).toBeUndefined();
+  });
+
+  it("instructs the whole first round of the first fights, even after a strike", () => {
     pathname = "/combat";
     status = "BATTLE";
     const battle = makeCompleteBattle({
@@ -106,21 +187,25 @@ describe("useTutorialStep combat subscriptions", () => {
       round: 1,
       roundStartAt: new Date(),
       usersState: [
-        makeBattleUser("u1", { direction: "left", longitude: 0 }),
+        makeBattleUser("u1", {
+          direction: "left",
+          longitude: 1,
+          actionPoints: 80,
+          basicActions: [{ id: "basicAttack", lastUsedRound: 1 }],
+          rank: "STUDENT",
+        }),
         makeBattleUser("enemy", { longitude: 2, direction: "right" }),
       ],
     });
     act(() => store.set(UserContext.userBattleAtom, battle));
-    const spotlitAt = (id: string) => {
+    for (const id of ["combat-fight", "arena-fight"]) {
       tutorialStep = TUTORIAL_STEPS.findIndex((step) => step.id === id);
       const { result, unmount } = renderHook(() => useTutorialStep());
-      const elements = result.current.currentStep?.elementIds ?? [];
+      expect(result.current.currentStep?.elementIds).toEqual([
+        "tutorial-combat-action-basicAttack",
+      ]);
       unmount();
-      return elements;
-    };
-    expect(spotlitAt("combat-fight")).not.toEqual([]);
-    expect(spotlitAt("arena-fight")).not.toEqual([]);
-    expect(spotlitAt("mission-find-pup")).toEqual([]);
+    }
   });
 
   it("points at the way back after a rematch that was lost again", () => {
