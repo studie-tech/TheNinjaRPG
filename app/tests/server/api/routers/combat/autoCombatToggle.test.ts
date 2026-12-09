@@ -122,7 +122,7 @@ describeWithDatabase("battle AI control preference scope", () => {
       enabled: true,
       rememberPvpDefault: true,
     });
-    expect(response).toMatchObject({ success: true });
+    expect(response).toMatchObject({ success: true, preferenceSaveFailed: true });
     expect(response.message).toContain(
       "Your auto combat default could not be saved; set it in battle settings",
     );

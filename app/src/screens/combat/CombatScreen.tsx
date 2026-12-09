@@ -158,7 +158,13 @@ export function CombatScreen() {
       onSuccess: async (result, input, revision) => {
         if (result.success && !input.enabled) setActiveTab("actions");
         setAutoCombatError(result.success ? undefined : result.message);
-        if (result.message) showMutationToast(result, { hideSuccess: true });
+        // Confirmations stay silent; a default that could not be saved is worth a toast.
+        if (result.message)
+          showMutationToast(result, {
+            hideSuccess: !(
+              "preferenceSaveFailed" in result && result.preferenceSaveFailed
+            ),
+          });
         await Promise.all([
           // Taking control back leaves no AI turn to run, so the returned battle is
           // complete; a handover is read again because that read advances the AI turn.

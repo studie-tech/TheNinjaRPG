@@ -1847,19 +1847,25 @@ export const combatRouter = createTRPCRouter({
           return undefined;
         }
       };
-      /** Tell the player when the battle changed but their default was not saved. */
+      /**
+       * Flag and explain a battle change whose default was not saved, so the client
+       * shows that notice even though it hides ordinary toggle confirmations.
+       */
       const withPreferenceNotice = (
         message: string,
         userPatch: Awaited<ReturnType<typeof rememberPreference>>,
-      ) =>
-        userPatch
+      ) => ({
+        userPatch,
+        preferenceSaveFailed: !userPatch,
+        message: userPatch
           ? message
           : [
               message,
               "Your auto combat default could not be saved; set it in battle settings",
             ]
               .filter(Boolean)
-              .join(". ");
+              .join(". "),
+      });
 
       // Retry loop
       while (attempts < MAX_RETRIES) {
@@ -1895,8 +1901,7 @@ export const combatRouter = createTRPCRouter({
           const userPatch = await rememberPreference(userBattle.battleType);
           return {
             success: true,
-            userPatch,
-            message: withPreferenceNotice("", userPatch),
+            ...withPreferenceNotice("", userPatch),
             battle: maskBattle(userBattle, ctx.userId),
           };
         }
@@ -1927,8 +1932,7 @@ export const combatRouter = createTRPCRouter({
           after(() => announceLobbyChange(userBattle, !input.enabled));
           return {
             success: true,
-            userPatch,
-            message: withPreferenceNotice(
+            ...withPreferenceNotice(
               input.enabled
                 ? "Your AI profile has taken over the battle"
                 : "You have taken back control of the battle",
