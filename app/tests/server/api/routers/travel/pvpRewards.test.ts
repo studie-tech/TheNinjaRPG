@@ -164,6 +164,85 @@ describeWithDatabase("robbery generated prestige PvP boost", () => {
     expect(await db.query.actionLog.findMany()).toHaveLength(0);
   });
 
+  it("refuses a robber in a minigame and during the delay after it", async () => {
+    const db = await getTestDatabase();
+    const rob = async () =>
+      (await callerFor(travelRouter, ROBBER)).robPlayer({
+        userId: VICTIM,
+        ...location,
+      });
+    await db
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date(Date.now() - 60_000) })
+      .where(eq(userData.userId, ROBBER));
+    expect(await rob()).toMatchObject({
+      success: false,
+      message: "You are in a minigame. Leave it first.",
+    });
+    await db
+      .update(userData)
+      .set({ status: "AWAKE", minigameSeenAt: new Date(Date.now() - 1000) })
+      .where(eq(userData.userId, ROBBER));
+    expect(await rob()).toMatchObject({
+      success: false,
+      message: expect.stringContaining("You left a minigame a moment ago."),
+    });
+    expect(await readVictim()).toMatchObject({ money: 1000 });
+    await db
+      .update(userData)
+      .set({ minigameSeenAt: new Date(Date.now() - 61_000) })
+      .where(eq(userData.userId, ROBBER));
+    expect((await rob()).success).toBe(true);
+  });
+
+  it("refuses a rob when the robber leaves a minigame after the read", async () => {
+    const db = await getTestDatabase();
+    const client = beforeStatements(
+      db,
+      userData,
+      [
+        async () => {
+          await db
+            .update(userData)
+            .set({ minigameSeenAt: new Date() })
+            .where(eq(userData.userId, ROBBER));
+        },
+      ],
+      { when: (values) => "villagePrestige" in values },
+    );
+    const result = await callerForDatabase(travelRouter, ROBBER, client).robPlayer({
+      userId: VICTIM,
+      ...location,
+    });
+    expect(result.success).toBe(false);
+    expect(await readRobber()).toMatchObject({ money: 500, villagePrestige: 0 });
+    // The victim's debit is returned when the robber cannot be credited.
+    expect(await readVictim()).toMatchObject({ money: 1000 });
+  });
+
+  it("protects a target in a minigame until the presence lapses", async () => {
+    const db = await getTestDatabase();
+    const rob = async () =>
+      (await callerFor(travelRouter, ROBBER)).robPlayer({
+        userId: VICTIM,
+        ...location,
+      });
+    await db
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date(Date.now() - 60_000) })
+      .where(eq(userData.userId, VICTIM));
+    expect(await rob()).toMatchObject({
+      success: false,
+      message: `${VICTIM} is in a minigame and cannot be robbed right now.`,
+    });
+    await db
+      .update(userData)
+      .set({ minigameSeenAt: new Date(Date.now() - 9 * 60_000) })
+      .where(eq(userData.userId, VICTIM));
+    expect((await rob()).success).toBe(true);
+    expect(await readVictim()).toMatchObject({ money: 700 });
+  });
+
   it("robs the target once when concurrent robberies race", async () => {
     const caller = await callerFor(travelRouter, ROBBER);
     const results = await Promise.all(

@@ -190,6 +190,7 @@ import {
 import { battleJutsuGateFailure, calcJutsuEquipLimit } from "@/libs/jutsuRequirements";
 import { resolveSelectableLoadout } from "@/libs/loadout";
 import { effectiveMasteries, isWornGear, isWornGearDisabled } from "@/libs/mastery";
+import { minigamePvpRefusal, publicStatus } from "@/libs/minigame";
 import {
   areWarObjectivesRevealed,
   findShrineAttackWar,
@@ -2507,6 +2508,30 @@ export const initiateBattle = async (
       : [],
   ]);
 
+  // Minigame protection never helps start PvP: the starters are refused while protected and
+  // for the PvP delay after protection ended, on the snapshot from before any recovery and
+  // ahead of the patrol, which would otherwise end the protection through readiness.
+  const pvpStarters = preloadedUsers.filter(
+    (user) =>
+      !user.isAi &&
+      userIds.includes(user.userId) &&
+      ((battleType === "COMBAT" &&
+        preloadedUsers.some(
+          (target) => targetIds.includes(target.userId) && !target.isAi,
+        )) ||
+        (battleType === "SHRINE_WAR" && user.userId === info.actionUserId) ||
+        (battleType === "CARAVAN" && info.caravan?.type === "INTERCEPTION")),
+  );
+  const callerId = info.actionUserId ?? info.cacheUserId;
+  for (const starter of pvpStarters) {
+    const refusal = minigamePvpRefusal(
+      starter,
+      new Date(),
+      starter.userId === callerId ? undefined : starter.username,
+    );
+    if (refusal) return errorResponse(refusal);
+  }
+
   // All map PvP paths share this barrier, including failed robbery battles and scripted callers.
   const rawIntruder = preloadedUsers.find(
     (user) => user.userId === userIds[0] && !user.isAi,
@@ -3200,7 +3225,8 @@ export const initiateBattle = async (
     // Check if user is asleep
     // Scheduled title fights claim both participants directly from ordinary play.
     if (battleType === "KAGE_PVP") {
-      if (!user.isAi && user.status !== "AWAKE")
+      // A scheduled title fight pulls a player out of a minigame.
+      if (!user.isAi && !["AWAKE", "MINIGAME"].includes(user.status))
         return errorResponse(
           `${user.username} must be awake and free of other activities`,
         );
@@ -3215,13 +3241,24 @@ export const initiateBattle = async (
             ? user.status === "QUEUED"
             : isShrineBattle
               ? ["AWAKE", "QUEUED"].includes(user.status)
-              : user.status === "AWAKE" ||
+              : // Others count as awake once their minigame presence lapsed, and a
+                // scheduled tournament game pulls a player out of a live one.
+                publicStatus(user, now) === "AWAKE" ||
+                (!!info.tournamentGame && user.status === "MINIGAME") ||
                 (battleType === "QUEST" &&
                   isBetweenPyramidBattles(user) &&
                   info.questAttempt?.isolated &&
                   getIsolatedPyramid(user)?.id === info.questAttempt.id &&
                   info.questBattleSource?.questId === info.questAttempt.questId);
       if (!isOk) {
+        if (
+          battleType === "COMBAT" &&
+          targetIds.includes(user.userId) &&
+          user.status === "MINIGAME"
+        )
+          return errorResponse(
+            `${user.username} is in a minigame and cannot be attacked right now.`,
+          );
         return errorResponse(
           actionStatusMessage(
             user.status,
@@ -3828,7 +3865,11 @@ export const initiateBattle = async (
           client,
           queueUpdate,
           battleId,
-          { ...info, actionReadiness },
+          {
+            ...info,
+            actionReadiness,
+            pvpStarterIds: pvpStarters.map((starter) => starter.userId),
+          },
           battleType,
           userIds,
           stealthBreakUserIds,

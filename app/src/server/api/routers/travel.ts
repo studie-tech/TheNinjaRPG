@@ -29,6 +29,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import { isCreator } from "@/libs/combat/creatorTrial";
 import { getQuestMapLocations } from "@/libs/mapLocations";
+import { minigamePvpRefusal, publicStatus } from "@/libs/minigame";
 import { isQuestComplete } from "@/libs/objectives";
 import {
   getWarRelationship,
@@ -226,12 +227,20 @@ export const travelRouter = createTRPCRouter({
 
       // Guard
       if (!user.isOutlaw) return errorResponse("Only outlaws can rob other players");
+      // A rob starts PvP, which minigame protection never helps: the snapshot from before
+      // recovery decides, and the robber's write re-checks it.
+      const minigameRefusal = minigamePvpRefusal(user, new Date());
+      if (minigameRefusal) return errorResponse(minigameRefusal);
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
       if (user.isBanned) return errorResponse("You are banned");
       if (target.isBanned) return errorResponse("Target is banned");
-      if (target.status !== "AWAKE")
+      if (publicStatus(target, new Date()) === "MINIGAME")
+        return errorResponse(
+          `${target.username} is in a minigame and cannot be robbed right now.`,
+        );
+      if (publicStatus(target, new Date()) !== "AWAKE")
         return errorResponse("Target cannot currently be robbed");
       if (user.clanId && target.clanId && user.clanId === target.clanId)
         return errorResponse("Cannot rob faction members");

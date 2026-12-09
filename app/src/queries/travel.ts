@@ -31,6 +31,7 @@ import {
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
 import { spriteUserRelations } from "@/queries/characterSprites";
+import { minigamePvpAllowed, minigameTargetAvailable } from "@/queries/minigame";
 import { structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchSector } from "@/queries/village";
@@ -148,7 +149,7 @@ export const updateUserDataForRobPlayer = (
         gte(userData.money, stolenAmount),
         or(isNull(userData.robImmunityUntil), lte(userData.robImmunityUntil, now)),
         or(isNull(userData.immunityUntil), lte(userData.immunityUntil, now)),
-        eq(userData.status, "AWAKE"),
+        minigameTargetAvailable(),
         eq(userData.isBanned, false),
         eq(userData.sector, input.sector),
         eq(userData.longitude, input.longitude),
@@ -156,7 +157,11 @@ export const updateUserDataForRobPlayer = (
       ),
     );
 
-/** Build the `userData` update for `robPlayer`, setting `money` and `villagePrestige`, using predicates on `userId`. */
+/**
+ * Build the `userData` update for `robPlayer`, setting `money` and `villagePrestige`, using
+ * predicates on `userId` and the minigame PvP delay, so a minigame entered or left after
+ * the read cannot slip a rob through.
+ */
 export const updateUserDataForRobPlayer2 = (
   client: Pick<DrizzleClient, "update">,
   stolenAmount: number,
@@ -171,7 +176,9 @@ export const updateUserDataForRobPlayer2 = (
       money: sql`${userData.money} + ${stolenAmount}`,
       villagePrestige: sql`${userData.villagePrestige} + ${prestigeGain}`,
     })
-    .where(and(eq(userData.userId, ctx.userId), readiness?.where));
+    .where(
+      and(eq(userData.userId, ctx.userId), readiness?.where, minigamePvpAllowed()),
+    );
 
 /** Build the `clan` update for `robPlayer`, setting `points` and `activityPoints`, using predicates on `id`. */
 export const updateClanForRobPlayer = (

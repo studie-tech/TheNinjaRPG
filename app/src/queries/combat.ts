@@ -123,6 +123,7 @@ import {
 import { fetchAiProfileById } from "@/queries/ai";
 import { nextSnapshotSql, selectClaimedRankedQueueEntry } from "@/queries/concurrency";
 import { fetchJutsuEquipLimits } from "@/queries/jutsuEquipLimit";
+import { minigamePvpAllowed, minigameTargetAvailable } from "@/queries/minigame";
 import { fetchSharedCooldowns } from "@/queries/sharedCooldown";
 import { userCardColumns } from "@/queries/userColumns";
 import {
@@ -1111,6 +1112,8 @@ export const updateUserDataForCreateBattle = (
     raidQueueClaim?: { teamId: string; claimId: string };
     questBattleSource?: { questId: undefined | string } | undefined;
     caravan?: CaravanBattleState;
+    /** Players starting PvP, whose minigame PvP delay must have passed at the claim. */
+    pvpStarterIds?: string[];
   },
   battleType: BattleType,
   userIds: string[],
@@ -1224,6 +1227,10 @@ export const updateUserDataForCreateBattle = (
         // row is never even examined (or locked) by this update. Drizzle
         // compiles an empty list to FALSE, matching expectedRows === 0.
         inArray(userData.userId, allParticipantIds),
+        // A minigame entered or left after the preload cannot slip a PvP start through.
+        ...(info.pvpStarterIds ?? []).map((starterId) =>
+          or(ne(userData.userId, starterId), minigamePvpAllowed()),
+        ),
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive
           ? fetchedUsers
@@ -1319,7 +1326,8 @@ export const updateUserDataForCreateBattle = (
           : []),
         ...(info.tournamentGame
           ? [
-              eq(userData.status, "AWAKE"),
+              // A scheduled game pulls a player out of a minigame.
+              inArray(userData.status, ["AWAKE", "MINIGAME"]),
               isNull(userData.battleId),
               eq(userData.sector, MAP_WAKE_ISLAND_SECTOR),
               exists(
@@ -1405,7 +1413,8 @@ export const updateUserDataForCreateBattle = (
         ...(info.kageMatch
           ? [
               or(
-                eq(userData.status, "AWAKE"),
+                // A scheduled title fight pulls a player out of a minigame.
+                inArray(userData.status, ["AWAKE", "MINIGAME"]),
                 info.actionReadiness?.notice
                   ? and(
                       eq(userData.userId, info.actionReadiness.initial.userId),
@@ -1524,8 +1533,12 @@ export const updateUserDataForCreateBattle = (
                       info.actionReadiness.where,
                     )
                   : undefined,
-                eq(userData.status, "AWAKE"),
+                // Others may be drawn into a fight once their minigame presence lapsed.
+                minigameTargetAvailable(),
                 eq(userData.status, "QUEUED"),
+                info.kageMatch || info.tournamentGame
+                  ? eq(userData.status, "MINIGAME")
+                  : undefined,
                 info.questAttempt?.isolated &&
                   battleType === "QUEST" &&
                   info.questBattleSource?.questId === info.questAttempt.questId
