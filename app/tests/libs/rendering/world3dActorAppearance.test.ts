@@ -697,6 +697,10 @@ it.each([
     "male",
     "long-sleeved-field-wrap",
   ],
+  ["content-AIIydZ6pbGGpU1JTXPNRP-0.webp", "female", "long-sleeved-field-coat"],
+  ["thumbnail-adG0NzQWm_h2PD5PQdNls.png", "female", "long-sleeved-field-coat"],
+  ["content-L-g9faFE3GKLVRSs-LTid-0.webp", "female", "long-sleeved-field-coat"],
+  ["thumbnail-Lx9kRwgV8kZZFQcG7AuyA.png", "female", "long-sleeved-field-coat"],
   ["content-K3PiEiOZOkYKFCwVtHhT3-0.webp", "female", "long-sleeved-field-coat"],
   ["thumbnail-HC7ILE4Kl0gbYMuvaC5CW.png", "female", "long-sleeved-field-coat"],
   ["content-0V_CpyH3J27X49WFr_gHR-0.webp", "male", "long-sleeved-field-coat"],
@@ -1010,6 +1014,37 @@ it.each([
         avatar: image,
         spriteAppearance: player,
       }),
+    ).toBe(player);
+  },
+);
+
+it.each([
+  ["content-AIIydZ6pbGGpU1JTXPNRP-0.webp", "red", "hair-bob"],
+  ["content-L-g9faFE3GKLVRSs-LTid-0.webp", "black", "hood"],
+] as const)(
+  "keeps scarf and headwear choices scoped to %s",
+  (file, scarf, headwear) => {
+    const avatar = `https://uploadthing.b-cdn.net/f/${file}`;
+    const appearance = resolveWorldActorAppearance({ isAi: true, avatar });
+    expect(appearance?.layers.find((layer) => layer.slot === "NECK")).toMatchObject({
+      profile: "neck-wrap",
+      color: scarf,
+    });
+    expect(appearance?.layers.some((layer) => layer.profile === headwear)).toBe(true);
+    expect(
+      appearance?.layers.find((layer) => layer.slot === "CHEST")?.materialColors,
+    ).toEqual({
+      cloth: "black",
+      secondary: "black",
+      trim: "black",
+      gem: "black",
+    });
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
+    ).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Male" });
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
     ).toBe(player);
   },
 );
