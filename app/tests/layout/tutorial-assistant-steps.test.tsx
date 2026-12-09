@@ -1317,7 +1317,7 @@ describe("mobile game menu", () => {
   describe("Express Trials at level 5's lesson", () => {
     const index = TUTORIAL_STEPS.findIndex((step) => step.id === "genin-level-up");
     const step = TUTORIAL_STEPS[index]!;
-    const express = step.expressTrials!;
+    const express = step.fadedPointers!;
     // Express Trials skip the companion the trials hand out.
     const returning = { level: 1, playedBefore: true, petAcquisitions: 0 };
 
@@ -1432,6 +1432,165 @@ describe("mobile game menu", () => {
       expect(region.textContent).toContain(textOf(parseHtml(String(step.description))));
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeFalsy();
     });
+  });
+});
+
+describe("a round without pointers", () => {
+  const index = TUTORIAL_STEPS.findIndex((step) => step.id === "mission-level-up");
+  const step = TUTORIAL_STEPS[index]!;
+  const pointers = step.fadedPointers!;
+  const hole = () => overlay()?.querySelector(".absolute.rounded-lg");
+  const assignXp = <Target id="tutorial-unassigned-stats" />;
+  /** Moves the player to another page with the assistant still mounted. */
+  const navigate = (
+    view: ReturnType<typeof render>,
+    pathname: string,
+    extra: ReactNode = assignXp,
+    breakpoint?: number,
+  ) => {
+    state.pathname = pathname;
+    view.rerender(
+      <>
+        {extra}
+        {assistant(breakpoint)}
+      </>,
+    );
+  };
+
+  it("lets the player look on the pages on its way", async () => {
+    const view = show(index, { earnedExperience: 2000 }, "/travel", assignXp);
+    const region = await waitFor(() => lesson(view, step.title));
+    expect(region.textContent).toContain(textOf(parseHtml(String(step.description))));
+    navigate(view, "/profile");
+    navigate(view, "/profile/experience");
+    navigate(view, "/combat");
+    navigate(view, "/profile");
+    expect(hole()).toBeFalsy();
+  });
+
+  it("points at Assign XP again once the player wanders to another page", async () => {
+    const view = show(index, { earnedExperience: 2000 }, "/profile", assignXp);
+    await waitFor(() => lesson(view, step.title));
+    expect(hole()).toBeFalsy();
+    navigate(view, "/inbox");
+    const region = await waitFor(() => lesson(view, step.title));
+    expect(region.textContent).toContain(
+      textOf(parseHtml(pointers.whileUnassigned.sidebarDescription!)),
+    );
+    expect(hole()).toBeTruthy();
+    // Back on its way, the round keeps pointing until it moves on.
+    navigate(view, "/profile");
+    expect(hole()).toBeTruthy();
+  });
+
+  it("sends a wandering phone through the game menu", async () => {
+    const menuButton = (
+      <>
+        {assignXp}
+        <Target id="tutorial-gameBtn" box={new DOMRect(700, 10, 40, 40)} />
+      </>
+    );
+    const view = show(index, { earnedExperience: 2000 }, "/profile", menuButton, 4000);
+    const region = await waitFor(() => lesson(view, step.title));
+    expect(region.getAttribute("data-tutorial-step")).toBe(step.id);
+    navigate(view, "/jutsus", menuButton, 4000);
+    const prompt = await waitFor(() => lesson(view, step.title));
+    expect(prompt.getAttribute("data-tutorial-step")).toBe(`menu-${step.id}`);
+    expect(prompt.textContent).toContain(pointers.whileUnassigned.gameMenuLead!);
+  });
+
+  it("points at Level up for a lost player with nothing left to assign", async () => {
+    const view = show(
+      index,
+      { earnedExperience: 0, level: 3 },
+      "/profile",
+      <Target id="tutorial-level-up-btn" />,
+    );
+    await waitFor(() => lesson(view, step.title));
+    expect(hole()).toBeFalsy();
+    navigate(view, "/users", <Target id="tutorial-level-up-btn" />);
+    const region = await waitFor(() => lesson(view, step.title));
+    expect(region.textContent).toContain(textOf(parseHtml(pointers.description!)));
+    expect(region.textContent).not.toContain("Tap the highlighted menu button.");
+    expect(hole()).toBeTruthy();
+  });
+
+  it("points the way again once the player has idled past the reading time", () => {
+    vi.useFakeTimers();
+    const lostMs = Math.ceil((lessonReadingSeconds(step) + 20) * 1000);
+    show(index, { earnedExperience: 2000 }, "/profile", assignXp);
+    act(() => vi.advanceTimersByTime(lostMs - 5_000));
+    // Looking around the page counts as acting, and starts the wait again.
+    fireEvent.pointerDown(document.body);
+    act(() => vi.advanceTimersByTime(19_999));
+    expect(hole()).toBeFalsy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(hole()).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("keeps the pointers from the start for an Express Trials player", async () => {
+    const level5 = TUTORIAL_STEPS.findIndex((entry) => entry.id === "genin-level-up");
+    const view = show(
+      level5,
+      { level: 1, playedBefore: true, petAcquisitions: 0, earnedExperience: 5000 },
+      "/profile",
+      assignXp,
+    );
+    await waitFor(() => lesson(view, TUTORIAL_STEPS[level5]!.title));
+    expect(hole()).toBeTruthy();
+  });
+});
+
+describe("a lesson pointing into the game menu", () => {
+  const index = TUTORIAL_STEPS.findIndex((step) => step.id === "combat-assign-notice");
+  const dockNudge = () => document.body.querySelector("[data-tutorial-dock-highlight]");
+  const swell = () =>
+    overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
+
+  it("points a phone left idle at Open menu, and swells the menu button's ring", () => {
+    vi.useFakeTimers();
+    const view = show(
+      index,
+      { earnedExperience: 100 },
+      "/profile",
+      <Target id="tutorial-gameBtn" box={new DOMRect(700, 10, 40, 40)} />,
+      4000,
+    );
+    expect(lesson(view, TUTORIAL_STEPS[index]!.title).textContent).toContain(
+      "Tap the highlighted menu button.",
+    );
+    act(() => vi.advanceTimersByTime(idleWaitMs(index) - 1));
+    expect(dockNudge()).toBeNull();
+    expect(swell()).toBeFalsy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(dockNudge()?.contains(view.getByRole("button", { name: "Open menu" }))).toBe(
+      true,
+    );
+    const first = swell();
+    expect(first).toBeTruthy();
+    // Every further wait swells the ring again.
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(swell()).toBeTruthy();
+    expect(swell()).not.toBe(first);
+    vi.useRealTimers();
+  });
+
+  it("swells the ring around Assign XP in a sidebar for a player left idle", () => {
+    vi.useFakeTimers();
+    show(
+      index,
+      { earnedExperience: 100 },
+      "/profile",
+      <Target id="tutorial-unassigned-stats" />,
+    );
+    expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(idleWaitMs(index) - 1));
+    expect(swell()).toBeFalsy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(swell()).toBeTruthy();
+    expect(dockNudge()).toBeNull();
+    vi.useRealTimers();
   });
 });
 
@@ -1689,7 +1848,7 @@ describe("quest steps", () => {
     ]);
   });
 
-  it("practises assigning experience and levelling up with fewer pointers each time", () => {
+  it("practises assigning experience and levelling up with fewer pointers each time, keeping them for a lost player", () => {
     const levelSteps = TUTORIAL_STEPS.filter((step) => step.advanceOn === "levelUp");
     expect(levelSteps.map((step) => step.id)).toEqual([
       "combat-level-up",
@@ -1700,13 +1859,22 @@ describe("quest steps", () => {
     // The first round is led page by page; later rounds run wherever the player is.
     expect(levelSteps[0]?.page).toBe("/profile/experience");
     for (const step of levelSteps.slice(1)) expect(step.page).toBe("*");
-    // The first two point at the Level up button and its confirmation; later rounds are
-    // text only.
+    // The first two point at the Level up button and its confirmation; later rounds start
+    // text only, and bring the same pointers back, Assign XP included, once needed.
     for (const step of levelSteps.slice(0, 2)) {
       expect(step.elementIds?.[0]).toBe("tutorial-level-up-modal-proceed");
       expect(step.elementIds).toContain("tutorial-level-up-experience");
+      expect(step.fadedPointers).toBeUndefined();
     }
-    expect(levelSteps.slice(2).every((step) => !step.elementIds?.length)).toBe(true);
+    for (const step of levelSteps.slice(2)) {
+      expect(step.elementIds ?? []).toEqual([]);
+      expect(step.fadedPointers?.elementIds?.[0]).toBe(
+        "tutorial-level-up-modal-proceed",
+      );
+      expect(step.fadedPointers?.elementIds).toContain("tutorial-unassigned-stats");
+      expect(step.fadedPointers?.whileUnassigned.requiresGameMenu).toBe(true);
+      expect(step.fadedPointers?.pages).toEqual(["/profile", "/profile/experience"]);
+    }
   });
 
   it("points both briefings at their answers, ahead of the logbook entry", () => {
