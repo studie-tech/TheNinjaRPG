@@ -268,6 +268,7 @@ export const findMinigameBroadcastUser = (
       location: userData.location,
       villageId: userData.villageId,
       battleId: userData.battleId,
+      status: userData.status,
       level: userData.level,
       experience: userData.experience,
       rank: userData.rank,
@@ -280,8 +281,8 @@ export const findMinigameBroadcastUser = (
     .where(eq(userData.userId, userId))
     .limit(1);
 
-/** Build the selection of the player's status, for a leave that found nothing to end. */
-export const selectMinigameStatus = (
+/** Build the selection of the player's status, to explain a refused write. */
+export const selectPlayerStatus = (
   client: Pick<DrizzleClient, "select">,
   userId: string,
 ) =>

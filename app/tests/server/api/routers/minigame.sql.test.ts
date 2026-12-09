@@ -17,7 +17,9 @@ import { chakraStormRouter } from "@/server/api/routers/chakraStorm";
 import { minigameRouter } from "@/server/api/routers/minigame";
 import { silentBladeRouter } from "@/server/api/routers/silentBlade";
 import { towerDefenseRouter } from "@/server/api/routers/towerDefense";
+import { publishMinigameStatus } from "@/server/utils/minigame";
 import { signRunToken } from "@/server/utils/runTokens";
+import { withAfterTasks } from "../../../setup/after";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import {
@@ -226,6 +228,21 @@ describeWithDatabase("minigame router", () => {
       expect(await (await api()).enter(session)).toMatchObject({ protected: true });
     });
 
+    it("explains the answer in its message", async () => {
+      const session = await startTowerDefense();
+      await set({ sector: 6 });
+      expect(await (await api()).enter(session)).toMatchObject({
+        message: "Not protected here: only where you could sleep, or on Wake Island.",
+      });
+      await set({ sector: 5 });
+      expect(await (await api()).enter(session)).toMatchObject({
+        message: "Protected from attacks.",
+      });
+      expect(
+        await (await api()).enter({ game: "kessen", session: "missing-match" }),
+      ).toMatchObject({ message: "This game session ended." });
+    });
+
     it("protects on Wake Island, where nobody can sleep", async () => {
       const session = await startTowerDefense();
       await set({ sector: MAP_WAKE_ISLAND_SECTOR });
@@ -298,7 +315,7 @@ describeWithDatabase("minigame router", () => {
       events = [];
       expect(await (await api()).seen(session)).toEqual({
         success: false,
-        message: "",
+        message: "Protection paused.",
         protected: false,
         userPatch: { status: "AWAKE" },
       });
@@ -391,5 +408,24 @@ describeWithDatabase("minigame router", () => {
     expect(await (await api()).leave()).toMatchObject({
       userPatch: { status: "ASLEEP" },
     });
+  });
+
+  it("broadcasts the row's status as it stands after the write", async () => {
+    await set({ status: "BATTLE" });
+    await withAfterTasks({
+      run: async () =>
+        publishMinigameStatus(await getTestDatabase(), userId, "socket-9"),
+    }).run();
+    expect(events).toContainEqual([
+      userId,
+      "event",
+      { type: "minigameStatus", originSocketId: "socket-9" },
+    ]);
+    expect(
+      events.some(
+        ([channel, , data]) =>
+          channel === "5" && (data as { status?: string }).status === "BATTLE",
+      ),
+    ).toBe(true);
   });
 });

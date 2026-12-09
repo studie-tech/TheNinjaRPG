@@ -26,8 +26,10 @@ import {
 import { encodeLog, playBotRun } from "../../../libs/towerDefense/bot";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
+import { failStatements } from "../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -451,6 +453,23 @@ describeWithDatabase("tower defense claims end minigame protection", () => {
       userPatch: { status: "AWAKE" },
     });
     expect((await presence())?.status).toBe("AWAKE");
+  });
+
+  it("pays a claim even when its restore fails, leaving the presence to lapse", async () => {
+    const { claim, playedFor } = await playedRun();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + playedFor);
+    await protect();
+    const failing = failStatements(await getTestDatabase(), userData, 1, {
+      when: (values) => values.status === "AWAKE" && "minigameSeenAt" in values,
+    });
+    const result = await callerForDatabase(
+      towerDefenseRouter,
+      "td-user",
+      failing,
+    ).claimRun(claim);
+    expect(result).toMatchObject({ success: true });
+    expect(result.userPatch?.status).toBeUndefined();
+    expect((await presence())?.status).toBe("MINIGAME");
   });
 
   it("restores when the run is too old to claim, after checking the token", async () => {

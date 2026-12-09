@@ -176,6 +176,17 @@ describeWithDatabase("village duty hourly patrol", () => {
       .where(eq(userData.userId, "protector"));
   };
 
+  it("names the minigame to leave when a protected player signs up", async () => {
+    await (await getTestDatabase())
+      .update(userData)
+      .set({ status: "MINIGAME", minigameSeenAt: new Date() })
+      .where(eq(userData.userId, "protector"));
+    expect(await duty(true)).toMatchObject({
+      success: false,
+      message: "You are in a minigame. Leave the minigame first.",
+    });
+  });
+
   it("keeps offline copies enrolled without changing their owner, and withdrawal cannot refill a spent slot", async () => {
     const db = await getTestDatabase();
     const before = await load();

@@ -110,7 +110,7 @@ describeWithDatabase("minigame protection and PvP starts", () => {
       await patch([attackerId], { status: "MINIGAME", minigameSeenAt: ago(MIN) });
       expect(await attack()).toMatchObject({
         success: false,
-        message: "You are in a minigame. Leave it first.",
+        message: "You are in a minigame. Leave the minigame first.",
       });
       expect(await statusOf(attackerId)).toBe("MINIGAME");
       expect(await statusOf(defenderId)).toBe("AWAKE");

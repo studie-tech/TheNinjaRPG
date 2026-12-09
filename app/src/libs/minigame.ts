@@ -3,6 +3,7 @@ import {
   MINIGAME_PVP_DELAY_SECONDS,
   type UserStatus,
 } from "@/drizzle/constants";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 
 /**
  * Single-player minigames whose open page can hold the `MINIGAME` status. Each names its
@@ -116,10 +117,7 @@ export const minigamePvpRefusal = (
   now: Date,
   name?: string,
 ): string | null => {
-  if (isMinigameLive(user, now))
-    return name
-      ? `${name} is in a minigame and must leave it first.`
-      : "You are in a minigame. Leave it first.";
+  if (isMinigameLive(user, now)) return actionStatusMessage("MINIGAME", name);
   const end = protectionEnd(user);
   if (!end) return null;
   const remaining = end.getTime() + DELAY_MS - now.getTime();
@@ -170,3 +168,13 @@ export const firstFailingEligibility = (
   lookup: Record<MinigameEligibility, boolean>,
 ): MinigameEligibility | undefined =>
   MINIGAME_ELIGIBILITY.find((condition) => !lookup[condition]);
+
+/** The player-facing message of an `enter` or `seen` answer. */
+export const minigameAnswerMessage = (found: MinigameAnswer): string =>
+  found.protected
+    ? "Protected from attacks."
+    : "ended" in found && found.ended
+      ? "This game session ended."
+      : "reason" in found && found.reason
+        ? `Not protected here: ${MINIGAME_REASON_TEXT[found.reason]}.`
+        : "Protection paused.";

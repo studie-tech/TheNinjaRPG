@@ -296,7 +296,6 @@ import {
   updateVillageForFetchUpdatedUserOnce,
   upsertHistoricalIp,
 } from "@/queries/profile";
-
 import { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchQuest, fetchQuestDiscoverySummaryCandidates } from "@/queries/quests";
 import {

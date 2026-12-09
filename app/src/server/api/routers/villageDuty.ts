@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { buildVillageDutyPatrolUpdate } from "@/deltas/villageDuty";
 import {
+  type UserStatus,
   VILLAGE_DUTY_MIN_RANK,
   VILLAGE_DUTY_ROTATION_SECONDS,
 } from "@/drizzle/constants";
+import { actionStatusMessage } from "@/libs/actionReadiness";
 import { hasRequiredRank } from "@/libs/rank";
 import { isOnVillageDuty, villageDutyCapacity } from "@/libs/villageDuty";
+import { selectPlayerStatus } from "@/queries/minigame";
 import {
   cancelVillageDuty,
   countVillageDuty,
@@ -202,10 +205,15 @@ export const villageDutyRouter = createTRPCRouter({
         input.villageId,
         new Date(),
       );
-      if (result.rowsAffected !== 1)
+      if (result.rowsAffected !== 1) {
+        // Another status (asleep, in a minigame, …) names the way back to being available.
+        const [current] = await selectPlayerStatus(ctx.drizzle, ctx.userId);
         return errorResponse(
-          `You must be an awake ${VILLAGE_DUTY_MIN_RANK} or higher in your home village to sign up for duty.`,
+          current && BUSY_STATUSES.includes(current.status)
+            ? actionStatusMessage(current.status)
+            : `You must be an awake ${VILLAGE_DUTY_MIN_RANK} or higher in your home village to sign up for duty.`,
         );
+      }
       return {
         success: true,
         message:
@@ -213,3 +221,13 @@ export const villageDutyRouter = createTRPCRouter({
       };
     }),
 });
+
+/** Statuses whose own message says how to become available for duty. */
+const BUSY_STATUSES: readonly UserStatus[] = [
+  "ASLEEP",
+  "MINIGAME",
+  "HOSPITALIZED",
+  "TRAVEL",
+  "BATTLE",
+  "QUEUED",
+];

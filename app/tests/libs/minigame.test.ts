@@ -65,7 +65,7 @@ describe("minigamePvpRefusal", () => {
   it("refuses while live", () => {
     expect(
       minigamePvpRefusal({ status: "MINIGAME", minigameSeenAt: ago(MIN) }, now),
-    ).toBe("You are in a minigame. Leave it first.");
+    ).toBe("You are in a minigame. Leave the minigame first.");
   });
 
   it("refuses 1 s after a leave and allows 61 s after", () => {

@@ -182,6 +182,8 @@ export const chakraStormRouter = createTRPCRouter({
         endTick: z.int().min(0).max(CS_MAX_TICKS),
         /** `CS_SIM_VERSION` of the page that played the run. */
         simVersion: z.int(),
+        /** The claiming page's socket, which learns a minigame restore from this response. */
+        originSocketId: z.string().max(128).optional(),
       }),
     )
     .output(
@@ -218,7 +220,7 @@ export const chakraStormRouter = createTRPCRouter({
               })
             : undefined;
         if ((restored?.rowsAffected ?? 0) > 0)
-          publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
+          publishMinigameStatus(ctx.drizzle, ctx.userId, input.originSocketId);
         return withMinigameRestorePatch(
           {
             ...errorResponse(
@@ -245,7 +247,7 @@ export const chakraStormRouter = createTRPCRouter({
         // The run can never be claimed, so it no longer holds minigame protection.
         const restored = await restoreFromMinigame(ctx.drizzle, ctx.userId, session);
         if (restored.rowsAffected > 0)
-          publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
+          publishMinigameStatus(ctx.drizzle, ctx.userId, input.originSocketId);
         return withMinigameRestorePatch(
           refusedForGood(refused.message),
           restored.rowsAffected > 0,
@@ -262,10 +264,14 @@ export const chakraStormRouter = createTRPCRouter({
         reserveChakraStormReplay(ctx.userId, input.endTick),
         findChakraStormProgress(ctx.drizzle, ctx),
         findChakraStormClaimant(ctx.drizzle, ctx),
-        restoreFromMinigame(ctx.drizzle, ctx.userId, session),
+        // A failed restore must not fail the claim or waste its replay; the presence then
+        // lapses within 8 minutes.
+        restoreFromMinigame(ctx.drizzle, ctx.userId, session).catch(() => ({
+          rowsAffected: 0,
+        })),
       ]);
       if (restored.rowsAffected > 0)
-        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE");
+        publishMinigameStatus(ctx.drizzle, ctx.userId, input.originSocketId);
       const response = await (async () => {
         if (receipt)
           return {

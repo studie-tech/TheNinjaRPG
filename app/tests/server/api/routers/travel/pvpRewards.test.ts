@@ -177,7 +177,7 @@ describeWithDatabase("robbery generated prestige PvP boost", () => {
       .where(eq(userData.userId, ROBBER));
     expect(await rob()).toMatchObject({
       success: false,
-      message: "You are in a minigame. Leave it first.",
+      message: "You are in a minigame. Leave the minigame first.",
     });
     await db
       .update(userData)

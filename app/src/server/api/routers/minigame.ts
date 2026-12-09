@@ -7,6 +7,7 @@ import {
   type MinigameAnswer,
   type MinigameGame,
   minigameAnswerFrom,
+  minigameAnswerMessage,
   toMinigameLookup,
 } from "@/libs/minigame";
 import {
@@ -15,7 +16,7 @@ import {
   leaveMinigame,
   type MinigameSession,
   selectMinigameLookup,
-  selectMinigameStatus,
+  selectPlayerStatus,
   stampMinigame,
 } from "@/queries/minigame";
 import {
@@ -63,7 +64,7 @@ export const minigameRouter = createTRPCRouter({
     .meta({
       mcp: {
         description:
-          "Protect yourself from PvP while playing a single-player minigame (Tower Defense, Chakra Storm, Silent Blade or a Kessen NPC match). Only where you could sleep, or on Wake Island. Call minigame.seen every 2.5 minutes or protection lapses after 8. Attacking or robbing is refused while protected and for 60 seconds after protection ends; any other action that would wake a sleeper, moving included, ends protection. Call minigame.leave to end it yourself",
+          "Protect yourself from PvP while playing a single-player minigame (Tower Defense, Chakra Storm, Silent Blade or a Kessen NPC match). Pass game and session: the token returned by that game's startRun, or the Kessen match id from startMatch or startLesson. Only where you could sleep, or on Wake Island. Call minigame.seen every 2.5 minutes or protection lapses after 8. Attacking or robbing is refused while protected and for 60 seconds after protection ends; any other action that would wake a sleeper, moving included, ends protection. Call minigame.leave to end it yourself",
       },
     })
     .use(ratelimitMiddleware)
@@ -74,12 +75,7 @@ export const minigameRouter = createTRPCRouter({
       if (!session) return answer({ protected: false, ended: true });
       const entered = await enterMinigame(ctx.drizzle, ctx.userId, session);
       if (entered.rowsAffected > 0) {
-        publishMinigameStatus(
-          ctx.drizzle,
-          ctx.userId,
-          "MINIGAME",
-          input.originSocketId,
-        );
+        publishMinigameStatus(ctx.drizzle, ctx.userId, input.originSocketId);
         return answer({ protected: true }, "MINIGAME");
       }
       const lookup = toMinigameLookup(
@@ -97,7 +93,7 @@ export const minigameRouter = createTRPCRouter({
     .meta({
       mcp: {
         description:
-          "Report that your minigame is still open, every 2.5 minutes while protected; answers whether you are still protected",
+          "Report that your minigame is still open, every 2.5 minutes while protected, with the same game and session as minigame.enter; answers whether you are still protected",
       },
     })
     .use(ratelimitMiddleware)
@@ -113,7 +109,7 @@ export const minigameRouter = createTRPCRouter({
         (await selectMinigameLookup(ctx.drizzle, ctx.userId, session))[0],
       );
       if (demoted.rowsAffected > 0) {
-        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE", input.originSocketId);
+        publishMinigameStatus(ctx.drizzle, ctx.userId, input.originSocketId);
         // The lookup never reads `live`; with every condition met, the presence lapsed.
         const found = minigameAnswerFrom(lookup && { ...lookup, status: "AWAKE" });
         return answer(
@@ -133,7 +129,7 @@ export const minigameRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const left = await leaveMinigame(ctx.drizzle, ctx.userId);
       if (left.rowsAffected > 0) {
-        publishMinigameStatus(ctx.drizzle, ctx.userId, "AWAKE", input?.originSocketId);
+        publishMinigameStatus(ctx.drizzle, ctx.userId, input?.originSocketId);
         return {
           success: true,
           message: "You left the minigame.",
@@ -142,8 +138,8 @@ export const minigameRouter = createTRPCRouter({
         };
       }
       // Nothing to end: the status the page shows is stale, so the answer corrects it.
-      const [current] = await selectMinigameStatus(ctx.drizzle, ctx.userId);
-      return answer({ protected: false }, current?.status);
+      const [current] = await selectPlayerStatus(ctx.drizzle, ctx.userId);
+      return { ...answer({ protected: false }, current?.status), message: "" };
     }),
 });
 
@@ -174,7 +170,7 @@ const resolveSession = (
 /** The response for an answer, with the caller's status when it is known. */
 const answer = (found: MinigameAnswer, status?: UserStatus) => ({
   success: found.protected,
-  message: "",
+  message: minigameAnswerMessage(found),
   ...found,
   ...getMinigameStatusUpdate(status),
 });
