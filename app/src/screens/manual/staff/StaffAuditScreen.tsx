@@ -1,217 +1,238 @@
 "use client";
 
+import { Info, RefreshCw, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { SearchSelect } from "@/layout/SearchSelect";
+import StaffAuditFiltering, {
+  getStaffAuditFilter,
+  useStaffAuditFiltering,
+} from "@/layout/StaffAuditFiltering";
 import { humanizeConstant, humanizeIdentifier } from "@/utils/string";
-import { STAFF_AUDIT_KINDS } from "@/validators/staffAudit";
 
-/** Public gameplay receipts with participant, owned-copy and date filters. */
+/** Select a staff identity, then inspect its committed public grants and transfers. */
 export function StaffAuditScreen() {
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search);
-  const [kind, setKind] = useState("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [subjectId, setSubjectId] = useState("");
+  const filters = useStaffAuditFiltering();
+  const input = getStaffAuditFilter(filters);
+  const { startDate, endDate } = filters.values;
   const invalidDates = !!startDate && !!endDate && startDate > endDate;
+  const applied = filters.debounced;
+  // Correcting the visible range must not enable a still-invalid debounced query.
+  const invalidAppliedDates =
+    !!applied.startDate && !!applied.endDate && applied.startDate > applied.endDate;
+  const subjects = api.staffAudit.getSubjects.useQuery(undefined, { retry: false });
   const events = api.staffAudit.getEvents.useInfiniteQuery(
     {
-      search: debouncedSearch.trim() || undefined,
-      kind:
-        kind === "all" ? undefined : STAFF_AUDIT_KINDS.find((value) => value === kind),
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
+      ...input,
+      participantId: subjectId && subjectId !== "all" ? subjectId : undefined,
       limit: 20,
     },
     {
-      enabled: !invalidDates,
+      enabled: !!subjectId && !invalidDates && !invalidAppliedDates,
       getNextPageParam: (page) => page.nextCursor,
       retry: false,
     },
   );
   const rows = events.data?.pages.flatMap((page) => page.data) ?? [];
+  const subject = subjects.data?.find((value) => value.userId === subjectId);
+  const options = [
+    { value: "all", label: "All staff activity" },
+    ...(subjects.data ?? []).map((value) => ({
+      value: value.userId,
+      label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Former staff"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
+    })),
+  ];
   return (
-    <>
-      <ContentBox
-        title="Staff audit"
-        subtitle="Public grants and transfers"
-        defaultBackHref="/manual/staff"
-      >
-        <p>
-          Follow committed staff grants and transfers involving a staff role or
-          designated staff account. Entries show the participants and their roles at the
-          time the action was recorded.
+    <ContentBox
+      title="Staff audit"
+      subtitle="Public grants and transfers"
+      defaultBackHref="/manual/staff"
+      topRightContent={
+        <div className="flex items-center gap-2">
+          <StaffAuditFiltering state={filters} />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Refresh activity"
+            hoverText="Refresh activity"
+            disabled={
+              subjects.isFetching ||
+              events.isFetching ||
+              invalidDates ||
+              invalidAppliedDates
+            }
+            onClick={() =>
+              void Promise.all([
+                subjects.refetch(),
+                ...(subjectId ? [events.refetch()] : []),
+              ])
+            }
+          >
+            <RefreshCw className="h-5 w-5" />
+          </Button>
+          <AuditCoverage />
+        </div>
+      }
+    >
+      <div className="mb-4">
+        <label htmlFor="audit-subject" className="mb-1 block text-sm font-semibold">
+          Staff member or staff account
+        </label>
+        <SearchSelect
+          id="audit-subject"
+          label="Staff member or staff account"
+          value={subjectId}
+          options={options}
+          placeholder={
+            subjects.isPending
+              ? "Loading staff activity…"
+              : "Select a staff member or staff account"
+          }
+          searchLabel="Search staff"
+          onChange={setSubjectId}
+        />
+        <p className="text-muted-foreground mt-2 text-sm">
+          Review recorded activity involving the selected member, including grants and
+          transfers sent or received.
         </p>
-        <details className="mt-4 rounded-md border p-3">
-          <summary className="cursor-pointer font-semibold">
-            What this ledger covers
-          </summary>
-          <div className="mt-3 space-y-3 text-sm">
-            <p>
-              Coverage begins when audit logging is deployed. Historical text logs are
-              incomplete and are not presented as a verified transfer history. A missing
-              entry cannot prove that no benefit occurred.
-            </p>
-            <p>
-              Recorded sources: privileged profile and inventory edits, item and jutsu
-              adjustments, badges, silver, reputation, ryo and experience awards, debug
-              copies, staff appointments, bank transfers, reputation trades, auction
-              sales and item exchanges.
-            </p>
-            <p>
-              Auction sale prices come from reserved bids; receipts show the seller’s
-              net proceeds and separate escrow refunds. Item-exchange payments can also
-              come from reserved offers.
-            </p>
-            <p>
-              Normal gameplay rewards, purchases, account links, content balance changes
-              and item stack merges are outside this ledger. Related account
-              investigations need restricted evidence; this page does not identify
-              alternate accounts or determine misconduct.
-            </p>
-            <p>
-              Designated staff accounts receive Diamond status through the game’s staff
-              entitlement. Roles and the designated-account flag are shown separately. A
-              listed grant or transfer may be legitimate support, testing or
-              compensation.
-            </p>
-            <p>
-              Private support reasons, balances, payment details, messages and
-              account-security information are excluded. Copy IDs identify the owned
-              item or jutsu at delivery; stacking can subsequently replace an item copy.
-              Dates and filters use UTC.
-            </p>
-          </div>
-        </details>
-      </ContentBox>
-      <ContentBox title="Committed events" initialBreak>
-        <div className="@container">
-          {/* The classic centre column fits two controls at 432px; mobile keeps them stacked. */}
-          <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
-            <label className="text-sm" htmlFor="audit-search">
-              Player, source, correlation or copy ID
-              <Input
-                id="audit-search"
-                value={search}
-                maxLength={191}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search the ledger"
-              />
-            </label>
-            <div className="text-sm">
-              <label htmlFor="audit-kind">Event type</label>
-              <Select value={kind} onValueChange={setKind}>
-                <SelectTrigger id="audit-kind">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All event types</SelectItem>
-                  {STAFF_AUDIT_KINDS.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {humanizeConstant(value)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <label className="text-sm" htmlFor="audit-from">
-              From (UTC)
-              <Input
-                type="date"
-                id="audit-from"
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
-              />
-            </label>
-            <label className="text-sm" htmlFor="audit-through">
-              Through (UTC)
-              <Input
-                type="date"
-                id="audit-through"
-                value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
-              />
-            </label>
-          </div>
-        </div>
-        <div className="my-3 flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            disabled={events.isFetching || invalidDates}
-            onClick={() => void events.refetch()}
-          >
-            Refresh
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setSearch("");
-              setKind("all");
-              setStartDate("");
-              setEndDate("");
-            }}
-          >
-            Reset filters
-          </Button>
-        </div>
-        {invalidDates ? (
-          <p role="alert">Choose an end date on or after the start date.</p>
-        ) : events.isPending ? (
-          <Loader explanation="Loading committed audit events" />
-        ) : (
-          <>
-            {events.isError && (
-              <p role="alert" className="mb-3">
-                Could not load {rows.length ? "more" : "the"} events.{" "}
-                <Button
-                  variant="outline"
-                  disabled={events.isFetching}
-                  onClick={() =>
-                    void (events.isFetchNextPageError
-                      ? events.fetchNextPage()
-                      : events.refetch())
-                  }
-                >
-                  Try again
-                </Button>
-              </p>
-            )}
-            {!events.isError && rows.length === 0 && (
-              <p>
-                No committed events match these filters. Logging starts at deployment;
-                older activity is not backfilled.
-              </p>
-            )}
-            <div className="divide-y">
-              {rows.map((event) => (
-                <AuditEvent key={event.id} event={event} />
-              ))}
-            </div>
-            {events.hasNextPage && (
-              <Button
-                className="mt-4"
-                disabled={events.isFetching}
-                onClick={() => void events.fetchNextPage()}
-              >
-                {events.isFetchingNextPage ? "Loading…" : "Load more events"}
-              </Button>
-            )}
-          </>
+        {subjects.isError && (
+          <p role="alert" className="mt-2 text-sm">
+            Could not load the staff list.{" "}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={subjects.isFetching}
+              onClick={() => void subjects.refetch()}
+            >
+              Try staff list again
+            </Button>
+          </p>
         )}
-      </ContentBox>
-    </>
+      </div>
+      {!subjectId ? (
+        <div className="border-t py-8 text-center">
+          <UsersRound
+            aria-hidden
+            className="text-muted-foreground mx-auto mb-2 h-8 w-8"
+          />
+          <h2 className="font-semibold">Whose activity would you like to review?</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Choose a staff member above, or browse all staff activity.
+          </p>
+        </div>
+      ) : invalidDates ? (
+        <p role="alert">Choose an end date on or after the start date.</p>
+      ) : events.isPending ? (
+        <Loader explanation="Loading committed audit events" />
+      ) : (
+        <>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-t pt-3">
+            <h2 className="font-semibold">
+              {subject ? `${subject.username}’s activity` : "All staff activity"}
+            </h2>
+            <span className="text-muted-foreground text-xs">Newest first · UTC</span>
+          </div>
+          {events.isError && (
+            <p role="alert" className="mb-3">
+              Could not load {rows.length ? "more" : "the"} events.{" "}
+              <Button
+                variant="outline"
+                disabled={events.isFetching}
+                onClick={() =>
+                  void (events.isFetchNextPageError
+                    ? events.fetchNextPage()
+                    : events.refetch())
+                }
+              >
+                Try again
+              </Button>
+            </p>
+          )}
+          {!events.isError && rows.length === 0 && (
+            <p className="text-muted-foreground py-4 text-sm">
+              No committed events match these filters. Logging starts at deployment;
+              older activity is not backfilled.
+            </p>
+          )}
+          <div className="divide-y">
+            {rows.map((event) => (
+              <AuditEvent key={event.id} event={event} />
+            ))}
+          </div>
+          {events.hasNextPage && (
+            <Button
+              className="mt-4"
+              disabled={events.isFetching}
+              onClick={() => void events.fetchNextPage()}
+            >
+              {events.isFetchingNextPage ? "Loading…" : "Load more events"}
+            </Button>
+          )}
+        </>
+      )}
+    </ContentBox>
+  );
+}
+
+/** Keep the ledger's scope and privacy guidance available without displacing its activity. */
+function AuditCoverage() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="About this ledger"
+          hoverText="About this ledger"
+        >
+          <Info className="h-5 w-5" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto">
+        <h2 className="mb-3 font-semibold">What this ledger covers</h2>
+        <div className="space-y-3 text-sm">
+          <p>
+            Coverage begins when audit logging is deployed. Historical text logs are
+            incomplete and are not presented as a verified transfer history. A missing
+            entry cannot prove that no benefit occurred.
+          </p>
+          <p>
+            Recorded sources: privileged profile and inventory edits, item and jutsu
+            adjustments, badges, silver, reputation, ryo and experience awards, debug
+            copies, staff appointments, bank transfers, reputation trades, auction sales
+            and item exchanges.
+          </p>
+          <p>
+            Auction sale prices come from reserved bids; receipts show the seller’s net
+            proceeds and separate escrow refunds. Item-exchange payments can also come
+            from reserved offers.
+          </p>
+          <p>
+            Normal gameplay rewards, purchases, account links, content balance changes
+            and item stack merges are outside this ledger. Related account
+            investigations need restricted evidence; this page does not identify
+            alternate accounts or determine misconduct.
+          </p>
+          <p>
+            Designated staff accounts receive Diamond status through the game’s staff
+            entitlement. Roles and the designated-account flag are shown separately. A
+            listed grant or transfer may be legitimate support, testing or compensation.
+          </p>
+          <p>
+            Private support reasons, balances, payment details, messages and
+            account-security information are excluded. Copy IDs identify the owned item
+            or jutsu at delivery; stacking can subsequently replace an item copy. Dates
+            and filters use UTC.
+          </p>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

@@ -1,4 +1,17 @@
-import { and, desc, eq, gte, isNotNull, isNull, like, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { staffAudit, storeUserIdAlias, userData } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { StaffAuditInput } from "@/server/utils/staffAudit";
@@ -59,10 +72,57 @@ export const setStaffAuditAssets = (
     .set({ assets: staffAuditAssetsSchema.parse(assets) })
     .where(and(eq(staffAudit.id, id), sql`${staffAudit.appliedAt} IS NULL`));
 
+/** List live identities appearing as staff in committed public receipts, including former staff. */
+export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select">) => {
+  const columns = {
+    userId: userData.userId,
+    username: userData.username,
+    role: userData.role,
+    staffAccount: userData.staffAccount,
+  };
+  const committed = and(eq(staffAudit.isPublic, true), isNotNull(staffAudit.appliedAt));
+  return client
+    .select(columns)
+    .from(staffAudit)
+    .innerJoin(userData, eq(userData.userId, staffAudit.actorId))
+    .where(
+      and(
+        committed,
+        or(
+          ne(staffAudit.actorRole, "USER"),
+          eq(staffAudit.actorStaffAccount, true),
+          ne(userData.role, "USER"),
+          eq(userData.staffAccount, true),
+        ),
+      ),
+    )
+    .union(
+      client
+        .select(columns)
+        .from(staffAudit)
+        .innerJoin(userData, eq(userData.userId, staffAudit.targetId))
+        .where(
+          and(
+            committed,
+            or(
+              ne(staffAudit.targetRole, "USER"),
+              eq(staffAudit.targetStaffAccount, true),
+              // Appointment receipts snapshot the recipient before the role is granted.
+              eq(staffAudit.kind, "STAFF_APPOINTMENT"),
+              ne(userData.role, "USER"),
+              eq(userData.staffAccount, true),
+            ),
+          ),
+        ),
+    )
+    .orderBy(asc(sql`username`), asc(sql`userId`));
+};
+
 /** Public projection never selects private reasons, account linkage, balances or credentials. */
 export const listPublicStaffAudit = (
   client: Pick<DrizzleClient, "select">,
   input: {
+    participantId?: string;
     search?: string;
     kind?: string;
     start?: Date;
@@ -95,6 +155,12 @@ export const listPublicStaffAudit = (
       and(
         eq(staffAudit.isPublic, true),
         isNotNull(staffAudit.appliedAt),
+        input.participantId
+          ? or(
+              eq(staffAudit.actorId, input.participantId),
+              eq(staffAudit.targetId, input.participantId),
+            )
+          : undefined,
         input.kind ? eq(staffAudit.kind, input.kind) : undefined,
         input.start ? gte(staffAudit.appliedAt, input.start) : undefined,
         input.end ? lt(staffAudit.appliedAt, input.end) : undefined,

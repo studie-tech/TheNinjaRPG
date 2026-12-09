@@ -1,20 +1,44 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import * as ContentBox from "@/layout/ContentBox";
 import { StaffAuditScreen } from "@/screens/manual/staff/StaffAuditScreen";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../../../setup/browserGlobals";
 
 const query = vi.fn();
 const refetch = vi.fn();
+const subjects = vi.fn();
+const refetchSubjects = vi.fn();
 beforeEach(() => {
-  vi.spyOn(ContentBox, "default").mockImplementation(({ title, children }) => (
-    <section>
-      <h2>{title}</h2>
-      {children}
-    </section>
-  ));
+  installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
+  vi.spyOn(ContentBox, "default").mockImplementation(
+    ({ title, children, topRightContent }) => (
+      <section>
+        <h2>{title}</h2>
+        <header>{topRightContent}</header>
+        {children}
+      </section>
+    ),
+  );
   query.mockReset();
   refetch.mockReset();
+  refetchSubjects.mockReset();
+  subjects.mockReset().mockReturnValue({
+    refetch: refetchSubjects,
+    data: [
+      { userId: "staff", username: "Staff", role: "OWNER", staffAccount: false },
+      {
+        userId: "staff-account",
+        username: "Support",
+        role: "USER",
+        staffAccount: true,
+      },
+    ],
+  });
   query.mockReturnValue({
     data: { pages: [{ data: [], nextCursor: null }] },
     isPending: false,
@@ -22,36 +46,124 @@ beforeEach(() => {
     refetch,
   });
   Object.assign(vi.spyOn(client, "api" as never), {
-    staffAudit: { getEvents: { useInfiniteQuery: query } },
+    staffAudit: {
+      getEvents: { useInfiniteQuery: query },
+      getSubjects: { useQuery: subjects },
+    },
+    bloodline: { getAllNames: { useQuery: () => ({ data: [] }) } },
+    misc: { getAllGameAssetNames: { useQuery: () => ({ data: [] }) } },
+    village: { getAllNames: { useQuery: () => ({ data: [] }) } },
+    data: {
+      getReferralSources: { useQuery: () => ({ data: [] }) },
+      getVisitorUtmSources: { useQuery: () => ({ data: [] }) },
+    },
   });
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await flushRadixFocus();
+  restoreBrowserGlobals();
   vi.restoreAllMocks();
 });
-it("offers the public ledger without requiring a signed-in profile", () => {
+/** Select through the shared searchable picker, using the same stable identity as the endpoint. */
+const selectStaff = (view: ReturnType<typeof render>, name = "Staff · Owner") => {
+  fireEvent.click(
+    view.getByRole("combobox", { name: "Staff member or staff account" }),
+  );
+  fireEvent.click(view.getByRole("option", { name }));
+};
+
+it("starts with staff selection and keeps the ledger query idle for anonymous visitors", () => {
   const view = render(<StaffAuditScreen />);
   expect(view.getByText("Staff audit")).toBeTruthy();
-  expect(view.getByText(/No committed events match/)).toBeTruthy();
+  expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+  expect(view.queryByText(/No committed events match/)).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "About this ledger" }));
   expect(view.getByText(/Historical text logs are incomplete/)).toBeTruthy();
-  expect(view.getByLabelText("Player, source, correlation or copy ID")).toBeTruthy();
+});
+it("scopes receipts by stable staff identity and offers all staff activity", () => {
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  expect(query.mock.calls.at(-1)?.[0]).toMatchObject({ participantId: "staff" });
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+  expect(view.getByText("Staff’s activity")).toBeTruthy();
+  selectStaff(view, "Support · Staff account");
+  expect(query.mock.calls.at(-1)?.[0]).toMatchObject({
+    participantId: "staff-account",
+  });
+  selectStaff(view, "All staff activity");
+  expect(query.mock.calls.at(-1)?.[0].participantId).toBeUndefined();
+  expect(view.getByRole("heading", { name: "All staff activity" })).toBeTruthy();
+});
+it("recovers a failed staff picker without blocking the all-activity option", () => {
+  const retry = vi.fn();
+  subjects.mockReturnValue({ isError: true, isFetching: false, refetch: retry });
+  const view = render(<StaffAuditScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Try staff list again" }));
+  expect(retry).toHaveBeenCalled();
+  selectStaff(view, "All staff activity");
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
 });
 it("rejects reversed dates locally and exposes a way to reset filters", () => {
   const view = render(<StaffAuditScreen />);
-  fireEvent.change(view.getByLabelText("From (UTC)"), {
-    target: { value: "2026-12-10" },
-  });
-  fireEvent.change(view.getByLabelText("Through (UTC)"), {
-    target: { value: "2026-12-08" },
-  });
-  expect(view.getByRole("alert").textContent).toContain("on or after");
+  selectStaff(view);
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.change(
+    view.getByText("From (UTC)").parentElement!.querySelector("input")!,
+    {
+      target: { value: "2026-12-10" },
+    },
+  );
+  fireEvent.change(
+    view.getByText("Through (UTC)").parentElement!.querySelector("input")!,
+    {
+      target: { value: "2026-12-08" },
+    },
+  );
+  expect(view.getByRole("alert", { hidden: true }).textContent).toContain(
+    "on or after",
+  );
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   fireEvent.click(view.getByRole("button", { name: "Reset filters" }));
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+  expect(query.mock.calls.at(-1)?.[0]).toMatchObject({ participantId: "staff" });
+});
+it("keeps a corrected range disabled until the applied dates are valid", async () => {
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  const from = view.getByText("From (UTC)").parentElement!.querySelector("input")!;
+  const through = view
+    .getByText("Through (UTC)")
+    .parentElement!.querySelector("input")!;
+  fireEvent.change(from, { target: { value: "2026-12-10" } });
+  fireEvent.change(through, { target: { value: "2026-12-08" } });
+  await waitFor(() => expect(query.mock.calls.at(-1)?.[0].endDate).toBe("2026-12-08"));
+  fireEvent.change(through, { target: { value: "2026-12-12" } });
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+  expect(
+    view
+      .getByRole("button", { name: "Refresh activity", hidden: true })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  await waitFor(() => expect(query.mock.calls.at(-1)?.[0].endDate).toBe("2026-12-12"));
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+});
+it("refreshes the staff list before selection and both queries after selection", () => {
+  const view = render(<StaffAuditScreen />);
+  fireEvent.click(view.getByRole("button", { name: "Refresh activity" }));
+  expect(refetchSubjects).toHaveBeenCalledTimes(1);
+  expect(refetch).not.toHaveBeenCalled();
+  selectStaff(view);
+  fireEvent.click(view.getByRole("button", { name: "Refresh activity" }));
+  expect(refetchSubjects).toHaveBeenCalledTimes(2);
+  expect(refetch).toHaveBeenCalledTimes(1);
 });
 it("shows recoverable loading errors without presenting an empty ledger as success", () => {
   query.mockReturnValue({ isPending: false, isError: true, refetch });
   const view = render(<StaffAuditScreen />);
+  selectStaff(view);
   expect(view.getByRole("alert").textContent).toContain("Could not load");
   expect(view.queryByText(/No committed events match/)).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Try again" }));
@@ -71,6 +183,7 @@ it("keeps paging and retry disabled until an active refresh finishes", () => {
   };
   query.mockReturnValue(result);
   const view = render(<StaffAuditScreen />);
+  selectStaff(view);
   const paging = view.getByRole("button", { name: "Load more events" });
   const retry = view.getByRole("button", { name: "Try again" });
   expect(paging.hasAttribute("disabled")).toBe(true);
@@ -124,6 +237,7 @@ it("creates asset rows only while their receipt details are expanded", () => {
     refetch,
   });
   const view = render(<StaffAuditScreen />);
+  selectStaff(view);
   const details = view.getByText("Receipt and asset details (1)").closest("details");
   if (!details) throw new Error("Expected receipt disclosure");
   expect(view.getByText("receipt-id")).toBeTruthy();

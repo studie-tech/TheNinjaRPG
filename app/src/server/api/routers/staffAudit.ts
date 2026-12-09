@@ -1,14 +1,21 @@
 import { z } from "zod";
-import { listPublicStaffAudit } from "@/queries/staffAudit";
+import {
+  listPublicStaffAudit,
+  listPublicStaffAuditSubjects,
+} from "@/queries/staffAudit";
 import { createTRPCRouter, publicProcedure } from "@/server/api/trpc";
 import { nextUtcDayAt } from "@/utils/time";
 import { STAFF_AUDIT_KINDS } from "@/validators/staffAudit";
 
 export const staffAuditRouter = createTRPCRouter({
+  getSubjects: publicProcedure.query(({ ctx }) =>
+    listPublicStaffAuditSubjects(ctx.drizzle),
+  ),
   getEvents: publicProcedure
     .input(
       z
         .object({
+          participantId: z.string().trim().min(1).max(191).optional(),
           search: z.string().trim().max(191).optional(),
           kind: z.enum(STAFF_AUDIT_KINDS).optional(),
           startDate: z.iso.date().optional(),

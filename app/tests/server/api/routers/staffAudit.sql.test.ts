@@ -169,6 +169,78 @@ describeWithDatabase("public committed staff audit", () => {
       caller.getEvents({ startDate: "2026-12-10", endDate: "2026-12-08" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
+  it("lists only recorded public staff identities and filters exact incoming and outgoing participation", async () => {
+    const db = await getTestDatabase();
+    const caller = await publicCaller();
+    await intent();
+    expect(await caller.getSubjects()).toEqual([]);
+    const outgoing = await intent();
+    await completeStaffAudit(db, outgoing!);
+    await db
+      .update(userData)
+      .set({ staffAccount: true })
+      .where(eq(userData.userId, "other"));
+    const incoming = await prepareStaffAudit(db, {
+      actorId: "player",
+      targetId: "other",
+      kind: "BANK_TRANSFER",
+      changes: [],
+    });
+    await completeStaffAudit(db, incoming!);
+    const privateId = await prepareStaffAudit(db, {
+      actorId: "player",
+      targetId: "player",
+      kind: "BANK_TRANSFER",
+      changes: [],
+    });
+    await completeStaffAudit(db, privateId!);
+    // Current labels follow a renamed character; qualification uses its recorded staff role.
+    await db
+      .update(userData)
+      .set({ role: "USER", username: "FormerStaff" })
+      .where(eq(userData.userId, "staff"));
+    expect(await caller.getSubjects()).toEqual([
+      { userId: "staff", username: "FormerStaff", role: "USER", staffAccount: false },
+      { userId: "other", username: "Other", role: "USER", staffAccount: true },
+    ]);
+    expect(
+      (await caller.getEvents({ participantId: "staff" })).data.map((row) => row.id),
+    ).toEqual([outgoing!]);
+    expect(
+      (await caller.getEvents({ participantId: "other" })).data.map((row) => row.id),
+    ).toEqual([incoming!]);
+    expect((await caller.getEvents({ participantId: "player" })).data).toHaveLength(2);
+    expect((await caller.getEvents({ participantId: "missing" })).data).toEqual([]);
+    await unlinkStaffAuditUser(db, "staff");
+    expect((await caller.getSubjects()).map((value) => value.userId)).toEqual([
+      "other",
+    ]);
+  });
+  it("includes a current appointee whose public receipt predates the promotion", async () => {
+    const db = await getTestDatabase();
+    const id = await prepareStaffAudit(db, {
+      actorId: "staff",
+      targetId: "player",
+      kind: "STAFF_APPOINTMENT",
+      changes: [],
+    });
+    await completeStaffAudit(db, id!);
+    expect((await db.query.staffAudit.findFirst())?.targetRole).toBe("USER");
+    await db
+      .update(userData)
+      .set({ role: "CONTENT" })
+      .where(eq(userData.userId, "player"));
+    expect(
+      (await (await publicCaller()).getSubjects()).map((value) => value.userId),
+    ).toContain("player");
+    await db
+      .update(userData)
+      .set({ role: "USER" })
+      .where(eq(userData.userId, "player"));
+    expect(
+      (await (await publicCaller()).getSubjects()).map((value) => value.userId),
+    ).toContain("player");
+  });
   it("commits an adjustment once and refuses a replay or insufficient balance", async () => {
     const db = await getTestDatabase();
     const id = await intent("staff", -5);
