@@ -4,8 +4,9 @@ import { RYO_CAP } from "@/drizzle/constants";
 import { bankTransfers, staffAudit, userData } from "@/drizzle/schema";
 import { fetchBankAccount } from "@/queries/bank";
 import { bankRouter } from "@/server/api/routers/bank";
+import { deferred } from "../../../setup/deferred";
 import { insertUsers } from "../../../setup/factories";
-import { beforeStatements } from "../../../setup/statements";
+import { aroundStatements, barrier, beforeStatements } from "../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -141,19 +142,120 @@ describeWithDatabase("bank toBank/toPocket/transfer return committed deltas", ()
     expect(await readBalances()).toEqual({ money: 10, bank: 2000 });
   });
 
-  it("debits the sender, credits the target and returns the sender's delta", async () => {
+  it("prepares both records together, delivers both balances and returns the committed delta", async () => {
     await seedUsers();
-    const result = await (await caller("bank-user")).transfer({
-      amount: 500,
-      targetId: "bank-target",
-    });
+    const database = await getTestDatabase();
+    const arrive = barrier(2);
+    const preparing = beforeStatements(
+      beforeStatements(database, staffAudit, [arrive], { operations: ["execute"] }),
+      bankTransfers,
+      [arrive],
+      { operations: ["insert"] },
+    );
+    const result = await callerForDatabase(bankRouter, "bank-user", preparing).transfer(
+      {
+        amount: 500,
+        targetId: "bank-target",
+      },
+    );
     expect(result).toEqual({
       success: true,
       message: "Successfully transferred 500 ryo to BankTarget",
       userDelta: { bank: -500 },
     });
+    const [receipt] = await database.select().from(staffAudit);
+    const [history] = await database.select().from(bankTransfers);
+    expect(receipt?.appliedAt).toBeInstanceOf(Date);
+    expect(history).toMatchObject({ receiptId: receipt?.id, amount: 500 });
+    expect(history?.completedAt).toBeInstanceOf(Date);
     expect(await readBalances()).toEqual({ money: 1000, bank: 1500 });
     expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 800 });
+  });
+
+  for (const [failedTable, failedOperation, otherTable, otherOperation] of [
+    [staffAudit, "execute", bankTransfers, "insert"],
+    [bankTransfers, "insert", staffAudit, "execute"],
+  ] as const) {
+    it(`leaves balances and visible history untouched when pending ${failedOperation} preparation fails`, async () => {
+      await seedUsers();
+      const database = await getTestDatabase();
+      const otherPrepared = deferred();
+      const broken = beforeStatements(
+        aroundStatements(
+          database,
+          otherTable,
+          async (run) => {
+            try {
+              return await run();
+            } finally {
+              otherPrepared.resolve();
+            }
+          },
+          { operations: [otherOperation] },
+        ),
+        failedTable,
+        [
+          async () => {
+            await otherPrepared.promise;
+            throw new Error("Pending preparation failed");
+          },
+        ],
+        { operations: [failedOperation] },
+      );
+      await expect(
+        callerForDatabase(bankRouter, "bank-user", broken).transfer({
+          amount: 500,
+          targetId: "bank-target",
+        }),
+      ).rejects.toThrow("Pending preparation failed");
+      expect(await readBalances()).toEqual({ money: 1000, bank: 2000 });
+      expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 300 });
+      expect(
+        await database
+          .select()
+          .from(staffAudit)
+          .where(sql`${staffAudit.appliedAt} IS NOT NULL`),
+      ).toEqual([]);
+      expect(
+        await (await caller("bank-user")).getTransfers({
+          senderId: "bank-user",
+          limit: 10,
+        }),
+      ).toMatchObject({ data: [] });
+    });
+  }
+
+  it("keeps pending history hidden when account access changes during preparation", async () => {
+    await seedUsers();
+    const database = await getTestDatabase();
+    const changed = beforeStatements(
+      database,
+      staffAudit,
+      [
+        () =>
+          database
+            .update(userData)
+            .set({ isBanned: true })
+            .where(eq(userData.userId, "bank-user")),
+      ],
+      { operations: ["execute"] },
+    );
+    const result = await callerForDatabase(bankRouter, "bank-user", changed).transfer({
+      amount: 500,
+      targetId: "bank-target",
+    });
+    expect(result.success).toBe(false);
+    expect(result.userDelta).toBeUndefined();
+    expect(await readBalances()).toEqual({ money: 1000, bank: 2000 });
+    expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 300 });
+    expect(await database.select().from(staffAudit)).toEqual([]);
+    expect((await database.select().from(bankTransfers))[0]?.completedAt).toBeNull();
+    expect(
+      await (await caller("bank-user")).getTransfers({
+        senderId: "bank-user",
+        limit: 10,
+      }),
+    ).toMatchObject({ data: [] });
   });
 
   for (const [endpoint, column] of [

@@ -11,14 +11,14 @@ import {
   staffAuditChangesSchema,
 } from "@/validators/staffAudit";
 
-/** A pending row alone never asserts that value moved. Single statements finish it with their guarded update. */
+/** A pending row never asserts that value moved; a supplied ID lets independent pending records be prepared together. */
 export const prepareStaffAudit = async (
   client: Pick<DrizzleClient, "execute">,
   input: StaffAuditInput,
+  id = nanoid(),
 ) => {
   staffAuditChangesSchema.parse(input.changes);
   staffAuditAssetsSchema.parse(input.assets ?? []);
-  const id = nanoid();
   const inserted = await insertStaffAuditIntent(client, id, input);
   return inserted.rowsAffected === 1 ? id : null;
 };

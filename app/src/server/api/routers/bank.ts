@@ -1,3 +1,4 @@
+import { nanoid } from "nanoid";
 import { z } from "zod";
 import { getBankTransferUserUpdate, getTransferRyoUserUpdate } from "@/deltas/bank";
 import { withOnboardingQuestPatch } from "@/deltas/quests";
@@ -71,29 +72,37 @@ export const bankRouter = createTRPCRouter({
       if (block) return errorResponse(block);
       // Update
       if (value <= 0) return errorResponse("Choose a positive transfer amount");
-      const receiptId = await prepareStaffAudit(ctx.drizzle, {
-        actorId: ctx.userId,
-        targetId: input.targetId,
-        kind: "BANK_TRANSFER",
-        changes: [
+      // Both pending records stay hidden until the guarded transfer completes them.
+      const id = nanoid();
+      const [receiptId] = await Promise.all([
+        prepareStaffAudit(
+          ctx.drizzle,
           {
-            field: "bank",
-            effect: "delta",
-            party: "actor",
-            before: null,
-            after: -value,
+            actorId: ctx.userId,
+            targetId: input.targetId,
+            kind: "BANK_TRANSFER",
+            changes: [
+              {
+                field: "bank",
+                effect: "delta",
+                party: "actor",
+                before: null,
+                after: -value,
+              },
+              {
+                field: "bank",
+                effect: "delta",
+                party: "target",
+                before: null,
+                after: value,
+              },
+            ],
           },
-          {
-            field: "bank",
-            effect: "delta",
-            party: "target",
-            before: null,
-            after: value,
-          },
-        ],
-      });
+          id,
+        ),
+        insertBankTransfersForTransfer(ctx.drizzle, ctx, input, value, id),
+      ]);
       if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
-      await insertBankTransfersForTransfer(ctx.drizzle, ctx, input, value, receiptId);
       const result = await retryOnDeadlock(() =>
         transferBankWithAudit(
           ctx.drizzle,
