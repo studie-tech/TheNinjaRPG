@@ -432,15 +432,21 @@ describeWithDatabase("tower defense claims end minigame protection", () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + playedFor);
     const trigger = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     await protect();
-    expect(await api.claimRun({ ...claim, actions: "not a log" })).toMatchObject({
+    expect(
+      await api.claimRun({
+        ...claim,
+        actions: "not a log",
+        originSocketId: "socket-td",
+      }),
+    ).toMatchObject({
       permanent: true,
       userPatch: { status: "AWAKE" },
     });
     expect((await presence())?.status).toBe("AWAKE");
-    // Other tabs and the sector learn about the restore.
+    // Other tabs and the sector learn about the restore; the claiming tab skips the event.
     expect(trigger).toHaveBeenCalledWith("td-user", "event", {
       type: "minigameStatus",
-      originSocketId: undefined,
+      originSocketId: "socket-td",
     });
     await protect();
     expect(await api.claimRun({ ...claim, endTick: claim.endTick - 1 })).toMatchObject({

@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { isUserCurrentlyStealthed } from "@/libs/stealth";
@@ -17,13 +18,27 @@ export const publishMinigameStatus = (
   originSocketId?: string,
 ) => {
   after(async () => {
-    const pusher = getServerPusher();
-    const [user] = await findMinigameBroadcastUser(client, userId);
-    await Promise.all([
-      pusher.trigger(userId, "event", { type: "minigameStatus", originSocketId }),
-      user && !isUserCurrentlyStealthed(user)
-        ? updateUserOnMap(pusher, user.sector, user)
-        : undefined,
-    ]);
+    try {
+      const pusher = getServerPusher();
+      const [user] = await findMinigameBroadcastUser(client, userId);
+      await Promise.all([
+        pusher.trigger(userId, "event", { type: "minigameStatus", originSocketId }),
+        user && !isUserCurrentlyStealthed(user)
+          ? updateUserOnMap(pusher, user.sector, user)
+          : undefined,
+      ]);
+    } catch (error) {
+      // The status change is committed; other tabs and maps catch up on their next read.
+      Sentry.captureException(error, { tags: { source: "minigame.publish" } });
+    }
   });
+};
+
+/**
+ * A claim's minigame restore that failed: reported, and answered as no restore so the claim
+ * goes on; the presence lapses within the lapse time.
+ */
+export const reportFailedMinigameRestore = (error: unknown) => {
+  Sentry.captureException(error, { tags: { source: "minigame.claimRestore" } });
+  return { rowsAffected: 0 };
 };

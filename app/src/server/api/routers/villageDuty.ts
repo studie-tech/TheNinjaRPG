@@ -8,7 +8,7 @@ import {
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { hasRequiredRank } from "@/libs/rank";
 import { isOnVillageDuty, villageDutyCapacity } from "@/libs/villageDuty";
-import { selectPlayerStatus } from "@/queries/minigame";
+import { selectPlayerStatus } from "@/queries/profile";
 import {
   cancelVillageDuty,
   countVillageDuty,
@@ -222,7 +222,11 @@ export const villageDutyRouter = createTRPCRouter({
     }),
 });
 
-/** Statuses whose own message says how to become available for duty. */
+/**
+ * Statuses whose own message says how to become available for duty. Listed rather than
+ * written as `status !== "AWAKE"`, which the readiness coverage scan reads as an awake-only
+ * action needing automatic recovery; this read only words a refusal.
+ */
 const BUSY_STATUSES: readonly UserStatus[] = [
   "ASLEEP",
   "MINIGAME",

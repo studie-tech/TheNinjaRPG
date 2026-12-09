@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { getMinigameStatusUpdate } from "@/deltas/minigame";
-import type { UserStatus } from "@/drizzle/constants";
+import {
+  MINIGAME_LAPSE_MINUTES,
+  MINIGAME_PVP_DELAY_SECONDS,
+  MINIGAME_STAMP_INTERVAL_MS,
+  type UserStatus,
+} from "@/drizzle/constants";
 import {
   MINIGAME_ELIGIBILITY,
   MINIGAME_GAMES,
@@ -16,9 +21,9 @@ import {
   leaveMinigame,
   type MinigameSession,
   selectMinigameLookup,
-  selectPlayerStatus,
   stampMinigame,
 } from "@/queries/minigame";
+import { selectPlayerStatus } from "@/queries/profile";
 import {
   createTRPCRouter,
   protectedProcedure,
@@ -54,6 +59,13 @@ const answerOutput = userDeltaResponseSchema.extend({
     .optional(),
 });
 
+/** How often a page reports in, in minutes, as the MCP descriptions word it. */
+const STAMP_MINUTES = MINIGAME_STAMP_INTERVAL_MS / 60_000;
+
+const ENTER_DESCRIPTION = `Protect yourself from PvP while playing a single-player minigame (Tower Defense, Chakra Storm, Silent Blade or a Kessen NPC match). Pass game and session: the token returned by that game's startRun, or the Kessen match id from startMatch or startLesson. Only where you could sleep, or on Wake Island. Call minigame.seen every ${STAMP_MINUTES} minutes or protection lapses after ${MINIGAME_LAPSE_MINUTES}. Attacking or robbing is refused while protected and for ${MINIGAME_PVP_DELAY_SECONDS} seconds after protection ends; any other action that would wake a sleeper, moving included, ends protection. Call minigame.leave to end it yourself`;
+
+const SEEN_DESCRIPTION = `Report that your minigame is still open, every ${STAMP_MINUTES} minutes while protected, with the same game and session as minigame.enter; answers whether you are still protected`;
+
 export const minigameRouter = createTRPCRouter({
   /**
    * Protect the caller from PvP for an active minigame session, where they could also fall
@@ -63,8 +75,7 @@ export const minigameRouter = createTRPCRouter({
   enter: protectedProcedure
     .meta({
       mcp: {
-        description:
-          "Protect yourself from PvP while playing a single-player minigame (Tower Defense, Chakra Storm, Silent Blade or a Kessen NPC match). Pass game and session: the token returned by that game's startRun, or the Kessen match id from startMatch or startLesson. Only where you could sleep, or on Wake Island. Call minigame.seen every 2.5 minutes or protection lapses after 8. Attacking or robbing is refused while protected and for 60 seconds after protection ends; any other action that would wake a sleeper, moving included, ends protection. Call minigame.leave to end it yourself",
+        description: ENTER_DESCRIPTION,
       },
     })
     .use(ratelimitMiddleware)
@@ -92,8 +103,7 @@ export const minigameRouter = createTRPCRouter({
   seen: protectedProcedure
     .meta({
       mcp: {
-        description:
-          "Report that your minigame is still open, every 2.5 minutes while protected, with the same game and session as minigame.enter; answers whether you are still protected",
+        description: SEEN_DESCRIPTION,
       },
     })
     .use(ratelimitMiddleware)

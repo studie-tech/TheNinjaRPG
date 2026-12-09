@@ -47,7 +47,10 @@ import {
   ratelimitMiddleware,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
-import { publishMinigameStatus } from "@/server/utils/minigame";
+import {
+  publishMinigameStatus,
+  reportFailedMinigameRestore,
+} from "@/server/utils/minigame";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
@@ -263,9 +266,9 @@ export const towerDefenseRouter = createTRPCRouter({
         findTowerDefenseClaimant(ctx.drizzle, ctx),
         // A failed restore must not fail the claim or waste its replay; the presence then
         // lapses within 8 minutes.
-        restoreFromMinigame(ctx.drizzle, ctx.userId, session).catch(() => ({
-          rowsAffected: 0,
-        })),
+        restoreFromMinigame(ctx.drizzle, ctx.userId, session).catch(
+          reportFailedMinigameRestore,
+        ),
       ]);
       if (restored.rowsAffected > 0)
         publishMinigameStatus(ctx.drizzle, ctx.userId, input.originSocketId);

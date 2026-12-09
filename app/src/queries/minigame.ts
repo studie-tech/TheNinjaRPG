@@ -280,14 +280,3 @@ export const findMinigameBroadcastUser = (
     .from(userData)
     .where(eq(userData.userId, userId))
     .limit(1);
-
-/** Build the selection of the player's status, to explain a refused write. */
-export const selectPlayerStatus = (
-  client: Pick<DrizzleClient, "select">,
-  userId: string,
-) =>
-  client
-    .select({ status: userData.status })
-    .from(userData)
-    .where(eq(userData.userId, userId))
-    .limit(1);
