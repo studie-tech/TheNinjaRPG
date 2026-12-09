@@ -203,10 +203,12 @@ function CharacterPlayground({ userId }: { userId: string }) {
     setOrigin(performance.now());
   };
   const rotate = (offset: number) => {
-    const index = facings.findIndex(([value]) => value === recipe.direction);
-    update({
-      ...recipe,
-      direction: facings[(index + offset + facings.length) % facings.length]![0],
+    update((current) => {
+      const index = facings.findIndex(([value]) => value === current.direction);
+      return {
+        ...current,
+        direction: facings[(index + offset + facings.length) % facings.length]![0],
+      };
     });
   };
   const togglePlayback = () => {
@@ -350,7 +352,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
                     size="sm"
                     variant={recipe.body === body ? "default" : "outline"}
                     aria-pressed={recipe.body === body}
-                    onClick={() => update({ ...recipe, body })}
+                    onClick={() => update((current) => ({ ...current, body }))}
                   >
                     {body === "male" ? "Male" : "Female"}
                   </Button>
@@ -376,10 +378,10 @@ function CharacterPlayground({ userId }: { userId: string }) {
                       characterAnimationLabels[animation],
                     ])}
                     onChange={(animation) => {
-                      update({
-                        ...recipe,
+                      update((current) => ({
+                        ...current,
                         animation: animation as Recipe["animation"],
-                      });
+                      }));
                       restart();
                     }}
                   />
