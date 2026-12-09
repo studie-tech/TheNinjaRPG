@@ -1,4 +1,5 @@
 import { textureImageUrl } from "@/utils/image";
+import { withRetry } from "@/utils/retry";
 import { characterMediaUrlValidator } from "@/validators/characterAsset";
 
 /** Read an immutable raw CDN resource with a streamed byte cap and revision digest. */
@@ -15,13 +16,24 @@ export const readWorldMediaResource = async (
   )
     throw new Error("Invalid world media reference");
   signal.throwIfAborted();
-  const response = await fetch(textureImageUrl(reference.url, 0), {
-    signal,
-    redirect: "error",
-  });
-  if (response.status !== 200 || !response.body)
-    throw new Error("Could not load world media");
-  const bytes = await readBoundedWorldMedia(response.body, reference.bytes);
+  // Recover one dropped connection within the shared lease; bad responses and revisions remain failures.
+  const bytes = await withRetry(
+    async () => {
+      signal.throwIfAborted();
+      const response = await fetch(textureImageUrl(reference.url, 0), {
+        signal,
+        redirect: "error",
+      });
+      if (response.status !== 200 || !response.body)
+        throw new Error("Could not load world media");
+      return readBoundedWorldMedia(response.body, reference.bytes);
+    },
+    {
+      maxRetries: 1,
+      baseDelayMs: 150,
+      isTransient: (error) => !signal.aborted && error instanceof TypeError,
+    },
+  );
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hash = Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
