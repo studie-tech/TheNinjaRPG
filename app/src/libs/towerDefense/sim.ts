@@ -525,6 +525,10 @@ export const tdSealArtUnlocked = (config: TdRunConfig, art: TdSealArt) =>
 export const tdUltimateCooldown = (state: TdState, ultimate: TdUltimate) =>
   Math.max(0, (state.ultReadyAt[ultimate] ?? 0) - state.tick);
 
+/** Whether the hero can blink now, or place an explosive tag. */
+export const tdMoveReady = (state: TdState, move: "blink" | "trap") =>
+  move === "blink" ? state.tick >= state.hero.blinkReadyAt : state.hero.trapCharges > 0;
+
 /** A wave can be called early once everything it sent has been defeated. */
 export const tdCanCallWave = (state: TdState) =>
   !state.over &&
@@ -1144,7 +1148,7 @@ export const applyAction = (state: TdState, action: TdAction): boolean => {
       return true;
     }
     case "blink": {
-      if (tick < state.hero.blinkReadyAt) return false;
+      if (!tdMoveReady(state, "blink")) return false;
       const to = clampToZone(coord(action[2]), coord(action[3]), TD_HERO_ZONE);
       emit(state, {
         type: "blink",
@@ -1167,7 +1171,7 @@ export const applyAction = (state: TdState, action: TdAction): boolean => {
     case "seal":
       return castSeal(state, action[2], coord(action[3]), coord(action[4]));
     case "trap": {
-      if (state.hero.trapCharges <= 0) return false;
+      if (!tdMoveReady(state, "trap")) return false;
       const at = clampToZone(coord(action[2]), coord(action[3]), TD_SPAWN_RADIUS - 2);
       state.hero.trapCharges -= 1;
       if (state.hero.trapReadyAt <= tick)
