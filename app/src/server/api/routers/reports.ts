@@ -396,7 +396,11 @@ export const reportsRouter = createTRPCRouter({
         userId: ctx.userId,
         reportedUserId: reportedUserId,
         system: input.system,
-        infraction: infraction,
+        // Retain trusted report-time visibility even if the conversation later changes or disappears.
+        infraction:
+          input.system === "conversation_comment"
+            ? { ...infraction, moderationVisibility: evidence.visibility }
+            : infraction,
         reason: input.reason,
         aiInterpretation: "",
         predictedStatus: null,

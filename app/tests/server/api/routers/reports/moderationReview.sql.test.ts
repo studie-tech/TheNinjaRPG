@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
+  conversation,
+  conversationComment,
   moderationReview,
   moderationShadow,
   userData,
@@ -64,6 +66,8 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
     await resetTables(
       moderationReview,
       moderationShadow,
+      conversationComment,
+      conversation,
       userReportComment,
       userReport,
       userData,
@@ -79,7 +83,10 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
       reporterUserId: "reporter",
       reportedUserId: "subject",
       system: "conversation_comment",
-      infraction: { content: "attributable target content" },
+      infraction: {
+        content: "attributable target content",
+        moderationVisibility: "public",
+      },
       reason: "Reported behavior",
       aiInterpretation: "original summary",
       status: "REPORT_CLEARED",
@@ -103,6 +110,44 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
       rule: "HARASSMENT",
       rationale: "The target is attributable and violates the harassment rule.",
     });
+  it.each([true, false])(
+    "retains report-time conversation visibility when public=%s",
+    async (isPublic) => {
+      const db = await getTestDatabase();
+      await db.insert(conversation).values({ id: "source", isPublic });
+      await db.insert(conversationComment).values({
+        id: "source-comment",
+        conversationId: "source",
+        userId: "subject",
+        authorId: "subject",
+        content: "Reported conversation content",
+      });
+      vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+        decision: { createReport: "REPORT_CLEARED", reasoning: "Ordinary content" },
+        aiInterpretation: "Conversation content",
+      });
+      const reason = "Conversation visibility regression report";
+      expect(
+        (
+          await (
+            await caller("reporter")
+          ).create({
+            system: "conversation_comment",
+            system_id: "source-comment",
+            reported_userId: "subject",
+            reason,
+          })
+        ).success,
+      ).toBe(true);
+      await db.update(conversation).set({ isPublic: !isPublic });
+      const stored = await db.query.userReport.findFirst({
+        where: eq(userReport.reason, reason),
+      });
+      expect(moderationReviewSnapshot(stored!).evidence.visibility).toBe(
+        isPublic ? "public" : "private",
+      );
+    },
+  );
   it("records one immutable independent label and leaves sanctions untouched", async () => {
     expect((await label()).success).toBe(true);
     expect((await label()).success).toBe(false);

@@ -2,8 +2,33 @@ import { expect, it } from "bun:test";
 import {
   constrainShadowDecision,
   moderationReviewSnapshot,
+  shadowEvidenceGate,
   summarizeModerationEvaluation,
 } from "@/libs/moderation/review";
+
+it.each(["public", "private", undefined, "invalid"])(
+  "retains trusted conversation visibility %s and abstains when it is unavailable",
+  (visibility) => {
+    const report = {
+      id: "case",
+      system: "conversation_comment",
+      infraction: { content: "Target text", moderationVisibility: visibility },
+      additionalContext: [],
+      updatedAt: new Date("2026-12-08"),
+    };
+    const snapshot = moderationReviewSnapshot(report as never);
+    const known = visibility === "public" || visibility === "private";
+    expect(snapshot.evidence.visibility).toBe(known ? visibility : "unknown");
+    if (known) expect(shadowEvidenceGate(snapshot.evidence)).toBeNull();
+    else expect(shadowEvidenceGate(snapshot.evidence)?.disposition).toBe("ABSTAIN");
+    expect(
+      moderationReviewSnapshot({
+        ...report,
+        infraction: { content: "Target text", moderationVisibility: "private" },
+      } as never).evidenceHash === snapshot.evidenceHash,
+    ).toBe(visibility === "private");
+  },
+);
 
 it.each(["user_profile", "concept_art", "battle_log"])(
   "abstains for unavailable evidence on %s",
