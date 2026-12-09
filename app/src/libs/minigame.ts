@@ -98,6 +98,15 @@ export const protectionEnd = (user: MinigamePresence): Date | null => {
 };
 
 /**
+ * The leave time a leave stores (SQL `minigameLeaveSeenAt`): now for a live presence, the
+ * moment it lapsed for a lapsed one; null without a presence.
+ */
+export const minigameLeftAt = (user: MinigamePresence, now: Date): Date | null =>
+  user.minigameSeenAt
+    ? new Date(Math.min(now.getTime(), user.minigameSeenAt.getTime() + LAPSE_MS))
+    : null;
+
+/**
  * Why this player may not start PvP yet: a live minigame presence, or less than the PvP delay
  * since protection ended (a leave or a lapse). `name` words the refusal for another raider.
  * Null when PvP may start.

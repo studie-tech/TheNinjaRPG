@@ -9,10 +9,12 @@ import { CombatStatNames, MasteryNames, REGEN_SECONDS } from "@/drizzle/constant
 import { type GameSetting, type UserData, userData } from "@/drizzle/schema";
 import {
   AUTO_CHECKOUT_MESSAGE,
+  AUTO_LEAVE_MINIGAME_MESSAGE,
   AUTO_WAKE_MESSAGE,
   actionStatusMessage,
 } from "@/libs/actionReadiness";
 import { calcHealCost, calcHealFinish } from "@/libs/hospital";
+import { minigameLeftAt } from "@/libs/minigame";
 import { petExperienceGainSql } from "@/libs/pets/experience";
 import { calcActiveUserRegen, calcMaxEnergy } from "@/libs/profile";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
@@ -21,6 +23,7 @@ import { getTimedRegenerationGain } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
 import { applyMasteryTrainingGains, settleQueuedTraining } from "@/libs/train";
 import { insertTrainingLogForInitiateBattle } from "@/queries/combat";
+import { minigameLeaveSeenAt } from "@/queries/minigame";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import type { DrizzleClient } from "@/server/db";
 import {
@@ -58,8 +61,10 @@ export type ActionReadiness<T extends UserData = UserData> = ActionReadinessWrit
  * Use the complete action/profile snapshot: equipment and active skills affect Energy,
  * and queued training needs quest relations. Missing relations are not fetched here.
  * `allowAsleep` lets an action that does not need the player awake (opening a Kessen card
- * pack) run while ASLEEP: the actor stays asleep, nothing is settled, and the claim still
- * guards on the ASLEEP status it read.
+ * pack) run while ASLEEP or MINIGAME: the actor keeps that status, nothing is settled, and
+ * the claim still guards on the status it read.
+ * Any other action from MINIGAME ends the minigame's protection, whatever the sleep
+ * preference, and records when it ended; pools keep accruing at the awake rate.
  */
 export const prepareActionReadiness = <T extends UserData>(
   initial: T,
@@ -81,9 +86,14 @@ export const prepareActionReadiness = <T extends UserData>(
   };
   if (initial.status === "AWAKE") return unchanged;
   if (initial.isBanned) return { ...unchanged, error: "You are banned." };
-  if (options.allowAsleep && initial.status === "ASLEEP" && !initial.battleId)
+  if (
+    options.allowAsleep &&
+    (initial.status === "ASLEEP" || initial.status === "MINIGAME") &&
+    !initial.battleId
+  )
     return unchanged;
   const wakes = initial.status === "ASLEEP" && initial.autoWakeUp;
+  const leaves = initial.status === "MINIGAME";
   const checksOut =
     initial.status === "HOSPITALIZED" &&
     (calcHealCost(initial) === 0 ||
@@ -91,7 +101,7 @@ export const prepareActionReadiness = <T extends UserData>(
         user: initial,
         boost: getStrucBoost("hospitalSpeedupPerLvl", structures),
       }) <= now);
-  if ((!wakes && !checksOut) || initial.battleId)
+  if ((!wakes && !checksOut && !leaves) || initial.battleId)
     return { ...unchanged, error: actionStatusMessage(initial.status) };
 
   const regeneration =
@@ -106,27 +116,36 @@ export const prepareActionReadiness = <T extends UserData>(
     0,
     Math.floor((now.getTime() - initial.regenAt.getTime()) / (REGEN_SECONDS * 1000)),
   );
-  const set: ActionReadinessWrite["set"] = {
-    status: "AWAKE",
-    ...(checksOut ? { warTornRespawn: false } : {}),
-    curHealth: checksOut
-      ? initial.maxHealth
-      : Math.round(Math.min(initial.maxHealth, initial.curHealth + gain)),
-    ...(wakes
-      ? {
-          curChakra: Math.round(Math.min(initial.maxChakra, initial.curChakra + gain)),
-          curStamina: Math.round(
-            Math.min(initial.maxStamina, initial.curStamina + gain),
-          ),
-        }
-      : {}),
-    curEnergy: Math.min(maxEnergy, initial.curEnergy + gain),
-    maxEnergy,
-    regenAt: checksOut
-      ? now
-      : new Date(initial.regenAt.getTime() + ticks * REGEN_SECONDS * 1000),
-  };
-  const user = { ...initial, ...set } as T;
+  const set: ActionReadinessWrite["set"] = leaves
+    ? { status: "AWAKE", minigameSeenAt: minigameLeaveSeenAt() }
+    : {
+        status: "AWAKE",
+        ...(checksOut ? { warTornRespawn: false } : {}),
+        curHealth: checksOut
+          ? initial.maxHealth
+          : Math.round(Math.min(initial.maxHealth, initial.curHealth + gain)),
+        ...(wakes
+          ? {
+              curChakra: Math.round(
+                Math.min(initial.maxChakra, initial.curChakra + gain),
+              ),
+              curStamina: Math.round(
+                Math.min(initial.maxStamina, initial.curStamina + gain),
+              ),
+            }
+          : {}),
+        curEnergy: Math.min(maxEnergy, initial.curEnergy + gain),
+        maxEnergy,
+        regenAt: checksOut
+          ? now
+          : new Date(initial.regenAt.getTime() + ticks * REGEN_SECONDS * 1000),
+      };
+  // The in-memory actor holds the leave time as a Date; the SQL expression stays in `set`.
+  const user = (
+    leaves
+      ? { ...initial, status: "AWAKE", minigameSeenAt: minigameLeftAt(initial, now) }
+      : { ...initial, ...set }
+  ) as T;
   const trainingGuards: (SQL | undefined)[] = [];
   const trainingLogs: NonNullable<ActionReadiness["trainingLogs"]> = [];
   if (wakes && related.queue) {
@@ -246,7 +265,8 @@ export const prepareActionReadiness = <T extends UserData>(
   const userRecovery = getActionRecoveryUpdate(
     initial,
     user,
-    Object.keys(set) as (keyof UserData)[],
+    // The leave time is the player's own bookkeeping and never part of the cache patch.
+    (Object.keys(set) as (keyof UserData)[]).filter((key) => key !== "minigameSeenAt"),
     settings,
     now,
   );
@@ -280,7 +300,11 @@ export const prepareActionReadiness = <T extends UserData>(
     ),
     trainingLogs,
     userRecovery,
-    notice: wakes ? AUTO_WAKE_MESSAGE : AUTO_CHECKOUT_MESSAGE,
+    notice: leaves
+      ? AUTO_LEAVE_MINIGAME_MESSAGE
+      : wakes
+        ? AUTO_WAKE_MESSAGE
+        : AUTO_CHECKOUT_MESSAGE,
   };
 };
 
@@ -300,7 +324,11 @@ export const withPassiveRegeneration = <T extends UserData>(
     0,
     Math.floor((now.getTime() - user.regenAt.getTime()) / (REGEN_SECONDS * 1000)),
   );
-  if (readiness.initial.status !== "AWAKE" || hasEnergyQueue(user) || ticks === 0)
+  if (
+    !["AWAKE", "MINIGAME"].includes(readiness.initial.status) ||
+    hasEnergyQueue(user) ||
+    ticks === 0
+  )
     return readiness;
   const gain = getUserRegenerationGain(user, now);
   // Integer pools expose the same rounding MySQL persists; Energy is fractional.

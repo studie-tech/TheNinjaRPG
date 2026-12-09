@@ -2858,7 +2858,8 @@ export const initiateBattle = async (
       ? fetchedUsers.find((user) => user.userId === actionActorId && !user.isAi)
       : undefined;
   const actionReadiness =
-    actionActor && ["AWAKE", "ASLEEP", "HOSPITALIZED"].includes(actionActor.status)
+    actionActor &&
+    ["AWAKE", "ASLEEP", "HOSPITALIZED", "MINIGAME"].includes(actionActor.status)
       ? prepareActionReadiness(
           { ...actionActor, maxEnergy: calcMaxEnergy(actionActor) },
           settings,

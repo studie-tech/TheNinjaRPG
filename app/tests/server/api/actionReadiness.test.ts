@@ -8,13 +8,18 @@ import {
   village,
   villageStructure,
 } from "@/drizzle/schema";
-import { AUTO_CHECKOUT_MESSAGE, AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
+import {
+  AUTO_CHECKOUT_MESSAGE,
+  AUTO_LEAVE_MINIGAME_MESSAGE,
+  AUTO_WAKE_MESSAGE,
+} from "@/libs/actionReadiness";
 import { Pusher } from "@/libs/pusher";
 import { appRouter } from "@/server/api/root";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import {
   actionReadinessResponse,
   prepareActionReadiness,
+  withPassiveRegeneration,
 } from "@/server/utils/actionReadiness";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
@@ -66,7 +71,7 @@ afterEach(() => {
 
 describeWithDatabase("automatic action recovery", () => {
   const setup = async (
-    status: "ASLEEP" | "HOSPITALIZED",
+    status: "ASLEEP" | "HOSPITALIZED" | "MINIGAME",
     values: Record<string, unknown> = {},
   ) => {
     await resetTables(userData, villageStructure, village);
@@ -101,6 +106,34 @@ describeWithDatabase("automatic action recovery", () => {
     });
     expect(invocations).toBe(1);
     expect((await current()).status).toBe("AWAKE");
+  });
+  it("leaves a live minigame even when the player opts out of waking", async () => {
+    const caller = await setup("MINIGAME", {
+      autoWakeUp: false,
+      minigameSeenAt: new Date(Date.now() - 60_000),
+    });
+    const response = await caller.train.startTraining();
+    expect(response).toMatchObject({
+      success: true,
+      message: `Trained ${AUTO_LEAVE_MINIGAME_MESSAGE}`,
+      actionNotice: AUTO_LEAVE_MINIGAME_MESSAGE,
+    });
+    expect(invocations).toBe(1);
+    const after = await current();
+    expect(after.status).toBe("AWAKE");
+    // A live presence ends now.
+    expect(Math.abs((after.minigameSeenAt?.getTime() ?? 0) - Date.now())).toBeLessThan(
+      5000,
+    );
+    expect(after.curHealth).toBe(10);
+  });
+  it("records the lapse moment when a lapsed minigame player acts", async () => {
+    const seen = new Date(Date.now() - 20 * 60_000);
+    const caller = await setup("MINIGAME", { minigameSeenAt: seen });
+    expect(await caller.train.startTraining()).toMatchObject({ success: true });
+    const after = await current();
+    expect(after.status).toBe("AWAKE");
+    expect(after.minigameSeenAt?.getTime()).toBe(seen.getTime() + 8 * 60_000);
   });
   it("respects an explicit opt-out", async () => {
     const caller = await setup("ASLEEP", { autoWakeUp: false });
@@ -288,5 +321,49 @@ describeWithDatabase("specific quest action recovery", () => {
     ).toMatchObject({ success: false, message: expect.stringContaining("asleep") });
     expect(await database.query.questHistory.findMany()).toHaveLength(0);
     expect((await current()).status).toBe("ASLEEP");
+  });
+});
+
+describeWithDatabase("minigame readiness plan", () => {
+  const minigameUser = async (values: Record<string, unknown> = {}) => {
+    await resetTables(userData);
+    await insertUsers([
+      {
+        userId,
+        username: userId,
+        status: "MINIGAME",
+        minigameSeenAt: new Date(Date.now() - 60_000),
+        curHealth: 10,
+        maxHealth: 100,
+        regenAt: new Date(Date.now() - 10 * 60_000),
+        ...values,
+      },
+    ]);
+    return current();
+  };
+  it("keeps MINIGAME for actions that allow sleepers", async () => {
+    const initial = await minigameUser();
+    const readiness = prepareActionReadiness(initial, [], new Date(), {
+      allowAsleep: true,
+    });
+    expect(readiness.error).toBeUndefined();
+    expect(readiness.set).toEqual({});
+    expect(readiness.user.status).toBe("MINIGAME");
+  });
+  it("leaves with the awake rate and keeps the leave time out of the cache patch", async () => {
+    const initial = await minigameUser();
+    const now = new Date();
+    const readiness = prepareActionReadiness(initial, [], now);
+    expect(Object.keys(readiness.set).sort()).toEqual(["minigameSeenAt", "status"]);
+    expect(readiness.user.status).toBe("AWAKE");
+    expect(readiness.user.minigameSeenAt).toBeInstanceOf(Date);
+    expect(readiness.userRecovery?.activity.status).toBe("AWAKE");
+    expect(readiness.userRecovery?.userPatch ?? {}).not.toHaveProperty(
+      "minigameSeenAt",
+    );
+    // Passive regeneration settles as it would for an awake actor.
+    const settled = withPassiveRegeneration(readiness, now);
+    expect(settled.user.curHealth).toBeGreaterThan(10);
+    expect(settled.set.status).toBe("AWAKE");
   });
 });
