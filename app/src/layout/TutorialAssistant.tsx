@@ -1071,7 +1071,7 @@ const PlayerTutorialAssistant: React.FC<
   // What the skip confirmation says the player would give up.
   const skipLoss = {
     lessonsLeft: TUTORIAL_STEPS.length - stepNumber,
-    topics: getTutorialTopicsAhead(TUTORIAL_STEPS, TUTORIAL_CHAPTERS, stepNumber),
+    topics: getTutorialTopicsAhead(TUTORIAL_STEPS, stepNumber),
   };
 
   // Keep the game-menu highlight on the viewport and its explanation in Activity.

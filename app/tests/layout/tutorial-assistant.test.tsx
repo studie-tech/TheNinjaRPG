@@ -129,15 +129,14 @@ vi.mock("@/libs/tutorialSteps", () => {
   const step = {
     id: "welcome",
     chapter: "arrival",
+    teaches: ["combat", "training"],
     title: "Welcome",
     description: "Welcome",
     page: "/profile",
   };
   return {
     TUTORIAL_STEPS: [step],
-    TUTORIAL_CHAPTERS: [
-      { id: "arrival", title: "A Violet Flash", topics: ["combat", "training"] },
-    ],
+    TUTORIAL_CHAPTERS: [{ id: "student", title: "A New Student" }],
     TUTORIAL_HOSPITALIZED_STEP: step,
     lessonReadingSeconds: () => 0,
   };
