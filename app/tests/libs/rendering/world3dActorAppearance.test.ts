@@ -647,6 +647,60 @@ it.each([
     "male",
     "paired-katana",
   ],
+  [
+    "ai-sprite-20261018-T7TYehJfXths45JKAutZe-main-05c6b2e5aa80.webp",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261018-T7TYehJfXths45JKAutZe-thumbnail-99202f0704e9.png",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261019-v3-yTHaQ_sdw-JW0C35W-Uo9-main-6ddffd33c551.webp",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261019-v3-yTHaQ_sdw-JW0C35W-Uo9-thumbnail-4f1d86bbfbc6.png",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261018-dKEz_VsgZjrfbtxt4ldo8-main-1671c31e4f14.webp",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261018-dKEz_VsgZjrfbtxt4ldo8-thumbnail-351e65653d22.png",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261019-v3-kHYEy1VxYMXj6etdI0LUW-main-31b8c51c1a04.webp",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261019-v3-oLHZBrmZhEg2qpchCblNw-main-31b8c51c1a04.webp",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261019-v3-oLHZBrmZhEg2qpchCblNw-thumbnail-8f0fdf671bd2.png",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  [
+    "ai-sprite-20261019-v3-kHYEy1VxYMXj6etdI0LUW-thumbnail-8f0fdf671bd2.png",
+    "male",
+    "long-sleeved-field-wrap",
+  ],
+  ["content-K3PiEiOZOkYKFCwVtHhT3-0.webp", "female", "long-sleeved-field-coat"],
+  ["thumbnail-HC7ILE4Kl0gbYMuvaC5CW.png", "female", "long-sleeved-field-coat"],
+  ["content-0V_CpyH3J27X49WFr_gHR-0.webp", "male", "long-sleeved-field-coat"],
+  ["thumbnail-DR2ABx4bAgudtZcLkOqxn.png", "male", "long-sleeved-field-coat"],
 ] as const)(
   "retains the authored native body and equipment for %s",
   (file, body, profile) => {
