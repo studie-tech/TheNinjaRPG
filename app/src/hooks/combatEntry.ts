@@ -6,7 +6,7 @@ import { fetchCharacterSceneCatalog } from "@/hooks/characterSprites";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { BATTLE_SFX_ASSET_IDS } from "@/libs/combat/constants";
-import { combatArtUrls, openingPoseSheetUrls } from "@/libs/combat/preload";
+import type { combatArtUrls } from "@/libs/combat/preload";
 import type { ReturnedBattle } from "@/libs/combat/types";
 import { preloadAudioBuffers } from "@/utils/audio";
 import { prefetchMedia } from "@/utils/image";
@@ -40,47 +40,51 @@ export const useCombatEntry = () => {
         setTimeout(() => {
           router.prefetch("/combat");
           void loadCombat().catch(() => undefined);
-          const profile = userRef.current;
-          const appearance = profile ? resolveSpriteAppearance(profile) : undefined;
-          const art = combatArtUrls(opponent);
-          // Client-scoped promises coalesce separate entry controls and scene remounts.
-          let requests = combatPreloads.get(client);
-          if (!requests) {
-            requests = new Map();
-            combatPreloads.set(client, requests);
-          }
-          const once = (key: string, load: () => Promise<void>) => {
-            if (requests.has(key)) return;
-            requests.set(
-              key,
-              load().catch(() => {
-                requests.delete(key);
-              }),
-            );
-          };
-          once(`player:${JSON.stringify(appearance)}`, async () => {
-            const catalog = await fetchCharacterSceneCatalog(utils);
-            if (appearance)
-              await catalog.ensureProfiles?.(
-                appearance.layers.map((layer) => layer.profile),
-              );
-            // Outfit sheets take longest; common action images follow them at low priority.
-            await prefetchMedia({
-              textures: appearance ? openingPoseSheetUrls(catalog, appearance) : [],
-              images: art.images,
-            });
-          });
-          if (opponent)
-            once(`opponent:${JSON.stringify(art.textures)}`, () =>
-              prefetchMedia({ textures: art.textures }),
-            );
-          once("sounds", async () => {
-            // Optional metadata bypasses query-cache refresh toasts and never holds up artwork.
-            const assets = await utils.client.misc.getAllGameAssetNames.query({
-              ids: [...BATTLE_SFX_ASSET_IDS],
-            });
-            await preloadAudioBuffers(assets.map((asset) => asset.url));
-          });
+          void import("@/libs/combat/preload")
+            .then(({ combatArtUrls, openingPoseSheetUrls }) => {
+              const profile = userRef.current;
+              const appearance = profile ? resolveSpriteAppearance(profile) : undefined;
+              const art = combatArtUrls(opponent);
+              // Client-scoped promises coalesce separate entry controls and scene remounts.
+              let requests = combatPreloads.get(client);
+              if (!requests) {
+                requests = new Map();
+                combatPreloads.set(client, requests);
+              }
+              const once = (key: string, load: () => Promise<void>) => {
+                if (requests.has(key)) return;
+                requests.set(
+                  key,
+                  load().catch(() => {
+                    requests.delete(key);
+                  }),
+                );
+              };
+              once(`player:${JSON.stringify(appearance)}`, async () => {
+                const catalog = await fetchCharacterSceneCatalog(utils);
+                if (appearance)
+                  await catalog.ensureProfiles?.(
+                    appearance.layers.map((layer) => layer.profile),
+                  );
+                // Outfit sheets take longest; common action images follow them at low priority.
+                await prefetchMedia({
+                  textures: appearance ? openingPoseSheetUrls(catalog, appearance) : [],
+                  images: art.images,
+                });
+              });
+              if (opponent)
+                once(`opponent:${JSON.stringify(art.textures)}`, () =>
+                  prefetchMedia({ textures: art.textures }),
+                );
+              once("sounds", async () => {
+                // Optional metadata bypasses query-cache refresh toasts and never holds up artwork.
+                const assets = await utils.client.misc.getAllGameAssetNames.query({
+                  ids: [...BATTLE_SFX_ASSET_IDS],
+                });
+                await preloadAudioBuffers(assets.map((asset) => asset.url));
+              });
+            })
+            .catch(() => undefined);
         }),
       );
     },
