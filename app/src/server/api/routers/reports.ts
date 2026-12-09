@@ -12,6 +12,7 @@ import type { UserReport } from "@/drizzle/schema";
 import { findReadableForumPost, getForumContext } from "@/libs/forum";
 import { deferReportPrediction } from "@/libs/moderation/defer";
 import { buildModerationEvidence } from "@/libs/moderation/evidence";
+import { reportForViewer } from "@/libs/moderation/reportPrivacy";
 import { getRelatedReports } from "@/libs/moderation/reportSearch";
 import { loadBattleModerationEvidence } from "@/libs/moderation/sources";
 import { buildModBotStats } from "@/libs/moderation/stats";
@@ -188,7 +189,7 @@ export const reportsRouter = createTRPCRouter({
         throw serverError("UNAUTHORIZED", "You cannot view this user's reports");
       }
       // Return reports
-      return reports;
+      return reports.map((report) => reportForViewer(report, user));
     }),
   // Let moderators and higher see all reports, let users see reports associated with them
   getAll: protectedProcedure
@@ -266,7 +267,7 @@ export const reportsRouter = createTRPCRouter({
       activeReport("TIMEOUT_ACTIVATED") ??
       null;
     if (report && !canSeeSecretData(user.role)) report.reporterUser = null;
-    return report;
+    return report ? reportForViewer(report, user) : null;
   }),
   // Accept warning
   acceptWarning: protectedProcedure
@@ -290,7 +291,7 @@ export const reportsRouter = createTRPCRouter({
         })
       : [];
     // Return
-    return { report, prevReports };
+    return { report: reportForViewer(report, user), prevReports };
   }),
   // Create a new user report
   create: protectedProcedure

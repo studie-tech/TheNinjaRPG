@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Moderations } from "openai/resources/moderations";
 import { GET as runIndexer } from "@/app/api/indexer/route";
 import {
@@ -27,8 +27,10 @@ import {
   userReport,
 } from "@/drizzle/schema";
 import * as gameSettings from "@/libs/gamesettings";
+import { AUTOMATED_REPORT_REASON } from "@/libs/moderation/reportPrivacy";
 import * as reportSearch from "@/libs/moderation/reportSearch";
 import * as moderator from "@/libs/moderator";
+import { selectUserReportForGetRelatedReports2 } from "@/queries/reports";
 import { forumRouter } from "@/routers/forum";
 import { reportsRouter } from "@/server/api/routers/reports";
 import { afterTasks } from "../../../../setup/after";
@@ -146,6 +148,81 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       "moderationEvidence.version",
       MODERATION_PROMPT_VERSION,
     );
+  });
+
+  it("withholds private investigation context from players and ordinary moderators while retaining source evidence", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      { userId: "investigator", username: "Investigator", role: "HEAD_MODERATOR" },
+    ]);
+    await db
+      .update(userData)
+      .set({ isWarned: true })
+      .where(eq(userData.userId, "target"));
+    const privateContext = {
+      relatedAccounts: [{ accountId: "private-associated-account" }],
+    };
+    const assessment = "Private investigation reasoning";
+    await db.insert(userReport).values({
+      id: "private-investigation",
+      reporterUserId: TERR_BOT_ID,
+      reportedUserId: "target",
+      system: "forumPost",
+      status: "OFFICIAL_WARNING",
+      reason: AUTOMATED_REPORT_REASON,
+      aiInterpretation: "Source-only summary",
+      infraction: {
+        content: "Primary evidence",
+        moderationEvidence: {
+          version: MODERATION_PROMPT_VERSION,
+          accountContext: privateContext,
+        },
+        moderationAssessment: assessment,
+      },
+    });
+    const relatedPreview = await selectUserReportForGetRelatedReports2(
+      db,
+      sql<number>`1`,
+      eq(userReport.id, "private-investigation"),
+    );
+    expect(JSON.stringify(relatedPreview)).not.toContain(assessment);
+    expect(JSON.stringify(relatedPreview)).not.toContain("private-associated-account");
+    const subject = callerForDatabase(reportsRouter, "target", db);
+    const ordinary = callerForDatabase(reportsRouter, "staff", db);
+    for (const result of [
+      (await subject.get({ id: "private-investigation" }))?.report,
+      await subject.getBan(),
+      (await ordinary.get({ id: "private-investigation" }))?.report,
+      ...(await ordinary.getUserReports({ userId: "target" })),
+    ]) {
+      expect(result?.infraction).toHaveProperty(
+        "moderationEvidence.version",
+        MODERATION_PROMPT_VERSION,
+      );
+      expect(result?.reason).toBe(AUTOMATED_REPORT_REASON);
+      expect(JSON.stringify(result)).not.toContain("private-associated-account");
+      expect(JSON.stringify(result)).not.toContain(assessment);
+    }
+    const investigator = callerForDatabase(reportsRouter, "investigator", db);
+    const detail = await investigator.get({ id: "private-investigation" });
+    expect(detail?.report.reason).toBe(assessment);
+    expect(detail?.report.infraction).toHaveProperty(
+      "moderationEvidence.accountContext",
+      privateContext,
+    );
+    for (const caller of [subject, ordinary, investigator]) {
+      const feed = await caller.getAll({ limit: 20 });
+      expect(JSON.stringify(feed)).not.toContain(assessment);
+      expect(JSON.stringify(feed)).not.toContain("private-associated-account");
+    }
+    // Investigation permission cannot expose another account's data when reviewing one's own case.
+    await db
+      .update(userData)
+      .set({ role: "HEAD_MODERATOR" })
+      .where(eq(userData.userId, "target"));
+    expect(
+      JSON.stringify(await subject.get({ id: "private-investigation" })),
+    ).not.toContain("private-associated-account");
   });
 
   it("snapshots later forum clarifications, source times and the thread topic", async () => {

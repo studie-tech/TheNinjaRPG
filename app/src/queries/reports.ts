@@ -56,6 +56,7 @@ import {
   userReportEmbedding,
   userReview,
 } from "@/drizzle/schema";
+import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import { insertValuesWhere } from "@/queries/concurrency";
 import { userCardColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
@@ -405,7 +406,10 @@ const reportColumns = (client: Pick<DrizzleClient, "select">) => ({
   createdAt: userReport.createdAt,
   aiInterpretation: userReport.aiInterpretation,
   reason: userReport.reason,
-  infraction: userReport.infraction,
+  infraction:
+    sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence', '$.moderationAssessment')`.mapWith(
+      userReport.infraction,
+    ),
   status: userReport.status,
   system: userReport.system,
   predictedStatus: userReport.predictedStatus,
@@ -679,7 +683,7 @@ export const selectUserReportForGetAll = (
       UserReport: {
         ...(staffUser ? getTableColumns(userReport) : rest),
         infraction:
-          sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence')`.mapWith(
+          sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence', '$.moderationAssessment')`.mapWith(
             userReport.infraction,
           ),
       },
@@ -799,13 +803,15 @@ export const updateUserReportForCreate = (
   client: Pick<DrizzleClient, "update">,
   prediction: {
     aiInterpretation: string;
-    decision: { createReport: import("@/drizzle/schema").ReportAction };
+    evidence: ModerationEvidence;
+    decision: { createReport: ReportAction; reasoning: string };
   },
   reportId: string,
 ) =>
   client
     .update(userReport)
     .set({
+      infraction: sql`JSON_SET(${userReport.infraction}, '$.moderationEvidence', CAST(${JSON.stringify(prediction.evidence)} AS JSON), '$.moderationAssessment', ${prediction.decision.reasoning})`,
       aiInterpretation: prediction.aiInterpretation,
       predictedStatus: prediction.decision.createReport,
       predictedAt: new Date(),

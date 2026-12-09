@@ -1,0 +1,48 @@
+import { TERR_BOT_ID, type UserRole } from "@/drizzle/constants";
+import { canSeeIps } from "@/utils/permissions";
+
+export const AUTOMATED_REPORT_REASON =
+  "Automated content review. A moderator must review the source evidence before taking action.";
+
+/** Account investigations use the existing IP-investigation permission and are withheld from the case's subject. */
+export const reportForViewer = <
+  T extends {
+    infraction: unknown;
+    reportedUserId: string | null;
+    reporterUserId?: string | null;
+    reason: string;
+  },
+>(
+  report: T,
+  viewer: { userId: string; role: UserRole },
+): T => {
+  if (
+    !report.infraction ||
+    typeof report.infraction !== "object" ||
+    Array.isArray(report.infraction)
+  )
+    return report;
+  const evidenceRecord = report.infraction as Record<string, unknown>;
+  const authorized = viewer.userId !== report.reportedUserId && canSeeIps(viewer.role);
+  if (authorized)
+    return report.reporterUserId === TERR_BOT_ID &&
+      report.reason === AUTOMATED_REPORT_REASON &&
+      typeof evidenceRecord.moderationAssessment === "string"
+      ? { ...report, reason: evidenceRecord.moderationAssessment }
+      : report;
+  const {
+    moderationAssessment: _assessment,
+    moderationEvidence,
+    ...infraction
+  } = evidenceRecord;
+  if (
+    moderationEvidence &&
+    typeof moderationEvidence === "object" &&
+    !Array.isArray(moderationEvidence)
+  ) {
+    const { accountContext: _accounts, ...sourceEvidence } =
+      moderationEvidence as Record<string, unknown>;
+    infraction.moderationEvidence = sourceEvidence;
+  }
+  return { ...report, infraction };
+};

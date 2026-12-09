@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
+import { enrichModerationEvidence } from "@/libs/moderation/accountContext";
 import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import { generateModerationDecision, moderateContent } from "@/libs/moderator";
 import { updateUserReportForCreate } from "@/queries/reports";
@@ -38,10 +39,17 @@ export const deferReportPrediction = (
 ) => {
   after(async () => {
     try {
-      const prediction = await generateModerationDecision(client, evidence, {
+      const enriched = await enrichModerationEvidence(client, evidence, {
         excludeReportId: reportId,
       });
-      await updateUserReportForCreate(client, prediction, reportId);
+      const prediction = await generateModerationDecision(client, enriched, {
+        excludeReportId: reportId,
+      });
+      await updateUserReportForCreate(
+        client,
+        { ...prediction, evidence: enriched },
+        reportId,
+      );
     } catch (error) {
       Sentry.captureException(error, {
         tags: { source: "deferredReportPrediction", surface: evidence.surface },

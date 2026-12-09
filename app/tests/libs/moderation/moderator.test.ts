@@ -39,12 +39,21 @@ it("delivers original text and actual image inputs to the decision model without
     reportedUserId: "actor",
     infraction: { image, prompt: "Unverified generation prompt" },
     reporterReason: "Unverified claim",
+    accountContext: {
+      status: "available",
+      asOf: new Date().toISOString(),
+      limitations: ["Private account investigation"],
+    },
   });
   const result = await generateModerationDecision({} as DrizzleClient, evidence, {
     excludeReportId: "current-case",
   });
   expect(generate).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(generate.mock.calls[0]?.[0])).not.toContain(
+    "Private account investigation",
+  );
   const request = generate.mock.calls[1]?.[0];
+  expect(JSON.stringify(request?.messages)).toContain("Private account investigation");
   expect(request).toMatchObject({
     messages: [
       {

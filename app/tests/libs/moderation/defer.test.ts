@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
 import * as next from "next/server";
+import * as accountContext from "@/libs/moderation/accountContext";
 import { deferModeration, deferReportPrediction } from "@/libs/moderation/defer";
 import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import * as moderator from "@/libs/moderator";
@@ -94,6 +95,9 @@ describe("deferred moderation", () => {
 
 describe("deferred report prediction", () => {
   const evidence = { surface: "forum_comment" } as ModerationEvidence;
+  beforeEach(() => {
+    vi.spyOn(accountContext, "enrichModerationEvidence").mockResolvedValue(evidence);
+  });
   const prediction = {
     decision: { createReport: "REPORT_CLEARED" as const, reasoning: "Ordinary" },
     aiInterpretation: "Summary",
@@ -113,7 +117,12 @@ describe("deferred report prediction", () => {
     expect(decide).toHaveBeenCalledWith(client, evidence, {
       excludeReportId: "report",
     });
-    expect(store).toHaveBeenCalledWith(client, prediction, "report");
+    expect(store).toHaveBeenCalledWith(client, { ...prediction, evidence }, "report");
+    expect(accountContext.enrichModerationEvidence).toHaveBeenCalledWith(
+      client,
+      evidence,
+      { excludeReportId: "report" },
+    );
   });
 
   it("reports a failed prediction to Sentry and flushes without rejecting", async () => {
