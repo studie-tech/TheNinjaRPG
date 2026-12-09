@@ -78,8 +78,8 @@ it("opens on the UTC reset and shares a claim across occupations", () => {
   expect(supplyRequestBlockMessage({ ...user, sector: 1 }, now)).toContain(
     "Wake Island",
   );
-  expect(supplyRequestBlockMessage({ ...user, status: "ASLEEP" }, now)).toContain(
-    "awake",
+  expect(supplyRequestBlockMessage({ ...user, status: "ASLEEP" }, now)).toBe(
+    "You are asleep. Wake up before taking this action.",
   );
 });
 

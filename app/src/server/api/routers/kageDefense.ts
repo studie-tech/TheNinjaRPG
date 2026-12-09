@@ -9,7 +9,6 @@ import {
   KAGE_DEFENSE_INSTANT_REQUEST_MINUTES,
   KAGE_DEFENSE_NOTICE_HOURS,
   KAGE_DEFENSE_SLOT_MINUTES,
-  type UserStatus,
 } from "@/drizzle/constants";
 import { getServerPusher } from "@/libs/pusher";
 import {
@@ -498,19 +497,16 @@ export const kageDefenseProcedures = {
           const actor = ctx.userId === row.user.userId ? row.user : hall.village.kage;
           if (!actor) return errorResponse("Your character is unavailable");
           // The fight pulls a participant who is not acting out of a minigame.
-          const available = (status: UserStatus | undefined) =>
-            status === "AWAKE" || status === "MINIGAME";
           if (
-            !available(
-              (row.user.userId === ctx.userId ? readiness.user : row.user).status,
-            ) ||
+            ((row.user.userId === ctx.userId ? readiness.user : row.user).status !==
+              "AWAKE" &&
+              row.user.status !== "MINIGAME") ||
             (!hall.village.kage?.isAi &&
-              !available(
-                (hall.village.kage?.userId === ctx.userId
-                  ? readiness.user
-                  : hall.village.kage
-                )?.status,
-              ))
+              (hall.village.kage?.userId === ctx.userId
+                ? readiness.user
+                : hall.village.kage
+              )?.status !== "AWAKE" &&
+              hall.village.kage?.status !== "MINIGAME")
           )
             return errorResponse(
               "Both participants must be awake and free of other activities",

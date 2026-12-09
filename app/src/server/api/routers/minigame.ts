@@ -126,7 +126,7 @@ export const minigameRouter = createTRPCRouter({
   leave: protectedProcedure
     .meta({ mcp: { description: "End your minigame protection" } })
     .use(ratelimitMiddleware)
-    .input(z.object({ originSocketId: z.string().max(128).optional() }).optional())
+    .input(z.object({ originSocketId: z.string().max(128).optional() }).nullish())
     .output(answerOutput)
     .mutation(async ({ ctx, input }) => {
       const left = await leaveMinigame(ctx.drizzle, ctx.userId);

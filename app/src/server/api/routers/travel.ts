@@ -236,11 +236,13 @@ export const travelRouter = createTRPCRouter({
       user = readiness.user;
       if (user.isBanned) return errorResponse("You are banned");
       if (target.isBanned) return errorResponse("Target is banned");
-      if (publicStatus(target, new Date()) === "MINIGAME")
+      // A lapsed minigame presence counts as awake; a live one is protected.
+      target = { ...target, status: publicStatus(target, new Date()) };
+      if (target.status === "MINIGAME")
         return errorResponse(
           `${target.username} is in a minigame and cannot be robbed right now.`,
         );
-      if (publicStatus(target, new Date()) !== "AWAKE")
+      if (target.status !== "AWAKE")
         return errorResponse("Target cannot currently be robbed");
       if (user.clanId && target.clanId && user.clanId === target.clanId)
         return errorResponse("Cannot rob faction members");

@@ -139,8 +139,11 @@ export const minigameAnswerFrom = (
   lookup: MinigameLookup | undefined,
 ): MinigameAnswer => {
   if (!lookup?.session) return { protected: false, ended: true };
-  if (lookup.status !== "AWAKE" && lookup.status !== "MINIGAME")
-    return { protected: false, reason: lookup.status };
+  if (!(["AWAKE", "MINIGAME"] as UserStatus[]).includes(lookup.status))
+    return {
+      protected: false,
+      reason: lookup.status as Exclude<UserStatus, "AWAKE" | "MINIGAME">,
+    };
   const failing = firstFailingEligibility(lookup);
   if (failing) return { protected: false, reason: failing };
   return lookup.status === "MINIGAME" ? { protected: true } : { protected: false };
