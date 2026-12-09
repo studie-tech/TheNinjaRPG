@@ -1048,3 +1048,34 @@ it.each([
     ).toBe(player);
   },
 );
+
+it.each(["38zpjSGsFIuWvgfy3iyqk.webp", "thumbnail-8NBZUsk6S53MxKm6k0ak5.png"])(
+  "keeps the armoured brawler scoped to its exact media %s",
+  (file) => {
+    const avatar = `https://uploadthing.b-cdn.net/f/${file}`;
+    const appearance = resolveWorldActorAppearance({ isAi: true, avatar });
+    expect(appearance?.body).toBe("male");
+    expect(appearance?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+      profile: "close-segmented-armour",
+      materialColors: { cloth: "black", metal: "black", trim: "red" },
+    });
+    expect(appearance?.layers.find((layer) => layer.slot === "SHOULDER")?.profile).toBe(
+      "field-shoulder-guards",
+    );
+    expect(appearance?.layers.find((layer) => layer.slot === "ARMS")?.profile).toBe(
+      "armarmour",
+    );
+    expect(appearance?.layers.find((layer) => layer.slot === "BACK")).toMatchObject({
+      profile: "long-field-scarf",
+      color: "red",
+    });
+    expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
+    ).toBeUndefined();
+    const player = resolveSpriteAppearance({ gender: "Female" });
+    expect(
+      resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
+    ).toBe(player);
+  },
+);
