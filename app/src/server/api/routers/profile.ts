@@ -4206,6 +4206,7 @@ export type UserWithRelations =
       /** Current reservation, including a completed squad awaiting its claim. */
       activeDungeonRunId?: string | null;
       raidsCompleted?: number;
+      huntingContractsCompleted?: number;
       titles?: (UserTitle & { title?: import("@/drizzle/schema").Title })[];
       raidBuffs?: TimedBuff[];
       questParty?: LoadedQuestParty | null;

@@ -18,7 +18,10 @@ import { PetTaskDispatch } from "@/layout/PetTasks";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { QuestEntryStock, TakeQuestButton } from "@/layout/TakeQuestButton";
 import { isPetTaskContract } from "@/libs/pets/tasks";
-import { questTypeConcurrentBlockMessage } from "@/libs/quest/missionHall";
+import {
+  blockingQuestsMessage,
+  questTypeConcurrentBlockMessage,
+} from "@/libs/quest/missionHall";
 import { nameQuestEntryStock } from "@/libs/questRun";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialHighlightedQuestId } from "@/libs/tutorial";
@@ -207,11 +210,7 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
             </AlertTitle>
             <AlertDescription className="gap-3">
               {blockingQuests.length > 0 ? (
-                <p>
-                  {blockingQuests.length === 1
-                    ? `${blockingQuests[0]?.name} is still active. Abandon it from its entry below first.`
-                    : `${blockingQuests.map((q) => q.name).join(", ")} are still active. Abandon one from its entry below first.`}
-                </p>
+                <p>{blockingQuestsMessage(blockingQuests, userData?.role ?? "USER")}</p>
               ) : (
                 <p>{startError.message}</p>
               )}

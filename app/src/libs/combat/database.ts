@@ -57,6 +57,7 @@ import { getItem, getJutsu } from "@/libs/combat/util";
 import { claimVillageMissionPvpKills } from "@/libs/combat/villageMission";
 import type { DungeonBattleOutcome } from "@/libs/dungeon";
 import { getPvpFarmActivityReductionSeconds } from "@/libs/farming";
+import { finishesHuntingContract } from "@/libs/hunting/contracts";
 import { getEffectiveStackSize, splitIntoStacks } from "@/libs/item";
 import { getJutsuMaxLevel } from "@/libs/jutsuProgression";
 import { isQuestComplete } from "@/libs/objectives";
@@ -1579,6 +1580,12 @@ export const updateUser = async (
 
     // Single call to getNewTrackers with all tasks
     const hydratedUser = hydrateUserForQuests(curBattle, user);
+    // The completion count was read at initiation; the win that uses up the contract's
+    // allowance finishes it, so job-contract objectives see it in this same settlement.
+    const hunt = curBattle.extraState.hunting;
+    if (hunt && finishesHuntingContract(hunt, result.outcome))
+      hydratedUser.huntingContractsCompleted =
+        Number(hydratedUser.huntingContractsCompleted ?? 0) + 1;
     // An isolated defeat stays in the run so its authored checkpoint remains playable.
     const isIsolated = !!getIsolatedPyramid(hydratedUser);
     if (isIsolated) result.curHealth = Math.max(1, result.curHealth);

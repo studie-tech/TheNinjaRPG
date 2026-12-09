@@ -8,6 +8,8 @@ import { canPlayHiddenQuests } from "@/utils/permissions";
 export type ActivityCompletions = {
   dungeonsCompleted?: number;
   raidsCompleted?: number;
+  /** Hunting contracts whose last allowed hunt was won, once per exhaustion. */
+  huntingContractsCompleted?: number;
 };
 
 /** Include lifetime history even when a repeatable quest's current completion was reset. */
@@ -72,5 +74,14 @@ export const activityCompletionExtras = (column: AnyMySqlColumn) => {
     AND achievement_raid.questType = 'raid' AND achievement_raid.raidBossCurrentHealth <= 0)`
         .mapWith(Number)
         .as("raidsCompleted"),
+    // Habitat contracts leave no quest history; the victory that used up a contract's
+    // allowance is its completion, and each exhaustion after a cooldown counts again.
+    huntingContractsCompleted:
+      sql<number>`(SELECT COUNT(*) FROM HuntingReceipt achievement_hunt
+    WHERE achievement_hunt.userId = ${userId}
+    AND JSON_UNQUOTE(JSON_EXTRACT(achievement_hunt.result, '$.outcome')) = 'Won'
+    AND JSON_EXTRACT(achievement_hunt.result, '$.remaining') = 0)`
+        .mapWith(Number)
+        .as("huntingContractsCompleted"),
   };
 };

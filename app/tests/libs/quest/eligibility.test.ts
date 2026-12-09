@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { QUESTS_CONCURRENT_LIMIT } from "@/drizzle/constants";
-import { questTypeConcurrentBlockMessage } from "@/libs/quest/missionHall";
+import {
+  blockingQuestsMessage,
+  questTypeConcurrentBlockMessage,
+} from "@/libs/quest/missionHall";
 import type { DrizzleClient } from "@/server/db";
 import { fetchUncompletedQuests } from "@/server/utils/questAssignment";
 import { planetScaleFixture } from "../../setup/planetscale";
@@ -63,6 +66,27 @@ describe("questTypeConcurrentBlockMessage", () => {
       ).not.toBeNull();
     },
   );
+
+  it("tells a player to finish an active starter chapter, which cannot be abandoned", () => {
+    const user = { ...(userWith([{ questType: "starter" }]) as object), role: "USER" };
+    const msg = questTypeConcurrentBlockMessage(
+      { questType: "starter", name: "Next" } as never,
+      user as never,
+    );
+    expect(msg).toBe("Finish starter-0 first. Starter chapters can't be abandoned.");
+  });
+
+  it("still offers abandoning a starter chapter to staff", () => {
+    const user = {
+      ...(userWith([{ questType: "starter" }]) as object),
+      role: "CODING-ADMIN",
+    };
+    const msg = questTypeConcurrentBlockMessage(
+      { questType: "starter", name: "Next" } as never,
+      user as never,
+    );
+    expect(msg).toContain("Abandon");
+  });
 
   it("tells the player where to abandon an unfinished Battle Pyramid run", () => {
     const msg = questTypeConcurrentBlockMessage(
@@ -147,5 +171,27 @@ describe("fetchUncompletedQuests date window", () => {
     // The PlanetScale client inlines bound values, so the window bounds arrive as literals.
     expect(statements[0]).toMatch(/startsAt[^)]*<= '/i);
     expect(statements[0]).toMatch(/endsAt[^)]*>= '/i);
+  });
+});
+
+describe("blockingQuestsMessage", () => {
+  it("points at the abandon button only for abandonable quests", () => {
+    expect(
+      blockingQuestsMessage([{ name: "Hunt", questType: "hunting" }], "USER"),
+    ).toBe("Hunt is still active. Abandon it from its entry below first.");
+    expect(
+      blockingQuestsMessage(
+        [{ name: "Chapter 12: The Cold Trail", questType: "starter" }],
+        "USER",
+      ),
+    ).toBe(
+      "Finish Chapter 12: The Cold Trail first. Starter chapters can't be abandoned.",
+    );
+    expect(
+      blockingQuestsMessage(
+        [{ name: "Chapter 12: The Cold Trail", questType: "starter" }],
+        "CODING-ADMIN",
+      ),
+    ).toContain("Abandon it");
   });
 });

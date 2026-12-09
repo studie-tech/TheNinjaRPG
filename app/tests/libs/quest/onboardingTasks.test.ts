@@ -104,6 +104,39 @@ describe("story onboarding objective tasks", () => {
     expect(goalOf(result, "q1", "join_clan")?.done ?? false).toBe(false);
   });
 
+  it("counts a finished habitat hunting contract as a job contract", () => {
+    // Habitat hunts leave no quest history; only the finished-contract count shows them.
+    const quest = makeQuest("q1", [objective("job_contract_completed")]);
+    const user = makeUser([quest], [], {
+      occupation: "HUNTER",
+      completedQuests: [],
+      craftingExperience: 0,
+      huntingContractsCompleted: 0,
+    });
+    let result = getNewTrackers(user, [{ task: "any" }]);
+    expect(goalOf(result, "q1", "job_contract_completed")?.done ?? false).toBe(false);
+
+    user.questData = result.trackers;
+    user.huntingContractsCompleted = 2;
+    result = getNewTrackers(user, [{ task: "any" }]);
+    expect(goalOf(result, "q1", "job_contract_completed")?.done).toBe(true);
+  });
+
+  it("keeps job contract progress when a loader omits the hunting count", () => {
+    const quest = makeQuest("q1", [objective("job_contract_completed", 2)]);
+    const user = makeUser([quest], [], {
+      completedQuests: [],
+      craftingExperience: 0,
+      huntingContractsCompleted: 1,
+    });
+    let result = getNewTrackers(user, [{ task: "any" }]);
+    expect(goalOf(result, "q1", "job_contract_completed")?.value).toBe(1);
+    user.questData = result.trackers;
+    user.huntingContractsCompleted = undefined;
+    result = getNewTrackers(user, [{ task: "any" }]);
+    expect(goalOf(result, "q1", "job_contract_completed")?.value).toBe(1);
+  });
+
   it("leaves state goals open until the player meets them", () => {
     const quest = makeQuest(
       "q1",

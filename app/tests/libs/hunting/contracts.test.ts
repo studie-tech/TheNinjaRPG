@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { HUNTING_REQUIRED_EXP } from "@/drizzle/constants";
 import { isBotIdProtectedProcedure } from "@/libs/botid";
 import {
+  finishesHuntingContract,
   huntingAllowance,
   huntingEligibility,
   huntingRefetchInterval,
@@ -110,6 +111,16 @@ describe("Hunting contract rules", () => {
       });
     },
   );
+  it("finishes a contract only on the victory that uses its last hunt", () => {
+    const state = huntingBattleState();
+    const last = { ...state, used: state.contract.hunts - 1 };
+    expect(finishesHuntingContract(last, "Won")).toBe(true);
+    expect(huntingVictoryReceipt(last, "battle", "Won").remaining).toBe(0);
+    expect(finishesHuntingContract(last, "Lost")).toBe(false);
+    expect(finishesHuntingContract({ ...state, used: 0 }, "Won")).toBe(
+      state.contract.hunts === 1,
+    );
+  });
   it("rejects duplicate contract identities, unapproved locations and missing guaranteed rewards", () => {
     const habitat = huntingHabitatContent();
     expect(

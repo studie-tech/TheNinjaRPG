@@ -53,6 +53,12 @@ export const huntingRefetchInterval = (
     ? 5_000
     : 60_000;
 
+/** Whether this outcome wins the last hunt the contract allows, finishing the contract. */
+export const finishesHuntingContract = (
+  meta: Pick<HuntingBattleState, "used" | "contract">,
+  outcome: HuntingReceipt["outcome"],
+) => outcome === "Won" && meta.used + 1 >= meta.contract.hunts;
+
 /**
  * Build the persisted result from preloaded rules, preserving allowance on non-victories.
  * Roll once before settlement so deadlock retries keep the same drops and cooldown.
@@ -66,6 +72,7 @@ export const huntingVictoryReceipt = (
   random = Math.random,
 ): HuntingReceipt => {
   const won = outcome === "Won";
+  // Zero remaining after a victory is exactly finishesHuntingContract.
   const remaining = Math.max(0, meta.contract.hunts - meta.used - (won ? 1 : 0));
   return {
     battleId,
