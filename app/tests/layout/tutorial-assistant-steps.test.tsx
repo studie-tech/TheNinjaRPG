@@ -1277,6 +1277,30 @@ describe("mobile game menu", () => {
     expect(state.setRightSideBarOpen).toHaveBeenCalledWith(true);
   });
 
+  it("waits for a menu button a closing sheet still hides, then rings it", async () => {
+    // The game menu sheet marks the rest of the page hidden until it has animated closed.
+    const view = show(
+      index,
+      {},
+      undefined,
+      <div data-aria-hidden="true" aria-hidden="true" data-testid="behind-sheet">
+        <Target id="tutorial-gameBtn" box={new DOMRect(700, 10, 40, 40)} />
+      </div>,
+      4000,
+    );
+    await act(async () => {});
+    expect(view.queryByText("Continue the tutorial")).toBeNull();
+    expect(view.queryByRole("button", { name: "Open menu" })).toBeNull();
+    expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeFalsy();
+    const page = view.getByTestId("behind-sheet");
+    page.removeAttribute("data-aria-hidden");
+    page.removeAttribute("aria-hidden");
+    const region = await waitFor(() => lesson(view, TUTORIAL_STEPS[index]!.title));
+    expect(region.textContent).toContain("Tap the highlighted menu button.");
+    expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
+    expect(view.queryByText("Continue the tutorial")).toBeNull();
+  });
+
   it("sends a phone to the menu for Assign XP, but not once on the page it opens", async () => {
     const assign = TUTORIAL_STEPS.findIndex((step) => step.id === "tools-assign");
     const step = TUTORIAL_STEPS[assign]!;
@@ -1380,7 +1404,9 @@ describe("mobile game menu", () => {
       );
       const region = await waitFor(() => lesson(view, step.title));
       expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
-      expect(region.textContent).toContain(step.action!);
+      // With nothing left to assign, only the levels are asked for.
+      expect(region.textContent).toContain(String(express.onceAssigned.action));
+      expect(region.textContent).not.toContain(step.action!);
       expect(region.textContent).not.toContain("Tap the highlighted menu button.");
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
@@ -1514,9 +1540,15 @@ describe("a round without pointers", () => {
     navigate(view, "/profile", levelUp);
     const region = await waitFor(() => {
       const shown = lesson(view, step.title);
-      expect(shown.textContent).toContain(textOf(parseHtml(pointers.description!)));
+      expect(shown.textContent).toContain(
+        textOf(parseHtml(String(pointers.onceAssigned.description))),
+      );
       return shown;
     });
+    // Nothing is left to assign, so only the level is asked for.
+    expect(region.textContent).toContain(String(pointers.onceAssigned.action));
+    expect(region.textContent).not.toContain("Assign XP");
+    expect(region.textContent).not.toContain("Assign your experience");
     expect(region.textContent).not.toContain("Tap Profile in the main menu.");
     expect(hole()).toBeTruthy();
   });

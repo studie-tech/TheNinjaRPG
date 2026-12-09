@@ -162,6 +162,8 @@ export interface TutorialStepConfig {
       | "sidebarDescription"
       | "revealId"
     >;
+    /** What Lemu says on `pages` once nothing is left to assign: only the level is. */
+    onceAssigned: Pick<TutorialStepConfig, "description" | "action">;
   };
   onCombatWin?: string;
   onCombatLoss?: string;
@@ -788,6 +790,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
           action: "Assign your experience, then level up to level 4.",
         },
       },
+      onceAssigned: {
+        description: "Experience spent. Let's take level 4.",
+        action: "Tap Level up to take level 4.",
+      },
     },
     page: TUTORIAL_ANY_PAGE,
     advanceOn: "levelUp",
@@ -928,6 +934,10 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
             "Spend your experience on the stats you want: a specialization, or <b>Advanced</b> to place each point yourself. Then take the levels it covers.",
           action: "Assign your experience, then level up to level 5.",
         },
+      },
+      onceAssigned: {
+        description: "Experience spent. On to level 5!",
+        action: "Tap Level up until you reach level 5.",
       },
     },
     page: TUTORIAL_ANY_PAGE,

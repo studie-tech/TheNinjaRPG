@@ -81,6 +81,7 @@ import {
   getSpotlightShape,
   getUsableHighlightElement,
   HOSTED_PAGE_SELECTOR,
+  isHighlightElementCovered,
   isSameBox,
   isSameOptionalBox,
   isUnderModal,
@@ -374,12 +375,10 @@ const PlayerTutorialAssistant: React.FC<
     handleDisableTutorial,
   } = useDisableTutorial(userData, updateUser, tutorialIdentityRef);
 
-  const [gameMenuHighlight, setGameMenuHighlight] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    height: number;
-  } | null>(null);
+  // The menu button's box, "covered" while a modal hides it, or null when it is missing.
+  const [gameMenuHighlight, setGameMenuHighlight] = useState<
+    SpotlightBox | "covered" | null
+  >(null);
 
   // Check if we're on mobile
   const [usesGameMenuDrawer, setUsesGameMenuDrawer] = useState<boolean>(
@@ -693,9 +692,17 @@ const PlayerTutorialAssistant: React.FC<
           width: rect.width,
           height: rect.height,
         };
-        setGameMenuHighlight((prev) => (prev && isSameBox(prev, next) ? prev : next));
+        setGameMenuHighlight((prev) =>
+          prev && prev !== "covered" && isSameBox(prev, next) ? prev : next,
+        );
       } else {
-        setGameMenuHighlight(null);
+        // A modal hides the button only while it is open, as the game menu's sheet does
+        // while it animates closed after an entry is tapped. The lesson waits rather than
+        // offer the fallback, whose own modal would then keep the button hidden; the poll
+        // that runs while nothing is returned finds it again.
+        setGameMenuHighlight(
+          isHighlightElementCovered("tutorial-gameBtn") ? "covered" : null,
+        );
       }
       return element;
     });
@@ -1121,6 +1128,7 @@ const PlayerTutorialAssistant: React.FC<
 
   // Keep the game-menu highlight on the viewport and its explanation in Activity.
   const renderGameMenuTutorial = () => {
+    if (gameMenuHighlight === "covered") return null;
     if (gameMenuHighlight) {
       return (
         <>
@@ -1167,7 +1175,7 @@ const PlayerTutorialAssistant: React.FC<
       );
     }
 
-    // Fallback dialog if button not found
+    // Fallback dialog only for a page without the menu button
     return (
       <Dialog open={true}>
         <DialogContent className="z-[60] sm:max-w-md">
@@ -2759,8 +2767,8 @@ const getPostTutorialQuest = (
  * is under way, only the walk left once they stand in the step's sector, and no call to
  * open the page its game-menu entry leads to while they are on it. Outside combat, a
  * round that faded its pointers out brings them back for a player who needs them, and
- * leads to the experience first while some is left to assign, or along the way back to
- * its pages once none is.
+ * leads to the experience first while some is left to assign. Once none is, it asks for
+ * the level alone on its pages and leads along the way back to them from anywhere else.
  */
 const placeLesson = (
   lesson: TutorialStepConfig | undefined,
@@ -2802,7 +2810,7 @@ const placeLesson = (
         description: pointers.description ?? lesson.description,
         elementIds: pointers.elementIds,
         elementActions: pointers.elementActions,
-        ...(hasUnassignedExperience ? pointers.whileUnassigned : {}),
+        ...(hasUnassignedExperience ? pointers.whileUnassigned : pointers.onceAssigned),
         ...(way && {
           description: way.lead,
           action: way.action,
