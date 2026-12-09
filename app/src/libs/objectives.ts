@@ -132,7 +132,7 @@ const objectiveActionGuides: Partial<Record<string, ObjectiveActionGuide>> = {
   job_contract_completed: {
     href: "/occupation",
     label: "Open your job",
-    hint: "Finish one contract of your job: win every hunt of a hunting contract, complete a gathering contract, or craft an item.",
+    hint: "Finish one contract of your job: win every hunt of a hunting contract, complete a gathering contract, or craft an item that earns crafting experience.",
   },
 };
 
