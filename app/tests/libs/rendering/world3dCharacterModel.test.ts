@@ -60,14 +60,18 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
-  it("drops opted-in headgear on defeat while fixed accessories retain their joint", () => {
+  it.each([
+    ["headAttach", undefined],
+    ["hand_r", false],
+    ["hand_l", false],
+  ] as const)("keeps worn pieces on %s", (bone, fixedDrop) => {
     const rig = template(),
       source = new Group(),
       hat = new Group(),
       fixed = new Group(),
       geometry = new BoxGeometry(0.7, 0.2, 0.7),
       material = new MeshStandardMaterial();
-    rig.hand.name = "headAttach";
+    rig.hand.name = bone;
     hat.name = "Hat";
     fixed.name = "Fixed accessory";
     hat.position.y = 0.14;
@@ -80,20 +84,24 @@ describe("3D character assembly", () => {
           root: source,
           meshes: [],
           attachments: [
-            { node: hat, bone: "headAttach", dropOnDefeat: true },
-            { node: fixed, bone: "headAttach" },
+            {
+              node: hat,
+              bone,
+              dropOnDefeat: bone === "headAttach" ? true : undefined,
+            },
+            { node: fixed, bone, dropOnDefeat: fixedDrop },
           ],
         },
       ]),
       dropped = actor.root.getObjectByName("Hat")!,
       attached = actor.root.getObjectByName("Fixed accessory")!,
-      head = actor.root.getObjectByName("headAttach")!,
+      head = actor.root.getObjectByName(bone)!,
       mixer = new AnimationMixer(actor.root),
       rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI),
       clip = new AnimationClip("die", 1, [
-        new NumberKeyframeTrack("headAttach.position[y]", [0, 1], [1, 0.05]),
+        new NumberKeyframeTrack(`${bone}.position[y]`, [0, 1], [1, 0.05]),
         new QuaternionKeyframeTrack(
-          "headAttach.quaternion",
+          `${bone}.quaternion`,
           [0, 1],
           [0, 0, 0, 1, ...rotation.toArray()],
         ),
@@ -124,8 +132,10 @@ describe("3D character assembly", () => {
           point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld).y,
         );
       expect(minimum).toBeCloseTo(0.01, 5);
-      expect(new Vector3().setFromMatrixPosition(mesh.matrixWorld).x).toBeGreaterThan(
-        0.3,
+      // Hand releases can land on either side; the original headgear has a rightward fall.
+      const x = new Vector3().setFromMatrixPosition(mesh.matrixWorld).x;
+      expect(bone === "headAttach" ? x : Math.abs(x)).toBeGreaterThan(
+        bone === "headAttach" ? 0.3 : 0.1,
       );
       sample(0.1);
       expect(dropped.parent).toBe(head);
