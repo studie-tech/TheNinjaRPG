@@ -1387,6 +1387,24 @@ describe("mobile game menu", () => {
       expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
     });
 
+    it.each([0, 5000])(
+      "keeps the result screen's Return pointer with %i unassigned experience",
+      async (earnedExperience) => {
+        const view = show(
+          index,
+          { ...returning, earnedExperience },
+          "/combat",
+          <Target id="return" />,
+          4000,
+        );
+        const region = await waitFor(() => lesson(view, "Battle over"));
+        expect(region.getAttribute("data-tutorial-step")).toBe("genin-level-up");
+        expect(region.textContent).toContain("That's the fight done.");
+        const hole = overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg");
+        expect(hole?.style.transform).toBe("translate(32px, 292px)");
+      },
+    );
+
     it("names the sidebar's Assign XP on a wide screen", async () => {
       const view = show(
         index,

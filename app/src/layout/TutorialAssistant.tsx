@@ -2711,9 +2711,9 @@ const getPostTutorialQuest = (
 /**
  * A lesson in the words for where the player is: following their character while a trip
  * is under way, only the walk left once they stand in the step's sector, and no call to
- * open the page its game-menu entry leads to while they are on it. A player who skipped
- * the lessons practising it with Express Trials is led by its pointers, and to the
- * experience first while some is left to assign.
+ * open the page its game-menu entry leads to while they are on it. Outside combat, a
+ * player who skipped the lessons practising it with Express Trials is led by its
+ * pointers, and to the experience first while some is left to assign.
  */
 const placeLesson = (
   lesson: TutorialStepConfig | undefined,
@@ -2734,7 +2734,8 @@ const placeLesson = (
   },
 ): TutorialStepConfig | undefined => {
   if (!lesson) return lesson;
-  const express = skippedTrials ? lesson.expressTrials : undefined;
+  const express =
+    skippedTrials && pathname !== "/combat" ? lesson.expressTrials : undefined;
   const saved = express
     ? {
         ...lesson,
