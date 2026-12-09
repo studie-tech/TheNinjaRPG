@@ -15,6 +15,7 @@ import {
   lt,
   ne,
   or,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import {
@@ -137,15 +138,20 @@ export const listActiveKessenMatches = (
       ) AS CHAR)`,
     })
     .from(kessenMatch)
-    .where(
-      and(
-        eq(kessenMatch.userId, userId),
-        eq(kessenMatch.kind, "NPC"),
-        eq(kessenMatch.status, "ACTIVE"),
-        eq(kessenMatch.engineVersion, CARD_ENGINE_VERSION),
-      ),
-    )
+    .where(playableKessenNpcMatch(userId))
     .orderBy(desc(kessenMatch.startedAt));
+
+/**
+ * The condition that a match is one of the player's ACTIVE NPC matches on the current
+ * rules, the only kind that can still be played. `userId` may name an outer column.
+ */
+export const playableKessenNpcMatch = (userId: string | SQLWrapper) =>
+  and(
+    eq(kessenMatch.userId, userId),
+    eq(kessenMatch.kind, "NPC"),
+    eq(kessenMatch.status, "ACTIVE"),
+    eq(kessenMatch.engineVersion, CARD_ENGINE_VERSION),
+  );
 
 /**
  * The player's finished matches that granted a first win, with the kind of their

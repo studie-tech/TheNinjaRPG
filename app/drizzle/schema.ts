@@ -3209,6 +3209,11 @@ export const userData = mysqlTable(
     sageModeId: varchar("sageModeId", { length: 191 }),
     sageMasteryExperience: int("sageMasteryExperience").default(0).notNull(),
     status: mysqlEnum("status", consts.UserStatuses).default("AWAKE").notNull(),
+    /**
+     * Last confirmed report from an open minigame page while `status` is `MINIGAME`; once
+     * the player leaves, the moment protection ended. Never sent to other players.
+     */
+    minigameSeenAt: datetime("minigameSeenAt", { mode: "date", fsp: 3 }),
     strength: double("strength").default(10).notNull(),
     intelligence: double("intelligence").default(10).notNull(),
     willpower: double("willpower").default(10).notNull(),

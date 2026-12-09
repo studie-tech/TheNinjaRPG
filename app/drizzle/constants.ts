@@ -653,8 +653,16 @@ export const UserStatuses = [
   "BATTLE",
   "QUEUED",
   "ASLEEP",
+  "MINIGAME",
 ] as const;
 export type UserStatus = (typeof UserStatuses)[number];
+
+/** How often an open single-player minigame page reports in while it holds `MINIGAME`. */
+export const MINIGAME_STAMP_INTERVAL_MS = 150_000;
+/** A `MINIGAME` presence whose page has not reported in for this long counts as left. */
+export const MINIGAME_LAPSE_MINUTES = 8;
+/** Starting PvP stays refused for this long after minigame protection ended. */
+export const MINIGAME_PVP_DELAY_SECONDS = 60;
 
 /**
  * Federal support tiers from lowest to highest; a tier's position is its rank. DIAMOND is
