@@ -27,3 +27,29 @@ it("gives every rule heading a stable anchor that the table of contents links to
   for (const id of links) expect(ids).toContain(id!);
   expect(view.container.innerHTML).not.toContain("&nbsp;");
 });
+
+it("publishes every word of the policy supplied to AI review, including exceptions and response windows", async () => {
+  const { MODERATION_POLICY } = await import("@/libs/moderation/policy");
+  vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
+    <div>{children}</div>
+  ));
+  const view = render(<GameRules />);
+  view.container.querySelector("nav")?.remove();
+  const publicWords = [...view.container.querySelectorAll("h2,h3,p,li")]
+    .map((node) => node.textContent)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const policyWords = MODERATION_POLICY.text
+    .replace(/^- /gm, "")
+    .replace(/\n- /g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Number punctuation is presentation-only; the policy retains identical content and headings.
+  expect(publicWords?.replace(/(\d)\. (?=[A-Z])/g, "$1 ")).toBe(policyWords);
+  expect(MODERATION_POLICY.text).toContain("24hr window");
+  expect(MODERATION_POLICY.text).toContain(
+    "Session length alone does not establish prohibited automation",
+  );
+  expect(MODERATION_POLICY.version).toMatch(/^[a-f0-9]{64}$/);
+});

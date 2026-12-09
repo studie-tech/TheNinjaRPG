@@ -64,6 +64,7 @@ import { DELETED_STORE_USER_PREFIX } from "@/server/utils/purchases/storeIdentit
 import sanitize from "@/utils/sanitize";
 import type { getReportStatisticsWindow } from "@/utils/time";
 import { secondsFromNow } from "@/utils/time";
+import type { ModerationDecision } from "@/validators/moderation";
 import type { AdditionalContext } from "@/validators/reports";
 
 /** Build the `userReport` listing for `GET`, using predicates on `status` and `banEnd`. */
@@ -407,7 +408,7 @@ const reportColumns = (client: Pick<DrizzleClient, "select">) => ({
   aiInterpretation: userReport.aiInterpretation,
   reason: userReport.reason,
   infraction:
-    sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence', '$.moderationAssessment')`.mapWith(
+    sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence', '$.moderationDecision', '$.moderationReview')`.mapWith(
       userReport.infraction,
     ),
   status: userReport.status,
@@ -602,6 +603,9 @@ export const selectUserReportForGetModBotPerformance = (
       reporterUserId: userReport.reporterUserId,
       status: userReport.status,
       system: userReport.system,
+      moderationOutcome: sql<
+        string | null
+      >`JSON_UNQUOTE(JSON_EXTRACT(${userReport.infraction}, '$.moderationDecision.outcome'))`,
       predictedStatus: userReport.predictedStatus,
       predictedAt: userReport.predictedAt,
       promptVersion: userReport.promptVersion,
@@ -683,7 +687,7 @@ export const selectUserReportForGetAll = (
       UserReport: {
         ...(staffUser ? getTableColumns(userReport) : rest),
         infraction:
-          sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence', '$.moderationAssessment')`.mapWith(
+          sql`JSON_REMOVE(${userReport.infraction}, '$.moderationEvidence', '$.moderationDecision', '$.moderationReview')`.mapWith(
             userReport.infraction,
           ),
       },
@@ -804,16 +808,19 @@ export const updateUserReportForCreate = (
   prediction: {
     aiInterpretation: string;
     evidence: ModerationEvidence;
-    decision: { createReport: ReportAction; reasoning: string };
+    decision: ModerationDecision;
   },
   reportId: string,
 ) =>
   client
     .update(userReport)
     .set({
-      infraction: sql`JSON_SET(${userReport.infraction}, '$.moderationEvidence', CAST(${JSON.stringify(prediction.evidence)} AS JSON), '$.moderationAssessment', ${prediction.decision.reasoning})`,
+      infraction: sql`JSON_SET(${userReport.infraction}, '$.moderationEvidence', CAST(${JSON.stringify(prediction.evidence)} AS JSON), '$.moderationDecision', CAST(${JSON.stringify(prediction.decision)} AS JSON), '$.moderationOutcome', CASE WHEN JSON_EXTRACT(${userReport.infraction}, '$.moderationReview.observedAt') IS NOT NULL THEN JSON_UNQUOTE(JSON_EXTRACT(${userReport.infraction}, '$.moderationReview.decision.outcome')) ELSE ${prediction.decision.outcome} END)`,
       aiInterpretation: prediction.aiInterpretation,
-      predictedStatus: prediction.decision.createReport,
+      predictedStatus:
+        prediction.decision.outcome === "INSUFFICIENT_EVIDENCE"
+          ? null
+          : prediction.decision.outcome,
       predictedAt: new Date(),
       predictionModel: OPENAI_MODERATION_MODEL,
       promptVersion: MODERATION_PROMPT_VERSION,
@@ -1171,7 +1178,7 @@ export const insertUserReportForInsertUserReport = (
     infraction: unknown;
     aiInterpretation: string;
     reason: string;
-    predictedStatus: BanState | null;
+    prediction: ModerationDecision | null;
     additionalContext: AdditionalContext[];
   },
 ) =>
@@ -1183,10 +1190,13 @@ export const insertUserReportForInsertUserReport = (
     infraction: info.infraction,
     aiInterpretation: info.aiInterpretation,
     reason: sanitize(info.reason),
-    predictedStatus: info.predictedStatus,
-    predictedAt: info.predictedStatus ? new Date() : null,
-    predictionModel: info.predictedStatus ? OPENAI_MODERATION_MODEL : null,
-    promptVersion: info.predictedStatus ? MODERATION_PROMPT_VERSION : null,
+    predictedStatus:
+      info.prediction && info.prediction.outcome !== "INSUFFICIENT_EVIDENCE"
+        ? info.prediction.outcome
+        : null,
+    predictedAt: info.prediction ? new Date() : null,
+    predictionModel: info.prediction ? OPENAI_MODERATION_MODEL : null,
+    promptVersion: info.prediction ? MODERATION_PROMPT_VERSION : null,
     additionalContext: info.additionalContext,
   });
 
@@ -1201,7 +1211,7 @@ export const insertUserReport = async (
     additionalContext: AdditionalContext[];
     reason: string;
     aiInterpretation: string;
-    predictedStatus: BanState | null;
+    prediction: ModerationDecision | null;
   },
 ) => {
   const id = nanoid();
@@ -1482,3 +1492,29 @@ const reportUsersRelations = {
   reporterUser: { columns: userCardColumns },
   reportedUser: { columns: userCardColumns },
 } as const;
+
+/** Save a later evidence-based review without changing the original prediction, staff outcome or sanctions. */
+export const updateUserReportReassessment = (
+  client: Pick<DrizzleClient, "update">,
+  report: { id: string; updatedAt: Date },
+  review: {
+    observedAt: string;
+    evidence: ModerationEvidence;
+    decision: ModerationDecision;
+  },
+) =>
+  client
+    .update(userReport)
+    .set({
+      infraction: sql`JSON_SET(${userReport.infraction}, '$.moderationReview', CAST(${JSON.stringify(review)} AS JSON), '$.moderationOutcome', ${review.decision.outcome})`,
+    })
+    .where(
+      and(
+        eq(userReport.id, report.id),
+        eq(userReport.updatedAt, report.updatedAt),
+        or(
+          sql`JSON_EXTRACT(${userReport.infraction}, '$.moderationReview.observedAt') IS NULL`,
+          sql`JSON_UNQUOTE(JSON_EXTRACT(${userReport.infraction}, '$.moderationReview.observedAt')) < ${review.observedAt}`,
+        ),
+      ),
+    );

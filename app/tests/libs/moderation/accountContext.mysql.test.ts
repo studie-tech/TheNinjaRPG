@@ -9,10 +9,13 @@ import {
 } from "@/drizzle/constants";
 import * as schema from "@/drizzle/schema";
 import {
+  conversation,
+  conversationComment,
   discordLink,
   discordLinkHistory,
   historicalIp,
   sanctionTombstone,
+  supportTicket,
   userData,
   userReport,
   userReportComment,
@@ -66,6 +69,9 @@ const link = (id: string, userId: string, slot: number) => ({
 describeWithDatabase("moderation account investigation", () => {
   beforeEach(async () => {
     await resetTables(
+      conversation,
+      conversationComment,
+      supportTicket,
       discordLink,
       discordLinkHistory,
       historicalIp,
@@ -329,6 +335,159 @@ describeWithDatabase("moderation account investigation", () => {
       ownCasesTruncated: true,
       relatedAccountsTruncated: true,
     });
+  });
+
+  it("includes a declared household, subject appeal and staff reversal while keeping allegations and permissions distinguishable", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(userReport)
+      .values([report("current"), report("overturned", { status: "REPORT_CLEARED" })]);
+    await db.insert(userReportComment).values([
+      {
+        id: "defense",
+        reportId: "current",
+        userId: "subject",
+        content: `My sibling uses ${ip}; we disclosed this.`,
+        createdAt: earlier,
+      },
+      {
+        id: "appeal",
+        reportId: "overturned",
+        userId: "subject",
+        content: "That sentence was quoted, not my threat.",
+        decision: "BAN_ESCALATED",
+        createdAt: earlier,
+      },
+      {
+        id: "reversal",
+        reportId: "overturned",
+        userId: "staff",
+        content: "Cleared: original attribution was wrong.",
+        decision: "REPORT_CLEARED",
+        createdAt: earlier,
+      },
+      {
+        id: "late-defense",
+        reportId: "current",
+        userId: "subject",
+        content: "Future explanation",
+        createdAt: later,
+      },
+    ]);
+    await db.insert(conversation).values([
+      { id: "household-thread", title: "Account question" },
+      { id: "billing-thread", title: "Billing" },
+      { id: "other-thread", title: "Private" },
+    ]);
+    await db.insert(supportTicket).values([
+      {
+        id: "disclosure",
+        title: "Shared household",
+        description: `My sibling and I share ${ip}`,
+        category: "ACCOUNT_ISSUE",
+        createdByUserId: "subject",
+        conversationId: "household-thread",
+        status: "RESOLVED",
+        createdAt: earlier,
+        updatedAt: earlier,
+      },
+      {
+        id: "billing",
+        title: "Payment details",
+        description: "Unrelated payment secret",
+        category: "PAYMENT_ISSUE",
+        createdByUserId: "subject",
+        conversationId: "billing-thread",
+        createdAt: earlier,
+        updatedAt: earlier,
+      },
+      {
+        id: "other-ticket",
+        title: "Private identity",
+        description: "Another player's private disclosure",
+        category: "ACCOUNT_ISSUE",
+        createdByUserId: "peer",
+        conversationId: "other-thread",
+        createdAt: earlier,
+        updatedAt: earlier,
+      },
+    ]);
+    await db.insert(conversationComment).values([
+      {
+        id: "staff-reply",
+        conversationId: "household-thread",
+        authorId: "staff",
+        userId: "staff",
+        content: "Disclosure recorded; separate owners still follow the account rules.",
+        createdAt: earlier,
+      },
+      {
+        id: "internal-note",
+        conversationId: "household-thread",
+        authorId: "staff",
+        userId: "staff",
+        content: "Confidential fixture marker",
+        isStaffOnly: true,
+        createdAt: earlier,
+      },
+    ]);
+    const result = await loadModerationAccountContext(db, "subject", until, {
+      excludeReportId: "current",
+    });
+    expect(result.cases?.map((row) => row.caseId)).toEqual(["overturned"]);
+    expect(result.exculpatoryContext?.responses).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "defense", author: "subject" }),
+        expect.objectContaining({
+          id: "reversal",
+          author: "recorded_decision",
+          decision: "REPORT_CLEARED",
+        }),
+      ]),
+    );
+    expect(result.exculpatoryContext?.supportTickets).toHaveLength(1);
+    expect(
+      result.exculpatoryContext?.supportTickets[0]?.replies[0]?.excerpt.text,
+    ).toContain("Disclosure recorded");
+    for (const privateText of [
+      ip,
+      "Future explanation",
+      "Unrelated payment secret",
+      "Another player's private disclosure",
+      "Confidential fixture marker",
+    ])
+      expect(JSON.stringify(result)).not.toContain(privateText);
+    expect(result.exculpatoryContext?.limitations.join(" ")).toContain(
+      "not automatically verified",
+    );
+  });
+
+  it("retains staff-cleared cases separately when active sanctions fill the history budget", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(userReport)
+      .values([
+        ...Array.from({ length: MODERATION_ACCOUNT_CASE_LIMIT + 1 }, (_, index) =>
+          report(`active-${index}`, { status: "BAN_ACTIVATED", banEnd: later }),
+        ),
+        report("exonerated", { status: "REPORT_CLEARED" }),
+      ]);
+    await db.insert(userReportComment).values({
+      id: "exoneration",
+      reportId: "exonerated",
+      userId: "staff",
+      decision: "REPORT_CLEARED",
+      content: "The alleged behavior belonged to a different person.",
+      createdAt: earlier,
+    });
+    const result = await loadModerationAccountContext(db, "subject", until);
+    expect(result.cases?.some((entry) => entry.caseId === "exonerated")).toBe(false);
+    expect(result.exculpatoryContext?.clearedCases).toEqual([
+      expect.objectContaining({ caseId: "exonerated", state: "cleared_by_staff" }),
+    ]);
+    expect(
+      result.exculpatoryContext?.responses.some((entry) => entry.id === "exoneration"),
+    ).toBe(true);
   });
 
   it("reports missing subjects and unavailable context without leaking query parameters or blocking triage", async () => {

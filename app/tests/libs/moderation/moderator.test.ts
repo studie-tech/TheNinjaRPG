@@ -7,6 +7,7 @@ import { moderationDecisionMessages } from "@/libs/moderation/prompt";
 import * as search from "@/libs/moderation/reportSearch";
 import { classifyNsfwImage, generateModerationDecision } from "@/libs/moderator";
 import type { DrizzleClient } from "@/server/db";
+import { moderationDecisionSchema } from "@/validators/moderation";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -27,7 +28,8 @@ it("delivers original text and actual image inputs to the decision model without
     .mockResolvedValueOnce({ text: "Retrieval-only summary" } as never)
     .mockResolvedValueOnce({
       output: {
-        createReport: "REPORT_CLEARED",
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
         reasoning: "Consider the original evidence",
       },
     } as never);
@@ -75,7 +77,7 @@ it("delivers original text and actual image inputs to the decision model without
     "Retrieval-only summary",
     { excludeReportId: "current-case" },
   );
-  expect(result.decision.createReport).toBe("REPORT_CLEARED");
+  expect(result.decision.outcome).toBe("REPORT_CLEARED");
 });
 
 it("serializes evidence attachments into the OpenAI image-input format without live requests", async () => {
@@ -95,12 +97,25 @@ it("serializes evidence attachments into the OpenAI image-input format without l
   await expect(
     ai.generateText({
       model: provider("gpt-4o-mini"),
+      output: ai.Output.object({ schema: moderationDecisionSchema }),
       maxRetries: 0,
       messages: moderationDecisionMessages(evidence, []),
       experimental_download: async (requests) => requests.map(() => null),
     }),
   ).rejects.toThrow("Captured provider request");
   expect(captured).toMatchObject({
+    text: {
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          required: expect.arrayContaining(["outcome", "reasoning", "missingEvidence"]),
+          properties: {
+            outcome: { enum: expect.arrayContaining(["INSUFFICIENT_EVIDENCE"]) },
+          },
+        },
+      },
+    },
     input: expect.arrayContaining([
       {
         role: "user",

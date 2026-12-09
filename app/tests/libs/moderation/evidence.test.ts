@@ -31,8 +31,8 @@ describe("moderation evidence", () => {
       infraction: {
         content: "<p>The actual message &amp; context</p>",
         username: "Target",
-        lastIp: "private",
-        email: "private",
+        lastIp: "sensitive-account-marker",
+        email: "sensitive-account-marker",
         money: 99,
       },
       system: "conversation_comment",
@@ -51,7 +51,7 @@ describe("moderation evidence", () => {
       "earlier",
       "later",
     ]);
-    expect(JSON.stringify(evidence)).not.toContain("private");
+    expect(JSON.stringify(evidence)).not.toContain("sensitive-account-marker");
   });
   it("preserves quote attribution and private visibility", () => {
     const evidence = buildModerationEvidence({
@@ -112,13 +112,15 @@ describe("moderation evidence", () => {
   it("cannot emit an unviewed or escalation state as a model decision", () => {
     expect(
       moderationDecisionSchema.safeParse({
-        createReport: "UNVIEWED",
+        outcome: "UNVIEWED",
+        missingEvidence: [],
         reasoning: "test",
       }).success,
     ).toBe(false);
     expect(
       moderationDecisionSchema.safeParse({
-        createReport: "REPORT_CLEARED",
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
         reasoning: "test",
       }).success,
     ).toBe(true);

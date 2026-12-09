@@ -10,7 +10,10 @@ import {
 } from "@/drizzle/constants";
 import type { UserReport } from "@/drizzle/schema";
 import { findReadableForumPost, getForumContext } from "@/libs/forum";
-import { deferReportPrediction } from "@/libs/moderation/defer";
+import {
+  deferReportPrediction,
+  deferReportReassessment,
+} from "@/libs/moderation/defer";
 import { buildModerationEvidence } from "@/libs/moderation/evidence";
 import { reportForViewer } from "@/libs/moderation/reportPrivacy";
 import { getRelatedReports } from "@/libs/moderation/reportSearch";
@@ -443,7 +446,7 @@ export const reportsRouter = createTRPCRouter({
         infraction: { ...infraction, moderationEvidence: evidence },
         reason: input.reason,
         aiInterpretation: "",
-        predictedStatus: null,
+        prediction: null,
         additionalContext: context,
       });
       if (input.system === "forum_comment") {
@@ -632,6 +635,7 @@ export const reportsRouter = createTRPCRouter({
         comment: input.comment,
         decision: "BAN_ESCALATED",
       });
+      deferReportReassessment(ctx.drizzle, report.id);
       return { success: true, message: "Report escalated" };
     }),
   clear: protectedProcedure

@@ -19,7 +19,7 @@ import {
 import { resolveSenderId } from "@/libs/comments";
 import { fetchForumThreadPage, getForumContext } from "@/libs/forum";
 import { createForumReply, editForumPost, removeForumPost } from "@/libs/forumActions";
-import { deferModeration } from "@/libs/moderation/defer";
+import { deferModeration, deferReportReassessment } from "@/libs/moderation/defer";
 import {
   conversationReadRestriction,
   privateConversationRestriction,
@@ -166,6 +166,8 @@ export const commentsRouter = createTRPCRouter({
       if (!canSeeReport(user, report)) return errorResponse("No access to report");
       // Update
       await insertUserReportCommentForCreateReportComment(ctx.drizzle, ctx, input);
+      if (ctx.userId === report.reportedUserId || isStaffRole(user.role))
+        deferReportReassessment(ctx.drizzle, report.id);
       return { success: true, message: "Comment posted" };
     }),
   /**

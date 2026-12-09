@@ -7,6 +7,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lte,
   max,
   ne,
@@ -21,13 +22,17 @@ import {
   MODERATION_IDENTITY_LIMIT,
   MODERATION_RELATED_ACCOUNT_LIMIT,
   MODERATION_RELATED_BAN_LIMIT,
+  MODERATION_RESPONSE_LIMIT,
+  MODERATION_SUPPORT_LIMIT,
   TERR_BOT_ID,
 } from "@/drizzle/constants";
 import {
+  conversationComment,
   discordLink,
   discordLinkHistory,
   historicalIp,
   sanctionTombstone,
+  supportTicket,
   userData,
   userReport,
   userReportComment,
@@ -209,7 +214,11 @@ export const listModerationSanctionCases = (
   userIds: string[],
   since: Date,
   until: Date,
-  options: { excludeReportId?: string; activeBansOnly?: boolean } = {},
+  options: {
+    excludeReportId?: string;
+    activeBansOnly?: boolean;
+    clearedOnly?: boolean;
+  } = {},
 ) => {
   const latest = client
     .select({ id: decisionChoice.id })
@@ -249,18 +258,24 @@ export const listModerationSanctionCases = (
         options.excludeReportId
           ? ne(userReport.id, options.excludeReportId)
           : undefined,
-        options.activeBansOnly
+        options.clearedOnly
           ? and(
-              inArray(userReport.status, ActiveBanStates),
-              gt(userReport.banEnd, until),
+              eq(userReport.status, "REPORT_CLEARED"),
+              eq(latestDecision.decision, "REPORT_CLEARED"),
+              gte(userReport.updatedAt, since),
             )
-          : and(
-              or(gte(userReport.updatedAt, since), gt(userReport.banEnd, until)),
-              or(
-                inArray(userReport.status, sanctionStates),
-                isNotNull(latestDecision.id),
+          : options.activeBansOnly
+            ? and(
+                inArray(userReport.status, ActiveBanStates),
+                gt(userReport.banEnd, until),
+              )
+            : and(
+                or(gte(userReport.updatedAt, since), gt(userReport.banEnd, until)),
+                or(
+                  inArray(userReport.status, sanctionStates),
+                  isNotNull(latestDecision.id),
+                ),
               ),
-            ),
       ),
     )
     .orderBy(desc(userReport.banEnd), desc(userReport.updatedAt), desc(userReport.id))
@@ -327,3 +342,91 @@ export const listModerationRetainedSanctions = (
     )
     .limit(MODERATION_ACCOUNT_CASE_LIMIT + 1);
 };
+
+/** Retained party responses and recorded decisions for the subject's own cases, including the case under review. */
+export const listModerationCaseResponses = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+  caseIds: string[],
+  until: Date,
+) =>
+  client
+    .select({
+      id: userReportComment.id,
+      caseId: userReportComment.reportId,
+      authorId: userReportComment.userId,
+      role: userData.role,
+      decision: userReportComment.decision,
+      createdAt: userReportComment.createdAt,
+      text: sql<string>`LEFT(${userReportComment.content}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
+    })
+    .from(userReportComment)
+    .innerJoin(userReport, eq(userReport.id, userReportComment.reportId))
+    .leftJoin(userData, eq(userData.userId, userReportComment.userId))
+    .where(
+      and(
+        eq(userReport.reportedUserId, userId),
+        inArray(userReport.id, caseIds),
+        lte(userReportComment.createdAt, until),
+      ),
+    )
+    .orderBy(desc(userReportComment.createdAt), desc(userReportComment.id))
+    .limit(MODERATION_RESPONSE_LIMIT + 1);
+
+/** Only subject-authored account/moderation tickets are relevant; unrelated billing and other users' tickets are excluded. */
+export const listModerationSupportSources = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+  since: Date,
+  until: Date,
+) =>
+  client
+    .select({
+      id: supportTicket.id,
+      conversationId: supportTicket.conversationId,
+      createdAt: supportTicket.createdAt,
+      status: supportTicket.status,
+      title: supportTicket.title,
+      description: sql<string>`LEFT(${supportTicket.description}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
+    })
+    .from(supportTicket)
+    .where(
+      and(
+        eq(supportTicket.createdByUserId, userId),
+        inArray(supportTicket.category, ["MODERATION_SUPPORT", "ACCOUNT_ISSUE"]),
+        gte(supportTicket.createdAt, since),
+        lte(supportTicket.updatedAt, until),
+        lte(supportTicket.createdAt, until),
+      ),
+    )
+    .orderBy(desc(supportTicket.createdAt), desc(supportTicket.id))
+    .limit(MODERATION_SUPPORT_LIMIT + 1);
+
+/** Public-to-ticket-participants replies preserve responsible authorship and exclude internal staff-only notes. */
+export const listModerationSupportReplies = (
+  client: Pick<DrizzleClient, "select">,
+  conversationIds: string[],
+  until: Date,
+) =>
+  client
+    .select({
+      id: conversationComment.id,
+      conversationId: conversationComment.conversationId,
+      authorId: conversationComment.authorId,
+      displayedSpeakerId: conversationComment.userId,
+      role: userData.role,
+      createdAt: conversationComment.createdAt,
+      text: sql<string>`LEFT(${conversationComment.content}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
+    })
+    .from(conversationComment)
+    .leftJoin(userData, eq(userData.userId, conversationComment.authorId))
+    .where(
+      and(
+        inArray(conversationComment.conversationId, conversationIds),
+        eq(conversationComment.isStaffOnly, false),
+        isNull(conversationComment.challengeMatch),
+        lte(conversationComment.createdAt, until),
+      ),
+    )
+    .orderBy(desc(conversationComment.createdAt), desc(conversationComment.id))
+    .limit(MODERATION_RESPONSE_LIMIT + 1);

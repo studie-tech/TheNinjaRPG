@@ -9,10 +9,13 @@ import {
   MODERATION_NETWORK_HISTORY_DAYS,
   MODERATION_RELATED_ACCOUNT_LIMIT,
   MODERATION_RELATED_BAN_LIMIT,
+  MODERATION_RESPONSE_LIMIT,
+  MODERATION_SUPPORT_LIMIT,
 } from "@/drizzle/constants";
 import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import {
   findModerationAccount,
+  listModerationCaseResponses,
   listModerationDiscordHistoryPeers,
   listModerationDiscordHistorySources,
   listModerationDiscordPeers,
@@ -21,6 +24,8 @@ import {
   listModerationNetworkSources,
   listModerationRetainedSanctions,
   listModerationSanctionCases,
+  listModerationSupportReplies,
+  listModerationSupportSources,
 } from "@/queries/moderationAccounts";
 import type { DrizzleClient } from "@/server/db";
 import {
@@ -87,13 +92,19 @@ export const loadModerationAccountContext = async (
 ): Promise<ModerationAccountContext> => {
   const since = new Date(+until - MODERATION_ACCOUNT_HISTORY_DAYS * 86400_000);
   const networkSince = new Date(+until - MODERATION_NETWORK_HISTORY_DAYS * 86400_000);
-  const [subject, cases, networks, currentLinks, pastLinks] = await Promise.all([
-    findModerationAccount(client, userId),
-    listModerationSanctionCases(client, [userId], since, until, options),
-    listModerationNetworkSources(client, userId, networkSince, until),
-    listModerationDiscordSources(client, userId, until),
-    listModerationDiscordHistorySources(client, userId, since, until),
-  ]);
+  const [subject, cases, networks, currentLinks, pastLinks, tickets, clearedCases] =
+    await Promise.all([
+      findModerationAccount(client, userId),
+      listModerationSanctionCases(client, [userId], since, until, options),
+      listModerationNetworkSources(client, userId, networkSince, until),
+      listModerationDiscordSources(client, userId, until),
+      listModerationDiscordHistorySources(client, userId, since, until),
+      listModerationSupportSources(client, userId, since, until),
+      listModerationSanctionCases(client, [userId], since, until, {
+        ...options,
+        clearedOnly: true,
+      }),
+    ]);
   const asOf = until.toISOString();
   if (!subject || subject.createdAt > until)
     return { status: "subject_missing", asOf, limitations };
@@ -108,24 +119,48 @@ export const loadModerationAccountContext = async (
     .slice(0, MODERATION_IDENTITY_LIMIT)
     .filter((row) => isIP(row.ip));
   const ips = [...new Set(validNetworks.map((row) => row.ip))];
-  const [currentPeers, pastPeers, networkPeers, retained] = await Promise.all([
-    discordIds.length
-      ? listModerationDiscordPeers(client, userId, discordIds, until)
-      : [],
-    discordIds.length
-      ? listModerationDiscordHistoryPeers(client, userId, discordIds, since, until)
-      : [],
-    ips.length
-      ? listModerationNetworkPeers(client, userId, ips, networkSince, until)
-      : [],
-    listModerationRetainedSanctions(
-      client,
-      userId,
-      discordIds.map((id) => hashSanctionIdentifier("oauth", `discord:${id}`)),
-      ips.map(hashSanctionIp).filter((hash) => hash !== null),
-      until,
-    ),
-  ]);
+  const [currentPeers, pastPeers, networkPeers, retained, responses, ticketReplies] =
+    await Promise.all([
+      discordIds.length
+        ? listModerationDiscordPeers(client, userId, discordIds, until)
+        : [],
+      discordIds.length
+        ? listModerationDiscordHistoryPeers(client, userId, discordIds, since, until)
+        : [],
+      ips.length
+        ? listModerationNetworkPeers(client, userId, ips, networkSince, until)
+        : [],
+      listModerationRetainedSanctions(
+        client,
+        userId,
+        discordIds.map((id) => hashSanctionIdentifier("oauth", `discord:${id}`)),
+        ips.map(hashSanctionIp).filter((hash) => hash !== null),
+        until,
+      ),
+      cases.length || clearedCases.length || options.excludeReportId
+        ? listModerationCaseResponses(
+            client,
+            userId,
+            [
+              ...[
+                ...cases.slice(0, MODERATION_ACCOUNT_CASE_LIMIT),
+                ...clearedCases.slice(0, MODERATION_ACCOUNT_CASE_LIMIT),
+              ].map((entry) => entry.caseId),
+              ...(options.excludeReportId ? [options.excludeReportId] : []),
+            ],
+            until,
+          )
+        : [],
+      tickets.length
+        ? listModerationSupportReplies(
+            client,
+            tickets
+              .slice(0, MODERATION_SUPPORT_LIMIT)
+              .map((ticket) => ticket.conversationId),
+            until,
+          )
+        : [],
+    ]);
   const related = new Map<string, RelatedAccount>();
   const add = (accountId: string, createdAt: Date | null, signal: AccountSignal) => {
     let entry = related.get(accountId);
@@ -187,6 +222,53 @@ export const loadModerationAccountContext = async (
     asOf,
     subject: { accountId: userId, createdAt: subject.createdAt.toISOString() },
     cases: ownCases.map((entry) => summarizeCase(entry, until)),
+    exculpatoryContext: {
+      clearedCases: clearedCases
+        .slice(0, MODERATION_ACCOUNT_CASE_LIMIT)
+        .map((entry) => summarizeCase(entry, until)),
+      responses: responses.slice(0, MODERATION_RESPONSE_LIMIT).map((entry) => ({
+        id: entry.id,
+        caseId: entry.caseId,
+        author:
+          entry.authorId === userId
+            ? "subject"
+            : entry.decision
+              ? "recorded_decision"
+              : "other_party",
+        currentRole: entry.role,
+        decision: entry.decision,
+        at: entry.createdAt.toISOString(),
+        excerpt: redactStaffReason(entry.text),
+      })),
+      supportTickets: tickets.slice(0, MODERATION_SUPPORT_LIMIT).map((ticket) => ({
+        id: ticket.id,
+        createdAt: ticket.createdAt.toISOString(),
+        status: ticket.status,
+        title: redactStaffReason(ticket.title),
+        description: redactStaffReason(ticket.description),
+        replies: ticketReplies
+          .slice(0, MODERATION_RESPONSE_LIMIT)
+          .filter((entry) => entry.conversationId === ticket.conversationId)
+          .map((entry) => ({
+            id: entry.id,
+            author: entry.authorId === userId ? "subject" : "other_party",
+            currentRole: entry.role,
+            at: entry.createdAt.toISOString(),
+            excerpt: redactStaffReason(entry.text),
+          })),
+      })),
+      limitations: [
+        "Disclosures, appeal arguments and support replies can support or contradict allegations; they are not automatically verified facts or blanket permission. Ticket resolution alone does not establish approval.",
+        "Current author roles do not verify their role at the time of a reply. Internal staff-only notes and external Discord tickets are not supplied.",
+        "Approved household arrangements, individual exceptions and strike removals have no structured registry in these sources. Missing disclosure or approval is unknown, not evidence against the subject.",
+        "Replies arriving after this snapshot are not yet visible. A new report reply schedules a separate reassessment; the original prediction remains unchanged.",
+      ],
+      truncated:
+        clearedCases.length > MODERATION_ACCOUNT_CASE_LIMIT ||
+        responses.length > MODERATION_RESPONSE_LIMIT ||
+        tickets.length > MODERATION_SUPPORT_LIMIT ||
+        ticketReplies.length > MODERATION_RESPONSE_LIMIT,
+    },
     relatedAccounts: accounts,
     retainedSanctions: retained
       .slice(0, MODERATION_ACCOUNT_CASE_LIMIT)
@@ -281,6 +363,35 @@ const redactStaffReason = (value: string) => {
   return { text: text.slice(0, MODERATION_ACCOUNT_REASON_LIMIT), isExcerpt: true };
 };
 
+type ExculpatoryContext = {
+  clearedCases: CaseSummary[];
+  responses: {
+    id: string;
+    caseId: string;
+    author: string;
+    currentRole: string | null;
+    decision: string | null;
+    at: string;
+    excerpt: { text: string; isExcerpt: boolean };
+  }[];
+  supportTickets: {
+    id: string;
+    createdAt: string;
+    status: string;
+    title: { text: string; isExcerpt: boolean };
+    description: { text: string; isExcerpt: boolean };
+    replies: {
+      id: string;
+      author: string;
+      currentRole: string | null;
+      at: string;
+      excerpt: { text: string; isExcerpt: boolean };
+    }[];
+  }[];
+  limitations: string[];
+  truncated: boolean;
+};
+
 type CaseSummary = ReturnType<typeof summarizeCase>;
 type AccountSignal =
   | {
@@ -309,6 +420,7 @@ export type ModerationAccountContext = {
   limitations: string[];
   subject?: { accountId: string; createdAt: string };
   cases?: CaseSummary[];
+  exculpatoryContext?: ExculpatoryContext;
   relatedAccounts?: RelatedAccount[];
   retainedSanctions?: {
     accountId: string;

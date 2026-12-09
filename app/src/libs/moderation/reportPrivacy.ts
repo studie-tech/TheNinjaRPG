@@ -1,4 +1,4 @@
-import { TERR_BOT_ID, type UserRole } from "@/drizzle/constants";
+import type { UserRole } from "@/drizzle/constants";
 import { canSeeIps } from "@/utils/permissions";
 
 export const AUTOMATED_REPORT_REASON =
@@ -24,14 +24,10 @@ export const reportForViewer = <
     return report;
   const evidenceRecord = report.infraction as Record<string, unknown>;
   const authorized = viewer.userId !== report.reportedUserId && canSeeIps(viewer.role);
-  if (authorized)
-    return report.reporterUserId === TERR_BOT_ID &&
-      report.reason === AUTOMATED_REPORT_REASON &&
-      typeof evidenceRecord.moderationAssessment === "string"
-      ? { ...report, reason: evidenceRecord.moderationAssessment }
-      : report;
+  if (authorized) return report;
   const {
-    moderationAssessment: _assessment,
+    moderationDecision: _decision,
+    moderationReview: _review,
     moderationEvidence,
     ...infraction
   } = evidenceRecord;

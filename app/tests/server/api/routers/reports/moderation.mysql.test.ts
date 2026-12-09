@@ -21,21 +21,30 @@ import {
   forumSection,
   forumThread,
   moderationScan,
+  supportTicket,
   user2conversation,
   userData,
   userNindo,
   userReport,
+  userReportComment,
 } from "@/drizzle/schema";
 import * as gameSettings from "@/libs/gamesettings";
+import { buildModerationEvidence } from "@/libs/moderation/evidence";
 import { AUTOMATED_REPORT_REASON } from "@/libs/moderation/reportPrivacy";
 import * as reportSearch from "@/libs/moderation/reportSearch";
 import * as moderator from "@/libs/moderator";
-import { selectUserReportForGetRelatedReports2 } from "@/queries/reports";
+import {
+  selectUserReportForGetRelatedReports2,
+  updateUserReportForCreate,
+  updateUserReportReassessment,
+} from "@/queries/reports";
 import { forumRouter } from "@/routers/forum";
+import { commentsRouter } from "@/server/api/routers/comments";
 import { reportsRouter } from "@/server/api/routers/reports";
 import { afterTasks } from "../../../../setup/after";
 import { insertUsers } from "../../../../setup/factories";
 import { unflaggedModeration } from "../../../../setup/moderation";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import { resetServerModuleStubs, stubCronAuth } from "../../../../setup/serverModules";
 import {
   callerForDatabase,
@@ -55,12 +64,16 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
   beforeEach(async () => {
     const db = await getTestDatabase();
     await resetTables(
+      supportTicket,
+      userReportComment,
       automatedModeration,
       conversationComment,
       user2conversation,
       conversation,
       userNindo,
       conceptImage,
+      supportTicket,
+      userReportComment,
       battleAction,
       battleHistory,
       moderationScan,
@@ -117,7 +130,8 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     const db = await getTestDatabase();
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
       decision: {
-        createReport: "REPORT_CLEARED",
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
         reasoning: "Ordinary conversation",
       },
       aiInterpretation: "Source summary",
@@ -177,7 +191,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
           version: MODERATION_PROMPT_VERSION,
           accountContext: privateContext,
         },
-        moderationAssessment: assessment,
+        moderationDecision: {
+          outcome: "OFFICIAL_WARNING",
+          reasoning: assessment,
+          missingEvidence: [],
+        },
       },
     });
     const relatedPreview = await selectUserReportForGetRelatedReports2(
@@ -205,7 +223,10 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     }
     const investigator = callerForDatabase(reportsRouter, "investigator", db);
     const detail = await investigator.get({ id: "private-investigation" });
-    expect(detail?.report.reason).toBe(assessment);
+    expect(detail?.report.infraction).toHaveProperty(
+      "moderationDecision.reasoning",
+      assessment,
+    );
     expect(detail?.report.infraction).toHaveProperty(
       "moderationEvidence.accountContext",
       privateContext,
@@ -225,6 +246,279 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     ).not.toContain("private-associated-account");
   });
 
+  it("queues insufficient evidence for human investigation without recording a clear or applying sanctions", async () => {
+    const db = await getTestDatabase();
+    const gate = unflaggedModeration();
+    gate.results[0]!.flagged = true;
+    vi.spyOn(Moderations.prototype, "create").mockResolvedValue(gate);
+    vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: {
+        outcome: "INSUFFICIENT_EVIDENCE",
+        reasoning: "Ownership and original ban timing need verification",
+        missingEvidence: ["Verify the original owner during the active ban"],
+      },
+      aiInterpretation: "Reported allegation",
+    });
+    await moderator.moderateContent(db, {
+      userId: "target",
+      relationType: "forumPost",
+      relationId: "target-post",
+      contextId: "thread",
+      content: "An allegation needing investigation",
+    });
+    const stored = await db.query.userReport.findFirst();
+    expect(stored?.status).toBe("UNVIEWED");
+    expect(stored?.predictedStatus).toBeNull();
+    expect(stored?.predictedAt).toBeInstanceOf(Date);
+    expect(stored?.infraction).toHaveProperty(
+      "moderationDecision.outcome",
+      "INSUFFICIENT_EVIDENCE",
+    );
+    const user = await db.query.userData.findFirst({
+      where: eq(userData.userId, "target"),
+    });
+    expect(user?.isBanned || user?.isSilenced || user?.isWarned).toBe(false);
+    const stats = await callerForDatabase(
+      reportsRouter,
+      "staff",
+      db,
+    ).getModBotPerformance({ days: 7, interval: "daily", surface: "all" });
+    expect(stats.summary.insufficientEvidence).toBe(1);
+    expect(stats.summary.evaluated).toBe(0);
+  });
+
+  it("reassesses a subject reply using the explanation while preserving the original prediction and staff outcome", async () => {
+    stubRateLimitTransport({
+      unexpectedRequestMessage: "Unexpected HTTP request in report reply test",
+    });
+    const db = await getTestDatabase();
+    const decide = vi
+      .spyOn(moderator, "generateModerationDecision")
+      .mockResolvedValueOnce({
+        decision: {
+          outcome: "OFFICIAL_WARNING",
+          reasoning: "Initial allegation",
+          missingEvidence: [],
+        },
+        aiInterpretation: "Source summary",
+      })
+      .mockResolvedValueOnce({
+        decision: {
+          outcome: "REPORT_CLEARED",
+          reasoning: "The supplied explanation clarifies the quotation",
+          missingEvidence: [],
+        },
+        aiInterpretation: "Source summary",
+      });
+    await callerForDatabase(reportsRouter, "reporter", db).create(reportInput);
+    const original = await db.query.userReport.findFirst();
+    await callerForDatabase(commentsRouter, "target", db).createReportComment({
+      object_id: original!.id,
+      banTime: 1,
+      banTimeUnit: "hours",
+      comment:
+        "This sentence quotes what another player said; please check the attribution.",
+    });
+    const saved = await db.query.userReport.findFirst();
+    expect(saved?.status).toBe("UNVIEWED");
+    expect(saved?.predictedStatus).toBe("OFFICIAL_WARNING");
+    expect(saved?.predictedAt).toEqual(original?.predictedAt);
+    expect(saved?.infraction).toHaveProperty(
+      "moderationDecision.outcome",
+      "OFFICIAL_WARNING",
+    );
+    expect(saved?.infraction).toHaveProperty(
+      "moderationReview.decision.outcome",
+      "REPORT_CLEARED",
+    );
+    expect(
+      decide.mock.calls[1]?.[1].accountContext?.exculpatoryContext?.responses[0]
+        ?.excerpt.text,
+    ).toContain("please check the attribution");
+    expect(decide.mock.calls[1]?.[1].sourceObservedAt).toBe(
+      (original!.infraction as { moderationEvidence: { observedAt: string } })
+        .moderationEvidence.observedAt,
+    );
+    const publicReport = (
+      await callerForDatabase(reportsRouter, "target", db).get({ id: saved!.id })
+    )?.report;
+    expect(publicReport?.infraction).not.toHaveProperty("moderationReview");
+    expect(publicReport?.infraction).toHaveProperty(
+      "moderationOutcome",
+      "REPORT_CLEARED",
+    );
+  });
+
+  it("includes a formal ban appeal without letting an AI review lift the existing sanction", async () => {
+    const db = await getTestDatabase();
+    const now = new Date();
+    await db
+      .update(userData)
+      .set({ isBanned: true })
+      .where(eq(userData.userId, "target"));
+    await db.insert(userReport).values({
+      id: "appealed-ban",
+      reporterUserId: "staff",
+      reportedUserId: "target",
+      system: "forumPost",
+      infraction: { content: "The original reported message" },
+      reason: "Staff decision",
+      aiInterpretation: "Original summary",
+      status: "BAN_ACTIVATED",
+      banEnd: new Date(+now + 86400_000),
+      predictedStatus: "BAN_ACTIVATED",
+      predictedAt: now,
+    });
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: {
+        outcome: "REPORT_CLEARED",
+        reasoning: "The appeal raises a material attribution issue",
+        missingEvidence: [],
+      },
+      aiInterpretation: "Source summary",
+    });
+    expect(
+      (
+        await callerForDatabase(reportsRouter, "target", db).escalate({
+          object_id: "appealed-ban",
+          comment:
+            "The threat was quoted from someone else; please inspect the original attribution.",
+          banTime: 1,
+          banTimeUnit: "hours",
+        })
+      ).success,
+    ).toBe(true);
+    expect(
+      decide.mock.calls[0]?.[1].accountContext?.exculpatoryContext?.responses[0],
+    ).toMatchObject({ author: "subject", decision: "BAN_ESCALATED" });
+    const saved = await db.query.userReport.findFirst({
+      where: eq(userReport.id, "appealed-ban"),
+    });
+    expect(saved?.status).toBe("BAN_ESCALATED");
+    expect(saved?.predictedStatus).toBe("BAN_ACTIVATED");
+    expect(saved?.infraction).toHaveProperty(
+      "moderationReview.decision.outcome",
+      "REPORT_CLEARED",
+    );
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "target") }))
+        ?.isBanned,
+    ).toBe(true);
+  });
+
+  it("retains a subject's explanation and original prediction if reassessment fails", async () => {
+    stubRateLimitTransport({
+      unexpectedRequestMessage: "Unexpected HTTP request in report reply test",
+    });
+    const db = await getTestDatabase();
+    vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+    vi.spyOn(Sentry, "flush").mockResolvedValue(true);
+    vi.spyOn(moderator, "generateModerationDecision")
+      .mockResolvedValueOnce({
+        decision: {
+          outcome: "OFFICIAL_WARNING",
+          reasoning: "Initial prediction",
+          missingEvidence: [],
+        },
+        aiInterpretation: "Summary",
+      })
+      .mockRejectedValueOnce(new Error("Provider unavailable"));
+    await callerForDatabase(reportsRouter, "reporter", db).create(reportInput);
+    const original = await db.query.userReport.findFirst();
+    expect(
+      (
+        await callerForDatabase(commentsRouter, "target", db).createReportComment({
+          object_id: original!.id,
+          comment: "Please consider my explanation of the quotation.",
+          banTime: 1,
+          banTimeUnit: "hours",
+        })
+      ).success,
+    ).toBe(true);
+    expect((await db.query.userReportComment.findFirst())?.content).toContain(
+      "Please consider my explanation",
+    );
+    const saved = await db.query.userReport.findFirst();
+    expect(saved?.predictedStatus).toBe("OFFICIAL_WARNING");
+    expect(saved?.infraction).not.toHaveProperty("moderationReview");
+    expect(saved?.status).toBe("UNVIEWED");
+  });
+
+  it("preserves a newer reassessment when the original prediction finishes late and rejects stale review writes", async () => {
+    const db = await getTestDatabase();
+    const updatedAt = new Date(Date.now() - 10_000);
+    await db.insert(userReport).values({
+      id: "review-race",
+      reporterUserId: "reporter",
+      reportedUserId: "target",
+      system: "forumPost",
+      reason: "Allegation",
+      aiInterpretation: "",
+      infraction: { content: "Primary source" },
+      updatedAt,
+    });
+    const evidence = buildModerationEvidence({
+      system: "forumPost",
+      infraction: { content: "Primary source" },
+      reportedUserId: "target",
+    });
+    const newer = {
+      observedAt: new Date().toISOString(),
+      evidence,
+      decision: {
+        outcome: "REPORT_CLEARED" as const,
+        reasoning: "New explanation",
+        missingEvidence: [],
+      },
+    };
+    await updateUserReportReassessment(db, { id: "review-race", updatedAt }, newer);
+    await updateUserReportForCreate(
+      db,
+      {
+        evidence,
+        aiInterpretation: "Original summary",
+        decision: {
+          outcome: "OFFICIAL_WARNING",
+          reasoning: "Initial interpretation",
+          missingEvidence: [],
+        },
+      },
+      "review-race",
+    );
+    const stored = await db.query.userReport.findFirst({
+      where: eq(userReport.id, "review-race"),
+    });
+    expect(stored?.predictedStatus).toBe("OFFICIAL_WARNING");
+    expect(stored?.infraction).toHaveProperty("moderationOutcome", "REPORT_CLEARED");
+    const stale = await updateUserReportReassessment(
+      db,
+      { id: "review-race", updatedAt },
+      {
+        ...newer,
+        observedAt: updatedAt.toISOString(),
+        decision: {
+          outcome: "BAN_ACTIVATED",
+          reasoning: "Stale result",
+          missingEvidence: [],
+        },
+      },
+    );
+    expect(stale.rowsAffected).toBe(0);
+    await db
+      .update(userReport)
+      .set({ status: "REPORT_CLEARED", updatedAt: new Date(+updatedAt + 1) })
+      .where(eq(userReport.id, "review-race"));
+    expect(
+      (
+        await updateUserReportReassessment(
+          db,
+          { id: "review-race", updatedAt },
+          { ...newer, observedAt: new Date(Date.now() + 1).toISOString() },
+        )
+      ).rowsAffected,
+    ).toBe(0);
+  });
+
   it("snapshots later forum clarifications, source times and the thread topic", async () => {
     const db = await getTestDatabase();
     await db.insert(forumPost).values({
@@ -236,7 +530,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       createdAt: new Date(Date.now() - 1000),
     });
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
-      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Context",
+      },
       aiInterpretation: "Summary",
     });
     await callerForDatabase(reportsRouter, "reporter", db).create(reportInput);
@@ -266,7 +564,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       content: "Reported private words",
     });
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
-      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Context",
+      },
       aiInterpretation: "Summary",
     });
     const caller = callerForDatabase(reportsRouter, "reporter", db);
@@ -312,7 +614,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       content: "<p>The reported ninja way</p>",
     });
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
-      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Context",
+      },
       aiInterpretation: "Summary",
     });
     await callerForDatabase(reportsRouter, "reporter", db).create({
@@ -362,7 +668,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       },
     ]);
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
-      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Context",
+      },
       aiInterpretation: "Summary",
     });
     const caller = callerForDatabase(reportsRouter, "reporter", db);
@@ -402,7 +712,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       })),
     );
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
-      decision: { createReport: "REPORT_CLEARED", reasoning: "Context" },
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Context",
+      },
       aiInterpretation: "Summary",
     });
     await callerForDatabase(reportsRouter, "reporter", db).create({
@@ -421,7 +735,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
   it("answers the player with the report saved before the prediction runs", async () => {
     const db = await getTestDatabase();
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
-      decision: { createReport: "REPORT_CLEARED", reasoning: "Ordinary conversation" },
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Ordinary conversation",
+      },
       aiInterpretation: "Source summary",
     });
     const tasks: Array<() => unknown> = [];
@@ -475,7 +793,8 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     vi.spyOn(Moderations.prototype, "create").mockResolvedValue(gate);
     vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
       decision: {
-        createReport: "OFFICIAL_WARNING",
+        outcome: "OFFICIAL_WARNING",
+        missingEvidence: [],
         reasoning: "Review this flagged message",
       },
       aiInterpretation: "Flagged forum message",
@@ -548,7 +867,11 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       .spyOn(Moderations.prototype, "create")
       .mockResolvedValue(gateResult);
     const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
-      decision: { createReport: "REPORT_CLEARED", reasoning: "Normal game image" },
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Normal game image",
+      },
       aiInterpretation: "Summary",
     });
     await moderator.moderateContent(db, {

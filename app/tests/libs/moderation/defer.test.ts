@@ -99,7 +99,11 @@ describe("deferred report prediction", () => {
     vi.spyOn(accountContext, "enrichModerationEvidence").mockResolvedValue(evidence);
   });
   const prediction = {
-    decision: { createReport: "REPORT_CLEARED" as const, reasoning: "Ordinary" },
+    decision: {
+      outcome: "REPORT_CLEARED" as const,
+      missingEvidence: [],
+      reasoning: "Ordinary",
+    },
     aiInterpretation: "Summary",
   };
 

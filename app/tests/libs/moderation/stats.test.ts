@@ -161,3 +161,37 @@ describe("moderation dashboard cohorts", () => {
     expect(data.versions[0]?.scans).toBe(5);
   });
 });
+
+it("counts insufficient-evidence reviews separately without calling them clears, misses or unsupported sanctions", () => {
+  const data = buildModBotStats(
+    [
+      report({
+        status: "BAN_ACTIVATED",
+        predictedStatus: null,
+        moderationOutcome: "INSUFFICIENT_EVIDENCE",
+      }),
+      report({
+        status: "REPORT_CLEARED",
+        predictedStatus: null,
+        moderationOutcome: "INSUFFICIENT_EVIDENCE",
+      }),
+      report({
+        status: "UNVIEWED",
+        predictedStatus: null,
+        moderationOutcome: "INSUFFICIENT_EVIDENCE",
+      }),
+    ],
+    [],
+    input,
+    now,
+  );
+  expect(data.summary.insufficientEvidence).toBe(3);
+  expect(data.summary.evaluated).toBe(0);
+  expect(data.summary.excludedPredictions).toBe(0);
+  expect(data.summary.agreement).toBeNull();
+  expect(
+    data.summary.missedAction +
+      data.summary.supportedClear +
+      data.summary.unsupportedAction,
+  ).toBe(0);
+});

@@ -10,7 +10,13 @@ export const moderationDecisionMessages = (
   {
     role: "user",
     content: [
-      { type: "text", text: JSON.stringify({ evidence, precedents }) },
+      {
+        type: "text",
+        text: JSON.stringify({
+          evidence: { ...evidence, policy: { ...evidence.policy, text: undefined } },
+          precedents,
+        }),
+      },
       ...evidence.images.flatMap((image, index) => {
         const url = trustedModerationImage(image.url);
         if (!url) throw new Error("Untrusted moderation image attachment");

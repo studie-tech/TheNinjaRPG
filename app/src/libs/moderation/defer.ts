@@ -1,9 +1,18 @@
 import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
+import { MODERATION_PROMPT_VERSION } from "@/drizzle/constants";
 import { enrichModerationEvidence } from "@/libs/moderation/accountContext";
-import type { ModerationEvidence } from "@/libs/moderation/evidence";
+import {
+  buildModerationEvidence,
+  type ModerationEvidence,
+} from "@/libs/moderation/evidence";
+import { MODERATION_POLICY } from "@/libs/moderation/policy";
 import { generateModerationDecision, moderateContent } from "@/libs/moderator";
-import { updateUserReportForCreate } from "@/queries/reports";
+import {
+  findUserReportWithUsers,
+  updateUserReportForCreate,
+  updateUserReportReassessment,
+} from "@/queries/reports";
 import type { DrizzleClient } from "@/server/db";
 import { flushSafe } from "@/server/utils/sentry";
 
@@ -53,6 +62,63 @@ export const deferReportPrediction = (
     } catch (error) {
       Sentry.captureException(error, {
         tags: { source: "deferredReportPrediction", surface: evidence.surface },
+        extra: { reportId },
+      });
+      await flushSafe();
+    }
+  });
+};
+
+/** Revisit new party responses without overwriting the original prediction used by evaluation. */
+export const deferReportReassessment = (client: DrizzleClient, reportId: string) => {
+  after(async () => {
+    try {
+      const report = await findUserReportWithUsers(client, reportId);
+      if (!report || report.status === "REPORT_CLEARED" || !report.reportedUserId)
+        return;
+      const observedAt = new Date().toISOString();
+      const stored =
+        report.infraction && typeof report.infraction === "object"
+          ? (report.infraction as Record<string, unknown>).moderationEvidence
+          : undefined;
+      const source =
+        stored &&
+        typeof stored === "object" &&
+        "target" in stored &&
+        "conversation" in stored
+          ? {
+              ...(stored as ModerationEvidence),
+              version: MODERATION_PROMPT_VERSION,
+              policy: MODERATION_POLICY,
+              sourceObservedAt:
+                (stored as ModerationEvidence).sourceObservedAt ??
+                (stored as ModerationEvidence).observedAt ??
+                report.createdAt.toISOString(),
+              observedAt,
+            }
+          : buildModerationEvidence({
+              infraction: report.infraction,
+              context: report.additionalContext,
+              system: report.system,
+              reportedUserId: report.reportedUserId,
+              reporterReason: report.reason,
+              observedAt: new Date(observedAt),
+              sourceObservedAt: report.createdAt,
+            });
+      const evidence = await enrichModerationEvidence(client, source, {
+        excludeReportId: reportId,
+      });
+      const { decision } = await generateModerationDecision(client, evidence, {
+        excludeReportId: reportId,
+      });
+      await updateUserReportReassessment(client, report, {
+        observedAt,
+        evidence,
+        decision,
+      });
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: { source: "deferredReportReassessment" },
         extra: { reportId },
       });
       await flushSafe();
