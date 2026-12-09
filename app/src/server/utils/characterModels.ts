@@ -205,6 +205,28 @@ export const validateCharacterModelResources = async (
       const expected = surfaces.get(canonicalJson(row));
       for (const variant of levels(row)) {
         const cloth = surfaces.get(canonicalJson(variant))?.cloth;
+        const contact = surfaces.get(canonicalJson(variant))?.contact;
+        if (
+          contact &&
+          variant.attachments.some(({ dropOnDefeat }) => dropOnDefeat !== false)
+        )
+          throw new Error("Released equipment cannot ground the character.");
+        if (
+          contact &&
+          Object.entries(contact.motions).some(
+            ([name, curves]) =>
+              !curves.some(
+                (curve) =>
+                  curve.source ===
+                  (model.variants[body].animations ?? motionReferences[body])[
+                    name as keyof typeof motionReferences.male
+                  ].sha256,
+              ),
+          )
+        )
+          throw new Error(
+            "Ground contact does not match the character's body motions.",
+          );
         if (cloth && variant.attachments.length)
           throw new Error("Baked garments cannot use rigid hand attachments.");
         if (
@@ -682,12 +704,14 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
     { Mesh, SkinnedMesh, MeshStandardMaterial, LoadingManager },
     { readCharacterClothSettings },
     { readCharacterClothMotions },
+    { readCharacterGroundContact },
   ] = await Promise.all([
     import("three/addons/loaders/GLTFLoader.js"),
     import("three/addons/libs/meshopt_decoder.module.js"),
     import("three"),
     import("@/libs/rendering/world3d/characterCloth"),
     import("@/libs/rendering/world3d/characterClothMotions"),
+    import("@/libs/rendering/world3d/characterGroundContact"),
   ]);
   const material = new MeshStandardMaterial(),
     manager = new LoadingManager();
@@ -711,6 +735,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
     shaded = new Set<Material>();
   try {
     const cloth = readCharacterClothMotions(loaded);
+    const contact = readCharacterGroundContact(loaded);
     if (animation) {
       const clip = loaded.animations[0];
       if (
@@ -829,6 +854,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
     )
       throw new Error("The model has an invalid cloth region.");
     return {
+      contact,
       cloth: cloth
         ? {
             sources: cloth.sources,

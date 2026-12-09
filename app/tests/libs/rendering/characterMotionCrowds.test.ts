@@ -4,10 +4,76 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as clips from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import * as crowds from "@/libs/rendering/world3d/characterCrowd";
+import { composeCharacterGroundMotion } from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
 import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
 
 afterEach(() => vi.restoreAllMocks());
+
+it("uses each crowd tier's contact curve while sharing body motion downloads", async () => {
+  const motions = nativeCharacterAnimations(),
+    heights: number[] = [];
+  const contact = (height: number) => ({
+    version: 1 as const,
+    motions: {
+      die: [{ source: motions.die.sha256, times: [0, 1], heights: [0, height] }],
+    },
+  });
+  vi.spyOn(appearances, "loadCharacterModelAppearance").mockImplementation(
+    async (_, __, ___, options) => {
+      const detail = options?.detail ?? "full";
+      return {
+        root: new Group(),
+        dispose: vi.fn(),
+        matchesAnimationLayout: () => true,
+        matchesDetail: (next: string) => next === detail,
+        animationSources: {
+          motions,
+          cloth: [],
+          contacts:
+            detail === "medium" ? [] : [contact(detail === "distant" ? 0.04 : 0.02)],
+        },
+      } as never;
+    },
+  );
+  const acquire = vi
+    .spyOn(clips, "acquireCharacterModelAnimation")
+    .mockImplementation((_, name, source) => ({
+      resource: Promise.resolve(
+        composeCharacterGroundMotion(
+          new AnimationClip(name, 1, []),
+          motions.die.sha256,
+          source && "motions" in source ? source.contacts : [],
+        ),
+      ),
+      release: vi.fn(),
+    }));
+  vi.spyOn(crowds, "createCharacterCrowd").mockImplementation((_, selected) => {
+    heights.push(selected[0]!.tracks.at(-1)?.values.at(-1) ?? 0);
+    return {
+      container: new Group(),
+      dispose: vi.fn(),
+      begin: vi.fn(),
+      add: vi.fn(),
+      commit: vi.fn(),
+    } as never;
+  });
+  const owner = new AbortController(),
+    pool = await createCharacterMotionCrowds(
+      [{ appearance: resolveSpriteAppearance({}), animations: ["die"] }],
+      2,
+      owner.signal,
+    );
+  try {
+    await pool.setDetail(0, "distant");
+    await pool.setDetail(0, "medium");
+    expect(heights).toEqual([Math.fround(0.02), Math.fround(0.04), 0]);
+    expect(acquire).toHaveBeenCalledTimes(1);
+  } finally {
+    owner.abort();
+    pool.dispose();
+  }
+});
 
 it("shares aliased motion tables and samples the actual clip name", async () => {
   vi.spyOn(clips, "acquireCharacterModelAnimation").mockImplementation((_, name) => ({
