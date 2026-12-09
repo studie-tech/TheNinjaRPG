@@ -332,7 +332,11 @@ function KessenHall() {
 
   const openMatch = (id: string | null) => {
     // Closing the table of a match still going on gives up its minigame protection.
-    if (id === null && match.match?.status === "ACTIVE")
+    if (
+      id === null &&
+      match.match?.status === "ACTIVE" &&
+      match.minigame.state !== "hidden"
+    )
       void match.minigame.leave("hidden");
     setChosenMatchId(id);
     setSelectedNpc(null);

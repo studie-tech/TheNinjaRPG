@@ -106,8 +106,11 @@ export const useMinigameSession = (game: MinigameGame) => {
       }
       const dropped = endedRef.current || id < barrier.current;
       if (!answer) return { dropped, failed: true };
+      // A leave's status always reaches the profile, even after the session ended (an
+      // abandoned run); its revision guards against older data.
+      if (answer.userPatch && (kind === "leave" || !dropped))
+        void updateUser(answer, { revision });
       if (dropped) return { answer, dropped, failed: false };
-      if (answer.userPatch) void updateUser(answer, { revision });
       // A page that stopped showing protection (a discarded run) keeps it hidden.
       if (viewRef.current.state === "hidden") return { answer, dropped, failed: false };
       if ("ended" in answer && answer.ended) {

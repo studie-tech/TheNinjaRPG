@@ -325,6 +325,18 @@ describe("interleavings", () => {
     expect(result.current.state).toBe("hidden");
   });
 
+  it("applies a leave's status after a claim ended the session", async () => {
+    const { result } = render();
+    act(() => result.current.track("token-1", "stamp"));
+    await answer("seen", protectedAnswer);
+    await act(async () => await result.current.end());
+    updateUser.mockClear();
+    act(() => void result.current.leave("hidden"));
+    await answer("leave", awakeAnswer());
+    expect(updateUser).toHaveBeenCalledWith(awakeAnswer(), { revision: 7 });
+    expect(result.current.state).toBe("hidden");
+  });
+
   it("calls leave for a discarded run and stays hidden", async () => {
     const { result } = render();
     act(() => result.current.track("token-1", "stamp"));
