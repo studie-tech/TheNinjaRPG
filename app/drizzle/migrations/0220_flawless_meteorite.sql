@@ -3159,3 +3159,6 @@ INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licens
 
 -- Independent fitted chest plates retain staff-owned designs.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('diagonal-field-cuirass', 'Diagonal field cuirass', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHGku9QvYURJhgs76VZtf9wxpMa13Cq0iOnrA', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUVbgoPILCIhwPniJ69VxpvAbTDWkOyGzS8rM","sha256":"21d8df7aa8b8be0821150a4749df6307188017388b4effb21af3dd94125d0164","bytes":1691,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+
+-- Fitted forearm plates retain staff-owned designs.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('wrapped-forearm-plates', 'Wrapped forearm plates', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeerIKTyV3OvUJQExAi0bGoIZDF74LqSnHRdp', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2dfgiInMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8","sha256":"37077014c92149055b0faee38ac3bc7db22d4660669f34cf16691896e143694c","bytes":1236,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
