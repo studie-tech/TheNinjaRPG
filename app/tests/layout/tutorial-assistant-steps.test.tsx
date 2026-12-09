@@ -1223,8 +1223,9 @@ describe("mobile game menu", () => {
     );
     const region = await waitFor(() => lesson(view, TUTORIAL_STEPS[index]!.title));
     expect(region.textContent).toContain("Tap the highlighted menu button.");
-    fireEvent.click(view.getByRole("button", { name: "Open menu" }));
-    expect(state.setRightSideBarOpen).toHaveBeenCalledWith(true);
+    // The lesson teaches the game's own menu button rather than offering one of its own.
+    expect(view.queryByRole("button", { name: "Open menu" })).toBeNull();
+    expect(overlay()?.querySelector(".absolute.rounded-lg")).toBeTruthy();
   });
 
   it("highlights the menu button until the drawer opens", async () => {
@@ -1243,9 +1244,6 @@ describe("mobile game menu", () => {
     expect(region.textContent).toContain(
       "Your new experience waits under Assign XP in the game menu.",
     );
-    fireEvent.click(view.getByRole("button", { name: "Open menu" }));
-    expect(state.setRightSideBarOpen).toHaveBeenCalledWith(true);
-    state.setRightSideBarOpen.mockClear();
     fireEvent.keyDown(window, { key: "Enter" });
     expect(state.setRightSideBarOpen).toHaveBeenCalledWith(true);
     expect(state.saveStep).not.toHaveBeenCalled();
@@ -1548,7 +1546,7 @@ describe("a lesson pointing into the game menu", () => {
   const swell = () =>
     overlay()?.querySelector(String.raw`.motion-safe\:animate-spotlight-nudge`);
 
-  it("points a phone left idle at Open menu, and swells the menu button's ring", () => {
+  it("swells the menu button's ring for a phone left idle", () => {
     vi.useFakeTimers();
     const view = show(
       index,
@@ -1564,9 +1562,8 @@ describe("a lesson pointing into the game menu", () => {
     expect(dockNudge()).toBeNull();
     expect(swell()).toBeFalsy();
     act(() => vi.advanceTimersByTime(1));
-    expect(dockNudge()?.contains(view.getByRole("button", { name: "Open menu" }))).toBe(
-      true,
-    );
+    expect(dockNudge()).toBeNull();
+    expect(view.queryByRole("button", { name: "Open menu" })).toBeNull();
     const first = swell();
     expect(first).toBeTruthy();
     // Every further wait swells the ring again.

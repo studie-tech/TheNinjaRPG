@@ -978,7 +978,7 @@ const PlayerTutorialAssistant: React.FC<
     readingMs,
   ]);
   const isModalDialogOpen = useIsModalDialogOpen();
-  // Each nudge swells the ring again; the drawer's prompt also points at its own button.
+  // Each nudge swells the ring around the menu entry, or the menu button itself, again.
   const menuRingNudge =
     menuNudgeCount && !isModalDialogOpen ? menuNudgeCount : undefined;
   const isScenePlaying = useAtomValue(storyScenePlayingAtom);
@@ -1107,11 +1107,7 @@ const PlayerTutorialAssistant: React.FC<
     if (gameMenuHighlight) {
       return (
         <>
-          <Spotlight
-            box={gameMenuHighlight}
-            pointer={menuRingNudge === undefined}
-            nudge={menuRingNudge}
-          >
+          <Spotlight box={gameMenuHighlight} nudge={menuRingNudge}>
             <button
               type="button"
               className="pointer-events-auto absolute inset-0 z-[2] cursor-pointer disabled:cursor-wait"
@@ -1147,22 +1143,6 @@ const PlayerTutorialAssistant: React.FC<
                     "The location and main menus live in the game menu."
                   }
                 />
-              </div>
-            }
-            footer={
-              <div className="flex justify-end">
-                {/* An idle player is pointed at the larger button, and the menu button
-                keeps its ring alone, as with Next. The hand points in from the empty
-                side, clear of the call to action's words above. */}
-                <DockHighlight
-                  active={menuRingNudge !== undefined}
-                  dimsPage={false}
-                  pointerClassName="top-0 -left-14 rotate-90"
-                >
-                  <Button size="lg" onClick={() => setRightSideBarOpen(true)}>
-                    Open menu <ArrowRight className="ml-2 h-5 w-5" />
-                  </Button>
-                </DockHighlight>
               </div>
             }
           />
