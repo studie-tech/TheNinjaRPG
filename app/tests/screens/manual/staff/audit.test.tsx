@@ -89,3 +89,53 @@ it("keeps paging and retry disabled until an active refresh finishes", () => {
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
   expect(refetch).toHaveBeenCalledTimes(1);
 });
+it("creates asset rows only while their receipt details are expanded", () => {
+  query.mockReturnValue({
+    data: {
+      pages: [
+        {
+          data: [
+            {
+              id: "receipt-id",
+              correlationId: "correlation-id",
+              kind: "ITEM_ADJUSTMENT",
+              actorName: "Staff",
+              targetName: "Player",
+              appliedAt: new Date("2026-12-09T12:00:00Z"),
+              changes: [],
+              assets: [
+                {
+                  type: "item",
+                  name: "Test blade",
+                  operation: "adjust",
+                  definitionId: "blade-definition",
+                  instanceId: "blade-copy",
+                  quantity: 1,
+                },
+              ],
+            },
+          ],
+          nextCursor: null,
+        },
+      ],
+    },
+    isPending: false,
+    isError: false,
+    refetch,
+  });
+  const view = render(<StaffAuditScreen />);
+  const details = view.getByText("Receipt and asset details (1)").closest("details");
+  if (!details) throw new Error("Expected receipt disclosure");
+  expect(view.getByText("receipt-id")).toBeTruthy();
+  expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
+
+  details.open = true;
+  fireEvent(details, new window.Event("toggle"));
+  expect(view.getByText(/Definition: blade-definition/)).toBeTruthy();
+  expect(view.getByText(/Copy: blade-copy/)).toBeTruthy();
+
+  details.open = false;
+  fireEvent(details, new window.Event("toggle"));
+  expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
+  expect(view.getByText("receipt-id")).toBeTruthy();
+});

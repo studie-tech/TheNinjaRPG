@@ -216,6 +216,7 @@ export function StaffAuditScreen() {
 }
 
 function AuditEvent({ event }: { event: AuditEntry }) {
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   return (
     <article className="py-4 first:pt-1">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -262,7 +263,10 @@ function AuditEvent({ event }: { event: AuditEntry }) {
           ))}
         </ul>
       )}
-      <details className="mt-2 text-sm">
+      <details
+        className="mt-2 text-sm"
+        onToggle={(event) => setIsDetailsOpen(event.currentTarget.open)}
+      >
         <summary className="cursor-pointer">
           Receipt and asset details
           {event.assets.length ? ` (${event.assets.length})` : ""}
@@ -281,7 +285,8 @@ function AuditEvent({ event }: { event: AuditEntry }) {
           <dt>Policy</dt>
           <dd>{event.policyVersion}</dd>
         </dl>
-        {event.assets.map((asset, index) => (
+        {/* Large receipts create asset rows only while their details are expanded. */}
+        {(isDetailsOpen ? event.assets : []).map((asset, index) => (
           <div className="mt-2 border-l-2 pl-3" key={`${asset.instanceId}-${index}`}>
             <p>
               {asset.name ?? humanizeConstant(asset.type)}: {Math.abs(asset.quantity)}{" "}
