@@ -405,7 +405,11 @@ describe("hourly cleaner maintenance", () => {
           set: (values: Record<string, unknown>) => ({
             // Only the queue repair runs against SQL; unrelated maintenance stays stubbed.
             where: (condition: SQL) => {
-              if (table === userData && values.status === "AWAKE") {
+              if (
+                table === userData &&
+                values.status === "AWAKE" &&
+                !("minigameSeenAt" in values)
+              ) {
                 repairs += 1;
                 return db.update(userData).set(values).where(condition);
               }
