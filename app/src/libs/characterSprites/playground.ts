@@ -22,6 +22,14 @@ export const characterWardrobeCategory = (config: CharacterDesignConfig) => {
     return config.category as "body" | "head" | "hair" | "beard";
   if (config.category === "headgear") return "headwear";
   if (config.category === "accessory") return "accessories";
+  const held =
+    "format" in config
+      ? config.held
+      : Object.values(config.variants).some((sheets) =>
+          sheets.some((sheet) => sheet.offhand),
+        );
+  // An explicit two-hand weapon can also replace the wearer's hands and forearms.
+  if (held && config.twoHandedAnimations?.length) return "weapons";
   const parts = config.replacesBodyParts ?? [];
   if (parts.includes("torso") && (parts.includes("legs") || parts.includes("hips")))
     return "outfits";
@@ -36,14 +44,7 @@ export const characterWardrobeCategory = (config: CharacterDesignConfig) => {
   if (parts.includes("feet") || config.replacementSlots.includes("feet"))
     return "footwear";
   if (parts.length) return "arms";
-  if (
-    "format" in config
-      ? config.held
-      : Object.values(config.variants).some((sheets) =>
-          sheets.some((sheet) => sheet.offhand),
-        )
-  )
-    return "weapons";
+  if (held) return "weapons";
   return "accessories";
 };
 

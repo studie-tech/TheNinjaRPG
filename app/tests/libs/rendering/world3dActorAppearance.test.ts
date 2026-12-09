@@ -1067,6 +1067,10 @@ it.each([
   expect(appearance?.layers.find((layer) => layer.slot === "beard")?.profile).toBe(
     "beard-full",
   );
+  expect(appearance?.layers.find((layer) => layer.slot === "BELT")).toMatchObject({
+    profile: "obi",
+    color: "red",
+  });
   expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
