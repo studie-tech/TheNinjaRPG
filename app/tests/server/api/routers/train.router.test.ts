@@ -677,6 +677,28 @@ describeWithDatabase("Energy and mastery training against a real MySQL", () => {
     expect((await readUser()).ninjutsuMastery).toBe(10);
   });
 
+  it.each(["AWAKE", "MINIGAME"] as const)(
+    "starts instant training from %s with regeneration ticks due",
+    async (status) => {
+      await trainee({
+        status,
+        minigameSeenAt: status === "MINIGAME" ? new Date() : null,
+        level: 2,
+        curEnergy: 50,
+        regeneration: 10,
+        regenAt: minutesAgo(2),
+      });
+      const result = await (await caller()).startTraining({
+        stat: "offence",
+        energy: 10,
+      });
+      expect(result.success, result.message).toBe(true);
+      if (status === "MINIGAME")
+        expect(result.message).toContain("This action ended your minigame.");
+      expect((await readUser()).status).toBe("AWAKE");
+    },
+  );
+
   it("returns saved queue and confirmed regenerated pools without a follow-up profile read", async () => {
     await trainee({
       level: 2,

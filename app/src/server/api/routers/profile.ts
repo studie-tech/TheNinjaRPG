@@ -3669,7 +3669,7 @@ const fetchUpdatedUserOnce = async (
       // Sleeping recovery must persist before action readiness builds its snapshot guards.
       const defersSettlement =
         props.deferPassiveSettlement &&
-        ["AWAKE", "MINIGAME"].includes(user.status) &&
+        user.status === "AWAKE" &&
         !queuedTraining &&
         !queuedMastery &&
         !hasMissingElements &&
