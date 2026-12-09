@@ -1,4 +1,3 @@
-import { staffAudit } from "@/drizzle/schema";
 /**
  * Database access for auction; authorization and transaction scopes stay in callers.
  */
@@ -25,6 +24,7 @@ import {
   auctionBid,
   auctionListing,
   item,
+  staffAudit,
   userData,
   userItem,
   userItemImbuement,
