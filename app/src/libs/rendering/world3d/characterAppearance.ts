@@ -298,12 +298,12 @@ export const characterModelAppearancePlan = (
         ...(profile.metadata.category === "body" && variants.animations
           ? { animations: variants.animations }
           : {}),
-        ...(variant === chosen[0] && variants.motionSets
+        ...(variant === chosen[0] && held.includes(layer)
           ? {
               equipmentMotion:
                 chosen === variants.main
-                  ? variants.motionSets.main
-                  : variants.motionSets.offhand,
+                  ? variants.motionSets?.main
+                  : variants.motionSets?.offhand,
               motionPriority:
                 priority(layer) * 3 +
                 (layer.slot === "HAND_1" ? 0 : layer.slot === "HAND_2" ? 1 : 2),
@@ -322,10 +322,14 @@ export const characterModelMotionPlan = (
   const custom = plan.find((piece) => piece.animations);
   const rig = custom?.variant ?? canonical?.variants[body].main[0];
   if (!rig) throw new Error("Canonical character rig is unavailable");
+  // The primary held piece owns the pose even when it uses the standard body motions.
   const equipment = plan
-    .filter((piece) => piece.equipmentMotion?.rig.media.sha256 === rig.media.sha256)
+    .filter((piece) => piece.motionPriority !== undefined)
     .sort((a, b) => (a.motionPriority ?? 0) - (b.motionPriority ?? 0))[0];
-  const motions = equipment?.equipmentMotion?.animations ?? custom?.animations;
+  const motions =
+    equipment?.equipmentMotion?.rig.media.sha256 === rig.media.sha256
+      ? equipment.equipmentMotion.animations
+      : custom?.animations;
   const grips = plan.flatMap((piece) =>
     piece.variant.attachments.flatMap((attachment) =>
       attachment.grip ? [attachment.grip] : [],
