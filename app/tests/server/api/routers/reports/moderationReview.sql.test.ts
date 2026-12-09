@@ -13,14 +13,21 @@ import { env } from "@/env/server.mjs";
 import { moderationReviewSnapshot } from "@/libs/moderation/review";
 import * as moderator from "@/libs/moderator";
 import {
+  claimModerationShadow,
   insertModerationReview,
   listModerationLabelSummaries,
   listModerationShadowSummaries,
 } from "@/queries/moderationReview";
+import {
+  deleteUserDataForDeleteUserInternal,
+  deleteUserReportsForDeleteUserInternal,
+} from "@/queries/staff";
 import { reportsRouter } from "@/server/api/routers/reports";
 import * as budget from "@/server/utils/moderationShadow";
+import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { MODERATION_SHADOW_POLICY } from "@/validators/moderationReview";
 import { insertUsers } from "../../../../setup/factories";
+import { aroundStatements, failStatements } from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -337,6 +344,160 @@ describeWithDatabase("independent moderation review and shadow evaluation", () =
     expect(full.shadows[0]?.reasoning).toHaveLength(4000);
     expect(full.labels[0]?.rationale).toContain("harassment rule");
   });
+
+  it.each([1, 3])(
+    "retains one generated decision across %s failed completion writes",
+    async (failures) => {
+      const db = await getTestDatabase();
+      const model = vi
+        .spyOn(moderator, "generateShadowModerationDecision")
+        .mockResolvedValue({
+          disposition: "REVIEW",
+          rule: "HARASSMENT",
+          reasoning: "One valid generated decision",
+        });
+      const api = callerForDatabase(
+        reportsRouter,
+        "reviewer",
+        failStatements(db, moderationShadow, failures, { operations: ["update"] }),
+      );
+      const result = await api.runModerationShadow({
+        id: "case",
+        evidenceHash: (await detail()).evidenceHash,
+      });
+      expect(model).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject(
+        failures === 1
+          ? {
+              success: true,
+              change: {
+                shadow: {
+                  state: "COMPLETE",
+                  reasoning: "One valid generated decision",
+                },
+              },
+            }
+          : { success: false, reconcile: true },
+      );
+      const rows = await db.select().from(moderationShadow);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.state).toBe(failures === 1 ? "COMPLETE" : "PENDING");
+      expect(rows[0]?.state).not.toBe("ERROR");
+    },
+  );
+  it("reconciles an ambiguous committed completion without overwriting its decision", async () => {
+    const db = await getTestDatabase();
+    const model = vi
+      .spyOn(moderator, "generateShadowModerationDecision")
+      .mockResolvedValue({
+        disposition: "CLEAR",
+        rule: "NONE",
+        reasoning: "One committed decision",
+      });
+    let lost = false;
+    const client = aroundStatements(
+      db,
+      moderationShadow,
+      async (run) => {
+        const result = await run();
+        if (!lost) {
+          lost = true;
+          throw new Error("Response lost after commit");
+        }
+        return result;
+      },
+      { operations: ["update"] },
+    );
+    const api = callerForDatabase(reportsRouter, "reviewer", client);
+    expect(
+      await api.runModerationShadow({
+        id: "case",
+        evidenceHash: (await detail()).evidenceHash,
+      }),
+    ).toMatchObject({ success: false, reconcile: true });
+    expect(model).toHaveBeenCalledTimes(1);
+    expect((await db.select().from(moderationShadow))[0]).toMatchObject({
+      state: "COMPLETE",
+      disposition: "CLEAR",
+      reasoning: "One committed decision",
+    });
+  });
+  it.each(["report", "reviewer"])(
+    "serializes evaluation admissions with final %s cleanup",
+    async (source) => {
+      const db = await getTestDatabase();
+      const report = (await db.select().from(userReport))[0]!;
+      const evidenceHash = moderationReviewSnapshot(report).evidenceHash;
+      const review = {
+        id: "late-review",
+        reportId: report.id,
+        reviewerId: "reviewer",
+        evidenceHash,
+        policyVersion: MODERATION_SHADOW_POLICY,
+        outcome: "VIOLATION",
+        rule: "HARASSMENT",
+        rationale: "An admitted review must be removed with its source",
+      } as const;
+      const shadow = {
+        id: "late-shadow",
+        reportId: report.id,
+        requestedById: "reviewer",
+        evidenceHash,
+        policyVersion: MODERATION_SHADOW_POLICY,
+        model: "model",
+      };
+      const cleanup = () =>
+        source === "report"
+          ? deleteUserReportsForDeleteUserInternal(db, "subject")
+          : deleteUserDataForDeleteUserInternal(db, "reviewer");
+      // Both statement orders must converge: admitted children go with the source,
+      // and admissions after the source disappears have no matching source row.
+      await Promise.all([
+        insertModerationReview(db, report, review),
+        claimModerationShadow(db, report, shadow),
+      ]);
+      const racingReport = { ...report, id: "racing-case" };
+      await db.insert(userReport).values(racingReport);
+      const racingHash = moderationReviewSnapshot(racingReport).evidenceHash;
+      await insertModerationReview(db, report, {
+        ...review,
+        id: "other-reviewer",
+        reviewerId: "second",
+      });
+      await Promise.all([
+        retryOnDeadlock(async () => await cleanup()),
+        retryOnDeadlock(() =>
+          insertModerationReview(db, racingReport, {
+            ...review,
+            id: "concurrent-review",
+            reportId: racingReport.id,
+            evidenceHash: racingHash,
+          }),
+        ),
+        retryOnDeadlock(() =>
+          claimModerationShadow(db, racingReport, {
+            ...shadow,
+            id: "concurrent-shadow",
+            reportId: racingReport.id,
+            evidenceHash: racingHash,
+          }),
+        ),
+      ]);
+      expect((await insertModerationReview(db, report, review)).rowsAffected).toBe(0);
+      expect((await claimModerationShadow(db, report, shadow)).rowsAffected).toBe(0);
+      const labels = await db.select().from(moderationReview);
+      const shadows = await db.select().from(moderationShadow);
+      if (source === "report") {
+        expect(labels).toHaveLength(0);
+        expect(shadows).toHaveLength(0);
+      } else {
+        expect(labels.some((row) => row.reviewerId === "reviewer")).toBe(false);
+        expect(shadows).toHaveLength(0);
+        expect(labels).toHaveLength(1);
+      }
+    },
+  );
+
   it("fails closed when the pilot is disabled or its shared allowance is exhausted", async () => {
     const model = vi.spyOn(moderator, "generateShadowModerationDecision");
     const hash = (await detail()).evidenceHash;

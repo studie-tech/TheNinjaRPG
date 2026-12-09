@@ -7,7 +7,6 @@ import {
   isNotNull,
   lt,
   notInArray,
-  or,
   sql,
 } from "drizzle-orm";
 import type { UserReport } from "@/drizzle/schema";
@@ -69,6 +68,7 @@ export const listModerationLabelSummaries = (
 ) =>
   client.query.moderationReview.findMany({
     columns: {
+      id: true,
       reportId: true,
       evidenceHash: true,
       policyVersion: true,
@@ -95,6 +95,7 @@ export const listModerationShadowSummaries = (
 ) =>
   client.query.moderationShadow.findMany({
     columns: {
+      id: true,
       reportId: true,
       evidenceHash: true,
       policyVersion: true,
@@ -231,44 +232,6 @@ export const finishModerationShadow = (
     })
     .where(and(eq(moderationShadow.id, id), eq(moderationShadow.state, "PENDING")));
 
-/** Remove moderation artifacts before their source reports or reviewer/requester accounts are deleted. */
-export const deleteModerationReviewsForUser = (
-  client: Pick<DrizzleClient, "delete" | "select">,
-  id: string,
-) =>
-  client.delete(moderationReview).where(
-    or(
-      eq(moderationReview.reviewerId, id),
-      inArray(
-        moderationReview.reportId,
-        client
-          .select({ id: userReport.id })
-          .from(userReport)
-          .where(
-            or(eq(userReport.reporterUserId, id), eq(userReport.reportedUserId, id)),
-          ),
-      ),
-    ),
-  );
-/** Remove attempts owned by a deleted account or attached to its deleted reports. */
-export const deleteModerationShadowsForUser = (
-  client: Pick<DrizzleClient, "delete" | "select">,
-  id: string,
-) =>
-  client.delete(moderationShadow).where(
-    or(
-      eq(moderationShadow.requestedById, id),
-      inArray(
-        moderationShadow.reportId,
-        client
-          .select({ id: userReport.id })
-          .from(userReport)
-          .where(
-            or(eq(userReport.reporterUserId, id), eq(userReport.reportedUserId, id)),
-          ),
-      ),
-    ),
-  );
 /** Evaluation ownership follows a staff character ID rename. */
 export const renameModerationReviewUser = (
   client: Pick<DrizzleClient, "update">,

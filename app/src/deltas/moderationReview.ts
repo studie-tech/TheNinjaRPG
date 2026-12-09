@@ -1,6 +1,9 @@
 import type { RouterOutputs } from "@/app/_trpc/client";
 import type { moderationReview, moderationShadow } from "@/drizzle/schema";
-import { summarizeModerationEvaluation } from "@/libs/moderation/evaluation";
+import {
+  moderationComparisonSignature,
+  summarizeModerationEvaluation,
+} from "@/libs/moderation/evaluation";
 import { MODERATION_SHADOW_POLICY } from "@/validators/moderationReview";
 
 type ReviewDetail = RouterOutputs["reports"]["getModerationReviewCase"];
@@ -64,7 +67,8 @@ export const getSavedModerationReviewCases = (
     !row ||
     row.evidenceHash !== before.evidenceHash ||
     row.labelCount !== previous.labels.length ||
-    row.shadow?.state !== previous.shadow?.state
+    row.shadow?.state !== previous.shadow?.state ||
+    row.comparisonSignature !== moderationComparisonSignature(previous)
   )
     return undefined;
   const selected = (entry: ReturnType<typeof comparison>) =>
@@ -91,6 +95,7 @@ export const getSavedModerationReviewCases = (
               {
                 ...entry,
                 labelCount: next.labels.length,
+                comparisonSignature: moderationComparisonSignature(next),
                 shadow: next.shadow ? { state: next.shadow.state } : undefined,
               },
             ],

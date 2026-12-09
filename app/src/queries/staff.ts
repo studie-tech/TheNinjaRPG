@@ -35,7 +35,9 @@ import {
   kageDefendedChallenges,
   kessenMatch,
   linkPromotion,
+  moderationReview,
   moderationScan,
+  moderationShadow,
   mpvpBattleQueue,
   mpvpBattleUser,
   notification,
@@ -1928,17 +1930,17 @@ export const deleteReportLogForDeleteUserInternal2 = (
   userId: string,
 ) => client.delete(reportLog).where(eq(reportLog.staffUserId, userId));
 
-/** Build the `userReport` deletion for `deleteUserInternal`, using predicates on `reporterUserId`. */
-export const deleteUserReportForDeleteUserInternal = (
-  client: Pick<DrizzleClient, "delete">,
+/** Remove reports and their evaluation artifacts atomically against guarded admissions reading the report. */
+export const deleteUserReportsForDeleteUserInternal = (
+  client: Pick<DrizzleClient, "execute">,
   userId: string,
-) => client.delete(userReport).where(eq(userReport.reporterUserId, userId));
-
-/** Build the `userReport` deletion for `deleteUserInternal`, using predicates on `reportedUserId`. */
-export const deleteUserReportForDeleteUserInternal2 = (
-  client: Pick<DrizzleClient, "delete">,
-  userId: string,
-) => client.delete(userReport).where(eq(userReport.reportedUserId, userId));
+) =>
+  client.execute(sql`
+  DELETE ${userReport}, ${moderationReview}, ${moderationShadow} FROM ${userReport}
+  LEFT JOIN ${moderationReview} ON ${eq(moderationReview.reportId, userReport.id)}
+  LEFT JOIN ${moderationShadow} ON ${eq(moderationShadow.reportId, userReport.id)}
+  WHERE ${userReport.reporterUserId} = ${userId} OR ${userReport.reportedUserId} = ${userId}
+`);
 
 /** Build the `userReportComment` deletion for `deleteUserInternal`, using predicates on `userId`. */
 export const deleteUserReportCommentForDeleteUserInternal = (
@@ -2139,11 +2141,17 @@ export const deleteUserPetForDeleteUserInternal = (
   userId: string,
 ) => client.delete(userPet).where(eq(userPet.userId, userId));
 
-/** Build the `userData` deletion for `deleteUserInternal`, using predicates on `userId`. */
+/** Delete the account with its owned evaluation rows; admissions lock the same account source. */
 export const deleteUserDataForDeleteUserInternal = (
-  client: Pick<DrizzleClient, "delete">,
+  client: Pick<DrizzleClient, "execute">,
   userId: string,
-) => client.delete(userData).where(eq(userData.userId, userId));
+) =>
+  client.execute(sql`
+  DELETE ${userData}, ${moderationReview}, ${moderationShadow} FROM ${userData}
+  LEFT JOIN ${moderationReview} ON ${eq(moderationReview.reviewerId, userData.userId)}
+  LEFT JOIN ${moderationShadow} ON ${eq(moderationShadow.requestedById, userData.userId)}
+  WHERE ${eq(userData.userId, userId)}
+`);
 
 /** Run EXPLAIN on a development-backup statement; the staff caller owns authorization and statement validation. */
 export const validateDevelopmentBackup = (

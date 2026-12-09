@@ -20,6 +20,7 @@ import Modal from "@/layout/Modal";
 import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import { parseHtml } from "@/utils/parse";
 import { canBanUsers } from "@/utils/permissions";
+import { sanitizeModerationEvidenceMarkup } from "@/utils/sanitize";
 import { humanizeConstant } from "@/utils/string";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
@@ -38,7 +39,8 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
     "disagreements",
   );
   const [selectedId, setSelectedId] = useState("");
-  const inspectTrigger = useRef<HTMLButtonElement>(null);
+  const inspectTrigger = useRef<HTMLElement>(null);
+  const cohortTrigger = useRef<HTMLButtonElement>(null);
   const [ruleFilter, setRuleFilter] = useState<
     "all" | (typeof MODERATION_REVIEW_RULES)[number]
   >("all");
@@ -76,7 +78,7 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
             value={category}
             onValueChange={(value) => setCategory(value as typeof category)}
           >
-            <SelectTrigger id="review-cohort">
+            <SelectTrigger id="review-cohort" ref={cohortTrigger}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -142,8 +144,8 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
       )}
       {query.data?.truncated && (
         <p role="status" className="mb-3 text-sm">
-          Showing the latest 200 reported cases. Narrow the submission window to inspect
-          older cases.
+          Filters apply to the latest 200 reported cases in this submission window and
+          surface. Older cases are outside these results.
         </p>
       )}
       {query.isPending ? (
@@ -196,7 +198,11 @@ export function ModerationReviewDesk({ filters }: { filters: ModBotPerformanceIn
         <Modal
           title="Case evidence"
           isOpen
-          setIsOpen={() => setSelectedId("")}
+          setIsOpen={() => {
+            if (!inspectTrigger.current?.isConnected)
+              inspectTrigger.current = cohortTrigger.current;
+            setSelectedId("");
+          }}
           returnFocusRef={inspectTrigger}
           className="sm:max-w-3xl"
         >
@@ -214,7 +220,10 @@ function CaseReview({
   id: string;
   filters: Parameters<typeof useModerationReviewDesk>[0];
 }) {
-  const query = api.reports.getModerationReviewCase.useQuery({ id }, { retry: false });
+  const query = api.reports.getModerationReviewCase.useQuery(
+    { id },
+    { retry: false, refetchOnMount: "always" },
+  );
   const { label, shadow, feedback } = useModerationReviewDesk(filters, id);
   const [outcome, setOutcome] = useState<(typeof MODERATION_REVIEW_OUTCOMES)[number]>(
     "INSUFFICIENT_EVIDENCE",
@@ -222,6 +231,15 @@ function CaseReview({
   const [rule, setRule] = useState<(typeof MODERATION_REVIEW_RULES)[number]>("OTHER");
   const [rationale, setRationale] = useState("");
   const data = query.data;
+  const [draftHash, setDraftHash] = useState(data?.evidenceHash);
+  const [evidenceChanged, setEvidenceChanged] = useState(false);
+  if (data && draftHash !== data.evidenceHash) {
+    setDraftHash(data.evidenceHash);
+    setEvidenceChanged(draftHash !== undefined);
+    setOutcome("INSUFFICIENT_EVIDENCE");
+    setRule("OTHER");
+    setRationale("");
+  }
   const currentShadow = data?.shadows.find(
     (row) =>
       row.policyVersion === MODERATION_SHADOW_POLICY && row.model === data?.shadowModel,
@@ -312,6 +330,12 @@ function CaseReview({
             </p>
           )}
           <h4 className="mt-5 font-semibold">Independent label</h4>
+          {evidenceChanged && (
+            <p role="status" className="mt-2 text-sm">
+              Evidence changed. Your draft was cleared; review the new evidence before
+              recording a label.
+            </p>
+          )}
           {!data.eligible ? (
             <p className="mt-2 text-sm">
               The reporter, subject and prior decision makers must recuse themselves.
@@ -502,7 +526,11 @@ function CaseEvidence({ evidence }: { evidence: ModerationEvidence }) {
 }
 
 function EvidenceText({ text, markup }: { text: string; markup?: string }) {
-  return <div className="whitespace-pre-wrap">{markup ? parseHtml(markup) : text}</div>;
+  return (
+    <div className="whitespace-pre-wrap">
+      {markup ? parseHtml(sanitizeModerationEvidenceMarkup(markup)) : text}
+    </div>
+  );
 }
 
 function EvidenceLinks({ links }: { links: string[] }) {

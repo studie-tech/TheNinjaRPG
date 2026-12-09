@@ -69,3 +69,29 @@ type EvaluationCase = {
     | { evidenceHash: string; disposition: string | null; rule?: string | null }
     | undefined;
 };
+
+/** Identify the immutable labels and attempt whose comparison contributes to a cohort row. */
+export const moderationComparisonSignature = (entry: {
+  labels: { id: string; outcome: string; rule: string }[];
+  shadow?: {
+    id: string;
+    model: string;
+    state: string;
+    disposition: string | null;
+    rule: string | null;
+  };
+}) =>
+  JSON.stringify([
+    entry.labels
+      .map(({ id, outcome, rule }) => [id, outcome, rule] as const)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    entry.shadow
+      ? [
+          entry.shadow.id,
+          entry.shadow.model,
+          entry.shadow.state,
+          entry.shadow.disposition,
+          entry.shadow.rule,
+        ]
+      : null,
+  ]);

@@ -6,7 +6,10 @@ import type { RouterOutputs } from "@/app/_trpc/client";
 import * as appClient from "@/app/_trpc/client";
 import type { ModerationReviewChange } from "@/deltas/moderationReview";
 import { useModerationReviewDesk } from "@/hooks/useModerationReviewDesk";
-import { summarizeModerationEvaluation } from "@/libs/moderation/evaluation";
+import {
+  moderationComparisonSignature,
+  summarizeModerationEvaluation,
+} from "@/libs/moderation/evaluation";
 import { MODERATION_SHADOW_POLICY } from "@/validators/moderationReview";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 
@@ -81,6 +84,7 @@ const list = (): List => ({
       disagreement: true,
       evidenceHash: hash,
       labelCount: 0,
+      comparisonSignature: moderationComparisonSignature({ labels: [] }),
       shadow: undefined,
     },
   ],

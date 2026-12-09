@@ -6,7 +6,10 @@ import {
   getSavedModerationReviewCases,
   type ModerationReviewChange,
 } from "@/deltas/moderationReview";
-import { summarizeModerationEvaluation } from "@/libs/moderation/evaluation";
+import {
+  moderationComparisonSignature,
+  summarizeModerationEvaluation,
+} from "@/libs/moderation/evaluation";
 import { prepareQueryUpdate, updateQueryCache } from "@/utils/queryCache";
 import { MODERATION_SHADOW_POLICY } from "@/validators/moderationReview";
 
@@ -77,6 +80,7 @@ const list = (): RouterOutputs["reports"]["getModerationReviewCases"] => ({
       disagreement: true,
       evidenceHash: hash,
       labelCount: 0,
+      comparisonSignature: moderationComparisonSignature({ labels: [] }),
       shadow: undefined,
     },
   ],
@@ -143,6 +147,9 @@ describe("confirmed moderation review cache changes", () => {
     const detail = { ...before, labels: [review], alreadyReviewed: true };
     const current = list();
     current.cases[0]!.labelCount = 1;
+    current.cases[0]!.comparisonSignature = moderationComparisonSignature({
+      labels: [review],
+    });
     current.evaluation = summarizeModerationEvaluation([
       { evidenceHash: hash, labels: [review], shadow: undefined },
     ]);
@@ -175,6 +182,9 @@ describe("confirmed moderation review cache changes", () => {
     const detail = { ...before, labels: [review], alreadyReviewed: true };
     const current = list();
     current.cases[0]!.labelCount = 1;
+    current.cases[0]!.comparisonSignature = moderationComparisonSignature({
+      labels: [review],
+    });
     current.evaluation = summarizeModerationEvaluation([
       { evidenceHash: hash, labels: [review], shadow: undefined },
     ]);
@@ -208,4 +218,60 @@ describe("confirmed moderation review cache changes", () => {
       getSavedModerationReviewCases(changed, before, { review }, filters),
     ).toBeUndefined();
   });
+});
+
+it("reconciles equal-count label replacements even when unrelated cases keep counters positive", () => {
+  const clear = { ...shadow, disposition: "CLEAR" as const, rule: "NONE" as const };
+  const cachedLabels = [review];
+  const freshLabels = [
+    {
+      ...review,
+      id: "replacement",
+      outcome: "NO_VIOLATION" as const,
+      rule: "NONE" as const,
+    },
+  ];
+  const current = list();
+  current.cases[0] = {
+    ...current.cases[0]!,
+    labelCount: 1,
+    shadow: { state: "COMPLETE" },
+    comparisonSignature: moderationComparisonSignature({
+      labels: cachedLabels,
+      shadow: clear,
+    }),
+  };
+  current.evaluation = summarizeModerationEvaluation([
+    { evidenceHash: hash, labels: cachedLabels, shadow: clear },
+    { evidenceHash: hash, labels: freshLabels, shadow: clear },
+  ]);
+  expect(
+    getSavedModerationReviewCases(
+      current,
+      { ...before, labels: freshLabels, shadows: [clear] },
+      { review: { ...review, id: "new-review" } },
+      filters,
+    ),
+  ).toBeUndefined();
+});
+
+it("reconciles same-state replacement shadows and records the next comparison identity", () => {
+  const current = list();
+  current.cases[0] = {
+    ...current.cases[0]!,
+    shadow: { state: "COMPLETE" },
+    comparisonSignature: moderationComparisonSignature({ labels: [], shadow }),
+  };
+  expect(
+    getSavedModerationReviewCases(
+      current,
+      { ...before, shadows: [{ ...shadow, id: "replacement", disposition: "CLEAR" }] },
+      { review },
+      filters,
+    ),
+  ).toBeUndefined();
+  const saved = getSavedModerationReviewCases(list(), before, { review }, filters)!;
+  expect(saved.cases[0]!.comparisonSignature).toBe(
+    moderationComparisonSignature({ labels: [review] }),
+  );
 });

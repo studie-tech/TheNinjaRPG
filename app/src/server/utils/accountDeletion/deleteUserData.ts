@@ -30,10 +30,6 @@ import { deleteAiTransformationsFor } from "@/queries/ai";
 import { updateBalanceTurnOrderUserId } from "@/queries/balance";
 import { deleteBattleQueueMembersForUser } from "@/queries/clan";
 import { waitForMetaSavesBeforeDeletion } from "@/queries/metaTracking";
-import {
-  deleteModerationReviewsForUser,
-  deleteModerationShadowsForUser,
-} from "@/queries/moderationReview";
 import { deleteUserAttributes, deleteUserNindo } from "@/queries/profile";
 import { deleteRankedQueueForUser } from "@/queries/pvprank";
 import { deleteUserSkills } from "@/queries/skillTree";
@@ -99,8 +95,7 @@ import {
   deleteUserRaidBuffForDeleteUserInternal,
   deleteUserRankedRewards,
   deleteUserReportCommentForDeleteUserInternal,
-  deleteUserReportForDeleteUserInternal,
-  deleteUserReportForDeleteUserInternal2,
+  deleteUserReportsForDeleteUserInternal,
   deleteUserRequestForDeleteUserInternal,
   deleteUserRequestForDeleteUserInternal2,
   deleteUserReviewForDeleteUserInternal,
@@ -298,16 +293,11 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
   ]);
 
   // Batch 6: Reports & moderation
-  await Promise.all([
-    deleteModerationReviewsForUser(client, userId),
-    deleteModerationShadowsForUser(client, userId),
-  ]);
   await deleteUserReportEmbeddings(client, userId);
   await Promise.all([
     deleteReportLogForDeleteUserInternal(client, userId),
     deleteReportLogForDeleteUserInternal2(client, userId),
-    deleteUserReportForDeleteUserInternal(client, userId),
-    deleteUserReportForDeleteUserInternal2(client, userId),
+    deleteUserReportsForDeleteUserInternal(client, userId),
     deleteUserReportCommentForDeleteUserInternal(client, userId),
     deleteAutomatedModerationForDeleteUserInternal(client, userId),
     deleteModerationScanForDeleteUserInternal(client, userId),

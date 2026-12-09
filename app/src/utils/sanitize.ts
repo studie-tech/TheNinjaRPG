@@ -179,3 +179,43 @@ export const htmlToModerationInput = (html: string) => {
     ...links.map((link) => `Link destination: ${link}`),
   ].join("\n");
 };
+
+/** Render quoted moderation evidence without resource tags, styles, or clickable destinations. */
+export const sanitizeModerationEvidenceMarkup = (html: string) =>
+  sanitizeHtml(html, {
+    allowedTags: [
+      "p",
+      "div",
+      "span",
+      "br",
+      "blockquote",
+      "b",
+      "strong",
+      "i",
+      "em",
+      "u",
+      "s",
+      "del",
+      "ul",
+      "ol",
+      "li",
+      "pre",
+      "code",
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "h6",
+      "hr",
+      "table",
+      "thead",
+      "tbody",
+      "tr",
+      "td",
+      "th",
+    ],
+    allowedAttributes: { blockquote: ["author", "date"] },
+    // Keep application embed shortcuts as text when the post parser runs.
+    textFilter: (text) => text.replace(/\[conceptart:/g, "&#91;conceptart:"),
+  });

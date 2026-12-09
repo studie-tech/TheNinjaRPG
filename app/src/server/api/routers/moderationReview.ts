@@ -4,7 +4,10 @@ import type { ModerationReviewChange } from "@/deltas/moderationReview";
 import { OPENAI_MODERATION_MODEL } from "@/drizzle/constants";
 import type { moderationReview, moderationShadow } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
-import { summarizeModerationEvaluation } from "@/libs/moderation/evaluation";
+import {
+  moderationComparisonSignature,
+  summarizeModerationEvaluation,
+} from "@/libs/moderation/evaluation";
 import {
   constrainShadowDecision,
   moderationReviewSnapshot,
@@ -38,6 +41,7 @@ import {
   canEvaluateModerationCase,
   canSeeReport,
 } from "@/utils/permissions";
+import { withRetry } from "@/utils/retry";
 import { getUtcDayWindowStart } from "@/utils/time";
 import {
   MODERATION_REVIEW_OUTCOMES,
@@ -128,6 +132,10 @@ export const moderationReviewProcedures = {
           disagreement,
           evidenceHash,
           labelCount: currentLabels.length,
+          comparisonSignature: moderationComparisonSignature({
+            labels: currentLabels,
+            shadow,
+          }),
           labels: currentLabels.map((row) => ({
             evidenceHash: row.evidenceHash,
             outcome: row.outcome,
@@ -389,17 +397,6 @@ export const moderationReviewProcedures = {
           ...decision,
           completedAt: new Date(),
         });
-        const finished = await finishModerationShadow(ctx.drizzle, id, shadow);
-        if (!finished.rowsAffected)
-          return {
-            ...errorResponse("Shadow attempt changed. Reload to see its result."),
-            reconcile: true,
-          };
-        return {
-          success: true,
-          message: "Shadow result recorded. No player action was taken.",
-          change: { shadow },
-        };
       } catch {
         Object.assign(shadow, {
           state: "ERROR",
@@ -409,13 +406,32 @@ export const moderationReviewProcedures = {
             "Evaluation failed. Independent staff review remains available. The attempt is retained to prevent duplicate charges.",
           completedAt: new Date(),
         });
-        const finished = await finishModerationShadow(ctx.drizzle, id, shadow);
+      }
+      try {
+        // The attempt/state guard makes retries safe even when the first response was lost.
+        const finished = await withRetry(() =>
+          finishModerationShadow(ctx.drizzle, id, shadow),
+        );
+        if (!finished.rowsAffected)
+          return {
+            ...errorResponse("Shadow attempt changed. Reload to see its result."),
+            reconcile: true,
+          };
+        return {
+          success: shadow.state === "COMPLETE",
+          message:
+            shadow.state === "COMPLETE"
+              ? "Shadow result recorded. No player action was taken."
+              : "Shadow evaluation failed. The attempt is retained; no player action was taken.",
+          change: { shadow },
+          reconcile: false,
+        };
+      } catch {
         return {
           ...errorResponse(
-            "Shadow evaluation failed. The attempt is retained; no player action was taken.",
+            "Could not confirm the shadow result. Refresh this case to check the retained attempt.",
           ),
-          change: finished.rowsAffected ? { shadow } : undefined,
-          reconcile: !finished.rowsAffected,
+          reconcile: true,
         };
       }
     }),
