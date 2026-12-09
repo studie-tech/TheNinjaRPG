@@ -7,11 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   IMG_LOADER,
   PET_GENDER_LABELS,
+  PET_GENERATION_EXPECTED_MS,
   PET_NAME_MAX_LENGTH,
   PET_OPTION_COUNTS,
   type PetGender,
@@ -37,10 +39,12 @@ import {
 } from "@/libs/pets/catalogue";
 import { getPetPotentialOdds } from "@/libs/pets/potential";
 import {
+  getPetPaintingProgress,
   getPetPaymentOption,
   getPetRank,
   isPetAppearanceReady,
 } from "@/libs/pets/progression";
+import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import {
   getStarterQuestProgress,
@@ -72,6 +76,8 @@ export function PetAcquisition() {
   // The player chose to design a companion over taking the Sanctuary pup.
   const [prefersDesign, setPrefersDesign] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Presses on a step's button before its choice is made; each one shakes the hint again.
+  const [missingPresses, setMissingPresses] = useState(0);
   const [acquiredPetId, setAcquiredPetId] = useState<string | null>(null);
   const [isAcquiring, setIsAcquiring] = useState(false);
   const [needsCollectionCheck, setNeedsCollectionCheck] = useState(false);
@@ -92,6 +98,8 @@ export function PetAcquisition() {
       enabled: !!userData,
       staleTime: 0,
       refetchOnMount: "always",
+      // The claimed companion's first read keeps the page in place rather than reloading it.
+      placeholderData: (previous) => previous,
     },
   );
   usePetGenerationPoll(
@@ -142,6 +150,7 @@ export function PetAcquisition() {
 
   const changeStage = (next: number) => {
     shouldFocusStage.current = true;
+    setMissingPresses(0);
     setStage(next);
   };
 
@@ -313,6 +322,26 @@ export function PetAcquisition() {
   const hasSelection =
     selectedTraits.every(Boolean) && name.trim().length > 0 && gender !== null;
   const canMeetPet = data.canAcquire && canAfford && hasSelection && !isBusy;
+  // What the open step still needs, shown beside its dimmed button.
+  const missingChoice = isBusy
+    ? null
+    : activeTrait
+      ? selectedTraits[stage]
+        ? null
+        : `Choose ${activeTrait.prompt} to continue.`
+      : getMissingIdentity(name, gender);
+  /** Answer a press on a dimmed step button: shake its hint and move to the missing choice. */
+  const pressMissing = () => {
+    setMissingPresses((previous) => previous + 1);
+    const missing = activeTrait
+      ? document.querySelector<HTMLInputElement>(
+          `input[name="pet-${activeTrait.field}"]`,
+        )
+      : name.trim()
+        ? document.getElementById(`new-pet-gender-${PetGenders[0].toLowerCase()}`)
+        : document.getElementById("new-pet-name");
+    missing?.focus();
+  };
   const isReplacement = data.replacementCost > 0;
   const isCollectionFull = data.pets.length >= data.slots;
   const unavailableReason =
@@ -508,10 +537,14 @@ export function PetAcquisition() {
                       Painting {pet.name}&apos;s portrait
                     </li>
                   </ol>
-                  <p className="text-muted-foreground text-sm">
-                    This can take a few minutes. You can leave this page: the portrait
-                    finishes on its own and appears on {pet.name}&apos;s profile.
-                  </p>
+                  <PetPaintingProgress
+                    petName={pet.name}
+                    startedAt={
+                      pet.generationStatus === "GENERATING" && pet.generationStartedAt
+                        ? pet.generationStartedAt.getTime() + timeDiff
+                        : null
+                    }
+                  />
                 </div>
               ) : appearanceReady ? (
                 <p role="status">{pet.name} is ready to join you.</p>
@@ -628,8 +661,9 @@ export function PetAcquisition() {
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (isBusy) return;
-                  if (activeTrait && selectedTraits[stage]) changeStage(stage + 1);
-                  else if (!activeTrait && !isReplacement && canMeetPet) void meetPet();
+                  if (missingChoice) pressMissing();
+                  else if (activeTrait) changeStage(stage + 1);
+                  else if (!isReplacement && canMeetPet) void meetPet();
                 }}
               >
                 <div className="mb-4 flex items-baseline justify-between gap-3">
@@ -652,13 +686,14 @@ export function PetAcquisition() {
                     options={data.options[activeTrait.options]}
                     selected={selection[activeTrait.field]}
                     disabled={isBusy}
-                    onSelect={(value) =>
+                    onSelect={(value) => {
+                      setMissingPresses(0);
                       setSelection((previous) =>
                         activeTrait.field === "speciesId"
                           ? { ...previous, speciesId: String(value) }
                           : { ...previous, [activeTrait.field]: Number(value) },
-                      )
-                    }
+                      );
+                    }}
                   />
                 ) : (
                   <div id={guideId("identity")} className="space-y-2">
@@ -751,62 +786,95 @@ export function PetAcquisition() {
                       .join(" · ")}
                   </p>
                 )}
-                <div
-                  className={`mt-4 flex flex-wrap items-center gap-3 ${stage > 0 ? "justify-between" : "justify-end"}`}
-                >
-                  {stage > 0 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isBusy}
-                      onClick={() => changeStage(stage - 1)}
-                    >
-                      <ChevronLeft className="mr-1 h-4 w-4" aria-hidden="true" />
-                      Back
-                    </Button>
-                  )}
-                  {activeTrait ? (
-                    <Button
-                      id={guideId("continue")}
-                      type="button"
-                      disabled={isBusy || !selectedTraits[stage]}
-                      onClick={() => changeStage(stage + 1)}
-                    >
-                      Continue
-                      <ChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  ) : isReplacement ? (
-                    <Confirm
-                      title={`Form a new bond for ${paymentCost} ${paymentLabel}?`}
-                      disabled={!canMeetPet}
-                      button={
-                        <Button type="button" disabled={!canMeetPet}>
-                          <Sparkles className="mr-2 h-4 w-4" />
-                          Meet my new companion
-                        </Button>
-                      }
-                      onAccept={() => void meetPet()}
-                    >
-                      <p className="mb-3">
-                        The Bondkeepers will guide you to a new companion. This costs{" "}
-                        {paymentCost} {paymentLabel}. Your companion starts at the first
-                        rank with new pet stats.
-                      </p>
-                      <p>
-                        New companion: <strong>{name.trim()}</strong> ·{" "}
-                        {gender ? `${PET_GENDER_LABELS[gender]} · ` : ""}
-                        {selectedTraits
-                          .map((trait) => trait?.name)
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </Confirm>
-                  ) : (
-                    <Button id={guideId("meet")} type="submit" disabled={!canMeetPet}>
-                      <Sparkles className="mr-2 h-4 w-4" />
-                      Meet my first companion
-                    </Button>
-                  )}
+                {/* Hint, Back and the step button share a row from @3xl (576px, the classic
+                    centre column); a phone's narrower form puts the hint above them. */}
+                <div className="@container mt-4">
+                  <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+                    {stage > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="mr-auto"
+                        disabled={isBusy}
+                        onClick={() => changeStage(stage - 1)}
+                      >
+                        <ChevronLeft className="mr-1 h-4 w-4" aria-hidden="true" />
+                        Back
+                      </Button>
+                    )}
+                    {missingChoice && (
+                      <div className="order-first flex basis-full justify-end @3xl:order-none @3xl:basis-auto">
+                        <p
+                          key={missingPresses}
+                          id="pet-step-missing"
+                          role="status"
+                          className={cn(
+                            "text-sm",
+                            missingPresses > 0
+                              ? "motion-safe:animate-tutorial-nudge rounded border border-amber-500 bg-amber-500/25 px-2 py-1 font-semibold"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {missingChoice}
+                        </p>
+                      </div>
+                    )}
+                    {activeTrait ? (
+                      <Button
+                        id={guideId("continue")}
+                        type="submit"
+                        disabled={isBusy}
+                        aria-disabled={!!missingChoice || undefined}
+                        aria-describedby={
+                          missingChoice ? "pet-step-missing" : undefined
+                        }
+                        className={MISSING_CHOICE_BUTTON}
+                      >
+                        Continue
+                        <ChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    ) : isReplacement ? (
+                      <Confirm
+                        title={`Form a new bond for ${paymentCost} ${paymentLabel}?`}
+                        disabled={!canMeetPet}
+                        button={
+                          <Button type="button" disabled={!canMeetPet}>
+                            <Sparkles className="mr-2 h-4 w-4" />
+                            Meet my new companion
+                          </Button>
+                        }
+                        onAccept={() => void meetPet()}
+                      >
+                        <p className="mb-3">
+                          The Bondkeepers will guide you to a new companion. This costs{" "}
+                          {paymentCost} {paymentLabel}. Your companion starts at the
+                          first rank with new pet stats.
+                        </p>
+                        <p>
+                          New companion: <strong>{name.trim()}</strong> ·{" "}
+                          {gender ? `${PET_GENDER_LABELS[gender]} · ` : ""}
+                          {selectedTraits
+                            .map((trait) => trait?.name)
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </Confirm>
+                    ) : (
+                      <Button
+                        id={guideId("meet")}
+                        type="submit"
+                        disabled={isBusy || !data.canAcquire || !canAfford}
+                        aria-disabled={!!missingChoice || undefined}
+                        aria-describedby={
+                          missingChoice ? "pet-step-missing" : undefined
+                        }
+                        className={MISSING_CHOICE_BUTTON}
+                      >
+                        <Sparkles className="mr-2 h-4 w-4" />
+                        Meet my first companion
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </form>
               <details className="text-muted-foreground mt-4 text-sm">
@@ -937,15 +1005,73 @@ const emptySelection: PetSelection = {
 };
 
 const traitStages = [
-  { title: "Species", field: "speciesId", options: "species" },
-  { title: "Colour palette", field: "paletteIndex", options: "palettes" },
+  { title: "Species", field: "speciesId", options: "species", prompt: "a species" },
+  {
+    title: "Colour palette",
+    field: "paletteIndex",
+    options: "palettes",
+    prompt: "a colour palette",
+  },
   {
     title: "Defining characteristic",
     field: "characteristicIndex",
     options: "characteristics",
+    prompt: "its defining characteristic",
   },
-  { title: "Aura", field: "auraIndex", options: "auras" },
+  { title: "Aura", field: "auraIndex", options: "auras", prompt: "an aura" },
 ] as const;
+
+/** A step button waiting on a choice looks disabled but still answers a press. */
+const MISSING_CHOICE_BUTTON =
+  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
+/** What the naming step still needs before the companion can be met, if anything. */
+const getMissingIdentity = (name: string, gender: PetGender | null) => {
+  const needsName = name.trim().length === 0;
+  if (needsName && gender === null)
+    return "Name your companion and choose its gender to continue.";
+  if (needsName) return "Name your companion to continue.";
+  if (gender === null) return "Choose its gender to continue.";
+  return null;
+};
+
+/**
+ * How far the portrait has come, paced by the usual painting time, so the wait never looks
+ * frozen. A portrait requested earlier counts from its server start.
+ */
+const PetPaintingProgress: React.FC<{ petName: string; startedAt: number | null }> = ({
+  petName,
+  startedAt,
+}) => {
+  const [start] = useState(() => startedAt ?? Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, []);
+  const { percent, secondsLeft, isOverdue } = getPetPaintingProgress(now - start);
+  return (
+    <div className="space-y-2">
+      <div className="max-w-md space-y-1">
+        <Progress value={percent} aria-label={`${petName}'s portrait`} />
+        <p className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-sm">
+          <span>
+            {isOverdue
+              ? "Taking a little longer than usual"
+              : `Usually ready in about ${PET_GENERATION_EXPECTED_MS / 1000} seconds`}
+          </span>
+          <span className="tabular-nums">
+            {isOverdue ? "Almost there" : `${secondsLeft} s left`}
+          </span>
+        </p>
+      </div>
+      <p className="text-muted-foreground text-sm">
+        You can leave this page: the portrait finishes on its own and appears on{" "}
+        {petName}&apos;s profile.
+      </p>
+    </div>
+  );
+};
 
 /**
  * The first companion is a choice between two free paths: the rescued pup, ready-made with

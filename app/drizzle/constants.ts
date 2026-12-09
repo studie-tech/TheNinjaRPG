@@ -797,6 +797,8 @@ export const PET_MAX_GENERATION_ATTEMPTS = 3;
 export const PET_GENERATION_LEASE_MS = 15 * 60 * 1000;
 export const PET_GENERATION_TIMEOUT_MS = 4 * 60 * 1000;
 export const PET_GENERATION_RETRY_MS = 60 * 1000;
+/** Usual time from an appearance request to its accepted portrait; paces the painting progress. */
+export const PET_GENERATION_EXPECTED_MS = 20 * 1000;
 /** Image providers for companion art; the GameSetting row stores the array index, absent = GPT. */
 export const PetArtProviders = ["GPT", "NANO_BANANA"] as const;
 export type PetArtProvider = (typeof PetArtProviders)[number];

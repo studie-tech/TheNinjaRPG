@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { PET_RANKS } from "@/drizzle/constants";
+import { PET_GENERATION_EXPECTED_MS, PET_RANKS } from "@/drizzle/constants";
 import {
   canChoosePetAppearance,
   canUsePet,
   getMaxPetRank,
   getPetLevel,
+  getPetPaintingProgress,
   getPetPaymentOption,
   petRankUpBlockMessage,
 } from "@/libs/pets/progression";
@@ -17,6 +18,29 @@ describe("companion progression", () => {
     expect(canChoosePetAppearance({ ...founder, rank: 2 })).toBe(false);
     expect(canChoosePetAppearance({ ...founder, artRank: 1 })).toBe(false);
     expect(canChoosePetAppearance({ ...founder, avatar: "avatar.webp" })).toBe(false);
+  });
+
+  it("paces a portrait's progress by the usual painting time without ever finishing it", () => {
+    expect(getPetPaintingProgress(0)).toEqual({
+      percent: 0,
+      secondsLeft: PET_GENERATION_EXPECTED_MS / 1000,
+      isOverdue: false,
+    });
+    expect(getPetPaintingProgress(PET_GENERATION_EXPECTED_MS / 2)).toEqual({
+      percent: 45,
+      secondsLeft: PET_GENERATION_EXPECTED_MS / 2000,
+      isOverdue: false,
+    });
+    expect(getPetPaintingProgress(PET_GENERATION_EXPECTED_MS).percent).toBe(90);
+    const slow = [2, 4, 30].map((times) =>
+      getPetPaintingProgress(PET_GENERATION_EXPECTED_MS * times),
+    );
+    expect(slow.map((progress) => progress.isOverdue)).toEqual([true, true, true]);
+    expect(slow.map((progress) => progress.secondsLeft)).toEqual([0, 0, 0]);
+    // Past the usual time it still moves, and never reaches a finished bar.
+    expect(slow.map((progress) => progress.percent)).toEqual([95, 97, 99]);
+    expect(getPetPaintingProgress(PET_GENERATION_EXPECTED_MS * 1000).percent).toBe(99);
+    expect(getPetPaintingProgress(-5000).percent).toBe(0);
   });
 
   it("describes a purchase in the chosen currency", () => {

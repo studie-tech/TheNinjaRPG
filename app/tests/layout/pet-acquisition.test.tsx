@@ -38,6 +38,7 @@ beforeEach(() => {
     () =>
       ({
         data: owner,
+        timeDiff: 0,
         prepareUserUpdate: () => 1,
         updateUser: vi.fn(async () => {}),
       }) as never,
@@ -155,6 +156,9 @@ it("keeps a successful adoption intact while its claimed species leaves the dail
     await queryClient.invalidateQueries();
     await view.findByText(/Painting Miso's portrait/);
     expect(view.getByText("Bond formed")).toBeDefined();
+    // Painting shows its progress and the usual wait rather than a still frame.
+    expect(view.getByRole("progressbar", { name: "Miso's portrait" })).toBeDefined();
+    expect(view.getByText("Usually ready in about 20 seconds")).toBeDefined();
     expect(view.queryByRole("link", { name: "Contact support" })).toBeNull();
     // Attempts matter once an image fails, not while the first one is painted.
     expect(view.queryByText(/image attempts/)).toBeNull();
@@ -419,8 +423,8 @@ for (const federalStatus of ["NONE", "GOLD"] as const) {
         view.queryByRole("button", { name: "Meet my first companion" }),
       ).toBeNull();
       expect(
-        (view.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled,
-      ).toBe(true);
+        view.getByRole("button", { name: "Continue" }).getAttribute("aria-disabled"),
+      ).toBe("true");
       expect(view.queryByLabelText("Selected traits")).toBeNull();
       expect(view.queryByText(/: choose/)).toBeNull();
       const details = view.getByText("About daily choices").closest("details")!;
@@ -452,13 +456,13 @@ for (const federalStatus of ["NONE", "GOLD"] as const) {
       const meet = view.getByRole("button", {
         name: "Meet my first companion",
       }) as HTMLButtonElement;
-      expect(meet.disabled).toBe(true);
+      expect(meet.getAttribute("aria-disabled")).toBe("true");
       fireEvent.change(view.getByLabelText("Companion name"), {
         target: { value: "Miso" },
       });
-      expect(meet.disabled).toBe(true);
+      expect(meet.getAttribute("aria-disabled")).toBe("true");
       fireEvent.click(view.getByRole("radio", { name: "Female" }));
-      expect(meet.disabled).toBe(false);
+      expect(meet.getAttribute("aria-disabled")).toBeNull();
       for (const entries of Object.values(dailyOptions)) {
         expect(view.getByText(new RegExp(entries[0]!.name))).toBeDefined();
       }
@@ -490,13 +494,119 @@ for (const federalStatus of ["NONE", "GOLD"] as const) {
           .every((radio) => !(radio as HTMLInputElement).checked),
       ).toBe(true);
       expect(
-        (view.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled,
-      ).toBe(true);
+        view.getByRole("button", { name: "Continue" }).getAttribute("aria-disabled"),
+      ).toBe("true");
     } finally {
       queryClient.clear();
     }
   });
 }
+
+it("says beside a dimmed step button what is missing and answers every press on it", async () => {
+  const { view, queryClient, mutations } = renderAcquisition({});
+  try {
+    await view.findByRole("group", { name: "Species" });
+    const missing = () => view.container.querySelector("#pet-step-missing");
+    const continueButton = () => view.getByRole("button", { name: "Continue" });
+    expect(missing()?.textContent).toBe("Choose a species to continue.");
+    expect(continueButton().getAttribute("aria-disabled")).toBe("true");
+    expect(continueButton().getAttribute("aria-describedby")).toBe("pet-step-missing");
+    expect(missing()?.className).not.toContain("animate-tutorial-nudge");
+
+    // A press stays on the step, shakes the hint and moves to the choices it waits on.
+    fireEvent.click(continueButton());
+    expect(view.getByRole("group", { name: "Species" })).toBeDefined();
+    expect(missing()?.className).toContain("animate-tutorial-nudge");
+    expect(document.activeElement).toBe(view.getAllByRole("radio")[0]!);
+    const firstNudge = missing();
+    fireEvent.click(continueButton());
+    // Each press replays the shake.
+    expect(missing()).not.toBe(firstNudge);
+
+    fireEvent.click(view.getAllByRole("radio")[0]!);
+    expect(missing()).toBeNull();
+    expect(continueButton().getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(continueButton());
+    // The next step's button sits where the last one was; its hint starts calm.
+    expect(view.getByRole("group", { name: "Colour palette" })).toBeDefined();
+    expect(missing()?.textContent).toBe("Choose a colour palette to continue.");
+    expect(missing()?.className).not.toContain("animate-tutorial-nudge");
+    fireEvent.click(view.getAllByRole("radio")[0]!);
+    fireEvent.click(continueButton());
+    expect(missing()?.textContent).toBe(
+      "Choose its defining characteristic to continue.",
+    );
+    fireEvent.click(view.getAllByRole("radio")[0]!);
+    fireEvent.click(continueButton());
+    expect(missing()?.textContent).toBe("Choose an aura to continue.");
+    fireEvent.click(view.getAllByRole("radio")[0]!);
+    fireEvent.click(continueButton());
+
+    const meet = view.getByRole("button", { name: "Meet my first companion" });
+    expect(missing()?.textContent).toBe(
+      "Name your companion and choose its gender to continue.",
+    );
+    expect(meet.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(meet);
+    expect(document.activeElement).toBe(view.getByLabelText("Companion name"));
+    expect(missing()?.className).toContain("animate-tutorial-nudge");
+    fireEvent.change(view.getByLabelText("Companion name"), {
+      target: { value: "Miso" },
+    });
+    expect(missing()?.textContent).toBe("Choose its gender to continue.");
+    fireEvent.click(meet);
+    expect(document.activeElement).toBe(view.getByRole("radio", { name: "Male" }));
+    expect(mutations).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("radio", { name: "Female" }));
+    expect(missing()).toBeNull();
+    expect(meet.getAttribute("aria-disabled")).toBeNull();
+    expect(meet.getAttribute("aria-describedby")).toBeNull();
+  } finally {
+    queryClient.clear();
+  }
+});
+
+it("paces a portrait being painted from its server start and admits a slow one", async () => {
+  const startedAgo = (seconds: number) => ({
+    id: "saved",
+    name: "Miso",
+    rank: 1,
+    avatar: null,
+    artRank: 0,
+    generationStatus: "GENERATING",
+    generationStartedAt: new Date(Date.now() - seconds * 1000),
+  });
+  // Each case allows for the time the render itself takes.
+  for (const [seconds, label, percents] of [
+    [12, /^[78] s left$/, [54, 55, 56]],
+    [40, /^Almost there$/, [95]],
+  ] as const) {
+    const pet = startedAgo(seconds);
+    const { view, queryClient } = renderAcquisition({
+      pet,
+      pets: [pet],
+      activePetId: pet.id,
+      generationRetryAt: new Date(Date.now() + 60_000),
+    });
+    try {
+      await view.findByText(/Painting Miso's portrait/);
+      const bar = view.getByRole("progressbar", { name: "Miso's portrait" });
+      expect(percents.map(String)).toContain(bar.getAttribute("aria-valuenow")!);
+      expect(view.getByText(label)).toBeDefined();
+      expect(
+        view.getByText(
+          seconds > 20
+            ? "Taking a little longer than usual"
+            : "Usually ready in about 20 seconds",
+        ),
+      ).toBeDefined();
+      expect(view.getByText(/You can leave this page/)).toBeDefined();
+    } finally {
+      queryClient.clear();
+      cleanup();
+    }
+  }
+});
 
 it("preserves the current draft when a claimed species is removed from the offers", async () => {
   const { view, queryClient, updateData } = renderAcquisition({});
@@ -549,8 +659,8 @@ it.each(["optionCount", "palettes", "characteristics", "auras"] as const)(
       expect(view.getByRole("group", { name: "Species" })).toBeDefined();
       expect(view.queryByLabelText("Selected traits")).toBeNull();
       expect(
-        (view.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled,
-      ).toBe(true);
+        view.getByRole("button", { name: "Continue" }).getAttribute("aria-disabled"),
+      ).toBe("true");
     } finally {
       queryClient.clear();
     }
