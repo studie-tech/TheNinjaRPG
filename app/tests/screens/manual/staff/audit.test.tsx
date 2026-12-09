@@ -14,6 +14,7 @@ beforeEach(() => {
     </section>
   ));
   query.mockReset();
+  refetch.mockReset();
   query.mockReturnValue({
     data: { pages: [{ data: [], nextCursor: null }] },
     isPending: false,
@@ -55,4 +56,36 @@ it("shows recoverable loading errors without presenting an empty ledger as succe
   expect(view.queryByText(/No committed events match/)).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Try again" }));
   expect(refetch).toHaveBeenCalled();
+});
+it("keeps paging and retry disabled until an active refresh finishes", () => {
+  const fetchNextPage = vi.fn();
+  const result = {
+    data: { pages: [{ data: [], nextCursor: null }] },
+    isPending: false,
+    isError: true,
+    isFetching: true,
+    isFetchingNextPage: false,
+    hasNextPage: true,
+    fetchNextPage,
+    refetch,
+  };
+  query.mockReturnValue(result);
+  const view = render(<StaffAuditScreen />);
+  const paging = view.getByRole("button", { name: "Load more events" });
+  const retry = view.getByRole("button", { name: "Try again" });
+  expect(paging.hasAttribute("disabled")).toBe(true);
+  expect(retry.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(paging);
+  fireEvent.click(retry);
+  expect(fetchNextPage).not.toHaveBeenCalled();
+  expect(refetch).not.toHaveBeenCalled();
+
+  query.mockReturnValue({ ...result, isFetching: false });
+  view.rerender(<StaffAuditScreen />);
+  expect(paging.hasAttribute("disabled")).toBe(false);
+  expect(retry.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(paging);
+  fireEvent.click(retry);
+  expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  expect(refetch).toHaveBeenCalledTimes(1);
 });

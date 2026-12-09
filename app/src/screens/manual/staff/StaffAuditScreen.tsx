@@ -177,6 +177,7 @@ export function StaffAuditScreen() {
                 Could not load {rows.length ? "more" : "the"} events.{" "}
                 <Button
                   variant="outline"
+                  disabled={events.isFetching}
                   onClick={() =>
                     void (events.isFetchNextPageError
                       ? events.fetchNextPage()
@@ -201,7 +202,7 @@ export function StaffAuditScreen() {
             {events.hasNextPage && (
               <Button
                 className="mt-4"
-                disabled={events.isFetchingNextPage}
+                disabled={events.isFetching}
                 onClick={() => void events.fetchNextPage()}
               >
                 {events.isFetchingNextPage ? "Loading…" : "Load more events"}
