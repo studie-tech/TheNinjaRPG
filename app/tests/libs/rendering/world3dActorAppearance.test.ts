@@ -1144,3 +1144,38 @@ it.each(["38zpjSGsFIuWvgfy3iyqk.webp", "thumbnail-8NBZUsk6S53MxKm6k0ak5.png"])(
     ).toBe(player);
   },
 );
+
+it("keeps the single-shoulder wrap and back-carried staff on the monk's exact artwork", () => {
+  const image =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-gTGZvqrKmImOlBFDV5BXu-main-40f58fb8aeb2.webp";
+  const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "single-shoulder-wrap",
+    materialColors: { cloth: "orange", leather: "brown" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "BACK")?.profile).toBe(
+    "back-mounted-staff",
+  );
+  expect(
+    look?.layers.some((layer) => layer.slot === "HAND_1" || layer.slot === "hair"),
+  ).toBe(false);
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gTGZvqrKmImOlBFDV5BXu-thumbnail-15af2fefe140.png?width=128",
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
