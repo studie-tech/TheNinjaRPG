@@ -92,6 +92,34 @@ it("keeps custom body motions when preparing later actions", async () => {
   }
 });
 
+it("samples the new equipment motion after a physical-grip layout change", async () => {
+  const f = fixture(),
+    actor = await createCharacterModelMotion(f.options),
+    sources = nativeCharacterAnimations(),
+    bow = { ...model("shoot"), animationSources: sources };
+  f.load.mockResolvedValueOnce(bow);
+  f.motion.mockImplementation((_body, animation, selected) => ({
+    resource: Promise.resolve(
+      selected === sources
+        ? new AnimationClip(animation, 2, [
+            new NumberKeyframeTrack(".position[x]", [0, 2], [0, 6]),
+          ])
+        : clip(animation),
+    ),
+    release: vi.fn(),
+  }));
+  try {
+    await actor.prepare("shoot");
+    expect(actor.readyFor("shoot")).toBe(true);
+    expect(actor.duration("shoot")).toBe(2);
+    expect(actor.render("shoot", 0.4, false)).toBe(true);
+    expect(actor.root.children).toEqual([bow.root]);
+    expect(bow.root.position.x).toBeCloseTo(1.2, 6);
+  } finally {
+    actor.dispose();
+  }
+});
+
 it("keeps one rig across ordinary motions and samples backwards after a clamped one-shot", async () => {
   const f = fixture(),
     actor = await createCharacterModelMotion(f.options),
