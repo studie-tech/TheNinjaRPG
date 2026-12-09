@@ -7,10 +7,13 @@ import {
   item,
   notification,
   staffAudit,
+  storeUserIdAlias,
   userData,
   userItem,
 } from "@/drizzle/schema";
+import { unlinkStaffAuditUser } from "@/queries/staffAudit";
 import { auctionRouter, completeAuctionInternal } from "@/server/api/routers/auction";
+import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import * as nativePush from "@/server/utils/push/defer";
 import { insertItems, insertUserItems, insertUsers } from "../../../../setup/factories";
 import {
@@ -38,6 +41,7 @@ describeWithDatabase("auction settlement", () => {
     vi.spyOn(nativePush, "deferPushToUsers").mockImplementation(queuePush);
     await resetTables(
       staffAudit,
+      storeUserIdAlias,
       actionLog,
       notification,
       auctionBid,
@@ -121,6 +125,23 @@ describeWithDatabase("auction settlement", () => {
         user[currency],
       ]),
     );
+
+  it.each(["MONEY", "REPUTATION"] as const)(
+    "rolls back settlement when a retired losing bidder would receive a %s refund receipt",
+    async (currency) => {
+      await seedAuction(currency);
+      const db = await getTestDatabase();
+      const field = currency === "MONEY" ? "bank" : "reputationPoints";
+      const before = await balances(field);
+      await retireStoreUserId(db, "loser");
+      await unlinkStaffAuditUser(db, "loser");
+      expect((await completeAuctionInternal(db, "auction")).success).toBe(false);
+      expect(await balances(field)).toEqual(before);
+      expect((await db.query.auctionListing.findFirst())?.status).toBe("ACTIVE");
+      expect((await db.query.userItem.findFirst())?.userId).toBe("seller");
+      expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+    },
+  );
 
   it("does not publish a stale quantity or deliver a reserved copy that changed after preload", async () => {
     await seedAuction("MONEY");

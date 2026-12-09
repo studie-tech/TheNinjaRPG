@@ -190,7 +190,7 @@ export const applicationsRouter = createTRPCRouter({
 
   approve: protectedProcedure
     .input(idSchema)
-    .output(baseServerResponse)
+    .output(baseServerResponse.extend({ approvalRecorded: z.boolean().optional() }))
     .mutation(async ({ ctx, input }) => {
       // Query
       const [user, app] = await Promise.all([
@@ -238,10 +238,21 @@ export const applicationsRouter = createTRPCRouter({
             { field: "role", effect: "set", before: null, after: app.targetRole },
           ],
         });
-        if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
+        if (!receiptId)
+          return {
+            ...errorResponse(
+              "Approval recorded, but promotion was not completed because the account changed. Refresh and retry.",
+            ),
+            approvalRecorded: true,
+          };
         const result = await approveStaffWithAudit(ctx.drizzle, receiptId, app);
         if (!result.rowsAffected)
-          return errorResponse("Application or approvals changed. Refresh and retry.");
+          return {
+            ...errorResponse(
+              "Approval recorded, but promotion was not completed because the application or approvals changed. Refresh and retry.",
+            ),
+            approvalRecorded: true,
+          };
         return { success: true, message: "Application approved and user promoted" };
       } else if (rejected.length === 0 && app.state === "REJECTED") {
         await updateStaffApplicationForApprove2(ctx.drizzle, app);

@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, isNotNull, like, lt, or, sql } from "drizzle-orm";
-import { staffAudit, userData } from "@/drizzle/schema";
+import { and, desc, eq, gte, isNotNull, isNull, like, lt, or, sql } from "drizzle-orm";
+import { staffAudit, storeUserIdAlias, userData } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { StaffAuditInput } from "@/server/utils/staffAudit";
+import { staffAuditAssetsSchema } from "@/validators/staffAudit";
 
 /** Snapshot participant identity and entitlement when the intent is admitted. No free text is public. */
 export const insertStaffAuditIntent = (
@@ -19,14 +20,33 @@ export const insertStaffAuditIntent = (
     FROM ${userData} a LEFT JOIN ${userData} b ON b.userId = ${input.targetId ?? null}
     WHERE a.userId = ${input.actorId} ${input.allowBannedActor ? sql`` : sql`AND a.isBanned = false`}
       ${input.actorRole ? sql`AND a.role = ${input.actorRole}` : sql``}
-      ${input.targetId ? sql`AND b.userId IS NOT NULL` : sql``}`);
+      ${input.targetId !== undefined && input.targetId !== null ? sql`AND b.userId IS NOT NULL` : sql``}
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))
+      ${input.kind === "DEBUG_COPY" ? sql`AND EXISTS (SELECT 1 FROM ${userData} source WHERE source.userId = ${input.sourceId ?? null}) AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${input.sourceId ?? null})` : sql``}`);
 
 /** Finish only the caller's pending receipt; a duplicate receipt can never be applied twice. */
-export const completeStaffAudit = (client: Pick<DrizzleClient, "update">, id: string) =>
+export const completeStaffAudit = (
+  client: Pick<DrizzleClient, "update">,
+  id: string,
+  admittedSourceId?: string | null,
+) =>
   client
     .update(staffAudit)
     .set({ appliedAt: new Date() })
-    .where(and(eq(staffAudit.id, id), sql`${staffAudit.appliedAt} IS NULL`));
+    .where(
+      and(
+        eq(staffAudit.id, id),
+        sql`${staffAudit.appliedAt} IS NULL`,
+        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
+        admittedSourceId !== undefined
+          ? admittedSourceId === null
+            ? isNull(staffAudit.sourceId)
+            : eq(staffAudit.sourceId, admittedSourceId)
+          : undefined,
+        // Source retirement and renames precede their receipt scrub; publication must still see the admitted identity.
+        sql`(${staffAudit.kind} <> 'DEBUG_COPY' OR (EXISTS (SELECT 1 FROM ${userData} source WHERE source.userId = ${staffAudit.sourceId}) AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${staffAudit.sourceId})))`,
+      ),
+    );
 
 /** Add actual owned-copy identities after a transactional inventory write, before publication. */
 export const setStaffAuditAssets = (
@@ -36,7 +56,7 @@ export const setStaffAuditAssets = (
 ) =>
   client
     .update(staffAudit)
-    .set({ assets })
+    .set({ assets: staffAuditAssetsSchema.parse(assets) })
     .where(and(eq(staffAudit.id, id), sql`${staffAudit.appliedAt} IS NULL`));
 
 /** Public projection never selects private reasons, account linkage, balances or credentials. */
@@ -160,7 +180,8 @@ export const insertCurrencyAwardAuditIntents = (
    sql` UNION ALL `,
  )}) intent ON true
  JOIN ${userData} b ON b.userId = intent.targetId
- WHERE a.userId = ${input.actorId} AND a.role = ${input.actorRole} AND a.isBanned = false`);
+ WHERE a.userId = ${input.actorId} AND a.role = ${input.actorRole} AND a.isBanned = false
+ AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))`);
 
 /** Publish exactly one committed batch; missing receipts make the caller roll back the reward writes. */
 export const completeCurrencyAwardAudits = (
@@ -176,6 +197,7 @@ export const completeCurrencyAwardAudits = (
         eq(staffAudit.correlationId, correlationId),
         eq(staffAudit.actorId, actorId),
         eq(staffAudit.kind, "CURRENCY_AWARD"),
+        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
         sql`${staffAudit.appliedAt} IS NULL`,
       ),
     );
@@ -208,4 +230,5 @@ export const insertAuctionRefundAudits = (
    sql` UNION ALL `,
  )}) refund ON true
  JOIN ${userData} b ON b.userId = refund.targetId
- WHERE a.userId = ${input.actorId}`);
+ WHERE a.userId = ${input.actorId}
+ AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))`);

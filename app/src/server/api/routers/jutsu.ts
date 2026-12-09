@@ -1384,7 +1384,7 @@ export const jutsuRouter = createTRPCRouter({
       // Fetch
       const [user, userjutsus, reskin] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
-        fetchUserJutsus(ctx.drizzle, input.userId),
+        fetchUserJutsus(ctx.drizzle, input.userId, undefined, { applyReskins: false }),
         ...(input.reskinId
           ? [
               findJutsuReskinForAdjustUserJutsu(ctx.drizzle, {

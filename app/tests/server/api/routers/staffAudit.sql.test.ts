@@ -7,24 +7,30 @@ import {
   staffApplication,
   staffApplicationApproval,
   staffAudit,
+  storeUserIdAlias,
   userData,
   userRewards,
 } from "@/drizzle/schema";
 import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
+import { insertBankTransfersForTransfer } from "@/queries/bank";
 import { updateUserDataForAwardExperienceToAll } from "@/queries/profile";
 import {
+  completeCurrencyAwardAudits,
   completeStaffAudit,
+  insertCurrencyAwardAuditIntents,
   renameStaffAuditUser,
   unlinkStaffAuditUser,
 } from "@/queries/staffAudit";
 import {
   adjustSilverWithAudit,
   approveStaffWithAudit,
+  transferBankWithAudit,
 } from "@/queries/staffAuditWrites";
 import { bankRouter } from "@/server/api/routers/bank";
 import { miscRouter } from "@/server/api/routers/misc";
 import { profileRouter } from "@/server/api/routers/profile";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
+import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import {
   prepareStaffAudit,
   requireStaffAuditWrite,
@@ -47,6 +53,7 @@ describeWithDatabase("public committed staff audit", () => {
     await resetTables(
       actionLog,
       staffAudit,
+      storeUserIdAlias,
       bankTransfers,
       userRewards,
       staffApplicationApproval,
@@ -426,6 +433,127 @@ describeWithDatabase("public committed staff audit", () => {
     });
     expect(row?.appliedAt).toBeInstanceOf(Date);
   });
+  it.each(["staff", "player"])(
+    "rejects a retired currency batch participant %s",
+    async (retiredId) => {
+      const db = await getTestDatabase();
+      await retireStoreUserId(db, retiredId);
+      const result = await callerForDatabase(miscRouter, "staff", db).awardReputation({
+        userIds: ["player"],
+        moneyAmount: 5,
+        reputationAmount: 1,
+        reason: "Staff reward",
+      });
+      expect(result.success).toBe(false);
+      expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+      expect(await db.query.userRewards.findMany()).toHaveLength(0);
+    },
+  );
+
+  it.each(["staff", "player"])(
+    "rejects batch publication after %s retires, including an established read view",
+    async (retiredId) => {
+      const db = await getTestDatabase();
+      expect(
+        (
+          await insertCurrencyAwardAuditIntents(db, {
+            actorId: "staff",
+            actorRole: "OWNER",
+            correlationId: "batch",
+            reputationAmount: 1,
+            moneyAmount: 5,
+            reason: "Reward",
+            receipts: [{ id: "batch-receipt", sourceId: "reward", targetId: "player" }],
+          })
+        ).rowsAffected,
+      ).toBe(1);
+      await db.transaction(async (tx) => {
+        expect(await tx.select().from(storeUserIdAlias)).toHaveLength(0);
+        await retireStoreUserId(db, retiredId);
+        expect(await tx.select().from(storeUserIdAlias)).toHaveLength(0);
+        expect(
+          (await completeCurrencyAwardAudits(tx, "batch", "staff")).rowsAffected,
+        ).toBe(0);
+      });
+      expect((await db.query.staffAudit.findFirst())?.appliedAt).toBeNull();
+    },
+  );
+
+  it("rejects an experience award admitted after the target was retired and unlinked", async () => {
+    const db = await getTestDatabase();
+    const before = await db.query.userData.findFirst({
+      where: eq(userData.userId, "player"),
+    });
+    await retireStoreUserId(db, "player");
+    await unlinkStaffAuditUser(db, "player");
+    const result = await callerForDatabase(profileRouter, "staff", db).awardExperience({
+      targetUserId: "player",
+      amount: 10,
+    });
+    expect(result.success).toBe(false);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "player") }))
+        ?.earnedExperience,
+    ).toBe(before?.earnedExperience);
+    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+  });
+
+  it.each(["staff", "player"])(
+    "rejects a retired bank participant %s before receipt admission",
+    async (retiredId) => {
+      const db = await getTestDatabase();
+      await retireStoreUserId(db, retiredId);
+      await unlinkStaffAuditUser(db, retiredId);
+      const result = await callerForDatabase(bankRouter, "staff", db).transfer({
+        targetId: "player",
+        amount: 10,
+      });
+      expect(result.success).toBe(false);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, "staff") }))
+          ?.bank,
+      ).toBe(1000);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, "player") }))
+          ?.bank,
+      ).toBe(100);
+      expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+    },
+  );
+
+  it.each(["staff", "player"])(
+    "rejects bank participant %s retired after receipt preparation",
+    async (retiredId) => {
+      const db = await getTestDatabase();
+      const id = (await prepareStaffAudit(db, {
+        actorId: "staff",
+        targetId: "player",
+        kind: "BANK_TRANSFER",
+        changes: [],
+      }))!;
+      await insertBankTransfersForTransfer(
+        db,
+        { userId: "staff" },
+        { targetId: "player" },
+        10,
+        id,
+      );
+      await retireStoreUserId(db, retiredId);
+      expect(
+        (await transferBankWithAudit(db, id, "staff", "player", 10)).rowsAffected,
+      ).toBe(0);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, "staff") }))
+          ?.bank,
+      ).toBe(1000);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, "player") }))
+          ?.bank,
+      ).toBe(100);
+      expect((await db.query.staffAudit.findFirst())?.appliedAt).toBeNull();
+      expect((await db.query.bankTransfers.findFirst())?.completedAt).toBeNull();
+    },
+  );
 });
 
 it("excludes private and unsupported profile fields from public diffs", () => {

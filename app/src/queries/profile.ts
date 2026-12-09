@@ -1142,17 +1142,17 @@ export const findUserDataForUpdateUser = (
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, input.id),
-    with: { jutsus: true, items: true },
+    with: { jutsus: true, items: true, sageMode: { columns: { hidden: true } } },
   });
 
-/** Build the `sageMode` lookup for `updateUser`, selecting only `id`, using predicates on `id`. */
+/** Build the `sageMode` lookup for `updateUser`, selecting its identity and public visibility, using predicates on `id`. */
 export const findSageModeForUpdateUser = (
   client: Pick<DrizzleClient, "query">,
   input: { data: { sageModeId: string } },
 ) =>
   client.query.sageMode.findFirst({
     where: eq(sageMode.id, input.data.sageModeId),
-    columns: { id: true },
+    columns: { id: true, hidden: true },
   });
 
 /** Build the `actionLog` insert for `updateUser`. */
@@ -1283,6 +1283,12 @@ export const updateUserDataForUpdateUser = (
         ? isNull(userData[field])
         : eq(userData[field], target[field]),
     ),
+    values.isElder !== undefined ? eq(userData.isElder, target.isElder) : undefined,
+    villageChanged
+      ? target.villageId === null
+        ? isNull(userData.villageId)
+        : eq(userData.villageId, target.villageId)
+      : undefined,
     // An appointment must still belong to the village whose office was reviewed.
     input.data.isElder === true && !target.isElder
       ? and(

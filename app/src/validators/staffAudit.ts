@@ -78,6 +78,9 @@ export const staffAuditChangesSchema = z
   .max(100);
 export type StaffAuditChanges = z.infer<typeof staffAuditChangesSchema>;
 
+/** Maximum owned-copy facts that can be published by one audited mutation. */
+export const STAFF_AUDIT_MAX_ASSETS = 2000;
+
 export const staffAuditAssetsSchema = z
   .array(
     z.object({
@@ -92,5 +95,5 @@ export const staffAuditAssetsSchema = z
       quantity: z.number().finite(),
     }),
   )
-  .max(2000);
+  .max(STAFF_AUDIT_MAX_ASSETS);
 export type StaffAuditAssets = z.infer<typeof staffAuditAssetsSchema>;

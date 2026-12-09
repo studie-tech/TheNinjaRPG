@@ -44,7 +44,16 @@ export const runStaffAuditTransaction = async <T>(
         const id = await prepareStaffAudit(tx, input);
         if (!id) throw conflict;
         const result = await work(tx, id);
-        requireStaffAuditWrite((await completeStaffAudit(tx, id)).rowsAffected, 1);
+        requireStaffAuditWrite(
+          (
+            await completeStaffAudit(
+              tx,
+              id,
+              input.kind === "DEBUG_COPY" ? input.sourceId : undefined,
+            )
+          ).rowsAffected,
+          1,
+        );
         return result;
       }),
     );

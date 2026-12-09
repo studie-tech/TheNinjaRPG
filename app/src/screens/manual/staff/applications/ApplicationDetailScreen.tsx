@@ -147,11 +147,11 @@ const ApprovalBadge: React.FC<{
 const ApproveButton: React.FC<{ applicationId: string }> = ({ applicationId }) => {
   const utils = api.useUtils();
   const { mutate, isPending } = api.applications.approve.useMutation({
-    onSuccess: async (data) => {
+    onSuccess: async (data, variables) => {
       showMutationToast(data);
-      if (data.success) {
+      if (data.success || data.approvalRecorded) {
         await Promise.all([
-          utils.applications.get.invalidate({ id: applicationId }),
+          utils.applications.get.invalidate({ id: variables.id }),
           utils.applications.list.invalidate(),
         ]);
       }

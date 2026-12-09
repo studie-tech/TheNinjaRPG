@@ -480,6 +480,7 @@ export const updateUserDataForCloneUserForDebug = (
   client
     .update(userData)
     .set({
+      updatedAt: nextSnapshotSql(userData.updatedAt),
       curHealth: target.curHealth,
       maxHealth: target.maxHealth,
       curStamina: target.curStamina,

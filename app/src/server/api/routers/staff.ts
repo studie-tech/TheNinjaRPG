@@ -250,6 +250,7 @@ import {
   isStaffRole,
 } from "@/utils/permissions";
 import { idSchema } from "@/validators/misc";
+import { STAFF_AUDIT_MAX_ASSETS } from "@/validators/staffAudit";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 /** Database table behind each content backup type. */
@@ -543,7 +544,7 @@ export const staffRouter = createTRPCRouter({
       };
     }),
   insertUserBadge: protectedProcedure
-    .input(z.object({ userId: z.string(), badgeId: z.string() }))
+    .input(z.object({ userId: z.string().trim().min(1), badgeId: z.string() }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
@@ -618,9 +619,22 @@ export const staffRouter = createTRPCRouter({
             },
           ],
         },
-        async (tx) => {
+        async (tx, id) => {
+          const removed = (await deleteUserBadgeForRemoveUserBadge(tx, input))
+            .rowsAffected;
+          requireStaffAuditWrite(removed);
           requireStaffAuditWrite(
-            (await deleteUserBadgeForRemoveUserBadge(tx, input)).rowsAffected,
+            (
+              await setStaffAuditAssets(tx, id, [
+                {
+                  type: "badge",
+                  operation: "remove",
+                  definitionId: input.badgeId,
+                  instanceId: null,
+                  quantity: -removed,
+                },
+              ])
+            ).rowsAffected,
             1,
           );
           await insertActionLogForRemoveUserBadge(tx, ctx, badge, input, user);
@@ -646,13 +660,22 @@ export const staffRouter = createTRPCRouter({
       if (canCloneUser(target.role)) {
         return { success: false, message: "Cannot copy people able to clone" };
       }
-      const [targetJutsus, targetItems, targetQuestHistory, targetRankedUserRewards] =
+      const [targetJutsus, loadedItems, targetQuestHistory, targetRankedUserRewards] =
         await Promise.all([
           listUserJutsuByUserId(ctx.drizzle, input.userId),
           listUserItemsByUserId(ctx.drizzle, input.userId),
           listQuestHistoryForCloneUserForDebug(ctx.drizzle, input),
           listRankedUserRewardsForCloneUserForDebug(ctx.drizzle, input),
         ]);
+      if (loadedItems.some((row) => row.quantity < 0))
+        return errorResponse(
+          "Source inventory is being merged. Retry once it settles.",
+        );
+      const targetItems = loadedItems.filter((row) => row.quantity > 0);
+      if (targetItems.length + targetJutsus.length > STAFF_AUDIT_MAX_ASSETS)
+        return errorResponse(
+          `Copy at most ${STAFF_AUDIT_MAX_ASSETS} owned copies at a time.`,
+        );
       const jutsuCopyIds = targetJutsus.map(() => nanoid());
       const itemCopyIds = targetItems.map(() => nanoid());
       const receipt = await runStaffAuditTransaction(

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
+import { VILLAGE_SYNDICATE_ID } from "@/drizzle/constants";
 import {
   actionLog,
   item,
   jutsu,
+  sageMode,
   staffAudit,
   userData,
   userItem,
@@ -11,7 +13,10 @@ import {
   village,
 } from "@/drizzle/schema";
 import * as actualModerator from "@/libs/moderator";
+import { clearKageCandidateElderPosition } from "@/queries/kage";
+import { updateUserDataForLeaveVillage } from "@/queries/village";
 import { profileRouter } from "@/server/api/routers/profile";
+import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import { type UpdateUserInput, updateUserSchema } from "@/validators/user";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
@@ -51,6 +56,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     stubRateLimitTransport();
     await resetTables(
       staffAudit,
+      sageMode,
       actionLog,
       userItem,
       userJutsu,
@@ -316,6 +322,277 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
         ?.isElder,
     ).toBe(false);
+  });
+  it.each([
+    [null, null, null, null],
+    ["hidden", "hidden", null, null],
+    ["visible", "visible", "visible", "visible"],
+    [null, "hidden", null, null],
+    ["hidden", null, null, null],
+    ["hidden", "hidden2", null, null],
+    [null, "visible", null, "visible"],
+    ["visible", null, "visible", null],
+    ["hidden", "visible", null, "visible"],
+    ["visible", "hidden", "visible", null],
+    ["visible", "visible2", "visible", "visible2"],
+  ])(
+    "redacts the public Sage Mode diff for %s to %s",
+    async (before, after, publicBefore, publicAfter) => {
+      const db = await getTestDatabase();
+      await db.insert(sageMode).values(
+        ["hidden", "hidden2", "visible", "visible2"].map((id) => ({
+          id,
+          name: id,
+          image: "image",
+          description: "mode",
+          hidden: id.startsWith("hidden"),
+        })),
+      );
+      await db
+        .update(userData)
+        .set({ sageModeId: before })
+        .where(eq(userData.userId, OWNER));
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({ sageModeId: after }),
+      });
+      expect(result.success).toBe(true);
+      const ledger = await (await callerFor(staffAuditRouter, "anonymous")).getEvents({
+        limit: 20,
+      });
+      const changes = ledger.data[0]?.changes.filter(
+        (change) => change.field === "sageModeId",
+      );
+      expect(changes).toEqual(
+        publicBefore === publicAfter
+          ? []
+          : [{ field: "sageModeId", before: publicBefore, after: publicAfter }],
+      );
+      expect(JSON.stringify(ledger)).not.toContain('"hidden');
+    },
+  );
+
+  it.each([false, true])(
+    "rejects succession during Elder removal with inventory changes %s",
+    async (withInventory) => {
+      const db = await getTestDatabase();
+      const before = await inventory();
+      await db
+        .update(userData)
+        .set({ isElder: true })
+        .where(eq(userData.userId, OWNER));
+      vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+        async () => {
+          await clearKageCandidateElderPosition(db, { userId: OWNER });
+          return { allowUpdate: true, comment: "" };
+        },
+      );
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({
+          isElder: false,
+          rankedLp: 15,
+          ...(withInventory ? { items: [] } : {}),
+        }),
+      });
+      expect(result.success).toBe(false);
+      expect(await inventory()).toEqual(before);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+      ).toMatchObject({ rankedLp: 0, staffAccount: true, isElder: false });
+      expect(
+        (await db.query.staffAudit.findMany()).filter((row) => row.appliedAt),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each([false, true])(
+    "rejects a stale source village with inventory changes %s",
+    async (withInventory) => {
+      const db = await getTestDatabase();
+      const before = await inventory();
+      await db
+        .insert(village)
+        .values({ id: "destination", name: "Destination", sector: 2, kageId: STAFF });
+      vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+        async () => {
+          await updateUserDataForLeaveVillage(
+            db,
+            { villagePrestige: 0, rank: "GENIN" },
+            { userId: OWNER },
+          );
+          return { allowUpdate: true, comment: "" };
+        },
+      );
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({
+          villageId: "destination",
+          ...(withInventory ? { items: [] } : {}),
+        }),
+      });
+      expect(result.success).toBe(false);
+      expect(await inventory()).toEqual(before);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+      ).toMatchObject({ villageId: VILLAGE_SYNDICATE_ID, staffAccount: true });
+      expect(
+        (await db.query.staffAudit.findMany()).filter((row) => row.appliedAt),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each([false, true])(
+    "guards a null source village against a concurrent departure %s",
+    async (departed) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ villageId: null })
+        .where(eq(userData.userId, OWNER));
+      await db
+        .insert(village)
+        .values({ id: "destination", name: "Destination", sector: 2, kageId: STAFF });
+      if (departed)
+        vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+          async () => {
+            await updateUserDataForLeaveVillage(
+              db,
+              { villagePrestige: 0, rank: "GENIN" },
+              { userId: OWNER },
+            );
+            return { allowUpdate: true, comment: "" };
+          },
+        );
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({ villageId: "destination" }),
+      });
+      expect(result.success).toBe(!departed);
+      expect(
+        (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+          ?.villageId,
+      ).toBe(departed ? VILLAGE_SYNDICATE_ID : "destination");
+      if (!departed)
+        expect((await db.query.staffAudit.findFirst())?.changes).toContainEqual({
+          field: "villageId",
+          before: null,
+          after: "destination",
+        });
+    },
+  );
+
+  it("omits a village assignment when null resolves to the current Syndicate", async () => {
+    const db = await getTestDatabase();
+    await db.insert(village).values({
+      id: VILLAGE_SYNDICATE_ID,
+      name: "Syndicate",
+      type: "OUTLAW",
+      kageId: STAFF,
+      sector: 2,
+    });
+    await db
+      .update(userData)
+      .set({ villageId: VILLAGE_SYNDICATE_ID, isOutlaw: true })
+      .where(eq(userData.userId, OWNER));
+    expect(
+      (
+        await (
+          await callerFor(profileRouter, STAFF)
+        ).updateUser({ id: OWNER, data: editData({ villageId: null }) })
+      ).success,
+    ).toBe(true);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+        ?.villageId,
+    ).toBe(VILLAGE_SYNDICATE_ID);
+    expect(
+      (await db.query.staffAudit.findFirst())?.changes.some(
+        (change) => change.field === "villageId",
+      ),
+    ).toBe(false);
+  });
+
+  it.each([2000, 2001])(
+    "bounds the assembled asset set at %s mixed grants and removals",
+    async (count) => {
+      const db = await getTestDatabase();
+      const before = await inventory();
+      await insertItems([{ id: "new-item", name: "New item" }]);
+      await insertJutsus([
+        { id: "new-jutsu", name: "New Jutsu", requiredRank: "GENIN" },
+      ]);
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({
+          items: Array(count - 2).fill("new-item"),
+          jutsus: ["inventory-jutsu", "new-jutsu"],
+        }),
+      });
+      expect(result.success).toBe(count === 2000);
+      if (count === 2000) {
+        expect((await db.query.staffAudit.findFirst())?.assets).toHaveLength(2000);
+        expect((await inventory()).items).toHaveLength(1998);
+      } else {
+        expect(result.message).toContain("2000");
+        expect(await inventory()).toEqual(before);
+        expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+        expect(
+          (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+            ?.staffAccount,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it("canonicalizes repeated jutsu requests into one owned copy and receipt asset", async () => {
+    const db = await getTestDatabase();
+    await insertJutsus([{ id: "new-jutsu", name: "New Jutsu", requiredRank: "GENIN" }]);
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({
+        jutsus: ["inventory-jutsu", "new-jutsu", "new-jutsu"],
+        rankedLp: 15,
+      }),
+    });
+    expect(result.success).toBe(true);
+    const copies = (await inventory()).jutsus.filter(
+      (row) => row.jutsuId === "new-jutsu",
+    );
+    expect(copies).toHaveLength(1);
+    expect((await db.query.staffAudit.findFirst())?.assets).toMatchObject([
+      { definitionId: "new-jutsu", instanceId: copies[0]?.id, quantity: 1 },
+    ]);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+        ?.rankedLp,
+    ).toBe(15);
+  });
+
+  it("rolls back a jutsu grant that loses to a concurrent grant", async () => {
+    const db = await getTestDatabase();
+    await insertJutsus([{ id: "new-jutsu", name: "New Jutsu", requiredRank: "GENIN" }]);
+    vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+      async () => {
+        await db
+          .insert(userJutsu)
+          .values({ id: "concurrent-copy", userId: OWNER, jutsuId: "new-jutsu" });
+        return { allowUpdate: true, comment: "" };
+      },
+    );
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ jutsus: ["inventory-jutsu", "new-jutsu"], rankedLp: 15 }),
+    });
+    expect(result.success).toBe(false);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
+        ?.rankedLp,
+    ).toBe(0);
+    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+    expect(
+      (await inventory()).jutsus.find((row) => row.jutsuId === "new-jutsu")?.id,
+    ).toBe("concurrent-copy");
   });
 });
 

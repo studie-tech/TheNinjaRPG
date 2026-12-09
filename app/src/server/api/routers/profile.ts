@@ -457,7 +457,7 @@ import {
   spriteAccessoriesValidator,
   starterClothingValidator,
 } from "@/validators/spriteWardrobe";
-import type { StaffAuditAssets } from "@/validators/staffAudit";
+import { STAFF_AUDIT_MAX_ASSETS, type StaffAuditAssets } from "@/validators/staffAudit";
 import {
   createAssignedExperienceSchema,
   getPublicUsersSchema,
@@ -1703,7 +1703,7 @@ export const profileRouter = createTRPCRouter({
       // Prepare jutsu & item id arrays for permission checks and later DB update
       const oldJutsuIds = target.jutsus.map((j) => j.jutsuId);
       // Omitted ownership lists leave inventory untouched; an explicit [] clears it.
-      const newJutsuIds = input.data.jutsus ?? oldJutsuIds;
+      const newJutsuIds = [...new Set(input.data.jutsus ?? oldJutsuIds)];
       const oldItemIds = target.items.map((i) => i.itemId);
       const newItemIds = input.data.items ?? oldItemIds;
 
@@ -1814,6 +1814,18 @@ export const profileRouter = createTRPCRouter({
         oldItemIds,
         newItemIds,
       });
+      const assetCount =
+        contentChanges.insertedItemIds.length +
+        contentChanges.insertedJutsuIds.length +
+        target.items.filter((row) => contentChanges.deletedItemIds.includes(row.itemId))
+          .length +
+        target.jutsus.filter((row) =>
+          contentChanges.deletedJutsuIds.includes(row.jutsuId),
+        ).length;
+      if (assetCount > STAFF_AUDIT_MAX_ASSETS)
+        return errorResponse(
+          `Change at most ${STAFF_AUDIT_MAX_ASSETS} owned copies at a time.`,
+        );
       // Calculate diff
       delete input.data.jutsus;
       delete input.data.items;
@@ -1843,7 +1855,17 @@ export const profileRouter = createTRPCRouter({
         sourceId: target.userId,
         reason: input.data.reason,
         changes: [
-          ...buildStaffProfileAuditChanges(target, input.data),
+          ...buildStaffProfileAuditChanges(
+            {
+              ...target,
+              sageModeId: target.sageMode?.hidden ? null : target.sageModeId,
+            },
+            {
+              ...input.data,
+              villageId: villageChanged ? input.data.villageId : undefined,
+              sageModeId: sageExists?.hidden ? null : input.data.sageModeId,
+            },
+          ),
           ...(bloodlineChanged && target.bloodrightSpent
             ? [
                 {
@@ -3028,8 +3050,8 @@ export const computeUserContentChanges = async (props: {
 
   // The diff is positional (deep-object-diff walks array indices), so compare
   // and render in a canonical order — without mutating the caller's arrays.
-  const oldJutsuIds = props.oldJutsuIds.slice().sort();
-  const newJutsuIds = props.newJutsuIds.slice().sort();
+  const oldJutsuIds = [...new Set(props.oldJutsuIds)].sort();
+  const newJutsuIds = [...new Set(props.newJutsuIds)].sort();
   const oldItemIds = props.oldItemIds.slice().sort();
   const newItemIds = props.newItemIds.slice().sort();
 

@@ -6,6 +6,7 @@ import {
   staffApplication,
   staffApplicationApproval,
   staffAudit,
+  storeUserIdAlias,
   userData,
   userItem,
   userJutsu,
@@ -31,12 +32,12 @@ export const adjustItemWithAudit = (
   client: Pick<DrizzleClient, "execute">,
   id: string,
   input: { userItemId: string; userId: string; level: number },
-  owned: { level: number; experience: number; quantity: number },
+  owned: { itemId: string; level: number; experience: number; quantity: number },
 ) =>
   client.execute(sql`UPDATE ${userItem}
     INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.targetId} = ${userItem.userId} AND ${staffAudit.appliedAt} IS NULL
     SET ${userItem.level} = ${input.level}, ${userItem.updatedAt} = ${nextSnapshotSql(userItem.updatedAt)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-    WHERE ${and(eq(userItem.id, input.userItemId), eq(userItem.userId, input.userId), eq(userItem.level, owned.level), eq(userItem.experience, owned.experience), eq(userItem.quantity, owned.quantity), sql`${userItem.quantity} > 0`)}`);
+    WHERE ${and(eq(userItem.id, input.userItemId), eq(userItem.userId, input.userId), eq(userItem.itemId, owned.itemId), eq(userItem.level, owned.level), eq(userItem.experience, owned.experience), eq(userItem.quantity, owned.quantity), sql`${userItem.quantity} > 0`)}`);
 
 /** Owned-jutsu version guards keep the public before/after snapshot truthful under concurrent training. */
 export const adjustJutsuWithAudit = (
@@ -74,7 +75,8 @@ export const transferBankWithAudit = (
     INNER JOIN ${bankTransfers} t ON t.receiptId = s.id AND t.senderId = a.userId AND t.receiverId = b.userId AND t.amount = ${amount} AND t.completedAt IS NULL
     SET a.bank = a.bank - ${amount}, b.bank = b.bank + ${amount}, s.appliedAt = CURRENT_TIMESTAMP(3), t.completedAt = CURRENT_TIMESTAMP(3)
     WHERE a.userId = ${senderId} AND a.userId <> b.userId AND a.bank >= ${amount} AND b.bank <= ${RYO_CAP - amount}
-      AND a.isBanned = false AND a.status <> 'BATTLE'`);
+      AND a.isBanned = false AND a.status <> 'BATTLE'
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))`);
 
 /** Experience and its companion share are credited with the same receipt. */
 export const awardExperienceWithAudit = (
