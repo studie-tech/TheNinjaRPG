@@ -329,6 +329,44 @@ const buttonTexts = (view: ReturnType<typeof render>) =>
     (node) => node.textContent,
   );
 
+describe("battle timeout recovery", () => {
+  it.each([
+    [true, "player", 0],
+    [false, "player", 1],
+    [true, "opponent", 1],
+  ] as const)(
+    "reconciles expired turns only when needed (guided %s, actor %s)",
+    (guided, activeUserId, reads) => {
+      const intervals: { callback: () => void; delay?: number }[] = [];
+      const originalInterval = globalThis.setInterval;
+      vi.spyOn(globalThis, "setInterval").mockImplementation(((
+        callback: () => void,
+        delay?: number,
+      ) => {
+        intervals.push({ callback, delay });
+        return originalInterval(callback, delay);
+      }) as typeof setInterval);
+      const now = Date.now();
+      const battle = makeBattle({
+        activeUserId,
+        createdAt: new Date(now - 300_000),
+        roundStartAt: new Date(now - 120_000),
+      });
+      battle.extraState.tutorialGuided = guided;
+      battle.usersState = battle.usersState.filter((user) => user.userId !== "minion");
+      if (activeUserId === "opponent") {
+        battle.usersState.find((user) => user.userId === activeUserId)!.isAi = true;
+      }
+      mount({ battle, result: null, isPending: false });
+      const driver = intervals.find((interval) => interval.delay === 200);
+      expect(driver).toBeDefined();
+      act(() => driver!.callback());
+      expect(state.invalidateBattle).toHaveBeenCalledTimes(reads);
+      expect(state.perform).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("direct End Turn controls", () => {
   const playersTurn = () => makeBattle({ activeUserId: "player" });
 

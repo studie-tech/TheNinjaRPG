@@ -684,15 +684,11 @@ const Combat: React.FC<CombatProps> = (props) => {
         !combat.scene.current?.isPresenting()
       ) {
         const now = Date.now();
-        const { actor, changedActor, puppetPhaseExpired } = calcActiveUser(
-          battleRef.current,
-          suid,
-          timeDiff,
-          {
+        const { actor, changedActor, puppetPhaseExpired, isUntimedTurn } =
+          calcActiveUser(battleRef.current, suid, timeDiff, {
             precomputedUserId: controlledActorId,
             precomputedActions: precomputedActionsRef.current,
-          },
-        );
+          });
         // Scenario 1: a pure AI's turn -> auto-act. Gate on the SAME predicate the
         // server authorizes with (getTurnControl.isAITurn = isAi && !isPiloted), so
         // we never auto-fire for a piloted summon or human-controlled puppet — mine
@@ -719,14 +715,18 @@ const Combat: React.FC<CombatProps> = (props) => {
           }
         } else if (now - lastBattleCheckRef.current >= BATTLE_CHECK_MS) {
           lastBattleCheckRef.current = now;
-          // Scenario 2: the round timer (COMBAT_SECONDS) elapsed after the lobby, the active actor changed, or a puppet phase expired - refetch
+          // Untimed tutorial turns need no timeout read; handoffs still reconcile.
           const updatePassed =
             Date.now() - timeDiff - battleRef.current.roundStartAt.getTime();
           const createPassed =
             Date.now() - timeDiff - battleRef.current.createdAt.getTime();
           const check1 = updatePassed > COMBAT_SECONDS * 1000;
           const check2 = createPassed > (COMBAT_LOBBY_SECONDS + COMBAT_SECONDS) * 1000;
-          if ((check1 && check2) || changedActor || puppetPhaseExpired) {
+          if (
+            (!isUntimedTurn && check1 && check2) ||
+            changedActor ||
+            puppetPhaseExpired
+          ) {
             battleRef.current.roundStartAt = new Date();
             void utils.combat.getBattle.invalidate();
           }
