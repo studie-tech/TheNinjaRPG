@@ -214,7 +214,10 @@ export const computeWarOutcome = (
         !defenderLost &&
         current.attackerWarHealth === current.defenderWarHealth));
   const winnerId = isRaid
-    ? defenderLost && !attackerLost
+    ? (defenderLost && !attackerLost) ||
+      (!attackerLost &&
+        !defenderLost &&
+        current.attackerWarHealth > current.defenderWarHealth)
       ? current.attackerVillageId
       : current.defenderVillageId
     : (attackerLost && !defenderLost) ||
