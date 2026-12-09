@@ -462,8 +462,6 @@ export const miscRouter = createTRPCRouter({
         reason: input.reason,
       }));
 
-      if (!(input.reputationAmount || input.moneyAmount))
-        return errorResponse("Choose a non-zero reward");
       // Variable receipt/reward inserts cannot be coupled to every recipient with a single UPDATE.
       let credited: { rowsAffected: number };
       try {

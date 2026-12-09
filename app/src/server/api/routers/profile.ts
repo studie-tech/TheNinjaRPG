@@ -1896,27 +1896,7 @@ export const profileRouter = createTRPCRouter({
       } else {
         const receipt = await runStaffAuditTransaction(
           ctx.drizzle,
-          {
-            actorId: ctx.userId,
-            actorRole: user.role,
-            targetId: target.userId,
-            kind: "PROFILE_EDIT",
-            sourceId: target.userId,
-            reason: input.data.reason,
-            changes: [
-              ...buildStaffProfileAuditChanges(target, input.data),
-              ...(bloodlineChanged && target.bloodrightSpent
-                ? [
-                    {
-                      field: "seichiSilver" as const,
-                      effect: "delta" as const,
-                      before: null,
-                      after: target.bloodrightSpent,
-                    },
-                  ]
-                : []),
-            ],
-          },
+          auditInput,
           async (tx, receiptId) => {
             requireStaffAuditWrite(
               (
