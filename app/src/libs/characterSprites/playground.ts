@@ -75,7 +75,9 @@ export const wearCharacterDesign = (
           ? accessorySlot
           : category === "arms"
             ? `wardrobe-arms-${config.replacesBodyParts?.includes("hands") ? "hands" : config.replacesBodyParts?.includes("upper-arms") ? "upper" : "lower"}`
-            : `wardrobe-${category}`);
+            : category === "bottoms"
+              ? `wardrobe-bottoms-${bottomBodyPart(config)}`
+              : `wardrobe-${category}`);
   const previous = recipe.layers.find((layer) => layer.slot === slot);
   const linked = recipe.layers.find(
     (layer) => layer.slot === (category === "beard" ? "hair" : "body"),
@@ -109,12 +111,19 @@ export const wearCharacterDesign = (
       return !(other.replacesBodyParts ?? []).some((part) =>
         config.replacesBodyParts?.includes(part),
       );
+    if (category === "bottoms" && otherCategory === "bottoms")
+      return bottomBodyPart(config) !== bottomBodyPart(other);
     if (category !== "accessories" && otherCategory === category) return false;
     return (
       !(
         category === "outfits" &&
         ["tops", "bottoms", "footwear", "arms", "outfits"].includes(otherCategory)
-      ) && !(["tops", "bottoms"].includes(category) && otherCategory === "outfits")
+      ) &&
+      !(
+        (category === "tops" ||
+          (category === "bottoms" && bottomBodyPart(config) === "hips")) &&
+        otherCategory === "outfits"
+      )
     );
   });
   if (layers.length >= 32) return recipe;
@@ -133,6 +142,12 @@ export const wearCharacterDesign = (
     ],
   };
 };
+
+/** Calf assemblies and complete leg clothing retain independent wardrobe destinations. */
+const bottomBodyPart = (config: CharacterDesignConfig) =>
+  config.replacementSlots.includes("legs") || config.replacesBodyParts?.includes("hips")
+    ? "hips"
+    : "legs";
 
 /** Start with the game's uncovered outfit; playground drafts never change the staff character. */
 export const defaultCharacterPlaygroundRecipe = (): CharacterPlaygroundRecipe => {
