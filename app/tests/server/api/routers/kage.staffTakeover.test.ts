@@ -43,6 +43,40 @@ describeWithDatabase("staff kage takeover", () => {
     ]);
   });
 
+  it("keeps the sitting kage's tenure, schedule and ledger unchanged", async () => {
+    const db = await getTestDatabase();
+    const leaderUpdatedAt = new Date("2020-01-01T00:00:00Z");
+    const kageSchedule = {
+      kageId: "staff",
+      tenure: leaderUpdatedAt.toISOString(),
+      windows: [{ day: 1, hour: 12 }],
+      publishedAt: leaderUpdatedAt.toISOString(),
+      missedStarts: 0,
+      paused: false,
+      observedAt: leaderUpdatedAt.toISOString(),
+    };
+    await db.update(village).set({ kageId: "staff", leaderUpdatedAt, kageSchedule });
+    const before = await db.query.userData.findFirst({
+      where: eq(userData.userId, "staff"),
+    });
+    const result = await (await callerFor(kageRouter, "staff")).takeKage({
+      reason: "Keep the current appointment",
+    });
+    expect(result).toMatchObject({
+      success: false,
+      message: "You are already the kage",
+    });
+    expect(await db.query.village.findFirst()).toMatchObject({
+      leaderUpdatedAt,
+      kageSchedule,
+    });
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "staff") }),
+    ).toEqual(before);
+    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
+    expect(await db.query.actionLog.findMany()).toHaveLength(0);
+  });
+
   it("seats the staff member without touching the outgoing kage's prestige", async () => {
     const caller = await callerFor(kageRouter, "staff");
     const result = await caller.takeKage({ reason: "Testing village wars" });

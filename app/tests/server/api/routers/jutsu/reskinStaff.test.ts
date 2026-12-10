@@ -13,6 +13,7 @@ import {
   jutsu,
   jutsuReskin,
   staffAudit,
+  storeUserIdAlias,
   userData,
   userJutsu,
 } from "@/drizzle/schema";
@@ -23,6 +24,7 @@ import {
 } from "@/queries/jutsu";
 import { unlinkStaffAuditUser } from "@/queries/staffAudit";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
+import { DELETED_STORE_USER_PREFIX } from "@/server/utils/purchases/storeIdentity";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import type { JutsuReskinUpdateSchema } from "@/validators/jutsu";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
@@ -84,7 +86,15 @@ const readUserJutsu = async (id: string) => {
 
 describeWithDatabase("jutsu reskin staff editing against a real MySQL", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, actionLog, jutsuReskin, userJutsu, jutsu, userData);
+    await resetTables(
+      storeUserIdAlias,
+      staffAudit,
+      actionLog,
+      jutsuReskin,
+      userJutsu,
+      jutsu,
+      userData,
+    );
     await insertUsers([
       { userId: STAFF, username: "Staff", role: "CONTENT" },
       { userId: OWNER, username: "Owner" },
@@ -297,6 +307,74 @@ describeWithDatabase("jutsu reskin staff editing against a real MySQL", () => {
           ).success,
         ).toBe(false);
         expect((await readReskin())?.userId).toBe(OTHER);
+        expect((await readUserJutsu("required-copy"))?.reskinId).toBeNull();
+        expect(
+          (await db.query.staffAudit.findMany()).every((row) => row.appliedAt === null),
+        ).toBe(true);
+      },
+    );
+
+    it.each([false, true])(
+      "repairs an absent owner's reskin with only the recipient receipt (tombstone: %s)",
+      async (tombstone) => {
+        const db = await getTestDatabase();
+        const formerOwner = "deleted-former-owner";
+        await db.insert(jutsuReskin).values(reskinRow({ userId: formerOwner }));
+        await db
+          .insert(userJutsu)
+          .values({ id: "required-copy", userId: OWNER, jutsuId: "jutsu-a" });
+        if (tombstone)
+          await db.insert(storeUserIdAlias).values({
+            oldUserId: formerOwner,
+            newUserId: `${DELETED_STORE_USER_PREFIX}retired`,
+          });
+        expect(
+          (
+            await (
+              await caller(STAFF)
+            ).updateReskin({ reskinId: "reskin-1", data: updateData() })
+          ).success,
+        ).toBe(true);
+        expect((await readReskin())?.userId).toBe(OWNER);
+        expect((await readUserJutsu("required-copy"))?.reskinId).toBe("reskin-1");
+        const receipts = await db.query.staffAudit.findMany();
+        expect(receipts).toHaveLength(1);
+        expect(receipts[0]).toMatchObject({
+          targetId: OWNER,
+          appliedAt: expect.any(Date),
+        });
+        expect(JSON.stringify(receipts)).not.toContain(formerOwner);
+      },
+    );
+
+    it.each(["reappearance", "rename"])(
+      "rejects absent-owner repair after former owner %s",
+      async (race) => {
+        const db = await getTestDatabase();
+        const formerOwner = "absent-former-owner";
+        await db.insert(jutsuReskin).values(reskinRow({ userId: formerOwner }));
+        await db
+          .insert(userJutsu)
+          .values({ id: "required-copy", userId: OWNER, jutsuId: "jutsu-a" });
+        vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+          async () => {
+            if (race === "reappearance")
+              await insertUsers([{ userId: formerOwner, username: "Reappeared" }]);
+            else
+              await db
+                .insert(storeUserIdAlias)
+                .values({ oldUserId: formerOwner, newUserId: "renamed-owner" });
+            return { allowUpdate: true, comment: "" };
+          },
+        );
+        expect(
+          (
+            await (
+              await caller(STAFF)
+            ).updateReskin({ reskinId: "reskin-1", data: updateData() })
+          ).success,
+        ).toBe(false);
+        expect((await readReskin())?.userId).toBe(formerOwner);
         expect((await readUserJutsu("required-copy"))?.reskinId).toBeNull();
         expect(
           (await db.query.staffAudit.findMany()).every((row) => row.appliedAt === null),

@@ -60,6 +60,7 @@ import type {
   ActionReadiness,
   ActionReadinessWrite,
 } from "@/server/utils/actionReadiness";
+import { DELETED_STORE_USER_PREFIX } from "@/server/utils/purchases/storeIdentity";
 import { clampActionLogText } from "@/utils/actionLog";
 import { calculateContentDiff } from "@/utils/diff";
 import { DAY_S, getNextUserSnapshotAt, secondsFromDate } from "@/utils/time";
@@ -1221,7 +1222,7 @@ export const insertActionLogForUpdateReskin = (
     relatedImage: reskin.image,
   });
 
-/** Commit the reskin revision, owner, required attachment, obsolete detachments and both receipts in one guarded statement. */
+/** Commit the reskin revision, owner, attachments and live participants' receipts in one guarded statement. */
 export const updateJutsuReskinForUpdateReskin = (
   client: Pick<DrizzleClient, "execute">,
   targetUser: { userId: string },
@@ -1235,7 +1236,7 @@ export const updateJutsuReskinForUpdateReskin = (
     updatedAt: Date;
     jutsu: { id: string; updatedAt: Date; hidden: boolean } | null;
   },
-  receipts: { target: string; previous: string },
+  receipts: { target: string; previous: string | null },
   attachment: {
     attached: boolean;
     copy: { id: string; reskinId: string | null; updatedAt: Date } | null;
@@ -1271,8 +1272,8 @@ export const updateJutsuReskinForUpdateReskin = (
     LEFT JOIN ${jutsu} ${sql.identifier("reskinPreviousDefinition")} ON ${previousDefinition.id} = ${reskin.jutsuId}
     JOIN ${staffAudit} ON ${staffAudit.id} = ${receipts.target} AND ${staffAudit.targetId} = ${targetUser.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}
-    JOIN ${staffAudit} ${sql.identifier("previousReskinAudit")} ON ${previous.id} = ${receipts.previous} AND ${previous.targetId} = ${jutsuReskin.userId} AND ${previous.actorId} = ${staffAudit.actorId} AND ${previous.appliedAt} IS NULL
-    JOIN ${userData} ${sql.identifier("previousReskinOwner")} ON ${oldOwner.userId} = ${previous.targetId}
+    LEFT JOIN ${staffAudit} ${sql.identifier("previousReskinAudit")} ON ${previous.id} = ${receipts.previous} AND ${previous.targetId} = ${jutsuReskin.userId} AND ${previous.actorId} = ${staffAudit.actorId} AND ${previous.appliedAt} IS NULL
+    LEFT JOIN ${userData} ${sql.identifier("previousReskinOwner")} ON ${oldOwner.userId} = ${reskin.userId}
     LEFT JOIN ${userJutsu} ${sql.identifier("reskinTargetCopy")} ON ${copy.id} = ${attachment.attached ? (attachment.copy?.id ?? null) : null}
       AND ${copy.userId} = ${targetUser.userId} AND ${copy.jutsuId} = ${targetJutsu.id}
     LEFT JOIN ${userJutsu} ${sql.identifier("reskinReviewedCopy")} ON ${reviewedCopy.userId} = ${targetUser.userId} AND ${reviewedCopy.jutsuId} = ${targetJutsu.id}
@@ -1290,7 +1291,9 @@ export const updateJutsuReskinForUpdateReskin = (
       ${attachment.copy ? sql`AND ${and(eq(reviewedCopy.id, attachment.copy.id), eq(reviewedCopy.updatedAt, attachment.copy.updatedAt), attachment.copy.reskinId === null ? isNull(reviewedCopy.reskinId) : eq(reviewedCopy.reskinId, attachment.copy.reskinId))}` : sql`AND ${reviewedCopy.id} IS NULL`}
       ${attachment.wasAttached ? sql`AND ${ownerCopy.id} IS NOT NULL` : sql`AND ${ownerCopy.id} IS NULL`}
       AND ${reskin.jutsu ? and(eq(previousDefinition.updatedAt, reskin.jutsu.updatedAt), eq(previousDefinition.hidden, reskin.jutsu.hidden)) : isNull(previousDefinition.id)}
-      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${previous.targetId})`);
+      AND ${receipts.previous ? sql`${previous.id} IS NOT NULL AND ${oldOwner.userId} IS NOT NULL` : sql`${oldOwner.userId} IS NULL`}
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${reskin.userId}
+        ${receipts.previous ? sql`` : sql`AND LEFT(${storeUserIdAlias.newUserId}, ${DELETED_STORE_USER_PREFIX.length}) <> BINARY ${DELETED_STORE_USER_PREFIX}`})`);
 };
 
 /** Build the `actionLog` insert for `updateReskin`. */

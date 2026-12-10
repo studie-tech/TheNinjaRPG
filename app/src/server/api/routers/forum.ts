@@ -1394,10 +1394,14 @@ export const forumRouter = createTRPCRouter({
         async (tx, receiptId) => {
           const grantsAdministration =
             input.scope === "GLOBAL" &&
-            [
-              ...(input.remove ? [] : permissions),
-              ...(existing?.permissions ?? []),
-            ].some((capability) => capability === "manage" || capability === "purge");
+            (["manage", "purge"] as const).some(
+              (capability) =>
+                (!input.remove &&
+                  permissions.includes(capability) &&
+                  !denies.includes(capability)) ||
+                (existing?.permissions.includes(capability) &&
+                  !existing.denies.includes(capability)),
+            );
           await q.trackForumPrivilegeParticipants(
             tx,
             ctx.userId,

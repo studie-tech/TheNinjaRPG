@@ -1319,7 +1319,20 @@ export const updateBloodline = async (
     repCost,
     user,
     updatedAt,
-    extra,
+    {
+      ...extra,
+      where: and(
+        extra?.where,
+        // Receipt-free purchases require the account to remain outside staff tracking.
+        !shouldAudit
+          ? and(
+              eq(userData.role, "USER"),
+              eq(userData.staffAccount, false),
+              eq(userData.staffAuditTracked, false),
+            )
+          : undefined,
+      ),
+    },
     receipt ?? undefined,
   );
   if (!updateResult.rowsAffected) {

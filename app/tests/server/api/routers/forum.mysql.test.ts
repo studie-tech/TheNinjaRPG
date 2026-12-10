@@ -1385,6 +1385,89 @@ describeWithDatabase(
       expect((await moderator.administration({ query: id }))?.logs).toEqual([]);
       expect(await listForumAudit(db, [], id)).toEqual([]);
     });
+    it.each(["manage", "purge"] as const)(
+      "keeps denied global %s recipients untracked through replacement and removal",
+      async (capability) => {
+        const db = await getTestDatabase();
+        const admin = await client(adminId);
+        const input = {
+          userId: playerId,
+          scope: "GLOBAL" as const,
+          scopeId: "*",
+          permissions: [capability],
+          denies: [capability],
+          reason: "Explicitly deny this capability",
+        };
+        expect((await admin.saveGrant(input)).success).toBe(true);
+        const grant = (await db.query.forumGrant.findMany()).find(
+          (row) => row.userId === playerId,
+        )!;
+        expect(
+          (await db.query.userData.findFirst({ where: eq(userData.userId, playerId) }))
+            ?.staffAuditTracked,
+        ).toBe(false);
+        expect(
+          (
+            await admin.saveGrant({
+              ...input,
+              id: grant.id,
+              permissions: ["read"],
+              denies: [],
+            })
+          ).success,
+        ).toBe(true);
+        expect(
+          (await db.query.userData.findFirst({ where: eq(userData.userId, playerId) }))
+            ?.staffAuditTracked,
+        ).toBe(false);
+        await db
+          .update(forumGrant)
+          .set({ permissions: [capability], denies: [capability] })
+          .where(eq(forumGrant.id, grant.id));
+        expect(
+          (await admin.saveGrant({ ...input, id: grant.id, remove: true })).success,
+        ).toBe(true);
+        expect(
+          (await db.query.userData.findFirst({ where: eq(userData.userId, playerId) }))
+            ?.staffAuditTracked,
+        ).toBe(false);
+      },
+    );
+
+    it.each(["manage", "purge"] as const)(
+      "tracks the revocation of effective global %s",
+      async (capability) => {
+        const db = await getTestDatabase();
+        await db.insert(forumGrant).values({
+          id: "effective-grant",
+          userId: playerId,
+          scope: "GLOBAL",
+          scopeId: "*",
+          permissions: [capability],
+          denies: [],
+        });
+        expect(
+          (
+            await (
+              await client(adminId)
+            ).saveGrant({
+              id: "effective-grant",
+              userId: playerId,
+              scope: "GLOBAL",
+              scopeId: "*",
+              permissions: [capability],
+              denies: [capability],
+              reason: "Revoke the effective capability",
+            })
+          ).success,
+        ).toBe(true);
+        expect(
+          (await db.query.userData.findFirst({ where: eq(userData.userId, playerId) }))
+            ?.staffAuditTracked,
+        ).toBe(true);
+      },
+    );
+
     it("does not track an ordinary grant recipient from forged removal permissions", async () => {
       const db = await getTestDatabase();
       await db.insert(forumGrant).values({

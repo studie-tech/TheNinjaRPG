@@ -223,6 +223,8 @@ export const kageRouter = createTRPCRouter({
       if (user.anbuId) return errorResponse("Cannot be kage while in ANBU");
       if (user.village?.type !== "VILLAGE") return errorResponse("Only for villages");
       if (!canTakeKage(user.role)) return errorResponse("Not staff");
+      if (user.village.kageId === user.userId)
+        return errorResponse("You are already the kage");
       const receipt = await prepareStaffAudit(ctx.drizzle, {
         actorId: user.userId,
         actorRole: user.role,

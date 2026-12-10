@@ -2511,7 +2511,7 @@ export const jutsuRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
 
-      // Ownership, attachments and both public receipts commit together under the same revision guard.
+      // Ownership, attachments and live participants' receipts share the revision guard.
       const correlationId = nanoid();
       const [targetReceipt, previousReceipt] = await Promise.all([
         prepareStaffAudit(ctx.drizzle, {
@@ -2544,7 +2544,7 @@ export const jutsuRouter = createTRPCRouter({
           ],
           reason,
         }),
-        ownerChanged
+        ownerChanged && reskin.user
           ? prepareStaffAudit(ctx.drizzle, {
               actorId: user.userId,
               actorRole: user.role,
@@ -2575,7 +2575,7 @@ export const jutsuRouter = createTRPCRouter({
             })
           : null,
       ]);
-      if (!targetReceipt || (ownerChanged && !previousReceipt))
+      if (!targetReceipt || (ownerChanged && reskin.user && !previousReceipt))
         return errorResponse("The account changed. Refresh and try again.");
       const assigned = await updateJutsuReskinForUpdateReskin(
         ctx.drizzle,
@@ -2583,7 +2583,10 @@ export const jutsuRouter = createTRPCRouter({
         targetJutsu,
         cosmetics,
         reskin,
-        { target: targetReceipt, previous: previousReceipt ?? targetReceipt },
+        {
+          target: targetReceipt,
+          previous: ownerChanged ? previousReceipt : targetReceipt,
+        },
         { attached, copy: targetUserJutsu ?? null, wasAttached },
       );
       if (assigned.rowsAffected === 0)

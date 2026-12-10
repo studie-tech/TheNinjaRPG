@@ -39,7 +39,8 @@ UPDATE `UserData` SET `staffAuditTracked` = true WHERE `role` <> 'USER' OR `staf
 -- Delegated forum administrators also hold staff privileges without a global role.
 UPDATE `UserData` SET `staffAuditTracked` = true WHERE `userId` IN
  (SELECT `userId` FROM `ForumGrant` WHERE `scope` = 'GLOBAL'
-  AND (JSON_CONTAINS(`permissions`, JSON_QUOTE('manage')) OR JSON_CONTAINS(`permissions`, JSON_QUOTE('purge'))));
+  AND ((JSON_CONTAINS(`permissions`, JSON_QUOTE('manage')) AND NOT JSON_CONTAINS(`denies`, JSON_QUOTE('manage')))
+    OR (JSON_CONTAINS(`permissions`, JSON_QUOTE('purge')) AND NOT JSON_CONTAINS(`denies`, JSON_QUOTE('purge')))));
 
 -- Materialize public history once so feed reads use the public chronological index.
 UPDATE `StaffAudit` s JOIN `UserData` u ON (u.userId = s.actorId OR u.userId = s.targetId) AND u.staffAuditTracked = true

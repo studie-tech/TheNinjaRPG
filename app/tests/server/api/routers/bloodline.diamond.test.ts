@@ -264,43 +264,46 @@ describeWithDatabase("Diamond bloodline swaps", () => {
     });
   });
 
-  it("restores the pre-Diamond bloodline once Diamond support ends", async () => {
-    expect((await swap("pick-a")).success).toBe(true);
-    const db = await getTestDatabase();
-    // Still Diamond: nothing to revert.
-    expect(await revertLapsedDiamondBloodlines(db)).toEqual({
-      reverted: 0,
-      cleared: 0,
-    });
-    await patch({ federalStatus: "GOLD" });
-    expect(await revertLapsedDiamondBloodlines(db)).toEqual({
-      reverted: 1,
-      cleared: 0,
-    });
-    expect(await readUser()).toMatchObject({
-      bloodlineId: "owned-line",
-      diamondBloodlineActive: false,
-      preDiamondBloodlineId: null,
-    });
-    expect(
-      await db.query.actionLog.findMany({
-        where: eq(actionLog.relatedMsg, "Diamond Bloodline Reverted"),
-      }),
-    ).toEqual([
-      expect.objectContaining({
-        userId,
-        relatedId: "owned-line",
-        changes: [
-          "Diamond Federal Support ended: bloodline reverted from pick-a to owned-line",
-        ],
-      }),
-    ]);
-    // Idempotent: the remembered bloodline is gone.
-    expect(await revertLapsedDiamondBloodlines(db)).toEqual({
-      reverted: 0,
-      cleared: 0,
-    });
-  });
+  it.each(["USER", "CONTENT"] as const)(
+    "restores the pre-Diamond bloodline once Diamond support ends for %s",
+    async (role) => {
+      expect((await swap("pick-a")).success).toBe(true);
+      const db = await getTestDatabase();
+      // Still Diamond: nothing to revert.
+      expect(await revertLapsedDiamondBloodlines(db)).toEqual({
+        reverted: 0,
+        cleared: 0,
+      });
+      await patch({ federalStatus: "GOLD", role, staffAuditTracked: role !== "USER" });
+      expect(await revertLapsedDiamondBloodlines(db)).toEqual({
+        reverted: 1,
+        cleared: 0,
+      });
+      expect(await readUser()).toMatchObject({
+        bloodlineId: "owned-line",
+        diamondBloodlineActive: false,
+        preDiamondBloodlineId: null,
+      });
+      expect(
+        await db.query.actionLog.findMany({
+          where: eq(actionLog.relatedMsg, "Diamond Bloodline Reverted"),
+        }),
+      ).toEqual([
+        expect.objectContaining({
+          userId,
+          relatedId: "owned-line",
+          changes: [
+            "Diamond Federal Support ended: bloodline reverted from pick-a to owned-line",
+          ],
+        }),
+      ]);
+      // Idempotent: the remembered bloodline is gone.
+      expect(await revertLapsedDiamondBloodlines(db)).toEqual({
+        reverted: 0,
+        cleared: 0,
+      });
+    },
+  );
 
   it("restores no bloodline when the player had none before Diamond", async () => {
     const db = await getTestDatabase();
