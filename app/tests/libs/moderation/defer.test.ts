@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
 import * as next from "next/server";
-import { deferModeration, deferReportPrediction } from "@/libs/moderation/defer";
+import * as accountContext from "@/libs/moderation/accountContext";
+import {
+  deferModeration,
+  deferReportPrediction,
+  deferReportReassessment,
+} from "@/libs/moderation/defer";
 import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import * as moderator from "@/libs/moderator";
 import * as reportQueries from "@/queries/reports";
@@ -56,7 +61,10 @@ describe("deferred moderation", () => {
     const createdAt = new Date("2026-01-01T00:00:00Z");
     deferModeration(client, { ...info, createdAt });
     await callbacks[0]!();
-    expect(moderate).toHaveBeenCalledWith(client, { ...info, createdAt });
+    expect(moderate).toHaveBeenCalledWith(
+      client,
+      expect.objectContaining({ ...info, createdAt, observedAt: expect.any(Date) }),
+    );
   });
 
   it("retains failure reporting until flushing completes without rejecting the background task", async () => {
@@ -77,7 +85,7 @@ describe("deferred moderation", () => {
     await new Promise<void>((resolve) => {
       setImmediate(resolve);
     });
-    expect(capture).toHaveBeenCalledWith(failure, {
+    expect(capture).toHaveBeenCalledWith(new Error("Deferred moderation failed"), {
       tags: { source: "deferredModeration", relationType: "comment" },
       extra: { relationId: "post" },
     });
@@ -91,8 +99,15 @@ describe("deferred moderation", () => {
 
 describe("deferred report prediction", () => {
   const evidence = { surface: "forum_comment" } as ModerationEvidence;
+  beforeEach(() => {
+    vi.spyOn(accountContext, "enrichModerationEvidence").mockResolvedValue(evidence);
+  });
   const prediction = {
-    decision: { createReport: "REPORT_CLEARED" as const, reasoning: "Ordinary" },
+    decision: {
+      outcome: "REPORT_CLEARED" as const,
+      missingEvidence: [],
+      reasoning: "Ordinary",
+    },
     aiInterpretation: "Summary",
   };
 
@@ -110,7 +125,12 @@ describe("deferred report prediction", () => {
     expect(decide).toHaveBeenCalledWith(client, evidence, {
       excludeReportId: "report",
     });
-    expect(store).toHaveBeenCalledWith(client, prediction, "report");
+    expect(store).toHaveBeenCalledWith(client, { ...prediction, evidence }, "report");
+    expect(accountContext.enrichModerationEvidence).toHaveBeenCalledWith(
+      client,
+      evidence,
+      { excludeReportId: "report" },
+    );
   });
 
   it("reports a failed prediction to Sentry and flushes without rejecting", async () => {
@@ -122,10 +142,60 @@ describe("deferred report prediction", () => {
     deferReportPrediction(client, evidence, "report");
     await expect(Promise.resolve(callbacks[0]!())).resolves.toBeUndefined();
     expect(store).not.toHaveBeenCalled();
-    expect(capture).toHaveBeenCalledWith(failure, {
-      tags: { source: "deferredReportPrediction", surface: "forum_comment" },
-      extra: { reportId: "report" },
-    });
+    expect(capture).toHaveBeenCalledWith(
+      new Error("Deferred report prediction failed"),
+      {
+        tags: { source: "deferredReportPrediction", surface: "forum_comment" },
+        extra: { reportId: "report" },
+      },
+    );
     expect(flush).toHaveBeenCalledWith(5000);
   });
 });
+
+it.each(["prediction", "reassessment"] as const)(
+  "keeps private write parameters out of %s telemetry",
+  async (operation) => {
+    const evidence = {
+      surface: "forum_comment",
+      target: {},
+      conversation: [],
+    } as unknown as ModerationEvidence;
+    vi.spyOn(accountContext, "enrichModerationEvidence").mockResolvedValue(evidence);
+    vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: {
+        outcome: "REPORT_CLEARED",
+        reasoning: "Ordinary",
+        missingEvidence: [],
+      },
+      aiInterpretation: "Summary",
+    });
+    vi.spyOn(reportQueries, "findUserReportWithUsers").mockResolvedValue({
+      id: "report",
+      status: "UNVIEWED",
+      reportedUserId: "subject",
+      infraction: { moderationEvidence: evidence },
+      createdAt: new Date(),
+    } as never);
+    const failure = new Error("SQL params: private-account-investigation");
+    const predictionWrite = vi
+      .spyOn(reportQueries, "updateUserReportForCreate")
+      .mockRejectedValue(failure as never);
+    const reassessmentWrite = vi
+      .spyOn(reportQueries, "updateUserReportReassessment")
+      .mockRejectedValue(failure as never);
+    const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+    vi.spyOn(Sentry, "flush").mockResolvedValue(true);
+    if (operation === "prediction") deferReportPrediction(client, evidence, "report");
+    else deferReportReassessment(client, "report");
+    await callbacks[0]!();
+    expect(
+      operation === "prediction" ? predictionWrite : reassessmentWrite,
+    ).toHaveBeenCalledTimes(1);
+    const captured = capture.mock.calls[0]?.[0] as Error;
+    expect(captured).not.toBe(failure);
+    expect(captured.message).not.toContain("private-account-investigation");
+    expect(captured.cause).toBeUndefined();
+    expect(capture.mock.calls[0]?.[1]).toHaveProperty("extra.reportId", "report");
+  },
+);

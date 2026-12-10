@@ -92,6 +92,7 @@ describe("splitQuotedReply", () => {
     const split = splitQuotedReply(`${quote}\n\n<p>add them to the blocklist xD</p>`);
     expect(split).toEqual({
       quotes: quote,
+      quoteBlocks: [quote],
       reply: "<p>add them to the blocklist xD</p>",
       authors: ["twix"],
     });
@@ -102,6 +103,7 @@ describe("splitQuotedReply", () => {
     const second = '<blockquote author="Neon" date="11/05/2026"><p>hi</p></blockquote>';
     expect(splitQuotedReply(`${quote}${second}<p>both</p>`)).toEqual({
       quotes: `${quote}${second}`,
+      quoteBlocks: [quote, second],
       reply: "<p>both</p>",
       authors: ["twix", "Neon"],
     });
@@ -112,9 +114,31 @@ describe("splitQuotedReply", () => {
       splitQuotedReply("<p>plain</p><blockquote>typed quote</blockquote>"),
     ).toEqual({
       quotes: "",
+      quoteBlocks: [],
       reply: "<p>plain</p><blockquote>typed quote</blockquote>",
       authors: [],
     });
+  });
+
+  it("requires raw server metadata only when moderation requests trusted attached quotes", () => {
+    const attached = buildQuoteBlock({
+      id: "source",
+      username: "Server author",
+      createdAt: new Date("2026-01-01"),
+      content: "Server quote",
+    });
+    const authored = sanitize(
+      '<blockquote author="A"><blockquote author="B">Nested</blockquote>Outer</blockquote><p>Reply</p>',
+    );
+    const split = splitQuotedReply(`${attached}${authored}`, {
+      serverAttachedOnly: true,
+    });
+    expect(split.quoteBlocks).toEqual([attached]);
+    expect(split.reply).toBe(authored);
+    expect(
+      splitQuotedReply(authored, { serverAttachedOnly: true }).quoteBlocks,
+    ).toEqual([]);
+    expect(splitQuotedReply(quote).quoteBlocks).toEqual([quote]);
   });
 });
 

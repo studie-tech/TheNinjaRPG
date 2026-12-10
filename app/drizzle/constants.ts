@@ -2030,7 +2030,7 @@ export const OPENAI_REVIEW_MODEL = "gpt-6-luna";
 /** OpenAI's moderation endpoint model, used as the text gate and for image screening. */
 export const OPENAI_OMNI_MODERATION_MODEL = "omni-moderation-latest";
 export const OPENAI_MODERATION_MODEL = "gpt-4o-mini";
-export const MODERATION_PROMPT_VERSION = "evidence-v1";
+export const MODERATION_PROMPT_VERSION = "evidence-v4";
 export const MODERATION_SCAN_RETENTION_DAYS = 90;
 export const OPENAI_REPORT_EMBEDDING_MODEL = "text-embedding-3-small";
 export const REPORT_EMBEDDING_DIMENSIONS = 1536;
@@ -3179,6 +3179,19 @@ export const repTradeLevelMessage = `You must reach level ${REP_TRADE_MIN_LEVEL}
 export const PARENTAL_MAX_APPROVED_PLAYERS = 50;
 
 export const REPORT_CONTEXT_WINDOW = 20;
+export const MODERATION_IMAGE_LIMIT = 4;
+export const MODERATION_BATTLE_ACTION_LIMIT = 100;
+export const MODERATION_TEXT_LIMIT = 12000;
+export const MODERATION_CONTEXT_TEXT_LIMIT = 48000;
+export const MODERATION_ACCOUNT_HISTORY_DAYS = 365;
+export const MODERATION_NETWORK_HISTORY_DAYS = 90;
+export const MODERATION_ACCOUNT_CASE_LIMIT = 20;
+export const MODERATION_ACCOUNT_REASON_LIMIT = 500;
+export const MODERATION_RESPONSE_LIMIT = 40;
+export const MODERATION_SUPPORT_LIMIT = 5;
+export const MODERATION_RELATED_ACCOUNT_LIMIT = 10;
+export const MODERATION_IDENTITY_LIMIT = 20;
+export const MODERATION_RELATED_BAN_LIMIT = 100;
 /** How long a report timeout silences the reported user. */
 export const REPORT_TIMEOUT_HOURS = 1;
 

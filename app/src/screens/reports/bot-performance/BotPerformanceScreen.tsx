@@ -260,7 +260,9 @@ export function BotPerformanceScreen() {
                       {summary.evaluated} reviewed reports with a timestamped original
                       prediction · {summary.excludedPredictions} reviewed reports
                       excluded because prediction provenance is missing. This is
-                      agreement on reported cases, not accuracy across game content.
+                      agreement on reported cases, not accuracy across game content.{" "}
+                      {summary.insufficientEvidence} predictions requested more evidence
+                      and are excluded from agreement.
                     </p>
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                       <Metric
@@ -502,6 +504,7 @@ const VERSION_COLUMNS = [
   { key: "scans", header: "Scan attempts", type: "string" },
   { key: "evaluated", header: "Reviewed predictions", type: "string" },
   { key: "agreement", header: "Agreement", type: "string" },
+  { key: "insufficientEvidence", header: "Needs evidence", type: "string" },
 ] as const;
 
 type Stats = RouterOutputs["reports"]["getModBotPerformance"];

@@ -67,6 +67,10 @@ export const buildModBotStats = (
               : "humanCleared"
             : "humanPending"
       ]++;
+      if (report.moderationOutcome === "INSUFFICIENT_EVIDENCE") {
+        bucket.insufficientEvidence++;
+        continue;
+      }
       if (!reviewed) continue;
       // Reports without a recorded original prediction (no predictedAt, promptVersion or
       // predictedStatus, or still UNVIEWED) cannot be evaluated.
@@ -142,6 +146,7 @@ const emptyCounts = () => ({
   unsupportedAction: 0,
   supportedClear: 0,
   excludedPredictions: 0,
+  insufficientEvidence: 0,
   scans: 0,
   flagged: 0,
   CHECKING: 0,
@@ -169,7 +174,7 @@ const withRates = (counts: Counts) => {
   };
 };
 type Counts = ReturnType<typeof emptyCounts>;
-type StatsReport = Pick<
+type StatsReport = { moderationOutcome?: string | null } & Pick<
   UserReport,
   | "createdAt"
   | "reporterUserId"

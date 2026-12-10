@@ -97,4 +97,50 @@ describeWithDatabase("conversation moderation context", () => {
       }
     },
   );
+  it("includes subsequent clarifications only through the observation cutoff, excluding staff-only notes", async () => {
+    const db = await getTestDatabase();
+    const observedAt = new Date(+timestamp + 5000);
+    await db.insert(conversationComment).values([
+      {
+        id: "clarification",
+        conversationId: "private",
+        userId: "player",
+        authorId: "player",
+        content: "Clarifying reply",
+        createdAt: new Date(+timestamp + 1000),
+      },
+      {
+        id: "future",
+        conversationId: "private",
+        userId: "player",
+        authorId: "player",
+        content: "Future reply",
+        createdAt: new Date(+observedAt + 1),
+      },
+      {
+        id: "staff-note",
+        conversationId: "private",
+        userId: "player",
+        authorId: "player",
+        content: "Private staff note",
+        createdAt: new Date(+timestamp + 2000),
+        isStaffOnly: true,
+      },
+    ]);
+    const result = await getAdditionalContext(
+      db,
+      "conversation_comment",
+      timestamp,
+      "private",
+      "excluded",
+      observedAt,
+    );
+    expect(result.map((row) => row.content).sort()).toEqual([
+      "Clarifying reply",
+      "Player-written context",
+    ]);
+    expect(result.find((row) => row.content === "Clarifying reply")?.id).toBe(
+      "clarification",
+    );
+  });
 });

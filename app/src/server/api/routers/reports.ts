@@ -10,26 +10,38 @@ import {
 } from "@/drizzle/constants";
 import type { UserReport } from "@/drizzle/schema";
 import { findReadableForumPost, getForumContext } from "@/libs/forum";
-import { deferReportPrediction } from "@/libs/moderation/defer";
+import {
+  deferReportPrediction,
+  deferReportReassessment,
+} from "@/libs/moderation/defer";
 import { buildModerationEvidence } from "@/libs/moderation/evidence";
+import { reportForViewer } from "@/libs/moderation/reportPrivacy";
 import { getRelatedReports } from "@/libs/moderation/reportSearch";
+import { loadBattleModerationEvidence } from "@/libs/moderation/sources";
 import { buildModBotStats } from "@/libs/moderation/stats";
 import { getAdditionalContext } from "@/libs/moderator";
+import { conversationReadRestriction } from "@/libs/parentalControls";
 import { getServerPusher } from "@/libs/pusher";
 import { buildReportStatistics } from "@/libs/reportStatistics";
 import { buildStaffReviewOverview } from "@/libs/staffReviews";
-import { findConversationCommentById } from "@/queries/comments";
+import {
+  fetchPrivateConversationSenders,
+  findConversationCommentById,
+  findConversationForGetConvo,
+  findSupportTicketForConversation,
+} from "@/queries/comments";
 import { fetchImage } from "@/queries/conceptart";
 import {
+  findProfileForModeration,
   markConversationCommentReported,
   markForumPostReported,
 } from "@/queries/moderator";
+import { fetchCommunicationPolicies } from "@/queries/parentalControls";
 import { deleteUserNindo, fetchUser } from "@/queries/profile";
 import {
   clearUserBanWithoutActiveReport,
   clearUserSilenceWithoutActiveReport,
   clearUserTradeBanWithoutActiveReport,
-  findConversationForGetInfraction,
   insertHistoricalAvatarForUpdateUserAvatar,
   insertReportLogForClearNindo,
   insertReportLogForUpdateUserAvatar,
@@ -87,6 +99,7 @@ import {
   canSeeSecretData,
   canSilenceUsers,
   canTimeoutUsers,
+  canViewConversation,
   canViewStaffReviews,
   canWarnUsers,
   isStaffRole,
@@ -263,7 +276,7 @@ export const reportsRouter = createTRPCRouter({
       activeReport("TIMEOUT_ACTIVATED") ??
       null;
     if (report && !canSeeSecretData(user.role)) report.reporterUser = null;
-    return report;
+    return report ? reportForViewer(report, user) : null;
   }),
   // Accept warning
   acceptWarning: protectedProcedure
@@ -287,7 +300,7 @@ export const reportsRouter = createTRPCRouter({
         })
       : [];
     // Return
-    return { report, prevReports };
+    return { report: reportForViewer(report, user), prevReports };
   }),
   // Create a new user report
   create: protectedProcedure
@@ -295,6 +308,7 @@ export const reportsRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
+      const observedAt = new Date();
       const getInfraction = async (system: typeof input.system) => {
         switch (system) {
           case "forum_comment": {
@@ -311,53 +325,117 @@ export const reportsRouter = createTRPCRouter({
               system,
               forumPostData.createdAt,
               thread.id,
+              input.system_id,
+              observedAt,
             );
-            return { infraction: forumPostData, context: threadContext };
+            return {
+              infraction: forumPostData,
+              context: threadContext,
+              topic: { id: thread.id, title: thread.title },
+              targetAt: forumPostData.createdAt,
+            };
           }
           case "conversation_comment": {
-            const commentData = await findConversationCommentById(
-              ctx.drizzle,
-              input.system_id,
-            );
-            const [convoContext, sourceConversation] = await Promise.all([
-              getAdditionalContext(
-                ctx.drizzle,
-                system,
-                commentData?.createdAt,
-                commentData?.conversationId,
-              ),
-              commentData?.conversationId
-                ? findConversationForGetInfraction(ctx.drizzle, {
-                    conversationId: commentData.conversationId,
-                  })
-                : Promise.resolve(undefined),
+            const [commentData, viewer, policies] = await Promise.all([
+              findConversationCommentById(ctx.drizzle, input.system_id),
+              fetchUser(ctx.drizzle, ctx.userId),
+              fetchCommunicationPolicies(ctx.drizzle, [ctx.userId]),
             ]);
+            if (!commentData?.conversationId)
+              return { infraction: undefined, context: [] };
+            const sourceConversation = await findConversationForGetConvo(
+              ctx.drizzle,
+              commentData.conversationId,
+            );
+            const [linkedTicket, senders] = await Promise.all([
+              sourceConversation?.isStaffAvailable &&
+              !canViewConversation(sourceConversation, ctx.userId, viewer.role)
+                ? findSupportTicketForConversation(ctx.drizzle, sourceConversation)
+                : undefined,
+              sourceConversation &&
+              !sourceConversation.isPublic &&
+              !sourceConversation.isStaffAvailable
+                ? fetchPrivateConversationSenders(
+                    ctx.drizzle,
+                    ctx.userId,
+                    sourceConversation.id,
+                  )
+                : [],
+            ]);
+            if (
+              !sourceConversation ||
+              conversationReadRestriction(
+                policies[0],
+                sourceConversation,
+                senders.map((sender) => sender.userId),
+              ) ||
+              !canViewConversation(
+                {
+                  ...sourceConversation,
+                  supportTicketCreatorId: linkedTicket?.createdByUserId,
+                },
+                ctx.userId,
+                viewer.role,
+              ) ||
+              (commentData.isStaffOnly && !isStaffRole(viewer.role))
+            )
+              return { infraction: undefined, context: [] };
+            const convoContext = await getAdditionalContext(
+              ctx.drizzle,
+              system,
+              commentData.createdAt,
+              commentData.conversationId,
+              input.system_id,
+              observedAt,
+            );
             return {
               infraction: commentData,
               context: convoContext,
-              visibility: sourceConversation
-                ? sourceConversation.isPublic
-                  ? ("public" as const)
-                  : ("private" as const)
-                : undefined,
+              topic: { id: sourceConversation.id, title: sourceConversation.title },
+              targetAt: commentData.createdAt,
+              visibility: sourceConversation.isPublic
+                ? ("public" as const)
+                : ("private" as const),
             };
           }
-          case "user_profile":
+          case "user_profile": {
+            const profile = await findProfileForModeration(
+              ctx.drizzle,
+              input.system_id,
+            );
             return {
-              infraction: await fetchUser(ctx.drizzle, input.system_id),
+              infraction: profile
+                ? {
+                    userId: profile.userId,
+                    username: profile.username,
+                    avatar: profile.avatar,
+                    avatarLight: profile.avatarLight,
+                    createdAt: profile.createdAt,
+                    isAi: profile.isAi,
+                    nindo: profile.nindo?.content ?? "",
+                    title: profile.activeTitle?.name ?? "",
+                  }
+                : undefined,
               context: [],
             };
+          }
           case "concept_art":
             return {
               infraction: await fetchImage(ctx.drizzle, input.system_id, ""),
               context: [],
             };
           case "battle_log": {
+            const battle = await loadBattleModerationEvidence(
+              ctx.drizzle,
+              input.system_id,
+            );
             return {
               infraction: {
-                content: `<br /><a href="/battlelog/${input.system_id}"><b>Link to Battle Log (available for 72h)</b></a>`,
+                id: input.system_id,
+                content: `<a href="/battlelog/${encodeURIComponent(input.system_id)}">Reported battle log</a>`,
               },
               context: [],
+              battle,
             };
           }
           default:
@@ -373,9 +451,9 @@ export const reportsRouter = createTRPCRouter({
       }
       // Figure out who was reported. If there is an authorId, use that first, otherwise infraction userId, otherwise input
       const reportedUserId =
-        "authorId" in infraction
+        "authorId" in infraction && typeof infraction.authorId === "string"
           ? infraction.authorId
-          : "userId" in infraction
+          : "userId" in infraction && typeof infraction.userId === "string"
             ? infraction.userId
             : input.reported_userId;
       const evidence = buildModerationEvidence({
@@ -386,6 +464,10 @@ export const reportsRouter = createTRPCRouter({
         reportedUserId,
         reporterReason: input.reason,
         visibility: "visibility" in source ? source.visibility : undefined,
+        topic: "topic" in source ? source.topic : undefined,
+        targetAt: "targetAt" in source ? source.targetAt : undefined,
+        observedAt,
+        battle: "battle" in source ? source.battle : undefined,
       });
       // Save evidence before optional AI enrichment so provider failures cannot lose a human report.
       // Mutate
@@ -394,10 +476,10 @@ export const reportsRouter = createTRPCRouter({
         userId: ctx.userId,
         reportedUserId: reportedUserId,
         system: input.system,
-        infraction: infraction,
+        infraction: { ...infraction, moderationEvidence: evidence },
         reason: input.reason,
         aiInterpretation: "",
-        predictedStatus: null,
+        prediction: null,
         additionalContext: context,
       });
       if (input.system === "forum_comment") {
@@ -586,6 +668,7 @@ export const reportsRouter = createTRPCRouter({
         comment: input.comment,
         decision: "BAN_ESCALATED",
       });
+      deferReportReassessment(ctx.drizzle, report.id);
       return { success: true, message: "Report escalated" };
     }),
   clear: protectedProcedure
