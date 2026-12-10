@@ -85,10 +85,10 @@ it("preserves grouped bank counts and keeps bank ryo separate from grants and ot
       ],
     }),
     bank({
-      id: "prestige",
+      id: "sensei-reward",
       details: [
         { label: "Amount", value: "999" },
-        { label: "Type", value: "prestige" },
+        { label: "Type", value: "sensei" },
       ],
     }),
     event(),
@@ -109,6 +109,13 @@ it("preserves grouped bank counts and keeps bank ryo separate from grants and ot
     ryoOut: 2000,
   });
   expect(describeAuditEvent(bank()).amounts).toEqual([{ unit: "Ryo", amount: 2000 }]);
+  expect(describeAuditEvent(rows[2]!).amounts).toEqual([{ unit: "Ryo", amount: 999 }]);
+  expect(
+    filterAuditEvidence(rows, "staff", { unit: "Ryo" }).map((row) => row.id),
+  ).toEqual(["bank", "incoming", "sensei-reward", "grant"]);
+  expect(
+    filterAuditEvidence(rows, "staff", { bankOnly: true }).map((row) => row.id),
+  ).toEqual(["bank", "incoming"]);
   for (const value of ["NaN", "Infinity", "-1", "2.5", "0"])
     expect(
       auditRecordCount(bank({ details: [{ label: "Identical records", value }] })),

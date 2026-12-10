@@ -57,7 +57,10 @@ export function describeAuditEvent(event: StaffAuditEvent) {
     const amount = Number(raw) * multiplier;
     if (Number.isFinite(amount) && amount !== 0) amounts.push({ unit, amount });
   };
-  if (event.source === "BankTransfers" && fact("Type") === "bank")
+  if (
+    event.source === "BankTransfers" &&
+    ["bank", "sensei"].includes(fact("Type") ?? "")
+  )
     add("Ryo", "Amount", auditRecordCount(event));
   if (event.source === "UserRewards") {
     add("Ryo", "Money");
@@ -138,6 +141,7 @@ export function filterAuditEvidence(
     if (
       filter.bankOnly &&
       (event.source !== "BankTransfers" ||
+        event.details.find((x) => x.label === "Type")?.value !== "bank" ||
         !info.amounts.some((amount) => amount.unit === "Ryo" && amount.amount > 0))
     )
       return false;
@@ -222,7 +226,10 @@ export function summarizeAuditEvidence(events: StaffAuditEvent[], subjectId: str
     row.records += count;
     if (event.actorId === subjectId) row.acted += count;
     if (event.targetId === subjectId) row.received += count;
-    if (event.source === "BankTransfers") {
+    if (
+      event.source === "BankTransfers" &&
+      event.details.find((x) => x.label === "Type")?.value === "bank"
+    ) {
       const amount = info.amounts.find((x) => x.unit === "Ryo")?.amount ?? 0;
       if (amount > 0 && event.actorId === subjectId) row.ryoOut += amount;
       if (amount > 0 && event.targetId === subjectId) row.ryoIn += amount;
