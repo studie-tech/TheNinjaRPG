@@ -1854,6 +1854,9 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           hasItemDraft ||
           hasPresentationDraft ||
           (leftCoordinateTarget && parsedTag.success) ||
+          // Persist a valid potency selection before async form validity settles.
+          ((watchType === "increasepotency" || watchType === "decreasepotency") &&
+            parsedTag.success) ||
           form.formState.isValid
         ) {
           setEffects(newEffects);
@@ -1935,7 +1938,8 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
       } else if (String(value) === "affectedTag") {
         return {
           id: value,
-          label: "Affected Tag",
+          label: "Affected Tags",
+          multiple: true,
           type: "db_values",
           values: Object.entries(POTENCY_TAG_LABELS).map(([id, name]) => ({
             id,
@@ -2302,15 +2306,17 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
       )}
       {(tag.type === "increasepotency" || tag.type === "decreasepotency") && (
         <p className="mb-3 text-muted-foreground text-sm">
-          Static adds or subtracts power points. Percentage scales the selected tag’s
+          Static adds or subtracts power points. Percentage scales each selected tag’s
           power. For power 40, an increase of 20 gives 60 in Static mode or 48 in
           Percentage mode. All affects every supported tag on subsequent jutsu. Active
-          modifiers add together within each mode; Static applies first. Affected
-          Elements limits those tags to any of the selected elements. With All or a
-          specific Affected Tag, leave elements empty to affect all elements, including
-          non-elemental tags. Choose None under Affected Tag to use elements only;
-          without selected elements, no tags are affected. None under Affected Elements
-          matches tags without an element.
+          modifiers add together within each mode; overlapping skill-tree bonuses and
+          jutsu/item bonuses use only the larger source total. Static applies first.
+          Affected Elements limits those tags to any of the selected elements. Select
+          multiple Affected Tags to affect any of them; All overrides individual
+          selections. Leave elements empty to affect all elements, including
+          non-elemental tags. With no specific tags selected, None or an empty selection
+          uses elements only; without selected elements, no tags are affected. None
+          under Affected Elements matches tags without an element.
         </p>
       )}
       <EditContent
@@ -2460,9 +2466,13 @@ export const unwrapFieldSchema = (schema: z.ZodType): z.ZodType => {
     inner instanceof z.ZodDefault ||
     inner instanceof z.ZodOptional ||
     inner instanceof z.ZodNullable ||
-    inner instanceof z.ZodPrefault
+    inner instanceof z.ZodPrefault ||
+    inner instanceof z.ZodPipe
   ) {
-    inner = inner.unwrap() as z.ZodType;
+    inner =
+      inner instanceof z.ZodPipe
+        ? (inner.out as z.ZodType)
+        : (inner.unwrap() as z.ZodType);
   }
   return inner;
 };

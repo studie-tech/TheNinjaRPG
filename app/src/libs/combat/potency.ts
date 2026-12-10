@@ -9,9 +9,9 @@ import {
   sealCheck,
 } from "@/libs/combat/util";
 import type { PotencyTag, ZodAllTags } from "@/validators/combat";
-import { PotencyTagTypes } from "@/validators/combat";
+import { getPotencyTagSelection, PotencyTagTypes } from "@/validators/combat";
 
-export const POTENCY_TAG_LABELS: Record<PotencyTag["affectedTag"], string> = {
+export const POTENCY_TAG_LABELS: Record<string, string> = {
   none: "None",
   all: "All supported tags",
   damage: "Damage",
@@ -43,13 +43,14 @@ export const getPotencyDescription = (
   power = effect.power,
   owner = effect.target === "SELF" ? "your" : "the target's",
 ) => {
-  if (effect.affectedTag === "none" && !effect.affectedElements.length) {
+  const selected = getPotencyTagSelection(effect.affectedTag);
+  if (selected.includes("none") && !effect.affectedElements.length) {
     return "No tags are affected. Select Affected Elements to apply potency by element.";
   }
   const affected =
-    effect.affectedTag === "all" || effect.affectedTag === "none"
+    selected.includes("all") || selected.includes("none")
       ? "all supported tags"
-      : `${POTENCY_TAG_LABELS[effect.affectedTag]} tags`;
+      : `${selected.map((tag) => POTENCY_TAG_LABELS[tag]).join(", ")} tags`;
   const amount = Number(power.toFixed(2));
   const units =
     effect.calculation === "percentage" ? `${amount}%` : `${amount} power points`;
@@ -64,6 +65,26 @@ export const getPotencyDescription = (
 };
 
 const supportedTags: ReadonlySet<string> = new Set(PotencyTagTypes);
+
+/** Keep the stronger overlapping bonus source group while retaining penalties and other sources. */
+export const selectPotencyBonuses = <
+  T extends { power: number; fromType?: UserEffect["fromType"] },
+>(
+  modifiers: T[],
+): T[] => {
+  const skill = modifiers.filter(
+    (modifier) => modifier.power > 0 && modifier.fromType === "skill",
+  );
+  const active = modifiers.filter(
+    (modifier) =>
+      modifier.power > 0 &&
+      (modifier.fromType === "jutsu" || modifier.fromType === "item"),
+  );
+  if (!skill.length || !active.length) return modifiers;
+  const total = (values: T[]) => values.reduce((sum, value) => sum + value.power, 0);
+  const suppressed = new Set(total(skill) > total(active) ? active : skill);
+  return modifiers.filter((modifier) => !suppressed.has(modifier));
+};
 
 /** Casts with instant potency defer their snapshot until those tags resolve normally. */
 export const hasInstantPotency = (
@@ -101,6 +122,7 @@ export const resolvePotencyTags = (
   const modifiers: (Pick<PotencyTag, "affectedTag" | "affectedElements"> & {
     flat: number;
     percentage: number;
+    fromType: UserEffect["fromType"];
   })[] = [];
   for (const effect of usersEffects) {
     if (
@@ -117,7 +139,10 @@ export const resolvePotencyTags = (
     const amount = getEffectPower(effect);
     const sign = effect.type === "increasepotency" ? 1 : -1;
     modifiers.push({
-      affectedTag: effect.affectedTag,
+      fromType: effect.fromType,
+      affectedTag: getPotencyTagSelection(
+        effect.affectedTag,
+      ) as PotencyTag["affectedTag"],
       affectedElements: effect.affectedElements,
       flat: effect.calculation === "static" ? sign * amount : 0,
       percentage: effect.calculation === "percentage" ? sign * amount : 0,
@@ -134,15 +159,23 @@ export const resolvePotencyTags = (
           (classification !== "None" && element === classification) ||
           elements.includes(element),
       );
-      if (modifier.affectedTag === "none") return matchesElement;
+      if (modifier.affectedTag.includes("none")) return matchesElement;
       return (
-        (modifier.affectedTag === "all" || modifier.affectedTag === tag.type) &&
+        (modifier.affectedTag.includes("all") ||
+          modifier.affectedTag.some((type) => type === tag.type)) &&
         (modifier.affectedElements.length === 0 || matchesElement)
       );
     });
     if (matching.length === 0) continue;
-    const flat = matching.reduce((sum, modifier) => sum + modifier.flat, 0);
-    const percentage = matching.reduce((sum, modifier) => sum + modifier.percentage, 0);
+    const total = (mode: "flat" | "percentage") =>
+      selectPotencyBonuses(
+        matching.map((modifier) => ({
+          power: modifier[mode],
+          fromType: modifier.fromType,
+        })),
+      ).reduce((sum, modifier) => sum + modifier.power, 0);
+    const flat = total("flat");
+    const percentage = total("percentage");
     const base = tag.power + (action.level ?? 0) * tag.powerPerLevel;
     // Clamp each stage: two negative factors must never create positive power.
     const power = Math.max(0, base + flat) * Math.max(0, 1 + percentage / 100);

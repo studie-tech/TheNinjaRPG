@@ -35,6 +35,7 @@ import type { PathCalculator, TerrainHex } from "@/libs/hexgrid";
 import { createHexGrid, nameArenaTile } from "@/libs/hexgrid";
 import { randomInt, secureRandomInt } from "@/utils/math";
 import type { EffectType, ZodAllTags } from "@/validators/combat";
+import { getPotencyTagSelection } from "@/validators/combat";
 import type { GenName } from "./constants";
 import {
   BARRIER_DAMAGE_TAG_TYPES,
@@ -979,7 +980,7 @@ export const getEffectStackKey = (effect: UserEffect) => {
   }
   if (effect.type === "increasepotency" || effect.type === "decreasepotency") {
     const elements = [...new Set(effect.affectedElements)].sort().join(",");
-    return `${key}-${effect.affectedTag}-${effect.calculation}-${elements || "all"}`;
+    return `${key}-${getPotencyTagSelection(effect.affectedTag).join(",")}-${effect.calculation}-${elements || "all"}`;
   }
   return key;
 };

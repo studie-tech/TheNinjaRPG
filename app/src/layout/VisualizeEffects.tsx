@@ -12,7 +12,7 @@ import type {
 import { DIFFUSE_MAX_PERCENTAGE, PARRY_MAX_PERCENTAGE } from "@/drizzle/constants";
 import { useLocalStorage } from "@/hooks/localstorage";
 import ElementImage from "@/layout/ElementImage";
-import { POTENCY_TAG_LABELS } from "@/libs/combat/potency";
+import { POTENCY_TAG_LABELS, selectPotencyBonuses } from "@/libs/combat/potency";
 import { getEffectMagnitude } from "@/libs/combat/power";
 import { getPuppetApBudget } from "@/libs/combat/puppet";
 import type { BattleUserState, GroundEffect, UserEffect } from "@/libs/combat/types";
@@ -23,7 +23,11 @@ import {
   sealCheck,
 } from "@/libs/combat/util";
 import { cn } from "@/libs/shadui";
-import { isNegativeUserEffect, isPositiveUserEffect } from "@/validators/combat";
+import {
+  getPotencyTagSelection,
+  isNegativeUserEffect,
+  isPositiveUserEffect,
+} from "@/validators/combat";
 
 type EffectCategory =
   | GeneralType
@@ -47,6 +51,11 @@ type CollapsedEffect = {
   detail?: string; // Keeps potency tags and aggro modes apart
   instanceId?: string; // Preserves modifiers whose application order matters
   detailElements?: string; // ...and for different element selections
+  potencyContributions?: {
+    power: number;
+    fromType: UserEffect["fromType"];
+    rounds?: number;
+  }[];
 };
 
 /** Tags that only drive visuals, actions or one-off placement, so they have no lasting row. */
@@ -234,8 +243,8 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
       const detail =
         "aggroMode" in val
           ? val.aggroMode
-          : "affectedTag" in val && typeof val.affectedTag === "string"
-            ? val.affectedTag
+          : "affectedTag" in val
+            ? getPotencyTagSelection(val.affectedTag).join(", ")
             : undefined;
       // Pool costs and current enmity apply sequentially, so additive totals are misleading.
       const instanceId =
@@ -261,6 +270,19 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
             (e.detailElements ?? "") === detailElements,
         );
         if (found) {
+          if (baseType === "potency" && found.potencyContributions) {
+            found.potencyContributions.push({
+              power: isSealed ? 0 : value,
+              fromType: val.fromType,
+              rounds: val.rounds,
+            });
+            const selected = selectPotencyBonuses(found.potencyContributions);
+            found.value = selected.reduce((sum, modifier) => sum + modifier.power, 0);
+            found.rounds = selected.flatMap((modifier) =>
+              modifier.rounds ? [modifier.rounds] : [],
+            );
+            return;
+          }
           // Recoil's displayed timer belongs to the selected magnitude, including ties.
           if (val.type === "recoil") {
             if (value > found.value) found.rounds = val.rounds ? [val.rounds] : [];
@@ -293,6 +315,16 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
             detail,
             instanceId,
             detailElements,
+            potencyContributions:
+              baseType === "potency"
+                ? [
+                    {
+                      power: isSealed ? 0 : value,
+                      fromType: val.fromType,
+                      rounds: val.rounds,
+                    },
+                  ]
+                : undefined,
           });
         }
       });
@@ -543,7 +575,12 @@ export const VisualizeEffects: React.FC<VisualizeEffectsProps> = ({
     if (e.type !== "potency") return label;
     const parts = [
       ...(e.detail && e.detail !== "all"
-        ? [POTENCY_TAG_LABELS[e.detail as keyof typeof POTENCY_TAG_LABELS] ?? e.detail]
+        ? [
+            e.detail
+              .split(", ")
+              .map((tag) => POTENCY_TAG_LABELS[tag] ?? tag)
+              .join(", "),
+          ]
         : []),
       ...(e.detailElements ? [e.detailElements] : []),
     ];

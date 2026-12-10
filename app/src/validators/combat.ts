@@ -342,10 +342,21 @@ export const PotencyTagTypes = [
   "poison",
 ] as const;
 
+/** Normalize persisted scalar selections and unordered multi-selections. */
+export const getPotencyTagSelection = (value: string | readonly string[]): string[] => {
+  const tags = [...new Set(typeof value === "string" ? [value] : value)].sort();
+  if (tags.includes("all")) return ["all"];
+  const selected = tags.filter((tag) => tag !== "none");
+  return selected.length ? selected : ["none"];
+};
+
 const PotencyAttributes = {
   ...BaseAttributes,
   ...PowerAttributes,
-  affectedTag: z.enum(["none", "all", ...PotencyTagTypes]).prefault("all"),
+  affectedTag: z.preprocess(
+    (value) => (typeof value === "string" ? [value] : value),
+    z.array(z.enum(["none", "all", ...PotencyTagTypes])).prefault(["all"]),
+  ),
   affectedElements: z.array(z.enum(ElementNames)).prefault([]),
   calculation: z.enum(["static", "percentage"]).prefault("static"),
   rounds: z.coerce.number().int().min(1).max(100).prefault(3),

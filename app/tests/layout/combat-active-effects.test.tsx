@@ -283,7 +283,7 @@ describe("combat active effects", () => {
       {
         power: 20,
         rounds: 2,
-        affectedTag: "increasedamagegiven",
+        affectedTag: ["increasedamagegiven"],
         affectedElements: ["Fire"],
       },
       { ...runtime, id: "damage-potency" },
@@ -298,7 +298,7 @@ describe("combat active effects", () => {
     const effects = [
       makeEffect(
         "increasepotency",
-        { power: 20, rounds: 2, affectedTag: "reflect" },
+        { power: 20, rounds: 2, affectedTag: ["reflect"] },
         { ...runtime, id: "potency" },
       ),
       makeEffect(
@@ -401,7 +401,7 @@ describe("combat active effects", () => {
     const potency = (id: string, power: number, affectedElements: string[]) =>
       makeEffect(
         "increasepotency",
-        { power, rounds: 2, affectedTag: "reflect", affectedElements } as never,
+        { power, rounds: 2, affectedTag: ["reflect"], affectedElements } as never,
         { ...runtime, id },
       );
     const view = render(
@@ -414,6 +414,32 @@ describe("combat active effects", () => {
     expect(view.getByText("Potency (Reflect, Water) +30 ↻ 2")).toBeTruthy();
     expect(view.queryByText(/\+50/)).toBeNull();
   });
+
+  it.each(["jutsu", "item"] as const)(
+    "shows the stronger skill or %s potency and its duration",
+    (fromType) => {
+      const skill = makeEffect(
+        "increasepotency",
+        { power: 5, rounds: 10, affectedTag: ["damage"], affectedElements: ["Water"] },
+        { ...runtime, id: "skill-potency", fromType: "skill" },
+      );
+      const active = makeEffect(
+        "increasepotency",
+        { power: 10, rounds: 2, affectedTag: ["damage"], affectedElements: ["Water"] },
+        { ...runtime, id: "active-potency", fromType },
+      );
+      const view = render(
+        <VisualizeEffects effects={[skill, active]} userId={userId} />,
+      );
+      expect(view.getByText("Potency (Damage, Water) +10 ↻ 2")).toBeTruthy();
+      expect(view.queryByText(/\+15/)).toBeNull();
+      view.rerender(<VisualizeEffects effects={[active, skill]} userId={userId} />);
+      expect(view.getByText("Potency (Damage, Water) +10 ↻ 2")).toBeTruthy();
+      active.rounds = 0;
+      view.rerender(<VisualizeEffects effects={[skill, active]} userId={userId} />);
+      expect(view.getByText("Potency (Damage, Water) +5 ↻ 10")).toBeTruthy();
+    },
+  );
 
   it("names damage modifiers in plain words instead of signs", () => {
     const mod = (type: string, id: string, power: number, elements?: string[]) =>

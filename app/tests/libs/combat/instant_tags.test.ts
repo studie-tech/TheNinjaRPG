@@ -283,7 +283,7 @@ describe("instant Jutsu tags", () => {
     battle.usersEffects = [
       makeEffect(
         "increasepotency",
-        { target: "SELF", power: 20, calculation: "static", affectedTag: "damage" },
+        { target: "SELF", power: 20, calculation: "static", affectedTag: ["damage"] },
         { fromType: "bloodline", targetId: "attacker", targetType: "user" },
       ),
     ];
@@ -294,13 +294,13 @@ describe("instant Jutsu tags", () => {
         target: "SELF",
         power: 50,
         calculation: "percentage",
-        affectedTag: "damage",
+        affectedTag: ["damage"],
       }),
       makeTag("increasepotency", {
         target: "SELF",
         power: 100,
         calculation: "static",
-        affectedTag: "damage",
+        affectedTag: ["damage"],
       }),
     ]);
     const hit = newBattle.usersEffects.find((effect) => effect.type === "damage")!;
@@ -325,7 +325,7 @@ describe("instant Jutsu tags", () => {
         instant: true,
         target: "SELF",
         power: 50,
-        affectedTag: "damage",
+        affectedTag: ["damage"],
       }),
     ]);
     expect(
@@ -341,7 +341,7 @@ it("does not rebake earlier ground casts of the same Jutsu in one round", () => 
       instant: true,
       target: "SELF",
       power: 20,
-      affectedTag: "damage",
+      affectedTag: ["damage"],
     }),
   ];
   const first = cast(scenario(), tags, { target: "GROUND", actionCostPerc: 10 });
@@ -365,7 +365,7 @@ it("preserves same-cast ground potency timing regardless of its instant field", 
           instant,
           target: "INHERIT",
           power: 20,
-          affectedTag: "damage",
+          affectedTag: ["damage"],
         }),
       ],
       { target: "GROUND" },
@@ -385,7 +385,7 @@ it("retains existing potency when an instant potency tag has no eligible recipie
   battle.usersEffects = [
     makeEffect(
       "increasepotency",
-      { power: 20, affectedTag: "damage" },
+      { power: 20, affectedTag: ["damage"] },
       { targetId: "attacker", targetType: "user", fromType: "bloodline" },
     ),
   ];
@@ -396,7 +396,7 @@ it("retains existing potency when an instant potency tag has no eligible recipie
       target: "SELF",
       friendlyFire: "ENEMIES",
       power: 50,
-      affectedTag: "damage",
+      affectedTag: ["damage"],
     }),
   ]);
   expect(

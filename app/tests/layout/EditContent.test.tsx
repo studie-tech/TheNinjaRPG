@@ -2683,6 +2683,45 @@ describe("schema-derived field visibility", () => {
   const labels = (container: HTMLElement) =>
     [...container.querySelectorAll("label")].map((label) => label.textContent);
 
+  it.each(["increasepotency", "decreasepotency"] as const)(
+    "selects multiple affected tags for %s",
+    async (type) => {
+      const onChange = vi.fn();
+      const Editor = () => {
+        const [effects, setEffects] = useState<ZodAllTags[]>([
+          getTagSchema(type).parse({ affectedTag: ["damage"] }),
+        ]);
+        return (
+          <EffectFormWrapper
+            type="jutsu"
+            idx={0}
+            tag={effects[0]!}
+            effects={effects}
+            setEffects={(next) => {
+              setEffects(next);
+              onChange(next);
+            }}
+            availableTags={[type]}
+            editableFields={["affectedTag"]}
+            hideTagType
+          />
+        );
+      };
+      const view = render(<Editor />);
+      expect(view.getByText("Affected Tags")).toBeTruthy();
+      fireEvent.click(view.getByRole("combobox"));
+      fireEvent.click(view.getByRole("option", { name: /^Heal$/ }));
+      await waitFor(() => {
+        expect(onChange.mock.calls.at(-1)?.[0]?.[0]?.affectedTag).toEqual([
+          "damage",
+          "heal",
+        ]);
+      });
+      expect(view.getByRole("button", { name: "Remove Damage" })).toBeTruthy();
+      expect(view.getByRole("button", { name: "Remove Heal" })).toBeTruthy();
+    },
+  );
+
   it("labels the projectile picker with its selection and names its clear action", async () => {
     vi.spyOn(names, "useQuery").mockReturnValue({
       data: [{ id: "bolt", name: "Lightning Bolt", type: "ANIMATION" }],
