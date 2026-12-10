@@ -496,7 +496,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
     ]);
   });
 
-  it("restores receipt times with quantities when a publish falls short", async () => {
+  it("preserves quantities and receipt times when a changed claim blocks publication", async () => {
     const oldest = new Date("2026-01-01T00:00:00Z");
     const newest = new Date("2026-02-01T00:00:00Z");
     await insertUserItems([
@@ -516,7 +516,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       },
     ]);
     const database = await getTestDatabase();
-    // Before the publish, another writer changes the claimed row "b", so only "a" publishes.
+    // A changed claim blocks the complete publication, leaving the other stack recoverable.
     const raced = beforeStatements(
       database,
       userItem,
@@ -524,7 +524,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
         () =>
           database.update(userItem).set({ quantity: -2 }).where(eq(userItem.id, "b")),
       ],
-      { when: (values) => "receivedAt" in values },
+      { operations: ["execute"] },
     );
     expect(
       (
