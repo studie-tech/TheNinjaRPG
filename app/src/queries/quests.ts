@@ -618,17 +618,18 @@ export const selectQuestForUpdate = (client: Pick<DrizzleClient, "select">) =>
 export const listRewardPackageForUpdate = (client: Pick<DrizzleClient, "query">) =>
   client.query.rewardPackage.findMany();
 
-/** Execute the database statement for `update`. */
+/** Publish presentation changes, preserved run revisions and their audit receipt together. */
 export const executeDefinitionWriteForUpdate = (
   client: Pick<DrizzleClient, "execute">,
   entry: { updatedAt: Date; id: string },
   input: { data: Pick<ZodQuestType, "hidden" | "publicLocations" | "content"> },
   updatedAt: Date,
-  audit?: ContentAuditReceipt,
+  audit: ContentAuditReceipt,
 ) =>
   client.execute(sql`
                 UPDATE ${quest}
-                ${audit ? sql`INNER JOIN ${staffAudit} ON ${staffAudit.correlationId} = ${audit.correlationId} AND ${staffAudit.kind} = 'CONTENT_CHANGE' AND ${staffAudit.appliedAt} IS NULL ${liveStaffAuditParticipantJoins()}` : sql``}
+                INNER JOIN ${staffAudit} ON ${staffAudit.correlationId} = ${audit.correlationId} AND ${staffAudit.kind} = 'CONTENT_CHANGE' AND ${staffAudit.appliedAt} IS NULL
+                ${liveStaffAuditParticipantJoins()}
                 LEFT JOIN ${questHistory}
                   ON ${questHistory.questId} = ${quest.id}
                   AND ${questHistory.questVersion} = ${entry.updatedAt}
@@ -636,19 +637,19 @@ export const executeDefinitionWriteForUpdate = (
                     ${quest.publicLocations} = ${input.data.publicLocations},
                     ${quest.content} = ${JSON.stringify(input.data.content)},
                     ${quest.updatedAt} = ${updatedAt},
-                    ${questHistory.questVersion} = ${updatedAt}
-                    ${audit ? sql`, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)` : sql``}
+                    ${questHistory.questVersion} = ${updatedAt},
+                    ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
                 WHERE ${quest.id} = ${entry.id}
                   AND ${quest.updatedAt} = ${entry.updatedAt}
               `);
 
 /** Update a content revision; restoring a defeated open raid advances its server-owned activation time. */
 export const updateQuestForUpdate = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   input: { data: import("@/validators/objectives").ZodQuestType },
   updatedAt: Date,
   entry: Pick<Quest, "id" | "updatedAt" | "raidBossCurrentHealth">,
-  audit?: ContentAuditReceipt,
+  audit: ContentAuditReceipt,
 ) => {
   const restoresOpenRaid =
     input.data.questType === "raid" &&
@@ -671,9 +672,7 @@ export const updateQuestForUpdate = (
       ? sql`${quest.raidBossCurrentHealth} <=> ${entry.raidBossCurrentHealth}`
       : undefined,
   );
-  return audit
-    ? updateContentWithAudit(client, quest, data, where, audit)
-    : client.update(quest).set(data).where(where);
+  return updateContentWithAudit(client, quest, data, where, audit);
 };
 
 /** Build the `questHistory` update for `update`, setting `endAt`, using predicates on `questId`, `completed`, `endAt`. */

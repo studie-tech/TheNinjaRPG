@@ -1184,9 +1184,9 @@ export const insertActionLogForUpdateUser = (
     relatedImage: target.avatarLight,
   });
 
-/** Build the `userData` update for `updateUser`, setting `userId`, using predicates on `userId`. */
+/** Commit a profile edit and its audit receipt with the reviewed character and office guards. */
 export const updateUserDataForUpdateUser = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   target: Pick<
     UserData,
     | "userId"
@@ -1230,7 +1230,7 @@ export const updateUserDataForUpdateUser = (
     type: "VILLAGE" | "OUTLAW" | "SAFEZONE" | "HIDEOUT" | "STRONGHOLD";
     sector: number;
   },
-  receiptId?: string,
+  receiptId: string,
   reviewedSageModes: { id: string; hidden: boolean | null }[] = [],
   deferStaffAuditCompletion = false,
 ) => {
@@ -1327,7 +1327,6 @@ export const updateUserDataForUpdateUser = (
       ? eq(userData.isElder, false)
       : undefined,
   );
-  if (!receiptId) return client.update(userData).set(values).where(guard);
   const assignments = auditedColumnAssignments(userData, values);
   return client.execute(sql`UPDATE ${userData}
       JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL

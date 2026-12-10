@@ -4,6 +4,7 @@ import {
   discordEventDelivery,
   gameSetting,
   quest,
+  staffAudit,
   territoryWar,
   territoryWarScore,
   userData,
@@ -25,6 +26,7 @@ import {
 } from "@/queries/discordEvents";
 import { updateQuestForUpdate } from "@/queries/quests";
 import { questsRouter } from "@/server/api/routers/quests";
+import { prepareContentAudit } from "@/server/utils/contentAudit";
 import {
   discordEventConfig,
   discordEventPayload,
@@ -95,6 +97,7 @@ describeWithDatabase("Discord event delivery receipts", () => {
       discordEventDelivery,
       gameSetting,
       quest,
+      staffAudit,
       territoryWarScore,
       territoryWar,
       war,
@@ -314,6 +317,16 @@ describeWithDatabase("Discord event delivery receipts", () => {
     expect(posts).toHaveBeenCalledTimes(4);
     // A defeat during the content save must not reuse a decision based on living HP.
     const stale = await edit({ raidBossCurrentHealth: 100 });
+    const editedAt = new Date(stale.updatedAt.getTime() + 1);
+    const audit = await prepareContentAudit(
+      db,
+      "editor",
+      "quest",
+      stale,
+      stale,
+      "adjust",
+      editedAt,
+    );
     await db
       .update(quest)
       .set({ raidBossCurrentHealth: 0 })
@@ -323,8 +336,9 @@ describeWithDatabase("Discord event delivery receipts", () => {
         await updateQuestForUpdate(
           db,
           { data: QuestValidator.parse(stale) },
-          new Date(stale.updatedAt.getTime() + 1),
+          editedAt,
           stale,
+          audit!,
         )
       ).rowsAffected,
     ).toBe(0);
