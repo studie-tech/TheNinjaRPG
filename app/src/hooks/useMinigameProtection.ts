@@ -43,44 +43,50 @@ export const useMinigameProtection = (game: MinigameGame) => {
   const eventRevision = useRef(0);
 
   const send = useCallback(
-    async function sendProtection(token: string, renew: boolean): Promise<void> {
-      const id = ++sequence.current;
-      const eventsAtSend = eventRevision.current;
-      const sentAt = Date.now();
-      const revision = prepareUserUpdate();
-      if (!renew) {
-        owner.current = null;
-        setPending(true);
-      }
-      const answer = await request({ game, session: token, renew }).catch(() => null);
-      if (current.current !== token || id !== sequence.current) return;
-      // Events can precede their acquisition response or arrive out of order across tabs.
-      // A guarded renewal confirms ownership without reacquiring protection ended elsewhere.
-      if (answer?.protected && eventsAtSend !== eventRevision.current) {
-        await sendProtection(token, true);
+    async (token: string, renew: boolean): Promise<void> => {
+      let isRenewal = renew;
+      while (true) {
+        const id = ++sequence.current;
+        const eventsAtSend = eventRevision.current;
+        const sentAt = Date.now();
+        const revision = prepareUserUpdate();
+        if (!isRenewal) {
+          owner.current = null;
+          setPending(true);
+        }
+        const answer = await request({ game, session: token, renew: isRenewal }).catch(
+          () => null,
+        );
+        if (current.current !== token || id !== sequence.current) return;
+        // Events can precede their acquisition response or arrive out of order across tabs.
+        // A guarded renewal confirms ownership without reacquiring protection ended elsewhere.
+        if (answer?.protected && eventsAtSend !== eventRevision.current) {
+          isRenewal = true;
+          continue;
+        }
+        setPending(false);
+        if (answer?.userPatch) {
+          owner.current = answer.userPatch.minigameRunId ?? null;
+          void updateUser(answer, { revision });
+        }
+        setView(
+          answer
+            ? {
+                protected:
+                  answer.protected &&
+                  Date.now() < sentAt + MINIGAME_PROTECTION_SECONDS * 1000,
+                expiresAt: answer.protected
+                  ? sentAt + MINIGAME_PROTECTION_SECONDS * 1000
+                  : 0,
+                message: answer.message,
+              }
+            : {
+                ...paused,
+                message: "Could not confirm attack protection. Resume to try again.",
+              },
+        );
         return;
       }
-      setPending(false);
-      if (answer?.userPatch) {
-        owner.current = answer.userPatch.minigameRunId ?? null;
-        void updateUser(answer, { revision });
-      }
-      setView(
-        answer
-          ? {
-              protected:
-                answer.protected &&
-                Date.now() < sentAt + MINIGAME_PROTECTION_SECONDS * 1000,
-              expiresAt: answer.protected
-                ? sentAt + MINIGAME_PROTECTION_SECONDS * 1000
-                : 0,
-              message: answer.message,
-            }
-          : {
-              ...paused,
-              message: "Could not confirm attack protection. Resume to try again.",
-            },
-      );
     },
     [game, prepareUserUpdate, request, updateUser],
   );
