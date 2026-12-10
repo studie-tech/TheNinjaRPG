@@ -13,7 +13,6 @@ import {
 import {
   battleAction,
   battleHistory,
-  conversation,
   conversationComment,
   forumPost,
   forumThread,
@@ -227,16 +226,6 @@ export const findProfileForModeration = (
       nindo: { columns: { content: true } },
       activeTitle: { columns: { name: true } },
     },
-  });
-
-/** Resolve actual conversation visibility and membership before collecting report context. */
-export const findConversationForModeration = (
-  client: Pick<DrizzleClient, "query">,
-  id: string,
-) =>
-  client.query.conversation.findFirst({
-    where: eq(conversation.id, id),
-    with: { users: true },
   });
 
 /** Give the model the thread topic rather than treating every post as a detached statement. */

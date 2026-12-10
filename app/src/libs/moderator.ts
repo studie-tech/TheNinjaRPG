@@ -15,8 +15,8 @@ import {
 import { moderationDecisionMessages } from "@/libs/moderation/prompt";
 import { AUTOMATED_REPORT_REASON } from "@/libs/moderation/reportPrivacy";
 import { getRelatedReports } from "@/libs/moderation/reportSearch";
+import { findConversationForGetConvo } from "@/queries/comments";
 import {
-  findConversationForModeration,
   findModerationSourceTime,
   findThreadForModeration,
   insertModerationScanForModerateContent,
@@ -129,7 +129,7 @@ export const moderateContent = async (
       findModerationSourceTime(client, relationType, relationId),
       contextId
         ? ["comment", "privateMessage"].includes(relationType)
-          ? findConversationForModeration(client, contextId)
+          ? findConversationForGetConvo(client, contextId)
           : relationType === "forumPost"
             ? findThreadForModeration(client, contextId)
             : Promise.resolve(undefined)

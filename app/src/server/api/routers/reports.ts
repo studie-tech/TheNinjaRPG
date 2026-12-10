@@ -25,11 +25,11 @@ import { buildReportStatistics } from "@/libs/reportStatistics";
 import { buildStaffReviewOverview } from "@/libs/staffReviews";
 import {
   findConversationCommentById,
+  findConversationForGetConvo,
   findSupportTicketForConversation,
 } from "@/queries/comments";
 import { fetchImage } from "@/queries/conceptart";
 import {
-  findConversationForModeration,
   findProfileForModeration,
   markConversationCommentReported,
   markForumPostReported,
@@ -339,7 +339,7 @@ export const reportsRouter = createTRPCRouter({
             ]);
             if (!commentData?.conversationId)
               return { infraction: undefined, context: [] };
-            const sourceConversation = await findConversationForModeration(
+            const sourceConversation = await findConversationForGetConvo(
               ctx.drizzle,
               commentData.conversationId,
             );
