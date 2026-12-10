@@ -33,6 +33,7 @@ import {
   getTutorialTopicsAhead,
   getTutorialTripPhase,
   hasOutgrownTutorial,
+  hasStruckThisRound,
   isDialogAheadOfLesson,
   isJutsuAheadOfLesson,
   isStarterObjectiveSatisfied,
@@ -974,6 +975,24 @@ describe("getTutorialCombatGuidance", () => {
         }),
       }),
     ).toMatchObject({ kind: "select", actionId: "wait", reason: "end" });
+  });
+});
+
+describe("hasStruckThisRound", () => {
+  it("counts any action but Move used in the round", () => {
+    const actions = (used: Record<string, number>) =>
+      ["move", "basicAttack", "jutsu-1", "item-1"].map((id) => ({
+        id,
+        lastUsedRound: used[id],
+      }));
+    expect(hasStruckThisRound(actions({}), 1)).toBe(false);
+    expect(hasStruckThisRound(actions({ move: 1 }), 1)).toBe(false);
+    expect(hasStruckThisRound(actions({ move: 1, "jutsu-1": 1 }), 1)).toBe(true);
+    expect(hasStruckThisRound(actions({ "item-1": 1 }), 1)).toBe(true);
+    // Recharge rounds before the fight, and an earlier round, are no strike this round.
+    expect(hasStruckThisRound(actions({ "jutsu-1": -3, basicAttack: 1 }), 2)).toBe(
+      false,
+    );
   });
 });
 

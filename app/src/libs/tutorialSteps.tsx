@@ -176,12 +176,10 @@ export interface TutorialStepConfig {
   onCombatWin?: string;
   onCombatLoss?: string;
   /**
-   * What Lemu says as a coached fight opens: its first round's lesson leads with these
-   * words, on phones too, before describing the turn.
+   * What Lemu says as a guided fight opens: its first instruction says these words, and the
+   * action line names the control, until the player does something.
    */
   fightOpening?: { title: string; lead: string };
-  /** The fight's opening words stay on screen beside a phone's battlefield. */
-  keepsLeadInFight?: boolean;
   /** A moment shown in a wide dialog over the dock, with one Continue button. */
   screen?: TutorialScreenKind;
 }
