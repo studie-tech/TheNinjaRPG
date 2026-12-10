@@ -5,7 +5,7 @@ import {
   getSilentBladeClaimUpdate,
   getSilentBladeTrainingUpdate,
 } from "@/deltas/silentBlade";
-import { useMinigameSleep } from "@/hooks/sleep";
+import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { encodeSbActions } from "@/libs/silentBlade/actionLog";
 import {
@@ -132,8 +132,12 @@ export const useSilentBladeRun = (userId: string | undefined) => {
   const localRef = useRef(localProgress);
   const announcementTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const protection = useMinigameProtection("silentBlade");
+  const { track } = protection;
+  useEffect(() => {
+    track(phase === "playing" ? (session.current?.token ?? null) : null);
+  }, [phase, runId, track]);
   const utils = api.useUtils();
-  const { sleepBeforeMinigame, isSleeping } = useMinigameSleep();
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const progressQuery = api.silentBlade.getProgress.useQuery(undefined, {
     enabled: signedIn,
@@ -364,10 +368,6 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       if (signedIn) {
         if (starting.current) return;
         starting.current = true;
-        if (!(await sleepBeforeMinigame(!!challengeRequest)).success) {
-          starting.current = false;
-          return;
-        }
         const revision = prepareUserUpdate();
         const result = await startSigned({
           level: requested,
@@ -415,15 +415,7 @@ export const useSilentBladeRun = (userId: string | undefined) => {
       setPhase("playing");
       publish();
     },
-    [
-      prepareUserUpdate,
-      publish,
-      saveLocal,
-      signedIn,
-      sleepBeforeMinigame,
-      startSigned,
-      updateUser,
-    ],
+    [prepareUserUpdate, publish, saveLocal, signedIn, startSigned, updateUser],
   );
 
   /**
@@ -553,7 +545,8 @@ export const useSilentBladeRun = (userId: string | undefined) => {
     paused,
     progress,
     isLoadingProgress: signedIn && progressQuery.isPending,
-    isStarting: isStarting || isSleeping,
+    isStarting,
+    protection,
     isTraining,
     outcome,
     announcement,

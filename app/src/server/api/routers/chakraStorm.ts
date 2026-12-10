@@ -55,6 +55,7 @@ import {
   reserveChakraStormReplay,
   verifyChakraStormRun,
 } from "@/server/utils/chakraStormClaims";
+import { startMinigameProtection } from "@/server/utils/minigame";
 import { recordOnboardingTask } from "@/server/utils/onboardingTasks";
 import { recordQuestChallengeWin } from "@/server/utils/questChallenge";
 import { signRunToken, verifyRunToken } from "@/server/utils/runTokens";
@@ -137,6 +138,7 @@ export const chakraStormRouter = createTRPCRouter({
       const nonce = nanoid();
       // Only the latest run can be claimed, so runs are never played side by side.
       await upsertChakraStormProgressForStartRun(ctx.drizzle, ctx, nonce);
+      await startMinigameProtection(ctx.drizzle, ctx.userId, "chakraStorm", nonce);
       const payload: ChakraStormRunToken = {
         game: "chakraStorm",
         v: 1,

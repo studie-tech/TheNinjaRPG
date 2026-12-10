@@ -1,10 +1,10 @@
 import { TRPCClientError } from "@trpc/client";
 import { getQueryKey } from "@trpc/react-query";
 import { nanoid } from "nanoid";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { getDojoPurchaseUpdate, getRunClaimUpdate } from "@/deltas/towerDefense";
-import { useMinigameSleep } from "@/hooks/sleep";
+import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import {
   RETRY_SAVED_MESSAGE,
@@ -33,7 +33,6 @@ const GUEST_STORAGE_KEY = "towerDefenseRun:guest";
  */
 export const useTowerDefenseRun = (userId: string | undefined) => {
   const utils = api.useUtils();
-  const { sleepBeforeMinigame, isSleeping } = useMinigameSleep();
   const { prepareUserUpdate, updateUser, refreshUser } = useUserInfo();
   const { prepareUpdate, updateCache } = useQueryCacheUpdate<
     RouterOutputs["towerDefense"]["getProgress"]
@@ -59,7 +58,6 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
       // The server makes every started run the player's only claimable one. Two tabs
       // starting at the same moment can therefore retire the run the other one keeps; the
       // cost stays on this account and is one run's scrolls, so the start stays unguarded.
-      if (!(await sleepBeforeMinigame(!!challenge)).success) return null;
       const result = await startSignedRun({ startWave, challenge });
       if (!result.success || !result.token || !result.config) {
         showMutationToast(result);
@@ -67,7 +65,7 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
       }
       return { config: result.config, token: result.token };
     },
-    [sleepBeforeMinigame, startSignedRun, userId],
+    [startSignedRun, userId],
   );
 
   const claimRun = useCallback<TowerDefenseBackend["claimRun"]>(
@@ -147,17 +145,19 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
   const backend = useMemo<TowerDefenseBackend>(
     () => ({
       storageKey: userId ? `towerDefenseRun:${userId}` : GUEST_STORAGE_KEY,
-      isStarting: isStarting || isSleeping,
+      isStarting,
       startRun,
       claimRun,
     }),
-    [claimRun, isSleeping, isStarting, startRun, userId],
+    [claimRun, isStarting, startRun, userId],
   );
   const session = useTowerDefenseSession(backend);
-  const { resume: resumeSaved, saved } = session;
-  const resume = useCallback(async () => {
-    if ((await sleepBeforeMinigame(!!saved?.config.challenge)).success) resumeSaved();
-  }, [resumeSaved, saved, sleepBeforeMinigame]);
+  const protection = useMinigameProtection("towerDefense");
+  const { track } = protection;
+  const { phase, runId, getSession } = session;
+  useEffect(() => {
+    track(phase === "playing" ? (getSession()?.token ?? null) : null);
+  }, [phase, runId, getSession, track]);
 
   const buyDojo = useCallback(
     async (upgradeId: TdDojoUpgrade) => {
@@ -180,11 +180,5 @@ export const useTowerDefenseRun = (userId: string | undefined) => {
     [prepareUpdate, purchase, updateCache],
   );
 
-  return {
-    ...session,
-    resume,
-    isResuming: session.isResuming || isSleeping,
-    isPurchasing,
-    buyDojo,
-  };
+  return { ...session, isPurchasing, buyDojo, protection };
 };

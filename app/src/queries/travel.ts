@@ -31,6 +31,7 @@ import {
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
 import { spriteUserRelations } from "@/queries/characterSprites";
+import { hasMinigameProtection } from "@/queries/minigame";
 import { structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchSector } from "@/queries/village";
@@ -104,6 +105,9 @@ export const fetchSectorWindowData = (
   Promise.all([
     client.query.userData.findMany({
       columns: sectorUserColumns,
+      extras: (fields) => ({
+        minigameProtected: hasMinigameProtection(fields).as("minigameProtected"),
+      }),
       where: and(sectorPresenceWhere(sector), ne(userData.userId, userId)),
       with: sectorUserRelations,
     }),
@@ -149,6 +153,7 @@ export const updateUserDataForRobPlayer = (
         or(isNull(userData.robImmunityUntil), lte(userData.robImmunityUntil, now)),
         or(isNull(userData.immunityUntil), lte(userData.immunityUntil, now)),
         eq(userData.status, "AWAKE"),
+        sql`NOT ${hasMinigameProtection()}`,
         eq(userData.isBanned, false),
         eq(userData.sector, input.sector),
         eq(userData.longitude, input.longitude),
@@ -276,6 +281,9 @@ export const listUserDataForGetSectorUsers = (
 ) =>
   client.query.userData.findMany({
     columns: sectorUserColumns,
+    extras: (fields) => ({
+      minigameProtected: hasMinigameProtection(fields).as("minigameProtected"),
+    }),
     where: and(
       sectorPresenceWhere(sector),
       inArray(userData.userId, userIds),

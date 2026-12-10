@@ -295,11 +295,10 @@ export const homeRouter = createTRPCRouter({
   /** Toggle sleep with a single status CAS; publish only after the write succeeds. */
   toggleSleep: protectedProcedure
     .meta({
-      mcp: { description: "Toggle sleep, or set an explicit awake or asleep status" },
+      mcp: { description: "Toggle between awake and asleep status" },
     })
-    .input(z.object({ status: z.enum(["AWAKE", "ASLEEP"]) }).nullish())
     .output(homeSleepResponseSchema)
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ ctx }) => {
       // Query
       const { user, isPyramidIsolated } = await fetchUpdatedUser({
         client: ctx.drizzle,
@@ -311,11 +310,7 @@ export const homeRouter = createTRPCRouter({
       if (isPyramidIsolated) return errorResponse(ISOLATED_PYRAMID_MESSAGE);
       if (!user) return errorResponse("User not found");
       // Derived
-      const newStatus: UserStatus =
-        input?.status ?? (user.status === "ASLEEP" ? "AWAKE" : "ASLEEP");
-      if (user.isBanned) return errorResponse("You are banned");
-      // An explicit target is safe to retry without toggling a player back awake.
-      if (user.status === newStatus) return { success: true, message: "", newStatus };
+      const newStatus: UserStatus = user.status === "ASLEEP" ? "AWAKE" : "ASLEEP";
       // Guards
       if (user.isOutlaw) {
         const sectorVillage = await fetchSectorVillage(ctx.drizzle, user.sector);
@@ -327,11 +322,12 @@ export const homeRouter = createTRPCRouter({
           return errorResponse("You can't sleep in a village as an outlaw");
         }
       }
+      if (user.isBanned) return errorResponse("You are banned");
       if (!["ASLEEP", "AWAKE"].includes(user.status)) {
         return errorResponse("Invalid status, must be awake or asleep");
       }
       if (user.sector !== user.village?.sector && !user.isOutlaw) {
-        return errorResponse("Return to your home village to sleep.");
+        return errorResponse("Wrong sector");
       }
       if (newStatus === "ASLEEP" && user.sector === MAP_WAR_TORN_BATTLEGROUND_SECTOR) {
         return errorResponse("You cannot sleep in the war-torn battleground");

@@ -1,7 +1,7 @@
 "use client";
 
 import { getQueryKey } from "@trpc/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
 import {
   getKessenHubAfterClaim,
@@ -14,8 +14,8 @@ import {
 } from "@/deltas/kessen";
 import { errorText, settle } from "@/hooks/kessen/settle";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
-import { useMinigameSleep } from "@/hooks/sleep";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import { useMinigameProtection } from "@/hooks/useMinigameProtection";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { useUserInfo } from "@/utils/UserContext";
 import type { KessenEvent, KessenMatchPayload } from "@/validators/kessen";
@@ -47,16 +47,17 @@ type TurnResponse =
  * hub, profile and inventory are read again in the background.
  */
 export const useKessenMatch = (matchId: string | null) => {
-  const { sleepBeforeMinigame, isSleeping } = useMinigameSleep();
-  const sleepCheckedMatch = useRef<string | null>(null);
-  useEffect(() => {
-    sleepCheckedMatch.current = null;
-  }, [matchId]);
   const input = { matchId: matchId ?? "" };
   const query = api.kessen.getMatch.useQuery(input, {
     enabled: !!matchId,
     staleTime: 30_000,
   });
+  const protection = useMinigameProtection("kessen");
+  const { track } = protection;
+  const activeId = query.data?.match?.status === "ACTIVE" ? query.data.match.id : null;
+  useEffect(() => {
+    track(activeId);
+  }, [activeId, track]);
   const utils = api.useUtils();
   const matchCache = useQueryCacheUpdate<MatchCache>(
     getQueryKey(api.kessen.getMatch, input, "query"),
@@ -156,17 +157,10 @@ export const useKessenMatch = (matchId: string | null) => {
     };
   };
 
-  const play = async (action: KessenActionInput) => {
-    // Confirm sleep once per opened table, even when the cached profile says ASLEEP.
-    if (sleepCheckedMatch.current !== matchId) {
-      const sleep = await sleepBeforeMinigame(!!query.data?.match?.challenge);
-      if (!sleep.success) return { ok: false, message: sleep.message };
-      sleepCheckedMatch.current = matchId;
-    }
-    return send((current) =>
+  const play = (action: KessenActionInput) =>
+    send((current) =>
       playTurn.mutateAsync({ matchId: current.id, version: current.version, action }),
     );
-  };
 
   const concede = () =>
     send((current) =>
@@ -207,12 +201,10 @@ export const useKessenMatch = (matchId: string | null) => {
     ...query,
     match: query.data?.match ?? null,
     play,
+    protection,
     concede,
     claimChoice,
     isActing:
-      isSleeping ||
-      playTurn.isPending ||
-      concedeMatch.isPending ||
-      claimFirstWinChoice.isPending,
+      playTurn.isPending || concedeMatch.isPending || claimFirstWinChoice.isPending,
   };
 };

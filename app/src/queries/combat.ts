@@ -1,4 +1,5 @@
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
+import { hasMinigameProtection } from "@/queries/minigame";
 import { resourceSiloProgressUpdate } from "@/queries/resourceSilos";
 /**
  * Database access for combat; authorization and transaction scopes stay in callers.
@@ -1207,6 +1208,8 @@ export const updateUserDataForCreateBattle = (
           }
         : {}),
       bracketImmunityPausedAt: sql`CASE WHEN ${userData.bracketImmunityLiftedUntil} > NOW(3) THEN NOW(3) ELSE NULL END`,
+      minigameRunId: null,
+      minigameProtectionUntil: null,
     })
     .where(
       and(
@@ -1220,6 +1223,10 @@ export const updateUserDataForCreateBattle = (
         // row is never even examined (or locked) by this update. Drizzle
         // compiles an empty list to FALSE, matching expectedRows === 0.
         inArray(userData.userId, allParticipantIds),
+        // A run armed after the preload must also prevent the final incoming PvP claim.
+        battleType === "COMBAT"
+          ? or(inArray(userData.userId, userIds), sql`NOT ${hasMinigameProtection()}`)
+          : undefined,
         // Stealth activation during preload must win over a passive patrol's stale visibility snapshot.
         ...(info.villageDuty?.passive
           ? fetchedUsers

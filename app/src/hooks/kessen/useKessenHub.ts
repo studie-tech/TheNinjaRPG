@@ -4,7 +4,6 @@ import { api, type RouterInputs } from "@/app/_trpc/client";
 import { getKessenHubAfterStart } from "@/deltas/kessen";
 import { settle } from "@/hooks/kessen/settle";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
-import { useMinigameSleep } from "@/hooks/sleep";
 import type { KessenMatchPayload } from "@/validators/kessen";
 
 /** What `kessen.startMatch` takes. */
@@ -54,16 +53,12 @@ export type KessenStartOutcome = {
 export const useStartKessenMatch = () => {
   const utils = api.useUtils();
   const hubCache = useKessenHubCache();
-  const { sleepBeforeMinigame, isSleeping } = useMinigameSleep();
   const mutation = api.kessen.startMatch.useMutation();
   const lessonMutation = api.kessen.startLesson.useMutation();
 
   const open = async (
     request: () => ReturnType<typeof mutation.mutateAsync>,
-    isQuestChallenge = false,
   ): Promise<KessenStartOutcome> => {
-    const sleep = await sleepBeforeMinigame(isQuestChallenge);
-    if (!sleep.success) return { ok: false, message: sleep.message };
     const snapshot = hubCache.prepareHubUpdate();
     const sent = await settle(request);
     if (!sent.ok) {
@@ -97,14 +92,13 @@ export const useStartKessenMatch = () => {
     return { ok: true, match, message: data.message };
   };
 
-  const start = (input: KessenStartInput) =>
-    open(() => mutation.mutateAsync(input), !!input.challenge);
+  const start = (input: KessenStartInput) => open(() => mutation.mutateAsync(input));
   const startLesson = (input: KessenLessonInput) =>
     open(() => lessonMutation.mutateAsync(input));
 
   return {
     start,
     startLesson,
-    isStarting: isSleeping || mutation.isPending || lessonMutation.isPending,
+    isStarting: mutation.isPending || lessonMutation.isPending,
   };
 };

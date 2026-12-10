@@ -145,7 +145,7 @@ export const updateUserDataForToggleSleep = (
 ) =>
   client
     .update(userData)
-    .set({ status: newStatus })
+    .set({ status: newStatus, minigameRunId: null, minigameProtectionUntil: null })
     .where(
       and(
         eq(userData.userId, ctx.userId),
