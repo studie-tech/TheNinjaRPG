@@ -3223,3 +3223,6 @@ WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
 
 -- Optional round shield preserves staff-owned designs.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('gem-rim-roundshield', 'Gem-rim round shield', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmmxnoL26OYrIJuNP1pvSyz29edFtKbngjRc', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOfD28HVHevxIThUauQkGJEBY3D2cPqy8f5sp","sha256":"d0ad7e42537de58c743d7889d49011679d652ef5b132bd579d3a37a2921c4bca","bytes":3141,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+
+-- Optional serpent headgear preserves staff-owned designs.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('scaled-serpent-hood', 'Scaled serpent hood', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunI8s0VCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbWOmECAtYUndMi56GkX19q0A4PzyeIloBrEa","sha256":"d8880113ae62c5ca5d2f9f21b06933cb828edabf0d415ebf70b505d947918ef2","bytes":1717,"category":"headgear","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
