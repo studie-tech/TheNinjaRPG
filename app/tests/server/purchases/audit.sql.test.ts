@@ -14,6 +14,7 @@ import {
 } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
 import { paypalRouter } from "@/server/api/routers/paypal";
+import { reconcileFederalStatuses } from "@/server/utils/purchases/federalStatus";
 import {
   extendStoreSubscription,
   grantStorePurchase,
@@ -714,5 +715,130 @@ describeWithDatabase("purchase benefit audit", () => {
     });
     expect((await db.query.storePurchase.findFirst())?.userId).toBe(id);
     expect((await committed()).filter((row) => row.targetId === id)).toHaveLength(0);
+  });
+  it("publishes a bulk restoration from an interrupted native grant", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ federalStatus: "NONE" })
+      .where(eq(userData.userId, id));
+    await expect(
+      grantStorePurchase(failStatements(db, staffAudit), federalGrant()),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect((await db.query.storePurchase.findFirst())?.acceptedAt).not.toBeNull();
+    expect((await db.query.storePurchase.findFirst())?.grantedAt).toBeNull();
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, id) }))
+        ?.federalStatus,
+    ).toBe("NONE");
+    expect(await committed()).toHaveLength(0);
+    await reconcileFederalStatuses(db);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, id) }))
+        ?.federalStatus,
+    ).toBe("GOLD");
+    expect(await committed()).toEqual([
+      expect.objectContaining({
+        kind: "PURCHASE_BENEFIT",
+        actorName: "Game system",
+        targetId: id,
+        isPublic: true,
+        changes: [{ field: "federalStatus", before: "NONE", after: "GOLD" }],
+      }),
+    ]);
+    expect((await db.query.storePurchase.findFirst())?.grantedAt).toBeNull();
+    await reconcileFederalStatuses(db);
+    expect(await committed()).toHaveLength(1);
+  });
+  it("audits an ordinary candidate designated as staff before the bulk mutation", async () => {
+    const db = await getTestDatabase();
+    await grantStorePurchase(db, federalGrant());
+    await db
+      .update(userData)
+      .set({ federalStatus: "NONE", role: "USER", staffAuditTracked: false })
+      .where(eq(userData.userId, id));
+    await db.delete(staffAudit);
+    const racing = beforeStatements(
+      db,
+      userData,
+      [
+        async () => {
+          await db
+            .update(userData)
+            .set({ role: "CONTENT", staffAuditTracked: true })
+            .where(eq(userData.userId, id));
+        },
+      ],
+      { operations: ["execute"] },
+    );
+    await reconcileFederalStatuses(racing);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, id) }))
+        ?.federalStatus,
+    ).toBe("GOLD");
+    expect(await committed()).toEqual([
+      expect.objectContaining({
+        targetId: id,
+        targetRole: "CONTENT",
+        isPublic: true,
+        changes: [{ field: "federalStatus", before: "NONE", after: "GOLD" }],
+      }),
+    ]);
+  });
+  it("keeps unchanged staff subscriptions in bounded bulk queries without preparing intents", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ federalStatus: "NONE" })
+      .where(eq(userData.userId, id));
+    const subscribers = Array.from({ length: 50 }, (_, index) => ({
+      userId: `unchanged-staff-${index}`,
+      username: `unchanged-staff-${index}`,
+      role: "CONTENT" as const,
+      staffAuditTracked: true,
+      federalStatus: "GOLD" as const,
+    }));
+    await insertUsers(subscribers);
+    await db.insert(storePurchase).values(
+      subscribers.map((subscriber, index) => ({
+        id: `unchanged-receipt-${index}`,
+        userId: subscriber.userId,
+        originalUserId: subscriber.userId,
+        transactionId: `private-unchanged-${index}`,
+        productId: "tnr_federal_gold",
+        store: "APPLE" as const,
+        isSandbox: false,
+        reputationPoints: 0,
+        federalStatus: "GOLD" as const,
+        acceptedAt: new Date(),
+        grantedAt: new Date(),
+        purchasedAt: new Date(),
+        expiresAt: new Date(Date.now() + 86400000),
+        rawData: {},
+      })),
+    );
+    let reads = 0;
+    let admissions = 0;
+    const counting = aroundStatements(
+      aroundStatements(
+        db,
+        userData,
+        async (run) => {
+          reads++;
+          return await run();
+        },
+        { operations: ["select"] },
+      ),
+      staffAudit,
+      async (run) => {
+        admissions++;
+        return await run();
+      },
+      { operations: ["execute"] },
+    );
+    await reconcileFederalStatuses(counting);
+    expect(reads).toBe(2);
+    expect(admissions).toBe(0);
+    expect(await committed()).toHaveLength(0);
   });
 });

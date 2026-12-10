@@ -1169,6 +1169,29 @@ export const selectUserDataForReconcileFederalStatuses = (
   eligible: SQL<unknown>,
 ) => client.select({ userId: userData.userId }).from(userData).where(eligible);
 
+/** Read only changed staff projections after the guarded ordinary-user batch, including new designations. */
+export const selectStaffFederalStatusProjections = (
+  client: Pick<DrizzleClient, "select">,
+  federalStatus: SQL<FederalStatus>,
+  ids: string[],
+  eligible: SQL<unknown>,
+) =>
+  client
+    .select({
+      userId: userData.userId,
+      before: userData.federalStatus,
+      after: federalStatus,
+    })
+    .from(userData)
+    .where(
+      and(
+        inArray(userData.userId, ids),
+        eligible,
+        sql`(${userData.role} <> 'USER' OR ${userData.staffAccount} OR ${userData.staffAuditTracked})`,
+        sql`${userData.federalStatus} <> (${federalStatus})`,
+      ),
+    );
+
 /** Execute the database statement for `reconcileFederalStatuses`. */
 export const executeRowsForReconcileFederalStatuses = (
   client: Pick<DrizzleClient, "execute">,
@@ -1178,7 +1201,8 @@ export const executeRowsForReconcileFederalStatuses = (
 ) =>
   client.execute(sql`UPDATE ${userData} FORCE INDEX (PRIMARY)
       SET ${userData.federalStatus} = ${federalStatus}
-      WHERE ${and(inArray(userData.userId, ids), eligible)}`);
+      WHERE ${and(inArray(userData.userId, ids), eligible)}
+        AND ${userData.role} = 'USER' AND ${userData.staffAccount} = false AND ${userData.staffAuditTracked} = false`);
 
 /** Read balances and quest eligibility for purchase recovery and known grant projections. */
 export const findPurchaseUserSnapshot = (
