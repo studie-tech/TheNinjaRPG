@@ -9,7 +9,11 @@ import {
   trustedModerationImage,
 } from "@/libs/moderation/evidence";
 import { moderationDecisionMessages } from "@/libs/moderation/prompt";
-import sanitize, { buildQuoteBlock, htmlToModerationInput } from "@/utils/sanitize";
+import sanitize, {
+  buildQuoteBlock,
+  htmlToModerationInput,
+  htmlToModerationText,
+} from "@/utils/sanitize";
 import { moderationDecisionSchema } from "@/validators/moderation";
 import type { AdditionalContext } from "@/validators/reports";
 
@@ -26,6 +30,63 @@ const context = (content: string, at: string): AdditionalContext => ({
   createdAt: new Date(at),
 });
 describe("moderation evidence", () => {
+  it.each([
+    [
+      "image alt",
+      `<img src="https://uploadthing.b-cdn.net/f/evidence.webp" alt="${"&".repeat(2400)}"><p>Please stop threatening me.</p><blockquote author="Other" date="01/01/2026">Quoted context</blockquote>`,
+    ],
+    [
+      "link destination",
+      `<a href="https://example.test/?${"&".repeat(2400)}">Linked authored text</a><p>Please stop threatening me.</p><blockquote author="Other">Quoted context</blockquote>`,
+    ],
+    [
+      "quote author",
+      `<blockquote author="${"&".repeat(2400)}" date="01/01/2026"><blockquote author="Other">Nested context</blockquote>Outer text</blockquote><p>Following reply</p>`,
+    ],
+    [
+      "nested quote attributes",
+      `<blockquote author="${"&".repeat(1200)}"><blockquote author="${"&".repeat(1200)}">Nested context</blockquote>Outer text</blockquote><p>Following reply</p>`,
+    ],
+    [
+      "combined quote attributes",
+      `<blockquote author="${"&".repeat(1200)}" date="${"&".repeat(1200)}">Quoted context</blockquote><p>Following reply</p>`,
+    ],
+    [
+      "nested structure and metadata",
+      `<blockquote author="${"&".repeat(1000)}">${"<blockquote>".repeat(300)}Deep quoted text`,
+    ],
+  ])(
+    "reserves the visible reply and quotation boundaries before oversized metadata: %s",
+    (_name, input) => {
+      const stored = sanitize(input);
+      expect(stored.length).toBeGreaterThan(MODERATION_TEXT_LIMIT);
+      const evidence = buildModerationEvidence({
+        system: "comment",
+        infraction: { content: stored },
+      });
+      const markup = evidence.target.contentMarkup!;
+      expect(evidence.target.content).toBe(htmlToModerationText(stored));
+      expect(markup.length).toBeLessThanOrEqual(MODERATION_TEXT_LIMIT);
+      expect(sanitize(markup)).toBe(markup);
+      expect(markup.match(/<blockquote/g)?.length).toBe(
+        markup.match(/<\/blockquote>/g)?.length,
+      );
+      if (stored.includes('author="Other"')) expect(markup).toContain('author="Other"');
+      if (stored.includes('date="01/01/2026"'))
+        expect(markup).toContain('date="01/01/2026"');
+      if (stored.includes("Nested context"))
+        expect(markup).toContain(
+          "Nested context</blockquote>Outer text</blockquote><p>Following reply</p>",
+        );
+      if (stored.includes("<a href="))
+        expect(evidence.linkDestinations).toHaveLength(1);
+      if (stored.includes("<img"))
+        expect(evidence.images[0]?.url).toBe(
+          "https://uploadthing.b-cdn.net/f/evidence.webp",
+        );
+      expect(evidence.evidenceLimitations.join(" ")).toContain("quotation metadata");
+    },
+  );
   it.each([
     '<blockquote author="Other">Authored accusation</blockquote>',
     '<blockquote author="A"><blockquote author="B">Nested accusation</blockquote>Authored accusation</blockquote>',

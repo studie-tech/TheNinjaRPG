@@ -1,3 +1,4 @@
+import { decodeHTML, encodeXML } from "entities";
 import {
   MODERATION_BATTLE_ACTION_LIMIT,
   MODERATION_CONTEXT_TEXT_LIMIT,
@@ -129,7 +130,7 @@ export const buildModerationEvidence = (input: {
         }
         markup = retainedQuotes + retainedReply;
         limitations.push(
-          "Some quoted material or authored text is omitted because the target markup budget was reached; retained quotes preserve complete attribution.",
+          "Some quoted material, quotation metadata or authored text is omitted because the target markup budget was reached; retained server-attached quotes preserve complete attribution.",
         );
       }
       target[`${key}Markup`] = markup;
@@ -274,7 +275,36 @@ export const buildModerationEvidence = (input: {
 
 /** Keep a sanitized prefix with intact entities and automatically closed quotation boundaries. */
 const boundedModerationMarkup = (value: string) => {
-  const markup = sanitize(value);
+  let markup = sanitize(value);
+  if (markup.length <= MODERATION_TEXT_LIMIT) return markup;
+  let textMarkup = "";
+  const withoutMetadata = sanitize(markup, {
+    onOpenTag: (_name, attributes) => {
+      for (const key of Object.keys(attributes)) delete attributes[key];
+    },
+    textFilter: (text) => {
+      textMarkup += text;
+      return text;
+    },
+  });
+  // Reserve visible text and structural tags globally before metadata, including across nested quotes.
+  // If entity expansion itself needs clipping, reserve its decoded text so normal attribution still fits.
+  let metadataBudget = Math.max(
+    0,
+    MODERATION_TEXT_LIMIT -
+      (withoutMetadata.length <= MODERATION_TEXT_LIMIT
+        ? withoutMetadata.length
+        : withoutMetadata.length - textMarkup.length + decodeHTML(textMarkup).length),
+  );
+  markup = sanitize(markup, {
+    onOpenTag: (_name, attributes) => {
+      for (const [key, content] of Object.entries(attributes)) {
+        const length = key.length + encodeXML(content).length + 4;
+        if (length > metadataBudget) delete attributes[key];
+        else metadataBudget -= length;
+      }
+    },
+  });
   if (markup.length <= MODERATION_TEXT_LIMIT) return markup;
   let low = 0;
   let high = MODERATION_TEXT_LIMIT;
