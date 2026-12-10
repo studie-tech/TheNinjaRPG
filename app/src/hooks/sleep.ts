@@ -24,11 +24,12 @@ export const useSleepToggle = () => {
           { revision: snapshot?.revision },
         );
         const reconciledUser = currentUser.current;
-        if (
-          applied ||
-          (reconciledUser?.userId === snapshot?.userId &&
-            reconciledUser?.status === data.newStatus)
-        )
+        const confirmedByProfile =
+          reconciledUser &&
+          snapshot &&
+          reconciledUser.userId === snapshot.userId &&
+          reconciledUser.status === data.newStatus;
+        if (applied || confirmedByProfile)
           showMutationToast({
             ...data,
             title: data.newStatus === "ASLEEP" ? "Asleep" : "Awake",
