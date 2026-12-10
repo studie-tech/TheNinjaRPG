@@ -148,7 +148,13 @@ const mount = (
     async (_input: {
       battleId: string;
       enabled: boolean;
-    }): Promise<{ success: boolean; message: string; battle?: unknown }> => ({
+      rememberPvpDefault?: boolean;
+    }): Promise<{
+      success: boolean;
+      message: string;
+      battle?: unknown;
+      preferenceSaveFailed?: boolean;
+    }> => ({
       success: false,
       message: "",
     }),
@@ -919,6 +925,42 @@ it("offers a compact battlefield badge that disables auto combat", async () => {
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  [false, "You have taken back control of the battle"],
+  [
+    true,
+    "You have taken back control of the battle. Your auto combat default could not be saved; set it in battle settings",
+  ],
+])(
+  "toasts a confirmed handover only when its default was not saved (failed=%p)",
+  async (preferenceSaveFailed, message) => {
+    const battle = makeCompleteBattle({
+      id: `auto-notice-${preferenceSaveFailed}`,
+      battleType: "ARENA",
+      usersState: [makeUser({ userId: "player", isAutoCombat: true })],
+    });
+    const read = vi.fn(async () => ({ battle, result: null }) as unknown as Response);
+    const { view, toggleAutoCombat, mutationToast } = mount(battle.id, read);
+    const response = {
+      success: true,
+      message,
+      preferenceSaveFailed,
+      battle: {
+        ...battle,
+        version: battle.version + 1,
+        usersState: [makeUser({ userId: "player", isAutoCombat: false })],
+      },
+    };
+    toggleAutoCombat.mockResolvedValueOnce(response);
+    fireEvent.click(await view.findByRole("button", { name: "Disable auto combat" }));
+    await waitFor(() =>
+      expect(mutationToast).toHaveBeenCalledWith(response, {
+        hideSuccess: !preferenceSaveFailed,
+      }),
+    );
+  },
+);
+
 it("reads the battle again when taking back auto combat fails", async () => {
   const battle = makeCompleteBattle({
     id: "auto-conflict",
@@ -934,6 +976,43 @@ it("reads the battle again when taking back auto combat fails", async () => {
   fireEvent.click(await view.findByRole("button", { name: "Disable auto combat" }));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   expect(view.getByRole("button", { name: "Disable auto combat" })).toBeTruthy();
+});
+
+it("sends a confirmed PvP handover with the choice to remember it", async () => {
+  const battle = makeCompleteBattle({
+    id: "pvp-handover",
+    battleType: "COMBAT",
+    usersState: [makeUser({ userId: "player", isAutoCombat: false })],
+  });
+  const read = vi.fn(async () => ({ battle, result: null }) as unknown as Response);
+  // The settings popover only hosts the control; render it in place.
+  vi.spyOn(combatSettings, "UserCombatSettings").mockImplementation((({
+    autoCombatControl,
+  }: {
+    autoCombatControl?: React.ReactNode;
+  }) => <>{autoCombatControl}</>) as never);
+  const { view, toggleAutoCombat, changeProfile } = mount(battle.id, read, {
+    layoutOrder: ["timer", "battlefield"],
+  });
+  // The tutorial only offers the switch to hand back a running auto battle.
+  changeProfile({ tutorialOn: false } as never);
+  fireEvent.click(await view.findByRole("switch", { name: "Auto combat" }));
+  expect(view.getByText(/New PvP battles start with manual control/)).toBeTruthy();
+  fireEvent.click(
+    view.getByRole("checkbox", {
+      name: "Also start future PvP battles with auto combat",
+    }),
+  );
+  const confirm = view.getByRole("button", { name: "Enable auto combat" });
+  fireEvent.pointerDown(confirm);
+  fireEvent.click(confirm);
+  await waitFor(() =>
+    expect(toggleAutoCombat.mock.calls[0]?.[0]).toEqual({
+      battleId: battle.id,
+      enabled: true,
+      rememberPvpDefault: true,
+    }),
+  );
 });
 
 it("keeps required AI matches read-only and removes the badge from finished battles", async () => {

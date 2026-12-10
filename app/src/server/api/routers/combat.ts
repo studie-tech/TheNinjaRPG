@@ -43,6 +43,7 @@ import {
   MAP_WAKE_ISLAND_SECTOR,
   MAP_WAR_TORN_BATTLEGROUND_SECTOR,
   MAX_PLAYER_LEVEL,
+  ManualStartBattleTypes,
   NonActionItemTypes,
   PoolTypes,
   PvpBattleTypes,
@@ -1810,20 +1811,61 @@ export const combatRouter = createTRPCRouter({
       },
     })
     .use(ratelimitMiddleware)
-    .input(z.object({ battleId: z.string(), enabled: z.boolean() }))
+    .input(
+      z.object({
+        battleId: z.string(),
+        enabled: z.boolean(),
+        /** In a manually started (PvP) battle, also save the choice as the PvP default. */
+        rememberPvpDefault: z.boolean().optional(),
+      }),
+    )
     .mutation(async ({ input, ctx }) => {
       // Maximum number of retry attempts
       const MAX_RETRIES = 3;
       let attempts = 0;
 
-      // PvP handovers belong to this encounter; only PvE toggles update the
-      // non-PvP default, after the battle change succeeds.
+      // PvP handovers belong to this encounter unless the player opts in to
+      // remembering them; PvE toggles update the non-PvP default. Either is
+      // saved only after the battle change succeeds. A failed save leaves the
+      // battle change standing and returns no patch, so the client keeps the
+      // stored default it already shows instead of reporting the toggle failed.
       const rememberPreference = async (battleType: BattleType) => {
-        const patch = getAutoCombatPreferencePatch(battleType, input.enabled);
-        if ("defaultAutoCombat" in patch)
-          await updateUserDataForRememberPreference(ctx.drizzle, input, ctx);
-        return patch;
+        const patch = getAutoCombatPreferencePatch(
+          battleType,
+          input.enabled,
+          input.rememberPvpDefault,
+        );
+        if (Object.keys(patch).length === 0) return patch;
+        try {
+          await updateUserDataForRememberPreference(ctx.drizzle, patch, ctx);
+          return patch;
+        } catch (error) {
+          Sentry.captureException(error, {
+            level: "warning",
+            tags: { source: "autoCombatPreference" },
+          });
+          return undefined;
+        }
       };
+      /**
+       * Flag and explain a battle change whose default was not saved, so the client
+       * shows that notice even though it hides ordinary toggle confirmations.
+       */
+      const withPreferenceNotice = (
+        message: string,
+        userPatch: Awaited<ReturnType<typeof rememberPreference>>,
+      ) => ({
+        userPatch,
+        preferenceSaveFailed: !userPatch,
+        message: userPatch
+          ? message
+          : [
+              message,
+              "Your auto combat default could not be saved; set it in battle settings",
+            ]
+              .filter(Boolean)
+              .join(". "),
+      });
 
       // Retry loop
       while (attempts < MAX_RETRIES) {
@@ -1859,8 +1901,7 @@ export const combatRouter = createTRPCRouter({
           const userPatch = await rememberPreference(userBattle.battleType);
           return {
             success: true,
-            userPatch,
-            message: "",
+            ...withPreferenceNotice("", userPatch),
             battle: maskBattle(userBattle, ctx.userId),
           };
         }
@@ -1891,10 +1932,12 @@ export const combatRouter = createTRPCRouter({
           after(() => announceLobbyChange(userBattle, !input.enabled));
           return {
             success: true,
-            userPatch,
-            message: input.enabled
-              ? "Your AI profile has taken over the battle"
-              : "You have taken back control of the battle",
+            ...withPreferenceNotice(
+              input.enabled
+                ? "Your AI profile has taken over the battle"
+                : "You have taken back control of the battle",
+              userPatch,
+            ),
             battle: maskBattle(userBattle, ctx.userId),
           };
         }
@@ -3460,17 +3503,34 @@ export const initiateBattle = async (
           .map((u) => u.userId)
       : []),
   ].filter((userId) => !tutorialGuidedUserIds.includes(userId));
-  if (
-    autoCombatUserIds.length &&
-    (AutoCombatBattleTypes.includes(battleType) ||
-      !!info.tournamentGame ||
-      !!info.kageMatch?.ai)
-  ) {
+  // A ManualStartBattleTypes battle starts on auto for every human participant,
+  // on either side, who opted in with defaultPvpAutoCombat. Scheduled title
+  // fights keep the mode agreed before the match.
+  const pvpAutoCombatUserIds =
+    ManualStartBattleTypes.includes(battleType) && !info.kageMatch
+      ? users
+          .filter(
+            (u) =>
+              !u.isAi &&
+              u.defaultPvpAutoCombat &&
+              !tutorialGuidedUserIds.includes(u.userId),
+          )
+          .map((u) => u.userId)
+      : [];
+  const startingAutoUserIds = [
+    ...(AutoCombatBattleTypes.includes(battleType) ||
+    info.tournamentGame ||
+    info.kageMatch?.ai
+      ? autoCombatUserIds
+      : []),
+    ...pvpAutoCombatUserIds,
+  ];
+  if (startingAutoUserIds.length) {
     usersState.forEach((user) => {
       if (
         !user.isAi &&
         !user.isSummon &&
-        autoCombatUserIds.includes(user.controllerId)
+        startingAutoUserIds.includes(user.controllerId)
       ) {
         user.isAutoCombat = true;
       }

@@ -65,6 +65,7 @@ import {
   combatThemeHeldAtom,
   useRequiredUserDataSelector,
   userBattleAtom,
+  useUserDataSelector,
 } from "@/utils/UserContext";
 import type { StatSchemaType } from "@/validators/combat";
 
@@ -90,6 +91,9 @@ export function CombatScreen() {
     undefined,
   );
   const [autoCombat] = useAutoCombatSetting();
+  const { data: pvpAutoCombat = false } = useUserDataSelector(
+    (u) => u.defaultPvpAutoCombat,
+  );
 
   useEffect(() => {
     const shouldRestoreFocus = wasBattleFocusRef.current && !config.battleFocus;
@@ -154,7 +158,13 @@ export function CombatScreen() {
       onSuccess: async (result, input, revision) => {
         if (result.success && !input.enabled) setActiveTab("actions");
         setAutoCombatError(result.success ? undefined : result.message);
-        if (result.message) showMutationToast(result, { hideSuccess: true });
+        // Confirmations stay silent; a default that could not be saved is worth a toast.
+        if (result.message)
+          showMutationToast(result, {
+            hideSuccess: !(
+              "preferenceSaveFailed" in result && result.preferenceSaveFailed
+            ),
+          });
         await Promise.all([
           // Taking control back leaves no AI turn to run, so the returned battle is
           // complete; a handover is read again because that read advances the AI turn.
@@ -603,8 +613,11 @@ export function CombatScreen() {
         isActive={isAutoCombatActive}
         isPending={isTogglingAutoCombat}
         requiresConfirmation={ManualStartBattleTypes.includes(battle.battleType)}
+        isPvpDefault={pvpAutoCombat}
         error={autoCombatError}
-        onChange={(enabled) => toggleAutoCombat({ battleId: battle.id, enabled })}
+        onChange={(enabled, rememberPvpDefault) =>
+          toggleAutoCombat({ battleId: battle.id, enabled, rememberPvpDefault })
+        }
       />
     );
   }, [
@@ -614,6 +627,7 @@ export function CombatScreen() {
     isAutoCombatActive,
     isTutorialRunning,
     isTogglingAutoCombat,
+    pvpAutoCombat,
     autoCombatError,
     toggleAutoCombat,
   ]);

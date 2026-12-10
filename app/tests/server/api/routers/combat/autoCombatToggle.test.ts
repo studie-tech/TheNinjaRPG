@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import {
   AutoBattleTypes,
@@ -7,6 +8,7 @@ import {
 } from "@/drizzle/constants";
 import { battle, userData } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
+import * as combatQueries from "@/queries/combat";
 import { combatRouter } from "@/server/api/routers/combat";
 import { afterTasks } from "../../../../setup/after";
 import { makeCompleteBattle, makeUser } from "../../../../setup/combat";
@@ -69,7 +71,7 @@ describeWithDatabase("battle AI control preference scope", () => {
       for (const enabled of [true, true, false, false]) {
         expect(
           await caller.toggleAutoCombat({ battleId: BATTLE, enabled }),
-        ).toMatchObject({ success: true, userPatch: {} });
+        ).toMatchObject({ success: true, userPatch: {}, preferenceSaveFailed: false });
         const saved = (await db.query.battle.findFirst({
           where: eq(battle.id, BATTLE),
         }))!;
@@ -80,9 +82,74 @@ describeWithDatabase("battle AI control preference scope", () => {
           where: eq(userData.userId, USER),
         }))!;
         expect(profile.defaultAutoCombat).toBe(false);
+        expect(profile.defaultPvpAutoCombat).toBe(false);
       }
     },
   );
+
+  it.each(ManualStartBattleTypes.filter((type) => !AutoBattleTypes.includes(type)))(
+    "saves a %s handover as the PvP default only when asked",
+    async (battleType) => {
+      const { db, caller } = await seed(battleType, false);
+      for (const enabled of [true, false]) {
+        expect(
+          await caller.toggleAutoCombat({
+            battleId: BATTLE,
+            enabled,
+            rememberPvpDefault: true,
+          }),
+        ).toMatchObject({
+          success: true,
+          userPatch: { defaultPvpAutoCombat: enabled },
+        });
+        const profile = (await db.query.userData.findFirst({
+          where: eq(userData.userId, USER),
+        }))!;
+        expect(profile.defaultPvpAutoCombat).toBe(enabled);
+        expect(profile.defaultAutoCombat).toBe(false);
+      }
+    },
+  );
+
+  it("keeps a handover whose preference save fails, without a profile patch", async () => {
+    const { db, caller } = await seed("COMBAT", false);
+    const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("");
+    vi.spyOn(combatQueries, "updateUserDataForRememberPreference").mockImplementation(
+      () => Promise.reject(new Error("write failed")) as never,
+    );
+    const response = await caller.toggleAutoCombat({
+      battleId: BATTLE,
+      enabled: true,
+      rememberPvpDefault: true,
+    });
+    expect(response).toMatchObject({ success: true, preferenceSaveFailed: true });
+    expect(response.message).toContain(
+      "Your auto combat default could not be saved; set it in battle settings",
+    );
+    expect("userPatch" in response && response.userPatch).toBeFalsy();
+    const saved = (await db.query.battle.findFirst({ where: eq(battle.id, BATTLE) }))!;
+    expect(saved.usersState.every((user) => !!user.isAutoCombat)).toBe(true);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a PvP default request in battles that remember the non-PvP default", async () => {
+    const { db, caller } = await seed("ARENA", false);
+    expect(
+      await caller.toggleAutoCombat({
+        battleId: BATTLE,
+        enabled: true,
+        rememberPvpDefault: true,
+      }),
+    ).toMatchObject({
+      success: true,
+      userPatch: { defaultAutoCombat: true },
+      preferenceSaveFailed: false,
+    });
+    const profile = (await db.query.userData.findFirst({
+      where: eq(userData.userId, USER),
+    }))!;
+    expect(profile.defaultPvpAutoCombat).toBe(false);
+  });
 
   it("does not turn off the PvE default when taking back a PvP fight", async () => {
     const { db, caller } = await seed("COMBAT", true);

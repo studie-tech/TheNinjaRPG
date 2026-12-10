@@ -1,0 +1,1 @@
+ALTER TABLE `UserData` ADD `defaultPvpAutoCombat` boolean DEFAULT false NOT NULL;

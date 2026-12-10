@@ -548,12 +548,21 @@ export const getArenaHealUserUpdate = (
   userDelta: { money: -BATTLE_ARENA_HEAL_COST },
 });
 
-/** Project the auto-combat preference only for battle types that support automatic starts. */
+/**
+ * Project the auto-combat preference a battle toggle remembers. Toggles in battles that
+ * support automatic starts set the non-PvP default; in ManualStartBattleTypes they stay
+ * local unless the player asked to remember them as the opt-in PvP default.
+ */
 export const getAutoCombatPreferencePatch = (
   battleType: BattleType,
   enabled: boolean,
-) =>
-  ManualStartBattleTypes.includes(battleType) ? {} : { defaultAutoCombat: enabled };
+  rememberPvpDefault = false,
+): { defaultAutoCombat?: boolean; defaultPvpAutoCombat?: boolean } =>
+  ManualStartBattleTypes.includes(battleType)
+    ? rememberPvpDefault
+      ? { defaultPvpAutoCombat: enabled }
+      : {}
+    : { defaultAutoCombat: enabled };
 
 /**
  * Merge committed rows into complete, unfiltered first pages without regressing newer logs.
