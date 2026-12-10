@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { UserRoles } from "@/drizzle/constants";
+import { BLOODLINE_SWAP_FREE_DAYS, UserRoles } from "@/drizzle/constants";
 import {
   actionLog,
   auctionBid,
@@ -21,6 +21,7 @@ import {
   warehouseLog,
   webStoreOrder,
 } from "@/drizzle/schema";
+import { insertActionLogForSwapBloodline } from "@/queries/bloodline";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
@@ -218,6 +219,39 @@ describeWithDatabase("existing staff audit records", () => {
     await expect(
       client.getEvents({ ...input, startDate: "2026-12-10", endDate: "2026-12-08" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+  it("retains recorded game references without publishing private evidence references", async () => {
+    const db = await getTestDatabase();
+    await insertActionLogForSwapBloodline(
+      db,
+      { userId: "staff" },
+      "SILVER",
+      { id: "known-game-bloodline" },
+      { avatarLight: null },
+    );
+    await db.insert(actionLog).values({
+      id: "private-evidence",
+      userId: "staff",
+      tableName: "accountSecurity",
+      relatedId: "PRIVATE_EVIDENCE_REFERENCE",
+      changes: [],
+    });
+    const client = await caller();
+    const bloodline = await client.getEvents({
+      ...input,
+      search: "known-game-bloodline",
+    });
+    expect(bloodline.data[0]?.details).toEqual([
+      { label: "Entity", value: "bloodlineSwap" },
+      { label: "Related record", value: "known-game-bloodline" },
+      {
+        label: "Recorded action",
+        value: `Bloodline swap (free SILVER - ${BLOODLINE_SWAP_FREE_DAYS} days)`,
+      },
+    ]);
+    expect(JSON.stringify(await client.getEvents(input))).not.toContain(
+      "PRIVATE_EVIDENCE_REFERENCE",
+    );
   });
   it("shows reputation offer creation separately from linked completed purchase evidence", async () => {
     const db = await getTestDatabase();

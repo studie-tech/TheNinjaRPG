@@ -736,8 +736,8 @@ export const listPublicStaffAudit = async (
   ]);
   const orderFactsById = new Map(orders.map((row) => [row.id, row]));
   const events: StaffAuditEvent[] = [
-    ...actions.map((row) => ({
-      ...base(
+    ...actions.map((row) => {
+      const event = base(
         "ActionLog",
         row.table === "ryoTrade" ? "REPUTATION_TRADE" : "ACTION_LOG",
         row.id,
@@ -750,10 +750,26 @@ export const listPublicStaffAudit = async (
             : null,
         "RECORDED",
         "Recorded action; outcome is not independently confirmed",
-        { Entity: row.table, "Related record": row.relatedId },
-      ),
-      details: decodeStaffAuditChanges(row.changes),
-    })),
+        // Only game-record categories expose references; other logs may name private evidence.
+        row.table &&
+          [
+            "bloodlineSwap",
+            "bloodline",
+            "item",
+            "jutsu",
+            "badge",
+            "userItem",
+            "userJutsu",
+            "ryoTrade",
+          ].includes(row.table)
+          ? { Entity: row.table, "Related record": row.relatedId }
+          : {},
+      );
+      return {
+        ...event,
+        details: [...event.details, ...decodeStaffAuditChanges(row.changes)],
+      };
+    }),
     ...banks.map((row) =>
       base(
         "BankTransfers",

@@ -299,7 +299,7 @@ function AuditEvent({ event }: { event: AuditEntry }) {
       >
         <summary className="cursor-pointer">Record details</summary>
         {isDetailsOpen && (
-          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 break-words">
+          <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 break-words">
             <dt>Source</dt>
             <dd>{event.source}</dd>
             <dt>Record ID</dt>
