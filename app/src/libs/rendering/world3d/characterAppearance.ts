@@ -171,12 +171,12 @@ export const loadCharacterModelAppearance = async (
     signal.throwIfAborted();
     for (const grip of grips)
       for (const { bone } of grip) {
-        const finger = base.scene.getObjectByName(bone);
-        let parent = finger?.parent;
+        const joint = base.scene.getObjectByName(bone);
+        let parent = joint ?? null;
         while (parent && parent.name !== `hand${bone.slice(-2)}`)
           parent = parent.parent;
-        if (finger?.type !== "Bone" || !parent)
-          throw new Error("Equipment grip needs its attachment hand's finger joints.");
+        if (joint?.type !== "Bone" || !parent)
+          throw new Error("Equipment grip needs its attachment hand's joints.");
       }
     const additions = pieces.flatMap(({ clothClips }) => clothClips);
     const contacts = pieces.flatMap(({ contact }) => (contact ? [contact] : []));
