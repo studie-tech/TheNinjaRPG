@@ -26,7 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const fixture = (shape: "blade" | "shield" | "staff" | "head") => {
+const fixture = (shape: "blade" | "shield" | "staff" | "head", follows = false) => {
   const root = new Group(),
     hand = new Bone(),
     socket = new Group(),
@@ -45,6 +45,10 @@ const fixture = (shape: "blade" | "shield" | "staff" | "head") => {
   hand.position.y = 1;
   root.add(hand);
   hand.add(socket);
+  const follower = new Bone();
+  follower.name = "cloth_streamer_root";
+  follower.position.set(0.04, 1.1, 0);
+  if (follows) hand.add(follower);
   socket.add(mesh);
   socket.position.x = 0.04;
   mesh.position.y = 0.6;
@@ -62,7 +66,14 @@ const fixture = (shape: "blade" | "shield" | "staff" | "head") => {
   action.setLoop(LoopOnce, 1);
   action.clampWhenFinished = true;
   action.play();
-  const release = configureCharacterEquipment(root, [socket]);
+  const release = configureCharacterEquipment(
+    root,
+    [socket],
+    [],
+    [],
+    [],
+    follows ? new Map([[socket, [follower]]]) : undefined,
+  );
   cleanups.push(release, () => {
     mixer.stopAllAction();
     mixer.uncacheRoot(root);
@@ -84,8 +95,46 @@ const fixture = (shape: "blade" | "shield" | "staff" | "head") => {
       min = Math.min(min, v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).y);
     return min;
   };
-  return { root, hand, socket, mesh, clip, mixer, action, sample, floor };
+  return {
+    root,
+    hand,
+    socket,
+    mesh,
+    clip,
+    mixer,
+    action,
+    sample,
+    floor,
+    follower,
+    release,
+  };
 };
+
+it("keeps baked decoration roots with a released socket through repeat sampling, rewinds and cleanup", () => {
+  const f = fixture("staff", true),
+    local = f.follower.position.clone(),
+    relative = new Vector3(0, 1.1, 0),
+    placement = new Group();
+  placement.position.set(3, 4, -2);
+  placement.rotation.y = 0.7;
+  placement.scale.setScalar(2);
+  placement.add(f.root);
+  for (const phase of [1, 1, 0.1, 0.22, 0.5, 0.9, 1]) {
+    f.sample(phase);
+    const expected = relative.clone().applyMatrix4(f.socket.matrixWorld);
+    expect(
+      f.follower.getWorldPosition(new Vector3()).distanceTo(expected),
+    ).toBeLessThan(1e-10);
+    expect(f.follower.position.toArray()).toEqual(local.toArray());
+  }
+  const before = f.follower.matrixWorld.clone();
+  sampleCharacterEquipment(f.root, f.mixer, f.clip, 1);
+  f.root.updateMatrixWorld(true);
+  expect(f.follower.matrixWorld.elements).toEqual(before.elements);
+  f.release();
+  expect(f.follower.parent).toBe(f.hand);
+  expect(f.follower.position.toArray()).toEqual(local.toArray());
+});
 
 it.each(["blade", "shield", "staff", "head"] as const)(
   "lands solid %s geometry on the floor and restores the fitted socket on a backwards seek",
