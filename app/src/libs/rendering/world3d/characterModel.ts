@@ -1,4 +1,4 @@
-import type { JSONMeta, Object3D } from "three";
+import type { Bone, JSONMeta, Object3D } from "three";
 import {
   Group,
   Material,
@@ -72,6 +72,8 @@ export const createCharacterModel = (
   let releaseFlames: (() => void) | undefined;
   let releaseEquipment: (() => void) | undefined;
   const dropSockets: Object3D[] = [];
+  const socketCloth = new Map<Object3D, Bone[]>();
+  const followedCloth = new Set<Bone>();
   const needsContacts = cloth.some(
     (bone) =>
       bone.userData.characterCloth.collideWithBody &&
@@ -201,6 +203,22 @@ export const createCharacterModel = (
           object.receiveShadow = true;
         });
         bone.add(socket);
+        if (attachment.clothRoots) {
+          const roots = attachment.clothRoots.map((name) => {
+            const joint = byName.get(name);
+            if (
+              !joint?.userData.characterCloth?.animationOnly ||
+              joint.parent !== bone ||
+              followedCloth.has(joint)
+            )
+              throw new Error(
+                "Equipment cloth needs its own baked roots on the attachment joint",
+              );
+            followedCloth.add(joint);
+            return joint;
+          });
+          socketCloth.set(socket, roots);
+        }
         if (
           attachment.dropOnDefeat ??
           (attachment.bone === "hand_r" || attachment.bone === "hand_l")
@@ -217,6 +235,7 @@ export const createCharacterModel = (
       cloth,
       body,
       fabricMeshes,
+      socketCloth,
     );
     // Contact volumes retain bounds, not a second copy of the hidden body's vertices.
     for (const geometry of contactGeometry) geometry.dispose();
@@ -278,6 +297,8 @@ export type CharacterModelPiece = {
     bone: string;
     /** Hands release equipment by default; false keeps worn pieces attached on defeat. */
     dropOnDefeat?: boolean;
+    /** Baked roots remain in the fitted hand frame while their socket is carried or released. */
+    clothRoots?: readonly string[];
   }[];
   /** Resolved linear palette values; omitted selections retain the model's original albedo. */
   colors?: CharacterModelColors;

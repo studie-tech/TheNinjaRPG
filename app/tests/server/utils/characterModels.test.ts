@@ -150,6 +150,7 @@ const bakedClothResources = (
     tierDrift?: boolean;
     additionalBake?: boolean;
     variantSourceDrift?: boolean;
+    linkedCloth?: "valid" | "missing" | "wrong-joint" | "duplicate";
   } = {},
 ) => {
   const model = nativeCharacterModel(),
@@ -249,6 +250,33 @@ const bakedClothResources = (
     const variant = model.variants[body].main[0]!;
     variant.media = make(body);
     variant.detail = { medium: make(body, true) };
+    if (options.linkedCloth) {
+      const decoded = zonedModel([1, 1, 1], "root", 0, undefined, { rigid: true }),
+        bytes = gzipSync(decoded),
+        url = `https://uploadthing.b-cdn.net/f/pole-${body}`,
+        piece = {
+          media: {
+            url,
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+            bytes: bytes.length,
+            decodedBytes: decoded.length,
+          },
+          parts: [{ node: "Outfit", skinned: false }],
+          attachments: [
+            {
+              node: "Outfit",
+              bone: options.linkedCloth === "wrong-joint" ? "hand_r" : "root",
+              clothRoots: [
+                options.linkedCloth === "missing" ? "cloth_absent" : "cloth_skirt",
+              ],
+            },
+          ],
+        };
+      payloads.set(url, bytes);
+      model.variants[body].main.unshift(piece);
+      if (options.linkedCloth === "duplicate")
+        model.variants[body].main.unshift(structuredClone(piece));
+    }
   }
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const bytes = payloads.get(String(input));
@@ -275,6 +303,24 @@ it("accepts additional equipment bakes while preserving default source guards", 
     ),
   ).resolves.toBeDefined();
 });
+
+it("accepts a socket linked to its own separately baked decoration roots", async () => {
+  await expect(
+    validateCharacterModelResources(
+      bakedClothResources({ linkedCloth: "valid" }),
+      null,
+    ),
+  ).resolves.toBeDefined();
+});
+
+it.each(["missing", "wrong-joint", "duplicate"] as const)(
+  "rejects %s decoration ownership before publication",
+  async (linkedCloth) => {
+    await expect(
+      validateCharacterModelResources(bakedClothResources({ linkedCloth }), null),
+    ).rejects.toThrow("its own baked roots");
+  },
+);
 
 it.each([
   [{ stale: true }, "does not match"],
