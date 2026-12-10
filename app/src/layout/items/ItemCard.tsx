@@ -88,26 +88,26 @@ export function ItemCard({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span
-          className={cn(
-            "font-semibold text-base",
-            wraps ? "line-clamp-2 break-words leading-tight" : "block truncate",
+        <span className="flex min-w-0 items-center gap-1">
+          <span
+            className={cn(
+              "min-w-0 font-semibold text-base",
+              wraps ? "line-clamp-2 break-words leading-tight" : "truncate",
+            )}
+          >
+            {look.name}
+          </span>
+          {tag && (
+            <span className="shrink-0 rounded-sm bg-amber-200 px-1 font-bold text-[11px] text-amber-950 leading-tight dark:bg-amber-900 dark:text-amber-50">
+              {tag}
+            </span>
           )}
-        >
-          {look.name}
         </span>
-        {(marker || tag) && (
+        {marker && (
           <span className="mt-0.5 flex flex-wrap gap-1">
-            {marker && (
-              <span className="rounded-sm bg-red-950 px-1 font-bold text-[11px] text-red-50 uppercase leading-tight tracking-wide dark:bg-red-900">
-                {marker}
-              </span>
-            )}
-            {tag && (
-              <span className="rounded-sm bg-amber-200 px-1 font-bold text-[11px] text-amber-950 leading-tight dark:bg-amber-900 dark:text-amber-50">
-                {tag}
-              </span>
-            )}
+            <span className="rounded-sm bg-red-950 px-1 font-bold text-[11px] text-red-50 uppercase leading-tight tracking-wide dark:bg-red-900">
+              {marker}
+            </span>
           </span>
         )}
         {blockReason ? (
