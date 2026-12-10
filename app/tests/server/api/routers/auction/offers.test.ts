@@ -11,7 +11,6 @@ import {
   farmCollectionLog,
   farmPlot,
   item,
-  staffAudit,
   storeUserIdAlias,
   userData,
   userItem,
@@ -48,7 +47,6 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
     queuePush.mockReset();
     vi.spyOn(nativePush, "deferPushToUsers").mockImplementation(queuePush);
     await resetTables(
-      staffAudit,
       storeUserIdAlias,
       actionLog,
       auctionOffer,

@@ -15,8 +15,6 @@ import {
   itemLoadout,
   itemVariant,
   sectorMap,
-  staffAudit,
-  storeUserIdAlias,
   userData,
   userItem,
   userItemVariant,
@@ -47,13 +45,7 @@ import {
 } from "../../setup/factories";
 import { acceptReadySession, insertHuntingWorld } from "../../setup/hunting";
 import { stubRateLimitTransport } from "../../setup/rateLimit";
-import {
-  beforeStatements,
-  interceptExecute,
-  overrideQuery,
-  pollUntil,
-  sqlText,
-} from "../../setup/statements";
+import { beforeStatements, overrideQuery, pollUntil } from "../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -91,14 +83,17 @@ const pauseRead = (db: DrizzleClient, equipment: boolean) => {
 const pauseMergePublish = (db: DrizzleClient) => {
   const reached = deferred<void>();
   const resume = deferred<void>();
-  const client = interceptExecute(db, async (query, run) => {
-    const text = sqlText(query);
-    if (text.startsWith("UPDATE `UserItem`") && text.includes("ready.n")) {
-      reached.resolve();
-      await resume.promise;
-    }
-    return run();
-  });
+  const client = beforeStatements(
+    db,
+    userItem,
+    [
+      async () => {
+        reached.resolve();
+        await resume.promise;
+      },
+    ],
+    { when: (set) => "quantity" in set && !("updatedAt" in set) },
+  );
   return { client, reached: reached.promise, resume: resume.resolve };
 };
 
@@ -122,8 +117,6 @@ describeWithDatabase("Hunting inventory admission", () => {
       itemLoadout,
       itemVariant,
       sectorMap,
-      staffAudit,
-      storeUserIdAlias,
       userData,
       userItem,
       userItemVariant,

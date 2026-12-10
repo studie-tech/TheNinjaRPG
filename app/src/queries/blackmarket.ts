@@ -12,7 +12,6 @@ import {
   lt,
   lte,
   ne,
-  or,
   sql,
   sum,
 } from "drizzle-orm";
@@ -25,13 +24,7 @@ import {
   RYO_CAP,
   RYO_FOR_REP_RESERVE,
 } from "@/drizzle/constants";
-import {
-  actionLog,
-  ryoTrade,
-  staffAudit,
-  storeUserIdAlias,
-  userData,
-} from "@/drizzle/schema";
+import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { Gender } from "@/validators/register";
 
@@ -231,23 +224,17 @@ export const executeResultForTakeOffer = (
   offer: { id: string; requestedRyo: number; repsForSale: number },
   buyerId: string,
   expiryCutoff: Date,
-  receiptId: string,
 ) =>
   client.execute(sql`
     UPDATE ${ryoTrade}
     INNER JOIN ${userData} AS buyer ON ${buyer.userId} = ${buyerId}
     INNER JOIN ${userData} AS creator ON ${creator.userId} = ${ryoTrade.creatorUserId}
-    INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.appliedAt} IS NULL AND ${staffAudit.actorId} = ${buyer.userId} AND ${staffAudit.targetId} = ${creator.userId}
-    SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${ryoTrade.purchaserUserId} = ${buyerId},
+    SET ${ryoTrade.purchaserUserId} = ${buyerId},
         ${buyer.money} = ${buyer.money} - ${offer.requestedRyo},
         ${buyer.reputationPoints} = ${buyer.reputationPoints} + ${offer.repsForSale},
         ${creator.bank} = ${creator.bank} + ${offer.requestedRyo}
     WHERE ${and(
-      sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
       eq(ryoTrade.id, offer.id),
-      eq(buyer.isBanned, false),
-      eq(buyer.isTradeBanned, false),
-      or(isNull(ryoTrade.allowedPurchaserId), eq(ryoTrade.allowedPurchaserId, buyerId)),
       isNull(ryoTrade.purchaserUserId),
       gte(ryoTrade.createdAt, expiryCutoff),
       ne(creator.userId, buyer.userId),

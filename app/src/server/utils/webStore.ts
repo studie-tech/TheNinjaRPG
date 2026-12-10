@@ -21,17 +21,13 @@ import {
   updateWebStoreOrderForDeliverStoreOrder,
   updateWebStoreOrderForReserve,
 } from "@/queries/paypal";
-import { completeStaffAudit } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { queryInTransaction } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { reputationAllowanceUsed } from "@/server/utils/purchases/allowance";
-import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import { isDeletedStoreUserId } from "@/server/utils/purchases/storeIdentity";
-import { requireStaffAuditWrite } from "@/server/utils/staffAudit";
 import { dynamicMonthlyRepCap, getStoreBundleMinimumPriceCents } from "@/utils/paypal";
 import { type StoreContents, storeContentsSchema } from "@/validators/points";
-import type { StaffAuditChanges } from "@/validators/staffAudit";
 
 /** Delivery failures that are safe to show the buyer; retries re-run the same delivery. */
 export const STORE_DELIVERY_ERRORS = {
@@ -178,43 +174,6 @@ export const deliverStoreOrder = async (
                 "The checkout account changed. Retry delivery using Lookup Transaction.",
             };
       }
-      // Public receipts contain game value only, never provider references or cash amounts.
-      const auditId = await preparePurchaseStaffAudit(tx, {
-        actorId: order.buyerId,
-        targetId: order.recipientId,
-        kind: "PURCHASE_GIFT",
-        changes: (
-          [
-            {
-              field: "money",
-              effect: "delta",
-              party: "target",
-              before: null,
-              after: contents.money,
-            },
-            {
-              field: "reputationPoints",
-              effect: "delta",
-              party: "target",
-              before: null,
-              after: contents.reputationPoints,
-            },
-          ] satisfies StaffAuditChanges
-        ).filter((change) => change.after !== 0),
-        assets: grants.map((row) => ({
-          type: "item",
-          operation: "grant",
-          definitionId: row.itemId,
-          name: items.find((item) => item.id === row.itemId)?.name,
-          definitionVersion: items
-            .find((item) => item.id === row.itemId)
-            ?.updatedAt.toISOString(),
-          instanceId: row.id ?? null,
-          quantity: row.quantity ?? 1,
-          party: "target",
-        })),
-      });
-      if (!auditId) throw new Error(STORE_DELIVERY_ERRORS.recipientUnavailable);
       // Item-only offers still require a recipient, but must not interpret a no-op +0 as absence.
       if (contents.reputationPoints === 0 && contents.money === 0) {
         const [recipient] = await selectUserDataForDeliverStoreOrder(tx, order);
@@ -226,7 +185,6 @@ export const deliverStoreOrder = async (
       }
       if (grants.length) await insertUserItems(tx, grants);
       await insertPaypalTransactionForDeliverStoreOrder(tx, order, input, contents);
-      requireStaffAuditWrite((await completeStaffAudit(tx, auditId)).rowsAffected, 1);
       return {
         success: true,
         message: `${order.name} delivered`,

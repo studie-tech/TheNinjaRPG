@@ -30,17 +30,13 @@ import {
 import { env } from "@/env/server.mjs";
 import {
   executeRowsForReconcileFederalStatuses,
-  federalStatusWithFloorSql,
-  findFederalStatusProjection,
   listPaypalSubscriptionForPaypalFederalFloor,
-  selectStaffFederalStatusProjections,
   selectUserDataForReconcileFederalStatuses,
   updateUserDataForSetFederalStatusWithStoreFloor,
   userFederalRankSql,
 } from "@/queries/purchases";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
-import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import { DAY_S } from "@/utils/time";
 
 /**
@@ -60,7 +56,7 @@ export const rankOf = (status: FederalStatus): number =>
 /** Recompute a player's tier from everything that vouches for it now. */
 export const rederiveFederalStatus = async (client: DrizzleClient, userId: string) => {
   const paypal = await paypalFederalFloor(client, userId);
-  await setFederalStatusWithStoreFloor(client, userId, paypal, true);
+  await setFederalStatusWithStoreFloor(client, userId, paypal);
 };
 
 /**
@@ -70,11 +66,9 @@ export const rederiveFederalStatus = async (client: DrizzleClient, userId: strin
  * committed source of truth instead of applying a stale pre-read value.
  */
 export const setFederalStatusWithStoreFloor = async (
-  client: Pick<DrizzleClient, "update" | "execute" | "select">,
+  client: Pick<DrizzleClient, "update">,
   userId: string,
   paypalStatus: FederalStatus,
-  auditChanges = false,
-  initialProjection?: { before: FederalStatus; after: FederalStatus },
 ) => {
   const sandboxRule = isSandboxGrantee(userId)
     ? undefined
@@ -89,44 +83,14 @@ export const setFederalStatusWithStoreFloor = async (
   const paypalGrace = (tier: FederalStatus) =>
     paypalStatus === "NONE" ? paidPaypalPeriodGrace(userId, tier) : sql`FALSE`;
 
-  const federalStatus = federalStatusWithFloorSql(
+  return await updateUserDataForSetFederalStatusWithStoreFloor(
+    client,
     rankOf(paypalStatus),
     rankOf,
     (tier) => tierEvidence(userId, tier, sandboxRule),
     paypalGrace,
+    userId,
   );
-  if (!auditChanges)
-    return await updateUserDataForSetFederalStatusWithStoreFloor(
-      client,
-      userId,
-      federalStatus,
-    );
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const projection =
-      attempt === 0 && initialProjection
-        ? initialProjection
-        : (await findFederalStatusProjection(client, userId, federalStatus))[0];
-    if (!projection || projection.before === projection.after) return;
-    const id = await preparePurchaseStaffAudit(client, {
-      actorId: userId,
-      targetId: userId,
-      systemActor: true,
-      kind: "PURCHASE_BENEFIT",
-      changes: [
-        { field: "federalStatus", before: projection.before, after: projection.after },
-      ],
-    });
-    // Retired identities keep their paid ledger without publishing a character benefit.
-    if (!id) return;
-    const result = await updateUserDataForSetFederalStatusWithStoreFloor(
-      client,
-      userId,
-      federalStatus,
-      { id, ...projection },
-    );
-    if (result.rowsAffected > 0) return result;
-  }
-  throw new Error("Could not stabilize federal support projection");
 };
 
 /**
@@ -137,7 +101,7 @@ export const setFederalStatusWithStoreFloor = async (
  * It therefore performs downgrades as well as clearing or restoring a status.
  */
 export const reconcileFederalStatuses = async (
-  client: Pick<DrizzleClient, "select" | "execute" | "update">,
+  client: Pick<DrizzleClient, "select" | "execute">,
 ) => {
   const sandboxUserIds = sandboxGranteeUserIds();
   const sandboxRule = or(
@@ -150,7 +114,7 @@ export const reconcileFederalStatuses = async (
       (tier) => sql`WHEN ${tierEvidence(userData.userId, tier, sandboxRule)}
         OR ${paidPaypalPeriodGrace(userData.userId, tier)} THEN ${tier}`,
     );
-  const federalStatus = sql<FederalStatus>`CASE ${sql.join(tierCases, sql` `)} ELSE 'NONE' END`;
+  const federalStatus = sql`CASE ${sql.join(tierCases, sql` `)} ELSE 'NONE' END`;
   const eligible = sql`(${userData.federalStatus} != 'NONE'
       OR EXISTS (SELECT 1 FROM ${stripePayment} WHERE ${liveStripePeriod(userData.userId)})
       OR EXISTS (SELECT 1 FROM ${paypalSubscription} WHERE ${activePaypalRow(userData.userId)})
@@ -167,25 +131,6 @@ export const reconcileFederalStatuses = async (
     await retryOnDeadlock(() =>
       executeRowsForReconcileFederalStatuses(client, federalStatus, ids, eligible),
     );
-    // The batch checks live staff flags so a new designation cannot bypass publication.
-    // One bounded read finds remaining changes; unchanged subscribers need no per-user work.
-    const staffProjections = await selectStaffFederalStatusProjections(
-      client,
-      federalStatus,
-      ids,
-      eligible,
-    );
-    for (const projection of staffProjections) {
-      await retryOnDeadlock(() =>
-        setFederalStatusWithStoreFloor(
-          client,
-          projection.userId,
-          "NONE",
-          true,
-          projection,
-        ),
-      );
-    }
   }
 };
 

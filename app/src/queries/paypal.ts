@@ -22,20 +22,17 @@ import {
   PAYPAL_PAID_PERIOD_DAYS,
   STORE_ORDER_RESERVATION_MINUTES,
 } from "@/drizzle/constants";
-import type { FederalStatus } from "@/drizzle/schema";
 import {
   actionLog,
   item,
   paypalSubscription,
   paypalTransaction,
   recruitmentRewards,
-  staffAudit,
   storeUserIdAlias,
   userData,
   webStoreBundle,
   webStoreOrder,
 } from "@/drizzle/schema";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { calculateContentDiff } from "@/utils/diff";
 
@@ -231,8 +228,7 @@ export const updateUserDataForSubscribeWithReps2 = (
 export const insertPaypalSubscriptionForSubscribeWithReps = (
   client: Pick<DrizzleClient, "insert">,
   ctx: { userId: string },
-  input: { userId: string; status: FederalStatus },
-  purchasedAt: Date,
+  input: { userId: string; status: import("@/drizzle/schema").FederalStatus },
 ) =>
   client.insert(paypalSubscription).values({
     id: nanoid(),
@@ -241,8 +237,6 @@ export const insertPaypalSubscriptionForSubscribeWithReps = (
     federalStatus: input.status,
     subscriptionId: `reps_${nanoid()}`,
     status: "ACTIVE",
-    createdAt: purchasedAt,
-    updatedAt: purchasedAt,
   });
 
 /**
@@ -273,26 +267,22 @@ export const findPaypalSubscriptionForUpgradeSubscription = (
 /** Execute the database statement for `upgradeSubscription`. */
 export const executeResultForUpgradeSubscription = (
   client: Pick<DrizzleClient, "execute">,
-  input: { plan: FederalStatus },
+  input: { plan: import("@/drizzle/schema").FederalStatus },
   cost: number,
   ctx: { userId: string },
-  target: { federalStatus: FederalStatus },
+  target: { federalStatus: import("@/drizzle/schema").FederalStatus },
   subscription: {
     id: string;
-    federalStatus: FederalStatus;
+    federalStatus: import("@/drizzle/schema").FederalStatus;
     updatedAt: Date;
   },
-  auditId: string,
-  upgradedAt: Date,
 ) =>
   client.execute(sql`
         UPDATE ${userData} INNER JOIN ${paypalSubscription} ON ${paypalSubscription.affectedUserId} = ${userData.userId}
-        INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND ${staffAudit.actorId} = ${ctx.userId} AND ${staffAudit.targetId} = ${ctx.userId} AND ${staffAudit.appliedAt} IS NULL
-        ${liveStaffAuditParticipantJoins()}
-        SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${userData.federalStatus} = ${input.plan},
+        SET ${userData.federalStatus} = ${input.plan},
             ${userData.reputationPoints} = ${userData.reputationPoints} - ${cost},
             ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} - ${cost},
-            ${paypalSubscription.federalStatus} = ${input.plan}, ${paypalSubscription.updatedAt} = ${sql.param(upgradedAt, paypalSubscription.updatedAt)}
+            ${paypalSubscription.federalStatus} = ${input.plan}, ${paypalSubscription.updatedAt} = CURRENT_TIMESTAMP(3)
         WHERE ${userData.userId} = ${ctx.userId} AND ${userData.federalStatus} = ${target.federalStatus}
           AND ${userData.reputationPoints} >= ${cost} AND ${paypalSubscription.id} = ${subscription.id}
           AND ${paypalSubscription.createdById} = ${ctx.userId} AND ${paypalSubscription.federalStatus} = ${subscription.federalStatus}
@@ -319,11 +309,14 @@ export const updatePaypalSubscriptionForCancelPaypalSubscription = (
     .set({ status: "CANCELLED" })
     .where(eq(paypalSubscription.id, stored.id));
 
-/** Preserve authoritative paid terms under CAS; only live admitted benefits publish a receipt. */
+/**
+ * Build the `paypalSubscription` update for `updateSubscription`, including predicates
+ * on `id`, `createdById`, `affectedUserId`.
+ */
 export const updatePaypalSubscriptionForUpdateSubscription = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   input: { status: string },
-  tier: FederalStatus,
+  tier: import("@/drizzle/schema").FederalStatus,
   paidAt: Date,
   approvalReference: undefined | string,
   current: {
@@ -332,66 +325,27 @@ export const updatePaypalSubscriptionForUpdateSubscription = (
     affectedUserId: string;
     updatedAt: Date;
     status: string;
-    federalStatus: FederalStatus;
+    federalStatus: import("@/drizzle/schema").FederalStatus;
   },
-  auditId: string | null,
-) =>
-  client.execute(sql`UPDATE ${paypalSubscription}
-  LEFT JOIN (${staffAudit} ${liveStaffAuditParticipantJoins()}) ON ${staffAudit.id} = ${auditId} AND ${staffAudit.targetId} = ${paypalSubscription.affectedUserId} AND ${staffAudit.appliedAt} IS NULL
-  SET ${paypalSubscription.status} = ${input.status}, ${paypalSubscription.federalStatus} = ${tier},
-      ${paypalSubscription.updatedAt} = ${sql.param(paidAt, paypalSubscription.updatedAt)},
-      ${paypalSubscription.orderId} = ${approvalReference ?? null}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE ${and(
-    eq(paypalSubscription.id, current.id),
-    eq(paypalSubscription.createdById, current.createdById),
-    eq(paypalSubscription.affectedUserId, current.affectedUserId),
-    eq(paypalSubscription.updatedAt, current.updatedAt),
-    eq(paypalSubscription.status, current.status),
-    eq(paypalSubscription.federalStatus, current.federalStatus),
-    sql`(${staffAudit.id} IS NOT NULL OR NOT EXISTS (SELECT 1 FROM ${userData} recipient WHERE recipient.userId = ${current.affectedUserId} AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} retired WHERE retired.oldUserId = recipient.userId)))`,
-  )}`);
-
-/** Publish a new paid period only while its recipient and admitted identities remain live. */
-export const completePaypalSubscriptionAudit = (
-  client: Pick<DrizzleClient, "execute">,
-  auditId: string,
-  input: {
-    subscriptionId: string;
-    createdById: string;
-    affectedUserId: string;
-    status: string;
-  },
-  tier: FederalStatus,
-  paidAt: Date,
-) =>
-  client.execute(sql`UPDATE ${staffAudit}
-  INNER JOIN ${paypalSubscription} ON ${paypalSubscription.subscriptionId} = ${input.subscriptionId}
-    AND ${paypalSubscription.createdById} = ${input.createdById} AND ${paypalSubscription.affectedUserId} = ${input.affectedUserId}
-    AND ${staffAudit.targetId} = ${paypalSubscription.affectedUserId}
-  ${liveStaffAuditParticipantJoins()}
-  SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE ${staffAudit.id} = ${auditId} AND ${staffAudit.appliedAt} IS NULL
-    AND ${paypalSubscription.status} = ${input.status} AND ${paypalSubscription.federalStatus} = ${tier}
-    AND ${paypalSubscription.updatedAt} = ${sql.param(paidAt, paypalSubscription.updatedAt)}`);
-
-/** Distinguish account retirement from a missing or mismatched receipt for a live recipient. */
-export const listLivePaypalAuditParticipants = (
-  client: Pick<DrizzleClient, "select">,
-  auditId: string,
-  targetId: string,
 ) =>
   client
-    .select({ id: userData.userId })
-    .from(userData)
-    .leftJoin(staffAudit, eq(staffAudit.id, auditId))
+    .update(paypalSubscription)
+    .set({
+      status: input.status,
+      federalStatus: tier,
+      updatedAt: paidAt,
+      orderId: approvalReference,
+    })
     .where(
       and(
-        eq(userData.userId, targetId),
-        sql`(${staffAudit.id} IS NULL OR (${staffAudit.actorId} IS NULL AND ${staffAudit.actorName} = 'Game system') OR EXISTS (SELECT 1 FROM ${userData} actor WHERE actor.userId = ${staffAudit.actorId}))`,
-        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${userData.userId}))`,
+        eq(paypalSubscription.id, current.id),
+        eq(paypalSubscription.createdById, current.createdById),
+        eq(paypalSubscription.affectedUserId, current.affectedUserId),
+        eq(paypalSubscription.updatedAt, current.updatedAt),
+        eq(paypalSubscription.status, current.status),
+        eq(paypalSubscription.federalStatus, current.federalStatus),
       ),
-    )
-    .limit(1);
+    );
 
 /** Build the `paypalSubscription` insert for `updateSubscription`. */
 export const insertPaypalSubscriptionForUpdateSubscription = (
@@ -421,7 +375,6 @@ export const insertPaypalSubscriptionForUpdateSubscription = (
 export const insertPaypalTransactionForAwardPaypalReferral = (
   client: Pick<DrizzleClient, "insert">,
   input: {
-    id: string;
     createdById: string;
     transactionId: string;
     transactionUpdatedDate: string;
@@ -436,8 +389,8 @@ export const insertPaypalTransactionForAwardPaypalReferral = (
     raw: import("@/utils/typeutils").JsonData;
   },
 ) =>
-  client.insert(paypalTransaction).ignore().values({
-    id: input.id,
+  client.insert(paypalTransaction).values({
+    id: nanoid(),
     createdById: input.createdById,
     transactionId: input.transactionId,
     transactionUpdatedDate: input.transactionUpdatedDate,
@@ -452,36 +405,18 @@ export const insertPaypalTransactionForAwardPaypalReferral = (
     rawData: input.raw,
   });
 
-/** Reconcile only the persisted amount of a completed referral whose identities remain live. */
+/** Build the `recruitmentRewards` insert for `awardPaypalReferral`. */
 export const insertRecruitmentRewardsForAwardPaypalReferral = (
-  client: Pick<DrizzleClient, "execute">,
-  input: { id: string },
+  client: Pick<DrizzleClient, "insert">,
+  input: { affectedUserId: string; createdById: string; reps: number },
 ) =>
-  client.execute(sql`INSERT IGNORE INTO ${recruitmentRewards} (id, userId, recruitedUserId, amount, type)
-  SELECT referral.id, referral.affectedUserId, referral.createdById, referral.reputationPoints, 'REPUTATION'
-  FROM ${paypalTransaction} referral
-  INNER JOIN ${userData} recipient ON recipient.userId = referral.affectedUserId
-  INNER JOIN ${userData} recruit ON recruit.userId = referral.createdById
-  WHERE referral.id = ${input.id} AND referral.type = 'REFERRAL' AND referral.status = 'COMPLETED'
-    AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias}
-      WHERE ${storeUserIdAlias.oldUserId} IN (recipient.userId, recruit.userId))`);
-
-/** Recognize an atomically delivered referral so concurrent retries only reconcile its history. */
-export const findCompletedPaypalReferral = (
-  client: Pick<DrizzleClient, "select">,
-  id: string,
-) =>
-  client
-    .select({ id: paypalTransaction.id })
-    .from(paypalTransaction)
-    .where(
-      and(
-        eq(paypalTransaction.id, id),
-        eq(paypalTransaction.type, "REFERRAL"),
-        eq(paypalTransaction.status, "COMPLETED"),
-      ),
-    )
-    .limit(1);
+  client.insert(recruitmentRewards).values({
+    id: nanoid(),
+    userId: input.affectedUserId,
+    recruitedUserId: input.createdById,
+    amount: input.reps,
+    type: "REPUTATION",
+  });
 
 /**
  * Build the `userData` update crediting PayPal reputation, setting `reputationPointsTotal`
@@ -617,7 +552,7 @@ export const listItemForDeliverStoreOrder = (
   },
 ) =>
   client.query.item.findMany({
-    columns: { id: true, name: true, updatedAt: true, canStack: true, stackSize: true },
+    columns: { id: true, canStack: true, stackSize: true },
     where: inArray(
       item.id,
       contents.items.map((i) => i.id),

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "bun:test";
-import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { CLAN_COLOR_CHANGE_REP_COST } from "@/drizzle/constants";
 import { clanRouter } from "@/server/api/routers/clan";
 import { miscRouter } from "@/server/api/routers/misc";
@@ -17,34 +16,21 @@ const actor = {
   energyQueueHead: 0,
   energyQueueTail: 0,
 };
-const databaseFor = (rowsAffected = 1, queue: unknown[] = []) => {
-  const database = {
-    execute: vi.fn(async (query: unknown) => ({
-      rowsAffected: new MySqlDialect()
-        .sqlToQuery(query as never)
-        .sql.trim()
-        .toUpperCase()
-        .startsWith("INSERT")
-        ? 1
-        : rowsAffected,
-    })),
-    transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(database)),
-    query: {
-      userData: {
-        findFirst: vi.fn(async () => ({ ...actor, energyQueueTail: queue.length })),
-        findMany: vi.fn(async () => [{ ...actor, energyQueueTail: queue.length }]),
-      },
+const databaseFor = (rowsAffected = 1, queue: unknown[] = []) => ({
+  query: {
+    userData: {
+      findFirst: vi.fn(async () => ({ ...actor, energyQueueTail: queue.length })),
+      findMany: vi.fn(async () => [{ ...actor, energyQueueTail: queue.length }]),
     },
-    update: vi.fn(() => ({
-      set: () =>
-        Object.assign(Promise.resolve({ rowsAffected }), {
-          where: async () => ({ rowsAffected }),
-        }),
-    })),
-    insert: vi.fn(() => ({ values: async () => ({ rowsAffected: 1 }) })),
-  };
-  return database;
-};
+  },
+  update: vi.fn(() => ({
+    set: () =>
+      Object.assign(Promise.resolve({ rowsAffected }), {
+        where: async () => ({ rowsAffected }),
+      }),
+  })),
+  insert: vi.fn(() => ({ values: async () => ({ rowsAffected: 1 }) })),
+});
 
 describe("confirmed self awards", () => {
   it("returns the committed experience increment without a postwrite profile read", async () => {
@@ -113,8 +99,7 @@ describe("confirmed self awards", () => {
       expect(result.success).toBe(true);
       expect(result.userDelta).toEqual(delta);
       expect(database.query.userData.findFirst).toHaveBeenCalledTimes(1);
-      expect(database.execute).toHaveBeenCalledTimes(2);
-      expect(database.transaction).not.toHaveBeenCalled();
+      expect(database.update).toHaveBeenCalledTimes(1);
     },
   );
 

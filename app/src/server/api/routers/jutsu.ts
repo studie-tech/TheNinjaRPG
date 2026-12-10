@@ -114,7 +114,6 @@ import {
   findJutsuInTraining,
   isJutsuInTraining,
 } from "@/libs/train";
-import { completeContentAudit } from "@/queries/contentAudit";
 import { fetchItemLoadouts } from "@/queries/item";
 import {
   deleteJutsuForDelete,
@@ -213,6 +212,7 @@ import {
   updateJutsuReskinForUpdateReskin,
   updateUserDataForCreateReskin,
   updateUserDataForWriteDefaultPointer,
+  updateUserJutsuForAdjustUserJutsu,
   updateUserJutsuForEvolveJutsu,
   updateUserJutsuForRemoveReskin,
   updateUserJutsuForRollbackEquipIfOverCap,
@@ -220,6 +220,8 @@ import {
   updateUserJutsuForToggleEquip,
   updateUserJutsuForTryEquipUserJutsuAtomically,
   updateUserJutsuForUpdate,
+  updateUserJutsuForUpdateReskin,
+  updateUserJutsuForUpdateReskin2,
 } from "@/queries/jutsu";
 import { fetchJutsuEquipCaps } from "@/queries/jutsuEquipLimit";
 import {
@@ -236,7 +238,6 @@ import {
 import { updateUserQuestData } from "@/queries/quests";
 import { fetchStudents } from "@/queries/sensei";
 import { findRequiredSkillTreeEntry } from "@/queries/skillTree";
-import { adjustJutsuWithAudit } from "@/queries/staffAuditWrites";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -251,20 +252,10 @@ import {
 } from "@/server/utils/actionReadiness";
 import { bloodlineDefinitions } from "@/server/utils/caches/bloodlineDefinitions";
 import { jutsuDefinitions } from "@/server/utils/caches/jutsuDefinitions";
-import {
-  prepareContentAudit,
-  prepareContentAuditBatch,
-} from "@/server/utils/contentAudit";
 import { applyLoadoutRename, backfillLoadouts } from "@/server/utils/loadout";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
-import {
-  prepareStaffAudit,
-  publicStaffAuditDefinition,
-  requireStaffAuditWrite,
-  runStaffAuditTransaction,
-} from "@/server/utils/staffAudit";
 import {
   cancelQueuedJutsuTraining,
   enqueueJutsuLevels,
@@ -924,25 +915,11 @@ export const jutsuRouter = createTRPCRouter({
       // check and the delete; a plain DELETE ... NOT EXISTS would check a stale snapshot.
       const deleted = await retryOnDeadlock(() =>
         ctx.drizzle.transaction(async (tx) => {
-          const [current] = await selectJutsuForDelete(tx, input);
-          if (!current) return false;
+          await selectJutsuForDelete(tx, input);
           const children = await selectJutsuForDelete2(tx, input);
           if (children.length) return false;
-          const contentAudit = await prepareContentAudit(
-            tx,
-            ctx.userId,
-            "jutsu",
-            current,
-            {},
-            "remove",
-          );
-          if (!contentAudit) return false;
           const result = await deleteJutsuForDelete(tx, input);
-          if (result.rowsAffected !== 1) return false;
-          requireStaffAuditWrite(
-            (await completeContentAudit(tx, contentAudit.correlationId)).rowsAffected,
-          );
-          return true;
+          return result.rowsAffected === 1;
         }),
       );
       if (!deleted)
@@ -1406,7 +1383,7 @@ export const jutsuRouter = createTRPCRouter({
       // Fetch
       const [user, userjutsus, reskin] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
-        fetchUserJutsus(ctx.drizzle, input.userId, undefined, { applyReskins: false }),
+        fetchUserJutsus(ctx.drizzle, input.userId),
         ...(input.reskinId
           ? [
               findJutsuReskinForAdjustUserJutsu(ctx.drizzle, {
@@ -1438,6 +1415,11 @@ export const jutsuRouter = createTRPCRouter({
       // Action loggin
       const prevReskinName = userjutsu.activeReskin?.name ?? null;
       const newReskinName = reskin?.name ?? null;
+      const updateFields = {
+        level: input.level,
+        updatedAt: new Date(),
+        reskinId: input.reskinId,
+      };
 
       const changes: string[] = [
         `Jutsu ${userjutsu.jutsu.name} lvl ${userjutsu.level} -> ${input.level}`,
@@ -1448,52 +1430,11 @@ export const jutsuRouter = createTRPCRouter({
         );
       }
 
-      const receiptId = await prepareStaffAudit(ctx.drizzle, {
-        actorId: ctx.userId,
-        actorRole: user.role,
-        targetId: input.userId,
-        kind: "JUTSU_ADJUSTMENT",
-        sourceId: userjutsu.id,
-        changes: [
-          { field: "level", before: userjutsu.level, after: input.level },
-          ...(input.reskinId !== undefined
-            ? [
-                {
-                  field: "reskinId" as const,
-                  before: userjutsu.reskinId,
-                  after: input.reskinId,
-                },
-              ]
-            : []),
-        ],
-        assets: [
-          {
-            type: "jutsu",
-            operation: "adjust",
-            ...publicStaffAuditDefinition("jutsu", userjutsu.jutsu),
-            definitionVersion: userjutsu.jutsu.updatedAt.toISOString(),
-            instanceId: userjutsu.id,
-            quantity: 1,
-          },
-        ],
-      });
-      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
-      const updated = await adjustJutsuWithAudit(
-        ctx.drizzle,
-        receiptId,
-        input,
-        userjutsu,
-      );
-      if (!updated.rowsAffected)
-        return errorResponse("Jutsu changed. Refresh and retry.");
-      // The committed receipt is authoritative; legacy text logs remain available to staff.
-      await insertActionLogForAdjustUserJutsu(
-        ctx.drizzle,
-        ctx,
-        changes,
-        input,
-        userjutsu,
-      ).catch(() => undefined);
+      // Mutate
+      await Promise.all([
+        updateUserJutsuForAdjustUserJutsu(ctx.drizzle, updateFields, input),
+        insertActionLogForAdjustUserJutsu(ctx.drizzle, ctx, changes, input, userjutsu),
+      ]);
       return { success: true, message: `Jutsu updated` };
     }),
   // Start training a given jutsu
@@ -2367,55 +2308,14 @@ export const jutsuRouter = createTRPCRouter({
         ]);
         return { success: true, message: "Jutsu reskin updated successfully" };
       } else {
-        if (canReskinFreely(user.role)) {
-          const reskinId = nanoid();
-          // A new reskin and its receipt have separate INSERT targets; only this free staff grant needs atomic insertion.
-          const created = await runStaffAuditTransaction(
-            ctx.drizzle,
-            {
-              actorId: user.userId,
-              actorRole: user.role,
-              targetId: user.userId,
-              kind: "RESKIN_GRANT",
-              sourceId: reskinId,
-              changes: [{ field: "reskinId", before: null, after: reskinId }],
-              assets: [
-                {
-                  type: "jutsu",
-                  operation: "adjust",
-                  ...publicStaffAuditDefinition("jutsu", jutsuData),
-                  instanceId: null,
-                  quantity: 1,
-                },
-              ],
-            },
-            async (tx) => {
-              requireStaffAuditWrite(
-                (
-                  await insertJutsuReskinForCreateReskin(
-                    tx,
-                    reskinId,
-                    ctx,
-                    jutsuData,
-                    input,
-                    resolvedImage,
-                    jutsuData,
-                  )
-                ).rowsAffected,
-                1,
-              );
-              await setUserJutsuReskin(tx, reskinId, jutsuData.id, ctx.userId);
-            },
-          );
-          return created.committed
-            ? { success: true, message: "Jutsu reskin created successfully" }
-            : errorResponse("The account changed or this jutsu already has a reskin");
-        }
-        const charge = await updateUserDataForCreateReskin(ctx.drizzle, ctx);
-        if (charge.rowsAffected === 0) {
-          return errorResponse(
-            `Not enough reputation points. Required: ${COST_RESKIN_JUTSU}`,
-          );
+        const isPaid = !canReskinFreely(user.role);
+        if (isPaid) {
+          const charge = await updateUserDataForCreateReskin(ctx.drizzle, ctx);
+          if (charge.rowsAffected === 0) {
+            return errorResponse(
+              `Not enough reputation points. Required: ${COST_RESKIN_JUTSU}`,
+            );
+          }
         }
         const reskinId = nanoid();
         try {
@@ -2430,7 +2330,13 @@ export const jutsuRouter = createTRPCRouter({
         } catch (error) {
           if (!isMysqlDuplicateKeyError(error)) throw error;
           // A concurrent request created this jutsu's reskin; return this charge
-          await refundUserReputationPoints(ctx.drizzle, COST_RESKIN_JUTSU, ctx.userId);
+          if (isPaid) {
+            await refundUserReputationPoints(
+              ctx.drizzle,
+              COST_RESKIN_JUTSU,
+              ctx.userId,
+            );
+          }
           return errorResponse("This jutsu already has a reskin");
         }
         await setUserJutsuReskin(ctx.drizzle, reskinId, jutsuData.id, ctx.userId);
@@ -2475,7 +2381,19 @@ export const jutsuRouter = createTRPCRouter({
           `${targetUser.username} does not know ${targetJutsu.name}, so the reskin cannot be attached`,
         );
       }
+      // Jutsu that stop using this reskin: any copy of a different base jutsu, the
+      // previous owner's copy when ownership moves, and the owner's copy when detached
       const ownerChanged = reskin.userId !== targetUser.userId;
+      const detachIds = usages
+        .filter(
+          (usage) =>
+            usage.jutsuId !== targetJutsu.id ||
+            (ownerChanged && usage.userId === reskin.userId) ||
+            (!attached && usage.userId === targetUser.userId),
+        )
+        .map((usage) => usage.id);
+      const shouldAttach =
+        attached && targetUserJutsu && targetUserJutsu.reskinId !== reskin.id;
       // Prepare old/new objects for diff
       const wasAttached = isAttachedToOwner(reskin, usages);
       const oldData = {
@@ -2502,94 +2420,31 @@ export const jutsuRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
 
-      // Ownership, attachments and live participants' receipts share the revision guard.
-      const correlationId = nanoid();
-      const [targetReceipt, previousReceipt] = await Promise.all([
-        prepareStaffAudit(ctx.drizzle, {
-          actorId: user.userId,
-          actorRole: user.role,
-          targetId: targetUser.userId,
-          kind: "RESKIN_GRANT",
-          sourceId: reskin.id,
-          correlationId,
-          changes: [
-            { field: "reskinOwnership", before: !ownerChanged, after: true },
-            {
-              field: "reskinId",
-              before: attached
-                ? (targetUserJutsu?.reskinId ?? null)
-                : !ownerChanged && wasAttached
-                  ? reskin.id
-                  : null,
-              after: attached ? reskin.id : null,
-            },
-          ],
-          assets: [
-            {
-              type: "jutsu",
-              operation: ownerChanged ? "grant" : "adjust",
-              ...publicStaffAuditDefinition("jutsu", targetJutsu),
-              instanceId: targetUserJutsu?.id ?? null,
-              quantity: 1,
-            },
-          ],
-          reason,
-        }),
-        ownerChanged && reskin.user
-          ? prepareStaffAudit(ctx.drizzle, {
-              actorId: user.userId,
-              actorRole: user.role,
-              targetId: reskin.userId,
-              kind: "RESKIN_GRANT",
-              sourceId: reskin.id,
-              correlationId,
-              changes: [
-                {
-                  field: "reskinOwnership",
-                  before: true,
-                  after: false,
-                },
-              ],
-              assets: [
-                {
-                  type: "jutsu",
-                  operation: "remove",
-                  ...publicStaffAuditDefinition(
-                    "jutsu",
-                    reskin.jutsu ?? { id: reskin.jutsuId, hidden: true },
-                  ),
-                  instanceId: null,
-                  quantity: 1,
-                },
-              ],
-              reason,
-            })
-          : null,
+      // Staff-only cosmetic repairs are reversible. Keep the writes parallel;
+      // concurrent staff edits may need another repair, but grant no player value.
+      await Promise.all([
+        updateJutsuReskinForUpdateReskin(
+          ctx.drizzle,
+          targetUser,
+          targetJutsu,
+          cosmetics,
+          reskin,
+        ),
+        ...(detachIds.length > 0
+          ? [updateUserJutsuForUpdateReskin(ctx.drizzle, detachIds, reskin)]
+          : []),
+        ...(shouldAttach
+          ? [updateUserJutsuForUpdateReskin2(ctx.drizzle, reskin, targetUserJutsu)]
+          : []),
+        insertActionLogForUpdateReskin2(
+          ctx.drizzle,
+          ctx,
+          diff,
+          targetJutsu,
+          cosmetics,
+          reskin,
+        ),
       ]);
-      if (!targetReceipt || (ownerChanged && reskin.user && !previousReceipt))
-        return errorResponse("The account changed. Refresh and try again.");
-      const assigned = await updateJutsuReskinForUpdateReskin(
-        ctx.drizzle,
-        targetUser,
-        targetJutsu,
-        cosmetics,
-        reskin,
-        {
-          target: targetReceipt,
-          previous: ownerChanged ? previousReceipt : targetReceipt,
-        },
-        { attached, copy: targetUserJutsu ?? null, wasAttached },
-      );
-      if (assigned.rowsAffected === 0)
-        return errorResponse("The reskin changed. Refresh and try again.");
-      await insertActionLogForUpdateReskin2(
-        ctx.drizzle,
-        ctx,
-        diff,
-        targetJutsu,
-        cosmetics,
-        reskin,
-      );
 
       return { success: true, message: "Jutsu reskin updated successfully" };
     }),
@@ -3556,15 +3411,6 @@ const saveJutsuFamily = async (
         current.updatedAt,
       );
       const updatedAt = getNextUserSnapshotAt(latestUpdatedAt);
-      const contentAudit = await prepareContentAuditBatch(
-        tx,
-        userId,
-        "jutsu",
-        [{ original: current, updated: data }, ...updates],
-        updatedAt,
-      );
-      if (!contentAudit)
-        return errorResponse("Editor account changed. Refresh and retry.");
       await updateJutsuForSaveJutsuFamily(tx, data, updatedAt, entry);
       if (children.length) {
         // One batched child write preserves each effect's cosmetic fields.
@@ -3575,10 +3421,6 @@ const saveJutsuFamily = async (
         await updateJutsuForSaveJutsuFamily2(tx, mechanics, cases, updatedAt, children);
       }
       await insertActionLogForSaveJutsuFamily(tx, userId, diff, entry, updates, data);
-      requireStaffAuditWrite(
-        (await completeContentAudit(tx, contentAudit.correlationId)).rowsAffected,
-        contentAudit.receiptCount,
-      );
       return {
         success: true as const,
         diff,

@@ -22,6 +22,7 @@ import {
   selectMpvpBattleUserForBattleClaimRollbackStatus,
   updateBloodlineRollsForRemoveBloodlineFromPoolAtomically,
   updateBloodlineRollsForReservePityCredit,
+  updateUserDataForAdjustSeichiSilverAtomically,
   updateUserDataForClaimActiveNpcQuest,
   updateUserDataForClaimUserSnapshot,
   updateUserItemForRestoreStaleUserItemMergeClaims,
@@ -245,8 +246,32 @@ export const userItemMergeQuantityCase = (
     sql.raw(" "),
   )} ELSE ${userItem.quantity} END`;
 
+type AdjustSeichiSilverParams = {
+  client: DrizzleClient;
+  userId: string;
+  delta: number;
+};
+
+/**
+ * Atomically adds `delta` to a user's Seichi Silver. For a negative delta a CAS floor
+ * (`seichiSilver >= -delta`) prevents the balance going negative and guards against clobbering a
+ * concurrent earn/spend. Returns false when the floor blocks the change (no row updated).
+ */
+export const adjustSeichiSilverAtomically = async ({
+  client,
+  userId,
+  delta,
+}: AdjustSeichiSilverParams) => {
+  const result = await updateUserDataForAdjustSeichiSilverAtomically(
+    client,
+    delta,
+    userId,
+  );
+  return result.rowsAffected === 1;
+};
+
 type RemoveBloodlineFromPoolParams = {
-  client: Pick<DrizzleClient, "update" | "delete">;
+  client: DrizzleClient;
   userId: string;
   bloodlineId: string;
   now: Date;
@@ -260,9 +285,11 @@ type RemoveBloodlineFromPoolParams = {
  * the bloodline cannot be removed while it is the user's equipped bloodline (closes the read->write
  * race). Returns false when nothing changed (e.g. it became equipped concurrently).
  *
- * The caller must claim the account snapshot and run both statements in its transaction,
- * so a concurrent equip cannot split the removal. Await them in order because PlanetScale
- * transaction statements share one session token.
+ * The DELETE and UPDATE run in parallel but are not atomic together. If a concurrent
+ * `swapBloodline` equips this bloodline between them, one statement's guard can pass while the
+ * other's blocks, leaving a partial removal (one roll type gone, the other retained) while this
+ * helper still returns true. The per-statement guards do not serialize the whole removal with
+ * the equip operation.
  */
 export const removeBloodlineFromPoolAtomically = async ({
   client,
@@ -273,19 +300,21 @@ export const removeBloodlineFromPoolAtomically = async ({
   // The bloodline a Diamond supporter returns to when Diamond ends counts as equipped: the
   // revert restores it without an ownership check.
   const notEquipped = sql`NOT EXISTS (SELECT 1 FROM ${userData} WHERE ${userData.userId} = ${userId} AND (${userData.bloodlineId} = ${bloodlineId} OR ${userData.preDiamondBloodlineId} = ${bloodlineId}))`;
-  const deleteResult = await deleteBloodlineRollsForRemoveBloodlineFromPoolAtomically(
-    client,
-    userId,
-    bloodlineId,
-    notEquipped,
-  );
-  const updateResult = await updateBloodlineRollsForRemoveBloodlineFromPoolAtomically(
-    client,
-    now,
-    userId,
-    bloodlineId,
-    notEquipped,
-  );
+  const [deleteResult, updateResult] = await Promise.all([
+    deleteBloodlineRollsForRemoveBloodlineFromPoolAtomically(
+      client,
+      userId,
+      bloodlineId,
+      notEquipped,
+    ),
+    updateBloodlineRollsForRemoveBloodlineFromPoolAtomically(
+      client,
+      now,
+      userId,
+      bloodlineId,
+      notEquipped,
+    ),
+  ]);
   return deleteResult.rowsAffected + updateResult.rowsAffected > 0;
 };
 

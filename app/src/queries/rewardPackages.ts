@@ -5,10 +5,6 @@ import { and, eq, gte, isNull, notExists, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { z } from "zod";
 import { actionLog, quest, rewardNode, rewardPackage } from "@/drizzle/schema";
-import {
-  type ContentAuditReceipt,
-  updateContentWithAudit,
-} from "@/queries/contentAudit";
 import type { DrizzleClient } from "@/server/db";
 import { calculateContentDiff } from "@/utils/diff";
 import type { RewardPackageValidator } from "@/validators/rewardPackages";
@@ -36,20 +32,16 @@ export const findRewardPackageForSavePackage = (
 
 /** Build the `rewardPackage` update for `savePackage`, setting `updatedAt`, using predicates on `id`. */
 export const updateRewardPackageForSavePackage = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   input: {
     data: z.infer<typeof RewardPackageValidator>;
   },
   id: string,
-  audit: ContentAuditReceipt,
 ) =>
-  updateContentWithAudit(
-    client,
-    rewardPackage,
-    input.data,
-    eq(rewardPackage.id, id),
-    audit,
-  );
+  client
+    .update(rewardPackage)
+    .set({ ...input.data, updatedAt: new Date() })
+    .where(eq(rewardPackage.id, id));
 
 /** Build the `rewardPackage` insert for `savePackage`. */
 export const insertRewardPackageForSavePackage = (
@@ -119,15 +111,14 @@ export const insertActionLogForSaveNode = (
     changes: calculateContentDiff(entry ?? {}, input.data),
   });
 
-/** Delete only the captured reward package revision when no active quest uses it. */
+/** Build the `rewardPackage` deletion for `deletePackage`, including predicates on `id`, `hidden`, `endsAt`. */
 export const deleteRewardPackageForDeletePackage = (
   client: Pick<DrizzleClient, "delete" | "select">,
-  input: { id: string; updatedAt: Date },
+  input: { id: string },
 ) =>
   client.delete(rewardPackage).where(
     and(
       eq(rewardPackage.id, input.id),
-      eq(rewardPackage.updatedAt, input.updatedAt),
       notExists(
         client
           .select({ id: quest.id })

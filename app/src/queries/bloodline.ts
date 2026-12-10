@@ -22,18 +22,11 @@ import {
   bloodlineReskin,
   bloodlineRolls,
   paypalSubscription,
-  staffAudit,
   storePurchase,
   stripePayment,
   userItem,
   userSkill,
 } from "@/drizzle/schema";
-import {
-  auditedColumnAssignments,
-  type ContentAuditReceipt,
-  updateContentWithAudit,
-} from "@/queries/contentAudit";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import {
   completedQuestHistoryRelation,
@@ -320,24 +313,19 @@ export const insertActionLogForUpdateReskin = (
 
 /** Build the `bloodlineReskin` update for `updateReskin`, using predicates on `id`. */
 export const updateBloodlineReskinForUpdateReskin = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   newData: z.infer<typeof reskinBaseSchema>,
   reskin: { image: string; id: string },
-  audit: ContentAuditReceipt,
-) => {
-  const data = {
-    name: newData.name,
-    description: newData.description,
-    image: newData.image ?? reskin.image,
-  };
-  return updateContentWithAudit(
-    client,
-    bloodlineReskin,
-    data,
-    eq(bloodlineReskin.id, reskin.id),
-    audit,
-  );
-};
+) =>
+  client
+    .update(bloodlineReskin)
+    .set({
+      name: newData.name,
+      description: newData.description,
+      image: newData.image ?? reskin.image,
+      updatedAt: new Date(),
+    })
+    .where(eq(bloodlineReskin.id, reskin.id));
 
 /** Build the `actionLog` insert for `updateReskin`. */
 export const insertActionLogForUpdateReskin2 = (
@@ -373,7 +361,7 @@ export const selectBloodlineReskinForDeleteReskin = (
   input: { reskinId: string },
 ) =>
   client
-    .select()
+    .select({ id: bloodlineReskin.id })
     .from(bloodlineReskin)
     .where(eq(bloodlineReskin.id, input.reskinId))
     .for("update");
@@ -497,14 +485,11 @@ export const listUserDataForDelete = (
     where: and(eq(userData.bloodlineId, input.id), eq(userData.isAi, false)),
   });
 
-/** Delete only the captured bloodline revision. */
+/** Build the `bloodline` deletion for `delete`, using predicates on `id`. */
 export const deleteBloodlineForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string; updatedAt: Date },
-) =>
-  client
-    .delete(bloodline)
-    .where(and(eq(bloodline.id, input.id), eq(bloodline.updatedAt, input.updatedAt)));
+  input: { id: string },
+) => client.delete(bloodline).where(eq(bloodline.id, input.id));
 
 /** Build the `userData` update for `delete`, using predicates on `bloodlineId`. */
 export const updateUserDataForDelete = (
@@ -555,7 +540,7 @@ export const findBloodlineForUpdate = (
 
 /** Build the `bloodline` update for `update`, using predicates on `id`. */
 export const updateBloodlineForUpdate = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   newData: Pick<
     Bloodline,
     | "name"
@@ -572,9 +557,7 @@ export const updateBloodlineForUpdate = (
     traits?: undefined | null | string;
   },
   input: { id: string },
-  audit: ContentAuditReceipt,
-) =>
-  updateContentWithAudit(client, bloodline, newData, eq(bloodline.id, input.id), audit);
+) => client.update(bloodline).set(newData).where(eq(bloodline.id, input.id));
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (
@@ -731,61 +714,36 @@ export const listJutsuForSwapDiamondBloodline = (
  * same statement, such as Diamond swap bookkeeping.
  */
 export const updateUserDataForUpdateBloodline = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "update">,
   bloodline: { id: undefined | string } | null,
   repCost: number,
-  user: { userId: string; bloodlineId: null | string; bloodrightSpent?: number },
+  user: { userId: string; bloodlineId: null | string },
   updatedAt = new Date(),
   extra?: { set?: MySqlUpdateSetSource<typeof userData>; where?: SQL },
-  receiptId?: string,
-) => {
-  const values = {
-    ...bloodrightSwapRefund(bloodline?.id || null),
-    // Multi-table UPDATE assignments have no ordering guarantee. Pin refund inputs
-    // to the reviewed snapshot instead of reading fields another assignment resets.
-    ...(receiptId
-      ? {
-          seichiSilver: sql`${userData.seichiSilver} + ${user.bloodlineId !== (bloodline?.id || null) ? (user.bloodrightSpent ?? 0) : 0}`,
-          bloodright:
-            user.bloodlineId !== (bloodline?.id || null)
-              ? sql`JSON_ARRAY()`
-              : sql`${userData.bloodright}`,
-          bloodrightSpent:
-            user.bloodlineId !== (bloodline?.id || null)
-              ? 0
-              : sql`${userData.bloodrightSpent}`,
-        }
-      : {}),
-    bloodlineId: bloodline?.id || null,
-    bloodlineReskinId: null,
-    reputationPoints: sql`${userData.reputationPoints} - ${repCost}`,
-    ...extra?.set,
-    // Advance the whole-user version so a concurrent claimUserSnapshot CAS detects this write.
-    updatedAt,
-  };
-  const guard = and(
-    eq(userData.userId, user.userId),
-    // Battle effects are fixed at initiation; prevent refunding an active path mid-fight.
-    ne(userData.status, "BATTLE"),
-    gte(userData.reputationPoints, repCost),
-    user.bloodlineId
-      ? eq(userData.bloodlineId, user.bloodlineId)
-      : isNull(userData.bloodlineId),
-    receiptId
-      ? user.bloodrightSpent === undefined
-        ? sql`false`
-        : eq(userData.bloodrightSpent, user.bloodrightSpent)
-      : undefined,
-    extra?.where,
-  );
-  if (!receiptId) return client.update(userData).set(values).where(guard);
-  const assignments = auditedColumnAssignments(userData, values);
-  return client.execute(sql`UPDATE ${userData}
-    JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
-    ${liveStaffAuditParticipantJoins()}
-    SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-    WHERE ${guard}`);
-};
+) =>
+  client
+    .update(userData)
+    .set({
+      ...bloodrightSwapRefund(bloodline?.id || null),
+      bloodlineId: bloodline?.id || null,
+      bloodlineReskinId: null,
+      reputationPoints: sql`${userData.reputationPoints} - ${repCost}`,
+      ...extra?.set,
+      // Advance the whole-user version so a concurrent claimUserSnapshot CAS detects this write.
+      updatedAt,
+    })
+    .where(
+      and(
+        eq(userData.userId, user.userId),
+        // Battle effects are fixed at initiation; prevent refunding an active path mid-fight.
+        ne(userData.status, "BATTLE"),
+        gte(userData.reputationPoints, repCost),
+        user.bloodlineId
+          ? eq(userData.bloodlineId, user.bloodlineId)
+          : isNull(userData.bloodlineId),
+        extra?.where,
+      ),
+    );
 
 /**
  * Columns and guards a Diamond swap writes with its bloodline change: the player must still

@@ -28,13 +28,11 @@ import {
   type Clan,
   clan,
   notification,
-  staffAudit,
   userData,
   village,
   villageElderVote,
   villageStructure,
 } from "@/drizzle/schema";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
 
@@ -159,22 +157,20 @@ export const findVillageForSendKagePrestige = (
     where: eq(village.kageId, input.kageId),
   });
 
-/** Transfer Elder prestige and publish its receipt together while both village offices still match. */
+/** Build the `userData` debit for `sendKagePrestige`, guarded by the sender's prestige balance. */
 export const updateUserDataForSendKagePrestige = (
-  client: Pick<DrizzleClient, "execute">,
-  input: { amount: number; kageId: string },
+  client: Pick<DrizzleClient, "update">,
+  input: { amount: number },
   ctx: { userId: string },
-  receiptId: string,
 ) =>
-  client.execute(sql`UPDATE ${userData} sender
-  JOIN ${userData} recipient ON recipient.userId = ${input.kageId}
-  JOIN ${village} home ON home.id = sender.villageId AND home.kageId = recipient.userId
-  JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.actorId} = sender.userId AND ${staffAudit.targetId} = recipient.userId AND ${staffAudit.appliedAt} IS NULL
-  ${liveStaffAuditParticipantJoins()}
-  SET sender.villagePrestige = sender.villagePrestige - ${input.amount},
-    recipient.villagePrestige = recipient.villagePrestige + ${input.amount}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE sender.userId = ${ctx.userId} AND sender.userId <> recipient.userId
-    AND sender.isElder = true AND sender.villageId = recipient.villageId AND sender.villagePrestige >= ${input.amount}`);
+  client
+    .update(userData)
+    .set({
+      villagePrestige: sql`${userData.villagePrestige} - ${input.amount}`,
+    })
+    .where(
+      and(eq(userData.userId, ctx.userId), gte(userData.villagePrestige, input.amount)),
+    );
 
 /** Build the `actionLog` insert for `sendKagePrestige`. */
 export const insertActionLogForSendKagePrestige = (
@@ -201,32 +197,19 @@ export const insertActionLogForSendKagePrestige = (
  */
 export const updateVillageForTakeKage = (
   client: Pick<DrizzleClient, "execute">,
-  user: {
-    userId: string;
-    villageId: null | string;
-    villagePrestige: number;
-    isElder: boolean;
-    village?: { kageId: string } | null;
-  },
-  receiptId: string,
+  user: { userId: string; villageId: null | string },
 ) =>
   client.execute(sql`
   UPDATE ${village}
   INNER JOIN ${userData} ON ${userData.userId} = ${user.userId}
     AND ${userData.villageId} = ${village.id}
-  INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
-  ${liveStaffAuditParticipantJoins()}
   SET ${village.kageId} = ${user.userId},
       ${village.leaderUpdatedAt} = ${new Date()},
       ${village.kageSchedule} = NULL,
       ${userData.isElder} = false,
-      ${userData.villagePrestige} = GREATEST(${userData.villagePrestige}, ${KAGE_DEFAULT_PRESTIGE}),
-      ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+      ${userData.villagePrestige} = GREATEST(${userData.villagePrestige}, ${KAGE_DEFAULT_PRESTIGE})
   WHERE ${village.id} = ${user.villageId ?? ""}
     AND ${userData.anbuId} IS NULL
-    AND ${village.kageId} = ${user.village?.kageId ?? ""}
-    AND ${userData.villagePrestige} = CAST(${user.villagePrestige} AS FLOAT)
-    AND ${userData.isElder} = ${user.isElder}
 `);
 
 /** Build the `actionLog` insert for `takeKage`. */

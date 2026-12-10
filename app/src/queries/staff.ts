@@ -54,7 +54,6 @@ import {
   reportLog,
   ryoTrade,
   staffApplication,
-  staffAudit,
   storePurchase,
   storeUserIdAlias,
   stripeCheckout,
@@ -95,7 +94,6 @@ import {
   webStoreOrder,
 } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { resumeBracketImmunitySql } from "@/server/utils/objectiveWar";
 import { DELETED_STORE_USER_PREFIX } from "@/server/utils/purchases/storeIdentity";
@@ -257,12 +255,11 @@ export const findMpvpBattleUserForForceAwake = (
  */
 export const executeRecoverySqlForForceAwake = (
   client: Pick<DrizzleClient, "execute">,
-  targetUser: { userId: string; battleId: string | null; status: string },
+  targetUser: { userId: string; battleId: string | null },
   hunt:
     | Pick<typeof huntingSession.$inferSelect, "id" | "battleId" | "version">
     | undefined,
   endedAt: Date,
-  receiptId: string,
 ) =>
   client.execute(sql`
           UPDATE ${userData}
@@ -273,15 +270,12 @@ export const executeRecoverySqlForForceAwake = (
             isNull(questHistory.endAt),
           )}
           LEFT JOIN ${huntingSession} ON ${huntingSession.userId} = ${userData.userId}
-          JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
-          ${liveStaffAuditParticipantJoins()}
           SET ${userData.status} = 'AWAKE', ${userData.travelFinishAt} = NULL,
               ${huntingSession.battleId} = NULL, ${huntingSession.version} = COALESCE(${huntingSession.version}, 0) + 1,
               ${userData.bracketImmunityLiftedUntil} = ${resumeBracketImmunitySql()}, ${userData.bracketImmunityPausedAt} = NULL, ${userData.battleId} = NULL, ${questHistory.completed} = 0,
               ${questHistory.endAt} = ${endedAt},
-              ${userData.updatedAt} = ${nextSnapshotSql(userData.updatedAt)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+              ${userData.updatedAt} = ${nextSnapshotSql(userData.updatedAt)}
           WHERE ${userData.userId} = ${targetUser.userId}
-            AND ${userData.status} = ${targetUser.status}
             AND ${userData.battleId} <=> ${targetUser.battleId}
             AND ${huntingSession.id} <=> ${hunt?.id ?? null}
             AND ${huntingSession.battleId} <=> ${hunt?.battleId ?? null}
@@ -422,7 +416,7 @@ export const updateAnbuSquadForCloneUserForDebug = (
     })
     .where(eq(anbuSquad.id, user.anbuId));
 
-/** Apply a debug clone only while the caller's loaded account snapshot still matches. */
+/** Build the `userData` update for `cloneUserForDebug`, using predicates on `userId`. */
 export const updateUserDataForCloneUserForDebug = (
   client: Pick<DrizzleClient, "update">,
   target: {
@@ -471,24 +465,11 @@ export const updateUserDataForCloneUserForDebug = (
     clanId: null | string;
     anbuId: null | string;
   },
-  ctx: {
-    userId: string;
-    snapshot: {
-      updatedAt: Date;
-      money: number;
-      bank: number;
-      seichiSilver: number;
-      experience: number;
-      earnedExperience: number;
-      isElder: boolean;
-      villageId: string | null;
-    };
-  },
+  ctx: { userId: string },
 ) =>
   client
     .update(userData)
     .set({
-      updatedAt: nextSnapshotSql(userData.updatedAt),
       curHealth: target.curHealth,
       maxHealth: target.maxHealth,
       curStamina: target.curStamina,
@@ -535,49 +516,33 @@ export const updateUserDataForCloneUserForDebug = (
       clanId: target.clanId,
       anbuId: target.anbuId,
     })
-    .where(
-      and(
-        eq(userData.userId, ctx.userId),
-        eq(userData.updatedAt, ctx.snapshot.updatedAt),
-        eq(userData.isElder, ctx.snapshot.isElder),
-        ctx.snapshot.villageId === null
-          ? isNull(userData.villageId)
-          : eq(userData.villageId, ctx.snapshot.villageId),
-        eq(userData.money, ctx.snapshot.money),
-        eq(userData.bank, ctx.snapshot.bank),
-        eq(userData.seichiSilver, ctx.snapshot.seichiSilver),
-        eq(userData.experience, ctx.snapshot.experience),
-        eq(userData.earnedExperience, ctx.snapshot.earnedExperience),
-      ),
-    );
+    .where(eq(userData.userId, ctx.userId));
 
-/** Clone jutsus with the caller's audit copy IDs, ordered to match the loaded jutsus. */
+/** Build the `userJutsu` insert for `cloneUserForDebug`. */
 export const insertUserJutsuForCloneUserForDebug = (
   client: Pick<DrizzleClient, "insert">,
   targetJutsus: import("@/drizzle/schema").UserJutsu[],
   ctx: { userId: string },
-  copyIds: string[],
 ) =>
   client.insert(userJutsu).values(
-    targetJutsus.map((userjutsu, index) => ({
+    targetJutsus.map((userjutsu) => ({
       ...userjutsu,
       userId: ctx.userId,
-      id: copyIds[index] as string,
+      id: nanoid(),
     })),
   );
 
-/** Clone items with the caller's audit copy IDs, ordered to match the loaded items. */
+/** Build the `userItem` insert for `cloneUserForDebug`. */
 export const insertUserItemForCloneUserForDebug = (
   client: Pick<DrizzleClient, "insert">,
   targetItems: import("@/drizzle/schema").UserItem[],
   ctx: { userId: string },
-  copyIds: string[],
 ) =>
   client.insert(userItem).values(
-    targetItems.map((useritem, index) => ({
+    targetItems.map((useritem) => ({
       ...useritem,
       userId: ctx.userId,
-      id: copyIds[index] as string,
+      id: nanoid(),
     })),
   );
 
@@ -645,22 +610,21 @@ export const listUserActivityEventForGetUserActivityEvents = (
     limit: 100, // Limit to last 100 activity events
   });
 
-/** Move the character and every receipt identity atomically with battle and destination guards. */
+/** Build the `userData` update for `updateUserId`, setting `userId`, using predicates on `userId`, `status`, `battleId`. */
 export const updateUserDataForUpdateUserId = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   input: { newUserId: string; userId: string },
 ) =>
-  client.execute(sql`UPDATE ${userData} AS characterUser
-    LEFT JOIN ${staffAudit} AS history ON history.actorId = ${input.userId}
-      OR history.targetId = ${input.userId}
-      OR (history.kind IN ('PROFILE_EDIT','DEBUG_COPY') AND history.sourceId = ${input.userId})
-    SET characterUser.userId = ${input.newUserId},
-      history.sourceId = IF(history.kind IN ('PROFILE_EDIT','DEBUG_COPY') AND history.sourceId = ${input.userId}, ${input.newUserId}, history.sourceId),
-      history.actorId = IF(history.actorId = ${input.userId}, ${input.newUserId}, history.actorId),
-      history.targetId = IF(history.targetId = ${input.userId}, ${input.newUserId}, history.targetId)
-    WHERE characterUser.userId = ${input.userId}
-      AND characterUser.status <> 'BATTLE' AND characterUser.battleId IS NULL
-      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${input.newUserId})`);
+  client
+    .update(userData)
+    .set({ userId: input.newUserId })
+    .where(
+      and(
+        eq(userData.userId, input.userId),
+        ne(userData.status, "BATTLE"),
+        isNull(userData.battleId),
+      ),
+    );
 
 /** Build the `userTitle` update for `updateUserId`, setting `userId`, using predicates on `userId`. */
 export const updateUserTitleForUpdateUserId = (

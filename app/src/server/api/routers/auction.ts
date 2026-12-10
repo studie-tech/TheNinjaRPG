@@ -63,7 +63,6 @@ import {
   updateUserItemForSettleAuction,
 } from "@/queries/auction";
 import { fetchUser, findUserIdentityById, findUserRoleById } from "@/queries/profile";
-import { completeStaffAudit, insertAuctionRefundAudits } from "@/queries/staffAudit";
 import {
   baseServerResponse,
   createTRPCRouter,
@@ -76,8 +75,6 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { auctionOutbid, tradeUpdate } from "@/server/utils/push/messages";
-import type { StaffAuditInput } from "@/server/utils/staffAudit";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import type { QueryCondition } from "@/utils/typeutils";
 import { createAuctionListingSchema } from "@/validators/auction";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -852,7 +849,6 @@ const settleAuctionWithoutRefunds = async (
     eq(userItem.userId, auction.sellerId),
     eq(userItem.isInAuction, true),
     gt(userItem.quantity, 0),
-    eq(userItem.quantity, auction.userItem?.quantity ?? 0),
   );
   let rowsAffected: number;
   if (!bid || !winningBid) {
@@ -871,14 +867,6 @@ const settleAuctionWithoutRefunds = async (
       auction.currencyType === "MONEY" ? userData.bank : userData.reputationPoints;
     // Separate seller and buyer aliases yield exactly one match. Constant prices avoid
     // depending on MySQL's unspecified multi-table assignment order during a bid raise.
-    const receiptId = await prepareStaffAudit(
-      database,
-      auctionAuditInput(auction, winningBid),
-    );
-    if (!receiptId)
-      return throwAuctionSettlementConflict(
-        "Auction participant account is unavailable",
-      );
     const result = await executeResultForSettleAuctionWithoutRefunds2(
       database,
       winningBid,
@@ -888,7 +876,6 @@ const settleAuctionWithoutRefunds = async (
       listingGuard,
       itemGuard,
       bid,
-      receiptId,
     );
     rowsAffected = result.rowsAffected;
   }
@@ -952,11 +939,6 @@ const settleAuction = async (
   )
     throwAuctionSettlementConflict("Buyout bid is no longer available; please refresh");
 
-  const receiptId = winningBid
-    ? await prepareStaffAudit(tx, auctionAuditInput(auction, winningBid))
-    : null;
-  if (winningBid && !receiptId)
-    throwAuctionSettlementConflict("Auction participant account is unavailable");
   const delivery = await updateUserItemForSettleAuction(tx, now, winningBid, auction);
   requireAuctionSettlementWrite(
     delivery.rowsAffected,
@@ -1001,26 +983,6 @@ const settleAuction = async (
       throwAuctionSettlementConflict("Refund bids changed; please refresh");
   }
   await updateAuctionListingForSettleAuction2(tx, winningBid, now, auctionId);
-  if (receiptId)
-    requireAuctionSettlementWrite(
-      (await completeStaffAudit(tx, receiptId)).rowsAffected,
-      "Auction receipt changed",
-    );
-  if (refunds.length) {
-    const receipts = await insertAuctionRefundAudits(tx, {
-      actorId: auction.sellerId,
-      sourceId: auction.id,
-      correlationId: receiptId ?? auction.id,
-      field: auction.currencyType === "MONEY" ? "bank" : "reputationPoints",
-      refunds: refunds.map((bid) => ({
-        id: nanoid(),
-        targetId: bid.bidderId,
-        amount: bid.amount,
-      })),
-    });
-    if (receipts.rowsAffected !== refunds.length)
-      throwAuctionSettlementConflict("Refund receipt participant unavailable");
-  }
 
   return {
     success: true,
@@ -1100,40 +1062,3 @@ const requireAuctionSettlementWrite = (rowsAffected: number, message: string) =>
 type AuctionSettlementSnapshot = NonNullable<
   Awaited<ReturnType<typeof fetchAuctionListing>>
 >;
-
-/** Escrow is already reserved: publish its price separately from the seller's net payout. */
-const auctionAuditInput = (
-  auction: AuctionSettlementSnapshot,
-  bid: { bidderId: string; amount: number },
-): StaffAuditInput => ({
-  actorId: auction.sellerId,
-  targetId: bid.bidderId,
-  allowBannedActor: true,
-  kind: "AUCTION_TRANSFER",
-  sourceId: auction.id,
-  changes: [
-    { field: "auctionPrice", effect: "price", before: null, after: bid.amount },
-    { field: "currency", before: null, after: auction.currencyType },
-    {
-      field: auction.currencyType === "MONEY" ? "bank" : "reputationPoints",
-      effect: "delta",
-      party: "actor",
-      before: null,
-      after: getAuctionSellerPayout(bid.amount),
-    },
-  ],
-  assets: auction.userItem
-    ? [
-        {
-          type: "item",
-          operation: "transfer",
-          name: auction.userItem.item.name,
-          definitionVersion: auction.userItem.item.updatedAt.toISOString(),
-          definitionId: auction.userItem.itemId,
-          instanceId: auction.userItemId,
-          quantity: auction.userItem.quantity,
-          party: "target",
-        },
-      ]
-    : [],
-});

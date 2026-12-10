@@ -1,50 +1,29 @@
-import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { RYO_CAP, StaffApprovalGroups, UserRoles } from "@/drizzle/constants";
+import { UserRoles } from "@/drizzle/constants";
 import {
   actionLog,
+  auctionBid,
+  auctionListing,
+  auctionOffer,
   bankTransfers,
+  paypalSubscription,
+  paypalTransaction,
+  recruitmentRewards,
+  recruitRankMilestone,
+  ryoTrade,
   staffApplication,
-  staffApplicationApproval,
-  staffAudit,
-  storeUserIdAlias,
+  storePurchase,
+  storePurchaseTransfer,
+  stripePayment,
   userData,
   userRewards,
+  warehouseLog,
+  webStoreOrder,
 } from "@/drizzle/schema";
-import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
-import { insertBankTransfersForTransfer } from "@/queries/bank";
-import {
-  updateUserDataForAwardExperienceToAll,
-  updateUserDataForUpdateUser,
-} from "@/queries/profile";
-import { updateUserDataForUpdateUserId } from "@/queries/staff";
-import {
-  completeCurrencyAwardAudits,
-  completeStaffAudit,
-  insertAuctionRefundAudits,
-  insertCurrencyAwardAuditIntents,
-  listPublicStaffAudit,
-  unlinkStaffAuditUser,
-} from "@/queries/staffAudit";
-import {
-  adjustSilverWithAudit,
-  approveStaffWithAudit,
-  awardExperienceWithAudit,
-  transferBankWithAudit,
-} from "@/queries/staffAuditWrites";
-import { bankRouter } from "@/server/api/routers/bank";
-import { miscRouter } from "@/server/api/routers/misc";
-import { profileRouter } from "@/server/api/routers/profile";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
-import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
-import {
-  prepareStaffAudit,
-  requireStaffAuditWrite,
-  runStaffAuditTransaction,
-} from "@/server/utils/staffAudit";
 import { insertUsers } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
-import { beforeStatements, failStatements } from "../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -52,873 +31,640 @@ import {
   resetTables,
 } from "../../../setup/testDatabase";
 
-describeWithDatabase("committed staff audit", () => {
-  afterEach(() => vi.restoreAllMocks());
+const at = new Date("2026-12-08T10:00:00Z");
+const input = { participantId: "staff" };
+const caller = async (id = "viewer") =>
+  callerForDatabase(staffAuditRouter, id, await getTestDatabase());
+
+describeWithDatabase("existing staff audit records", () => {
   beforeEach(async () => {
     stubRateLimitTransport();
     await resetTables(
       actionLog,
-      staffAudit,
-      storeUserIdAlias,
+      auctionBid,
+      auctionListing,
+      auctionOffer,
       bankTransfers,
-      userRewards,
-      staffApplicationApproval,
+      paypalSubscription,
+      paypalTransaction,
+      recruitmentRewards,
+      recruitRankMilestone,
+      ryoTrade,
       staffApplication,
+      storePurchase,
+      storePurchaseTransfer,
+      stripePayment,
+      userRewards,
+      warehouseLog,
+      webStoreOrder,
       userData,
     );
     await insertUsers([
-      { userId: "viewer", username: "AuditViewer", role: "OWNER" },
-      {
-        userId: "staff",
-        username: "StaffMember",
-        role: "OWNER",
-        bank: 1000,
-        seichiSilver: 100,
-      },
-      { userId: "player", username: "Player", role: "USER", bank: 100 },
-      { userId: "other", username: "Other", role: "USER", bank: 100 },
+      { userId: "viewer", username: "Viewer", role: "OWNER" },
+      { userId: "staff", username: "StaffMember", role: "CONTENT" },
+      { userId: "player", username: "Player", role: "USER" },
+      { userId: "designated", username: "Designated", staffAccount: true },
     ]);
   });
-  const intent = async (targetId = "player", delta = 5) =>
-    prepareStaffAudit(await getTestDatabase(), {
-      actorId: "staff",
-      targetId,
-      kind: "SILVER_ADJUSTMENT",
-      reason: "private support and security evidence",
-      changes: [{ field: "seichiSilver", effect: "delta", before: null, after: delta }],
-      assets: [
-        {
-          type: "item",
-          operation: "grant",
-          definitionId: "definition",
-          instanceId: "copy-123",
-          sourceInstanceId: "source-copy-456",
-          quantity: 1,
-        },
-      ],
-    });
-  const staffCaller = async () =>
-    staffAuditRouter.createCaller({
-      drizzle: await getTestDatabase(),
-      userId: "viewer",
-      userIp: "127.0.0.1",
-    } as never);
 
-  it("rejects anonymous calls to both audit queries", async () => {
-    const caller = callerForDatabase(staffAuditRouter, "", await getTestDatabase());
-    await expect(caller.getSubjects()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(caller.getEvents({})).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-  it.each([
-    { staffAccount: false, staffAuditTracked: false },
-    { staffAccount: true, staffAuditTracked: false },
-    { staffAccount: false, staffAuditTracked: true },
-  ])("rejects a USER with flags %j from both audit queries", async (flags) => {
-    const db = await getTestDatabase();
-    await db.update(userData).set(flags).where(eq(userData.userId, "player"));
-    const id = await intent();
-    await completeStaffAudit(db, id!);
-    const caller = callerForDatabase(staffAuditRouter, "player", db);
-    await expect(caller.getSubjects()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(caller.getEvents({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  it("rejects anonymous viewers and USER roles even on designated staff accounts", async () => {
+    for (const id of ["", "player", "designated"]) {
+      const client = await caller(id);
+      await expect(client.getSubjects()).rejects.toMatchObject({
+        code: id ? "FORBIDDEN" : "UNAUTHORIZED",
+      });
+      await expect(client.getEvents(input)).rejects.toMatchObject({
+        code: id ? "FORBIDDEN" : "UNAUTHORIZED",
+      });
+    }
   });
   it.each(UserRoles.filter((role) => role !== "USER"))(
-    "admits the current %s role to both queries and revokes access after demotion",
+    "authorizes current %s and immediately revokes access after demotion",
     async (role) => {
       const db = await getTestDatabase();
-      const id = await intent();
-      await completeStaffAudit(db, id!);
       await db.update(userData).set({ role }).where(eq(userData.userId, "viewer"));
-      const caller = await staffCaller();
-      expect(await caller.getSubjects()).toHaveLength(1);
-      expect((await caller.getEvents({})).data).toHaveLength(1);
+      const client = await caller();
+      expect(await client.getSubjects()).toHaveLength(3);
+      expect((await client.getEvents(input)).data).toEqual([]);
       await db
         .update(userData)
-        .set({ role: "USER", staffAuditTracked: true })
+        .set({ role: "USER" })
         .where(eq(userData.userId, "viewer"));
-      await expect(caller.getSubjects()).rejects.toMatchObject({ code: "FORBIDDEN" });
-      await expect(caller.getEvents({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(client.getEvents(input)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     },
   );
-
-  it("serves staff only committed public facts and never private reasons or balances", async () => {
+  it("lists zero-event staff, designated accounts and verifiable former appointees", async () => {
     const db = await getTestDatabase();
-    const id = await intent();
-    expect(id).toBeString();
-    expect((await (await staffCaller()).getEvents({})).data).toEqual([]);
-    await completeStaffAudit(db, id!);
-    const data = (await (await staffCaller()).getEvents({})).data;
-    expect(data).toHaveLength(1);
-    expect(data[0]).toMatchObject({
-      actorName: "StaffMember",
-      targetName: "Player",
-      actorRole: "OWNER",
-      targetRole: "USER",
-      assets: [{ instanceId: "copy-123" }],
-    });
-    expect(Object.keys(data[0]!)).not.toContain("privateReason");
-    expect(JSON.stringify(data)).not.toContain("security evidence");
-    expect(Object.keys(data[0]!)).not.toContain("bank");
-  });
-  it("keeps ordinary player transfers private, and publishes designated staff accounts", async () => {
-    const db = await getTestDatabase();
-    const caller = callerForDatabase(bankRouter, "player", db);
-    expect((await caller.transfer({ targetId: "other", amount: 10 })).success).toBe(
-      true,
-    );
-    expect((await (await staffCaller()).getEvents({})).data).toHaveLength(0);
-    await db
-      .update(userData)
-      .set({ staffAccount: true })
-      .where(eq(userData.userId, "player"));
-    expect((await caller.transfer({ targetId: "other", amount: 10 })).success).toBe(
-      true,
-    );
-    expect((await (await staffCaller()).getEvents({})).data[0]).toMatchObject({
-      actorRole: "USER",
-      actorStaffAccount: true,
-    });
-  });
-  it("shows recorded pre-promotion history after appointment and demotion", async () => {
-    const db = await getTestDatabase();
-    const before = await prepareStaffAudit(db, {
-      actorId: "player",
-      targetId: "other",
-      kind: "BANK_TRANSFER",
-      changes: [],
-    });
-    await completeStaffAudit(db, before!);
-    const caller = await staffCaller();
-    expect((await caller.getEvents({ participantId: "player" })).data).toEqual([]);
-    const app = {
-      id: "history-application",
+    await db.insert(staffApplication).values({
+      id: "approval",
+      conversationId: "conversation",
       applicantUserId: "player",
-      targetRole: "CONTENT" as const,
-    };
-    await db
-      .insert(staffApplication)
-      .values({ ...app, conversationId: "history-conversation" });
-    await db.insert(staffApplicationApproval).values(
-      StaffApprovalGroups.map((group, index) => ({
-        id: `history-approval-${index}`,
-        applicationId: app.id,
-        approverUserId: `history-approver-${index}`,
-        group,
-        state: "APPROVED" as const,
+      targetRole: "CONTENT",
+      state: "APPROVED",
+    });
+    expect((await (await caller()).getSubjects()).map((row) => row.userId)).toEqual([
+      "designated",
+      "player",
+      "staff",
+      "viewer",
+    ]);
+    expect(
+      (await (await caller()).getEvents({ participantId: "missing" })).data,
+    ).toEqual([]);
+  });
+  it("merges incoming and outgoing sources and preserves indistinguishable transfer counts", async () => {
+    const db = await getTestDatabase();
+    await db.insert(bankTransfers).values([
+      { senderId: "player", receiverId: "staff", amount: 10, createdAt: at },
+      { senderId: "player", receiverId: "staff", amount: 10, createdAt: at },
+      { senderId: "staff", receiverId: "player", amount: 20, createdAt: at },
+    ]);
+    await db.insert(userRewards).values({
+      id: "reward",
+      awardedById: "player",
+      receiverId: "staff",
+      reputationAmount: 5,
+      moneyAmount: 7,
+      reason: "PRIVATE SUPPORT REASON",
+      createdAt: at,
+    });
+    await db.insert(warehouseLog).values({
+      id: "warehouse",
+      userId: "staff",
+      villageId: "village",
+      itemId: "item",
+      type: "RESERVE",
+      quantity: 3,
+      createdAt: at,
+    });
+    const data = (await (await caller()).getEvents(input)).data;
+    expect(data).toHaveLength(4);
+    expect(
+      data.find((row) => row.source === "BankTransfers" && row.actorId === "player")
+        ?.details,
+    ).toContainEqual({ label: "Identical records", value: "2" });
+    expect(data.find((row) => row.source === "WarehouseLog")?.status).toBe("RESERVE");
+    expect(JSON.stringify(data)).not.toContain("PRIVATE SUPPORT REASON");
+    expect(data.find((row) => row.source === "UserRewards")?.targetName).toBe(
+      "StaffMember",
+    );
+  });
+  it("paginates tied timestamps across sources and bank tuple keys without repeats", async () => {
+    const db = await getTestDatabase();
+    await db.insert(actionLog).values(
+      ["A2", "a1", "B"].map((id) => ({
+        id,
+        userId: "staff",
+        tableName: "user",
+        changes: [],
+        createdAt: at,
       })),
     );
-    const emptyReward = await prepareStaffAudit(db, {
-      actorId: "player",
-      targetId: "player",
-      kind: "REWARD_GRANT",
-      changes: [],
-      assets: [],
+    await db.insert(bankTransfers).values(
+      [1, 2, 3].map((amount) => ({
+        senderId: "staff",
+        receiverId: "player",
+        amount,
+        createdAt: at,
+      })),
+    );
+    await db.insert(userRewards).values({
+      id: "reward",
+      awardedById: "staff",
+      receiverId: "player",
+      reason: "private",
+      createdAt: at,
     });
-    await completeStaffAudit(db, emptyReward!);
-    const appointment = await prepareStaffAudit(db, {
-      actorId: "staff",
-      targetId: "player",
-      kind: "STAFF_APPOINTMENT",
-      changes: [],
-    });
-    expect(
-      (await approveStaffWithAudit(db, appointment!, app)).rowsAffected,
-    ).toBeGreaterThan(0);
-    expect(
-      (await db.query.staffAudit.findFirst({ where: eq(staffAudit.id, before!) }))
-        ?.isPublic,
-    ).toBe(true);
-    expect(
-      (await db.query.staffAudit.findFirst({ where: eq(staffAudit.id, emptyReward!) }))
-        ?.isPublic,
-    ).toBe(false);
-    expect(
-      (await caller.getEvents({ participantId: "player" })).data.map((row) => row.id),
-    ).toContain(before!);
-    expect((await caller.getSubjects()).map((row) => row.userId)).toContain("player");
-    const during = await prepareStaffAudit(db, {
-      actorId: "player",
-      targetId: "player",
-      kind: "BANK_TRANSFER",
-      changes: [],
-    });
-    await completeStaffAudit(db, during!);
-    await db
-      .update(userData)
-      .set({ role: "USER" })
-      .where(eq(userData.userId, "player"));
-    expect(
-      (await caller.getEvents({ participantId: "player" })).data.map((row) => row.id),
-    ).toContain(before!);
-    expect((await caller.getSubjects()).map((row) => row.userId)).toContain("player");
+    const client = await caller();
+    const ids: string[] = [];
+    let cursor: Awaited<ReturnType<typeof client.getEvents>>["nextCursor"] = null;
+    do {
+      const page = await client.getEvents({ ...input, limit: 2, cursor });
+      ids.push(...page.data.map((row) => row.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(ids).toHaveLength(7);
+    expect(new Set(ids).size).toBe(7);
   });
-  it("attributes confirmed fulfillment to the system without resurrecting a deleted buyer", async () => {
+  it("filters literal record IDs and inclusive UTC dates without probing private reasons", async () => {
     const db = await getTestDatabase();
-    const id = await prepareStaffAudit(db, {
-      actorId: "staff",
-      targetId: "staff",
-      systemActor: true,
-      kind: "PURCHASE_GIFT",
-      changes: [],
-    });
-    await completeStaffAudit(db, id!);
-    const event = (await (await staffCaller()).getEvents({})).data[0];
-    expect(event).toMatchObject({
-      actorId: null,
-      actorName: "Game system",
-      actorRole: "USER",
-      targetId: "staff",
-    });
-  });
-  it("keeps escrow refunds to a tracked former staff account public", async () => {
-    const db = await getTestDatabase();
-    await db
-      .update(userData)
-      .set({ staffAuditTracked: true })
-      .where(eq(userData.userId, "other"));
-    await insertAuctionRefundAudits(db, {
-      actorId: "player",
-      sourceId: "auction",
-      correlationId: "refund-group",
-      field: "bank",
-      refunds: [{ id: "former-refund", targetId: "other", amount: 5 }],
-    });
-    expect(
-      (await (await staffCaller()).getEvents({ participantId: "other" })).data,
-    ).toEqual([
-      expect.objectContaining({
-        id: "former-refund",
-        kind: "AUCTION_REFUND",
-        actorRole: "USER",
-        targetRole: "USER",
-      }),
+    await db.insert(actionLog).values([
+      {
+        id: "audit_one",
+        userId: "staff",
+        changes: ['Updated: {"role":"CONTENT","email":"SECRET"}'],
+        relatedMsg: "HIDDEN_REVIEW_REASON",
+        createdAt: at,
+      },
+      { id: "auditXone", userId: "staff", changes: [], createdAt: at },
     ]);
-  });
-  it("retains the recorded staff role after demotion", async () => {
-    const db = await getTestDatabase();
-    const id = await intent();
-    await completeStaffAudit(db, id!);
-    await db.update(userData).set({ role: "USER" }).where(eq(userData.userId, "staff"));
-    expect((await (await staffCaller()).getEvents({})).data[0]?.actorRole).toBe(
-      "OWNER",
-    );
-  });
-  it("filters by owned copy and UTC dates and keyset-paginates tied timestamps without duplicates", async () => {
-    const db = await getTestDatabase();
-    const ids = await Promise.all([intent(), intent(), intent()]);
-    for (const id of ids) await completeStaffAudit(db, id!);
-    await db.update(staffAudit).set({ appliedAt: new Date("2026-12-08T23:59:59Z") });
-    const caller = await staffCaller();
-    expect((await caller.getEvents({ search: "source-copy-456" })).data).toHaveLength(
-      3,
-    );
-    const first = await caller.getEvents({
-      limit: 2,
-      search: "copy-123",
+    const client = await caller();
+    const filtered = await client.getEvents({
+      ...input,
+      search: "audit_one",
       startDate: "2026-12-08",
       endDate: "2026-12-08",
     });
-    expect(first.data).toHaveLength(2);
-    expect(first.nextCursor).not.toBeNull();
-    const next = await caller.getEvents({ limit: 2, cursor: first.nextCursor });
-    expect(next.data).toHaveLength(1);
-    expect(new Set([...first.data, ...next.data].map((row) => row.id)).size).toBe(3);
-    expect((await caller.getEvents({ startDate: "2026-12-09" })).data).toHaveLength(0);
+    expect(filtered.data.map((row) => row.sourceId)).toEqual(["audit_one"]);
+    expect(JSON.stringify(filtered)).not.toContain("SECRET");
+    expect(
+      (await client.getEvents({ ...input, search: "HIDDEN_REVIEW_REASON" })).data,
+    ).toEqual([]);
+    expect(
+      (await client.getEvents({ ...input, startDate: "2026-12-09" })).data,
+    ).toEqual([]);
     await expect(
-      caller.getEvents({ startDate: "2026-12-10", endDate: "2026-12-08" }),
+      client.getEvents({ ...input, startDate: "2026-12-10", endDate: "2026-12-08" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
-  it("lists only recorded public staff identities and filters exact incoming and outgoing participation", async () => {
+  it("shows reputation offer creation separately from linked completed purchase evidence", async () => {
     const db = await getTestDatabase();
-    const caller = await staffCaller();
-    await intent();
-    expect(await caller.getSubjects()).toEqual([]);
-    const outgoing = await intent();
-    await completeStaffAudit(db, outgoing!);
-    await db
-      .update(userData)
-      .set({ staffAccount: true, staffAuditTracked: true })
-      .where(eq(userData.userId, "other"));
-    const incoming = await prepareStaffAudit(db, {
-      actorId: "player",
-      targetId: "other",
-      kind: "BANK_TRANSFER",
-      changes: [],
-    });
-    await completeStaffAudit(db, incoming!);
-    const privateId = await prepareStaffAudit(db, {
-      actorId: "player",
-      targetId: "player",
-      kind: "BANK_TRANSFER",
-      changes: [],
-    });
-    await completeStaffAudit(db, privateId!);
-    // Current labels follow a renamed character; the tracked marker survives demotion.
-    await db
-      .update(userData)
-      .set({ role: "USER", username: "FormerStaff" })
-      .where(eq(userData.userId, "staff"));
-    expect(await caller.getSubjects()).toEqual([
-      { userId: "staff", username: "FormerStaff", role: "USER", staffAccount: false },
-      { userId: "other", username: "Other", role: "USER", staffAccount: true },
+    await db.insert(ryoTrade).values([
+      {
+        id: "offer",
+        creatorUserId: "staff",
+        repsForSale: 2,
+        requestedRyo: 100,
+        ryoPerRep: 50,
+        createdAt: at,
+      },
+      {
+        id: "sold",
+        creatorUserId: "staff",
+        purchaserUserId: "player",
+        repsForSale: 2,
+        requestedRyo: 100,
+        ryoPerRep: 50,
+        createdAt: at,
+      },
     ]);
+    await db.insert(actionLog).values({
+      id: "purchase",
+      userId: "player",
+      relatedId: "sold",
+      tableName: "ryoTrade",
+      changes: ["Purchased 2 reputation for 100 ryo", "Seller: staff"],
+      createdAt: new Date("2026-12-09T10:00:00Z"),
+    });
+    const rows = (
+      await (await caller()).getEvents({ ...input, kind: "REPUTATION_TRADE" })
+    ).data;
+    expect(rows.map((row) => row.sourceId)).toEqual(["purchase", "offer"]);
+    expect(rows[0]?.at).toEqual(new Date("2026-12-09T10:00:00Z"));
+    expect(rows[1]?.status).toBe("OFFER");
+  });
+  it("distinguishes granted receipt markers and hides payment identifiers and payloads", async () => {
+    const db = await getTestDatabase();
+    await db.insert(stripePayment).values({
+      id: "pi_PRIVATE",
+      checkoutId: "cs_PRIVATE",
+      createdById: "staff",
+      affectedUserId: "player",
+      amountCents: 500,
+      reputationPoints: 5,
+      purchasedAt: at,
+    });
+    await db.insert(paypalTransaction).values({
+      id: "paypal-private",
+      transactionId: "provider-private",
+      transactionUpdatedDate: "provider-time",
+      createdById: "player",
+      affectedUserId: "staff",
+      amount: 5,
+      status: "COMPLETED",
+      rawData: { email: "secret" },
+      createdAt: at,
+    });
+    await db.insert(storePurchase).values({
+      id: "store-private",
+      userId: "staff",
+      originalUserId: "player",
+      transactionId: "native-private",
+      productId: "product",
+      store: "APPLE",
+      purchasedAt: at,
+      grantedAt: at,
+      rawData: { email: "secret" },
+    });
+    const rows = (await (await caller()).getEvents({ ...input, kind: "PAYMENT" })).data;
+    expect(rows).toHaveLength(3);
+    expect(rows.find((row) => row.source === "StripePayment")?.status).toBe(
+      "NOT_GRANTED",
+    );
+    expect(rows.find((row) => row.source === "StorePurchase")?.status).toBe("GRANTED");
+    expect(JSON.stringify(rows)).not.toMatch(/PRIVATE|private|secret|product/);
     expect(
-      (await caller.getEvents({ participantId: "staff" })).data.map((row) => row.id),
-    ).toEqual([outgoing!]);
-    expect(
-      (await caller.getEvents({ participantId: "other" })).data.map((row) => row.id),
-    ).toEqual([incoming!]);
-    expect((await caller.getEvents({ participantId: "player" })).data).toHaveLength(2);
-    expect((await caller.getEvents({ participantId: "missing" })).data).toEqual([]);
-    await unlinkStaffAuditUser(db, "staff");
-    expect((await caller.getSubjects()).map((value) => value.userId)).toEqual([
-      "other",
+      (
+        await (
+          await caller()
+        ).getEvents({ ...input, kind: "PAYMENT", search: "pi_PRIVATE" })
+      ).data,
+    ).toEqual([]);
+  });
+  it("includes paid recruitment facts without revealing eligibility reasons", async () => {
+    const db = await getTestDatabase();
+    await db.insert(recruitmentRewards).values({
+      id: "recruit-reward",
+      userId: "staff",
+      recruitedUserId: "player",
+      type: "REPUTATION",
+      amount: 2,
+      createdAt: at,
+    });
+    await db.insert(recruitRankMilestone).values([
+      {
+        recruitUserId: "player",
+        recruiterId: "staff",
+        rank: "GENIN",
+        status: "PAID",
+        reputationAwarded: 3,
+        reachedAt: at,
+      },
+      {
+        recruitUserId: "player",
+        recruiterId: "staff",
+        rank: "CHUNIN",
+        status: "INELIGIBLE",
+        reachedAt: at,
+      },
     ]);
-  });
-  it("excludes tracked identities without a committed public receipt", async () => {
-    const db = await getTestDatabase();
-    await insertUsers([
-      { userId: "pending-only", role: "CONTENT" },
-      { userId: "private-only", staffAuditTracked: true },
-      { userId: "no-receipts", role: "OWNER" },
-    ]);
-    const pending = await prepareStaffAudit(db, {
-      actorId: "pending-only",
-      targetId: "pending-only",
-      kind: "PROFILE_EDIT",
-      changes: [],
-    });
-    const privateId = await prepareStaffAudit(db, {
-      actorId: "private-only",
-      targetId: "private-only",
-      kind: "REWARD_GRANT",
-      changes: [],
-    });
-    await db
-      .update(staffAudit)
-      .set({ isPublic: false })
-      .where(eq(staffAudit.id, privateId!));
-    await completeStaffAudit(db, privateId!);
-    expect(await (await staffCaller()).getSubjects()).toEqual([]);
-    await completeStaffAudit(db, pending!);
-    expect(
-      (await (await staffCaller()).getSubjects()).map((row) => row.userId),
-    ).toEqual(["pending-only"]);
-  });
-  it("includes a current appointee whose public receipt predates the promotion", async () => {
-    const db = await getTestDatabase();
-    const id = await prepareStaffAudit(db, {
-      actorId: "staff",
-      targetId: "player",
-      kind: "STAFF_APPOINTMENT",
-      changes: [],
-    });
-    await completeStaffAudit(db, id!);
-    expect((await db.query.staffAudit.findFirst())?.targetRole).toBe("USER");
-    await db
-      .update(userData)
-      .set({ role: "CONTENT", staffAuditTracked: true })
-      .where(eq(userData.userId, "player"));
-    expect(
-      (await (await staffCaller()).getSubjects()).map((value) => value.userId),
-    ).toContain("player");
-    await db
-      .update(userData)
-      .set({ role: "USER" })
-      .where(eq(userData.userId, "player"));
-    expect(
-      (await (await staffCaller()).getSubjects()).map((value) => value.userId),
-    ).toContain("player");
-  });
-  it.each(["global", "xp", "silver", "profile"] as const)(
-    "rejects a pending %s delivery after the actor was unlinked and deleted",
-    async (kind) => {
-      const db = await getTestDatabase();
-      const target = (await db.query.userData.findFirst({
-        where: eq(userData.userId, "player"),
-      }))!;
-      const id = await prepareStaffAudit(db, {
-        actorId: "staff",
-        targetId: kind === "global" ? undefined : "player",
-        kind: "EXPERIENCE_AWARD",
-        changes: [],
-      });
-      if (!id) throw new Error("Expected pending receipt");
-      await retireStoreUserId(db, "staff");
-      await unlinkStaffAuditUser(db, "staff");
-      await db.delete(userData).where(eq(userData.userId, "staff"));
-      const result =
-        kind === "global"
-          ? await updateUserDataForAwardExperienceToAll(db, id, "staff", { amount: 5 })
-          : kind === "xp"
-            ? await awardExperienceWithAudit(db, id, "player", 5)
-            : kind === "silver"
-              ? await adjustSilverWithAudit(db, id, "player", 5)
-              : await updateUserDataForUpdateUser(
-                  db,
-                  target,
-                  false,
-                  { data: { ...target, rankedLp: 5 } },
-                  false,
-                  false,
-                  false,
-                  false,
-                  false,
-                  false,
-                  true,
-                  false,
-                  { type: "VILLAGE", sector: 1 },
-                  id,
-                );
-      expect(result.rowsAffected).toBe(0);
-      expect(
-        (await db.query.staffAudit.findFirst({ where: eq(staffAudit.id, id) }))
-          ?.appliedAt,
-      ).toBeNull();
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, "player") }),
-      ).toEqual(target);
-    },
-  );
-  it.each(["staff", "player"])(
-    "rejects a silver delivery after %s retires but before receipt scrubbing",
-    async (retiredId) => {
-      const db = await getTestDatabase();
-      const id = await intent();
-      await retireStoreUserId(db, retiredId);
-      expect((await adjustSilverWithAudit(db, id!, "player", 5)).rowsAffected).toBe(0);
-      expect((await db.query.staffAudit.findFirst())?.appliedAt).toBeNull();
-    },
-  );
-  it("treats participant text and owned-copy patterns as literal search terms", async () => {
-    const db = await getTestDatabase();
-    for (const [name, copy] of [
-      ["Name_one", "copy_%\\tail"],
-      ["NameXone", "copyxa%\\tail"],
-    ] as const) {
-      const receipt = await intent();
-      await db
-        .update(staffAudit)
-        .set({
-          actorName: name,
-          assets: [
-            {
-              type: "item",
-              operation: "grant",
-              definitionId: "definition",
-              instanceId: copy,
-              quantity: 1,
-            },
-          ],
-        })
-        .where(eq(staffAudit.id, receipt!));
-      await completeStaffAudit(db, receipt!);
-    }
-    const caller = await staffCaller();
-    expect(
-      (await caller.getEvents({ search: "Name_one" })).data.map((row) => row.actorName),
-    ).toEqual(["Name_one"]);
-    expect((await caller.getEvents({ search: "copy_%\\tail" })).data).toHaveLength(1);
-    expect(
-      (await caller.getEvents({ search: "_" })).data.map((row) => row.actorName),
-    ).toEqual(["Name_one"]);
-  });
-  it("commits an adjustment once and refuses a replay or insufficient balance", async () => {
-    const db = await getTestDatabase();
-    const id = await intent("staff", -5);
-    expect(
-      (await adjustSilverWithAudit(db, id!, "staff", -5)).rowsAffected,
-    ).toBeGreaterThan(0);
-    expect((await adjustSilverWithAudit(db, id!, "staff", -5)).rowsAffected).toBe(0);
-    const second = await intent("staff", -500);
-    expect((await adjustSilverWithAudit(db, second!, "staff", -500)).rowsAffected).toBe(
-      0,
-    );
-    expect((await (await staffCaller()).getEvents({})).data).toHaveLength(1);
-    expect(
-      (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]
-        ?.seichiSilver,
-    ).toBe(95);
-  });
-  it("leaves both bank balances and the visible history unchanged when a recipient fills up before delivery", async () => {
-    const db = await getTestDatabase();
-    const racing = beforeStatements(
-      db,
-      bankTransfers,
-      [
-        async () => {
-          await db
-            .update(userData)
-            .set({ bank: RYO_CAP })
-            .where(eq(userData.userId, "player"));
-        },
-      ],
-      { operations: ["insert"] },
-    );
-    const result = await callerForDatabase(bankRouter, "staff", racing).transfer({
-      targetId: "player",
-      amount: 10,
-    });
-    expect(result.success).toBe(false);
-    expect(
-      (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]?.bank,
-    ).toBe(1000);
-    expect((await (await staffCaller()).getEvents({})).data).toHaveLength(0);
-    expect(
-      await callerForDatabase(bankRouter, "staff", db).getTransfers({
-        senderId: "staff",
-        limit: 10,
-      }),
-    ).toMatchObject({ data: [] });
-  });
-  it("does not grant value when admitting the receipt fails", async () => {
-    const db = await getTestDatabase();
-    const broken = failStatements(db, staffAudit, 1, { operations: ["execute"] });
-    await expect(
-      callerForDatabase(bankRouter, "staff", broken).transfer({
-        targetId: "player",
-        amount: 10,
-      }),
-    ).rejects.toThrow();
-    expect(
-      (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]?.bank,
-    ).toBe(1000);
-  });
-  it("rolls back a multi-row grant and its pending receipt on a later write failure", async () => {
-    const db = await getTestDatabase();
-    await expect(
-      runStaffAuditTransaction(
-        db,
-        { actorId: "staff", targetId: "player", kind: "CURRENCY_AWARD", changes: [] },
-        async (tx) => {
-          await tx
-            .update(userData)
-            .set({ bank: 500 })
-            .where(eq(userData.userId, "player"));
-          throw new Error("delivery failed");
-        },
-      ),
-    ).rejects.toThrow("delivery failed");
-    expect(await db.select().from(staffAudit)).toHaveLength(0);
-    expect(
-      (await db.select().from(userData).where(eq(userData.userId, "player")))[0]?.bank,
-    ).toBe(100);
-  });
-  it("rolls back a lost guard as a recoverable conflict", async () => {
-    const db = await getTestDatabase();
-    expect(
-      await runStaffAuditTransaction(
-        db,
-        { actorId: "staff", targetId: "player", kind: "PROFILE_EDIT", changes: [] },
-        async () => requireStaffAuditWrite(0),
-      ),
-    ).toEqual({ committed: false });
-    expect(await db.select().from(staffAudit)).toHaveLength(0);
-  });
-  it("commits batch currency rewards and a correlated public receipt per recipient", async () => {
-    const db = await getTestDatabase();
-    const before = new Map(
-      (await db.select().from(userData)).map((row) => [row.userId, row]),
-    );
-    const result = await callerForDatabase(miscRouter, "staff", db).awardReputation({
-      userIds: ["player", "other"],
-      reputationAmount: 5,
-      moneyAmount: 10,
-      reason: "Compensation for a verified game defect",
-    });
-    expect(result.success).toBe(true);
-    const rows = (await (await staffCaller()).getEvents({ kind: "CURRENCY_AWARD" }))
+    const data = (await (await caller()).getEvents({ ...input, kind: "RECRUITMENT" }))
       .data;
-    expect(rows).toHaveLength(2);
-    expect(new Set(rows.map((row) => row.correlationId)).size).toBe(1);
-    expect(await db.select().from(userRewards)).toHaveLength(2);
-    const targets = await db.select().from(userData);
-    expect(
-      targets
-        .filter((row) => ["player", "other"].includes(row.userId))
-        .map((row) => row.reputationPoints),
-    ).toEqual([
-      before.get("player")!.reputationPoints + 5,
-      before.get("other")!.reputationPoints + 5,
-    ]);
+    expect(data).toHaveLength(2);
+    expect(data.some((row) => row.status === "PAID")).toBe(true);
+    expect(JSON.stringify(data)).not.toContain("INELIGIBLE");
   });
-
-  it("records the whole currency and XP increments actually delivered for fractional requests", async () => {
+  it("keeps separate transfer times and reads large legacy JSON outside the SQL sort", async () => {
     const db = await getTestDatabase();
-    const before = (
-      await db.select().from(userData).where(eq(userData.userId, "player"))
-    )[0]!;
+    await db.insert(bankTransfers).values([
+      { senderId: "staff", receiverId: "player", amount: 5, createdAt: at },
+      {
+        senderId: "staff",
+        receiverId: "player",
+        amount: 5,
+        createdAt: new Date("2026-12-07T10:00:00Z"),
+      },
+    ]);
+    await db.insert(actionLog).values(
+      Array.from({ length: 8 }, (_, index) => ({
+        id: `wide-${index}`,
+        userId: "staff",
+        changes: ["x".repeat(200_000)],
+        createdAt: at,
+      })),
+    );
+    const client = await caller();
+    const transfers = (await client.getEvents({ ...input, kind: "BANK_TRANSFER" }))
+      .data;
+    expect(transfers).toHaveLength(2);
+    expect(new Set(transfers.map((row) => row.id)).size).toBe(2);
+    const logs = await client.getEvents({ ...input, kind: "ACTION_LOG", limit: 2 });
+    expect(logs.data).toHaveLength(2);
+    expect(logs.nextCursor).not.toBeNull();
+    expect(logs.data.every((row) => row.details.length === 0)).toBe(true);
+  });
+  it("exposes auction snapshots without implying active escrow completed a sale", async () => {
+    const db = await getTestDatabase();
+    await db.insert(auctionListing).values({
+      id: "listing",
+      sellerId: "staff",
+      userItemId: "copy",
+      itemId: "item",
+      quantity: 2,
+      listingType: "DIRECT",
+      startingPrice: 10,
+      currentPrice: 10,
+      expiresAt: at,
+      updatedAt: at,
+    });
+    await db.insert(auctionOffer).values({
+      id: "offer",
+      ownerId: "player",
+      accepterId: "staff",
+      offerType: "REQUEST",
+      requestedItemId: "item",
+      requestedQuantity: 2,
+      status: "SOLD",
+      updatedAt: at,
+    });
+    const data = (await (await caller()).getEvents(input)).data;
+    expect(data.find((row) => row.source === "AuctionListing")).toMatchObject({
+      status: "ACTIVE",
+      summary: "Auction listing state",
+    });
+    expect(data.find((row) => row.source === "AuctionOffer")).toMatchObject({
+      status: "SOLD",
+      targetId: "staff",
+    });
+  });
+  it("reads archived applied facts for their actor and target using existing ActionLog associations", async () => {
+    const db = await getTestDatabase();
+    await db.insert(actionLog).values({
+      id: "staff-audit:archive",
+      userId: "player",
+      relatedId: "staff",
+      tableName: "staffAudit",
+      changes: {
+        staffAudit: {
+          kind: "SILVER_ADJUSTMENT",
+          changes: [{ field: "seichiSilver", effect: "delta", before: null, after: 5 }],
+          privateReason: "hidden security evidence",
+        },
+      },
+      createdAt: at,
+    });
+    const data = (await (await caller()).getEvents(input)).data;
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({
+      actorId: "player",
+      targetId: "staff",
+      source: "ActionLog",
+    });
+    expect(JSON.stringify(data)).not.toContain("hidden security evidence");
     expect(
-      (
-        await callerForDatabase(miscRouter, "staff", db).awardReputation({
-          userIds: ["player"],
-          reputationAmount: 0.5,
-          moneyAmount: 1.5,
-          reason: "Compensation for a verified game defect",
-        })
-      ).success,
+      data[0]?.details.some((detail) => detail.value.includes("SILVER_ADJUSTMENT")),
     ).toBe(true);
-    expect(
-      (
-        await callerForDatabase(profileRouter, "staff", db).awardExperience({
-          targetUserId: "player",
-          amount: 1.5,
-        })
-      ).success,
-    ).toBe(true);
-    const after = (
-      await db.select().from(userData).where(eq(userData.userId, "player"))
-    )[0]!;
-    expect(after.reputationPoints - before.reputationPoints).toBe(1);
-    expect(after.money - before.money).toBe(2);
-    expect(after.earnedExperience - before.earnedExperience).toBe(2);
-    const events = (await (await staffCaller()).getEvents({})).data;
-    expect(events.find((row) => row.kind === "CURRENCY_AWARD")?.changes).toEqual([
-      { field: "reputationPoints", effect: "delta", before: null, after: 1 },
-      { field: "money", effect: "delta", before: null, after: 2 },
+  });
+  it("records native ownership epochs and subscription snapshots without exposing provider keys", async () => {
+    const db = await getTestDatabase();
+    await db.insert(storePurchaseTransfer).values([
+      {
+        id: "transfer-private-1",
+        eventId: "provider-private-1",
+        sourceUserId: "staff",
+        destinationUserId: "player",
+        store: "APPLE",
+        transferredAt: at,
+      },
+      {
+        id: "transfer-private-2",
+        eventId: "provider-private-2",
+        sourceUserId: "player",
+        destinationUserId: "staff",
+        store: "GOOGLE",
+        isSandbox: true,
+        transferredAt: at,
+      },
     ]);
-    expect(events.find((row) => row.kind === "EXPERIENCE_AWARD")?.changes).toEqual([
-      { field: "experience", effect: "delta", before: null, after: 2 },
+    await db.insert(paypalSubscription).values({
+      id: "subscription-private",
+      subscriptionId: "provider-private-subscription",
+      orderId: "provider-private-order",
+      createdById: "player",
+      affectedUserId: "staff",
+      status: "ACTIVE",
+      federalStatus: "GOLD",
+      updatedAt: at,
+    });
+    const client = await caller();
+    const data = (await client.getEvents({ ...input, kind: "PAYMENT" })).data;
+    expect(data).toHaveLength(3);
+    expect(
+      data
+        .filter((row) => row.source === "StorePurchaseTransfer")
+        .map((row) => [row.actorId, row.targetId]),
+    ).toContainEqual(["staff", "player"]);
+    expect(
+      data
+        .filter((row) => row.source === "StorePurchaseTransfer")
+        .map((row) => [row.actorId, row.targetId]),
+    ).toContainEqual(["player", "staff"]);
+    expect(data.find((row) => row.source === "PaypalSubscription")).toMatchObject({
+      at,
+      status: "ACTIVE",
+      summary: "PayPal subscription status snapshot (not renewal history)",
+    });
+    expect(JSON.stringify(data)).not.toContain("private");
+    expect(
+      (await client.getEvents({ ...input, search: "provider-private" })).data,
+    ).toEqual([]);
+  });
+  it("shows quoted and delivered gift benefits and deduplicates only their exact completed capture", async () => {
+    const db = await getTestDatabase();
+    const delivered = new Date("2026-12-09T10:00:00Z");
+    await db.insert(webStoreOrder).values([
+      {
+        id: "order-private",
+        buyerId: "player",
+        recipientId: "staff",
+        name: "Private customer quote name",
+        priceCents: 500,
+        contents: {
+          reputationPoints: 5,
+          money: 7,
+          items: [{ id: "item", quantity: 2 }],
+        },
+        createdAt: at,
+        expiresAt: delivered,
+        grantedAt: delivered,
+        captureId: "capture-private",
+      },
+      {
+        id: "quote-private",
+        buyerId: "staff",
+        recipientId: "player",
+        name: "Undelivered",
+        priceCents: 100,
+        contents: { reputationPoints: 1, money: 0, items: [] },
+        createdAt: at,
+        expiresAt: delivered,
+      },
     ]);
-  });
-
-  it("commits rounded global experience with one receipt and refuses replay even if the private log fails", async () => {
-    const db = await getTestDatabase();
-    const before = await db.select().from(userData);
-    const brokenLog = failStatements(db, actionLog, 1, { operations: ["insert"] });
-    expect(
-      (
-        await callerForDatabase(profileRouter, "staff", brokenLog).awardExperienceToAll(
-          { amount: 1.5 },
-        )
-      ).success,
-    ).toBe(true);
-    const after = await db.select().from(userData);
-    for (const user of after)
-      expect(
-        user.earnedExperience -
-          before.find((row) => row.userId === user.userId)!.earnedExperience,
-      ).toBe(2);
-    const events = (await (await staffCaller()).getEvents({})).data;
-    expect(events).toHaveLength(1);
-    expect(events[0]?.changes).toEqual([
-      { field: "experience", effect: "delta", party: "all", before: null, after: 2 },
+    await db.insert(paypalTransaction).values([
+      {
+        id: "matched-private",
+        createdById: "player",
+        affectedUserId: "staff",
+        invoiceId: "order-private",
+        transactionId: "capture-private",
+        transactionUpdatedDate: delivered.toISOString(),
+        amount: 5,
+        status: "COMPLETED",
+        rawData: { secret: true },
+        createdAt: delivered,
+      },
+      {
+        id: "unmatched-private",
+        createdById: "player",
+        affectedUserId: "staff",
+        invoiceId: "order-private",
+        transactionId: "different-private-capture",
+        transactionUpdatedDate: delivered.toISOString(),
+        amount: 5,
+        status: "COMPLETED",
+        rawData: {},
+        createdAt: delivered,
+      },
+      {
+        id: "refund-private",
+        createdById: "player",
+        affectedUserId: "staff",
+        invoiceId: "order-private",
+        transactionId: "capture-private",
+        transactionUpdatedDate: delivered.toISOString(),
+        amount: 5,
+        status: "REFUNDED",
+        rawData: {},
+        createdAt: delivered,
+      },
     ]);
+    const data = (await (await caller()).getEvents({ ...input, kind: "PAYMENT" })).data;
+    expect(data).toHaveLength(4);
+    expect(data.filter((row) => row.source === "PaypalTransaction")).toHaveLength(2);
+    const order = data.find(
+      (row) => row.source === "WebStoreOrder" && row.status === "GRANTED",
+    );
+    expect(order).toMatchObject({
+      at: delivered,
+      actorId: "player",
+      targetId: "staff",
+      summary: "Web store order delivered",
+    });
+    expect(order?.details).toContainEqual({
+      label: "Recorded item",
+      value: "item × 2",
+    });
+    expect(order?.details).toContainEqual({ label: "Recorded ryo", value: "7" });
     expect(
-      (
-        await updateUserDataForAwardExperienceToAll(db, events[0]!.id, "staff", {
-          amount: 2,
-        })
-      ).rowsAffected,
-    ).toBe(0);
-    expect(await db.select().from(userData)).toEqual(after);
+      data.find((row) => row.source === "WebStoreOrder" && row.status === "QUOTE"),
+    ).toMatchObject({ at, summary: "Web store quote (delivery not recorded)" });
+    expect(JSON.stringify(data)).not.toMatch(/private|Private|priceCents|secret/);
   });
-
-  it("does not publish a global experience receipt when no recipients remain", async () => {
+  it("shows current bid amount and state at the initial bid time without inventing bid history", async () => {
     const db = await getTestDatabase();
-    const id = await prepareStaffAudit(db, {
-      actorId: "staff",
-      kind: "EXPERIENCE_AWARD",
-      changes: [
-        { field: "experience", effect: "delta", party: "all", before: null, after: 2 },
-      ],
-    });
-    if (!id) throw new Error("Expected a pending global award receipt");
-    await db.delete(userData);
-    expect(
-      (await updateUserDataForAwardExperienceToAll(db, id, "staff", { amount: 2 }))
-        .rowsAffected,
-    ).toBe(0);
-    expect((await db.select().from(staffAudit))[0]?.appliedAt).toBeNull();
-    expect(await listPublicStaffAudit(db, { limit: 20 })).toHaveLength(0);
-  });
-
-  it("promotes and publishes the appointment only after every approval group still agrees", async () => {
-    const db = await getTestDatabase();
-    const app = {
-      id: "application",
-      applicantUserId: "player",
-      targetRole: "CONTENT" as const,
-    };
-    await db
-      .insert(staffApplication)
-      .values({ ...app, conversationId: "application-conversation" });
-    const approvals = StaffApprovalGroups.map((group, index) => ({
-      id: `approval-${index}`,
-      applicationId: app.id,
-      approverUserId: `approver-${index}`,
-      group,
-      state: "APPROVED" as const,
-    }));
-    await db.insert(staffApplicationApproval).values(approvals.slice(0, -1));
-    const id = await prepareStaffAudit(db, {
-      actorId: "staff",
-      targetId: "player",
-      kind: "STAFF_APPOINTMENT",
-      sourceId: app.id,
-      changes: [{ field: "role", effect: "set", before: null, after: "CONTENT" }],
-    });
-    if (!id) throw new Error("Expected a pending appointment receipt");
-    expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBe(0);
-    expect(
-      (await (await staffCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
-    ).toHaveLength(0);
-    await db.insert(staffApplicationApproval).values(approvals.slice(-1));
-    expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBeGreaterThan(0);
-    expect(
-      (await db.select().from(userData).where(eq(userData.userId, "player")))[0]?.role,
-    ).toBe("CONTENT");
-    expect((await db.select().from(staffApplication))[0]?.state).toBe("APPROVED");
-    expect(
-      (await (await staffCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
-    ).toHaveLength(1);
-    expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBe(0);
-  });
-
-  it("unlinks deleted identities and follows renamed IDs while retaining committed facts", async () => {
-    const db = await getTestDatabase();
-    const id = await intent();
-    await completeStaffAudit(db, id!);
-    await updateUserDataForUpdateUserId(db, { userId: "staff", newUserId: "renamed" });
-    expect((await db.select().from(staffAudit))[0]?.actorId).toBe("renamed");
-    await unlinkStaffAuditUser(db, "renamed");
-    const [row] = await db.select().from(staffAudit);
-    expect(row).toMatchObject({
-      actorId: null,
-      actorName: "Deleted player",
-      privateReason: "",
-      kind: "SILVER_ADJUSTMENT",
-    });
-    expect(row?.appliedAt).toBeInstanceOf(Date);
-  });
-  it.each(["staff", "player"])(
-    "rejects a retired currency batch participant %s",
-    async (retiredId) => {
-      const db = await getTestDatabase();
-      await retireStoreUserId(db, retiredId);
-      const result = await callerForDatabase(miscRouter, "staff", db).awardReputation({
-        userIds: ["player"],
-        moneyAmount: 5,
-        reputationAmount: 1,
-        reason: "Staff reward",
-      });
-      expect(result.success).toBe(false);
-      expect(await db.query.staffAudit.findMany()).toHaveLength(0);
-      expect(await db.query.userRewards.findMany()).toHaveLength(0);
-    },
-  );
-
-  it.each(["staff", "player"])(
-    "rejects batch publication after %s retires, including an established read view",
-    async (retiredId) => {
-      const db = await getTestDatabase();
-      expect(
-        (
-          await insertCurrencyAwardAuditIntents(db, {
-            actorId: "staff",
-            actorRole: "OWNER",
-            correlationId: "batch",
-            reputationAmount: 1,
-            moneyAmount: 5,
-            reason: "Reward",
-            receipts: [{ id: "batch-receipt", sourceId: "reward", targetId: "player" }],
-          })
-        ).rowsAffected,
-      ).toBe(1);
-      await db.transaction(async (tx) => {
-        expect(await tx.select().from(storeUserIdAlias)).toHaveLength(0);
-        await retireStoreUserId(db, retiredId);
-        expect(await tx.select().from(storeUserIdAlias)).toHaveLength(0);
-        expect(
-          (await completeCurrencyAwardAudits(tx, "batch", "staff")).rowsAffected,
-        ).toBe(0);
-      });
-      expect((await db.query.staffAudit.findFirst())?.appliedAt).toBeNull();
-    },
-  );
-
-  it("rejects an experience award admitted after the target was retired and unlinked", async () => {
-    const db = await getTestDatabase();
-    const before = await db.query.userData.findFirst({
-      where: eq(userData.userId, "player"),
-    });
-    await retireStoreUserId(db, "player");
-    await unlinkStaffAuditUser(db, "player");
-    const result = await callerForDatabase(profileRouter, "staff", db).awardExperience({
-      targetUserId: "player",
-      amount: 10,
-    });
-    expect(result.success).toBe(false);
-    expect(
-      (await db.query.userData.findFirst({ where: eq(userData.userId, "player") }))
-        ?.earnedExperience,
-    ).toBe(before?.earnedExperience);
-    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
-  });
-
-  it.each(["staff", "player"])(
-    "rejects a retired bank participant %s before receipt admission",
-    async (retiredId) => {
-      const db = await getTestDatabase();
-      await retireStoreUserId(db, retiredId);
-      await unlinkStaffAuditUser(db, retiredId);
-      const result = await callerForDatabase(bankRouter, "staff", db).transfer({
-        targetId: "player",
+    await db.insert(auctionBid).values([
+      {
+        id: "active-bid",
+        bidderId: "staff",
+        auctionId: "auction",
         amount: 10,
-      });
-      expect(result.success).toBe(false);
-      expect(
-        (await db.query.userData.findFirst({ where: eq(userData.userId, "staff") }))
-          ?.bank,
-      ).toBe(1000);
-      expect(
-        (await db.query.userData.findFirst({ where: eq(userData.userId, "player") }))
-          ?.bank,
-      ).toBe(100);
-      expect(await db.query.staffAudit.findMany()).toHaveLength(0);
-    },
-  );
-
-  it.each(["staff", "player"])(
-    "rejects bank participant %s retired after receipt preparation",
-    async (retiredId) => {
-      const db = await getTestDatabase();
-      const id = (await prepareStaffAudit(db, {
-        actorId: "staff",
-        targetId: "player",
-        kind: "BANK_TRANSFER",
-        changes: [],
-      }))!;
-      await insertBankTransfersForTransfer(
-        db,
-        { userId: "staff" },
-        { targetId: "player" },
-        10,
-        id,
-      );
-      await retireStoreUserId(db, retiredId);
-      expect(
-        (await transferBankWithAudit(db, id, "staff", "player", 10)).rowsAffected,
-      ).toBe(0);
-      expect(
-        (await db.query.userData.findFirst({ where: eq(userData.userId, "staff") }))
-          ?.bank,
-      ).toBe(1000);
-      expect(
-        (await db.query.userData.findFirst({ where: eq(userData.userId, "player") }))
-          ?.bank,
-      ).toBe(100);
-      expect((await db.query.staffAudit.findFirst())?.appliedAt).toBeNull();
-      expect((await db.query.bankTransfers.findFirst())?.completedAt).toBeNull();
-    },
-  );
-});
-
-it("excludes private and unsupported profile fields from public diffs", () => {
-  expect(
-    buildStaffProfileAuditChanges(
-      { role: "USER", reason: "secret", username: "Before" },
-      { role: "MODERATOR", reason: "secret2", username: "After", email: "private" },
-    ),
-  ).toEqual([{ field: "role", before: "USER", after: "MODERATOR" }]);
+        createdAt: at,
+      },
+      {
+        id: "refund-bid",
+        bidderId: "staff",
+        auctionId: "auction",
+        amount: 20,
+        status: "REFUNDED",
+        createdAt: at,
+      },
+      {
+        id: "won-bid",
+        bidderId: "staff",
+        auctionId: "auction",
+        amount: 30,
+        status: "WON",
+        createdAt: at,
+      },
+    ]);
+    await db
+      .update(auctionBid)
+      .set({ amount: 15 })
+      .where(eq(auctionBid.id, "active-bid"));
+    const data = (await (await caller()).getEvents({ ...input, kind: "AUCTION_BID" }))
+      .data;
+    expect(data).toHaveLength(3);
+    expect(data.map((row) => row.status).sort()).toEqual(["ACTIVE", "REFUNDED", "WON"]);
+    expect(
+      data.every(
+        (row) =>
+          row.at.getTime() === at.getTime() &&
+          row.summary.includes("initial bid creation"),
+      ),
+    ).toBe(true);
+    expect(data.find((row) => row.sourceId === "active-bid")?.details).toContainEqual({
+      label: "Current recorded amount",
+      value: "15",
+    });
+  });
+  it("paginates hashed ownership, subscription and order records with tied timestamps", async () => {
+    const db = await getTestDatabase();
+    await db.insert(storePurchaseTransfer).values({
+      id: "transfer",
+      eventId: "provider",
+      sourceUserId: "player",
+      destinationUserId: "staff",
+      store: "APPLE",
+      transferredAt: at,
+    });
+    await db.insert(paypalSubscription).values({
+      id: "subscription",
+      subscriptionId: "provider",
+      createdById: "staff",
+      affectedUserId: "player",
+      status: "ACTIVE",
+      federalStatus: "GOLD",
+      updatedAt: at,
+    });
+    await db.insert(webStoreOrder).values({
+      id: "order",
+      buyerId: "staff",
+      recipientId: "player",
+      name: "Quote",
+      priceCents: 100,
+      contents: { reputationPoints: 1, money: 0, items: [] },
+      createdAt: at,
+      expiresAt: at,
+    });
+    const client = await caller();
+    const first = await client.getEvents({ ...input, kind: "PAYMENT", limit: 1 });
+    const second = await client.getEvents({
+      ...input,
+      kind: "PAYMENT",
+      limit: 1,
+      cursor: first.nextCursor,
+    });
+    const third = await client.getEvents({
+      ...input,
+      kind: "PAYMENT",
+      limit: 1,
+      cursor: second.nextCursor,
+    });
+    expect(
+      new Set([...first.data, ...second.data, ...third.data].map((row) => row.id)).size,
+    ).toBe(3);
+    expect(third.nextCursor).toBeNull();
+  });
 });

@@ -38,14 +38,13 @@ import {
 import { fetchClan } from "@/queries/clan";
 import { deleteEmptyUserItem } from "@/queries/item";
 import { fetchUser } from "@/queries/profile";
-import { setStaffAuditAssets } from "@/queries/staffAudit";
 import { fetchVillage } from "@/queries/village";
 import {
   addWithdrawnUnits,
+  approveWarehouseMember,
   claimWithdrawal,
   depositFromStack,
   ensureDepositLedger,
-  ensureWarehouseMember,
   ensureWarehouseStock,
   findTradeViewer,
   findVillageWarehouse,
@@ -58,21 +57,14 @@ import {
   listWarehouseItems,
   listWarehouseLogs,
   listWarehouseStock,
-  setWarehouseApprovalWithAudit,
+  revokeWarehouseMember,
   startWarehouseAllowanceDay,
   updateWarehouseProduction,
   warehouseVillageRelation,
 } from "@/queries/warehouse";
 import { fetchUserItems } from "@/server/api/routers/item";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
-import type { DrizzleClient } from "@/server/db";
-import { runRewardTasks } from "@/server/utils/concurrency";
 import { grantUserItems } from "@/server/utils/itemGrants";
-import {
-  prepareStaffAudit,
-  requireStaffAuditWrite,
-  runStaffAuditTransaction,
-} from "@/server/utils/staffAudit";
 import { depositStackWhere, settleProduction } from "@/server/utils/warehouse";
 import { HOUR_S, secondsFromDate } from "@/utils/time";
 import { calcStructureUpgrade, getRaidStructureMultiplier } from "@/utils/village";
@@ -269,37 +261,11 @@ export const warehouseRouter = createTRPCRouter({
         quantity: credit.credited,
       };
       const remaining = stack.quantity - input.quantity;
-      const [auditId] = await Promise.all([
-        prepareStaffAudit(ctx.drizzle, {
-          actorId: ctx.userId,
-          targetId: ctx.userId,
-          kind: "WAREHOUSE_DEPOSIT",
-          sourceId: villageData.id,
-          changes: [
-            {
-              field: "inventory",
-              before: null,
-              after: `${credit.credited} units credited to Warehouse`,
-            },
-          ],
-          assets: [
-            {
-              type: "item",
-              operation: "remove",
-              definitionId: stack.itemId,
-              name: stack.item.name,
-              instanceId: stack.id,
-              quantity: input.quantity,
-              party: "actor",
-            },
-          ],
-        }),
+      await Promise.all([
         ledger ? undefined : ensureDepositLedger(ctx.drizzle, ctx.userId, stack.itemId),
         ensureWarehouseStock(ctx.drizzle, villageData.id, [stack.itemId]),
       ]);
-      if (!auditId) return errorResponse("Account changed. Refresh and retry.");
       const deposited = await depositFromStack(ctx.drizzle, {
-        auditId,
         userId: ctx.userId,
         itemId: stack.itemId,
         cooldownStart: secondsFromDate(-WAREHOUSE_DEPOSIT_COOLDOWN_HOURS * HOUR_S, now),
@@ -403,6 +369,22 @@ export const warehouseRouter = createTRPCRouter({
       if (fullBackpack) return errorResponse(fullBackpack);
       if (member?.allowanceDay !== allowance.day)
         await startWarehouseAllowanceDay(ctx.drizzle, ctx.userId, allowance.day);
+      // One guarded statement takes the stock and charges the allowance before delivery, so
+      // a retry or race never delivers twice. A backpack the player filled since the check
+      // above takes the goods on a new stack past its capacity, which they can clear.
+      const claimed = await claimWithdrawal(ctx.drizzle, {
+        villageId: villageData.id,
+        itemId: input.itemId,
+        userId: ctx.userId,
+        quantity: input.quantity,
+        day: allowance.day,
+        allowance: allowance.total,
+        approvedAt: allowance.approved ? (member?.approvedAt ?? null) : null,
+      });
+      if (claimed.rowsAffected === 0)
+        return errorResponse(
+          "Not enough unreserved stock, or your allowance changed. Refresh and try again",
+        );
       const log = {
         id: nanoid(),
         villageId: villageData.id,
@@ -411,68 +393,14 @@ export const warehouseRouter = createTRPCRouter({
         type: "WITHDRAW" as const,
         quantity: input.quantity,
       };
-      const deliver = async (client: DrizzleClient, auditId?: string) => {
-        const claimed = await claimWithdrawal(client, {
-          villageId: villageData.id,
-          itemId: input.itemId,
-          userId: ctx.userId,
-          quantity: input.quantity,
-          day: allowance.day,
-          allowance: allowance.total,
-          approvedAt: allowance.approved ? (member?.approvedAt ?? null) : null,
-          requireUntracked: !auditId,
-        });
-        if (claimed.rowsAffected === 0) {
-          if (auditId) requireStaffAuditWrite(0);
-          return null;
-        }
-        await runRewardTasks(!!auditId)([
-          () => addWithdrawnUnits(client, ctx.userId, input.itemId, input.quantity),
-          () => insertWarehouseLogs(client, [log], now),
-        ]);
-        const result = await grantUserItems(
-          client,
-          ctx.userId,
-          [{ itemId: input.itemId, quantity: input.quantity }],
-          { inTransaction: !!auditId },
-        );
-        if (auditId)
-          await setStaffAuditAssets(
-            client,
-            auditId,
-            result.stacks.map((stack) => ({
-              type: "item",
-              operation: "grant",
-              definitionId: input.itemId,
-              name: info.name,
-              instanceId: stack.id,
-              quantity: stack.grantedQuantity,
-              party: "target",
-            })),
-          );
-        return result;
-      };
-      // A staff withdrawal inserts variable inventory rows as well as consuming stock.
-      // One UPDATE cannot commit those INSERTs and its audit receipt together.
-      const delivery =
-        user.role !== "USER" || user.staffAccount || user.staffAuditTracked
-          ? await runStaffAuditTransaction(
-              ctx.drizzle,
-              {
-                actorId: ctx.userId,
-                targetId: ctx.userId,
-                kind: "WAREHOUSE_WITHDRAWAL",
-                sourceId: villageData.id,
-                changes: [],
-              },
-              (tx, id) => deliver(tx, id),
-            )
-          : { committed: true, value: await deliver(ctx.drizzle) };
-      if (!delivery.committed || !delivery.value)
-        return errorResponse(
-          "Not enough unreserved stock, or your allowance changed. Refresh and try again",
-        );
-      const { stacks } = delivery.value;
+      // A grant that fails after this leaves the WITHDRAW row support restores the goods from.
+      await Promise.all([
+        addWithdrawnUnits(ctx.drizzle, ctx.userId, input.itemId, input.quantity),
+        insertWarehouseLogs(ctx.drizzle, [log], now),
+      ]);
+      const { stacks } = await grantUserItems(ctx.drizzle, ctx.userId, [
+        { itemId: input.itemId, quantity: input.quantity },
+      ]);
       // Filled stacks change their snapshot time in SQL, so the inventory reloads.
       return {
         success: true,
@@ -555,11 +483,10 @@ export const warehouseRouter = createTRPCRouter({
     )
     .output(warehouseResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      const [user, target, wars, member] = await Promise.all([
+      const [user, target, wars] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchUser(ctx.drizzle, input.userId),
         listOpenWars(ctx.drizzle),
-        findWarehouseMember(ctx.drizzle, input.userId),
       ]);
       if (user.isBanned) return errorResponse("You are banned");
       if (!user.villageId) return errorResponse("You have no village");
@@ -568,57 +495,25 @@ export const warehouseRouter = createTRPCRouter({
         return errorResponse("Only the leader manages Warehouse access");
       if (target.villageId !== villageData.id || target.isAi)
         return errorResponse("Approve members of your own village");
-      if (
-        !input.approve &&
-        (!member?.approvedAt || member.approvedVillageId !== villageData.id)
-      )
-        return {
-          success: true,
-          message: "No increased access to revoke",
-          warehouseChange: getApprovalWarehouseChange(user.userId, target, null),
-        };
-      const [war] = getVillageWars(wars, villageData.id);
-      if (input.approve && input.wartime && !war)
-        return errorResponse("Wartime access requires an active war");
-      if (input.approve && !input.wartime && target.isElder)
-        return errorResponse("Elders receive increased access only during wartime");
-      const [auditId] = await Promise.all([
-        prepareStaffAudit(ctx.drizzle, {
-          actorId: user.userId,
-          targetId: target.userId,
-          kind: "WAREHOUSE_ACCESS",
-          sourceId: villageData.id,
-          changes: [
-            {
-              field: "warehouseAccess",
-              before: null,
-              after: input.approve
-                ? input.wartime
-                  ? "wartime"
-                  : "approved"
-                : "revoked",
-            },
-          ],
-        }),
-        ensureWarehouseMember(ctx.drizzle, target.userId),
-      ]);
-      if (!auditId) return errorResponse("Account changed. Refresh and retry.");
-      const changed = await setWarehouseApprovalWithAudit(ctx.drizzle, auditId, {
-        userId: target.userId,
-        villageId: villageData.id,
-        actorId: user.userId,
-        approve: input.approve,
-        warId: input.wartime && war ? war.id : null,
-        now: new Date(),
-      });
-      if (changed.rowsAffected === 0)
-        return errorResponse("Village access changed. Refresh and retry.");
-      if (!input.approve)
+      if (!input.approve) {
+        await revokeWarehouseMember(ctx.drizzle, target.userId, villageData.id);
         return {
           success: true,
           message: `${target.username} lost increased access`,
           warehouseChange: getApprovalWarehouseChange(user.userId, target, null),
         };
+      }
+      const [war] = getVillageWars(wars, villageData.id);
+      if (input.wartime && !war)
+        return errorResponse("Wartime access requires an active war");
+      if (!input.wartime && target.isElder)
+        return errorResponse("Elders receive increased access only during wartime");
+      await approveWarehouseMember(ctx.drizzle, {
+        userId: target.userId,
+        villageId: villageData.id,
+        warId: input.wartime && war ? war.id : null,
+        now: new Date(),
+      });
       return {
         success: true,
         message: input.wartime

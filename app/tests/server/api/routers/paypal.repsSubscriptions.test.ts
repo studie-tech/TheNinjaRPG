@@ -1,12 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import {
-  paypalSubscription,
-  quest,
-  questHistory,
-  staffAudit,
-  userData,
-} from "@/drizzle/schema";
+import { paypalSubscription, quest, questHistory, userData } from "@/drizzle/schema";
 import { paypalRouter } from "@/server/api/routers/paypal";
 import {
   calcFedUgradeCost,
@@ -33,7 +27,7 @@ const readSubscriptions = async () =>
 
 describeWithDatabase("reputation-funded subscriptions", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, paypalSubscription, questHistory, quest, userData);
+    await resetTables(paypalSubscription, questHistory, quest, userData);
   });
 
   it("charges a single purchase when concurrent requests buy the same entitlement", async () => {

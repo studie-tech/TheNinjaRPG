@@ -17,7 +17,6 @@ import { nanoid } from "nanoid";
 import type { WarehouseLogType } from "@/drizzle/constants";
 import {
   item,
-  staffAudit,
   userData,
   userItem,
   village,
@@ -30,7 +29,6 @@ import {
   warehouseStock,
 } from "@/drizzle/schema";
 import type { CargoLine } from "@/libs/caravan";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import { serverError } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { missingUserMessage } from "@/server/utils/sentry";
@@ -264,8 +262,8 @@ export const ensureDepositLedger = (
  * Deposit from a stack in one statement: claim the deposit cooldown and bonus state read for
  * it, shrink the stack to `nextQuantity` under `stackWhere`, and credit the stock row
  * `ensureWarehouseStock` created. Each assignment is a value or its own column, and nothing
- * changes unless the three rows and pending receipt match, so the deposit lands once
- * with its audit publication. A stack emptied to 0 is left for `deleteEmptyUserItem`.
+ * changes unless all three rows match, so the deposit lands once. A stack emptied to 0 is
+ * left for `deleteEmptyUserItem`.
  */
 export const depositFromStack = (
   client: Pick<DrizzleClient, "execute">,
@@ -275,7 +273,6 @@ export const depositFromStack = (
     userItemId: string;
     nextQuantity: number;
     stackWhere: SQL | undefined;
-    auditId: string;
   },
 ) =>
   client.execute(sql`
@@ -283,10 +280,7 @@ export const depositFromStack = (
     INNER JOIN ${userItem} ON ${userItem.id} = ${input.userItemId}
     INNER JOIN ${warehouseStock}
       ON ${warehouseStock.villageId} = ${input.villageId} AND ${warehouseStock.itemId} = ${input.itemId}
-    INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${input.auditId} AND ${staffAudit.actorId} = ${input.userId} AND ${staffAudit.appliedAt} IS NULL
-    ${liveStaffAuditParticipantJoins()}
-    SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3),
-        ${warehouseDepositLedger.lastDepositAt} = ${sql.param(input.now, warehouseDepositLedger.lastDepositAt)},
+    SET ${warehouseDepositLedger.lastDepositAt} = ${sql.param(input.now, warehouseDepositLedger.lastDepositAt)},
         ${warehouseDepositLedger.withdrawnUnits} = ${input.next.withdrawnUnits},
         ${warehouseDepositLedger.bonusCarry} = ${input.next.bonusCarry},
         ${userItem.quantity} = ${input.nextQuantity},
@@ -354,16 +348,14 @@ export const claimWithdrawal = (
     day: string;
     allowance: number;
     approvedAt: Date | null;
-    requireUntracked?: boolean;
   },
 ) =>
   client.execute(sql`
     UPDATE ${warehouseStock}
     INNER JOIN ${warehouseMember} ON ${warehouseMember.userId} = ${input.userId}
-    INNER JOIN ${userData} ON ${userData.userId} = ${input.userId}
     SET ${warehouseStock.quantity} = ${warehouseStock.quantity} - ${input.quantity},
         ${warehouseMember.allowanceUsed} = ${warehouseMember.allowanceUsed} + ${input.quantity}
-    WHERE ${input.requireUntracked ? sql`(${userData.role} = 'USER' AND ${userData.staffAccount} = FALSE AND ${userData.staffAuditTracked} = FALSE) AND` : sql``} ${warehouseStock.villageId} = ${input.villageId}
+    WHERE ${warehouseStock.villageId} = ${input.villageId}
       AND ${warehouseStock.itemId} = ${input.itemId}
       AND ${warehouseStock.quantity} >= ${warehouseStock.reserved} + ${input.quantity}
       AND ${warehouseMember.allowanceDay} = ${input.day}
@@ -375,6 +367,47 @@ export const claimWithdrawal = (
           : sql``
       }
   `);
+
+/** Grant or replace a player's Kage approval. */
+export const approveWarehouseMember = (
+  client: Pick<DrizzleClient, "insert">,
+  input: {
+    userId: string;
+    villageId: string;
+    warId: string | null;
+    now: Date;
+  },
+) => {
+  const values = {
+    approvedVillageId: input.villageId,
+    approvedAt: input.now,
+    approvedWarId: input.warId,
+  };
+  return client
+    .insert(warehouseMember)
+    .values({ userId: input.userId, ...values })
+    .onDuplicateKeyUpdate({ set: values });
+};
+
+/** Withdraw a player's approval from this village. */
+export const revokeWarehouseMember = (
+  client: Pick<DrizzleClient, "update">,
+  userId: string,
+  villageId: string,
+) =>
+  client
+    .update(warehouseMember)
+    .set({
+      approvedVillageId: null,
+      approvedAt: null,
+      approvedWarId: null,
+    })
+    .where(
+      and(
+        eq(warehouseMember.userId, userId),
+        eq(warehouseMember.approvedVillageId, villageId),
+      ),
+    );
 
 /** Approved players of a village who are still its members. */
 export const listWarehouseApprovals = (
@@ -540,37 +573,3 @@ type DepositLedgerClaim = {
   expected: { withdrawnUnits: number; bonusCarry: number };
   next: { withdrawnUnits: number; bonusCarry: number };
 };
-
-/** Ensure an approval row exists before the guarded entitlement-and-receipt UPDATE. */
-export const ensureWarehouseMember = (
-  client: Pick<DrizzleClient, "insert">,
-  userId: string,
-) =>
-  client
-    .insert(warehouseMember)
-    .values({ userId })
-    .onDuplicateKeyUpdate({ set: { userId: sql`${warehouseMember.userId}` } });
-
-/** Current Kage authority, recipient membership, access and receipt commit in one statement. */
-export const setWarehouseApprovalWithAudit = (
-  client: Pick<DrizzleClient, "execute">,
-  id: string,
-  input: {
-    userId: string;
-    villageId: string;
-    actorId: string;
-    approve: boolean;
-    warId: string | null;
-    now: Date;
-  },
-) =>
-  client.execute(sql`UPDATE ${warehouseMember}
-  INNER JOIN ${village} ON ${village.id} = ${input.villageId} AND ${village.kageId} = ${input.actorId}
-  INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id} AND ${staffAudit.actorId} = ${input.actorId} AND ${staffAudit.targetId} = ${warehouseMember.userId} AND ${staffAudit.appliedAt} IS NULL
-  ${liveStaffAuditParticipantJoins()}
-  SET ${warehouseMember.approvedVillageId} = ${input.approve ? input.villageId : null},
-      ${warehouseMember.approvedAt} = ${input.approve ? sql.param(input.now, warehouseMember.approvedAt) : null},
-      ${warehouseMember.approvedWarId} = ${input.approve ? input.warId : null},
-      ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE ${warehouseMember.userId} = ${input.userId} AND auditTarget.villageId = ${input.villageId} AND auditActor.isBanned = FALSE AND auditTarget.isAi = FALSE
-  ${input.approve ? (input.warId ? sql`AND EXISTS (SELECT 1 FROM ${war} WHERE ${war.id} = ${input.warId} AND ${war.status} = 'ACTIVE' AND ${war.endedAt} IS NULL)` : sql``) : sql`AND ${warehouseMember.approvedVillageId} = ${input.villageId} AND ${warehouseMember.approvedAt} IS NOT NULL`}`);

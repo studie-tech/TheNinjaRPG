@@ -17,13 +17,13 @@ import {
   insertStaffApplicationForCreate,
   listStaffApplicationApprovalForApprove,
   listStaffApplicationForList,
-  lockApplicationForRejection,
   selectUserDataForList,
+  updateStaffApplicationForApprove,
   updateStaffApplicationForApprove2,
   updateStaffApplicationForReject,
+  updateUserDataForApprove,
 } from "@/queries/applications";
 import { fetchUser } from "@/queries/profile";
-import { approveStaffWithAudit } from "@/queries/staffAuditWrites";
 import { createConvo } from "@/routers/comments";
 import {
   baseServerResponse,
@@ -31,9 +31,7 @@ import {
   errorResponse,
   protectedProcedure,
 } from "@/server/api/trpc";
-import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import {
   canDeleteStaffApplication,
   canViewAllApplications,
@@ -192,7 +190,7 @@ export const applicationsRouter = createTRPCRouter({
 
   approve: protectedProcedure
     .input(idSchema)
-    .output(baseServerResponse.extend({ approvalRecorded: z.boolean().optional() }))
+    .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
       const [user, app] = await Promise.all([
@@ -230,31 +228,12 @@ export const applicationsRouter = createTRPCRouter({
 
       // If all groups are approved, promote user and approve application
       if (done) {
-        const receiptId = await prepareStaffAudit(ctx.drizzle, {
-          actorId: user.userId,
-          actorRole: user.role,
-          targetId: app.applicantUserId,
-          kind: "STAFF_APPOINTMENT",
-          sourceId: app.id,
-          changes: [
-            { field: "role", effect: "set", before: null, after: app.targetRole },
-          ],
-        });
-        if (!receiptId)
-          return {
-            ...errorResponse(
-              "Approval recorded, but promotion was not completed because the account changed. Refresh and retry.",
-            ),
-            approvalRecorded: true,
-          };
-        const result = await approveStaffWithAudit(ctx.drizzle, receiptId, app);
-        if (!result.rowsAffected)
-          return {
-            ...errorResponse(
-              "Approval recorded, but promotion was not completed because the application or approvals changed. Refresh and retry.",
-            ),
-            approvalRecorded: true,
-          };
+        // Update: promote user and approve application
+        const [result] = await Promise.all([
+          updateUserDataForApprove(ctx.drizzle, app),
+          updateStaffApplicationForApprove(ctx.drizzle, app),
+        ]);
+        if (result.rowsAffected === 0) return errorResponse("Promotion failed");
         return { success: true, message: "Application approved and user promoted" };
       } else if (rejected.length === 0 && app.state === "REJECTED") {
         await updateStaffApplicationForApprove2(ctx.drizzle, app);
@@ -281,18 +260,10 @@ export const applicationsRouter = createTRPCRouter({
       if (!rejectionGroup)
         return errorResponse("Only approval staff can reject applications");
       // Mutate: record rejection (upsert)
-      // A new group vote requires an INSERT; hold the application's existing row so
-      // that vote and its rejection cannot straddle a concurrent promotion.
-      const rejected = await retryOnDeadlock(() =>
-        ctx.drizzle.transaction(async (tx) => {
-          const [current] = await lockApplicationForRejection(tx, app.id);
-          if (!current || current.state === "APPROVED") return false;
-          await insertStaffApplicationApprovalForReject(tx, app, user, rejectionGroup);
-          await updateStaffApplicationForReject(tx, app);
-          return true;
-        }),
-      );
-      if (!rejected) return errorResponse("Application changed. Refresh and retry.");
+      await Promise.all([
+        insertStaffApplicationApprovalForReject(ctx.drizzle, app, user, rejectionGroup),
+        updateStaffApplicationForReject(ctx.drizzle, app),
+      ]);
 
       // Update application state
       return { success: true, message: "Application rejected" };

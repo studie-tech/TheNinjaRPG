@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { ACTIVE_VOTING_SITES } from "@/drizzle/constants";
 import type { UserVote } from "@/drizzle/schema";
-import { linkPromotion, staffAudit, userData } from "@/drizzle/schema";
+import { linkPromotion, userData } from "@/drizzle/schema";
 import { getVotingLink } from "@/libs/voting";
 import { linkPromotionRouter } from "@/server/api/routers/linkpromotion";
 import { insertUsers } from "../../../setup/factories";
@@ -17,7 +17,7 @@ import {
 
 describeWithDatabase("Link promotion submissions and review rewards", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, linkPromotion, userData);
+    await resetTables(linkPromotion, userData);
     await insertUsers([
       { userId: "owner-a", username: "owner-a", role: "OWNER" },
       { userId: "owner-b", username: "owner-b", role: "OWNER" },
@@ -33,17 +33,6 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
       userId: "promoter",
       url: "https://example.com/post",
     });
-  });
-
-  it("closes a deleted submitter's promotion with no reward or receipt", async () => {
-    const db = await getTestDatabase();
-    await db.delete(userData).where(eq(userData.userId, "promoter"));
-    const result = await (
-      await callerFor(linkPromotionRouter, "owner-a")
-    ).reviewLinkPromotion({ id: "link", points: 0 });
-    expect(result.success).toBe(true);
-    expect((await db.query.linkPromotion.findFirst())?.reviewed).toBe(true);
-    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
   });
 
   it.each([
@@ -207,18 +196,5 @@ describeWithDatabase("Link promotion submissions and review rewards", () => {
       total: promoter?.reputationPointsTotal,
       results,
     }).toEqual({ reputation: 50, total: 50, results: [false, true] });
-    const receipts = (await db.query.staffAudit.findMany()).filter(
-      (row) => row.appliedAt,
-    );
-    expect(receipts).toHaveLength(1);
-    expect(receipts[0]).toMatchObject({
-      kind: "LINK_PROMOTION_REWARD",
-      actorId: "owner-b",
-      targetId: "promoter",
-      isPublic: true,
-      changes: [
-        { field: "reputationPoints", effect: "delta", before: null, after: 50 },
-      ],
-    });
   });
 });

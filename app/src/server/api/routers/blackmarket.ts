@@ -59,12 +59,12 @@ import {
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
 import { fetchUser, findUserWithBloodline } from "@/queries/profile";
+
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { offsetPage } from "@/server/utils/pagination";
 import { returnRyoOffer } from "@/server/utils/ryoOffers";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { getRandomElement } from "@/utils/array";
 import { round } from "@/utils/math";
 import {
@@ -231,44 +231,12 @@ export const blackMarketRouter = createTRPCRouter({
         return errorResponse("Seller's bank is at capacity - trade cannot proceed");
       }
 
-      const receiptId = await prepareStaffAudit(ctx.drizzle, {
-        actorId: user.userId,
-        actorRole: user.role,
-        targetId: offer.creatorUserId,
-        kind: "REPUTATION_TRADE",
-        sourceId: offer.id,
-        changes: [
-          {
-            field: "money",
-            effect: "delta",
-            party: "actor",
-            before: null,
-            after: -offer.requestedRyo,
-          },
-          {
-            field: "reputationPoints",
-            effect: "delta",
-            party: "actor",
-            before: null,
-            after: offer.repsForSale,
-          },
-          {
-            field: "bank",
-            effect: "delta",
-            party: "target",
-            before: null,
-            after: offer.requestedRyo,
-          },
-        ],
-      });
-      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
       // Claim the offer and move the ryo and reputation in one guarded statement
       const result = await executeResultForTakeOffer(
         ctx.drizzle,
         offer,
         ctx.userId,
         expiryCutoff,
-        receiptId,
       );
       if (result.rowsAffected === 0) {
         return errorResponse(
@@ -277,10 +245,7 @@ export const blackMarketRouter = createTRPCRouter({
       }
 
       // Log successful trade for audit trail
-      // The receipt commits with delivery; the text history is ancillary.
-      await insertActionLogForTakeOffer2(ctx.drizzle, ctx, offer, input).catch(
-        () => undefined,
-      );
+      await insertActionLogForTakeOffer2(ctx.drizzle, ctx, offer, input);
 
       return {
         success: true,

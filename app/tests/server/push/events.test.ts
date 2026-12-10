@@ -96,7 +96,6 @@ describe("auction result native alerts", () => {
     }));
     const tx = {
       update,
-      execute: vi.fn(async () => ({ rowsAffected: 1 })),
       query: { auctionListing: { findFirst: async () => ({ ...auction, bids }) } },
     };
     // The batched payment touches seller, winner and refund recipient together.

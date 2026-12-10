@@ -1,6 +1,5 @@
 import { Client as PlanetScaleClient } from "@planetscale/database";
 import * as Sentry from "@sentry/nextjs";
-import { nanoid } from "nanoid";
 import { after } from "next/server";
 import { z } from "zod";
 import {
@@ -45,7 +44,6 @@ import {
 } from "@/drizzle/schema";
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { isBattleClaimId } from "@/libs/raids";
-import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
 import { incrementAnbuMemberCount } from "@/queries/anbu";
 import { fetchBadge } from "@/queries/badge";
 import { updateBalanceTurnOrderUserId } from "@/queries/balance";
@@ -209,7 +207,6 @@ import {
   updateWebStoreOrderForUpdateUserId2,
   validateDevelopmentBackup,
 } from "@/queries/staff";
-import { setStaffAuditAssets } from "@/queries/staffAudit";
 import {
   deleteSectorByNumber,
   fetchSector,
@@ -223,7 +220,6 @@ import {
   protectedProcedure,
   serverError,
 } from "@/server/api/trpc";
-import { queryInTransaction } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   isDeletedStoreUserId,
@@ -232,12 +228,6 @@ import {
   migrateStorePurchaseTransfers,
 } from "@/server/utils/purchases/storeIdentity";
 import { notifyRankedQueueChanged } from "@/server/utils/rankedQueue";
-import {
-  prepareStaffAudit,
-  publicStaffAuditDefinition,
-  requireStaffAuditWrite,
-  runStaffAuditTransaction,
-} from "@/server/utils/staffAudit";
 import {
   canClearSectors,
   canCloneUser,
@@ -253,7 +243,6 @@ import {
   isStaffRole,
 } from "@/utils/permissions";
 import { idSchema } from "@/validators/misc";
-import { STAFF_AUDIT_MAX_ASSETS } from "@/validators/staffAudit";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
 /** Database table behind each content backup type. */
@@ -479,27 +468,12 @@ export const staffRouter = createTRPCRouter({
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
       if (!canUnstuckVillage(user.role)) return errorResponse("Not allowed for you");
-      const receipt = await prepareStaffAudit(ctx.drizzle, {
-        actorId: user.userId,
-        actorRole: user.role,
-        targetId: targetUser.userId,
-        kind: "SUPPORT_RECOVERY",
-        changes: [{ field: "status", before: targetUser.status, after: "AWAKE" }],
-        reason: input.reason,
-      });
-      if (!receipt) return errorResponse("The account changed. Refresh and try again.");
       const endedAt = new Date();
       // Drizzle has no joined UPDATE builder. Cancel the captured run and release its
       // status together, only while neither the character nor its hunt has changed.
       // LEFT JOIN also recovers players without any Pyramid history or hunting session.
       const recovered = await retryOnDeadlock(() =>
-        executeRecoverySqlForForceAwake(
-          ctx.drizzle,
-          targetUser,
-          hunt,
-          endedAt,
-          receipt,
-        ),
+        executeRecoverySqlForForceAwake(ctx.drizzle, targetUser, hunt, endedAt),
       );
       if (recovered.rowsAffected === 0)
         return errorResponse("The character's battle changed. Refresh and try again.");
@@ -562,7 +536,7 @@ export const staffRouter = createTRPCRouter({
       };
     }),
   insertUserBadge: protectedProcedure
-    .input(z.object({ userId: z.string().trim().min(1), badgeId: z.string() }))
+    .input(z.object({ userId: z.string(), badgeId: z.string() }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Query
@@ -573,35 +547,11 @@ export const staffRouter = createTRPCRouter({
       // Guard
       if (!badge) return errorResponse("Badge not found");
       if (!canModifyUserBadges(user.role)) return errorResponse("Not allowed for you");
-      const receipt = await runStaffAuditTransaction(
-        ctx.drizzle,
-        {
-          actorId: user.userId,
-          actorRole: user.role,
-          targetId: input.userId,
-          kind: "BADGE_CHANGE",
-          sourceId: input.badgeId,
-          changes: [{ field: "badge", before: null, after: input.badgeId }],
-          assets: [
-            {
-              type: "badge",
-              operation: "grant",
-              definitionId: input.badgeId,
-              instanceId: null,
-              quantity: 1,
-            },
-          ],
-        },
-        async (tx) => {
-          requireStaffAuditWrite(
-            (await insertUserBadgeForInsertUserBadge(tx, input)).rowsAffected,
-            1,
-          );
-          await insertActionLogForInsertUserBadge(tx, ctx, badge, input, user);
-        },
-      );
-      if (!receipt.committed)
-        return errorResponse("Badge or account changed. Refresh and retry.");
+      // Mutate
+      await Promise.all([
+        insertUserBadgeForInsertUserBadge(ctx.drizzle, input),
+        insertActionLogForInsertUserBadge(ctx.drizzle, ctx, badge, input, user),
+      ]);
       return { success: true, message: "Badge added" };
     }),
   removeUserBadge: protectedProcedure
@@ -618,48 +568,12 @@ export const staffRouter = createTRPCRouter({
       if (!badge) return errorResponse("Badge not found");
       if (!userbadge) return errorResponse("Badge not found");
       if (!canModifyUserBadges(user.role)) return errorResponse("Not allowed for you");
-      const receipt = await runStaffAuditTransaction(
-        ctx.drizzle,
-        {
-          actorId: user.userId,
-          actorRole: user.role,
-          targetId: input.userId,
-          kind: "BADGE_CHANGE",
-          sourceId: input.badgeId,
-          changes: [{ field: "badge", before: input.badgeId, after: null }],
-          assets: [
-            {
-              type: "badge",
-              operation: "remove",
-              definitionId: input.badgeId,
-              instanceId: null,
-              quantity: -1,
-            },
-          ],
-        },
-        async (tx, id) => {
-          const removed = (await deleteUserBadgeForRemoveUserBadge(tx, input))
-            .rowsAffected;
-          requireStaffAuditWrite(removed);
-          requireStaffAuditWrite(
-            (
-              await setStaffAuditAssets(tx, id, [
-                {
-                  type: "badge",
-                  operation: "remove",
-                  definitionId: input.badgeId,
-                  instanceId: null,
-                  quantity: -removed,
-                },
-              ])
-            ).rowsAffected,
-            1,
-          );
-          await insertActionLogForRemoveUserBadge(tx, ctx, badge, input, user);
-        },
-      );
-      if (!receipt.committed)
-        return errorResponse("Badge or account changed. Refresh and retry.");
+      // Mutate
+      await Promise.all([
+        deleteUserBadgeForRemoveUserBadge(ctx.drizzle, input),
+        insertActionLogForRemoveUserBadge(ctx.drizzle, ctx, badge, input, user),
+      ]);
+
       return { success: true, message: "Badge removed" };
     }),
   // Copy a user's settings onto the calling staff member for debugging
@@ -678,167 +592,65 @@ export const staffRouter = createTRPCRouter({
       if (canCloneUser(target.role)) {
         return { success: false, message: "Cannot copy people able to clone" };
       }
-      const [targetJutsus, loadedItems, targetQuestHistory, targetRankedUserRewards] =
+      const [targetJutsus, targetItems, targetQuestHistory, targetRankedUserRewards] =
         await Promise.all([
           listUserJutsuByUserId(ctx.drizzle, input.userId),
           listUserItemsByUserId(ctx.drizzle, input.userId),
           listQuestHistoryForCloneUserForDebug(ctx.drizzle, input),
           listRankedUserRewardsForCloneUserForDebug(ctx.drizzle, input),
         ]);
-      if (loadedItems.some((row) => row.quantity < 0))
-        return errorResponse(
-          "Source inventory is being merged. Retry once it settles.",
-        );
-      const targetItems = loadedItems.filter((row) => row.quantity > 0);
-      if (targetItems.length + targetJutsus.length > STAFF_AUDIT_MAX_ASSETS)
-        return errorResponse(
-          `Copy at most ${STAFF_AUDIT_MAX_ASSETS} owned copies at a time.`,
-        );
-      const jutsuCopyIds = targetJutsus.map(() => nanoid());
-      const itemCopyIds = targetItems.map(() => nanoid());
-      const receipt = await runStaffAuditTransaction(
-        ctx.drizzle,
-        {
-          actorId: user.userId,
-          actorRole: user.role,
-          targetId: user.userId,
-          kind: "DEBUG_COPY",
-          sourceId: target.userId,
-          changes: [
-            ...buildStaffProfileAuditChanges(user, {
-              rank: target.rank,
-              bloodlineId: target.bloodlineId,
-              villageId: target.villageId,
-              isElder: target.isElder,
-            }),
-            ...(
-              [
-                "level",
-                "maxHealth",
-                "maxChakra",
-                "maxStamina",
-                "strength",
-                "speed",
-                "intelligence",
-                "willpower",
-                "offence",
-                "defence",
-                "ninjutsuMastery",
-                "genjutsuMastery",
-                "taijutsuMastery",
-                "bukijutsuMastery",
-                "bloodlineMastery",
-                "sageMastery",
-              ] as const
-            )
-              .filter((field) => user[field] !== target[field])
-              .map((field) => ({ field, before: user[field], after: target[field] })),
-            {
-              field: "debugCopy",
-              before: null,
-              after: "Gameplay configuration copied for debugging",
-            },
-            {
-              field: "experience",
-              effect: "delta",
-              before: null,
-              after:
-                target.experience +
-                target.earnedExperience -
-                user.experience -
-                user.earnedExperience,
-            },
-          ],
-        },
-        async (tx, id) => {
-          await queryInTransaction([
-            deleteUserJutsus(tx, user.userId),
-            deleteUserItems(tx, user.userId),
-            deleteUserQueues(tx, user.userId),
-            deleteUserCookingJobs(tx, user.userId),
-            deleteUserQuestHistory(tx, user.userId),
-            deleteUserAttributes(tx, user.userId),
-            deleteUserRankedRewards(tx, user.userId),
-            ...(user.anbuId !== target.anbuId && user.anbuId
-              ? [updateAnbuSquadForCloneUserForDebug(tx, { anbuId: user.anbuId })]
-              : []),
-            ...(user.anbuId !== target.anbuId && target.anbuId
-              ? [incrementAnbuMemberCount(tx, target.anbuId)]
-              : []),
-          ]);
-          requireStaffAuditWrite(
-            (
-              await updateUserDataForCloneUserForDebug(tx, target, {
-                userId: ctx.userId,
-                snapshot: user,
-              })
-            ).rowsAffected,
-            1,
-          );
-          // Insert data
-          await queryInTransaction([
-            ...(targetJutsus.length > 0
-              ? [
-                  insertUserJutsuForCloneUserForDebug(
-                    tx,
-                    targetJutsus.map(({ jutsu: _definition, ...owned }) => owned),
-                    ctx,
-                    jutsuCopyIds,
-                  ),
-                ]
-              : []),
-            ...(targetItems.length > 0
-              ? [
-                  insertUserItemForCloneUserForDebug(
-                    tx,
-                    targetItems.map(({ item: _definition, ...owned }) => owned),
-                    ctx,
-                    itemCopyIds,
-                  ),
-                ]
-              : []),
-            ...(targetQuestHistory.length > 0
-              ? [insertQuestHistoryForCloneUserForDebug(tx, targetQuestHistory, ctx)]
-              : []),
-            ...(targetRankedUserRewards.length > 0
-              ? [
-                  insertRankedUserRewardsForCloneUserForDebug(
-                    tx,
-                    targetRankedUserRewards,
-                    ctx,
-                  ),
-                ]
-              : []),
-            ...(targetAttributes.length > 0
-              ? [insertUserAttributeForCloneUserForDebug(tx, targetAttributes, ctx)]
-              : []),
-          ]);
-          await setStaffAuditAssets(tx, id, [
-            ...targetItems.map((row, i) => ({
-              type: "item" as const,
-              operation: "grant" as const,
-              ...publicStaffAuditDefinition("item", {
-                id: row.itemId,
-                hidden: row.item?.hidden,
-              }),
-              instanceId: itemCopyIds[i] ?? null,
-              quantity: row.quantity,
-            })),
-            ...targetJutsus.map((row, i) => ({
-              type: "jutsu" as const,
-              operation: "grant" as const,
-              ...publicStaffAuditDefinition("jutsu", {
-                id: row.jutsuId,
-                hidden: row.jutsu?.hidden,
-              }),
-              instanceId: jutsuCopyIds[i] ?? null,
-              quantity: 1,
-            })),
-          ]);
-        },
-      );
-      if (!receipt.committed)
-        return errorResponse("Account changed. Refresh and retry.");
+      await Promise.all([
+        deleteUserJutsus(ctx.drizzle, user.userId),
+        deleteUserItems(ctx.drizzle, user.userId),
+        deleteUserQueues(ctx.drizzle, user.userId),
+        deleteUserCookingJobs(ctx.drizzle, user.userId),
+        deleteUserQuestHistory(ctx.drizzle, user.userId),
+        deleteUserAttributes(ctx.drizzle, user.userId),
+        deleteUserRankedRewards(ctx.drizzle, user.userId),
+        ...(user.anbuId !== target.anbuId && user.anbuId
+          ? [updateAnbuSquadForCloneUserForDebug(ctx.drizzle, { anbuId: user.anbuId })]
+          : []),
+        ...(user.anbuId !== target.anbuId && target.anbuId
+          ? [incrementAnbuMemberCount(ctx.drizzle, target.anbuId)]
+          : []),
+        updateUserDataForCloneUserForDebug(ctx.drizzle, target, ctx),
+      ]);
+      // Insert data
+      await Promise.all([
+        ...(targetJutsus.length > 0
+          ? [insertUserJutsuForCloneUserForDebug(ctx.drizzle, targetJutsus, ctx)]
+          : []),
+        ...(targetItems.length > 0
+          ? [insertUserItemForCloneUserForDebug(ctx.drizzle, targetItems, ctx)]
+          : []),
+        ...(targetQuestHistory.length > 0
+          ? [
+              insertQuestHistoryForCloneUserForDebug(
+                ctx.drizzle,
+                targetQuestHistory,
+                ctx,
+              ),
+            ]
+          : []),
+        ...(targetRankedUserRewards.length > 0
+          ? [
+              insertRankedUserRewardsForCloneUserForDebug(
+                ctx.drizzle,
+                targetRankedUserRewards,
+                ctx,
+              ),
+            ]
+          : []),
+        ...(targetAttributes.length > 0
+          ? [
+              insertUserAttributeForCloneUserForDebug(
+                ctx.drizzle,
+                targetAttributes,
+                ctx,
+              ),
+            ]
+          : []),
+      ]);
       return { success: true, message: "User copied" };
     }),
   getUserHistoricalIps: protectedProcedure
@@ -988,14 +800,15 @@ export const staffRouter = createTRPCRouter({
         return { success: false, message: "UserId was already renamed to another id" };
       }
       if (!movedAlready) {
-        // Move the character and receipt identities together so deletion and another
-        // rename always see the same owner. The alias lets a retry finish other rows.
+        // Move the character first: admission either claimed its battle already, or
+        // can no longer claim the retired ID. Related ownership moves start only after
+        // this succeeds; the alias lets a retry finish any later partial failure.
         const renamed = await retryOnDeadlock(() =>
           updateUserDataForUpdateUserId(ctx.drizzle, input),
         );
-        if (renamed.rowsAffected === 0)
+        if (renamed.rowsAffected !== 1)
           return errorResponse(
-            "The character or destination changed. Finish any active battle and retry the userId change.",
+            "The character's battle changed. Finish any active battle and retry the userId change.",
           );
       }
       const moves = await Promise.allSettled([

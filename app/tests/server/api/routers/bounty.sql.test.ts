@@ -7,7 +7,6 @@ import {
   bountyContribution,
   bountySignup,
   gameSetting,
-  staffAudit,
   userData,
 } from "@/drizzle/schema";
 import * as gamesettings from "@/libs/gamesettings";
@@ -81,7 +80,7 @@ const seedBounty = async (overrides: Partial<typeof bounty.$inferInsert> = {}) =
 
 describeWithDatabase("Bounty money guards", () => {
   beforeEach(async () =>
-    resetTables(staffAudit, bounty, bountyContribution, bountySignup, userData),
+    resetTables(bounty, bountyContribution, bountySignup, userData),
   );
 
   it("returns the balance changes of a collect and a retract as profile deltas", async () => {
@@ -102,7 +101,7 @@ describeWithDatabase("Bounty money guards", () => {
     });
     expect(await moneyOf("hunter")).toBe(1000);
 
-    await resetTables(staffAudit, bounty, bountyContribution, bountySignup, userData);
+    await resetTables(bounty, bountyContribution, bountySignup, userData);
     await seedBounty();
     await db.insert(bountyContribution).values({
       id: "backer-contribution",
@@ -270,14 +269,7 @@ describeWithDatabase("Bounty money guards", () => {
 describeWithDatabase("Bounty expiry", () => {
   const spies: { mockRestore: () => void }[] = [];
   beforeEach(async () => {
-    await resetTables(
-      staffAudit,
-      bounty,
-      bountyContribution,
-      bountySignup,
-      gameSetting,
-      userData,
-    );
+    await resetTables(bounty, bountyContribution, bountySignup, gameSetting, userData);
     stubCronAuth(() => null);
     spies.push(
       vi.spyOn(gamesettings, "lockWithHourlyTimer").mockResolvedValue({
@@ -396,7 +388,7 @@ describeWithDatabase("Bounty expiry", () => {
 
 describeWithDatabase("Bounty refund passes", () => {
   beforeEach(async () =>
-    resetTables(staffAudit, bounty, bountyContribution, bountySignup, userData),
+    resetTables(bounty, bountyContribution, bountySignup, userData),
   );
 
   it("pays once when a second pass interleaves before the credit", async () => {

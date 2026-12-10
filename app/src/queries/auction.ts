@@ -24,8 +24,6 @@ import {
   auctionBid,
   auctionListing,
   item,
-  staffAudit,
-  storeUserIdAlias,
   userData,
   userItem,
   userItemImbuement,
@@ -51,7 +49,7 @@ export const fetchAuctionListing = async (
       userItem: {
         with: {
           item: {
-            columns: { name: true, updatedAt: true },
+            columns: { name: true },
           },
         },
       },
@@ -465,7 +463,6 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
   listingGuard: undefined | SQL<unknown>,
   itemGuard: undefined | SQL<unknown>,
   bid: { id: string; bidderId: string; amount: number },
-  receiptId: string,
 ) =>
   client.execute(sql`
       UPDATE ${auctionListing}
@@ -473,9 +470,8 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
       STRAIGHT_JOIN ${auctionBid} ON ${auctionBid.auctionId} = ${auctionListing.id}
       STRAIGHT_JOIN ${userData} AS ${seller} ON ${seller.userId} = ${auctionListing.sellerId}
       STRAIGHT_JOIN ${userData} ON ${userData.userId} = ${auctionBid.bidderId}
-      STRAIGHT_JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.appliedAt} IS NULL AND ${staffAudit.actorId} = ${seller.userId} AND ${staffAudit.targetId} = ${userData.userId}
       LEFT JOIN ${auctionBid} AS ${otherBid} ON ${otherBid.auctionId} = ${auctionListing.id} AND ${otherBid.id} <> ${auctionBid.id}
-      SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${auctionListing.status} = 'SOLD', ${auctionListing.buyerId} = ${winningBid.bidderId},
+      SET ${auctionListing.status} = 'SOLD', ${auctionListing.buyerId} = ${winningBid.bidderId},
           ${auctionListing.currentPrice} = ${winningBid.amount},
           ${auctionListing.expiresAt} = CURRENT_TIMESTAMP(3), ${auctionListing.updatedAt} = CURRENT_TIMESTAMP(3),
           ${userItem.userId} = ${winningBid.bidderId}, ${userItem.receivedAt} = CURRENT_TIMESTAMP(3),
@@ -489,7 +485,6 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
           ${buyerBalance} = ${buyerBalance} - ${raise?.amountToDeduct ?? 0},
           ${userData.updatedAt} = ${nextSnapshotSql(userData.updatedAt)}
       WHERE ${and(
-        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
         listingGuard,
         itemGuard,
         raise?.bidderGuard,
@@ -533,11 +528,7 @@ export const updateUserItemForSettleAuction = (
   client: Pick<DrizzleClient, "update">,
   now: Date,
   winningBid: undefined | import("@/drizzle/schema").AuctionBid,
-  auction: {
-    userItemId: string;
-    sellerId: string;
-    userItem: { quantity: number } | null;
-  },
+  auction: { userItemId: string; sellerId: string },
 ) =>
   client
     .update(userItem)
@@ -563,7 +554,6 @@ export const updateUserItemForSettleAuction = (
         eq(userItem.userId, auction.sellerId),
         eq(userItem.isInAuction, true),
         gt(userItem.quantity, 0),
-        eq(userItem.quantity, auction.userItem?.quantity ?? 0),
       ),
     );
 

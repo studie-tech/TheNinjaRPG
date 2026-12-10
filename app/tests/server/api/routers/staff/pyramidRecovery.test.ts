@@ -32,7 +32,7 @@ import {
 } from "../../../../setup/factories";
 import { huntingBattleState, huntingHabitatContent } from "../../../../setup/hunting";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
-import { interceptExecute, sqlText } from "../../../../setup/statements";
+import { interceptExecute } from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -306,8 +306,7 @@ describeWithDatabase("staff Pyramid recovery", () => {
 
   it("deletes only the captured fight when a new hunt starts before cleanup", async () => {
     const { database, current } = await setupHuntingEncounter();
-    const client = interceptExecute(database, async (query, run) => {
-      if (!sqlText(query).trimStart().startsWith("UPDATE `UserData`")) return run();
+    const client = interceptExecute(database, async (_query, run) => {
       const recovered = await run();
       // Admit the next fight after recovery commits, while cleanup of the previous fight waits.
       await database.insert(battle).values({ ...current, id: "next-hunt" });
@@ -425,8 +424,7 @@ describeWithDatabase("staff Pyramid recovery", () => {
         .set({ updatedAt: snapshotAt })
         .where(eq(userData.userId, "hero"));
       let liveSnapshotAt = snapshotAt;
-      const client = interceptExecute(db, async (query, run) => {
-        if (!sqlText(query).trimStart().startsWith("UPDATE `UserData`")) return run();
+      const client = interceptExecute(db, async (_query, run) => {
         if (concurrentClaim) {
           // Advance after staff's initial read so recovery must use the persisted version.
           const claim = await claimUserSnapshot({

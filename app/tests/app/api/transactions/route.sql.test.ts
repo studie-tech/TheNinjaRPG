@@ -1,17 +1,14 @@
 import { afterEach, beforeEach, expect, it, spyOn, vi } from "bun:test";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { GET } from "@/app/api/transactions/route";
 import {
   paypalTransaction,
   recruitmentRewards,
-  staffAudit,
-  storeUserIdAlias,
   stripePayment,
   userData,
   webStoreOrder,
 } from "@/drizzle/schema";
 import * as gamesettings from "@/libs/gamesettings";
-import { selectMainTransactionForGET } from "@/queries/recruitment";
 import type { syncTransactions } from "@/server/utils/paypal/fulfillment";
 import * as stripeClient from "@/server/utils/stripe/client";
 import { reserveStoreOrder } from "@/server/utils/webStore";
@@ -27,24 +24,17 @@ import {
 describeWithDatabase("PayPal transaction reconciliation", () => {
   beforeEach(async () => {
     await resetTables(
-      staffAudit,
-      storeUserIdAlias,
       webStoreOrder,
       paypalTransaction,
       recruitmentRewards,
       stripePayment,
-      staffAudit,
-      storeUserIdAlias,
       userData,
     );
     stubCronAuth(() => null);
     spyOn(stripeClient, "stripeIsLive").mockReturnValue(false);
     spyOn(gamesettings, "lockWithGameTimer").mockResolvedValue(false);
   });
-  afterEach(async () => {
-    await (await getTestDatabase()).execute(
-      sql`DROP TRIGGER IF EXISTS reject_referral_receipt`,
-    );
+  afterEach(() => {
     vi.restoreAllMocks();
     resetServerModuleStubs();
   });
@@ -263,207 +253,5 @@ describeWithDatabase("PayPal transaction reconciliation", () => {
         where: eq(userData.userId, "other-recruiter"),
       }),
     ).toMatchObject({ reputationPoints: 0 });
-  });
-  const seedReferral = async (provider: "paypal" | "stripe", fields = {}) => {
-    const db = await seedStripeReferrals();
-    if (Object.keys(fields).length)
-      await db.update(userData).set(fields).where(eq(userData.userId, "recruiter"));
-    if (provider === "stripe")
-      await db.insert(stripePayment).values(stripeReceipt("private-provider-id"));
-    else
-      await db.insert(paypalTransaction).values({
-        id: "internal-purchase",
-        transactionId: "private-provider-id",
-        transactionUpdatedDate: new Date().toISOString(),
-        invoiceId: "private-invoice-id",
-        createdById: "buyer",
-        affectedUserId: "recipient",
-        type: "REP_PURCHASE",
-        status: "COMPLETED",
-        amount: 20,
-        reputationPoints: 105,
-        currency: "USD",
-        rawData: {},
-      });
-    return db;
-  };
-  const reconcile = () => GET(new Request("https://example.com/api/transactions"));
-  for (const provider of ["paypal", "stripe"] as const) {
-    it.each([
-      { role: "CONTENT" as const },
-      { staffAccount: true },
-      { staffAuditTracked: true },
-    ])(
-      `publishes exactly the delivered ${provider} referral for %j`,
-      async (fields) => {
-        const db = await seedReferral(provider, fields);
-        expect((await reconcile()).status).toBe(200);
-        expect(
-          await db.query.userData.findFirst({
-            where: eq(userData.userId, "recruiter"),
-          }),
-        ).toMatchObject({ reputationPoints: 5010, reputationPointsTotal: 5010 });
-        expect(await db.query.recruitmentRewards.findMany()).toMatchObject([
-          { amount: 10, type: "REPUTATION" },
-        ]);
-        const receipts = await db.select().from(staffAudit);
-        expect(receipts).toHaveLength(1);
-        expect(receipts[0]).toMatchObject({
-          kind: "RECRUITMENT_REWARD",
-          actorId: "buyer",
-          targetId: "recruiter",
-          isPublic: true,
-          sourceId: `${provider.toUpperCase()}_REFERRAL`,
-          appliedAt: expect.any(Date),
-          changes: [
-            {
-              field: "reputationPoints",
-              party: "target",
-              effect: "delta",
-              before: null,
-              after: 10,
-            },
-          ],
-        });
-        expect(JSON.stringify(receipts)).not.toContain("private-provider-id");
-        expect(JSON.stringify(receipts)).not.toContain("private-invoice-id");
-        expect((await reconcile()).status).toBe(200);
-        expect(await db.query.recruitmentRewards.findMany()).toHaveLength(1);
-        expect(await db.select().from(staffAudit)).toHaveLength(1);
-      },
-    );
-    it(`leaves a failed ${provider} receipt unpaid and retries delivery`, async () => {
-      const db = await seedReferral(provider, { role: "CONTENT" });
-      await db.execute(
-        sql`CREATE TRIGGER reject_referral_receipt BEFORE UPDATE ON StaffAudit FOR EACH ROW BEGIN IF NEW.kind = 'RECRUITMENT_REWARD' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Receipt rejected'; END IF; END`,
-      );
-      expect((await reconcile()).status).toBe(500);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
-      ).toMatchObject({ reputationPoints: 5000 });
-      expect(await db.query.recruitmentRewards.findMany()).toHaveLength(0);
-      expect(
-        (await db.select().from(staffAudit)).filter((row) => row.appliedAt),
-      ).toHaveLength(0);
-      if (provider === "paypal")
-        expect(
-          await db.query.paypalTransaction.findMany({
-            where: eq(paypalTransaction.type, "REFERRAL"),
-          }),
-        ).toMatchObject([{ status: "PENDING" }]);
-      if (provider === "paypal")
-        await db
-          .update(paypalTransaction)
-          .set({ reputationPoints: 205 })
-          .where(eq(paypalTransaction.id, "internal-purchase"));
-      await db.execute(sql`DROP TRIGGER reject_referral_receipt`);
-      expect((await reconcile()).status).toBe(200);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
-      ).toMatchObject({ reputationPoints: 5010 });
-      expect(await db.query.recruitmentRewards.findMany()).toHaveLength(1);
-      expect(
-        (await db.select().from(staffAudit)).filter((row) => row.appliedAt),
-      ).toHaveLength(1);
-    });
-    it(`pays an owed ${provider} referral after the buyer is banned`, async () => {
-      const db = await seedReferral(provider, { role: "CONTENT" });
-      await db
-        .update(userData)
-        .set({ isBanned: true })
-        .where(eq(userData.userId, "buyer"));
-      expect((await reconcile()).status).toBe(200);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
-      ).toMatchObject({ reputationPoints: 5010 });
-      expect(await db.query.staffAudit.findFirst()).toMatchObject({
-        appliedAt: expect.any(Date),
-      });
-    });
-    it(`does not credit a retired ${provider} recruiter or record paid history`, async () => {
-      const db = await seedReferral(provider, { role: "CONTENT" });
-      await db
-        .insert(storeUserIdAlias)
-        .values({ oldUserId: "recruiter", newUserId: "retired-recruiter" });
-      await reconcile();
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
-      ).toMatchObject({ reputationPoints: 5000 });
-      expect(await db.query.recruitmentRewards.findMany()).toHaveLength(0);
-      expect(
-        (await db.select().from(staffAudit)).filter((row) => row.appliedAt),
-      ).toHaveLength(0);
-    });
-  }
-  it.each([{}, { role: "CONTENT" as const }])(
-    "claims concurrent PayPal referrals once and reconciles missing history for %j",
-    async (fields) => {
-      const db = await seedReferral("paypal", fields);
-      const responses = await Promise.all(Array.from({ length: 4 }, reconcile));
-      expect(responses.map((response) => response.status)).toEqual([
-        200, 200, 200, 200,
-      ]);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
-      ).toMatchObject({ reputationPoints: 5010, reputationPointsTotal: 5010 });
-      expect(await db.query.recruitmentRewards.findMany()).toHaveLength(1);
-      const applied = (await db.select().from(staffAudit)).filter(
-        (row) => row.appliedAt,
-      );
-      expect(applied).toHaveLength(Object.keys(fields).length ? 1 : 0);
-      await db.delete(recruitmentRewards);
-      await db
-        .update(paypalTransaction)
-        .set({ reputationPoints: 999 })
-        .where(eq(paypalTransaction.id, "internal-purchase"));
-      expect((await reconcile()).status).toBe(200);
-      expect(await db.query.recruitmentRewards.findMany()).toMatchObject([
-        { amount: 10, type: "REPUTATION" },
-      ]);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
-      ).toMatchObject({ reputationPoints: 5010, reputationPointsTotal: 5010 });
-      expect(
-        (await db.select().from(staffAudit)).filter((row) => row.appliedAt),
-      ).toHaveLength(applied.length);
-    },
-  );
-  it("excludes PayPal purchases too small to earn a referral without creating zero-value claims", async () => {
-    const db = await seedReferral("paypal");
-    await db
-      .update(paypalTransaction)
-      .set({ reputationPoints: 1 })
-      .where(eq(paypalTransaction.id, "internal-purchase"));
-    expect(await selectMainTransactionForGET(db)).toHaveLength(0);
-    expect((await reconcile()).status).toBe(200);
-    expect(await db.query.recruitmentRewards.findMany()).toHaveLength(0);
-    expect(
-      await db.query.paypalTransaction.findMany({
-        where: eq(paypalTransaction.type, "REFERRAL"),
-      }),
-    ).toHaveLength(0);
-  });
-  it("keeps completed legacy PayPal referrals outside pending claim reconciliation", async () => {
-    const db = await seedReferral("paypal", { role: "CONTENT" });
-    await db.insert(paypalTransaction).values({
-      id: "legacy-referral",
-      transactionId: "private-provider-id",
-      transactionUpdatedDate: new Date().toISOString(),
-      invoiceId: "private-invoice-id",
-      createdById: "buyer",
-      affectedUserId: "recruiter",
-      type: "REFERRAL",
-      status: "COMPLETED",
-      amount: 0,
-      reputationPoints: 10,
-      currency: "USD",
-      rawData: {},
-    });
-    expect((await reconcile()).status).toBe(200);
-    expect(
-      await db.query.userData.findFirst({ where: eq(userData.userId, "recruiter") }),
-    ).toMatchObject({ reputationPoints: 5000 });
-    expect(await db.query.recruitmentRewards.findMany()).toHaveLength(0);
-    expect(await db.select().from(staffAudit)).toHaveLength(0);
   });
 });

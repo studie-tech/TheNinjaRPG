@@ -1,6 +1,5 @@
 import {
   and,
-  asc,
   desc,
   eq,
   exists,
@@ -8,88 +7,63 @@ import {
   inArray,
   isNotNull,
   isNull,
-  like,
   lt,
   ne,
+  notExists,
   or,
-  type SQL,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
-import { staffAudit, storeUserIdAlias, userData } from "@/drizzle/schema";
+import {
+  actionLog,
+  auctionBid,
+  auctionListing,
+  auctionOffer,
+  bankTransfers,
+  paypalSubscription,
+  paypalTransaction,
+  recruitmentRewards,
+  recruitRankMilestone,
+  ryoTrade,
+  staffApplication,
+  storePurchase,
+  storePurchaseTransfer,
+  stripePayment,
+  userData,
+  userRewards,
+  warehouseLog,
+  webStoreOrder,
+} from "@/drizzle/schema";
+import { compareStaffAuditEvents, decodeStaffAuditChanges } from "@/libs/staffAudit";
 import type { DrizzleClient } from "@/server/db";
-import type { StaffAuditInput } from "@/server/utils/staffAudit";
-import { staffAuditAssetsSchema } from "@/validators/staffAudit";
+import type {
+  StaffAuditCursor,
+  StaffAuditEvent,
+  StaffAuditKind,
+  StaffAuditSource,
+} from "@/validators/staffAudit";
 
-/** Snapshot participant identity and entitlement when the intent is admitted. No free text is public. */
-export const insertStaffAuditIntent = (
-  client: Pick<DrizzleClient, "execute">,
-  id: string,
-  input: StaffAuditInput,
-) =>
-  client.execute(sql`INSERT INTO ${staffAudit}
-    (id, correlationId, kind, sourceId, actorId, targetId, actorName, targetName, actorRole, targetRole,
-     actorStaffAccount, targetStaffAccount, isPublic, changes, assets, privateReason)
-    SELECT ${id}, ${input.correlationId ?? id}, ${input.kind}, ${input.sourceId ?? null}, ${input.systemActor ? sql`NULL` : sql`a.userId`}, b.userId,
-      ${input.systemActor ? sql`'Game system'` : sql`a.username`}, COALESCE(b.username, 'All players'), ${input.systemActor ? sql`'USER'` : sql`a.role`}, b.role, ${input.systemActor ? sql`false` : sql`a.staffAccount`}, COALESCE(b.staffAccount, false),
-      (${input.systemActor ? sql`false` : sql`(a.role <> 'USER' OR a.staffAccount OR a.staffAuditTracked)`} OR COALESCE(b.role <> 'USER', false) OR COALESCE(b.staffAccount, false) OR COALESCE(b.staffAuditTracked, false)),
-      CAST(${JSON.stringify(input.changes)} AS JSON), CAST(${JSON.stringify(input.assets ?? [])} AS JSON), ${input.reason ?? ""}
-    FROM ${userData} a LEFT JOIN ${userData} b ON b.userId = ${input.targetId ?? null}
-    WHERE a.userId = ${input.actorId} ${input.allowBannedActor ? sql`` : sql`AND a.isBanned = false`}
-      ${input.actorRole ? sql`AND a.role = ${input.actorRole}` : sql``}
-      ${input.targetId !== undefined && input.targetId !== null ? sql`AND b.userId IS NOT NULL` : sql``}
-      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))
-      ${input.kind === "DEBUG_COPY" ? sql`AND EXISTS (SELECT 1 FROM ${userData} source WHERE source.userId = ${input.sourceId ?? null}) AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${input.sourceId ?? null})` : sql``}`);
-
-/** Finish only the caller's pending receipt; a duplicate receipt can never be applied twice. */
-export const completeStaffAudit = (
-  client: Pick<DrizzleClient, "update">,
-  id: string,
-  admittedSourceId?: string | null,
-) =>
-  client
-    .update(staffAudit)
-    .set({ appliedAt: new Date() })
-    .where(
-      and(
-        eq(staffAudit.id, id),
-        sql`${staffAudit.appliedAt} IS NULL`,
-        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
-        admittedSourceId !== undefined
-          ? admittedSourceId === null
-            ? isNull(staffAudit.sourceId)
-            : eq(staffAudit.sourceId, admittedSourceId)
-          : undefined,
-        // Source retirement and renames precede their receipt scrub; publication must still see the admitted identity.
-        sql`(${staffAudit.kind} <> 'DEBUG_COPY' OR (EXISTS (SELECT 1 FROM ${userData} source WHERE source.userId = ${staffAudit.sourceId}) AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${staffAudit.sourceId})))`,
-      ),
-    );
-
-/** Join live receipt participants and reject retirement markers in the same delivery statement. */
-export const liveStaffAuditParticipantJoins = () => sql`
-  INNER JOIN ${userData} auditActor ON auditActor.userId = COALESCE(${staffAudit.actorId}, ${staffAudit.targetId})
-    AND (${staffAudit.actorId} IS NOT NULL OR ${staffAudit.actorName} = 'Game system')
-  INNER JOIN ${userData} auditTarget ON auditTarget.userId = COALESCE(${staffAudit.targetId}, ${staffAudit.actorId})
-    AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`;
-
-/** Add actual owned-copy identities after a transactional inventory write, before publication. */
-export const setStaffAuditAssets = (
-  client: Pick<DrizzleClient, "update">,
-  id: string,
-  assets: typeof staffAudit.$inferInsert.assets,
-) =>
-  client
-    .update(staffAudit)
-    .set({ assets: staffAuditAssetsSchema.parse(assets) })
-    .where(and(eq(staffAudit.id, id), sql`${staffAudit.appliedAt} IS NULL`));
-
-/** Start from tracked staff identities so subject discovery does not scan the receipt history. */
-export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select">) => {
-  const committedPublic = and(
-    eq(staffAudit.isPublic, true),
-    isNotNull(staffAudit.appliedAt),
+const staffSubjectWhere = (client: Pick<DrizzleClient, "select">) =>
+  or(
+    ne(userData.role, "USER"),
+    eq(userData.staffAccount, true),
+    exists(
+      client
+        .select({ id: staffApplication.id })
+        .from(staffApplication)
+        .where(
+          and(
+            eq(staffApplication.applicantUserId, userData.userId),
+            eq(staffApplication.state, "APPROVED"),
+            ne(staffApplication.targetRole, "USER"),
+          ),
+        ),
+    ),
   );
-  return client
+
+/** Current staff, designated accounts and verifiable approved appointees need no audit activity. */
+export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select">) =>
+  client
     .select({
       userId: userData.userId,
       username: userData.username,
@@ -97,259 +71,973 @@ export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select
       staffAccount: userData.staffAccount,
     })
     .from(userData)
-    .where(
-      and(
-        eq(userData.staffAuditTracked, true),
-        or(
-          exists(
-            client
-              .select({ id: staffAudit.id })
-              .from(staffAudit)
-              .where(and(eq(staffAudit.actorId, userData.userId), committedPublic)),
-          ),
-          exists(
-            client
-              .select({ id: staffAudit.id })
-              .from(staffAudit)
-              .where(and(eq(staffAudit.targetId, userData.userId), committedPublic)),
-          ),
-        ),
-      ),
-    )
-    .orderBy(asc(userData.username), asc(userData.userId));
-};
+    .where(staffSubjectWhere(client))
+    .orderBy(userData.username, userData.userId);
 
-/**
- * Page public receipt keys before loading complete facts, keeping owned-copy JSON out of the SQL sort.
- * The public projection excludes private reasons, account linkage, balances and credentials.
- */
+/** Read bounded source projections for one staff identity; no writes or reconstructed balances. */
 export const listPublicStaffAudit = async (
   client: Pick<DrizzleClient, "select">,
   input: {
-    participantId?: string;
+    participantId: string;
     search?: string;
-    kind?: string;
+    kind?: StaffAuditKind;
     start?: Date;
     end?: Date;
-    cursor?: { at: Date; id: string };
+    cursor?: StaffAuditCursor;
     limit: number;
   },
 ) => {
-  const searchPattern = input.search?.replace(/[\\%_]/g, "\\$&");
-  const searchedReceipt = alias(staffAudit, "searchedReceipt");
-  const page = await client
-    .select({ id: staffAudit.id, appliedAt: staffAudit.appliedAt })
-    .from(staffAudit)
-    .where(
-      and(
-        eq(staffAudit.isPublic, true),
-        isNotNull(staffAudit.appliedAt),
-        input.participantId
-          ? or(
-              and(
-                eq(staffAudit.actorId, input.participantId),
-                // Content edits have a summary plus affected-owner receipts; show the editor once.
-                or(
-                  ne(staffAudit.kind, "CONTENT_CHANGE"),
-                  isNull(staffAudit.targetRole),
+  const subject = await client
+    .select({ userId: userData.userId })
+    .from(userData)
+    .where(and(eq(userData.userId, input.participantId), staffSubjectWhere(client)))
+    .limit(1);
+  if (!subject.length) return { data: [], nextCursor: null };
+  const window = input.limit;
+  const take = window + 1;
+  const participant = input.participantId;
+  const enabled = (kind: StaffAuditKind) => !input.kind || input.kind === kind;
+  const searchPattern = input.search
+    ? `%${input.search.replace(/[\\%_]/g, "\\$&")}%`
+    : undefined;
+  const where = (
+    source: StaffAuditSource,
+    at: SQLWrapper,
+    id: SQLWrapper,
+    related: SQLWrapper[] = [],
+  ) =>
+    and(
+      searchPattern
+        ? or(...[id, ...related].map((field) => sql`${field} LIKE ${searchPattern}`))
+        : undefined,
+      input.start ? gte(at, input.start) : undefined,
+      input.end ? lt(at, input.end) : undefined,
+      input.cursor
+        ? or(
+            lt(at, new Date(input.cursor.at)),
+            and(
+              eq(at, new Date(input.cursor.at)),
+              source > input.cursor.source
+                ? sql`true`
+                : source < input.cursor.source
+                  ? sql`false`
+                  : sql`BINARY ${id} < BINARY ${input.cursor.id}`,
+            ),
+          )
+        : undefined,
+    );
+  const base = (
+    source: StaffAuditSource,
+    kind: StaffAuditKind,
+    sourceId: string,
+    at: Date,
+    actorId: string | null,
+    targetId: string | null,
+    status: string,
+    summary: string,
+    facts: Record<string, string | number | null>,
+  ): StaffAuditEvent => ({
+    id: `${source}:${sourceId}`,
+    source,
+    sourceId,
+    at,
+    kind,
+    actorId,
+    targetId,
+    actorName: null,
+    targetName: null,
+    status,
+    summary,
+    details: Object.entries(facts).flatMap(([label, value]) =>
+      value === null ? [] : [{ label, value: String(value) }],
+    ),
+  });
+  // The key describes an indistinguishable group, not a fictional row id. COUNT preserves
+  // duplicate legacy transfers, including ties on every stored column.
+  const bankKey = sql<string>`CONCAT(DATE_FORMAT(${bankTransfers.createdAt}, '%Y-%m-%dT%H:%i:%s.%fZ'), '|', HEX(${bankTransfers.senderId}), '|', HEX(${bankTransfers.receiverId}), '|', ${bankTransfers.amount}, '|', ${bankTransfers.type})`;
+  const paymentKey = (id: SQLWrapper) => sql<string>`SHA2(${id}, 256)`;
+  const stripeKey = paymentKey(stripePayment.id);
+  const paypalKey = paymentKey(paypalTransaction.id);
+  const storeKey = paymentKey(storePurchase.id);
+  const transferKey = paymentKey(storePurchaseTransfer.id);
+  const orderKey = paymentKey(webStoreOrder.id);
+  const subscriptionKey = paymentKey(paypalSubscription.id);
+  const orderAt =
+    sql<Date>`COALESCE(${webStoreOrder.grantedAt}, ${webStoreOrder.createdAt})`.mapWith(
+      webStoreOrder.createdAt,
+    );
+  const milestoneKey = sql<string>`LPAD(${recruitRankMilestone.id}, 12, '0')`;
+
+  const [
+    actionKeys,
+    banks,
+    trades,
+    listings,
+    offers,
+    warehouses,
+    rewards,
+    recruitments,
+    milestones,
+    stripes,
+    paypals,
+    stores,
+    transfers,
+    orderKeys,
+    subscriptions,
+    bids,
+  ] = await Promise.all([
+    enabled("ACTION_LOG") || enabled("REPUTATION_TRADE")
+      ? client
+          .select({ id: actionLog.id, at: actionLog.createdAt })
+          .from(actionLog)
+          .where(
+            and(
+              or(
+                eq(actionLog.userId, participant),
+                and(
+                  inArray(actionLog.tableName, ["user", "staffAudit"]),
+                  eq(actionLog.relatedId, participant),
+                ),
+                and(
+                  eq(actionLog.tableName, "ryoTrade"),
+                  inArray(
+                    actionLog.relatedId,
+                    client
+                      .select({ id: ryoTrade.id })
+                      .from(ryoTrade)
+                      .where(eq(ryoTrade.creatorUserId, participant)),
+                  ),
                 ),
               ),
-              eq(staffAudit.targetId, input.participantId),
-            )
-          : undefined,
-        input.kind ? eq(staffAudit.kind, input.kind) : undefined,
-        input.start ? gte(staffAudit.appliedAt, input.start) : undefined,
-        input.end ? lt(staffAudit.appliedAt, input.end) : undefined,
-        input.search
-          ? or(
-              like(staffAudit.actorName, `%${searchPattern}%`),
-              like(staffAudit.targetName, `%${searchPattern}%`),
-              eq(staffAudit.sourceId, input.search),
-              eq(staffAudit.correlationId, input.search),
-              // A scalar PK lookup keeps JSON used by the predicate out of MySQL's sort fields too.
-              sql`(${client
-                .select({
-                  match: sql`JSON_SEARCH(${searchedReceipt.assets}, 'one', ${searchPattern}, ${"\\"}, '$[*].definitionId', '$[*].instanceId', '$[*].sourceInstanceId')`,
-                })
-                .from(searchedReceipt)
-                .where(eq(searchedReceipt.id, staffAudit.id))}) IS NOT NULL`,
-            )
-          : undefined,
-        input.cursor
-          ? or(
-              lt(staffAudit.appliedAt, input.cursor.at),
-              and(
-                eq(staffAudit.appliedAt, input.cursor.at),
-                lt(staffAudit.id, input.cursor.id),
+              input.kind === "REPUTATION_TRADE"
+                ? eq(actionLog.tableName, "ryoTrade")
+                : input.kind === "ACTION_LOG"
+                  ? or(isNull(actionLog.tableName), ne(actionLog.tableName, "ryoTrade"))
+                  : undefined,
+              where("ActionLog", actionLog.createdAt, actionLog.id, [
+                actionLog.relatedId,
+              ]),
+            ),
+          )
+          .orderBy(desc(actionLog.createdAt), sql`BINARY ${actionLog.id} DESC`)
+          .limit(take)
+      : [],
+    enabled("BANK_TRANSFER")
+      ? client
+          .select({
+            sourceId: bankKey,
+            at: bankTransfers.createdAt,
+            actorId: bankTransfers.senderId,
+            targetId: bankTransfers.receiverId,
+            amount: bankTransfers.amount,
+            type: bankTransfers.type,
+            count: sql<number>`COUNT(*)`.mapWith(Number),
+          })
+          .from(bankTransfers)
+          .where(
+            and(
+              or(
+                eq(bankTransfers.senderId, participant),
+                eq(bankTransfers.receiverId, participant),
               ),
-            )
-          : undefined,
+              where("BankTransfers", bankTransfers.createdAt, bankKey, [
+                bankTransfers.senderId,
+                bankTransfers.receiverId,
+              ]),
+            ),
+          )
+          .groupBy(
+            bankTransfers.createdAt,
+            bankTransfers.senderId,
+            bankTransfers.receiverId,
+            bankTransfers.amount,
+            bankTransfers.type,
+          )
+          .orderBy(desc(bankTransfers.createdAt), sql`BINARY ${bankKey} DESC`)
+          .limit(take)
+      : [],
+    enabled("REPUTATION_TRADE")
+      ? client
+          .select({
+            id: ryoTrade.id,
+            at: ryoTrade.createdAt,
+            actorId: ryoTrade.creatorUserId,
+            targetId: ryoTrade.purchaserUserId,
+            reps: ryoTrade.repsForSale,
+            ryo: ryoTrade.requestedRyo,
+          })
+          .from(ryoTrade)
+          .where(
+            and(
+              or(
+                eq(ryoTrade.creatorUserId, participant),
+                eq(ryoTrade.purchaserUserId, participant),
+              ),
+              where("RyoTrade", ryoTrade.createdAt, ryoTrade.id, [
+                ryoTrade.creatorUserId,
+                ryoTrade.purchaserUserId,
+              ]),
+              // A linked purchase log records completion time; keep that fact instead of presenting
+              // the offer's creation time as a second completed trade.
+              notExists(
+                client
+                  .select({ id: actionLog.id })
+                  .from(actionLog)
+                  .where(
+                    and(
+                      eq(actionLog.tableName, "ryoTrade"),
+                      eq(actionLog.relatedId, ryoTrade.id),
+                      eq(actionLog.userId, ryoTrade.purchaserUserId),
+                    ),
+                  ),
+              ),
+            ),
+          )
+          .orderBy(desc(ryoTrade.createdAt), sql`BINARY ${ryoTrade.id} DESC`)
+          .limit(take)
+      : [],
+    enabled("AUCTION_LISTING")
+      ? client
+          .select({
+            id: auctionListing.id,
+            at: auctionListing.updatedAt,
+            actorId: auctionListing.sellerId,
+            targetId: auctionListing.buyerId,
+            status: auctionListing.status,
+            itemId: auctionListing.itemId,
+            copyId: auctionListing.userItemId,
+            quantity: auctionListing.quantity,
+            currency: auctionListing.currencyType,
+            price: auctionListing.currentPrice,
+          })
+          .from(auctionListing)
+          .where(
+            and(
+              or(
+                eq(auctionListing.sellerId, participant),
+                eq(auctionListing.buyerId, participant),
+                eq(auctionListing.targetUserId, participant),
+              ),
+              where("AuctionListing", auctionListing.updatedAt, auctionListing.id, [
+                auctionListing.itemId,
+                auctionListing.userItemId,
+                auctionListing.sellerId,
+                auctionListing.buyerId,
+              ]),
+            ),
+          )
+          .orderBy(
+            desc(auctionListing.updatedAt),
+            sql`BINARY ${auctionListing.id} DESC`,
+          )
+          .limit(take)
+      : [],
+    enabled("AUCTION_OFFER")
+      ? client
+          .select({
+            id: auctionOffer.id,
+            at: auctionOffer.updatedAt,
+            actorId: auctionOffer.ownerId,
+            targetId: auctionOffer.accepterId,
+            status: auctionOffer.status,
+            requestedItemId: auctionOffer.requestedItemId,
+            requestedQuantity: auctionOffer.requestedQuantity,
+            offeredItemId: auctionOffer.offeredItemId,
+            offeredQuantity: auctionOffer.offeredQuantity,
+            ryo: auctionOffer.ryo,
+          })
+          .from(auctionOffer)
+          .where(
+            and(
+              or(
+                eq(auctionOffer.ownerId, participant),
+                eq(auctionOffer.accepterId, participant),
+              ),
+              where("AuctionOffer", auctionOffer.updatedAt, auctionOffer.id, [
+                auctionOffer.requestedItemId,
+                auctionOffer.offeredItemId,
+                auctionOffer.ownerId,
+                auctionOffer.accepterId,
+              ]),
+            ),
+          )
+          .orderBy(desc(auctionOffer.updatedAt), sql`BINARY ${auctionOffer.id} DESC`)
+          .limit(take)
+      : [],
+    enabled("WAREHOUSE")
+      ? client
+          .select({
+            id: warehouseLog.id,
+            at: warehouseLog.createdAt,
+            actorId: warehouseLog.userId,
+            type: warehouseLog.type,
+            itemId: warehouseLog.itemId,
+            villageId: warehouseLog.villageId,
+            quantity: warehouseLog.quantity,
+          })
+          .from(warehouseLog)
+          .where(
+            and(
+              eq(warehouseLog.userId, participant),
+              where("WarehouseLog", warehouseLog.createdAt, warehouseLog.id, [
+                warehouseLog.itemId,
+                warehouseLog.villageId,
+              ]),
+            ),
+          )
+          .orderBy(desc(warehouseLog.createdAt), sql`BINARY ${warehouseLog.id} DESC`)
+          .limit(take)
+      : [],
+    enabled("USER_REWARD")
+      ? client
+          .select({
+            id: userRewards.id,
+            at: userRewards.createdAt,
+            actorId: userRewards.awardedById,
+            targetId: userRewards.receiverId,
+            reputation: userRewards.reputationAmount,
+            money: userRewards.moneyAmount,
+          })
+          .from(userRewards)
+          .where(
+            and(
+              or(
+                eq(userRewards.awardedById, participant),
+                eq(userRewards.receiverId, participant),
+              ),
+              where("UserRewards", userRewards.createdAt, userRewards.id, [
+                userRewards.awardedById,
+                userRewards.receiverId,
+              ]),
+            ),
+          )
+          .orderBy(desc(userRewards.createdAt), sql`BINARY ${userRewards.id} DESC`)
+          .limit(take)
+      : [],
+    enabled("RECRUITMENT")
+      ? client
+          .select({
+            id: recruitmentRewards.id,
+            at: recruitmentRewards.createdAt,
+            actorId: recruitmentRewards.recruitedUserId,
+            targetId: recruitmentRewards.userId,
+            type: recruitmentRewards.type,
+            amount: recruitmentRewards.amount,
+          })
+          .from(recruitmentRewards)
+          .where(
+            and(
+              or(
+                eq(recruitmentRewards.userId, participant),
+                eq(recruitmentRewards.recruitedUserId, participant),
+              ),
+              where(
+                "RecruitmentRewards",
+                recruitmentRewards.createdAt,
+                recruitmentRewards.id,
+                [recruitmentRewards.recruitedUserId, recruitmentRewards.userId],
+              ),
+            ),
+          )
+          .orderBy(
+            desc(recruitmentRewards.createdAt),
+            sql`BINARY ${recruitmentRewards.id} DESC`,
+          )
+          .limit(take)
+      : [],
+    enabled("RECRUITMENT")
+      ? client
+          .select({
+            id: milestoneKey,
+            at: recruitRankMilestone.reachedAt,
+            actorId: recruitRankMilestone.recruitUserId,
+            targetId: recruitRankMilestone.recruiterId,
+            rank: recruitRankMilestone.rank,
+            amount: recruitRankMilestone.reputationAwarded,
+          })
+          .from(recruitRankMilestone)
+          .where(
+            and(
+              eq(recruitRankMilestone.status, "PAID"),
+              or(
+                eq(recruitRankMilestone.recruitUserId, participant),
+                eq(recruitRankMilestone.recruiterId, participant),
+              ),
+              where(
+                "RecruitRankMilestone",
+                recruitRankMilestone.reachedAt,
+                milestoneKey,
+                [recruitRankMilestone.recruitUserId, recruitRankMilestone.recruiterId],
+              ),
+            ),
+          )
+          .orderBy(
+            desc(recruitRankMilestone.reachedAt),
+            sql`BINARY ${milestoneKey} DESC`,
+          )
+          .limit(take)
+      : [],
+    enabled("PAYMENT")
+      ? client
+          .select({
+            id: stripeKey,
+            at: stripePayment.purchasedAt,
+            actorId: stripePayment.createdById,
+            targetId: stripePayment.affectedUserId,
+            grantedAt: stripePayment.grantedAt,
+            review: stripePayment.reviewRequired,
+            reputation: stripePayment.reputationPoints,
+            tier: stripePayment.federalStatus,
+          })
+          .from(stripePayment)
+          .where(
+            and(
+              or(
+                eq(stripePayment.createdById, participant),
+                eq(stripePayment.affectedUserId, participant),
+              ),
+              where("StripePayment", stripePayment.purchasedAt, stripeKey, [
+                stripePayment.createdById,
+                stripePayment.affectedUserId,
+              ]),
+            ),
+          )
+          .orderBy(desc(stripePayment.purchasedAt), sql`BINARY ${stripeKey} DESC`)
+          .limit(take)
+      : [],
+    enabled("PAYMENT")
+      ? client
+          .select({
+            id: paypalKey,
+            at: paypalTransaction.createdAt,
+            actorId: paypalTransaction.createdById,
+            targetId: paypalTransaction.affectedUserId,
+            status: paypalTransaction.status,
+            reputation: paypalTransaction.reputationPoints,
+            type: paypalTransaction.type,
+          })
+          .from(paypalTransaction)
+          .where(
+            and(
+              or(
+                eq(paypalTransaction.createdById, participant),
+                eq(paypalTransaction.affectedUserId, participant),
+              ),
+              // This exact completed capture is represented by its delivered order benefits.
+              // Changed payment statuses remain separate facts, even when an order was granted.
+              or(
+                ne(paypalTransaction.status, "COMPLETED"),
+                notExists(
+                  client
+                    .select({ id: webStoreOrder.id })
+                    .from(webStoreOrder)
+                    .where(
+                      and(
+                        eq(webStoreOrder.id, paypalTransaction.invoiceId),
+                        eq(webStoreOrder.captureId, paypalTransaction.transactionId),
+                        eq(webStoreOrder.buyerId, paypalTransaction.createdById),
+                        eq(webStoreOrder.recipientId, paypalTransaction.affectedUserId),
+                        isNotNull(webStoreOrder.grantedAt),
+                      ),
+                    ),
+                ),
+              ),
+              where("PaypalTransaction", paypalTransaction.createdAt, paypalKey, [
+                paypalTransaction.createdById,
+                paypalTransaction.affectedUserId,
+              ]),
+            ),
+          )
+          .orderBy(desc(paypalTransaction.createdAt), sql`BINARY ${paypalKey} DESC`)
+          .limit(take)
+      : [],
+    enabled("PAYMENT")
+      ? client
+          .select({
+            id: storeKey,
+            at: storePurchase.purchasedAt,
+            actorId: storePurchase.originalUserId,
+            targetId: storePurchase.userId,
+            grantedAt: storePurchase.grantedAt,
+            acceptedAt: storePurchase.acceptedAt,
+            revokedAt: storePurchase.revokedAt,
+            reputation: storePurchase.reputationPoints,
+            tier: storePurchase.federalStatus,
+          })
+          .from(storePurchase)
+          .where(
+            and(
+              or(
+                eq(storePurchase.userId, participant),
+                eq(storePurchase.originalUserId, participant),
+              ),
+              where("StorePurchase", storePurchase.purchasedAt, storeKey, [
+                storePurchase.userId,
+                storePurchase.originalUserId,
+              ]),
+            ),
+          )
+          .orderBy(desc(storePurchase.purchasedAt), sql`BINARY ${storeKey} DESC`)
+          .limit(take)
+      : [],
+    enabled("PAYMENT")
+      ? client
+          .select({
+            id: transferKey,
+            at: storePurchaseTransfer.transferredAt,
+            actorId: storePurchaseTransfer.sourceUserId,
+            targetId: storePurchaseTransfer.destinationUserId,
+            store: storePurchaseTransfer.store,
+            sandbox: storePurchaseTransfer.isSandbox,
+          })
+          .from(storePurchaseTransfer)
+          .where(
+            and(
+              or(
+                eq(storePurchaseTransfer.sourceUserId, participant),
+                eq(storePurchaseTransfer.destinationUserId, participant),
+              ),
+              where(
+                "StorePurchaseTransfer",
+                storePurchaseTransfer.transferredAt,
+                transferKey,
+                [
+                  storePurchaseTransfer.sourceUserId,
+                  storePurchaseTransfer.destinationUserId,
+                ],
+              ),
+            ),
+          )
+          .orderBy(
+            desc(storePurchaseTransfer.transferredAt),
+            sql`BINARY ${transferKey} DESC`,
+          )
+          .limit(take)
+      : [],
+    enabled("PAYMENT")
+      ? client
+          .select({ id: webStoreOrder.id, sourceId: orderKey, at: orderAt })
+          .from(webStoreOrder)
+          .where(
+            and(
+              or(
+                eq(webStoreOrder.buyerId, participant),
+                eq(webStoreOrder.recipientId, participant),
+              ),
+              where("WebStoreOrder", orderAt, orderKey, [
+                webStoreOrder.buyerId,
+                webStoreOrder.recipientId,
+              ]),
+            ),
+          )
+          .orderBy(desc(orderAt), sql`BINARY ${orderKey} DESC`)
+          .limit(take)
+      : [],
+    enabled("PAYMENT")
+      ? client
+          .select({
+            id: subscriptionKey,
+            at: paypalSubscription.updatedAt,
+            actorId: paypalSubscription.createdById,
+            targetId: paypalSubscription.affectedUserId,
+            status: paypalSubscription.status,
+            tier: paypalSubscription.federalStatus,
+          })
+          .from(paypalSubscription)
+          .where(
+            and(
+              or(
+                eq(paypalSubscription.createdById, participant),
+                eq(paypalSubscription.affectedUserId, participant),
+              ),
+              where(
+                "PaypalSubscription",
+                paypalSubscription.updatedAt,
+                subscriptionKey,
+                [paypalSubscription.createdById, paypalSubscription.affectedUserId],
+              ),
+            ),
+          )
+          .orderBy(
+            desc(paypalSubscription.updatedAt),
+            sql`BINARY ${subscriptionKey} DESC`,
+          )
+          .limit(take)
+      : [],
+    enabled("AUCTION_BID")
+      ? client
+          .select({
+            id: auctionBid.id,
+            at: auctionBid.createdAt,
+            actorId: auctionBid.bidderId,
+            status: auctionBid.status,
+            amount: auctionBid.amount,
+            auctionId: auctionBid.auctionId,
+          })
+          .from(auctionBid)
+          .where(
+            and(
+              eq(auctionBid.bidderId, participant),
+              where("AuctionBid", auctionBid.createdAt, auctionBid.id, [
+                auctionBid.auctionId,
+              ]),
+            ),
+          )
+          .orderBy(desc(auctionBid.createdAt), sql`BINARY ${auctionBid.id} DESC`)
+          .limit(take)
+      : [],
+  ]);
+  // Only a bounded key page loads wide ActionLog JSON, keeping it outside MySQL filesorts.
+  const [actions, orders] = await Promise.all([
+    actionKeys.length
+      ? await client
+          .select({
+            id: actionLog.id,
+            at: actionLog.createdAt,
+            actorId: actionLog.userId,
+            table: actionLog.tableName,
+            relatedId: actionLog.relatedId,
+            changes: actionLog.changes,
+            tradeSellerId: ryoTrade.creatorUserId,
+          })
+          .from(actionLog)
+          .leftJoin(
+            ryoTrade,
+            and(
+              eq(actionLog.tableName, "ryoTrade"),
+              eq(actionLog.relatedId, ryoTrade.id),
+            ),
+          )
+          .where(
+            inArray(
+              actionLog.id,
+              actionKeys.map((row) => row.id),
+            ),
+          )
+      : [],
+    orderKeys.length
+      ? client
+          .select({
+            id: webStoreOrder.id,
+            actorId: webStoreOrder.buyerId,
+            targetId: webStoreOrder.recipientId,
+            createdAt: webStoreOrder.createdAt,
+            grantedAt: webStoreOrder.grantedAt,
+            contents: webStoreOrder.contents,
+          })
+          .from(webStoreOrder)
+          .where(
+            inArray(
+              webStoreOrder.id,
+              orderKeys.map((row) => row.id),
+            ),
+          )
+      : [],
+  ]);
+  const orderFactsById = new Map(orders.map((row) => [row.id, row]));
+  const events: StaffAuditEvent[] = [
+    ...actions.map((row) => ({
+      ...base(
+        "ActionLog",
+        row.table === "ryoTrade" ? "REPUTATION_TRADE" : "ACTION_LOG",
+        row.id,
+        row.at,
+        row.actorId,
+        row.table === "user" || row.table === "staffAudit"
+          ? row.relatedId
+          : row.table === "ryoTrade"
+            ? row.tradeSellerId
+            : null,
+        "RECORDED",
+        "Recorded action; outcome is not independently confirmed",
+        { Entity: row.table, "Related record": row.relatedId },
       ),
-    )
-    .orderBy(desc(staffAudit.appliedAt), desc(staffAudit.id))
-    .limit(input.limit + 1);
-  if (page.length === 0) return [];
-
-  // This read depends on the bounded page: sorting complete JSON receipts can exceed MySQL's
-  // sort buffer, while loading payloads first would scan participant history unnecessarily.
-  const rows = await client
-    .select({
-      id: staffAudit.id,
-      correlationId: staffAudit.correlationId,
-      kind: staffAudit.kind,
-      sourceId: staffAudit.sourceId,
-      actorId: staffAudit.actorId,
-      targetId: staffAudit.targetId,
-      actorName: staffAudit.actorName,
-      targetName: staffAudit.targetName,
-      actorRole: staffAudit.actorRole,
-      targetRole: staffAudit.targetRole,
-      actorStaffAccount: staffAudit.actorStaffAccount,
-      targetStaffAccount: staffAudit.targetStaffAccount,
-      policyVersion: staffAudit.policyVersion,
-      changes: staffAudit.changes,
-      assets: staffAudit.assets,
-      appliedAt: staffAudit.appliedAt,
-    })
-    .from(staffAudit)
-    .where(
-      and(
-        inArray(
-          staffAudit.id,
-          page.map((row) => row.id),
-        ),
-        eq(staffAudit.isPublic, true),
-        isNotNull(staffAudit.appliedAt),
+      details: decodeStaffAuditChanges(row.changes),
+    })),
+    ...banks.map((row) =>
+      base(
+        "BankTransfers",
+        "BANK_TRANSFER",
+        row.sourceId,
+        row.at,
+        row.actorId,
+        row.targetId,
+        "RECORDED",
+        "Bank transfer recorded",
+        { Amount: row.amount, Type: row.type, "Identical records": row.count },
       ),
-    );
-  // Read current identities after any deletion or rename, then restore the database's exact key order
-  // without applying another SQL sort to the wide JSON projection.
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  return page.flatMap(({ id }) => {
-    const row = byId.get(id);
-    return row ? [row] : [];
-  });
+    ),
+    ...trades.map((row) =>
+      base(
+        "RyoTrade",
+        "REPUTATION_TRADE",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        row.targetId ? "PURCHASED" : "OFFER",
+        "Reputation offer (timestamp is offer creation)",
+        {
+          Reputation: row.reps,
+          Ryo: row.ryo,
+          "Completion time": row.targetId ? "Not recorded by this source" : null,
+        },
+      ),
+    ),
+    ...listings.map((row) =>
+      base(
+        "AuctionListing",
+        "AUCTION_LISTING",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        row.status,
+        "Auction listing state",
+        {
+          Item: row.itemId || "Not recorded",
+          "Owned copy": row.copyId,
+          Quantity: row.quantity || "Not recorded",
+          "Recorded price": row.price,
+          Currency: row.currency,
+        },
+      ),
+    ),
+    ...offers.map((row) =>
+      base(
+        "AuctionOffer",
+        "AUCTION_OFFER",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        row.status,
+        "Auction offer state",
+        {
+          "Requested item": row.requestedItemId,
+          "Requested quantity": row.requestedQuantity,
+          "Offered item": row.offeredItemId,
+          "Offered quantity": row.offeredQuantity,
+          "Offered ryo": row.ryo,
+        },
+      ),
+    ),
+    ...warehouses.map((row) =>
+      base(
+        "WarehouseLog",
+        "WAREHOUSE",
+        row.id,
+        row.at,
+        row.actorId,
+        null,
+        row.type,
+        "Warehouse entry recorded",
+        { Item: row.itemId, Village: row.villageId, Quantity: row.quantity },
+      ),
+    ),
+    ...rewards.map((row) =>
+      base(
+        "UserRewards",
+        "USER_REWARD",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        "RECORDED",
+        "Currency award recorded",
+        { Reputation: row.reputation, Money: row.money },
+      ),
+    ),
+    ...recruitments.map((row) =>
+      base(
+        "RecruitmentRewards",
+        "RECRUITMENT",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        "RECORDED",
+        "Recruitment reward recorded",
+        { Type: row.type, Amount: row.amount },
+      ),
+    ),
+    ...milestones.map((row) =>
+      base(
+        "RecruitRankMilestone",
+        "RECRUITMENT",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        "PAID",
+        "Recruit rank reward paid",
+        { Rank: row.rank, Reputation: row.amount },
+      ),
+    ),
+    ...stripes.map((row) =>
+      base(
+        "StripePayment",
+        "PAYMENT",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        row.grantedAt ? "GRANTED" : row.review ? "REVIEW_REQUIRED" : "NOT_GRANTED",
+        "Stripe payment receipt",
+        {
+          "Recorded reputation": row.reputation,
+          "Recorded tier": row.tier,
+          "Granted at": row.grantedAt?.toISOString() ?? null,
+        },
+      ),
+    ),
+    ...paypals.map((row) =>
+      base(
+        "PaypalTransaction",
+        "PAYMENT",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        row.status,
+        "PayPal transaction (timestamp is record creation)",
+        { Type: row.type, "Recorded reputation": row.reputation },
+      ),
+    ),
+    ...stores.map((row) =>
+      base(
+        "StorePurchase",
+        "PAYMENT",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        row.revokedAt ? "REVOKED" : row.grantedAt ? "GRANTED" : "NOT_GRANTED",
+        "Store purchase receipt",
+        {
+          "Recorded reputation": row.reputation,
+          "Recorded tier": row.tier,
+          "Granted at": row.grantedAt?.toISOString() ?? null,
+          "Accepted at": row.acceptedAt?.toISOString() ?? null,
+        },
+      ),
+    ),
+    ...transfers.map((row) =>
+      base(
+        "StorePurchaseTransfer",
+        "PAYMENT",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        "RECORDED",
+        "Store purchase ownership redirect recorded",
+        { Store: row.store, Environment: row.sandbox ? "Sandbox" : "Production" },
+      ),
+    ),
+    ...orderKeys.flatMap((key) => {
+      const row = orderFactsById.get(key.id);
+      if (!row) return [];
+      const contents = row.contents;
+      const event = base(
+        "WebStoreOrder",
+        "PAYMENT",
+        key.sourceId,
+        key.at,
+        row.actorId,
+        row.targetId,
+        row.grantedAt ? "GRANTED" : "QUOTE",
+        row.grantedAt
+          ? "Web store order delivered"
+          : "Web store quote (delivery not recorded)",
+        {
+          "Quote created at": row.createdAt.toISOString(),
+          "Granted at": row.grantedAt?.toISOString() ?? null,
+          "Recorded reputation":
+            typeof contents?.reputationPoints === "number" &&
+            Number.isFinite(contents.reputationPoints)
+              ? contents.reputationPoints
+              : null,
+          "Recorded ryo":
+            typeof contents?.money === "number" && Number.isFinite(contents.money)
+              ? contents.money
+              : null,
+        },
+      );
+      if (Array.isArray(contents?.items))
+        for (const item of contents.items.slice(0, 100)) {
+          if (
+            typeof item?.id === "string" &&
+            /^[A-Za-z0-9_-]{1,191}$/.test(item.id) &&
+            typeof item.quantity === "number" &&
+            Number.isFinite(item.quantity)
+          )
+            event.details.push({
+              label: "Recorded item",
+              value: `${item.id} × ${item.quantity}`,
+            });
+        }
+      return [event];
+    }),
+    ...subscriptions.map((row) =>
+      base(
+        "PaypalSubscription",
+        "PAYMENT",
+        row.id,
+        row.at,
+        row.actorId,
+        row.targetId,
+        row.status,
+        "PayPal subscription status snapshot (not renewal history)",
+        { "Recorded tier": row.tier },
+      ),
+    ),
+    ...bids.map((row) =>
+      base(
+        "AuctionBid",
+        "AUCTION_BID",
+        row.id,
+        row.at,
+        row.actorId,
+        null,
+        row.status,
+        "Auction bid snapshot (timestamp is initial bid creation)",
+        {
+          Auction: row.auctionId,
+          "Current recorded amount": row.amount,
+          "Amount and status history": "Not retained by this source",
+        },
+      ),
+    ),
+  ].sort(compareStaffAuditEvents);
+  const candidates = events.slice(0, window);
+  const ids = [
+    ...new Set(
+      candidates.flatMap((row) =>
+        [row.actorId, row.targetId].filter((id): id is string => !!id),
+      ),
+    ),
+  ];
+  const names = ids.length
+    ? await client
+        .select({ id: userData.userId, name: userData.username })
+        .from(userData)
+        .where(inArray(userData.userId, ids))
+    : [];
+  const byId = new Map(names.map((row) => [row.id, row.name]));
+  const matches = candidates.map((row) => ({
+    ...row,
+    actorName: row.actorId ? (byId.get(row.actorId) ?? null) : null,
+    targetName: row.targetId ? (byId.get(row.targetId) ?? null) : null,
+  }));
+  const data = matches.slice(0, input.limit);
+  const last = data.at(-1);
+  const more = events.length > window;
+  return {
+    data,
+    nextCursor:
+      more && last
+        ? { at: last.at.toISOString(), source: last.source, id: last.sourceId }
+        : null,
+  };
 };
-
-/** Delete account associations without erasing the committed gameplay facts. */
-export const unlinkStaffAuditUser = (
-  client: Pick<DrizzleClient, "execute">,
-  userId: string,
-) =>
-  client.execute(sql`UPDATE ${staffAudit} SET
-    actorName = IF(actorId = ${userId}, 'Deleted player', actorName),
-    targetName = IF(targetId = ${userId}, 'Deleted player', targetName),
-    privateReason = '',
-    sourceId = IF(kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${userId}, NULL, sourceId),
-    actorId = IF(actorId = ${userId}, NULL, actorId),
-    targetId = IF(targetId = ${userId}, NULL, targetId)
-    WHERE actorId = ${userId} OR targetId = ${userId} OR (kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${userId})`);
-
-/** Snapshot every batch recipient in one statement, keeping transaction round trips independent of recipient count. */
-export const insertCurrencyAwardAuditIntents = (
-  client: Pick<DrizzleClient, "execute">,
-  input: {
-    actorId: string;
-    actorRole: NonNullable<StaffAuditInput["actorRole"]>;
-    correlationId: string;
-    reputationAmount: number;
-    moneyAmount: number;
-    reason: string;
-    receipts: { id: string; sourceId: string; targetId: string }[];
-  },
-) =>
-  client.execute(sql`INSERT INTO ${staffAudit}
- (id,correlationId,kind,sourceId,actorId,targetId,actorName,targetName,actorRole,targetRole,actorStaffAccount,targetStaffAccount,isPublic,changes,assets,privateReason)
- SELECT intent.id,${input.correlationId},'CURRENCY_AWARD',intent.sourceId,a.userId,b.userId,a.username,b.username,a.role,b.role,a.staffAccount,b.staffAccount,
- (a.role <> 'USER' OR a.staffAccount OR a.staffAuditTracked OR b.role <> 'USER' OR b.staffAccount OR b.staffAuditTracked),
- CAST(${JSON.stringify([
-   {
-     field: "reputationPoints",
-     effect: "delta",
-     before: null,
-     after: input.reputationAmount,
-   },
-   { field: "money", effect: "delta", before: null, after: input.moneyAmount },
- ])} AS JSON),JSON_ARRAY(),${input.reason}
- FROM ${userData} a
- JOIN (${sql.join(
-   input.receipts.map(
-     (row) =>
-       sql`SELECT ${row.id} AS id,${row.sourceId} AS sourceId,${row.targetId} AS targetId`,
-   ),
-   sql` UNION ALL `,
- )}) intent ON true
- JOIN ${userData} b ON b.userId = intent.targetId
- WHERE a.userId = ${input.actorId} AND a.role = ${input.actorRole} AND a.isBanned = false
- AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))`);
-
-/** Publish exactly one committed batch; missing receipts make the caller roll back the reward writes. */
-export const completeCurrencyAwardAudits = (
-  client: Pick<DrizzleClient, "update">,
-  correlationId: string,
-  actorId: string,
-) =>
-  client
-    .update(staffAudit)
-    .set({ appliedAt: new Date() })
-    .where(
-      and(
-        eq(staffAudit.correlationId, correlationId),
-        eq(staffAudit.actorId, actorId),
-        eq(staffAudit.kind, "CURRENCY_AWARD"),
-        sql`NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (${staffAudit.actorId}, ${staffAudit.targetId}))`,
-        sql`${staffAudit.appliedAt} IS NULL`,
-      ),
-    );
-
-/**
- * Publish escrow refunds within their settlement transaction in one statement.
- * Participant bans do not prevent returning funds already reserved in escrow.
- */
-export const insertAuctionRefundAudits = (
-  client: Pick<DrizzleClient, "execute">,
-  input: {
-    actorId: string;
-    sourceId: string;
-    correlationId: string;
-    field: "bank" | "reputationPoints";
-    refunds: { id: string; targetId: string; amount: number }[];
-  },
-) =>
-  client.execute(sql`INSERT INTO ${staffAudit}
- (id,correlationId,kind,sourceId,actorId,targetId,actorName,targetName,actorRole,targetRole,actorStaffAccount,targetStaffAccount,isPublic,changes,assets,privateReason,appliedAt)
- SELECT refund.id,${input.correlationId},'AUCTION_REFUND',${input.sourceId},a.userId,b.userId,a.username,b.username,a.role,b.role,a.staffAccount,b.staffAccount,
- (a.role <> 'USER' OR a.staffAccount OR a.staffAuditTracked OR b.role <> 'USER' OR b.staffAccount OR b.staffAuditTracked),
- JSON_ARRAY(JSON_OBJECT('field',${input.field},'effect','delta','party','target','before',NULL,'after',refund.amount)),JSON_ARRAY(),'',CURRENT_TIMESTAMP(3)
- FROM ${userData} a
- JOIN (${sql.join(
-   input.refunds.map(
-     (row) =>
-       sql`SELECT ${row.id} AS id,${row.targetId} AS targetId,${row.amount} AS amount`,
-   ),
-   sql` UNION ALL `,
- )}) refund ON true
- JOIN ${userData} b ON b.userId = refund.targetId
- WHERE a.userId = ${input.actorId}
- AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} IN (a.userId, b.userId))`);
-
-/** Resolve an ambiguous lineage write without undoing an already-published receipt. */
-export const findAppliedStaffAudit = (
-  client: Pick<DrizzleClient, "query">,
-  id: string,
-) =>
-  client.query.staffAudit.findFirst({
-    where: and(eq(staffAudit.id, id), isNotNull(staffAudit.appliedAt)),
-    columns: { id: true },
-  });
-
-/** Mark prior receipts when privileges activate, including pending deliveries that may commit afterward. */
-export const staffAuditHistoryJoin = (
-  accountId: SQL,
-  gainsTracking: SQL,
-  currentReceiptId: SQL,
-) => sql`
-  LEFT JOIN ${staffAudit} auditHistory ON ${gainsTracking}
-    AND (auditHistory.actorId = ${accountId} OR auditHistory.targetId = ${accountId})
-    AND auditHistory.id <> ${currentReceiptId} AND auditHistory.isPublic = false
-    AND (auditHistory.appliedAt IS NULL OR auditHistory.kind <> 'REWARD_GRANT' OR JSON_LENGTH(auditHistory.changes) > 0 OR JSON_LENGTH(auditHistory.assets) > 0)`;

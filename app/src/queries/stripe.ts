@@ -16,10 +16,8 @@ import {
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
-import type { FederalStatus } from "@/drizzle/constants";
-import { staffAudit, stripeCheckout, stripePayment, userData } from "@/drizzle/schema";
+import { stripeCheckout, stripePayment, userData } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { STRIPE_CHECKOUT_RESERVATION_SECONDS } from "@/server/utils/purchases/allowance";
 
@@ -80,12 +78,9 @@ export const updateStripePaymentForClaim = (
 export const executeResultForClaim = (
   client: Pick<DrizzleClient, "execute">,
   receipt: { id: string },
-  auditId: string,
 ) =>
   client.execute(sql`UPDATE ${userData} INNER JOIN ${stripePayment} ON ${stripePayment.affectedUserId} = ${userData.userId}
-      INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND (${staffAudit.actorId} IS NULL OR ${staffAudit.actorId} = ${stripePayment.createdById}) AND ${staffAudit.targetId} = ${stripePayment.affectedUserId} AND ${staffAudit.appliedAt} IS NULL
-      ${liveStaffAuditParticipantJoins()}
-      SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${userData.reputationPoints} = ${userData.reputationPoints} + ${stripePayment.reputationPoints},
+      SET ${userData.reputationPoints} = ${userData.reputationPoints} + ${stripePayment.reputationPoints},
           ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} + ${stripePayment.reputationPoints},
           ${stripePayment.grantedAt} = CURRENT_TIMESTAMP(3)
       WHERE ${stripePayment.id} = ${receipt.id} AND ${stripePayment.grantedAt} IS NULL AND ${stripePayment.reviewRequired} = FALSE`);
@@ -152,16 +147,13 @@ export const findStripePaymentForUpgradeStripeFederalWithReps = (
 export const executeResultForUpgradeStripeFederalWithReps = (
   client: Pick<DrizzleClient, "execute">,
   cost: number,
-  nextTier: FederalStatus,
+  nextTier: import("@/drizzle/schema").FederalStatus,
   receipt: { id: string },
   userId: string,
-  currentTier: FederalStatus,
-  auditId: string,
+  currentTier: import("@/drizzle/schema").FederalStatus,
 ) =>
   client.execute(sql`UPDATE ${userData} INNER JOIN ${stripePayment} ON ${stripePayment.affectedUserId} = ${userData.userId}
-    INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND ${staffAudit.actorId} = ${userId} AND ${staffAudit.targetId} = ${userId} AND ${staffAudit.appliedAt} IS NULL
-    ${liveStaffAuditParticipantJoins()}
-    SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${userData.reputationPoints} = ${userData.reputationPoints} - ${cost},
+    SET ${userData.reputationPoints} = ${userData.reputationPoints} - ${cost},
         ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} - ${cost},
         ${userData.federalStatus} = ${nextTier},
         ${stripePayment.federalStatusOverride} = ${nextTier}

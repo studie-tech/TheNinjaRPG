@@ -1,11 +1,4 @@
-import { staffAudit } from "@/drizzle/schema";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
-import { nextSnapshotSql } from "@/queries/concurrency";
-import {
-  type ContentAuditReceipt,
-  updateContentWithAudit,
-} from "@/queries/contentAudit";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 /**
  * Database access for quests; authorization and transaction scopes stay in callers.
@@ -618,18 +611,15 @@ export const selectQuestForUpdate = (client: Pick<DrizzleClient, "select">) =>
 export const listRewardPackageForUpdate = (client: Pick<DrizzleClient, "query">) =>
   client.query.rewardPackage.findMany();
 
-/** Publish presentation changes, preserved run revisions and their audit receipt together. */
+/** Execute the database statement for `update`. */
 export const executeDefinitionWriteForUpdate = (
   client: Pick<DrizzleClient, "execute">,
   entry: { updatedAt: Date; id: string },
   input: { data: Pick<ZodQuestType, "hidden" | "publicLocations" | "content"> },
   updatedAt: Date,
-  audit: ContentAuditReceipt,
 ) =>
   client.execute(sql`
                 UPDATE ${quest}
-                INNER JOIN ${staffAudit} ON ${staffAudit.correlationId} = ${audit.correlationId} AND ${staffAudit.kind} = 'CONTENT_CHANGE' AND ${staffAudit.appliedAt} IS NULL
-                ${liveStaffAuditParticipantJoins()}
                 LEFT JOIN ${questHistory}
                   ON ${questHistory.questId} = ${quest.id}
                   AND ${questHistory.questVersion} = ${entry.updatedAt}
@@ -637,42 +627,43 @@ export const executeDefinitionWriteForUpdate = (
                     ${quest.publicLocations} = ${input.data.publicLocations},
                     ${quest.content} = ${JSON.stringify(input.data.content)},
                     ${quest.updatedAt} = ${updatedAt},
-                    ${questHistory.questVersion} = ${updatedAt},
-                    ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
+                    ${questHistory.questVersion} = ${updatedAt}
                 WHERE ${quest.id} = ${entry.id}
                   AND ${quest.updatedAt} = ${entry.updatedAt}
               `);
 
 /** Update a content revision; restoring a defeated open raid advances its server-owned activation time. */
 export const updateQuestForUpdate = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   input: { data: import("@/validators/objectives").ZodQuestType },
   updatedAt: Date,
   entry: Pick<Quest, "id" | "updatedAt" | "raidBossCurrentHealth">,
-  audit: ContentAuditReceipt,
 ) => {
   const restoresOpenRaid =
     input.data.questType === "raid" &&
     input.data.content.objectives[0]?.task === "open_raid" &&
     (input.data.raidBossCurrentHealth ?? 0) > 0;
-  const data = {
-    ...input.data,
-    updatedAt,
-    ...(restoresOpenRaid &&
-    entry.raidBossCurrentHealth !== null &&
-    entry.raidBossCurrentHealth <= 0
-      ? { raidStartedAt: updatedAt }
-      : {}),
-  };
-  const where = and(
-    eq(quest.id, entry.id),
-    eq(quest.updatedAt, entry.updatedAt),
-    // Combat changes HP without changing the content revision. Pin the restart decision.
-    restoresOpenRaid
-      ? sql`${quest.raidBossCurrentHealth} <=> ${entry.raidBossCurrentHealth}`
-      : undefined,
-  );
-  return updateContentWithAudit(client, quest, data, where, audit);
+  return client
+    .update(quest)
+    .set({
+      ...input.data,
+      updatedAt,
+      ...(restoresOpenRaid &&
+      entry.raidBossCurrentHealth !== null &&
+      entry.raidBossCurrentHealth <= 0
+        ? { raidStartedAt: updatedAt }
+        : {}),
+    })
+    .where(
+      and(
+        eq(quest.id, entry.id),
+        eq(quest.updatedAt, entry.updatedAt),
+        // Combat changes HP without changing the content revision. Pin the restart decision.
+        restoresOpenRaid
+          ? sql`${quest.raidBossCurrentHealth} <=> ${entry.raidBossCurrentHealth}`
+          : undefined,
+      ),
+    );
 };
 
 /** Build the `questHistory` update for `update`, setting `endAt`, using predicates on `questId`, `completed`, `endAt`. */
@@ -766,14 +757,11 @@ export const insertQuestForClone = (
   questData: import("@/drizzle/schema").Quest,
 ) => client.insert(quest).values(questData);
 
-/** Delete only the captured quest revision. */
+/** Build the `quest` deletion for `delete`, using predicates on `id`. */
 export const deleteQuestForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string; updatedAt: Date },
-) =>
-  client
-    .delete(quest)
-    .where(and(eq(quest.id, input.id), eq(quest.updatedAt, input.updatedAt)));
+  input: { id: string },
+) => client.delete(quest).where(eq(quest.id, input.id));
 
 /** Build the `questHistory` deletion for `delete`, using predicates on `questId`. */
 export const deleteQuestHistoryForDelete = (
@@ -1012,20 +1000,7 @@ export const updateUserQuestData = (
   client: Pick<DrizzleClient, "update">,
   questData: import("@/validators/objectives").QuestTrackerType[],
   userId: string,
-  updatedAt?: Date,
-) =>
-  client
-    .update(userData)
-    .set({
-      questData,
-      ...(updatedAt ? { updatedAt: nextSnapshotSql(userData.updatedAt) } : {}),
-    })
-    .where(
-      and(
-        eq(userData.userId, userId),
-        updatedAt ? eq(userData.updatedAt, updatedAt) : undefined,
-      ),
-    );
+) => client.update(userData).set({ questData }).where(eq(userData.userId, userId));
 
 /** Build the `actionLog` insert for `deleteUserQuest`. */
 export const insertActionLogForDeleteUserQuest = (
@@ -1064,14 +1039,14 @@ export const selectVillageForUpdateRewards = (
 /** Build the `item` selection for `updateRewards`, using predicates on `canBeHunted`. */
 export const selectItemForUpdateRewards = (client: Pick<DrizzleClient, "select">) =>
   client
-    .select({ id: item.id, name: item.name, rarity: item.rarity, hidden: item.hidden })
+    .select({ id: item.id, name: item.name, rarity: item.rarity })
     .from(item)
     .where(eq(item.canBeHunted, true));
 
 /** Build the `item` selection for `updateRewards`, using predicates on `canBeGathered`. */
 export const selectItemForUpdateRewards2 = (client: Pick<DrizzleClient, "select">) =>
   client
-    .select({ id: item.id, name: item.name, rarity: item.rarity, hidden: item.hidden })
+    .select({ id: item.id, name: item.name, rarity: item.rarity })
     .from(item)
     .where(eq(item.canBeGathered, true));
 
@@ -1085,7 +1060,6 @@ export const selectItemForUpdateRewards3 = (
       id: item.id,
       name: item.name,
       rarity: item.rarity,
-      hidden: item.hidden,
       canStack: item.canStack,
       stackSize: item.stackSize,
     })
@@ -1099,7 +1073,7 @@ export const selectJutsuForUpdateRewards = (
   rewards: { reward_jutsus: string[] },
 ) =>
   client
-    .select({ id: jutsu.id, name: jutsu.name, hidden: jutsu.hidden })
+    .select({ id: jutsu.id, name: jutsu.name })
     .from(jutsu)
     .leftJoin(
       userJutsu,
@@ -1114,12 +1088,7 @@ export const selectBloodlineForUpdateRewards = (
   rewards: { reward_bloodlines: string[] },
 ) =>
   client
-    .select({
-      id: bloodline.id,
-      name: bloodline.name,
-      rank: bloodline.rank,
-      hidden: bloodline.hidden,
-    })
+    .select({ id: bloodline.id, name: bloodline.name, rank: bloodline.rank })
     .from(bloodline)
     .leftJoin(
       bloodlineRolls,
@@ -1155,9 +1124,8 @@ export const selectTitleForUpdateRewards = (
   client: Pick<DrizzleClient, "select">,
   user: { userId: string },
   rewards: { reward_titles: string[] },
-  lock = false,
-) => {
-  const query = client
+) =>
+  client
     .select({ id: title.id, name: title.name, effects: title.effects })
     .from(title)
     .leftJoin(
@@ -1165,18 +1133,15 @@ export const selectTitleForUpdateRewards = (
       and(eq(userTitle.titleId, title.id), eq(userTitle.userId, user.userId)),
     )
     .where(and(grantableTitleWhere(rewards.reward_titles), isNull(userTitle.userId)));
-  return lock ? query.for("update") : query;
-};
 
 /** Build the `sageMode` selection for `updateRewards`, using predicates on `id` and `userId`. */
 export const selectSageModeForUpdateRewards = (
   client: Pick<DrizzleClient, "select">,
   user: { userId: string },
   rewards: { reward_sage_modes: string[] },
-  lock = false,
-) => {
-  const query = client
-    .select({ id: sageMode.id, name: sageMode.name, hidden: sageMode.hidden })
+) =>
+  client
+    .select({ id: sageMode.id, name: sageMode.name })
     .from(sageMode)
     .leftJoin(
       sageModeRolls,
@@ -1191,8 +1156,6 @@ export const selectSageModeForUpdateRewards = (
         isNull(sageModeRolls.userId),
       ),
     );
-  return lock ? query.for("update") : query;
-};
 
 /**
  * Build the account portion of a processed reward using live increments and earned caps.
@@ -1236,27 +1199,13 @@ export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
   ...(rewards.reward_rank !== "NONE" ? { rank: rewards.reward_rank } : {}),
 });
 
-/** Apply live reward increments; an ordinary admission advances the snapshot even for asset-only payouts. */
+/** Build the `userData` update for `updateRewards`, using predicates on `userId`. */
 export const updateUserDataForUpdateRewards = (
   client: Pick<DrizzleClient, "update">,
   updatedUserData: Record<string, unknown>,
   user: { userId: string },
-  ordinaryOnly = false,
 ) =>
-  client
-    .update(userData)
-    .set({
-      ...updatedUserData,
-      ...(ordinaryOnly ? { updatedAt: nextSnapshotSql(userData.updatedAt) } : {}),
-    })
-    .where(
-      and(
-        eq(userData.userId, user.userId),
-        ordinaryOnly ? eq(userData.role, "USER") : undefined,
-        ordinaryOnly ? eq(userData.staffAccount, false) : undefined,
-        ordinaryOnly ? eq(userData.staffAuditTracked, false) : undefined,
-      ),
-    );
+  client.update(userData).set(updatedUserData).where(eq(userData.userId, user.userId));
 
 /** Read the capped balance after the separate reward payout has committed. */
 export const findQuestRewardSkillPoints = (
@@ -1778,9 +1727,6 @@ export const findUserPvpRewardState = (
 ) =>
   client.query.userData.findFirst({
     columns: {
-      role: true,
-      staffAccount: true,
-      staffAuditTracked: true,
       pvpExperience: true,
       weeklyPvpKills: true,
       weeklyPvpKillsAt: true,

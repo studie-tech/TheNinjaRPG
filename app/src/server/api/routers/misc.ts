@@ -73,10 +73,6 @@ import {
 } from "@/queries/sharedCooldown";
 import { findMembershipUserCache } from "@/queries/socialUserCache";
 import {
-  completeCurrencyAwardAudits,
-  insertCurrencyAwardAuditIntents,
-} from "@/queries/staffAudit";
-import {
   baseServerResponse,
   createTRPCRouter,
   errorResponse,
@@ -87,12 +83,7 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { AD_CLICK_ID_PATTERN, adClickConsentFor } from "@/server/utils/adConversions";
-import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
-import {
-  isStaffAuditConflict,
-  requireStaffAuditWrite,
-} from "@/server/utils/staffAudit";
 import {
   canAwardReputation,
   canEnableGlobalTavern,
@@ -435,7 +426,7 @@ export const miscRouter = createTRPCRouter({
       const admin = await fetchUser(ctx.drizzle, ctx.userId);
 
       // Guard checks section
-      if (admin.isBanned || !canAwardReputation(admin.role)) {
+      if (!canAwardReputation(admin.role)) {
         return errorResponse("Not authorized to award points");
       }
 
@@ -447,66 +438,24 @@ export const miscRouter = createTRPCRouter({
         return errorResponse("One or more users not found");
       }
 
-      // Currency columns store whole points; receipts and delivery use the same explicit rounding.
-      const reputationAmount = Math.round(input.reputationAmount ?? 0);
-      const moneyAmount = Math.round(input.moneyAmount ?? 0);
-      if (!(reputationAmount || moneyAmount))
-        return errorResponse("Choose a reward of at least one whole point or ryo");
       // Create rewards records for all users
       const rewardsToInsert = users.map((user) => ({
         id: nanoid(),
         awardedById: admin.userId,
         receiverId: user.userId,
-        reputationAmount,
-        moneyAmount,
+        reputationAmount: input.reputationAmount || 0,
+        moneyAmount: input.moneyAmount || 0,
         reason: input.reason,
       }));
 
-      // Variable receipt/reward inserts cannot be coupled to every recipient with a single UPDATE.
-      let credited: { rowsAffected: number };
-      try {
-        credited = await retryOnDeadlock(() =>
-          ctx.drizzle.transaction(async (tx) => {
-            const correlationId = nanoid();
-            const receipts = rewardsToInsert.map((reward) => ({
-              id: nanoid(),
-              sourceId: reward.id,
-              targetId: reward.receiverId,
-            }));
-            requireStaffAuditWrite(
-              (
-                await insertCurrencyAwardAuditIntents(tx, {
-                  actorId: admin.userId,
-                  actorRole: admin.role,
-                  correlationId,
-                  receipts,
-                  reputationAmount,
-                  moneyAmount,
-                  reason: input.reason,
-                })
-              ).rowsAffected,
-              users.length,
-            );
-            await insertUserRewardsForAwardReputation(tx, rewardsToInsert);
-            const result = await updateUserDataForAwardReputation(tx, {
-              ...input,
-              reputationAmount,
-              moneyAmount,
-            });
-            requireStaffAuditWrite(result.rowsAffected, users.length);
-            requireStaffAuditWrite(
-              (await completeCurrencyAwardAudits(tx, correlationId, admin.userId))
-                .rowsAffected,
-              users.length,
-            );
-            return result;
-          }),
-        );
-      } catch (error) {
-        if (isStaffAuditConflict(error))
-          return errorResponse("A reward participant changed. Refresh and retry.");
-        throw error;
-      }
+      // Execute both operations in parallel
+      const [, credited] = await Promise.all([
+        // Batch insert all rewards
+        insertUserRewardsForAwardReputation(ctx.drizzle, rewardsToInsert),
+
+        // Update all users in a single query
+        updateUserDataForAwardReputation(ctx.drizzle, input),
+      ]);
 
       return {
         success: true,

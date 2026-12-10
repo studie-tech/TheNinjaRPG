@@ -554,7 +554,6 @@ export const commitQuestObjectiveRewards = async (info: {
     questCounterField,
     questFinishedAt: farmRewardAt,
     reason: "QUEST",
-    auditSourceId: userQuest?.questId,
     // Opt in to the herbs_gathered tracker: this is the gathering-claim path and `user`
     // here is the fully-hydrated row (with quest relations).
     questUser: user,

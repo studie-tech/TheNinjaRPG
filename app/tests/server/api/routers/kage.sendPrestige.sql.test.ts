@@ -1,12 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import {
-  actionLog,
-  staffAudit,
-  storeUserIdAlias,
-  userData,
-  village,
-} from "@/drizzle/schema";
+import { actionLog, userData, village } from "@/drizzle/schema";
 import { kageRouter } from "@/server/api/routers/kage";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
@@ -29,7 +23,7 @@ const prestigeOf = async (userId: string) =>
 
 describeWithDatabase("Elder prestige transfers", () => {
   beforeEach(async () => {
-    await resetTables(actionLog, staffAudit, storeUserIdAlias, userData, village);
+    await resetTables(actionLog, userData, village);
     const db = await getTestDatabase();
     await db
       .insert(village)
@@ -60,18 +54,6 @@ describeWithDatabase("Elder prestige transfers", () => {
     ]);
   });
 
-  it("rejects fractional transfers before admitting a no-op receipt", async () => {
-    await expect(
-      (await callerFor(kageRouter, "elder")).sendKagePrestige({
-        kageId: "kage",
-        amount: 0.0000001,
-      }),
-    ).rejects.toThrow();
-    expect(await prestigeOf("elder")).toBe(100);
-    expect(await prestigeOf("kage")).toBe(0);
-    expect(await (await getTestDatabase()).query.staffAudit.findMany()).toHaveLength(0);
-  });
-
   it("only sends prestige to the village kage", async () => {
     const result = await (await callerFor(kageRouter, "elder")).sendKagePrestige({
       kageId: "villager",
@@ -82,39 +64,6 @@ describeWithDatabase("Elder prestige transfers", () => {
       villager: await prestigeOf("villager"),
       elder: await prestigeOf("elder"),
     }).toEqual({ success: false, villager: 0, elder: 100 });
-  });
-
-  it("publishes prestige received by staff with the same guarded transfer", async () => {
-    const db = await getTestDatabase();
-    await db
-      .update(userData)
-      .set({ staffAccount: true })
-      .where(eq(userData.userId, "kage"));
-    expect(
-      (
-        await (
-          await callerFor(kageRouter, "elder")
-        ).sendKagePrestige({ kageId: "kage", amount: 25 })
-      ).success,
-    ).toBe(true);
-    expect(await db.query.staffAudit.findFirst()).toMatchObject({
-      kind: "KAGE_PRESTIGE_TRANSFER",
-      actorId: "elder",
-      targetId: "kage",
-      isPublic: true,
-      appliedAt: expect.any(Date),
-      changes: expect.arrayContaining([
-        {
-          field: "villagePrestige",
-          party: "target",
-          effect: "delta",
-          before: null,
-          after: 25,
-        },
-      ]),
-    });
-    expect(await prestigeOf("elder")).toBe(75);
-    expect(await prestigeOf("kage")).toBe(25);
   });
 
   it("never overdraws the elder when two sends race", async () => {

@@ -212,9 +212,7 @@ describeWithDatabase("granted items join compatible backpack stacks", () => {
     expect(await stacks()).toEqual([3, 7]);
     expect(result.stacks).not.toContainEqual(expect.objectContaining({ id: "ores" }));
     const fresh = await grant([{ itemId: "ore", quantity: 3 }]);
-    expect(fresh.stacks).toEqual([
-      { id: "ores", itemId: "ore", quantity: 10, grantedQuantity: 3 },
-    ]);
+    expect(fresh.stacks).toEqual([{ id: "ores", itemId: "ore", quantity: 10 }]);
   });
 
   it("keeps grants out of a preloaded stack whose item changed", async () => {
@@ -260,9 +258,9 @@ describeWithDatabase("granted items join compatible backpack stacks", () => {
     expect(await stacks("pill")).toEqual([8]);
     expect(result.unstacked).toEqual([]);
     expect(result.stacks).toEqual([
-      { id: "pill-1", itemId: "pill", quantity: 8, grantedQuantity: 3 },
-      { id: "ore-1", itemId: "ore", quantity: 100, grantedQuantity: 5 },
-      { id: "ore-2", itemId: "ore", quantity: 45, grantedQuantity: 5 },
+      { id: "pill-1", itemId: "pill", quantity: 8 },
+      { id: "ore-1", itemId: "ore", quantity: 100 },
+      { id: "ore-2", itemId: "ore", quantity: 45 },
     ]);
   });
 

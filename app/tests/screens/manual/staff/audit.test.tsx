@@ -81,7 +81,7 @@ const selectStaff = (view: ReturnType<typeof render>, name = "Staff · Owner") =
 };
 
 it.each([undefined, "USER"])(
-  "hides the ledger and disables its queries without staff access (%s)",
+  "hides the audit and disables its queries without staff access (%s)",
   (role) => {
     vi.spyOn(requireRole, "useRequireRole").mockReturnValue({
       hasAccess: false,
@@ -94,9 +94,9 @@ it.each([undefined, "USER"])(
     expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   },
 );
-it("hides cached receipts and stops queries when staff access is revoked", () => {
+it("hides cached activity and stops queries when staff access is revoked", () => {
   const view = render(<StaffAuditScreen />);
-  selectStaff(view, "All staff activity");
+  selectStaff(view);
   vi.spyOn(requireRole, "useRequireRole").mockReturnValue({
     hasAccess: false,
     userData: { role: "USER", staffAccount: true } as never,
@@ -107,28 +107,31 @@ it("hides cached receipts and stops queries when staff access is revoked", () =>
   expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
 });
-it("starts with staff selection and keeps the ledger query idle until a staff member selects activity", () => {
+it("starts with staff selection and keeps the activity query idle until a staff member selects activity", () => {
   const view = render(<StaffAuditScreen />);
   expect(view.getByText("Staff audit")).toBeTruthy();
   expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
-  expect(view.queryByText(/No committed events match/)).toBeNull();
-  fireEvent.click(view.getByRole("button", { name: "About this ledger" }));
-  expect(view.getByText(/Historical text logs are incomplete/)).toBeTruthy();
+  expect(view.queryByText(/No retained records match/)).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "About these records" }));
+  expect(view.getByText(/Sources retain different amounts of history/)).toBeTruthy();
 });
-it("scopes receipts by stable staff identity and offers all staff activity", () => {
+it("scopes activity by stable identity and includes accounts without records", () => {
   const view = render(<StaffAuditScreen />);
   selectStaff(view);
   expect(query.mock.calls.at(-1)?.[0]).toMatchObject({ participantId: "staff" });
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
   expect(view.getByText("Staff’s activity")).toBeTruthy();
+  expect(view.getByText(/No retained records match/)).toBeTruthy();
   selectStaff(view, "Support · Staff account");
   expect(query.mock.calls.at(-1)?.[0]).toMatchObject({
     participantId: "staff-account",
   });
-  selectStaff(view, "All staff activity");
-  expect(query.mock.calls.at(-1)?.[0].participantId).toBeUndefined();
-  expect(view.getByRole("heading", { name: "All staff activity" })).toBeTruthy();
+  expect(view.getByText("Support’s activity")).toBeTruthy();
+  fireEvent.click(
+    view.getByRole("combobox", { name: "Staff member or staff account" }),
+  );
+  expect(view.queryByRole("option", { name: "All staff activity" })).toBeNull();
 });
 it("clears a selected identity removed by a successful staff-list refresh", () => {
   const view = render(<StaffAuditScreen />);
@@ -143,8 +146,6 @@ it("clears a selected identity removed by a successful staff-list refresh", () =
   expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();
   expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
   expect(view.queryByRole("heading", { name: "All staff activity" })).toBeNull();
-  selectStaff(view, "All staff activity");
-  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
 });
 it("preserves a selected identity while the staff list is loading or unavailable", () => {
   const view = render(<StaffAuditScreen />);
@@ -166,14 +167,13 @@ it("preserves a selected identity while the staff list is loading or unavailable
     expect(view.queryByRole("heading", { name: "All staff activity" })).toBeNull();
   }
 });
-it("recovers a failed staff picker without blocking the all-activity option", () => {
+it("recovers a failed staff picker while keeping activity disabled", () => {
   const retry = vi.fn();
   subjects.mockReturnValue({ isError: true, isFetching: false, refetch: retry });
   const view = render(<StaffAuditScreen />);
   fireEvent.click(view.getByRole("button", { name: "Try staff list again" }));
   expect(retry).toHaveBeenCalled();
-  selectStaff(view, "All staff activity");
-  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: true });
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
 });
 it("rejects reversed dates locally and exposes a way to reset filters", () => {
   const view = render(<StaffAuditScreen />);
@@ -230,12 +230,12 @@ it("refreshes the staff list before selection and both queries after selection",
   expect(refetchSubjects).toHaveBeenCalledTimes(2);
   expect(refetch).toHaveBeenCalledTimes(1);
 });
-it("shows recoverable loading errors without presenting an empty ledger as success", () => {
+it("shows recoverable loading errors without presenting an empty history as success", () => {
   query.mockReturnValue({ isPending: false, isError: true, refetch });
   const view = render(<StaffAuditScreen />);
   selectStaff(view);
   expect(view.getByRole("alert").textContent).toContain("Could not load");
-  expect(view.queryByText(/No committed events match/)).toBeNull();
+  expect(view.queryByText(/No retained records match/)).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Try again" }));
   expect(refetch).toHaveBeenCalled();
 });
@@ -272,390 +272,182 @@ it("keeps paging and retry disabled until an active refresh finishes", () => {
   expect(fetchNextPage).toHaveBeenCalledTimes(1);
   expect(refetch).toHaveBeenCalledTimes(1);
 });
-it("creates asset rows only while their receipt details are expanded", () => {
+
+it("shows source evidence, status and UTC time without claiming a completed transfer", () => {
+  const view = renderRecord({
+    kind: "AUCTION_OFFER",
+    source: "AuctionOffer",
+    status: "ACTIVE",
+    summary: "Offer of 500 ryo; delivery is not recorded by this offer.",
+  });
+  expect(view.getByText("Auction Offer")).toBeTruthy();
+  expect(view.getByText("Active")).toBeTruthy();
+  expect(view.getByText("AuctionOffer")).toBeTruthy();
+  expect(view.getByText(/delivery is not recorded/)).toBeTruthy();
+  expect(view.getByText("2026-12-09 12:00:00 UTC").getAttribute("datetime")).toBe(
+    "2026-12-09T12:00:00.000Z",
+  );
+  expect(view.queryByText(/committed|logging starts|backfilled/i)).toBeNull();
+});
+
+it("shows the first three safe facts while mounting full record details only on expansion", () => {
+  const view = renderRecord({
+    details: [
+      { label: "Amount", value: "500 ryo" },
+      { label: "Type", value: "bank" },
+      { label: "Role", value: "USER → OWNER" },
+      { label: "Additional evidence", value: "Details beyond the compact summary" },
+    ],
+  });
+  const details = view.getByText("Record details").closest("details")!;
+  expect(view.queryByText("bank-record-id")).toBeNull();
+  expect(view.getByText("500 ryo")).toBeTruthy();
+  expect(view.getByText("bank")).toBeTruthy();
+  expect(view.getByText("USER → OWNER")).toBeTruthy();
+  expect(view.queryByText("Details beyond the compact summary")).toBeNull();
+  details.open = true;
+  fireEvent(details, new window.Event("toggle"));
+  expect(view.getByText("bank-record-id")).toBeTruthy();
+  expect(view.getAllByText("500 ryo")).toHaveLength(2);
+  expect(view.getByText("Details beyond the compact summary")).toBeTruthy();
+  details.open = false;
+  fireEvent(details, new window.Event("toggle"));
+  expect(view.getByText("500 ryo")).toBeTruthy();
+  expect(view.queryByText("bank-record-id")).toBeNull();
+  expect(view.queryByText("Details beyond the compact summary")).toBeNull();
+});
+
+it("bounds the compact facts and preserves full values in their title", () => {
+  const value = "Long safe fact ".repeat(100);
+  const view = renderRecord({
+    details: Array.from({ length: 100 }, (_, index) => ({
+      label: `Fact ${index}`,
+      value: index === 0 ? value : String(index),
+    })),
+  });
+  const fact = view.getByText(value.trim()).parentElement!;
+  expect(fact.getAttribute("title")).toBe(`Fact 0: ${value}`);
+  expect(fact.classList.contains("line-clamp-2")).toBe(true);
+  expect(view.container.querySelectorAll("article dd")).toHaveLength(3);
+  expect(view.queryByText("Fact 3:")).toBeNull();
+});
+
+it("renders only the public evidence fields rather than arbitrary record payloads", () => {
+  const event = {
+    ...record(),
+    reason: "private support request",
+    paymentReference: "private payment reference",
+    security: "private security data",
+  };
+  query.mockReturnValue(result([event]));
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  const details = view.getByText("Record details").closest("details")!;
+  details.open = true;
+  fireEvent(details, new window.Event("toggle"));
+  expect(
+    view.queryByText(
+      /private support request|private payment reference|private security data/,
+    ),
+  ).toBeNull();
+  expect(view.queryByText(/correlation|policy|receipt/i)).toBeNull();
+});
+
+it("links only attributed accounts using their current names", () => {
+  const view = renderRecord({
+    actorId: "staff",
+    actorName: "Staff",
+    targetId: "player",
+    targetName: "Player",
+  });
+  expect(view.getByRole("link", { name: "Staff" }).getAttribute("href")).toBe(
+    "/userid/staff",
+  );
+  expect(view.getByRole("link", { name: "Player" }).getAttribute("href")).toBe(
+    "/userid/player",
+  );
+});
+
+it("leaves missing attribution unlinked", () => {
+  const view = renderRecord({
+    actorId: null,
+    targetId: null,
+    actorName: null,
+    targetName: null,
+  });
+  expect(view.container.querySelectorAll("article a")).toHaveLength(0);
+});
+
+it("paginates retained records with the opaque source cursor", () => {
+  const fetchNextPage = vi.fn();
+  const cursor = {
+    at: "2026-12-09T12:00:00.000Z",
+    source: "BankTransfers",
+    id: "bank-record-id",
+  };
+  const page = { data: [record()], nextCursor: cursor };
   query.mockReturnValue({
+    ...result([]),
+    data: { pages: [page] },
+    hasNextPage: true,
+    fetchNextPage,
+  });
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  expect(query.mock.calls.at(-1)?.[1].getNextPageParam(page)).toBe(cursor);
+  fireEvent.click(view.getByRole("button", { name: "Load more events" }));
+  expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  query.mockReturnValue({
+    ...result([]),
     data: {
       pages: [
+        page,
         {
-          data: [
-            {
-              id: "receipt-id",
-              correlationId: "correlation-id",
-              kind: "ITEM_ADJUSTMENT",
-              actorName: "Staff",
-              targetName: "Player",
-              appliedAt: new Date("2026-12-09T12:00:00Z"),
-              changes: [],
-              assets: [
-                {
-                  type: "item",
-                  name: "Test blade",
-                  operation: "adjust",
-                  definitionId: "blade-definition",
-                  instanceId: "blade-copy",
-                  quantity: 1,
-                },
-              ],
-            },
-          ],
+          data: [record({ id: "older-record", summary: "Older retained record" })],
           nextCursor: null,
         },
       ],
     },
-    isPending: false,
-    isError: false,
-    refetch,
+    hasNextPage: false,
   });
+  view.rerender(<StaffAuditScreen />);
+  expect(view.getByText("Recorded bank transfer")).toBeTruthy();
+  expect(view.getByText("Older retained record")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Load more events" })).toBeNull();
+});
+
+it("filters by activity source while preserving the selected account", async () => {
   const view = render(<StaffAuditScreen />);
   selectStaff(view);
-  expect(view.getByText("Test blade: 1 affected by adjustment")).toBeTruthy();
-  const details = view.getByText("Receipt and asset details (1)").closest("details");
-  if (!details) throw new Error("Expected receipt disclosure");
-  expect(view.getByText("receipt-id")).toBeTruthy();
-  expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
-
-  details.open = true;
-  fireEvent(details, new window.Event("toggle"));
-  expect(view.getByText(/Definition: blade-definition/)).toBeTruthy();
-  expect(view.getByText(/Copy: blade-copy/)).toBeTruthy();
-
-  details.open = false;
-  fireEvent(details, new window.Event("toggle"));
-  expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
-  expect(view.getByText("receipt-id")).toBeTruthy();
-});
-
-it("summarizes large grants using delivered quantities without mounting copy rows", () => {
-  const view = renderReceipt({
-    kind: "WAREHOUSE_WITHDRAWAL",
-    assets: Array.from({ length: 2000 }, (_, index) => ({
-      type: "item",
-      name: "Test blade",
-      operation: "grant",
-      definitionId: "blade-definition",
-      instanceId: `blade-copy-${index}`,
-      quantity: 2,
-      quantityBefore: 7,
-      quantityAfter: 9,
-      party: "target",
-    })),
-  });
-  expect(view.getByText("Test blade: 4,000 granted to Player")).toBeTruthy();
-  expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
-  expect(view.queryByText(/Copy: blade-copy-/)).toBeNull();
-  expect(view.container.querySelectorAll("article p").length).toBe(1);
-});
-
-it("limits visible asset summaries while keeping all definitions in expanded details", () => {
-  const view = renderReceipt({
-    assets: ["Blade", "Potion", "Scroll", "Armor"].map((name) => ({
-      type: "item",
-      name,
-      operation: "grant",
-      definitionId: `${name}-definition`,
-      instanceId: `${name}-copy`,
-      quantity: 1,
-    })),
-  });
-  expect(view.getByText("Blade: 1 granted · Potion: 1 granted · +2 more")).toBeTruthy();
-  expect(view.queryByText(/Scroll: 1 granted/)).toBeNull();
-  const details = view.getByText("Receipt and asset details (4)").closest("details")!;
-  details.open = true;
-  fireEvent(details, new window.Event("toggle"));
-  expect(view.getByText("Scroll: 1 granted")).toBeTruthy();
-  expect(view.getByText(/Copy: Armor-copy/)).toBeTruthy();
-});
-
-it.each([
-  {
-    kind: "ITEM_MERGE",
-    quantities: [
-      [1, 1],
-      [0, 0],
-    ],
-    summary: "1 stack → 1 stack",
-    units: "1 unit",
-  },
-  {
-    kind: "ITEM_SPLIT",
-    quantities: [
-      [6, 2],
-      [0, 4],
-    ],
-    summary: "1 stack → 2 stacks",
-    units: "6 units",
-  },
-  {
-    kind: "ITEM_MERGE",
-    quantities: [
-      [2, 6],
-      [4, 0],
-    ],
-    summary: "2 stacks → 1 stack",
-    units: "6 units",
-  },
-])(
-  "shows conserved units and stack counts for $kind",
-  ({ kind, quantities, summary, units }) => {
-    const view = renderReceipt({
-      kind,
-      assets: quantities.map(([before, after], index) => ({
-        type: "item",
-        name: "Test blade",
-        operation: before === 0 ? "grant" : "adjust",
-        definitionId: "blade-definition",
-        instanceId: `blade-copy-${index}`,
-        quantity: after! - before!,
-        quantityBefore: before,
-        quantityAfter: after,
-      })),
-    });
-    expect(view.getByText(`Test blade: ${units}, ${summary}`)).toBeTruthy();
-    expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
-  },
-);
-
-it.each([
-  {
-    part: "first",
-    quantities: Array.from({ length: 2000 }, (_, index) => [1, index === 0 ? 2001 : 0]),
-    units: 2001,
-    inputs: 2001,
-    outputs: 1,
-  },
-  { part: "last", quantities: [[1, 0]], units: 2001, inputs: 2001, outputs: 1 },
-  {
-    part: "balanced",
-    quantities: Array.from({ length: 2000 }, () => [10, 10]),
-    units: 20010,
-    inputs: 2002,
-    outputs: 2001,
-  },
-])(
-  "shows full merge totals for an isolated $part partial receipt without loading its siblings",
-  ({ quantities, units, inputs, outputs }) => {
-    const view = renderReceipt({
-      kind: "ITEM_MERGE",
-      changes: [
-        { field: "quantity", before: units, after: units },
-        { field: "inventory", before: inputs, after: outputs },
-        { field: "money", effect: "delta", before: null, after: 2 },
-      ],
-      assets: quantities.map(([before, after], index) => ({
-        type: "item",
-        name: "Test blade",
-        operation: "adjust",
-        definitionId: "blade-definition",
-        instanceId: `blade-copy-${index}`,
-        quantity: after! - before!,
-        quantityBefore: before,
-        quantityAfter: after,
-      })),
-    });
-    expect(
-      view.getByText(
-        `Test blade: merge total ${units.toLocaleString("en-US")} units, ${inputs.toLocaleString("en-US")} stacks → ${outputs.toLocaleString("en-US")} ${outputs === 1 ? "stack" : "stacks"} (partial receipt)`,
-      ),
-    ).toBeTruthy();
-    expect(view.container.querySelectorAll("article p").length).toBe(1);
-    expect(view.getByText("Pocket ryo").closest("li")!.textContent).toBe(
-      "Pocket ryo: +2",
-    );
-    expect(view.container.querySelectorAll("article li").length).toBe(1);
-    expect(view.queryByText(/Copy: blade-copy-/)).toBeNull();
-    const details = view
-      .getByText(`Receipt and asset details (${quantities.length})`)
-      .closest("details")!;
-    details.open = true;
-    fireEvent(details, new window.Event("toggle"));
-    expect(view.getByText(/Copy: blade-copy-0$/)).toBeTruthy();
-  },
-);
-
-it.each([
-  {
-    operation: "remove" as const,
-    description: "removed from Staff",
-    party: "actor" as const,
-  },
-  {
-    operation: "adjust" as const,
-    description: "affected by adjustment for Player",
-    party: "target" as const,
-  },
-  {
-    operation: "grant" as const,
-    description: "granted to Player",
-    party: "target" as const,
-  },
-  {
-    operation: "transfer" as const,
-    description: "transferred to Staff",
-    party: "actor" as const,
-  },
-])(
-  "describes the $operation party in the summary and full receipt",
-  ({ operation, description, party }) => {
-    const view = renderReceipt({
-      assets: [
-        {
-          type: "item",
-          name: "Test blade",
-          operation,
-          party,
-          quantity: 3,
-          definitionId: "blade",
-          instanceId: "copy",
-        },
-      ],
-    });
-    expect(view.getByText(`Test blade: 3 ${description}`)).toBeTruthy();
-    const details = view.getByText("Receipt and asset details (1)").closest("details")!;
-    details.open = true;
-    fireEvent(details, new window.Event("toggle"));
-    expect(view.getAllByText(`Test blade: 3 ${description}`)).toHaveLength(2);
-  },
-);
-
-it("uses generic asset types for unnamed fingerprints and retains deleted participants without links", () => {
-  const view = renderReceipt({
-    actorId: null,
-    targetId: null,
-    actorName: "Deleted player",
-    targetName: "Deleted player",
-    assets: [
-      {
-        type: "bloodlineReskin",
-        operation: "remove",
-        definitionId: "hidden-fingerprint",
-        instanceId: null,
-        quantity: -1,
-        party: "actor",
-      },
-    ],
-  });
-  expect(
-    view.getByText("Bloodline reskin: 1 removed from Deleted player"),
-  ).toBeTruthy();
-  expect(view.getAllByText("Deleted player")).toHaveLength(2);
-  expect(
-    view.getAllByText("Deleted player").map((name) => name.parentElement!.textContent),
-  ).toEqual(["Deleted player (Owner)", "Deleted player (User)"]);
-  expect(view.container.querySelectorAll("article a")).toHaveLength(0);
-  expect(view.queryByText(/hidden-fingerprint/)).toBeNull();
-  const details = view.getByText("Receipt and asset details (1)").closest("details")!;
-  details.open = true;
-  fireEvent(details, new window.Event("toggle"));
-  expect(
-    view.getAllByText("Bloodline reskin: 1 removed from Deleted player"),
-  ).toHaveLength(2);
-});
-
-it("shows system fulfillment without a human account role", () => {
-  const view = renderReceipt({
-    kind: "PURCHASE_BENEFIT",
-    actorId: null,
-    actorName: "Game system",
-    actorRole: "USER",
-  });
-  expect(view.getByText("Game system").parentElement!.textContent).toBe("Game system");
-  expect(view.getByRole("link", { name: "Player" }).parentElement!.textContent).toBe(
-    "Player (User)",
+  fireEvent.click(view.getByRole("button", { name: "Filter" }));
+  fireEvent.click(view.getByText("All event types"));
+  fireEvent.click(view.getByRole("option", { name: "Recruitment" }));
+  await waitFor(() =>
+    expect(query.mock.calls.at(-1)?.[0]).toMatchObject({
+      participantId: "staff",
+      kind: "RECRUITMENT",
+    }),
   );
 });
 
-it("distinguishes currency paid from positive grants and auction sale prices", () => {
-  const view = renderReceipt({
-    changes: [
-      {
-        field: "reputationPoints",
-        effect: "price",
-        party: "actor",
-        before: null,
-        after: 20,
-      },
-      { field: "money", effect: "price", party: "actor", before: null, after: 100 },
-      {
-        field: "reputationPoints",
-        effect: "delta",
-        party: "target",
-        before: null,
-        after: 20,
-      },
-      { field: "money", effect: "delta", party: "target", before: null, after: 100 },
-      { field: "auctionPrice", effect: "price", before: null, after: 200 },
-    ],
-  });
-  expect(view.getByText("Reputation points paid").closest("li")!.textContent).toBe(
-    "Reputation points paid (Staff): 20",
+it("switches the query identity without carrying another account's records into the selection", () => {
+  query.mockImplementation((input) =>
+    input.participantId === "staff"
+      ? result([record()])
+      : { ...result([]), isPending: true },
   );
-  expect(view.getByText("Pocket ryo paid").closest("li")!.textContent).toBe(
-    "Pocket ryo paid (Staff): 100",
-  );
-  expect(view.getByText("Reputation points").closest("li")!.textContent).toBe(
-    "Reputation points (Player): +20",
-  );
-  expect(view.getByText("Pocket ryo").closest("li")!.textContent).toBe(
-    "Pocket ryo (Player): +100",
-  );
-  expect(view.getByText("Sale price").closest("li")!.textContent).toBe(
-    "Sale price: 200",
-  );
-});
-
-/** Render a committed receipt through the public screen and its staff picker. */
-function renderReceipt(overrides: Partial<AuditEntry>) {
-  const event: AuditEntry = {
-    id: "receipt-id",
-    correlationId: "correlation-id",
-    kind: "REWARD_GRANT",
-    sourceId: null,
-    actorId: "staff",
-    targetId: "player",
-    actorName: "Staff",
-    targetName: "Player",
-    actorRole: "OWNER",
-    targetRole: "USER",
-    actorStaffAccount: false,
-    targetStaffAccount: false,
-    policyVersion: "staff-audit-v1",
-    appliedAt: new Date("2026-12-09T12:00:00Z"),
-    changes: [],
-    assets: [],
-    ...overrides,
-  };
-  query.mockReturnValue({
-    data: { pages: [{ data: [event], nextCursor: null }] },
-    isPending: false,
-    isError: false,
-    refetch,
-  });
   const view = render(<StaffAuditScreen />);
   selectStaff(view);
-  return view;
-}
-
-type AuditEntry = RouterOutputs["staffAudit"]["getEvents"]["data"][number];
-
-it("keeps an account whose ID is all distinct from all staff activity", () => {
-  subjects.mockReturnValue({
-    isSuccess: true,
-    refetch: refetchSubjects,
-    data: [{ userId: "all", username: "Special", role: "USER", staffAccount: true }],
-  });
-  const view = render(<StaffAuditScreen />);
-  selectStaff(view, "Special · Staff account");
-  expect(query.mock.calls.at(-1)?.[0].participantId).toBe("all");
-  expect(view.getByRole("heading", { name: "Special’s activity" })).toBeTruthy();
-  selectStaff(view, "All staff activity");
-  expect(query.mock.calls.at(-1)?.[0].participantId).toBeUndefined();
+  expect(view.getByText("Recorded bank transfer")).toBeTruthy();
+  selectStaff(view, "Support · Staff account");
+  expect(query.mock.calls.at(-1)?.[0].participantId).toBe("staff-account");
+  expect(query.mock.calls.at(-1)?.[1].placeholderData).toBeUndefined();
+  expect(view.queryByText("Recorded bank transfer")).toBeNull();
+  expect(view.getByText("Loading recorded activity")).toBeTruthy();
 });
+
 it.each([
-  {
-    field: "search",
-    label: "Player, source, correlation or copy ID",
-    value: "fresh-copy",
-  },
+  { field: "search", label: "Record or related ID", value: "bank-record" },
   { field: "startDate", label: "From (UTC)", value: "2026-12-01" },
   { field: "endDate", label: "Through (UTC)", value: "2026-12-10" },
 ])(
@@ -679,3 +471,40 @@ it.each([
     expect(refetch).toHaveBeenCalledTimes(1);
   },
 );
+
+/** Retained source records carry their actual status rather than synthesized delivery facts. */
+function record(overrides: Partial<AuditEntry> = {}): AuditEntry {
+  return {
+    id: "BankTransfers:bank-record-id",
+    sourceId: "bank-record-id",
+    source: "BankTransfers",
+    kind: "BANK_TRANSFER",
+    at: new Date("2026-12-09T12:00:00Z"),
+    status: "RECORDED",
+    summary: "Recorded bank transfer",
+    actorId: "staff",
+    targetId: "player",
+    actorName: "Staff",
+    targetName: "Player",
+    details: [],
+    ...overrides,
+  };
+}
+
+function result(data: AuditEntry[]) {
+  return {
+    data: { pages: [{ data, nextCursor: null }] },
+    isPending: false,
+    isError: false,
+    refetch,
+  };
+}
+
+function renderRecord(overrides: Partial<AuditEntry>) {
+  query.mockReturnValue(result([record(overrides)]));
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  return view;
+}
+
+type AuditEntry = RouterOutputs["staffAudit"]["getEvents"]["data"][number];

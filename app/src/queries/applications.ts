@@ -7,6 +7,7 @@ import type {
   StaffApplicationState,
   StaffApplicationTargetRole,
   StaffApprovalGroup,
+  UserRole,
 } from "@/drizzle/constants";
 import { staffApplication } from "@/drizzle/schema";
 import { userSummaryColumns } from "@/queries/userColumns";
@@ -151,6 +152,29 @@ export const listStaffApplicationApprovalForApprove = (
     where: eq(staffApplicationApproval.applicationId, input.id),
   });
 
+/** Build the `userData` update for `approve`, setting `role`, using predicates on `userId`. */
+export const updateUserDataForApprove = (
+  client: Pick<DrizzleClient, "update">,
+  app: {
+    targetRole: UserRole;
+    applicantUserId: string;
+  },
+) =>
+  client
+    .update(userData)
+    .set({ role: app.targetRole })
+    .where(eq(userData.userId, app.applicantUserId));
+
+/** Build the `staffApplication` update for `approve`, setting `state` and `updatedAt`, using predicates on `id`. */
+export const updateStaffApplicationForApprove = (
+  client: Pick<DrizzleClient, "update">,
+  app: { id: string },
+) =>
+  client
+    .update(staffApplication)
+    .set({ state: "APPROVED", updatedAt: new Date() })
+    .where(eq(staffApplication.id, app.id));
+
 /** Build the `staffApplication` update for `approve`, setting `state` and `updatedAt`, using predicates on `id`. */
 export const updateStaffApplicationForApprove2 = (
   client: Pick<DrizzleClient, "update">,
@@ -178,10 +202,14 @@ export const insertStaffApplicationApprovalForReject = (
       state: "REJECTED",
     })
     .onDuplicateKeyUpdate({
-      set: { state: "REJECTED", approverUserId: user.userId, group: rejectionGroup },
+      set: {
+        state: "REJECTED",
+        approverUserId: user.userId,
+        group: rejectionGroup,
+      },
     });
 
-/** Set the rejection while the caller holds the application's promotion lock. */
+/** Build the `staffApplication` update for `reject`, setting `state` and `updatedAt`, using predicates on `id`. */
 export const updateStaffApplicationForReject = (
   client: Pick<DrizzleClient, "update">,
   app: { id: string },
@@ -190,14 +218,3 @@ export const updateStaffApplicationForReject = (
     .update(staffApplication)
     .set({ state: "REJECTED", updatedAt: new Date() })
     .where(eq(staffApplication.id, app.id));
-
-/** Serialize a rejection's inserted vote with the promotion statement's application lock. */
-export const lockApplicationForRejection = (
-  client: Pick<DrizzleClient, "select">,
-  id: string,
-) =>
-  client
-    .select({ state: staffApplication.state })
-    .from(staffApplication)
-    .where(eq(staffApplication.id, id))
-    .for("update");

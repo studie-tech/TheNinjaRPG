@@ -79,7 +79,6 @@ import type {
 } from "@/validators/resourceSilos";
 import type { ObjectiveRewardType, PendingRewardChoice } from "@/validators/rewards";
 import type { SpriteWardrobe } from "@/validators/spriteWardrobe";
-import type { StaffAuditAssets, StaffAuditChanges } from "@/validators/staffAudit";
 import type { TitleEffect } from "@/validators/title";
 import type { EventTournamentState } from "@/validators/tournament";
 import type { CraftingQueueMaterial } from "@/validators/train";
@@ -3006,47 +3005,6 @@ export const actionLog = mysqlTable(
 );
 export type ActionLog = InferSelectModel<typeof actionLog>;
 
-/** Committed gameplay facts survive account deletion with participant identities unlinked. */
-export const staffAudit = mysqlTable(
-  "StaffAudit",
-  {
-    id: varchar("id", { length: 191 }).primaryKey().notNull(),
-    correlationId: varchar("correlationId", { length: 191 }).notNull(),
-    kind: varchar("kind", { length: 64 }).notNull(),
-    sourceId: varchar("sourceId", { length: 191 }),
-    actorId: varchar("actorId", { length: 191 }),
-    targetId: varchar("targetId", { length: 191 }),
-    actorName: varchar("actorName", { length: 191 }).notNull(),
-    targetName: varchar("targetName", { length: 191 }).notNull(),
-    actorRole: mysqlEnum("actorRole", consts.UserRoles).notNull(),
-    targetRole: mysqlEnum("targetRole", consts.UserRoles),
-    actorStaffAccount: boolean("actorStaffAccount").notNull(),
-    targetStaffAccount: boolean("targetStaffAccount").notNull(),
-    isPublic: boolean("isPublic").notNull(),
-    policyVersion: varchar("policyVersion", { length: 32 })
-      .default("staff-audit-v1")
-      .notNull(),
-    changes: json("changes").$type<StaffAuditChanges>().notNull(),
-    assets: json("assets").$type<StaffAuditAssets>().notNull(),
-    privateReason: text("privateReason").notNull(),
-    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
-      .default(sql`(CURRENT_TIMESTAMP(3))`)
-      .notNull(),
-    appliedAt: datetime("appliedAt", { mode: "date", fsp: 3 }),
-  },
-  (table) => [
-    index("StaffAudit_public_applied_id_idx").on(
-      table.isPublic,
-      table.appliedAt,
-      table.id,
-    ),
-    index("StaffAudit_actor_applied_idx").on(table.actorId, table.appliedAt),
-    index("StaffAudit_target_applied_idx").on(table.targetId, table.appliedAt),
-    index("StaffAudit_correlation_idx").on(table.correlationId),
-    index("StaffAudit_source_idx").on(table.sourceId),
-  ],
-);
-
 export const actionLogRelations = relations(actionLog, ({ one }) => ({
   user: one(userData, {
     fields: [actionLog.userId],
@@ -3570,8 +3528,6 @@ export const userData = mysqlTable(
       .default(0)
       .notNull(),
     staffAccount: boolean("staffAccount").default(false).notNull(),
-    // Audit eligibility survives role changes so temporary demotion cannot hide benefits.
-    staffAuditTracked: boolean("staffAuditTracked").default(false).notNull(),
     rankedLp: int("rankedLp").default(0).notNull(),
     rankedBattles: int("rankedBattles").default(0).notNull(),
     rankedWins: int("rankedWins").default(0).notNull(),
@@ -3661,9 +3617,6 @@ export const userData = mysqlTable(
       rankIdx: index("UserData_rank_idx").on(table.rank),
       isElderIdx: index("UserData_isElder_idx").on(table.isElder),
       roleIdx: index("UserData_role_idx").on(table.role),
-      staffAuditTrackedIdx: index("UserData_staffAuditTracked_idx").on(
-        table.staffAuditTracked,
-      ),
       clanIdIdx: index("UserData_clanId_idx").on(table.clanId),
       anbuIdIdx: index("UserData_anbuId_idx").on(table.anbuId),
       questPartyIdIdx: index("UserData_questPartyId_idx").on(table.questPartyId),
@@ -5780,8 +5733,6 @@ export const imageRelations = relations(conceptImage, ({ many, one }) => ({
 export const bankTransfers = mysqlTable(
   "BankTransfers",
   {
-    receiptId: varchar("receiptId", { length: 191 }),
-    completedAt: datetime("completedAt", { mode: "date", fsp: 3 }),
     senderId: varchar("senderId", { length: 191 }).notNull(),
     receiverId: varchar("receiverId", { length: 191 }).notNull(),
     amount: bigint("amount", { mode: "number" }).notNull(),
@@ -5793,7 +5744,6 @@ export const bankTransfers = mysqlTable(
   (table) => {
     return {
       receiverIdIdx: index("BankTransfers_receiverId_idx").on(table.receiverId),
-      receiptIdKey: uniqueIndex("BankTransfers_receiptId_key").on(table.receiptId),
       senderReceiverIdx: index("BankTransfers_senderId_receiverId_idx").on(
         table.senderId,
         table.receiverId,

@@ -22,7 +22,6 @@ import { type FederalStatus, FederalStatuses } from "@/drizzle/constants";
 import {
   paypalSubscription,
   paypalTransaction,
-  staffAudit,
   storeEntitlementRevocation,
   storeEntitlementState,
   storePurchase,
@@ -35,7 +34,6 @@ import {
 } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
 import { nextSnapshotSql } from "@/queries/concurrency";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import {
   completedQuestHistoryRelation,
@@ -241,32 +239,38 @@ export const selectStorePurchaseForReconcileStorePurchaseOwner = (
  * predicates on `id`, `userId`, `originalUserId`.
  */
 export const updateStorePurchaseForReconcileStorePurchaseOwner = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   resolvedUserId: string,
   canonicalOriginalUserId: string,
-  shouldAccept: boolean,
+  shouldAccept: false | true,
   receipt: {
-    acceptedAt: Date | null;
+    acceptedAt: null | Date;
     id: string;
     userId: string;
     originalUserId: string;
   },
-  auditId: string | null,
-  requiresAudit: boolean,
 ) =>
-  client.execute(sql`UPDATE ${storePurchase}
-  LEFT JOIN (${staffAudit} ${liveStaffAuditParticipantJoins()}) ON ${staffAudit.id} = ${auditId}
-    AND ${staffAudit.targetId} = ${resolvedUserId} AND ${staffAudit.appliedAt} IS NULL
-  SET ${storePurchase.userId} = ${resolvedUserId}, ${storePurchase.originalUserId} = ${canonicalOriginalUserId},
-    ${storePurchase.acceptedAt} = ${shouldAccept ? sql.param(receipt.acceptedAt ?? new Date(), storePurchase.acceptedAt) : sql`NULL`},
-    ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE ${storePurchase.id} = ${receipt.id} AND ${storePurchase.userId} = ${receipt.userId}
-    AND ${storePurchase.originalUserId} = ${receipt.originalUserId}
-    AND ${receipt.acceptedAt ? eq(storePurchase.acceptedAt, receipt.acceptedAt) : isNull(storePurchase.acceptedAt)}
-    AND (${!requiresAudit} OR ${staffAudit.id} IS NOT NULL OR NOT EXISTS (
-      SELECT 1 FROM ${userData} recipient WHERE recipient.userId = ${resolvedUserId}
-      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} retired WHERE retired.oldUserId = recipient.userId)
-    ))`);
+  client
+    .update(storePurchase)
+    .set({
+      userId: resolvedUserId,
+      originalUserId: canonicalOriginalUserId,
+      // Acceptance follows the current owner, not the account which happened to own
+      // the receipt when it was inserted. This lets a sandbox entitlement stop at an
+      // ordinary account and become eligible again if RevenueCat restores it to the
+      // allowlisted review account later.
+      acceptedAt: shouldAccept ? (receipt.acceptedAt ?? new Date()) : null,
+    })
+    .where(
+      and(
+        eq(storePurchase.id, receipt.id),
+        eq(storePurchase.userId, receipt.userId),
+        eq(storePurchase.originalUserId, receipt.originalUserId),
+        receipt.acceptedAt
+          ? eq(storePurchase.acceptedAt, receipt.acceptedAt)
+          : isNull(storePurchase.acceptedAt),
+      ),
+    );
 
 /**
  * Build the `storeEntitlementState` lookup for `retireIfExpired`, selecting only
@@ -413,15 +417,12 @@ export const executeResultForApplyStorePurchase = (
   client: Pick<DrizzleClient, "execute">,
   reps: { reputationPoints: 20 | 8 | 49 | 164 | 407 },
   grant: { transactionId: string },
-  auditId: string,
 ) =>
   client.execute(sql`
           UPDATE ${userData}
           INNER JOIN ${storePurchase}
             ON ${storePurchase.userId} = ${userData.userId}
-          INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND ${staffAudit.targetId} = ${storePurchase.userId} AND ${staffAudit.appliedAt} IS NULL
-          ${liveStaffAuditParticipantJoins()}
-          SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${storePurchase.grantedAt} = CURRENT_TIMESTAMP(3),
+          SET ${storePurchase.grantedAt} = CURRENT_TIMESTAMP(3),
               ${userData.reputationPoints} = ${userData.reputationPoints} + ${reps.reputationPoints},
               ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} + ${reps.reputationPoints}
           WHERE ${storePurchase.transactionId} = ${grant.transactionId}
@@ -436,16 +437,12 @@ export const executeResultForApplyStorePurchase2 = (
   rankOf: (status: FederalStatus) => number,
   federal: { federalStatus: undefined | Exclude<FederalStatus, "NONE"> } | undefined,
   grant: { transactionId: string },
-  auditId: string,
-  expectedExpiresAt: Date | null,
 ) =>
   client.execute(sql`
           UPDATE ${userData}
           INNER JOIN ${storePurchase}
             ON ${storePurchase.userId} = ${userData.userId}
-          INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId} AND ${staffAudit.targetId} = ${storePurchase.userId} AND ${staffAudit.appliedAt} IS NULL
-          ${liveStaffAuditParticipantJoins()}
-          SET ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${storePurchase.grantedAt} = CURRENT_TIMESTAMP(3),
+          SET ${storePurchase.grantedAt} = CURRENT_TIMESTAMP(3),
               ${userData.federalStatus} = CASE
                 WHEN ${userFederalRankSql()} < ${rankOf(federal?.federalStatus ?? "NONE") + 1}
                 THEN ${federal?.federalStatus ?? "NONE"}
@@ -455,7 +452,6 @@ export const executeResultForApplyStorePurchase2 = (
             AND ${storePurchase.grantedAt} IS NULL
             AND ${storePurchase.acceptedAt} IS NOT NULL
             AND ${storePurchase.revokedAt} IS NULL
-            AND ${storePurchase.expiresAt} <=> ${sql.param(expectedExpiresAt, storePurchase.expiresAt)}
             AND (${storePurchase.expiresAt} IS NULL OR ${storePurchase.expiresAt} > CURRENT_TIMESTAMP(3))
             AND NOT EXISTS (
               SELECT 1 FROM ${storeEntitlementState}
@@ -525,13 +521,7 @@ export const findStorePurchaseForApplyStoreExtension = (
   isSandbox: false | true,
 ) =>
   client.query.storePurchase.findFirst({
-    columns: {
-      id: true,
-      userId: true,
-      revokedAt: true,
-      expiresAt: true,
-      purchasedAt: true,
-    },
+    columns: { id: true, userId: true, revokedAt: true },
     where: and(
       eq(storePurchase.transactionId, extension.transactionId),
       eq(storePurchase.store, extension.store),
@@ -549,13 +539,7 @@ export const listStorePurchaseForApplyStoreExtension = (
   isSandbox: false | true,
 ) =>
   client.query.storePurchase.findMany({
-    columns: {
-      id: true,
-      userId: true,
-      purchasedAt: true,
-      revokedAt: true,
-      expiresAt: true,
-    },
+    columns: { id: true, userId: true, purchasedAt: true, revokedAt: true },
     where: and(
       inArray(storePurchase.userId, possibleOwners),
       eq(storePurchase.store, extension.store),
@@ -592,23 +576,16 @@ export const listStorePurchaseForApplyStoreExtension2 = (
 
 /** Build the `storePurchase` update for `applyStoreExtension`, setting `expiresAt`, using predicates on `id`. */
 export const updateStorePurchaseForApplyStoreExtension = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   extension: { expirationAt: Date },
-  receipt: { id: string; userId: string; expiresAt: Date | null },
-  auditId: string | null,
+  receipt: { id: string },
 ) =>
-  client.execute(sql`UPDATE ${storePurchase}
-  LEFT JOIN (${staffAudit} ${liveStaffAuditParticipantJoins()}) ON ${staffAudit.id} = ${auditId}
-    AND ${staffAudit.targetId} = ${storePurchase.userId} AND ${staffAudit.appliedAt} IS NULL
-  SET ${storePurchase.expiresAt} = GREATEST(COALESCE(${storePurchase.expiresAt}, ${storePurchase.purchasedAt}), ${sql.param(extension.expirationAt, storePurchase.expiresAt)}),
-    ${staffAudit.appliedAt} = IF(${storePurchase.acceptedAt} IS NOT NULL AND ${storePurchase.revokedAt} IS NULL, CURRENT_TIMESTAMP(3), NULL)
-  WHERE ${storePurchase.id} = ${receipt.id} AND ${storePurchase.userId} = ${receipt.userId}
-    AND ${storePurchase.expiresAt} <=> ${sql.param(receipt.expiresAt, storePurchase.expiresAt)}
-    AND (${storePurchase.expiresAt} IS NULL OR ${storePurchase.expiresAt} < ${sql.param(extension.expirationAt, storePurchase.expiresAt)})
-    AND (${staffAudit.id} IS NOT NULL OR NOT EXISTS (
-      SELECT 1 FROM ${userData} recipient WHERE recipient.userId = ${storePurchase.userId}
-      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} retired WHERE retired.oldUserId = recipient.userId)
-    ))`);
+  client
+    .update(storePurchase)
+    .set({
+      expiresAt: sql`GREATEST(COALESCE(${storePurchase.expiresAt}, ${storePurchase.purchasedAt}), ${extension.expirationAt})`,
+    })
+    .where(eq(storePurchase.id, receipt.id));
 
 /** Build the `storePurchase` lookup for `applyStoreExtension`, selecting only `userId`, using predicates on `id`. */
 export const findStorePurchaseForApplyStoreExtension2 = (
@@ -616,7 +593,7 @@ export const findStorePurchaseForApplyStoreExtension2 = (
   receipt: { id: string },
 ) =>
   client.query.storePurchase.findFirst({
-    columns: { userId: true, expiresAt: true, purchasedAt: true },
+    columns: { userId: true },
     where: eq(storePurchase.id, receipt.id),
   });
 
@@ -1118,79 +1095,39 @@ export const listPaypalSubscriptionForPaypalFederalFloor = (
     ),
   });
 
-/** Evaluate the strongest paid tier on the database clock for both the read and guarded write. */
-export const federalStatusWithFloorSql = (
+/**
+ * Build the `userData` update for `setFederalStatusWithStoreFloor`, setting
+ * `federalStatus`, using predicates on `userId`.
+ */
+export const updateUserDataForSetFederalStatusWithStoreFloor = (
+  client: Pick<DrizzleClient, "update">,
   paypalRank: number,
   rankOf: (status: FederalStatus) => number,
   hasTier: (tier: FederalStatus) => SQL<unknown>,
   paypalGrace: (tier: FederalStatus) => SQL<unknown>,
-) =>
-  sql<FederalStatus>`CASE ${sql.join(
-    FederalStatuses.slice(1)
-      .reverse()
-      .map(
-        (tier) =>
-          sql`WHEN ${paypalRank >= rankOf(tier)} OR ${hasTier(tier)} OR ${paypalGrace(tier)} THEN ${tier}`,
-      ),
-    sql` `,
-  )} ELSE 'NONE' END`;
-
-/** Read both projection values together; the write rechecks this evidence under its row lock. */
-export const findFederalStatusProjection = (
-  client: Pick<DrizzleClient, "select">,
   userId: string,
-  federalStatus: SQL<FederalStatus>,
 ) =>
   client
-    .select({ before: userData.federalStatus, after: federalStatus })
-    .from(userData)
+    .update(userData)
+    .set({
+      // Highest tier first, so the strongest source that vouches wins.
+      federalStatus: sql`CASE ${sql.join(
+        FederalStatuses.slice(1)
+          .reverse()
+          .map(
+            (tier) =>
+              sql`WHEN ${paypalRank >= rankOf(tier)} OR ${hasTier(tier)} OR ${paypalGrace(tier)} THEN ${tier}`,
+          ),
+        sql` `,
+      )} ELSE 'NONE' END`,
+    })
     .where(eq(userData.userId, userId));
-
-/** Apply a tier only while its admitted identity and before/after evidence still match. */
-export const updateUserDataForSetFederalStatusWithStoreFloor = (
-  client: Pick<DrizzleClient, "update" | "execute">,
-  userId: string,
-  federalStatus: SQL<FederalStatus>,
-  audit?: { id: string; before: FederalStatus; after: FederalStatus },
-) =>
-  audit
-    ? client.execute(sql`UPDATE ${userData}
-      INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${audit.id}
-        AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
-      ${liveStaffAuditParticipantJoins()}
-      SET ${userData.federalStatus} = ${audit.after}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-      WHERE ${userData.userId} = ${userId} AND ${userData.federalStatus} = ${audit.before}
-        AND (${federalStatus}) = ${audit.after}`)
-    : client.update(userData).set({ federalStatus }).where(eq(userData.userId, userId));
 
 /** Build the `userData` selection for `reconcileFederalStatuses`, using the configured predicates. */
 export const selectUserDataForReconcileFederalStatuses = (
   client: Pick<DrizzleClient, "select">,
   eligible: SQL<unknown>,
 ) => client.select({ userId: userData.userId }).from(userData).where(eligible);
-
-/** Read only changed staff projections after the guarded ordinary-user batch, including new designations. */
-export const selectStaffFederalStatusProjections = (
-  client: Pick<DrizzleClient, "select">,
-  federalStatus: SQL<FederalStatus>,
-  ids: string[],
-  eligible: SQL<unknown>,
-) =>
-  client
-    .select({
-      userId: userData.userId,
-      before: userData.federalStatus,
-      after: federalStatus,
-    })
-    .from(userData)
-    .where(
-      and(
-        inArray(userData.userId, ids),
-        eligible,
-        sql`(${userData.role} <> 'USER' OR ${userData.staffAccount} OR ${userData.staffAuditTracked})`,
-        sql`${userData.federalStatus} <> (${federalStatus})`,
-      ),
-    );
 
 /** Execute the database statement for `reconcileFederalStatuses`. */
 export const executeRowsForReconcileFederalStatuses = (
@@ -1201,8 +1138,7 @@ export const executeRowsForReconcileFederalStatuses = (
 ) =>
   client.execute(sql`UPDATE ${userData} FORCE INDEX (PRIMARY)
       SET ${userData.federalStatus} = ${federalStatus}
-      WHERE ${and(inArray(userData.userId, ids), eligible)}
-        AND ${userData.role} = 'USER' AND ${userData.staffAccount} = false AND ${userData.staffAuditTracked} = false`);
+      WHERE ${and(inArray(userData.userId, ids), eligible)}`);
 
 /** Read balances and quest eligibility for purchase recovery and known grant projections. */
 export const findPurchaseUserSnapshot = (

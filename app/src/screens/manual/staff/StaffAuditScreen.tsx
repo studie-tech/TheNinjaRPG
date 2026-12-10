@@ -3,6 +3,7 @@
 import { Info, RefreshCw, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useRequireRole } from "@/hooks/useRequireRole";
@@ -15,9 +16,9 @@ import StaffAuditFiltering, {
   useStaffAuditFiltering,
 } from "@/layout/StaffAuditFiltering";
 import { isStaffRole } from "@/utils/permissions";
-import { humanizeConstant, humanizeIdentifier } from "@/utils/string";
+import { humanizeConstant } from "@/utils/string";
 
-/** Select a staff identity, then inspect its committed grants and transfers. */
+/** Inspect retained activity records for a selected staff identity. */
 export function StaffAuditScreen() {
   const { hasAccess } = useRequireRole(isStaffRole);
   const [subjectKey, setSubjectKey] = useState("");
@@ -47,7 +48,7 @@ export function StaffAuditScreen() {
   const events = api.staffAudit.getEvents.useInfiniteQuery(
     {
       ...input,
-      participantId: subjectId,
+      participantId: subjectId ?? "",
       limit: 20,
     },
     {
@@ -58,17 +59,14 @@ export function StaffAuditScreen() {
   );
   if (!hasAccess) return <Loader explanation="Loading staff audit" />;
   const rows = events.data?.pages.flatMap((page) => page.data) ?? [];
-  const options = [
-    { value: "all", label: "All staff activity" },
-    ...(subjects.data ?? []).map((value) => ({
-      value: `account:${value.userId}`,
-      label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Recorded staff privileges"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
-    })),
-  ];
+  const options = (subjects.data ?? []).map((value) => ({
+    value: `account:${value.userId}`,
+    label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Player"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
+  }));
   return (
     <ContentBox
       title="Staff audit"
-      subtitle="Benefits, privileges and transfers"
+      subtitle="Recorded benefits and account activity"
       defaultBackHref="/manual/staff"
       topRightContent={
         <div className="flex items-center gap-2">
@@ -118,8 +116,8 @@ export function StaffAuditScreen() {
           onChange={setSubjectKey}
         />
         <p className="text-muted-foreground mt-2 text-sm">
-          Review recorded activity involving the selected member, including grants and
-          transfers sent or received.
+          Review retained records involving this account. Each entry shows its source
+          and recorded status; listings and offers do not by themselves prove delivery.
         </p>
         {subjects.isError && (
           <p role="alert" className="mt-2 text-sm">
@@ -143,22 +141,20 @@ export function StaffAuditScreen() {
           />
           <h2 className="font-semibold">Whose activity would you like to review?</h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            Choose a staff member above, or browse all staff activity.
+            Choose a staff member or designated staff account above.
           </p>
         </div>
       ) : invalidDates ? (
         <p role="alert">Choose an end date on or after the start date.</p>
       ) : events.isPending ? (
-        <Loader explanation="Loading committed audit events" />
+        <Loader explanation="Loading recorded activity" />
       ) : (
         <>
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-t pt-3">
             <h2 className="font-semibold">
-              {subjectKey === "all"
-                ? "All staff activity"
-                : subject
-                  ? `${subject.username}’s activity`
-                  : "Selected account’s activity"}
+              {subject
+                ? `${subject.username}’s activity`
+                : "Selected account’s activity"}
             </h2>
             <span className="text-muted-foreground text-xs">Newest first · UTC</span>
           </div>
@@ -167,7 +163,7 @@ export function StaffAuditScreen() {
               Could not load {rows.length ? "more" : "the"} events.{" "}
               <Button
                 variant="outline"
-                disabled={events.isFetching}
+                disabled={events.isFetching || hasPendingFilters}
                 onClick={() =>
                   void (events.isFetchNextPageError
                     ? events.fetchNextPage()
@@ -180,8 +176,9 @@ export function StaffAuditScreen() {
           )}
           {!events.isError && rows.length === 0 && (
             <p className="text-muted-foreground py-4 text-sm">
-              No committed events match these filters. Logging starts at deployment;
-              older activity is not backfilled.
+              No retained records match this account and these filters. Try another
+              activity type or date range. Missing records do not prove that no activity
+              occurred.
             </p>
           )}
           <div className="divide-y">
@@ -192,7 +189,7 @@ export function StaffAuditScreen() {
           {events.hasNextPage && (
             <Button
               className="mt-4"
-              disabled={events.isFetching}
+              disabled={events.isFetching || hasPendingFilters}
               onClick={() => void events.fetchNextPage()}
             >
               {events.isFetchingNextPage ? "Loading…" : "Load more events"}
@@ -204,7 +201,7 @@ export function StaffAuditScreen() {
   );
 }
 
-/** Keep the ledger's scope and privacy guidance available without displacing its activity. */
+/** Explain the evidence limits without displacing the selected account's activity. */
 function AuditCoverage() {
   return (
     <Popover>
@@ -212,53 +209,36 @@ function AuditCoverage() {
         <Button
           variant="outline"
           size="icon"
-          aria-label="About this ledger"
-          hoverText="About this ledger"
+          aria-label="About these records"
+          hoverText="About these records"
         >
           <Info className="h-5 w-5" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto">
-        <h2 className="mb-3 font-semibold">What this ledger covers</h2>
+        <h2 className="mb-3 font-semibold">What these records show</h2>
         <div className="space-y-3 text-sm">
           <p>
-            Coverage begins when audit logging is deployed. Historical text logs are
-            incomplete and are not presented as a verified transfer history. A missing
-            entry cannot prove that no benefit occurred.
+            This view reads retained action logs, bank transfers, reputation trades,
+            auction listings and offers, warehouse activity, payments, rewards and
+            recruitment records. Sources retain different amounts of history. Missing
+            entries do not prove that no activity occurred.
           </p>
           <p>
-            Recorded sources: privileged profile and inventory edits, item and jutsu
-            adjustments, badges, silver, reputation, ryo and experience awards, debug
-            copies, staff appointments, bank and prestige transfers, reputation trades,
-            auction sales and item exchanges. Privileged pet edits, leadership and forum
-            access, support resets, staff reskins and swaps, crafting, warehouse
-            activity, gifts, bounties, clan benefits and gameplay rewards are also
-            recorded.
+            Read each entry's status and evidence together. A listing, offer or pending
+            payment is not proof of a completed transfer or delivered benefit. Action
+            logs describe recorded changes and may not identify every recipient.
           </p>
           <p>
-            Auction sale prices come from reserved bids; receipts show the seller’s net
-            proceeds and separate escrow refunds. Item-exchange payments can also come
-            from reserved offers.
+            The picker includes current staff and designated staff accounts, even when
+            they have no retained records. Roles and the designated-account flag are
+            shown separately. Designated accounts receive Diamond status through the
+            game's staff entitlement. Account names and roles reflect current data.
           </p>
           <p>
-            Content changes record definition versions and affected staff accounts; item
-            splits and merges record their input and output copies. Recorded transfers
-            from before an account became staff remain discoverable after promotion or
-            demotion. Logging cannot reconstruct older activity or infer unknown
-            alternate-account ownership.
-          </p>
-          <p>
-            Designated staff accounts receive Diamond status through the game’s staff
-            entitlement. Roles and the designated-account flag are shown separately. A
-            listed grant or transfer may be legitimate support, testing or compensation.
-          </p>
-          <p>
-            Private support reasons, balances, payment details, messages and
-            account-security information are excluded. Copy IDs identify the owned item
-            or jutsu at delivery. Merge receipts describe a shared pool of inputs and
-            outputs rather than claiming individual units have a unique ancestry.
-            Account deletion removes identifying attribution while retaining committed
-            facts. This page does not determine misconduct. Dates and filters use UTC.
+            Only selected activity fields are shown. Private support reasons, payment
+            references, messages and account-security information are excluded. This
+            page does not determine misconduct. Dates and filters use UTC.
           </p>
         </div>
       </PopoverContent>
@@ -268,275 +248,84 @@ function AuditCoverage() {
 
 function AuditEvent({ event }: { event: AuditEntry }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const assetSummaries = summarizeAssets(event);
-  // Multi-receipt merge totals belong on the compact asset summary.
-  const changes = event.changes.filter(
-    (change) =>
-      event.kind !== "ITEM_MERGE" ||
-      (change.field !== "quantity" && change.field !== "inventory"),
-  );
   return (
     <article className="py-4 first:pt-1">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold">{humanizeConstant(event.kind)}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold">{humanizeConstant(event.kind)}</h3>
+          <Badge variant="outline">{humanizeConstant(event.status)}</Badge>
+        </div>
         <time
           className="text-muted-foreground text-sm"
-          dateTime={event.appliedAt?.toISOString()}
+          dateTime={event.at.toISOString()}
         >
-          {event.appliedAt?.toISOString().replace("T", " ").slice(0, 19)} UTC
+          {event.at.toISOString().replace("T", " ").slice(0, 19)} UTC
         </time>
       </div>
-      <div className="my-2 flex flex-wrap gap-x-2 gap-y-1 text-sm">
-        <Participant
-          id={event.actorId}
-          name={event.actorName}
-          role={event.actorRole}
-          staff={event.actorStaffAccount}
-        />
-        {(!event.actorId || event.actorId !== event.targetId) && (
-          <>
-            <span>to</span>
-            <Participant
-              id={event.targetId}
-              name={event.targetName}
-              role={event.targetRole}
-              staff={event.targetStaffAccount}
-            />
-          </>
-        )}
-      </div>
-      {assetSummaries.length > 0 && (
-        <p className="text-sm">
-          {assetSummaries.slice(0, 2).join(" · ")}
-          {assetSummaries.length > 2 ? ` · +${assetSummaries.length - 2} more` : ""}
-        </p>
-      )}
-      {changes.length > 0 && (
-        <ul className="ml-5 list-disc text-sm">
-          {changes.map((change, index) => (
-            <li key={`${change.field}-${index}`}>
-              <span className="font-medium">
-                {auditFieldLabel(change.field, change.effect)}
-              </span>
-              {change.party
-                ? ` (${change.party === "actor" ? event.actorName : change.party === "target" ? event.targetName : "per player"})`
-                : ""}
-              :{" "}
-              {change.effect === "delta"
-                ? `${Number(change.after) > 0 ? "+" : ""}${formatValue(change.after)}`
-                : change.effect === "price"
-                  ? formatValue(change.after)
-                  : change.effect === "set"
-                    ? `set to ${formatValue(change.after)}`
-                    : `${formatValue(change.before)} → ${formatValue(change.after)}`}
-            </li>
+      <p className="text-muted-foreground mt-1 text-xs">{event.source}</p>
+      <p className="mt-2 text-sm break-words">{event.summary}</p>
+      {event.details.length > 0 && (
+        <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          {event.details.slice(0, 3).map((detail, index) => (
+            <div
+              className="line-clamp-2 max-w-full min-w-0 break-words"
+              key={`${detail.label}-${index}`}
+              title={`${detail.label}: ${detail.value}`}
+            >
+              <dt className="inline font-medium">{detail.label}:</dt>{" "}
+              <dd className="inline">{detail.value}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
+      )}
+      {(event.actorId || event.targetId) && (
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          {event.actorId && (
+            <span>
+              Actor: <Participant id={event.actorId} name={event.actorName} />
+            </span>
+          )}
+          {event.targetId && event.targetId !== event.actorId && (
+            <span>
+              Related account:{" "}
+              <Participant id={event.targetId} name={event.targetName} />
+            </span>
+          )}
+        </div>
       )}
       <details
         className="mt-2 text-sm"
         onToggle={(event) => setIsDetailsOpen(event.currentTarget.open)}
       >
-        <summary className="cursor-pointer">
-          Receipt and asset details
-          {event.assets.length ? ` (${event.assets.length})` : ""}
-        </summary>
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 break-all">
-          <dt>Receipt</dt>
-          <dd>{event.id}</dd>
-          <dt>Correlation</dt>
-          <dd>{event.correlationId}</dd>
-          {event.sourceId && (
-            <>
-              <dt>Source</dt>
-              <dd>{event.sourceId}</dd>
-            </>
-          )}
-          <dt>Policy</dt>
-          <dd>{event.policyVersion}</dd>
-        </dl>
-        {/* Large receipts create asset rows only while their details are expanded. */}
-        {(isDetailsOpen ? event.assets : []).map((asset, index) => (
-          <div className="mt-2 border-l-2 pl-3" key={`${asset.instanceId}-${index}`}>
-            <p>
-              {asset.name ?? humanizeIdentifier(asset.type)}:{" "}
-              {asset.quantityBefore !== undefined && asset.quantityAfter !== undefined
-                ? `${formatValue(asset.quantityBefore)} → ${formatValue(asset.quantityAfter)}`
-                : Math.abs(asset.quantity)}{" "}
-              {asset.quantityBefore !== undefined
-                ? "in stack"
-                : asset.operation === "adjust"
-                  ? "affected by adjustment"
-                  : asset.operation === "transfer"
-                    ? "transferred"
-                    : asset.operation === "remove"
-                      ? "removed"
-                      : "granted"}
-              {assetPartySuffix(asset, event)}
-            </p>
-            <p className="break-all">
-              Definition: {asset.definitionId}
-              <br />
-              Copy: {asset.instanceId ?? "Not applicable"}
-              {asset.definitionVersion && (
-                <>
-                  <br />
-                  Definition version: {asset.definitionVersion}
-                </>
-              )}
-              {asset.sourceInstanceId && (
-                <>
-                  <br />
-                  Source copy: {asset.sourceInstanceId}
-                </>
-              )}
-            </p>
-          </div>
-        ))}
+        <summary className="cursor-pointer">Record details</summary>
+        {isDetailsOpen && (
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 break-words">
+            <dt>Source</dt>
+            <dd>{event.source}</dd>
+            <dt>Record ID</dt>
+            <dd className="break-all">{event.sourceId}</dd>
+            {event.details.map((detail, index) => (
+              <div className="contents" key={`${detail.label}-${index}`}>
+                <dt>{detail.label}</dt>
+                <dd>{detail.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </details>
     </article>
   );
 }
 
-function Participant({
-  id,
-  name,
-  role,
-  staff,
-}: {
-  id: string | null;
-  name: string;
-  role: string | null;
-  staff: boolean;
-}) {
+function Participant({ id, name }: { id: string; name: string | null }) {
   return (
-    <span>
-      {id ? (
-        <Link
-          className="font-semibold underline"
-          href={`/userid/${encodeURIComponent(id)}`}
-        >
-          {name}
-        </Link>
-      ) : (
-        <strong>{name}</strong>
-      )}
-      {role && (id || name !== "Game system") && (
-        <span className="text-muted-foreground">
-          {" "}
-          ({humanizeConstant(role)}
-          {staff ? ", staff account" : ""})
-        </span>
-      )}
-    </span>
+    <Link
+      className="font-semibold underline"
+      href={`/userid/${encodeURIComponent(id)}`}
+    >
+      {name ?? "Unknown account"}
+    </Link>
   );
-}
-
-/** Summarize definitions without mounting the potentially thousands of owned-copy rows. */
-function summarizeAssets(event: AuditEntry) {
-  const isStackChange = event.kind === "ITEM_SPLIT" || event.kind === "ITEM_MERGE";
-  const groups = new Map<
-    string,
-    [AuditEntry["assets"][number], ...AuditEntry["assets"]]
-  >();
-  for (const asset of event.assets) {
-    const key = JSON.stringify([
-      asset.type,
-      asset.definitionId,
-      ...(isStackChange ? [] : [asset.operation, asset.party]),
-    ]);
-    const group = groups.get(key);
-    if (group) group.push(asset);
-    else groups.set(key, [asset]);
-  }
-  return Array.from(groups.values(), (assets) => {
-    const first = assets[0];
-    const name = first.name ?? humanizeIdentifier(first.type);
-    if (
-      isStackChange &&
-      assets.every(
-        (asset) =>
-          asset.quantityBefore !== undefined && asset.quantityAfter !== undefined,
-      )
-    ) {
-      const quantityBefore = assets.reduce(
-        (sum, asset) => sum + (asset.quantityBefore ?? 0),
-        0,
-      );
-      const mergeQuantity = event.changes.find((change) => change.field === "quantity");
-      const mergeStacks = event.changes.find((change) => change.field === "inventory");
-      const hasMergeTotals =
-        event.kind === "ITEM_MERGE" &&
-        typeof mergeQuantity?.before === "number" &&
-        typeof mergeStacks?.before === "number" &&
-        typeof mergeStacks.after === "number";
-      const quantity = hasMergeTotals ? mergeQuantity.before : quantityBefore;
-      const inputs = hasMergeTotals
-        ? mergeStacks.before
-        : assets.filter((asset) => (asset.quantityBefore ?? 0) > 0).length;
-      const outputs = hasMergeTotals
-        ? mergeStacks.after
-        : assets.filter((asset) => (asset.quantityAfter ?? 0) > 0).length;
-      return `${name}: ${hasMergeTotals ? "merge total " : ""}${formatValue(quantity)} ${quantity === 1 ? "unit" : "units"}, ${formatValue(inputs)} ${inputs === 1 ? "stack" : "stacks"} → ${formatValue(outputs)} ${outputs === 1 ? "stack" : "stacks"}${hasMergeTotals ? " (partial receipt)" : ""}`;
-    }
-    const quantity = assets.reduce((sum, asset) => sum + Math.abs(asset.quantity), 0);
-    const operation =
-      first.operation === "adjust"
-        ? "affected by adjustment"
-        : first.operation === "transfer"
-          ? "transferred"
-          : first.operation === "remove"
-            ? "removed"
-            : "granted";
-    return `${name}: ${formatValue(quantity)} ${operation}${assetPartySuffix(first, event)}`;
-  });
-}
-
-function assetPartySuffix(asset: AuditEntry["assets"][number], event: AuditEntry) {
-  if (!asset.party) return "";
-  const direction =
-    asset.operation === "remove" ? "from" : asset.operation === "adjust" ? "for" : "to";
-  return ` ${direction} ${asset.party === "actor" ? event.actorName : event.targetName}`;
-}
-
-function auditFieldLabel(field: string, effect?: string) {
-  const labels: Record<string, string> = {
-    money: "Pocket ryo",
-    bank: "Bank ryo",
-    seichiSilver: "Seichi Silver",
-    reputationPoints: "Reputation points",
-    rankedLp: "Ranked LP",
-    debugCopy: "Debug copy",
-    auctionPrice: "Sale price",
-    petPotential: "Pet potential",
-    petGenerationAttempts: "Pet image allowance used",
-    isKage: "Village leadership",
-    reskinOwnership: "Reskin ownership",
-    forumPermissions: "Forum permissions",
-    warehouseAccess: "Warehouse access",
-    federalStatus: "Federal status",
-    definitionVersion: "Content version",
-  };
-  const label = labels[field] ?? humanizeIdentifier(field);
-  return effect === "price" && (field === "money" || field === "reputationPoints")
-    ? `${label} paid`
-    : label;
-}
-
-function formatValue(value: string | number | boolean | null) {
-  return value === null
-    ? "None"
-    : typeof value === "number"
-      ? value.toLocaleString("en-US")
-      : typeof value === "boolean"
-        ? value
-          ? "Yes"
-          : "No"
-        : value === "MONEY"
-          ? "Ryo"
-          : value === "REPUTATION"
-            ? "Reputation points"
-            : String(value);
 }
 
 type AuditEntry = RouterOutputs["staffAudit"]["getEvents"]["data"][number];

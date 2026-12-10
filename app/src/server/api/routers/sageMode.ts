@@ -5,6 +5,7 @@ import { getRemoveSageModeUserUpdate } from "@/deltas/sageMode";
 import { REMOVAL_COST, SAGE_MODE_MAX_LEVEL } from "@/drizzle/constants";
 import { sageMode } from "@/drizzle/schema";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
+
 import { callDiscordContent } from "@/libs/socials";
 import {
   fetchAllGameSettings,
@@ -38,10 +39,6 @@ import {
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
-import {
-  prepareContentAudit,
-  runContentAuditDeletion,
-} from "@/server/utils/contentAudit";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
@@ -156,16 +153,8 @@ export const sageModeRouter = createTRPCRouter({
       if (usersWithSageMode.length > 0) {
         return errorResponse(`Sage Mode used by users: ${usernames}, cannot delete`);
       }
-      const deleted = await runContentAuditDeletion(
-        ctx.drizzle,
-        ctx.userId,
-        "sageMode",
-        entry,
-        (tx) => deleteSageModeForDelete(tx, { ...input, updatedAt: entry.updatedAt }),
-      );
-      if (!deleted)
-        return errorResponse("Sage Mode changed while deleting. Refresh and retry.");
       await Promise.all([
+        deleteSageModeForDelete(ctx.drizzle, input),
         updateUserDataForDelete(ctx.drizzle, input),
         insertActionLogForDelete(ctx.drizzle, ctx, entry),
       ]);
@@ -208,24 +197,10 @@ export const sageModeRouter = createTRPCRouter({
           createdAt: entry.createdAt,
           ...newData,
         });
-        const contentAudit = await prepareContentAudit(
-          ctx.drizzle,
-          ctx.userId,
-          "sageMode",
-          entry,
-          newData,
-        );
-        if (!contentAudit)
-          return errorResponse("Editor account changed. Refresh and retry.");
-        const changed = await updateSageModeForUpdate(
-          ctx.drizzle,
-          newData,
-          input,
-          contentAudit,
-        );
-        if (!changed.rowsAffected)
-          return errorResponse("Sage Mode changed while saving. Refresh and retry.");
-        await insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry);
+        await Promise.all([
+          updateSageModeForUpdate(ctx.drizzle, newData, input),
+          insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry),
+        ]);
         await callDiscordContent(user.username, entry.name, diff, entry.image);
         return { success: true, message: `Data updated: ${diff.join(". ")}` };
       } else {

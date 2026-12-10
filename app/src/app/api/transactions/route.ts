@@ -4,10 +4,12 @@ import { REFERRAL_REPUTATION_SHARE } from "@/drizzle/constants";
 import { stripePayment } from "@/drizzle/schema";
 import { handleEndpointError, lockWithGameTimer } from "@/libs/gamesettings";
 import {
+  creditPaypalReputation,
   insertPaypalTransactionForAwardPaypalReferral,
   insertRecruitmentRewardsForAwardPaypalReferral,
 } from "@/queries/paypal";
 import {
+  executePaidForAwardStripeReferralReputation,
   insertRecruitmentRewardsForAwardStripeReferralReputation,
   selectMainTransactionForGET,
   selectStripePaymentForAwardStripeReferralReputation,
@@ -20,7 +22,6 @@ import {
   getPaypalTransactions,
 } from "@/server/utils/paypal/client";
 import { syncTransactions } from "@/server/utils/paypal/fulfillment";
-import { deliverRecruiterScalarReward } from "@/server/utils/recruitment";
 
 /** Reconcile PayPal payments and award delivered PayPal/Stripe referrals on the hourly schedule. */
 export async function GET(request: Request) {
@@ -56,13 +57,11 @@ export async function GET(request: Request) {
     for (const transaction of unawardedTransactions) {
       if (transaction.createdById && transaction.recruiterId) {
         // Bundles can include ryo/items, so referral rewards use the reputation actually purchased.
-        const referralBonus =
-          transaction.referralAmount ??
-          Math.floor(transaction.reputationPoints * REFERRAL_REPUTATION_SHARE);
-        if (referralBonus <= 0) continue;
+        const referralBonus = Math.floor(
+          transaction.reputationPoints * REFERRAL_REPUTATION_SHARE,
+        );
         msgs.push(`Add ${referralBonus} ref reps - invoiceId ${transaction.invoiceId}`);
         await awardPaypalReferral(drizzleDB, {
-          id: transaction.referralId,
           createdById: transaction.createdById,
           transactionId: transaction.originalTransactionId,
           transactionUpdatedDate: transaction.transactionUpdatedDate,
@@ -71,7 +70,7 @@ export async function GET(request: Request) {
           invoiceId: transaction.invoiceId,
           value: 0,
           currency: transaction.currency,
-          status: "PENDING",
+          status: "COMPLETED",
           reps: referralBonus,
           type: "REFERRAL",
           raw: {},
@@ -87,23 +86,16 @@ export async function GET(request: Request) {
 }
 
 /**
- * A stable pending referral is the claim; delivery consumes it with the balance and audit.
- * Completed claims reconcile missing history without paying again.
+ * Record a recruiter's PayPal referral reward and credit it. Nothing here deduplicates: the
+ * unawarded-transaction join, run under the cron's game timer, prevents double awards.
  */
 const awardPaypalReferral = async (
   client: DrizzleClient,
   input: Parameters<typeof insertPaypalTransactionForAwardPaypalReferral>[1],
 ) => {
   await insertPaypalTransactionForAwardPaypalReferral(client, input);
-  await deliverRecruiterScalarReward(client, {
-    actorId: input.createdById,
-    recruiterId: input.affectedUserId,
-    field: "reputationPoints",
-    amount: input.reps,
-    paypalReferralId: input.id,
-    sourceId: "PAYPAL_REFERRAL",
-  });
   await insertRecruitmentRewardsForAwardPaypalReferral(client, input);
+  await creditPaypalReputation(client, input);
 };
 
 /** Pay the buyer's recruiter once for each delivered Stripe reputation receipt. */
@@ -127,16 +119,12 @@ const awardStripeReferralReputation = async (client: DrizzleClient) => {
           amount,
         );
         if (claim.rowsAffected === 0) return false;
-        const paid = await deliverRecruiterScalarReward(tx, {
-          actorId: receipt.buyerId,
-          actorCreatedAt: receipt.buyerCreatedAt,
-          recruiterId: receipt.recruiterId,
-          recruiterCreatedAt: receipt.recruiterCreatedAt,
-          field: "reputationPoints",
+        const paid = await executePaidForAwardStripeReferralReputation(
+          tx,
           amount,
-          sourceId: "STRIPE_REFERRAL",
-        });
-        if (!paid)
+          receipt,
+        );
+        if (paid.rowsAffected !== 1)
           throw new Error("Referral account changed while awarding Stripe reputation");
         return true;
       }),

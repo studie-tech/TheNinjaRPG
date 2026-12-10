@@ -4,8 +4,6 @@ import {
   quest,
   questHistory,
   recruitmentRewards,
-  staffAudit,
-  storeUserIdAlias,
   userData,
   userVote,
 } from "@/drizzle/schema";
@@ -13,11 +11,7 @@ import { profileRouter } from "@/server/api/routers/profile";
 import { updateRewards } from "@/server/utils/questRewards";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { insertUsers } from "../../../../setup/factories";
-import {
-  beforeStatements,
-  interceptExecute,
-  sqlText,
-} from "../../../../setup/statements";
+import { beforeStatements } from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -57,15 +51,7 @@ describeWithDatabase(
   "generated recruiter rewards use the recipient's PvP boost",
   () => {
     beforeEach(async () =>
-      resetTables(
-        staffAudit,
-        storeUserIdAlias,
-        recruitmentRewards,
-        userData,
-        userVote,
-        quest,
-        questHistory,
-      ),
+      resetTables(recruitmentRewards, userData, userVote, quest, questHistory),
     );
     afterEach(() => vi.restoreAllMocks());
 
@@ -132,147 +118,6 @@ describeWithDatabase(
         ]);
       },
     );
-
-    it.each([
-      { role: "CONTENT" as const },
-      { staffAccount: true },
-      { staffAuditTracked: true },
-      {},
-    ])("audits exactly the delivered level-up bank reward for %j", async (fields) => {
-      await seed();
-      const db = await getTestDatabase();
-      await db
-        .update(userData)
-        .set({ bank: 100, ...fields })
-        .where(eq(userData.userId, RECRUITER));
-      expect((await (await callerFor(profileRouter, RECRUIT)).levelUp()).success).toBe(
-        true,
-      );
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, RECRUITER) }),
-      ).toMatchObject({ bank: 15406 });
-      expect(await db.query.recruitmentRewards.findMany()).toMatchObject([
-        { amount: 15306, type: "MONEY" },
-      ]);
-      const audits = await db.select().from(staffAudit);
-      if (Object.keys(fields).length) {
-        expect(audits).toHaveLength(1);
-        expect(audits[0]).toMatchObject({
-          kind: "RECRUITMENT_REWARD",
-          actorId: RECRUIT,
-          targetId: RECRUITER,
-          isPublic: true,
-          sourceId: "LEVEL_UP",
-          changes: [
-            {
-              field: "bank",
-              party: "target",
-              effect: "delta",
-              before: null,
-              after: 15306,
-            },
-          ],
-        });
-        expect(audits[0]?.appliedAt).not.toBeNull();
-      } else expect(audits).toHaveLength(0);
-    });
-
-    it("audits a recruiter promoted immediately before level-up payment", async () => {
-      await seed();
-      const db = await getTestDatabase();
-      let promoted = false;
-      const raced = interceptExecute(db, async (query, run) => {
-        if (!promoted && sqlText(query).includes("AS recipient")) {
-          promoted = true;
-          await db
-            .update(userData)
-            .set({ role: "CONTENT", staffAuditTracked: true })
-            .where(eq(userData.userId, RECRUITER));
-        }
-        return run();
-      });
-      expect(
-        (await callerForDatabase(profileRouter, RECRUIT, raced).levelUp()).success,
-      ).toBe(true);
-      expect(promoted).toBe(true);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, RECRUITER) }),
-      ).toMatchObject({ bank: 15306 });
-      expect(await db.query.staffAudit.findFirst()).toMatchObject({
-        kind: "RECRUITMENT_REWARD",
-        targetRole: "CONTENT",
-        isPublic: true,
-        appliedAt: expect.any(Date),
-      });
-    });
-
-    it("honors the admitted recruiter when its referral changes after the level claim", async () => {
-      await seed();
-      const db = await getTestDatabase();
-      await db
-        .update(userData)
-        .set({ role: "CONTENT" })
-        .where(eq(userData.userId, RECRUITER));
-      let changed = false;
-      const raced = interceptExecute(db, async (query, run) => {
-        if (!changed && sqlText(query).includes("AS recipient")) {
-          changed = true;
-          await db
-            .update(userData)
-            .set({ recruiterId: null })
-            .where(eq(userData.userId, RECRUIT));
-        }
-        return run();
-      });
-      expect(
-        (await callerForDatabase(profileRouter, RECRUIT, raced).levelUp()).success,
-      ).toBe(true);
-      expect(changed).toBe(true);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, RECRUITER) }),
-      ).toMatchObject({ bank: 15306 });
-      expect(await db.query.recruitmentRewards.findMany()).toMatchObject([
-        { userId: RECRUITER, amount: 15306 },
-      ]);
-      expect(await db.query.staffAudit.findFirst()).toMatchObject({
-        appliedAt: expect.any(Date),
-      });
-    });
-
-    it("keeps the level-up when its recruiter retires before receipt publication", async () => {
-      await seed();
-      const db = await getTestDatabase();
-      await db
-        .update(userData)
-        .set({ role: "CONTENT" })
-        .where(eq(userData.userId, RECRUITER));
-      let retired = false;
-      const raced = interceptExecute(db, async (query, run) => {
-        if (
-          !retired &&
-          sqlText(query).includes("AS recipient") &&
-          sqlText(query).includes("INNER JOIN `StaffAudit`")
-        ) {
-          retired = true;
-          await db
-            .insert(storeUserIdAlias)
-            .values({ oldUserId: RECRUITER, newUserId: "retired-recruiter" });
-        }
-        return run();
-      });
-      expect(
-        (await callerForDatabase(profileRouter, RECRUIT, raced).levelUp()).success,
-      ).toBe(true);
-      expect(retired).toBe(true);
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, RECRUIT) }),
-      ).toMatchObject({ level: 11 });
-      expect(
-        await db.query.userData.findFirst({ where: eq(userData.userId, RECRUITER) }),
-      ).toMatchObject({ bank: 0 });
-      expect(await db.query.recruitmentRewards.findMany()).toHaveLength(0);
-      expect(await db.query.staffAudit.findFirst()).toMatchObject({ appliedAt: null });
-    });
 
     it.each([
       { recruiterXp: 1400, recruitXp: 600, kills: 0, amount: 15306 },

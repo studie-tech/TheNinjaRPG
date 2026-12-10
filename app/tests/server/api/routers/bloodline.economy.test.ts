@@ -26,8 +26,6 @@ const bloodlineClient = (userDataRowsAffected: number) => {
 
 const baseUser = {
   userId: "u1",
-  role: "USER",
-  staffAccount: false,
   bloodlineId: null,
   reputationPoints: 100,
   avatarLight: null,

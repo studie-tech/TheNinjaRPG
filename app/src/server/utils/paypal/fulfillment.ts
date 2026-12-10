@@ -6,18 +6,15 @@ import {
 } from "@/drizzle/constants";
 import type { FederalStatus } from "@/drizzle/schema";
 import {
-  completePaypalSubscriptionAudit,
   creditPaypalReputation,
   findPaypalSubscriptionForCancelPaypalSubscription,
   findPaypalTransactionForDeliverPaypalReputation,
   findPaypalTransactionForSyncTransactions,
   insertPaypalSubscriptionForUpdateSubscription,
   insertPaypalTransactionForDeliverPaypalReputation,
-  listLivePaypalAuditParticipants,
   updatePaypalSubscriptionForUpdateSubscription,
   updatePaypalTransactionForDeliverPaypalReputation,
 } from "@/queries/paypal";
-import { completeStaffAudit } from "@/queries/staffAudit";
 import { type BaseServerResponse, errorResponse } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
@@ -35,18 +32,16 @@ import {
   lockPurchaseBuyer,
   reputationAllowanceUsed,
 } from "@/server/utils/purchases/allowance";
-import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import { setFederalStatusWithStoreFloor } from "@/server/utils/purchases/federalStatus";
 import { canonicalStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import { logError } from "@/server/utils/sentry";
-import { requireStaffAuditWrite } from "@/server/utils/staffAudit";
 import {
   deliverStoreOrder,
   readStoreCustomId,
   STORE_DELIVERY_ERRORS,
 } from "@/server/utils/webStore";
 import { dollars2reps, dynamicMonthlyRepCap, plan2FedStatus } from "@/utils/paypal";
-import { DAY_S, secondsFromDate, secondsFromNow } from "@/utils/time";
+import { DAY_S, secondsFromNow } from "@/utils/time";
 import type { JsonData } from "@/utils/typeutils";
 
 /** Receipt states a reported payment can still be delivered from. */
@@ -102,126 +97,29 @@ export const updateSubscription = async (input: {
       current.federalStatus === tier &&
       current.updatedAt.getTime() === paidAt.getTime() &&
       current.orderId === (approvalReference ?? null);
-    if (!synchronized) {
-      const prepare = (client: DrizzleClient) =>
-        preparePurchaseStaffAudit(client, {
-          actorId: input.createdById,
-          targetId: input.affectedUserId,
-          kind: "PURCHASE_GIFT",
-          changes: [
-            {
-              field: "federalStatus",
-              before: current?.federalStatus ?? null,
-              after: tier,
-            },
-            {
-              field: "subscriptionStatus",
-              before: current?.status ?? null,
-              after: input.status,
-            },
-            {
-              field: "supportExpiresAt",
-              before: null,
-              after: secondsFromDate(
-                PAYPAL_PAID_PERIOD_DAYS * DAY_S,
-                paidAt,
-              ).toISOString(),
-            },
-          ],
-        });
-      const auditId = await prepare(input.client);
-      if (current) {
-        let claimed = await updatePaypalSubscriptionForUpdateSubscription(
+    if (current && !synchronized) {
+      const claimed = await updatePaypalSubscriptionForUpdateSubscription(
+        input.client,
+        input,
+        tier,
+        paidAt,
+        approvalReference,
+        current,
+      );
+      if (claimed.rowsAffected !== 1)
+        return errorResponse("Subscription changed. Retry recovery.");
+    } else if (!current) {
+      try {
+        await insertPaypalSubscriptionForUpdateSubscription(
           input.client,
           input,
           tier,
           paidAt,
-          approvalReference,
-          current,
-          auditId,
         );
-        if (claimed.rowsAffected === 0) {
-          // Retirement can invalidate a buyer receipt while coverage remains owed to a live recipient.
-          const retryAuditId = await prepare(input.client);
-          claimed = await updatePaypalSubscriptionForUpdateSubscription(
-            input.client,
-            input,
-            tier,
-            paidAt,
-            approvalReference,
-            current,
-            retryAuditId,
-          );
-          if (!claimed.rowsAffected)
-            return errorResponse("Subscription changed. Retry recovery.");
-        }
-      } else {
-        try {
-          if (!auditId) {
-            // Paid terms survive account deletion so registration can recover coverage.
-            // With no live recipient there is no public character benefit to publish.
-            await insertPaypalSubscriptionForUpdateSubscription(
-              input.client,
-              input,
-              tier,
-              paidAt,
-            );
-          } else {
-            // Creating a paid period and publishing its existing receipt cannot share
-            // one SQL statement, so these two durable writes commit together.
-            await input.client.transaction(async (tx) => {
-              await insertPaypalSubscriptionForUpdateSubscription(
-                tx,
-                input,
-                tier,
-                paidAt,
-              );
-              const completed = await completePaypalSubscriptionAudit(
-                tx,
-                auditId,
-                input,
-                tier,
-                paidAt,
-              );
-              if (
-                completed.rowsAffected === 0 &&
-                (await listLivePaypalAuditParticipants(tx, "", input.affectedUserId))
-                  .length > 0
-              ) {
-                // A missing receipt is an integrity failure; only lost buyer eligibility
-                // can be replaced by a system receipt for the same owed paid period.
-                if (
-                  (
-                    await listLivePaypalAuditParticipants(
-                      tx,
-                      auditId,
-                      input.affectedUserId,
-                    )
-                  ).length > 0
-                )
-                  throw new Error("Subscription receipt did not match its paid period");
-                const replacement = await prepare(tx);
-                if (
-                  !replacement ||
-                  !(
-                    await completePaypalSubscriptionAudit(
-                      tx,
-                      replacement,
-                      input,
-                      tier,
-                      paidAt,
-                    )
-                  ).rowsAffected
-                )
-                  throw new Error("Subscription receipt did not match its paid period");
-              }
-            });
-          }
-        } catch (error) {
-          if (isMysqlDuplicateKeyError(error))
-            return errorResponse("Subscription changed. Retry recovery.");
-          throw error;
-        }
+      } catch (error) {
+        if (isMysqlDuplicateKeyError(error))
+          return errorResponse("Subscription changed. Retry recovery.");
+        throw error;
       }
     }
     // The subscription is authoritative; federalStatus is a rebuildable projection,
@@ -501,25 +399,9 @@ export const deliverPaypalReputation = async (input: PaypalReputationPayment) =>
         return errorResponse(
           "Payment received but exceeds your monthly allowance. Contact support with your PayPal transaction ID for review or refund; no points were delivered.",
         );
-      const auditId = await preparePurchaseStaffAudit(tx, {
-        actorId: input.createdById,
-        targetId: input.affectedUserId,
-        kind: "PURCHASE_GIFT",
-        changes: [
-          {
-            field: "reputationPoints",
-            party: "target",
-            effect: "delta",
-            before: null,
-            after: input.reps,
-          },
-        ],
-      });
-      if (!auditId) throw new Error("PayPal recipient not found; delivery will retry");
       const granted = await creditPaypalReputation(tx, input);
       if (granted.rowsAffected !== 1)
         throw new Error("PayPal recipient not found; delivery will retry");
-      requireStaffAuditWrite((await completeStaffAudit(tx, auditId)).rowsAffected, 1);
       return { success: true, message: "Reputation points purchased" };
     }),
   );

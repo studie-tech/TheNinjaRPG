@@ -88,7 +88,6 @@ import {
   insertActionLogForDeleteClanBattle,
   insertActionLogForEditClanColor,
   insertActionLogForRemoveFromClan,
-  insertClanBenefitAuditIntents,
   insertClanForCreateClan,
   insertConversationForPurchaseHideout,
   insertMpvpBattleQueueForChallengeClan,
@@ -453,32 +452,12 @@ export const clanRouter = createTRPCRouter({
           ...getUnchangedClanUserUpdate({ clanId: fetchedClan.id }),
         };
       }
-      const correlationId = nanoid();
-      const admission = await insertClanBenefitAuditIntents(ctx.drizzle, {
-        actorId: ctx.userId,
-        clanId: fetchedClan.id,
-        correlationId,
-        kind: "CLAN_DEPOSIT",
-        changes: [
-          {
-            field: "reputationPoints",
-            party: "actor",
-            effect: "delta",
-            before: null,
-            after: -repsCost,
-          },
-          { field: "clanTreasury", effect: "delta", before: null, after: repsCost },
-        ],
-      });
-      if (admission.rowsAffected === 0)
-        return errorResponse("Faction membership changed. Refresh and retry.");
       // Mutate
       const result = await executeResultForClanDonate(
         ctx.drizzle,
         repsCost,
         ctx,
         fetchedClan.id,
-        correlationId,
       );
       if (result.rowsAffected === 0) {
         return errorResponse(
@@ -1329,31 +1308,7 @@ export const clanRouter = createTRPCRouter({
           ...getUnchangedClanUserUpdate({ clanId: fetchedClan.id }),
         };
       }
-      const correlationId = nanoid();
-      const admission = await insertClanBenefitAuditIntents(ctx.drizzle, {
-        actorId: ctx.userId,
-        clanId: fetchedClan.id,
-        correlationId,
-        kind: "CLAN_DEPOSIT",
-        changes: [
-          {
-            field: "money",
-            party: "actor",
-            effect: "delta",
-            before: null,
-            after: -input.amount,
-          },
-          { field: "clanBank", effect: "delta", before: null, after: input.amount },
-        ],
-      });
-      if (admission.rowsAffected === 0)
-        return errorResponse("Clan membership changed. Refresh and retry.");
-      const result = await executeResultForToBank(
-        ctx.drizzle,
-        input,
-        ctx,
-        correlationId,
-      );
+      const result = await executeResultForToBank(ctx.drizzle, input, ctx);
       if (result.rowsAffected === 0) {
         return errorResponse(
           "Ryo was not deposited; refresh the clan and check your pocket and membership",
@@ -1404,20 +1359,6 @@ export const clanRouter = createTRPCRouter({
       if (currentLevel >= CLAN_BOOST_MAX_LEVEL) {
         return errorResponse(`Max ${config.label.toLowerCase()} reached`);
       }
-      const correlationId = nanoid();
-      const admission = await insertClanBenefitAuditIntents(ctx.drizzle, {
-        actorId: ctx.userId,
-        clanId: clanData.id,
-        correlationId,
-        kind: "CLAN_BOOST",
-        changes: [
-          { field: "clanBoost", before: null, after: input.boostType },
-          { field: "clanBank", effect: "delta", before: null, after: -cost },
-          { field: "level", before: currentLevel, after: currentLevel + 1 },
-        ],
-      });
-      if (!admission.rowsAffected)
-        return errorResponse("Clan membership changed. Refresh and retry.");
       // Mutate - deduct from clan bank (Ryo) and increment boost
       const result = await updateClanForPurchaseBoost(
         ctx.drizzle,
@@ -1425,8 +1366,6 @@ export const clanRouter = createTRPCRouter({
         cost,
         clanData,
         currentBoost,
-        ctx.userId,
-        correlationId,
       );
       if (result.rowsAffected === 0) {
         return errorResponse(

@@ -7,7 +7,6 @@ import {
   item,
   quest,
   questHistory,
-  staffAudit,
   userData,
   userItem,
   userItemImbuement,
@@ -24,7 +23,6 @@ import {
   fetchBloodlineCollectionRolls,
 } from "@/queries/quests";
 import { fetchUserItems } from "@/server/api/routers/item";
-import { prepareContentAudit } from "@/server/utils/contentAudit";
 import {
   fetchProfileUser,
   fetchProgressionProfileUser,
@@ -64,9 +62,9 @@ const joinedProfile = async (userId: string) => {
 
 describeWithDatabase("profile quest definitions", () => {
   // The open raid would otherwise appear in later suites' profile reads.
-  afterEach(() => resetTables(userData, quest, questHistory, staffAudit));
+  afterEach(() => resetTables(userData, quest, questHistory));
   beforeEach(async () => {
-    await resetTables(userData, quest, questHistory, staffAudit);
+    await resetTables(userData, quest, questHistory);
     await insertUsers([{ userId: USER_ID, username: USER_ID, level: 20 }]);
     await insertQuests([
       {
@@ -163,16 +161,6 @@ describeWithDatabase("profile quest definitions", () => {
       where: eq(quest.id, "story"),
     }))!;
     const editedAt = new Date(REVISION.getTime() + 1000);
-    await insertUsers([{ userId: "editor", role: "OWNER" }]);
-    const audit = await prepareContentAudit(
-      db,
-      "editor",
-      "quest",
-      original,
-      { hidden: true },
-      "adjust",
-      editedAt,
-    );
     const client = beforeStatements(
       db,
       quest,
@@ -185,7 +173,6 @@ describeWithDatabase("profile quest definitions", () => {
               data: QuestValidator.parse({ ...original, hidden: true }),
             },
             editedAt,
-            audit!,
           ),
       ],
       { operations: ["select"] },

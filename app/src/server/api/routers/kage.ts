@@ -7,7 +7,6 @@ import {
 import {
   ELDER_KAGE_REMOVAL_VOTE_DAYS,
   ELDER_MIN_VOTING_COUNT,
-  KAGE_DEFAULT_PRESTIGE,
   KAGE_DEFENSE_SETUP_HOURS,
   KAGE_DELAY_SECS,
   KAGE_ELDER_REMOVAL_LOCK_SECS,
@@ -47,7 +46,11 @@ import {
   updateVillageForTakeKage,
 } from "@/queries/kage";
 import { incrementNotificationCounters } from "@/queries/misc";
-import { fetchUser, findUserById } from "@/queries/profile";
+import {
+  fetchUser,
+  findUserById,
+  incrementUserVillagePrestige,
+} from "@/queries/profile";
 
 import { fetchVillage } from "@/queries/village";
 import { kageDefenseProcedures } from "@/routers/kageDefense";
@@ -66,7 +69,6 @@ import {
   settleKageRemoval,
 } from "@/server/utils/kageGovernance";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { getKageEligibility } from "@/utils/kage";
 import { canTakeKage } from "@/utils/permissions";
 import { secondsFromDate, secondsFromNow } from "@/utils/time";
@@ -132,7 +134,7 @@ export const kageRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Send prestige to the kage as elder" },
     })
-    .input(z.object({ kageId: z.string(), amount: z.number().int() }))
+    .input(z.object({ kageId: z.string(), amount: z.number() }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
@@ -161,40 +163,13 @@ export const kageRouter = createTRPCRouter({
       if (user.villagePrestige < input.amount) {
         return errorResponse("Not enough prestige");
       }
-      const receipt = await prepareStaffAudit(ctx.drizzle, {
-        actorId: user.userId,
-        targetId: kage.userId,
-        kind: "KAGE_PRESTIGE_TRANSFER",
-        sourceId: user.villageId,
-        changes: [
-          {
-            field: "villagePrestige",
-            party: "actor",
-            effect: "delta",
-            before: null,
-            after: -input.amount,
-          },
-          {
-            field: "villagePrestige",
-            party: "target",
-            effect: "delta",
-            before: null,
-            after: input.amount,
-          },
-        ],
-      });
-      if (!receipt) return errorResponse("The account changed. Refresh and retry.");
-      const transfer = await updateUserDataForSendKagePrestige(
-        ctx.drizzle,
-        input,
-        ctx,
-        receipt,
-      );
-      if (transfer.rowsAffected === 0)
-        return errorResponse(
-          "Prestige or village leadership changed. Refresh and retry.",
-        );
-      await insertActionLogForSendKagePrestige(ctx.drizzle, ctx, input, kage, user);
+      // Debit first; credit the kage only with prestige actually taken
+      const debit = await updateUserDataForSendKagePrestige(ctx.drizzle, input, ctx);
+      if (debit.rowsAffected === 0) return errorResponse("Not enough prestige");
+      await Promise.all([
+        incrementUserVillagePrestige(ctx.drizzle, input.amount, input.kageId),
+        insertActionLogForSendKagePrestige(ctx.drizzle, ctx, input, kage, user),
+      ]);
       return {
         success: true,
         message: `Sent ${input.amount} prestige to ${kage.username}`,
@@ -223,28 +198,8 @@ export const kageRouter = createTRPCRouter({
       if (user.anbuId) return errorResponse("Cannot be kage while in ANBU");
       if (user.village?.type !== "VILLAGE") return errorResponse("Only for villages");
       if (!canTakeKage(user.role)) return errorResponse("Not staff");
-      if (user.village.kageId === user.userId)
-        return errorResponse("You are already the kage");
-      const receipt = await prepareStaffAudit(ctx.drizzle, {
-        actorId: user.userId,
-        actorRole: user.role,
-        targetId: user.userId,
-        kind: "KAGE_APPOINTMENT",
-        sourceId: user.villageId,
-        changes: [
-          { field: "isKage", before: user.village.kageId === user.userId, after: true },
-          { field: "isElder", before: user.isElder, after: false },
-          {
-            field: "villagePrestige",
-            before: user.villagePrestige,
-            after: Math.max(user.villagePrestige, KAGE_DEFAULT_PRESTIGE),
-          },
-        ],
-        reason: input.reason,
-      });
-      if (!receipt) return errorResponse("The account changed. Refresh and try again.");
       // Update
-      const result = await updateVillageForTakeKage(ctx.drizzle, user, receipt);
+      const result = await updateVillageForTakeKage(ctx.drizzle, user);
       if (result.rowsAffected === 0)
         return errorResponse(
           "Village or ANBU membership changed. Reload and try again",

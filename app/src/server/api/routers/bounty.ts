@@ -42,7 +42,7 @@ import {
   updateBountyForCollect,
   updateBountyForRetract,
 } from "@/queries/bounty";
-import { debitUserMoney, fetchUser } from "@/queries/profile";
+import { debitUserMoney, fetchUser, incrementUserMoney } from "@/queries/profile";
 import {
   createTRPCRouter,
   errorResponse,
@@ -51,7 +51,6 @@ import {
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { missingUserMessage } from "@/server/utils/sentry";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { canSeeHiddenBountyInfo } from "@/utils/permissions";
 import { addBountyMoneySchema, createBountySchema } from "@/validators/bounty";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -286,34 +285,17 @@ export const bountyRouter = createTRPCRouter({
 
       // Claim the payout once; concurrent collects lose this compare-and-swap
       const collectedAt = new Date();
-      // Contributor identities stay in the restricted bounty records; the public receipt
-      // describes the recipient's actual payout and its public board source.
-      const auditId = await prepareStaffAudit(ctx.drizzle, {
-        actorId: ctx.userId,
-        targetId: ctx.userId,
-        kind: "BOUNTY_PAYOUT",
-        sourceId: bountyId,
-        changes: [
-          {
-            field: "money",
-            effect: "delta",
-            party: "target",
-            before: null,
-            after: curBounty.amountRyo,
-          },
-        ],
-      });
-      if (!auditId) return errorResponse("Account changed. Refresh and retry.");
       const claim = await updateBountyForCollect(
         ctx.drizzle,
         bountyId,
         ctx.userId,
         collectedAt,
-        auditId,
-        curBounty.amountRyo,
       );
-      if (claim.rowsAffected === 0) return errorResponse("Bounty already collected");
-      await deleteBountySignups(ctx.drizzle, bountyId);
+      if (claim.rowsAffected !== 1) return errorResponse("Bounty already collected");
+      await Promise.all([
+        deleteBountySignups(ctx.drizzle, bountyId),
+        incrementUserMoney(ctx.drizzle, curBounty.amountRyo, ctx.userId),
+      ]);
 
       return {
         success: true,

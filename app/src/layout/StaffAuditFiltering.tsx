@@ -13,7 +13,7 @@ const STAFF_AUDIT_FILTERING_SCHEMA = defineFilteringSchema({
   fields: [
     {
       id: "search",
-      label: "Player, source, correlation or copy ID",
+      label: "Record or related ID",
       type: "text",
       defaultValue: "",
       doubleWidth: true,
@@ -38,7 +38,7 @@ const STAFF_AUDIT_FILTERING_SCHEMA = defineFilteringSchema({
   ] as const,
 });
 
-/** Standard header filtering for the selected staff member's public receipts. */
+/** Standard header filtering for the selected staff member's retained records. */
 export default function StaffAuditFiltering({
   state,
 }: {

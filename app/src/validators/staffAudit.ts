@@ -1,172 +1,49 @@
-import { z } from "zod";
-
+/** Categories shared by the audit filters and the existing-record timeline. */
 export const STAFF_AUDIT_KINDS = [
-  "PROFILE_EDIT",
-  "ITEM_ADJUSTMENT",
-  "JUTSU_ADJUSTMENT",
-  "SILVER_ADJUSTMENT",
-  "EXPERIENCE_AWARD",
-  "CURRENCY_AWARD",
-  "BADGE_CHANGE",
-  "DEBUG_COPY",
-  "STAFF_APPOINTMENT",
+  "ACTION_LOG",
   "BANK_TRANSFER",
   "REPUTATION_TRADE",
-  "AUCTION_TRANSFER",
-  "AUCTION_REFUND",
-  "ITEM_EXCHANGE",
-  "PET_POTENTIAL",
-  "LINK_PROMOTION_REWARD",
-  "KAGE_APPOINTMENT",
-  "KAGE_PRESTIGE_TRANSFER",
-  "FORUM_PERMISSION",
-  "PET_GENERATION_RESET",
-  "BLOODLINE_CHANGE",
-  "RESKIN_GRANT",
-  "SUPPORT_RECOVERY",
-  "QUEST_HISTORY_RESET",
-  "CRAFTING_SERVICE",
-  "WAREHOUSE_DEPOSIT",
-  "WAREHOUSE_WITHDRAWAL",
-  "WAREHOUSE_ACCESS",
-  "PURCHASE_GIFT",
-  "PURCHASE_BENEFIT",
-  "BOUNTY_PAYOUT",
-  "CLAN_DEPOSIT",
-  "CLAN_BOOST",
-  "REWARD_GRANT",
-  "RECRUITMENT_REWARD",
-  "CONTENT_CHANGE",
-  "ITEM_SPLIT",
-  "ITEM_MERGE",
+  "AUCTION_LISTING",
+  "AUCTION_OFFER",
+  "AUCTION_BID",
+  "WAREHOUSE",
+  "USER_REWARD",
+  "RECRUITMENT",
+  "PAYMENT",
 ] as const;
 
-/** Public facts are intentionally separate from free-text reasons and security evidence. */
-export const staffAuditChangesSchema = z
-  .array(
-    z.object({
-      field: z.enum([
-        "role",
-        "staffAccount",
-        "rank",
-        "bloodlineId",
-        "bloodlineReskinId",
-        "sageModeId",
-        "villageId",
-        "isElder",
-        "rankedLp",
-        "level",
-        "reskinId",
-        "reskinOwnership",
-        "seichiSilver",
-        "experience",
-        "reputationPoints",
-        "money",
-        "bank",
-        "badge",
-        "inventory",
-        "debugCopy",
-        "auctionPrice",
-        "currency",
-        "maxHealth",
-        "maxChakra",
-        "maxStamina",
-        "strength",
-        "speed",
-        "intelligence",
-        "willpower",
-        "offence",
-        "defence",
-        "ninjutsuMastery",
-        "genjutsuMastery",
-        "taijutsuMastery",
-        "bukijutsuMastery",
-        "bloodlineMastery",
-        "sageMastery",
-        "petPotential",
-        "petGenerationAttempts",
-        "isKage",
-        "villagePrestige",
-        "forumPermissions",
-        "status",
-        "questHistory",
-        "craftingService",
-        "warehouseAccess",
-        "federalStatus",
-        "subscriptionStatus",
-        "supportExpiresAt",
-        "clanBoost",
-        "clanBank",
-        "clanTreasury",
-        "definitionVersion",
-        "quantity",
-        "petExperience",
-        "prestige",
-        "pvpStreak",
-        "arenaRank",
-        "clanPoints",
-        "anbuPoints",
-        "villageTokens",
-        "warDamage",
-        "warHealing",
-        "title",
-        "skillPoints",
-        "medicalExperience",
-        "huntingExperience",
-        "craftingExperience",
-        "gatheringExperience",
-        "sageMasteryExperience",
-        "masteryRanks",
-      ]),
-      effect: z.enum(["set", "delta", "price"]).optional(),
-      party: z.enum(["actor", "target", "all"]).optional(),
-      before: z.union([
-        z.string().max(4000),
-        z.number().finite(),
-        z.boolean(),
-        z.null(),
-      ]),
-      after: z.union([
-        z.string().max(4000),
-        z.number().finite(),
-        z.boolean(),
-        z.null(),
-      ]),
-    }),
-  )
-  .max(100);
-export type StaffAuditChanges = z.infer<typeof staffAuditChangesSchema>;
-
-/** Maximum owned-copy facts that can be published by one audited mutation. */
-export const STAFF_AUDIT_MAX_ASSETS = 2000;
-
-export const staffAuditAssetsSchema = z
-  .array(
-    z.object({
-      type: z.enum([
-        "item",
-        "jutsu",
-        "badge",
-        "bloodline",
-        "sageMode",
-        "pet",
-        "quest",
-        "rewardPackage",
-        "title",
-        "roll",
-        "bloodlineReskin",
-      ]),
-      operation: z.enum(["grant", "remove", "transfer", "adjust"]),
-      definitionId: z.string().max(191),
-      name: z.string().max(191).optional(),
-      definitionVersion: z.string().max(64).optional(),
-      instanceId: z.string().max(191).nullable(),
-      sourceInstanceId: z.string().max(191).optional(),
-      party: z.enum(["actor", "target"]).optional(),
-      quantity: z.number().finite(),
-      quantityBefore: z.number().finite().optional(),
-      quantityAfter: z.number().finite().optional(),
-    }),
-  )
-  .max(STAFF_AUDIT_MAX_ASSETS);
-export type StaffAuditAssets = z.infer<typeof staffAuditAssetsSchema>;
+export const STAFF_AUDIT_SOURCES = [
+  "ActionLog",
+  "BankTransfers",
+  "RyoTrade",
+  "AuctionListing",
+  "AuctionOffer",
+  "WarehouseLog",
+  "UserRewards",
+  "RecruitmentRewards",
+  "RecruitRankMilestone",
+  "StripePayment",
+  "PaypalTransaction",
+  "StorePurchase",
+  "StorePurchaseTransfer",
+  "WebStoreOrder",
+  "PaypalSubscription",
+  "AuctionBid",
+] as const;
+export type StaffAuditSource = (typeof STAFF_AUDIT_SOURCES)[number];
+export type StaffAuditKind = (typeof STAFF_AUDIT_KINDS)[number];
+export type StaffAuditCursor = { at: string; source: StaffAuditSource; id: string };
+export type StaffAuditEvent = {
+  id: string;
+  source: StaffAuditSource;
+  sourceId: string;
+  at: Date;
+  kind: StaffAuditKind;
+  status: string;
+  summary: string;
+  actorId: string | null;
+  targetId: string | null;
+  actorName: string | null;
+  targetName: string | null;
+  details: { label: string; value: string }[];
+};

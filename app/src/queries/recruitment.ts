@@ -10,20 +10,13 @@ import {
   inArray,
   isNotNull,
   isNull,
-  like,
   ne,
-  notExists,
-  or,
   type SQL,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
-import {
-  REFERRAL_REPUTATION_SHARE,
-  type RecruitMilestoneRank,
-  type RecruitMilestoneStatus,
-} from "@/drizzle/constants";
+import type { RecruitMilestoneRank, RecruitMilestoneStatus } from "@/drizzle/constants";
 import {
   actionLog,
   historicalIp,
@@ -31,13 +24,10 @@ import {
   recruitmentRewards,
   recruitRankMilestone,
   recruitReferral,
-  staffAudit,
-  storeUserIdAlias,
   stripePayment,
   userData,
 } from "@/drizzle/schema";
 import { env } from "@/env/server.mjs";
-import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { stripeIsLive } from "@/server/utils/stripe/client";
 
@@ -64,8 +54,6 @@ export const selectMainTransactionForGET = (client: Pick<DrizzleClient, "select"
   client
     .select({
       originalTransactionId: mainTransaction.transactionId,
-      referralId: sql<string>`COALESCE(${refTransaction.id}, CONCAT('paypal-referral:', SHA2(${mainTransaction.id}, 256)))`,
-      referralAmount: refTransaction.reputationPoints,
       createdById: mainTransaction.createdById,
       transactionUpdatedDate: mainTransaction.transactionUpdatedDate,
       invoiceId: mainTransaction.invoiceId,
@@ -83,35 +71,17 @@ export const selectMainTransactionForGET = (client: Pick<DrizzleClient, "select"
       and(
         eq(mainTransaction.invoiceId, refTransaction.invoiceId),
         eq(refTransaction.affectedUserId, buyerUser.recruiterId),
-        eq(refTransaction.type, "REFERRAL"),
       ),
     )
-    .leftJoin(recruitmentRewards, eq(recruitmentRewards.id, refTransaction.id))
     .where(
       and(
-        gt(
-          sql`COALESCE(${refTransaction.reputationPoints}, FLOOR(${mainTransaction.reputationPoints} * ${REFERRAL_REPUTATION_SHARE}))`,
-          0,
-        ),
+        gt(mainTransaction.reputationPoints, 0),
         gt(mainTransaction.amount, 0),
         eq(mainTransaction.type, "REP_PURCHASE"),
         eq(mainTransaction.status, "COMPLETED"),
         isNotNull(mainTransaction.invoiceId),
         isNotNull(buyerUser.recruiterId),
-        or(
-          isNull(refTransaction.id),
-          and(
-            like(refTransaction.id, "paypal-referral:%"),
-            eq(refTransaction.type, "REFERRAL"),
-            or(
-              eq(refTransaction.status, "PENDING"),
-              and(
-                eq(refTransaction.status, "COMPLETED"),
-                isNull(recruitmentRewards.id),
-              ),
-            ),
-          ),
-        ),
+        isNull(refTransaction.id),
         gte(mainTransaction.createdAt, buyerUser.createdAt),
       ),
     );
@@ -168,54 +138,27 @@ export const insertRecruitmentRewardsForAwardStripeReferralReputation = (
     type: "REPUTATION",
   });
 
-/** Admit an ordinary reward or atomically deliver and publish a pending recruitment receipt. */
-export const incrementRecruiterScalarReward = (
+/** Execute the database statement for `awardStripeReferralReputation`. */
+export const executePaidForAwardStripeReferralReputation = (
   client: Pick<DrizzleClient, "execute">,
-  input: {
-    actorId: string;
+  amount: number,
+  receipt: {
     recruiterId: string;
-    field: "bank" | "reputationPoints";
-    amount: number;
-    actorCreatedAt?: Date;
-    recruiterCreatedAt?: Date;
-    paypalReferralId?: string;
+    recruiterCreatedAt: Date;
+    buyerId: string;
+    buyerCreatedAt: Date;
   },
-  auditId?: string,
-) => {
-  const column =
-    input.field === "bank" ? sql`recipient.bank` : sql`recipient.reputationPoints`;
-  return client.execute(sql`UPDATE ${userData} AS recipient
-    INNER JOIN ${userData} AS recruit ON recruit.userId = ${input.actorId}
-      ${input.field === "reputationPoints" ? sql`AND recruit.recruiterId = recipient.userId` : sql``}
-    ${
-      input.paypalReferralId
-        ? sql`INNER JOIN ${paypalTransaction} referral
-      ON referral.id = ${input.paypalReferralId} AND referral.type = 'REFERRAL'
-      AND referral.status = 'PENDING' AND referral.reputationPoints = ${input.amount}
-      AND referral.createdById = recruit.userId
-      AND referral.affectedUserId = recipient.userId`
-        : sql``
-    }
-    ${
-      auditId
-        ? sql`INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId}
-      AND ${staffAudit.targetId} = recipient.userId
-      AND ${staffAudit.actorId} = recruit.userId
-      AND ${staffAudit.kind} = 'RECRUITMENT_REWARD' AND ${staffAudit.appliedAt} IS NULL
-      ${liveStaffAuditParticipantJoins()}`
-        : sql``
-    }
-    SET ${column} = ${column} + ${input.amount}
-      ${input.paypalReferralId ? sql`, referral.status = 'COMPLETED'` : sql``}
-      ${input.field === "reputationPoints" ? sql`, recipient.reputationPointsTotal = recipient.reputationPointsTotal + ${input.amount}` : sql``}
-      ${auditId ? sql`, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)` : sql``}
-    WHERE recipient.userId = ${input.recruiterId}
-      ${input.actorCreatedAt ? sql`AND recruit.createdAt = ${input.actorCreatedAt}` : sql``}
-      ${input.recruiterCreatedAt ? sql`AND recipient.createdAt = ${input.recruiterCreatedAt}` : sql``}
-      ${auditId ? sql`` : sql`AND recipient.role = 'USER' AND recipient.staffAccount = false AND recipient.staffAuditTracked = false`}
-      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias}
-        WHERE ${storeUserIdAlias.oldUserId} IN (recipient.userId, recruit.userId))`);
-};
+) =>
+  client.execute(sql`
+        UPDATE ${userData} AS recruiter
+        INNER JOIN ${userData} AS buyer ON buyer.recruiterId = recruiter.userId
+        SET recruiter.reputationPoints = recruiter.reputationPoints + ${amount},
+          recruiter.reputationPointsTotal = recruiter.reputationPointsTotal + ${amount}
+        WHERE recruiter.userId = ${receipt.recruiterId}
+          AND recruiter.createdAt = ${receipt.recruiterCreatedAt}
+          AND buyer.userId = ${receipt.buyerId}
+          AND buyer.createdAt = ${receipt.buyerCreatedAt}
+      `);
 
 /** Build the `historicalIp` selection for `isIpSharedWithOtherAccount`, using predicates on `ip` and `userId`. */
 export const selectHistoricalIpForIsIpSharedWithOtherAccount = (
@@ -311,40 +254,18 @@ export const insertRecruitRankMilestoneForAwardRecruitRankMilestones = (
 
 /** Build the `userData` update for `awardRecruitRankMilestones`, using predicates on `userId`. */
 export const updateUserDataForAwardRecruitRankMilestones = (
-  client: Pick<DrizzleClient, "update" | "execute" | "select">,
+  client: Pick<DrizzleClient, "update">,
   outcome: { reputation: number },
   recruiterId: string,
-  auditId?: string,
 ) =>
-  auditId
-    ? client.execute(sql`UPDATE ${userData}
-        INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId}
-          AND ${staffAudit.targetId} = ${userData.userId}
-          AND ${staffAudit.kind} = 'RECRUITMENT_REWARD' AND ${staffAudit.appliedAt} IS NULL
-        ${liveStaffAuditParticipantJoins()}
-        SET ${userData.reputationPoints} = ${userData.reputationPoints} + ${outcome.reputation},
-          ${userData.reputationPointsTotal} = ${userData.reputationPointsTotal} + ${outcome.reputation},
-          ${userData.unreadRecruitRewards} = LEAST(${userData.unreadRecruitRewards} + 1, 1000),
-          ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-        WHERE ${userData.userId} = ${recruiterId}`)
-    : client
-        .update(userData)
-        .set({
-          reputationPoints: sql`${userData.reputationPoints} + ${outcome.reputation}`,
-          reputationPointsTotal: sql`${userData.reputationPointsTotal} + ${outcome.reputation}`,
-          unreadRecruitRewards: sql`LEAST(${userData.unreadRecruitRewards} + 1, 1000)`,
-        })
-        .where(
-          and(
-            eq(userData.userId, recruiterId),
-            notExists(
-              client
-                .select({ id: storeUserIdAlias.oldUserId })
-                .from(storeUserIdAlias)
-                .where(eq(storeUserIdAlias.oldUserId, recruiterId)),
-            ),
-          ),
-        );
+  client
+    .update(userData)
+    .set({
+      reputationPoints: sql`${userData.reputationPoints} + ${outcome.reputation}`,
+      reputationPointsTotal: sql`${userData.reputationPointsTotal} + ${outcome.reputation}`,
+      unreadRecruitRewards: sql`LEAST(${userData.unreadRecruitRewards} + 1, 1000)`,
+    })
+    .where(eq(userData.userId, recruiterId));
 
 /** Build the `recruitmentRewards` insert for `awardRecruitRankMilestones`. */
 export const insertRecruitmentRewardsForAwardRecruitRankMilestones = (
@@ -413,103 +334,3 @@ export const selectRecruitRankMilestoneForFetchRecruitMilestoneSummary = (
     })
     .from(recruitRankMilestone)
     .where(eq(recruitRankMilestone.recruiterId, recruiterId));
-
-/** Lock live recipient entitlement until the surrounding milestone claim and payment commit. */
-export const findRecruiterMilestoneRecipient = (
-  client: Pick<DrizzleClient, "select">,
-  userId: string,
-) =>
-  client
-    .select({
-      userId: userData.userId,
-      role: userData.role,
-      staffAccount: userData.staffAccount,
-      staffAuditTracked: userData.staffAuditTracked,
-    })
-    .from(userData)
-    .where(
-      and(
-        eq(userData.userId, userId),
-        notExists(
-          client
-            .select({ id: storeUserIdAlias.oldUserId })
-            .from(storeUserIdAlias)
-            .where(eq(storeUserIdAlias.oldUserId, userId)),
-        ),
-      ),
-    )
-    .for("update");
-
-/** Admit an ordinary recruiter's share before a concurrent promotion can require a receipt. */
-export const incrementOrdinaryRecruiterPrestige = (
-  client: Pick<DrizzleClient, "update">,
-  recruiterId: string,
-  amount: number,
-) =>
-  client
-    .update(userData)
-    .set({ villagePrestige: sql`${userData.villagePrestige} + ${amount}` })
-    .where(
-      and(
-        eq(userData.userId, recruiterId),
-        eq(userData.role, "USER"),
-        eq(userData.staffAccount, false),
-        eq(userData.staffAuditTracked, false),
-      ),
-    );
-
-/** Diagnose recipient availability; current reads observe retirement after an enclosing transaction's read view. */
-export const findLiveRecruitmentRewardParticipants = (
-  client: Pick<DrizzleClient, "select">,
-  actorId: string,
-  recruiterId: string,
-  currentRead = false,
-) => {
-  const actorAlias = alias(storeUserIdAlias, "recruitmentActorAlias");
-  const recruiterAlias = alias(storeUserIdAlias, "recruitmentRecipientAlias");
-  const query = client
-    .select({
-      recruiterId: sql<
-        string | null
-      >`IF(${recruiterAlias.oldUserId} IS NULL, ${recruiterUser.userId}, NULL)`,
-    })
-    .from(userData)
-    .leftJoin(recruiterUser, eq(recruiterUser.userId, recruiterId))
-    .leftJoin(recruiterAlias, eq(recruiterAlias.oldUserId, recruiterUser.userId))
-    .leftJoin(actorAlias, eq(actorAlias.oldUserId, userData.userId))
-    .where(and(eq(userData.userId, actorId), isNull(actorAlias.oldUserId)));
-  return currentRead ? query.for("update") : query;
-};
-
-/** Deliver the uncapped recruiter share and publish its pending receipt in one atomic statement. */
-export const incrementRecruiterPrestigeWithAudit = (
-  client: Pick<DrizzleClient, "execute">,
-  id: string,
-  recruiterId: string,
-  amount: number,
-) =>
-  client.execute(sql`UPDATE ${userData}
-  INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${id}
-    AND ${staffAudit.targetId} = ${userData.userId}
-    AND ${staffAudit.kind} = 'RECRUITMENT_REWARD' AND ${staffAudit.appliedAt} IS NULL
-  ${liveStaffAuditParticipantJoins()}
-  SET ${userData.villagePrestige} = ${userData.villagePrestige} + ${amount},
-    ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
-  WHERE ${userData.userId} = ${recruiterId}`);
-
-/** Record an unavailable bonus recipient without claiming that reputation was paid. */
-export const markRecruitMilestoneRecipientUnavailable = (
-  client: Pick<DrizzleClient, "update">,
-  recruitUserId: string,
-  rank: RecruitMilestoneRank,
-) =>
-  client
-    .update(recruitRankMilestone)
-    .set({ status: "NO_RECRUITER", reputationAwarded: 0 })
-    .where(
-      and(
-        eq(recruitRankMilestone.recruitUserId, recruitUserId),
-        eq(recruitRankMilestone.rank, rank),
-        eq(recruitRankMilestone.status, "PAID"),
-      ),
-    );

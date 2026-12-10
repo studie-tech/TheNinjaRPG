@@ -6,7 +6,7 @@ import {
   CLAN_POINT_RYO_RATE,
   FACTION_REPUTATION_TREASURY_LIMIT,
 } from "@/drizzle/constants";
-import { actionLog, clan, staffAudit, userData, userQueue } from "@/drizzle/schema";
+import { actionLog, clan, userData, userQueue } from "@/drizzle/schema";
 import { clanRouter } from "@/server/api/routers/clan";
 import { insertClans, insertUsers } from "../../../../setup/factories";
 import { queueEnergy } from "../../../../setup/queues";
@@ -182,7 +182,7 @@ describe("clan zero-cost cache responses", () => {
 
 describeWithDatabase("clan mutation cache balances", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, userQueue, actionLog, clan, userData);
+    await resetTables(userQueue, actionLog, clan, userData);
     await insertUsers([
       {
         userId: "clan-cache-user",
@@ -309,7 +309,7 @@ describeWithDatabase("clan treasury deltas", () => {
   };
 
   beforeEach(async () => {
-    await resetTables(staffAudit, clan, userData);
+    await resetTables(clan, userData);
     await insertUsers([
       {
         userId: "treasury-leader",

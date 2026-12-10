@@ -158,7 +158,6 @@ import { createThumbnail } from "@/libs/replicate";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { hasRequiredSkill } from "@/libs/skillRequirements";
 import { callDiscordContent } from "@/libs/socials";
-import { buildStaffProfileAuditChanges } from "@/libs/staffAudit";
 import { STORY_SYSTEM_IDS } from "@/libs/storyGuidance";
 import { getTerritoryWarBoost, getTerritoryWarBoostUntil } from "@/libs/territoryWar";
 import {
@@ -179,6 +178,7 @@ import {
 } from "@/libs/userNotifications";
 import { fetchSquad } from "@/queries/anbu";
 import { selectCharacterLibrary } from "@/queries/asset";
+import { incrementUserBank } from "@/queries/bank";
 import { updateSpriteWardrobe } from "@/queries/characterSprites";
 import { fetchClan } from "@/queries/clan";
 import { claimDungeonQueue, findActiveDungeonRun } from "@/queries/dungeon";
@@ -194,8 +194,6 @@ import { fetchKageReplacement } from "@/queries/kage";
 import {
   BOOTSTRAP_QUEST_TYPES,
   countUsersActiveInLastDay,
-  deleteAuditedUserItems,
-  deleteAuditedUserJutsus,
   deleteUserAttributeForDeleteAttribute,
   deleteUserBlackListForToggleBlacklistEntry,
   deleteUserItemForApplyUserContentChanges,
@@ -277,6 +275,7 @@ import {
   updateQuestHistoryForExpressTrials,
   updateQuestHistoryForFetchUpdatedUserOnce,
   updateUserActivity,
+  updateUserDataForAwardExperience,
   updateUserDataForAwardExperienceToAll,
   updateUserDataForFetchUpdatedUserOnce,
   updateUserDataForFetchUpdatedUserOnce2,
@@ -302,11 +301,6 @@ import {
   copyAiSpriteAnimationBindings,
   listAiSpriteAnimationBindings,
 } from "@/queries/spriteAnimation";
-import { setStaffAuditAssets } from "@/queries/staffAudit";
-import {
-  adjustSilverWithAudit,
-  awardExperienceWithAudit,
-} from "@/queries/staffAuditWrites";
 import { fetchEventNoticeState } from "@/queries/tournamentEvents";
 import { fetchJutsuQueueSummary } from "@/queries/train";
 import { fetchVillage, fetchVillages } from "@/queries/village";
@@ -332,7 +326,10 @@ import {
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBloodlineCollectionCatalogue } from "@/server/utils/caches/bloodlineCollectionCatalogue";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
-import { claimUserSnapshot, runRewardTasks } from "@/server/utils/concurrency";
+import {
+  adjustSeichiSilverAtomically,
+  claimUserSnapshot,
+} from "@/server/utils/concurrency";
 import { settleCookingExperience } from "@/server/utils/cooking";
 import { settleCraftingServices } from "@/server/utils/craftingServices";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
@@ -374,7 +371,6 @@ import {
 import { withQuestDefinitions } from "@/server/utils/questRevisions";
 import {
   awardRecruitRankMilestonesSafely,
-  deliverRecruiterScalarReward,
   fetchRecruitMilestoneSummary,
 } from "@/server/utils/recruitment";
 import {
@@ -384,12 +380,6 @@ import {
 import { retainSanctionIps } from "@/server/utils/sanctionTombstone";
 import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
 import { shrineLobbyFreshAfter } from "@/server/utils/shrine";
-import {
-  prepareStaffAudit,
-  publicStaffAuditDefinition,
-  requireStaffAuditWrite,
-  runStaffAuditTransaction,
-} from "@/server/utils/staffAudit";
 import {
   hasDueTimedJob,
   settleDueTimedQueues,
@@ -458,7 +448,6 @@ import {
   spriteAccessoriesValidator,
   starterClothingValidator,
 } from "@/validators/spriteWardrobe";
-import { STAFF_AUDIT_MAX_ASSETS, type StaffAuditAssets } from "@/validators/staffAudit";
 import {
   createAssignedExperienceSchema,
   getPublicUsersSchema,
@@ -1095,20 +1084,15 @@ export const profileRouter = createTRPCRouter({
             getPvpBoost(recruiter ?? {}, settings).totalPercent,
           ),
         );
-        const paid = await deliverRecruiterScalarReward(ctx.drizzle, {
-          actorId: ctx.userId,
-          recruiterId: user.recruiterId,
-          field: "bank",
-          amount,
-          sourceId: "LEVEL_UP",
-        });
-        if (paid)
-          await insertRecruitmentRewardsForLevelUp(
+        await Promise.all([
+          incrementUserBank(ctx.drizzle, amount, user.recruiterId),
+          insertRecruitmentRewardsForLevelUp(
             ctx.drizzle,
             { recruiterId: user.recruiterId },
             ctx,
             amount,
-          );
+          ),
+        ]);
       }
       // Return response
       if (!result.success) return errorResponse("Could not update level");
@@ -1709,7 +1693,7 @@ export const profileRouter = createTRPCRouter({
       // Prepare jutsu & item id arrays for permission checks and later DB update
       const oldJutsuIds = target.jutsus.map((j) => j.jutsuId);
       // Omitted ownership lists leave inventory untouched; an explicit [] clears it.
-      const newJutsuIds = [...new Set(input.data.jutsus ?? oldJutsuIds)];
+      const newJutsuIds = input.data.jutsus ?? oldJutsuIds;
       const oldItemIds = target.items.map((i) => i.itemId);
       const newItemIds = input.data.items ?? oldItemIds;
 
@@ -1819,20 +1803,7 @@ export const profileRouter = createTRPCRouter({
         newJutsuIds,
         oldItemIds,
         newItemIds,
-        maxAssets: STAFF_AUDIT_MAX_ASSETS,
       });
-      const assetCount =
-        contentChanges.insertedItemIds.length +
-        contentChanges.insertedJutsuIds.length +
-        target.items.filter((row) => contentChanges.deletedItemIds.includes(row.itemId))
-          .length +
-        target.jutsus.filter((row) =>
-          contentChanges.deletedJutsuIds.includes(row.jutsuId),
-        ).length;
-      if (assetCount > STAFF_AUDIT_MAX_ASSETS)
-        return errorResponse(
-          `Change at most ${STAFF_AUDIT_MAX_ASSETS} owned copies at a time.`,
-        );
       // Calculate diff
       delete input.data.jutsus;
       delete input.data.items;
@@ -1854,163 +1825,43 @@ export const profileRouter = createTRPCRouter({
         return errorResponse(aiCheck.comment);
       }
 
-      // Receipt visibility must still match both reviewed definitions when the edit commits.
-      const reviewedSageModes = sageModeChanged
-        ? [
-            ...(target.sageModeId
-              ? [{ id: target.sageModeId, hidden: target.sageMode?.hidden ?? null }]
-              : []),
-            ...(input.data.sageModeId
-              ? [{ id: input.data.sageModeId, hidden: sageExists?.hidden ?? false }]
-              : []),
-          ]
-        : [];
-      const auditInput = {
-        actorId: ctx.userId,
-        actorRole: user.role,
-        targetId: target.userId,
-        kind: "PROFILE_EDIT",
-        sourceId: target.userId,
-        reason: input.data.reason,
-        changes: [
-          ...buildStaffProfileAuditChanges(
-            {
-              ...target,
-              sageModeId: target.sageMode?.hidden === false ? target.sageModeId : null,
-            },
-            {
-              ...input.data,
-              villageId: villageChanged ? input.data.villageId : undefined,
-              sageModeId: sageModeChanged
-                ? sageExists?.hidden
-                  ? null
-                  : input.data.sageModeId
-                : undefined,
-            },
-          ),
-          ...(bloodlineChanged && target.bloodrightSpent
-            ? [
-                {
-                  field: "seichiSilver" as const,
-                  effect: "delta" as const,
-                  before: null,
-                  after: target.bloodrightSpent,
-                },
-              ]
-            : []),
-        ],
-      } satisfies Parameters<typeof prepareStaffAudit>[1];
-      const hasInventoryChanges =
-        contentChanges.deletedItemIds.length +
-          contentChanges.deletedJutsuIds.length +
-          contentChanges.insertedItemIds.length +
-          contentChanges.insertedJutsuIds.length >
-        0;
-      if (!hasInventoryChanges) {
-        const receiptId = await prepareStaffAudit(ctx.drizzle, auditInput);
-        if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
-        const updated = await updateUserDataForUpdateUser(
-          ctx.drizzle,
-          target,
-          usernameChanged,
-          input,
-          bloodlineChanged,
-          villageChanged,
-          rankChanged,
-          bloodlineReskinChanged,
-          sageModeChanged,
-          staffAccountChanged,
-          rankedLpChanged,
-          roleChanged,
-          village,
-          receiptId,
-          reviewedSageModes,
-        );
-        if (!updated.rowsAffected)
+      const profileUpdate = updateUserDataForUpdateUser(
+        ctx.drizzle,
+        target,
+        usernameChanged,
+        input,
+        bloodlineChanged,
+        villageChanged,
+        rankChanged,
+        bloodlineReskinChanged,
+        sageModeChanged,
+        staffAccountChanged,
+        rankedLpChanged,
+        roleChanged,
+        village,
+      );
+      const guardEligibility =
+        (elderChanged && input.data.isElder === true) || villageChanged;
+      if (guardEligibility) {
+        // A lost office guard must reject before inventory changes and the success log.
+        const updated = await profileUpdate;
+        if (updated.rowsAffected === 0)
           return errorResponse(
-            "The character or office eligibility changed. Reload and try again.",
-          );
-        // Profile and receipt commit together; the private text log is ancillary.
-        await insertActionLogForUpdateUser2(
-          ctx.drizzle,
-          ctx,
-          diff,
-          target,
-          input,
-        ).catch(() => undefined);
-      } else {
-        const receipt = await runStaffAuditTransaction(
-          ctx.drizzle,
-          auditInput,
-          async (tx, receiptId) => {
-            requireStaffAuditWrite(
-              (
-                await updateUserDataForUpdateUser(
-                  tx,
-                  target,
-                  usernameChanged,
-                  input,
-                  bloodlineChanged,
-                  villageChanged,
-                  rankChanged,
-                  bloodlineReskinChanged,
-                  sageModeChanged,
-                  staffAccountChanged,
-                  rankedLpChanged,
-                  roleChanged,
-                  village,
-                  receiptId,
-                  reviewedSageModes,
-                  // Inventory and receipt assets must commit before the transaction publishes.
-                  true,
-                )
-              ).rowsAffected,
-            );
-            const assets = await applyUserContentChanges({
-              client: tx,
-              userId: target.userId,
-              deletedJutsuIds: contentChanges.deletedJutsuIds,
-              deletedItemIds: contentChanges.deletedItemIds,
-              insertedJutsuIds: contentChanges.insertedJutsuIds,
-              insertedItemIds: contentChanges.insertedItemIds,
-              auditSnapshot: target,
-            });
-            requireStaffAuditWrite(
-              (
-                await setStaffAuditAssets(
-                  tx,
-                  receiptId,
-                  assets.map((asset) => {
-                    const definition = contentChanges.definitionSnapshots.find(
-                      (definition) =>
-                        definition.definitionId === asset.definitionId &&
-                        definition.type === asset.type,
-                    );
-                    return {
-                      ...asset,
-                      ...(definition
-                        ? {
-                            ...publicStaffAuditDefinition(asset.type, {
-                              ...definition,
-                              id: definition.definitionId,
-                            }),
-                            definitionVersion: definition.definitionVersion,
-                          }
-                        : {}),
-                    };
-                  }),
-                )
-              ).rowsAffected,
-              1,
-            );
-            await insertActionLogForUpdateUser2(tx, ctx, diff, target, input);
-          },
-        );
-        if (!receipt.committed)
-          return errorResponse(
-            "The character, inventory or office eligibility changed. Reload and try again.",
+            "The character's village or office eligibility changed. Reload and try again",
           );
       }
+      await Promise.all([
+        ...(!guardEligibility ? [profileUpdate] : []),
+        applyUserContentChanges({
+          client: ctx.drizzle,
+          userId: target.userId,
+          deletedJutsuIds: contentChanges.deletedJutsuIds,
+          deletedItemIds: contentChanges.deletedItemIds,
+          insertedJutsuIds: contentChanges.insertedJutsuIds,
+          insertedItemIds: contentChanges.insertedItemIds,
+        }),
+        insertActionLogForUpdateUser2(ctx.drizzle, ctx, diff, target, input),
+      ]);
       if (target.isAi) await invalidateOverworldSectorPlacements();
       if (rankChanged && target.recruiterId) {
         await awardRecruitRankMilestonesSafely({
@@ -2844,36 +2695,14 @@ export const profileRouter = createTRPCRouter({
       }
       if (pet.generationAttempts === 0)
         return errorResponse("This companion has no image attempts to reset");
-      const receipt = await prepareStaffAudit(ctx.drizzle, {
-        actorId: actor.userId,
-        actorRole: actor.role,
-        targetId: pet.userId,
-        kind: "PET_GENERATION_RESET",
-        sourceId: pet.id,
-        changes: [
-          { field: "petGenerationAttempts", before: pet.generationAttempts, after: 0 },
-        ],
-        assets: [
-          {
-            type: "pet",
-            operation: "adjust",
-            definitionId: pet.speciesId,
-            instanceId: pet.id,
-            quantity: 1,
-          },
-        ],
-        reason: input.reason,
-      });
-      if (!receipt) return errorResponse("The account changed. Refresh and try again.");
       // The revision guard prevents clearing a generation lease claimed after our read.
       const result = await updateUserPetForResetPetImageGeneration(
         ctx.drizzle,
         pet,
         now,
         input,
-        receipt,
       );
-      if (result.rowsAffected === 0)
+      if (result.rowsAffected !== 1)
         return errorResponse("The companion changed. Refresh and try again.");
       await insertActionLogForResetPetImageGeneration(ctx.drizzle, ctx, input, pet);
       return {
@@ -2915,8 +2744,8 @@ export const profileRouter = createTRPCRouter({
       if (!target) return errorResponse("User not found");
       // Early sufficiency check: gives the admin the precise "Insufficient"
       // message and keeps the AI moderator from seeing a negative projected
-      // balance. The audited balance update enforces the authoritative floor
-      // against a concurrent earn/spend.
+      // balance. The atomic CAS in adjustSeichiSilverAtomically remains the
+      // authoritative floor against a concurrent earn/spend.
       if (input.delta < 0 && target.seichiSilver + input.delta < 0) {
         return errorResponse("Insufficient Seichi Silver");
       }
@@ -2928,33 +2757,20 @@ export const profileRouter = createTRPCRouter({
         await insertActionLogForAdjustSeichiSilver(ctx.drizzle, ctx, target, input);
         return errorResponse(aiCheck.comment);
       }
-      const receiptId = await prepareStaffAudit(ctx.drizzle, {
-        actorId: actor.userId,
-        actorRole: actor.role,
-        targetId: target.userId,
-        kind: "SILVER_ADJUSTMENT",
-        reason: input.reason,
-        changes: [
-          { field: "seichiSilver", effect: "delta", before: null, after: input.delta },
-        ],
+      // Mutation (atomic CAS) + audit
+      const success = await adjustSeichiSilverAtomically({
+        client: ctx.drizzle,
+        userId: target.userId,
+        delta: input.delta,
       });
-      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
-      const result = await adjustSilverWithAudit(
-        ctx.drizzle,
-        receiptId,
-        target.userId,
-        input.delta,
-      );
-      if (!result.rowsAffected)
-        return errorResponse("Insufficient Seichi Silver or account changed");
-      // The receipt commits with the balance; this text log is for the staff history screen.
+      if (!success) return errorResponse("Insufficient Seichi Silver");
       await insertActionLogForAdjustSeichiSilver2(
         ctx.drizzle,
         ctx,
         change,
         target,
         input,
-      ).catch(() => undefined);
+      );
       return { success: true, message: `Seichi Silver adjusted by ${input.delta}` };
     }),
   // Award experience to a user (staff only)
@@ -2976,38 +2792,15 @@ export const profileRouter = createTRPCRouter({
       }
       if (!target) return errorResponse("User not found");
 
-      // Match the whole-point column and the companion mirror before writing the receipt.
-      const amount = Math.round(input.amount);
       // Mutation
-      const receiptId = await prepareStaffAudit(ctx.drizzle, {
-        actorId: awarder.userId,
-        actorRole: awarder.role,
-        targetId: target.userId,
-        kind: "EXPERIENCE_AWARD",
-        changes: [
-          { field: "experience", effect: "delta", before: null, after: amount },
-        ],
-      });
-      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
-      const result = await awardExperienceWithAudit(
-        ctx.drizzle,
-        receiptId,
-        target.userId,
-        amount,
-      );
+      const result = await updateUserDataForAwardExperience(ctx.drizzle, input);
 
       if (result.rowsAffected === 0) {
         return errorResponse("Failed to award experience");
       }
 
       // Log the action
-      // The receipt commits with the experience award.
-      await insertActionLogForAwardExperience(
-        ctx.drizzle,
-        ctx,
-        { amount },
-        target,
-      ).catch(() => undefined);
+      await insertActionLogForAwardExperience(ctx.drizzle, ctx, input, target);
 
       return {
         success: true,
@@ -3017,7 +2810,7 @@ export const profileRouter = createTRPCRouter({
           target,
           inputAmount: input.amount,
         }),
-        message: `Awarded ${amount} experience points to ${target.username}`,
+        message: `Awarded ${input.amount} experience points to ${target.username}`,
       };
     }),
   // Award experience to all users (staff only)
@@ -3035,41 +2828,19 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("You don't have permission to award experience");
       }
 
-      const amount = Math.round(input.amount);
-      const receiptId = await prepareStaffAudit(ctx.drizzle, {
-        actorId: awarder.userId,
-        actorRole: awarder.role,
-        kind: "EXPERIENCE_AWARD",
-        changes: [
-          {
-            field: "experience",
-            effect: "delta",
-            party: "all",
-            before: null,
-            after: amount,
-          },
-        ],
-      });
-      if (!receiptId) return errorResponse("Account changed. Refresh and retry.");
-      const result = await retryOnDeadlock(() =>
-        updateUserDataForAwardExperienceToAll(ctx.drizzle, receiptId, ctx.userId, {
-          amount,
-        }),
-      );
-      if (result.rowsAffected === 0)
-        return errorResponse("Failed to award experience to users");
+      // Mutation - update all users
+      const result = await updateUserDataForAwardExperienceToAll(ctx.drizzle, input);
 
-      // The public receipt commits with every credit; this private log is ancillary.
-      await insertActionLogForAwardExperienceToAll(
-        ctx.drizzle,
-        ctx,
-        { amount },
-        awarder,
-      ).catch(() => undefined);
+      if (result.rowsAffected === 0) {
+        return errorResponse("Failed to award experience to users");
+      }
+
+      // Log the action
+      await insertActionLogForAwardExperienceToAll(ctx.drizzle, ctx, input, awarder);
 
       return {
         success: true,
-        message: `Awarded ${amount} experience points to all users`,
+        message: `Awarded ${input.amount} experience points to all users`,
         ...getAwardExperienceToAllUserUpdate({ awarder, inputAmount: input.amount }),
       };
     }),
@@ -3106,14 +2877,13 @@ export const computeUserContentChanges = async (props: {
   newJutsuIds: string[];
   oldItemIds: string[];
   newItemIds: string[];
-  maxAssets?: number;
 }) => {
   const { client } = props;
 
   // The diff is positional (deep-object-diff walks array indices), so compare
   // and render in a canonical order — without mutating the caller's arrays.
-  const oldJutsuIds = [...new Set(props.oldJutsuIds)].sort();
-  const newJutsuIds = [...new Set(props.newJutsuIds)].sort();
+  const oldJutsuIds = props.oldJutsuIds.slice().sort();
+  const newJutsuIds = props.newJutsuIds.slice().sort();
   const oldItemIds = props.oldItemIds.slice().sort();
   const newItemIds = props.newItemIds.slice().sort();
 
@@ -3121,57 +2891,16 @@ export const computeUserContentChanges = async (props: {
     oldJutsuIds.join(",") !== newJutsuIds.join(",") ||
     oldItemIds.join(",") !== newItemIds.join(",");
 
-  const plan = {
-    deletedJutsuIds: changed
-      ? oldJutsuIds.filter((id) => !newJutsuIds.includes(id))
-      : [],
-    deletedItemIds: changed ? oldItemIds.filter((id) => !newItemIds.includes(id)) : [],
-    insertedJutsuIds: changed
-      ? newJutsuIds.filter((id) => !oldJutsuIds.includes(id))
-      : [],
-    insertedItemIds: changed ? newItemIds.filter((id) => !oldItemIds.includes(id)) : [],
-  };
+  // difference arrays
   let jutsuChanges: string[] = [];
   let itemChanges: string[] = [];
-  const definitionSnapshots: {
-    type: "jutsu" | "item";
-    definitionId: string;
-    name: string;
-    hidden: boolean;
-    definitionVersion: string;
-  }[] = [];
 
-  // Oversized edits retain their copy plan so the caller can reject before definition reads or rendering.
-  const assetCount =
-    plan.insertedItemIds.length +
-    plan.insertedJutsuIds.length +
-    oldItemIds.filter((id) => plan.deletedItemIds.includes(id)).length +
-    oldJutsuIds.filter((id) => plan.deletedJutsuIds.includes(id)).length;
-  if (props.maxAssets !== undefined && assetCount > props.maxAssets)
-    return { ...plan, definitionSnapshots, jutsuChanges, itemChanges };
-
-  // Resolve names for the diff shown to users & the action log.
+  // Resolve names for the diff shown to users & the action log
   if (changed) {
     const [jutsuData, itemData] = await Promise.all([
       listJutsuForComputeUserContentChanges(client, oldJutsuIds, newJutsuIds),
       listItemForComputeUserContentChanges(client, oldItemIds, newItemIds),
     ]);
-    definitionSnapshots.push(
-      ...jutsuData.map((row) => ({
-        type: "jutsu" as const,
-        definitionId: row.id,
-        name: row.name,
-        hidden: row.hidden,
-        definitionVersion: row.updatedAt.toISOString(),
-      })),
-      ...itemData.map((row) => ({
-        type: "item" as const,
-        definitionId: row.id,
-        name: row.name,
-        hidden: row.hidden,
-        definitionVersion: row.updatedAt.toISOString(),
-      })),
-    );
     jutsuChanges = calculateContentDiff(
       { jutsus: oldJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
       { jutsus: newJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
@@ -3183,10 +2912,16 @@ export const computeUserContentChanges = async (props: {
   }
 
   return {
-    definitionSnapshots,
     jutsuChanges,
     itemChanges,
-    ...plan,
+    deletedJutsuIds: changed
+      ? oldJutsuIds.filter((id) => !newJutsuIds.includes(id))
+      : [],
+    deletedItemIds: changed ? oldItemIds.filter((id) => !newItemIds.includes(id)) : [],
+    insertedJutsuIds: changed
+      ? newJutsuIds.filter((id) => !oldJutsuIds.includes(id))
+      : [],
+    insertedItemIds: changed ? newItemIds.filter((id) => !oldItemIds.includes(id)) : [],
   };
 };
 
@@ -3198,7 +2933,6 @@ export const applyUserContentChanges = async (props: {
   deletedItemIds: string[];
   insertedJutsuIds: string[];
   insertedItemIds: string[];
-  auditSnapshot?: { items: UserItem[]; jutsus: UserJutsu[] };
 }) => {
   const {
     client,
@@ -3207,87 +2941,22 @@ export const applyUserContentChanges = async (props: {
     deletedItemIds,
     insertedJutsuIds,
     insertedItemIds,
-    auditSnapshot,
   } = props;
-  const jutsus = insertedJutsuIds.map((jutsuId) => ({
-    id: nanoid(),
-    userId,
-    jutsuId,
-    level: 1,
-    equipped: true,
-  }));
-  const items = insertedItemIds.map((itemId) => ({
-    id: nanoid(),
-    userId,
-    itemId,
-    equipped: "CHEST" as const,
-  }));
-  const removedItems =
-    auditSnapshot?.items.filter((row) => deletedItemIds.includes(row.itemId)) ?? [];
-  const removedJutsus =
-    auditSnapshot?.jutsus.filter((row) => deletedJutsuIds.includes(row.jutsuId)) ?? [];
-  if (auditSnapshot) {
-    if (removedItems.length)
-      requireStaffAuditWrite(
-        (await deleteAuditedUserItems(client, userId, removedItems)).rowsAffected,
-        removedItems.length,
-      );
-    if (removedJutsus.length)
-      requireStaffAuditWrite(
-        (await deleteAuditedUserJutsus(client, userId, removedJutsus)).rowsAffected,
-        removedJutsus.length,
-      );
-  } else {
-    await Promise.all([
-      ...(deletedJutsuIds.length
-        ? [deleteUserJutsuForApplyUserContentChanges(client, userId, deletedJutsuIds)]
-        : []),
-      ...(deletedItemIds.length
-        ? [deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)]
-        : []),
-    ]);
-  }
-  await runRewardTasks(!!auditSnapshot)([
-    ...(jutsus.length
-      ? [
-          () =>
-            insertUserJutsuForApplyUserContentChanges(client, jutsus, !!auditSnapshot),
-        ]
+  await Promise.all([
+    ...(deletedJutsuIds.length > 0
+      ? [deleteUserJutsuForApplyUserContentChanges(client, userId, deletedJutsuIds)]
       : []),
-    ...(items.length
-      ? [() => insertUserItemForApplyUserContentChanges(client, items)]
+    ...(deletedItemIds.length > 0
+      ? [deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)]
+      : []),
+    // Use onDuplicateKeyUpdate to handle race conditions
+    ...(insertedJutsuIds.length > 0
+      ? [insertUserJutsuForApplyUserContentChanges(client, insertedJutsuIds, userId)]
+      : []),
+    ...(insertedItemIds.length > 0
+      ? [insertUserItemForApplyUserContentChanges(client, insertedItemIds, userId)]
       : []),
   ]);
-  return [
-    ...removedItems.map((row) => ({
-      type: "item" as const,
-      operation: "remove" as const,
-      definitionId: row.itemId,
-      instanceId: row.id,
-      quantity: -row.quantity,
-    })),
-    ...removedJutsus.map((row) => ({
-      type: "jutsu" as const,
-      operation: "remove" as const,
-      definitionId: row.jutsuId,
-      instanceId: row.id,
-      quantity: -1,
-    })),
-    ...items.map((row) => ({
-      type: "item" as const,
-      operation: "grant" as const,
-      definitionId: row.itemId,
-      instanceId: row.id,
-      quantity: 1,
-    })),
-    ...jutsus.map((row) => ({
-      type: "jutsu" as const,
-      operation: "grant" as const,
-      definitionId: row.jutsuId,
-      instanceId: row.id,
-      quantity: 1,
-    })),
-  ] satisfies StaffAuditAssets;
 };
 
 export const updateUserContent = async (props: {

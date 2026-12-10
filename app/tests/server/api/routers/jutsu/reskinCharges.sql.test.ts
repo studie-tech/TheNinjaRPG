@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { COST_RESKIN_JUTSU } from "@/drizzle/constants";
-import { jutsu, jutsuReskin, staffAudit, userData, userJutsu } from "@/drizzle/schema";
+import { jutsu, jutsuReskin, userData, userJutsu } from "@/drizzle/schema";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
 import { insertJutsus, insertUsers } from "../../../../setup/factories";
 import { beforeStatements } from "../../../../setup/statements";
@@ -31,7 +31,7 @@ const reputationOf = async () =>
 
 describeWithDatabase("jutsu reskin charges", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, jutsuReskin, userJutsu, jutsu, userData);
+    await resetTables(jutsuReskin, userJutsu, jutsu, userData);
     const db = await getTestDatabase();
     await insertJutsus(
       ["jutsu-a", "jutsu-b"].map((id) => ({ id, requiredRank: "GENIN" })),
@@ -40,31 +40,6 @@ describeWithDatabase("jutsu reskin charges", () => {
       { id: "uj-a", userId: OWNER, jutsuId: "jutsu-a" },
       { id: "uj-b", userId: OWNER, jutsuId: "jutsu-b" },
     ]);
-  });
-
-  it("records a free staff reskin and attaches the delivered identity without charging reputation", async () => {
-    await insertUsers([
-      { userId: OWNER, username: "Owner", role: "CONTENT", reputationPoints: 0 },
-    ]);
-    const db = await getTestDatabase();
-    expect(
-      (await (await callerFor(jutsuRouter, OWNER)).createReskin(reskinInput("jutsu-a")))
-        .success,
-    ).toBe(true);
-    const reskin = (await db.query.jutsuReskin.findFirst())!;
-    expect(await reputationOf()).toBe(0);
-    expect(await db.query.staffAudit.findFirst()).toMatchObject({
-      kind: "RESKIN_GRANT",
-      actorId: OWNER,
-      targetId: OWNER,
-      sourceId: reskin.id,
-      isPublic: true,
-      appliedAt: expect.any(Date),
-      changes: [{ field: "reskinId", before: null, after: reskin.id }],
-    });
-    expect(
-      await db.query.userJutsu.findFirst({ where: eq(userJutsu.id, "uj-a") }),
-    ).toMatchObject({ reskinId: reskin.id });
   });
 
   it("charges once when the same reskin is submitted twice at the same time", async () => {

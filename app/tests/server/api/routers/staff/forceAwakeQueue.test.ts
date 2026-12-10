@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import {
-  actionLog,
-  mpvpBattleQueue,
-  mpvpBattleUser,
-  staffAudit,
-  userData,
-} from "@/drizzle/schema";
+import { actionLog, mpvpBattleQueue, mpvpBattleUser, userData } from "@/drizzle/schema";
 import { Pusher } from "@/libs/pusher";
 import { staffRouter } from "@/server/api/routers/staff";
 import { insertUsers } from "../../../../setup/factories";
@@ -25,7 +19,7 @@ const reason = "Recover a stuck queue member";
 
 describeWithDatabase("force-awake team cleanup", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, actionLog, mpvpBattleUser, mpvpBattleQueue, userData);
+    await resetTables(actionLog, mpvpBattleUser, mpvpBattleQueue, userData);
     await insertUsers([
       { userId: STAFF, username: "AwakeStaff", role: "OWNER" },
       { userId: STUCK, username: "AwakeStuck", status: "QUEUED", sector: 7 },
@@ -57,14 +51,6 @@ describeWithDatabase("force-awake team cleanup", () => {
     expect(result.success).toBe(true);
     const db = await getTestDatabase();
     expect(await db.query.mpvpBattleQueue.findMany()).toHaveLength(0);
-    expect(await db.query.staffAudit.findFirst()).toMatchObject({
-      kind: "SUPPORT_RECOVERY",
-      actorId: STAFF,
-      targetId: STUCK,
-      isPublic: true,
-      appliedAt: expect.any(Date),
-      changes: [{ field: "status", before: "QUEUED", after: "AWAKE" }],
-    });
   });
 
   it("keeps the team for a member who joins during the cleanup", async () => {

@@ -4,13 +4,7 @@ import {
   PET_GENERATION_LEASE_MS,
   PET_MAX_GENERATION_ATTEMPTS,
 } from "@/drizzle/constants";
-import {
-  actionLog,
-  staffAudit,
-  type UserPetInsert,
-  userData,
-  userPet,
-} from "@/drizzle/schema";
+import { actionLog, type UserPetInsert, userData, userPet } from "@/drizzle/schema";
 import { profileRouter } from "@/routers/profile";
 import { insertUserPets, insertUsers } from "../../../../setup/factories";
 import { beforeStatements } from "../../../../setup/statements";
@@ -54,7 +48,7 @@ const createPet = async (patch: Partial<UserPetInsert> = {}) => {
 
 describeWithDatabase("staff companion image recovery", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, actionLog, userPet, userData);
+    await resetTables(actionLog, userPet, userData);
     await insertUsers([
       { userId: "support-staff", username: "SupportStaff", role: "MODERATOR" },
       { userId: input.userId, username: "PetOwner" },
@@ -85,20 +79,6 @@ describeWithDatabase("staff companion image recovery", () => {
         generationAttempts: 0,
       },
     ]);
-    expect(await database.query.staffAudit.findFirst()).toMatchObject({
-      kind: "PET_GENERATION_RESET",
-      actorId: "support-staff",
-      targetId: input.userId,
-      isPublic: true,
-      appliedAt: expect.any(Date),
-      changes: [
-        {
-          field: "petGenerationAttempts",
-          before: PET_MAX_GENERATION_ATTEMPTS,
-          after: 0,
-        },
-      ],
-    });
     const logs = await database.query.actionLog.findMany();
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({
@@ -251,10 +231,5 @@ describeWithDatabase("staff companion image recovery", () => {
       generationAttempts: PET_MAX_GENERATION_ATTEMPTS,
     });
     expect(await database.query.actionLog.findMany()).toHaveLength(0);
-    expect(
-      (await database.query.staffAudit.findMany()).every(
-        (row) => row.appliedAt === null,
-      ),
-    ).toBe(true);
   });
 });

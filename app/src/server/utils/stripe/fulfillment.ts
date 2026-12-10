@@ -21,7 +21,6 @@ import {
   lockPurchaseBuyer,
   reputationAllowanceUsed,
 } from "@/server/utils/purchases/allowance";
-import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import {
   fetchPurchaseUserCacheInputs,
   getKnownPurchaseUserUpdate,
@@ -33,7 +32,6 @@ import {
 } from "@/server/utils/purchases/storeIdentity";
 import { logError } from "@/server/utils/sentry";
 import { calcFedUgradeCost, dynamicMonthlyRepCap } from "@/utils/paypal";
-import type { StaffAuditChanges } from "@/validators/staffAudit";
 import { getStripe, stripeIsLive } from "./client";
 
 type Checkout = typeof stripeCheckout.$inferSelect;
@@ -94,42 +92,7 @@ export const grantStripeReceipt = async (
         }
       }
       // The marker and credit commit together; an interrupted response can safely retry.
-      const changes: StaffAuditChanges =
-        stored.reputationPoints > 0
-          ? [
-              {
-                field: "reputationPoints",
-                party: "target",
-                effect: "delta",
-                before: null,
-                after: stored.reputationPoints,
-              },
-            ]
-          : [
-              {
-                field: "federalStatus",
-                party: "target",
-                before: null,
-                after: stored.federalStatus,
-              },
-            ];
-      if (stored.expiresAt)
-        changes.push({
-          field: "supportExpiresAt",
-          before: null,
-          after: stored.expiresAt.toISOString(),
-        });
-      const auditId = await preparePurchaseStaffAudit(client, {
-        actorId: buyerId,
-        targetId: recipientId,
-        kind: "PURCHASE_GIFT",
-        changes,
-      });
-      if (!auditId) {
-        if (await isRetiredStoreUserId(client, recipientId)) return;
-        throw new Error("Stripe receipt participant changed");
-      }
-      const result = await executeResultForClaim(client, receipt, auditId);
+      const result = await executeResultForClaim(client, receipt);
       if (result.rowsAffected === 0) {
         const current = await findStripePaymentForGrantStripeReceipt(client, receipt);
         if (!current?.grantedAt && !(await isRetiredStoreUserId(client, recipientId)))
@@ -332,27 +295,6 @@ export const upgradeStripeFederalWithReps = async (
     return errorResponse(
       "Could not find a paid subscription you own for this upgrade.",
     );
-  const auditId = await preparePurchaseStaffAudit(client, {
-    actorId: userId,
-    targetId: userId,
-    kind: "PURCHASE_BENEFIT",
-    changes: [
-      {
-        field: "reputationPoints",
-        party: "actor",
-        effect: "price",
-        before: null,
-        after: cost,
-      },
-      { field: "federalStatus", party: "target", before: currentTier, after: nextTier },
-      {
-        field: "supportExpiresAt",
-        before: null,
-        after: receipt.expiresAt?.toISOString() ?? null,
-      },
-    ],
-  });
-  if (!auditId) return errorResponse("Your account changed. Reload and try again.");
   const result = await retryOnDeadlock(() =>
     executeResultForUpgradeStripeFederalWithReps(
       client,
@@ -361,7 +303,6 @@ export const upgradeStripeFederalWithReps = async (
       receipt,
       userId,
       currentTier,
-      auditId,
     ),
   );
   if (result.rowsAffected === 0)

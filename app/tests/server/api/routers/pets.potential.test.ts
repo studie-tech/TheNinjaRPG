@@ -5,7 +5,6 @@ import {
   actionLog,
   gameSetting,
   petSpecies,
-  staffAudit,
   userData,
   userPet,
   userQueue,
@@ -36,15 +35,7 @@ const zero = {
 
 describeWithDatabase("companion potential and transfers", () => {
   beforeEach(async () => {
-    await resetTables(
-      staffAudit,
-      gameSetting,
-      userQueue,
-      actionLog,
-      userPet,
-      petSpecies,
-      userData,
-    );
+    await resetTables(gameSetting, userQueue, actionLog, userPet, petSpecies, userData);
     await insertPetSpecies([
       { id: "species", name: "Wolf", potentialMode: "RANDOM" },
       { id: "other-species", name: "Fox" },
@@ -547,7 +538,6 @@ describeWithDatabase("companion potential and transfers", () => {
       )?.updatedAt.getTime(),
     ).toBe(before?.updatedAt.getTime());
     expect(await db.query.actionLog.findMany()).toHaveLength(0);
-    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
   });
   it("restricts and audits staff overrides", async () => {
     const db = await getTestDatabase();
@@ -572,22 +562,5 @@ describeWithDatabase("companion potential and transfers", () => {
     expect(logs).toHaveLength(1);
     expect(logs[0]?.relatedMsg?.length).toBeLessThanOrEqual(191);
     expect(logs[0]?.changes).toContain(`Reason: ${input.reason.trim()}`);
-    expect(await db.query.staffAudit.findFirst()).toMatchObject({
-      kind: "PET_POTENTIAL",
-      actorId: ownerId,
-      targetId: ownerId,
-      isPublic: true,
-      appliedAt: expect.any(Date),
-      changes: [{ field: "petPotential", before: 3, after: 5 }],
-      assets: [
-        {
-          type: "pet",
-          operation: "adjust",
-          definitionId: "species",
-          instanceId: sourceId,
-          quantity: 1,
-        },
-      ],
-    });
   });
 });

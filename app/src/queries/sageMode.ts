@@ -9,10 +9,6 @@ import {
   SAGE_MODE_DEFAULT_ACTIVATION_MESSAGE,
 } from "@/drizzle/constants";
 import { actionLog, sageMode, sageModeRolls, userData } from "@/drizzle/schema";
-import {
-  type ContentAuditReceipt,
-  updateContentWithAudit,
-} from "@/queries/contentAudit";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadiness } from "@/server/utils/actionReadiness";
 import type { ZodSageModeType } from "@/validators/combat";
@@ -106,14 +102,11 @@ export const listUserDataForDelete = (
     limit: 10,
   });
 
-/** Delete only the captured sage mode revision. */
+/** Build the `sageMode` deletion for `delete`, using predicates on `id`. */
 export const deleteSageModeForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string; updatedAt: Date },
-) =>
-  client
-    .delete(sageMode)
-    .where(and(eq(sageMode.id, input.id), eq(sageMode.updatedAt, input.updatedAt)));
+  input: { id: string },
+) => client.delete(sageMode).where(eq(sageMode.id, input.id));
 
 /** Build the `userData` update for `delete`, setting `sageModeId`, using predicates on `sageModeId`. */
 export const updateUserDataForDelete = (
@@ -153,12 +146,10 @@ export const findSageModeForUpdate = (
 
 /** Build the `sageMode` update for `update`, using predicates on `id`. */
 export const updateSageModeForUpdate = (
-  client: Pick<DrizzleClient, "execute">,
+  client: Pick<DrizzleClient, "update">,
   newData: ZodSageModeType,
   input: { id: string },
-  audit: ContentAuditReceipt,
-) =>
-  updateContentWithAudit(client, sageMode, newData, eq(sageMode.id, input.id), audit);
+) => client.update(sageMode).set(newData).where(eq(sageMode.id, input.id));
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (

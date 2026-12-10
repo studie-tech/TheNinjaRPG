@@ -5,7 +5,7 @@ import {
   RYO_CAP,
   RYO_FOR_REP_DAYS_LISTED,
 } from "@/drizzle/constants";
-import { actionLog, ryoTrade, staffAudit, userData } from "@/drizzle/schema";
+import { actionLog, ryoTrade, userData } from "@/drizzle/schema";
 import { blackMarketRouter } from "@/server/api/routers/blackmarket";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
@@ -59,7 +59,7 @@ const takeOfferAfter = async (race?: () => Promise<unknown>) => {
 
 describeWithDatabase("blackmarket.takeOffer", () => {
   beforeEach(async () => {
-    await resetTables(staffAudit, actionLog, ryoTrade, userData);
+    await resetTables(actionLog, ryoTrade, userData);
     await insertUsers([
       {
         userId: BUYER,

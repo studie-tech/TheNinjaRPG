@@ -52,7 +52,6 @@ import {
   isMysqlDuplicateKeyError,
   retryOnDeadlock,
 } from "@/server/utils/mysqlErrors";
-import { preparePurchaseStaffAudit } from "@/server/utils/purchases/audit";
 import {
   isSandboxGrantee,
   rankOf,
@@ -144,52 +143,12 @@ export const reconcileStorePurchaseOwner = async (
       throw new Error(`No store receipt owner ${resolvedUserId} for ${receiptId}`);
     }
 
-    const previousOwner =
-      receipt.userId === receipt.originalUserId
-        ? canonicalOriginalUserId
-        : await canonicalStoreUserId(client, receipt.userId);
-    const requiresAudit = Boolean(
-      receipt.federalStatus &&
-        previousOwner !== resolvedUserId &&
-        (receipt.acceptedAt || shouldAccept),
-    );
-    const auditId = requiresAudit
-      ? await preparePurchaseStaffAudit(client, {
-          actorId: previousOwner,
-          targetId: resolvedUserId,
-          kind: "PURCHASE_BENEFIT",
-          fallbackChanges: [
-            {
-              field: "subscriptionStatus",
-              party: "target",
-              before: null,
-              after: "OWNED",
-            },
-          ],
-          changes: [
-            {
-              field: "subscriptionStatus",
-              party: "actor",
-              before: "OWNED",
-              after: "TRANSFERRED",
-            },
-            {
-              field: "subscriptionStatus",
-              party: "target",
-              before: null,
-              after: "OWNED",
-            },
-          ],
-        })
-      : null;
     const result = await updateStorePurchaseForReconcileStorePurchaseOwner(
       client,
       resolvedUserId,
       canonicalOriginalUserId,
       shouldAccept,
       receipt,
-      auditId,
-      requiresAudit,
     );
     if (result.rowsAffected === 0) continue;
     // Re-read even after winning: another transfer may have added a newer edge while this
@@ -346,44 +305,9 @@ const applyStorePurchase = async (
     // The receipt deliberately remains durable when a later grant fails, so correctness
     // cannot depend on rolling both writes back. This multi-table UPDATE is one atomic SQL
     // statement: only the delivery that changes grantedAt from null can apply value.
-    const auditId = await preparePurchaseStaffAudit(client, {
-      actorId: recipientUserId,
-      targetId: recipientUserId,
-      systemActor: true,
-      kind: "PURCHASE_BENEFIT",
-      changes: reps
-        ? [
-            {
-              field: "reputationPoints",
-              effect: "delta",
-              before: null,
-              after: reps.reputationPoints,
-            },
-          ]
-        : [
-            {
-              field: "subscriptionStatus",
-              before: null,
-              after: federal?.federalStatus ?? "NONE",
-            },
-            {
-              field: "supportExpiresAt",
-              before: null,
-              after: receipt.expiresAt?.toISOString() ?? null,
-            },
-          ],
-    });
-    if (!auditId) return { status: "ignored", reason: "Deleted user" };
     const result = reps
-      ? await executeResultForApplyStorePurchase(client, reps, grant, auditId)
-      : await executeResultForApplyStorePurchase2(
-          client,
-          rankOf,
-          federal,
-          grant,
-          auditId,
-          receipt.expiresAt,
-        );
+      ? await executeResultForApplyStorePurchase(client, reps, grant)
+      : await executeResultForApplyStorePurchase2(client, rankOf, federal, grant);
 
     if (result.rowsAffected === 0) {
       const settled = await findStorePurchaseForApplyStorePurchase3(client, grant);
@@ -553,45 +477,12 @@ const applyStoreExtension = async (
   // COALESCE below, which would read it as having ended at purchasedAt.
   if (!exact && extension.expirationAt.getTime() <= Date.now()) return;
 
-  const auditId =
-    receipt.expiresAt && receipt.expiresAt >= extension.expirationAt
-      ? null
-      : await preparePurchaseStaffAudit(client, {
-          actorId: receipt.userId,
-          targetId: receipt.userId,
-          systemActor: true,
-          kind: "PURCHASE_BENEFIT",
-          changes: [
-            {
-              field: "supportExpiresAt",
-              before: null,
-              after: new Date(
-                Math.max(
-                  (receipt.expiresAt ?? receipt.purchasedAt).getTime(),
-                  extension.expirationAt.getTime(),
-                ),
-              ).toISOString(),
-            },
-          ],
-        });
-  const result = await updateStorePurchaseForApplyStoreExtension(
-    client,
-    extension,
-    receipt,
-    auditId,
-  );
+  await updateStorePurchaseForApplyStoreExtension(client, extension, receipt);
 
   // The cleaner may have run before a delayed extension arrived. Re-derive immediately
   // so the newly durable entitlement also restores any tier it still pays for -- for
   // whoever holds the receipt now, since a transfer can have moved it while this ran.
   const holder = await findStorePurchaseForApplyStoreExtension2(client, receipt);
-  if (
-    result.rowsAffected === 0 &&
-    holder &&
-    (holder.expiresAt ?? holder.purchasedAt) < extension.expirationAt
-  ) {
-    throw new Error("Store coverage changed before its extension could be recorded");
-  }
   for (const owner of new Set([receipt.userId, holder?.userId ?? receipt.userId])) {
     await rederiveFederalStatus(client, owner);
   }

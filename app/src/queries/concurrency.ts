@@ -6,6 +6,7 @@ import {
   eq,
   getTableColumns,
   gt,
+  gte,
   isNull,
   lt,
   lte,
@@ -172,6 +173,25 @@ export const deleteUserItemForRestoreStaleUserItemMergeClaims = (
         eq(userItem.userId, userId),
         eq(userItem.quantity, 0),
         lte(userItem.updatedAt, staleBefore),
+      ),
+    );
+
+/**
+ * Build the `userData` update for `adjustSeichiSilverAtomically`, setting
+ * `seichiSilver`, using predicates on `userId` and `seichiSilver`.
+ */
+export const updateUserDataForAdjustSeichiSilverAtomically = (
+  client: Pick<DrizzleClient, "update">,
+  delta: number,
+  userId: string,
+) =>
+  client
+    .update(userData)
+    .set({ seichiSilver: sql`${userData.seichiSilver} + ${delta}` })
+    .where(
+      and(
+        eq(userData.userId, userId),
+        delta < 0 ? gte(userData.seichiSilver, -delta) : undefined,
       ),
     );
 

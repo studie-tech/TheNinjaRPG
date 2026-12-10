@@ -7,7 +7,6 @@ import {
   contentProposalBasis,
   item,
   jutsu,
-  staffAudit,
   userData,
   userItem,
   userJutsu,
@@ -20,12 +19,7 @@ import { DamageTag, JutsuValidator } from "@/validators/combat";
 import { deferred } from "../../../../setup/deferred";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
-import {
-  beforeTransaction,
-  inTransactions,
-  interceptExecute,
-  sqlText,
-} from "../../../../setup/statements";
+import { beforeTransaction } from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -73,10 +67,8 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
       contentProposalBasis,
       contentProposal,
       actionLog,
-      staffAudit,
       userJutsu,
       jutsu,
-      staffAudit,
       bloodlineReskin,
       userItem,
       item,
@@ -307,103 +299,6 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
     expect(await fetchUserJutsus(db, "player", { name: "Unselected variant" })).toEqual(
       [],
     );
-  });
-
-  it("batches family receipts while retaining each hidden revision and staff owner", async () => {
-    const db = await getTestDatabase();
-    const childId = await createChild();
-    const child = await read(childId);
-    await insertJutsus([
-      { ...child, id: "second-variant", name: "Private second variant" },
-    ]);
-    await insertUsers([
-      { userId: "former-owner", role: "USER", staffAuditTracked: true },
-    ]);
-    await db.insert(userJutsu).values([
-      { id: "editor-parent", userId: "staff", jutsuId: "parent" },
-      { id: "former-child", userId: "former-owner", jutsuId: childId },
-      { id: "ordinary-child", userId: "player", jutsuId: "second-variant" },
-    ]);
-    await db.delete(staffAudit);
-    const statements: string[] = [];
-    const instrumented = inTransactions(db, (tx) =>
-      interceptExecute(tx, (query, run) => {
-        statements.push(sqlText(query));
-        return run();
-      }),
-    );
-    const before = await Promise.all(["parent", childId, "second-variant"].map(read));
-    const result = await callerForDatabase(jutsuRouter, "staff", instrumented).update({
-      id: "parent",
-      data: JutsuValidator.parse({ ...before[0], range: 2 }),
-    });
-    expect(result.success).toBe(true);
-    expect(
-      statements.filter((statement) =>
-        /^INSERT INTO `StaffAudit`/.test(statement.trim()),
-      ),
-    ).toHaveLength(1);
-    expect(
-      statements.filter((statement) => /^UPDATE `StaffAudit`/.test(statement.trim())),
-    ).toHaveLength(1);
-    const receipts = await db.query.staffAudit.findMany();
-    expect(receipts).toHaveLength(4);
-    expect(new Set(receipts.map((row) => row.correlationId)).size).toBe(1);
-    expect(receipts.filter((row) => row.targetId === "former-owner")).toHaveLength(1);
-    expect(
-      receipts.every((row) => row.targetId === null || row.targetId === "former-owner"),
-    ).toBe(true);
-    expect(
-      receipts.every(
-        (row) =>
-          row.appliedAt &&
-          row.sourceId === null &&
-          row.assets[0]?.definitionId?.length === 64 &&
-          !row.assets[0]?.name,
-      ),
-    ).toBe(true);
-    for (const original of before) {
-      const current = await read(original.id);
-      expect(current.range).toBe(2);
-      expect(
-        receipts
-          .filter((row) => row.changes[0]?.before === original.updatedAt.toISOString())
-          .every((row) => row.changes[0]?.after === current.updatedAt.toISOString()),
-      ).toBe(true);
-    }
-  });
-
-  it("rolls back the entire family if an affected owner's receipt cannot publish", async () => {
-    const db = await getTestDatabase();
-    const childId = await createChild();
-    await insertUsers([{ userId: "affected-owner", role: "CONTENT" }]);
-    await db
-      .insert(userJutsu)
-      .values({ id: "owned-variant", userId: "affected-owner", jutsuId: childId });
-    await db.delete(staffAudit);
-    const parent = await read("parent");
-    const child = await read(childId);
-    const instrumented = inTransactions(db, (tx) =>
-      interceptExecute(tx, async (query, run) => {
-        if (/^UPDATE `StaffAudit`/.test(sqlText(query).trim()))
-          await tx.delete(userData).where(eq(userData.userId, "affected-owner"));
-        return run();
-      }),
-    );
-    await expect(
-      callerForDatabase(jutsuRouter, "staff", instrumented).update({
-        id: "parent",
-        data: JutsuValidator.parse({ ...parent, range: 2 }),
-      }),
-    ).rejects.toThrow("Audited mutation changed concurrently");
-    expect(await read("parent")).toEqual(parent);
-    expect(await read(childId)).toEqual(child);
-    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
-    expect(
-      await db.query.userData.findFirst({
-        where: eq(userData.userId, "affected-owner"),
-      }),
-    ).toBeDefined();
   });
 
   it("copies mechanics on creation and parent updates while preserving H rank and cosmetics", async () => {
@@ -642,25 +537,6 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
       expect((await save("evolution", { parentJutsuId: "parent" })).success).toBe(true);
     },
   );
-
-  it("uses the locked definition visibility for deletion receipts", async () => {
-    const db = await getTestDatabase();
-    await db.update(jutsu).set({ hidden: false }).where(eq(jutsu.id, "parent"));
-    const racing = beforeTransaction(db, async () => {
-      await db
-        .update(jutsu)
-        .set({ hidden: true, name: "Hidden revision" })
-        .where(eq(jutsu.id, "parent"));
-    });
-    expect(
-      (await callerForDatabase(jutsuRouter, "staff", racing).delete({ id: "parent" }))
-        .success,
-    ).toBe(true);
-    const receipt = await db.query.staffAudit.findFirst();
-    expect(receipt?.assets[0]?.definitionId).toHaveLength(64);
-    expect(receipt?.assets[0]?.name).toBeUndefined();
-    expect(receipt?.appliedAt).toBeInstanceOf(Date);
-  });
 
   it("blocks parent and group deletion until the child is unlinked", async () => {
     const id = await createChild();
