@@ -690,7 +690,7 @@ export const listPublicStaffAudit = async (
   // Only a bounded key page loads wide ActionLog JSON, keeping it outside MySQL filesorts.
   const [actions, orders] = await Promise.all([
     actionKeys.length
-      ? await client
+      ? client
           .select({
             id: actionLog.id,
             at: actionLog.createdAt,
