@@ -117,13 +117,11 @@ export function StaffAuditScreen() {
         ),
       ]),
     );
-    return focused
-      .slice()
-      .sort(
-        (a, b) =>
-          (amounts.get(b.id) ?? 0) - (amounts.get(a.id) ?? 0) ||
-          a.id.localeCompare(b.id),
-      );
+    return focused.slice().sort((a, b) => {
+      const difference = (amounts.get(b.id) ?? 0) - (amounts.get(a.id) ?? 0);
+      if (difference) return difference;
+      return a.id.localeCompare(b.id);
+    });
   }, [focused, largestFirst, amountUnit]);
   const lastRecordPage = Math.max(0, Math.ceil(ordered.length / 20) - 1);
   const currentRecordPage = Math.min(recordPage, lastRecordPage);
