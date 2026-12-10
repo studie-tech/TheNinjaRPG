@@ -14,6 +14,7 @@ type InfractionData = {
   moderationOutcome?: string;
   moderationDecision?: ModerationDecision;
   moderationReview?: { decision: ModerationDecision; observedAt: string };
+  moderationEvidence?: { observedAt?: string };
 };
 
 const ParsedReportJson: React.FC<{
@@ -30,6 +31,9 @@ const ParsedReportJson: React.FC<{
   viewer: NonNullable<UserWithRelations>;
 }> = (props) => {
   const infraction = props.report.infraction as InfractionData | null;
+  const assessmentObservedAt =
+    infraction?.moderationReview?.observedAt ??
+    infraction?.moderationEvidence?.observedAt;
   return (
     <div>
       <b>Report Reason:</b> {parseHtml(props.report.reason)}
@@ -77,6 +81,11 @@ const ParsedReportJson: React.FC<{
       {(infraction?.moderationReview?.decision ?? infraction?.moderationDecision) && (
         <div className="py-5">
           <b>AI assessment:</b>
+          {assessmentObservedAt && (
+            <p className="text-muted-foreground text-sm">
+              Evidence as of: {new Date(assessmentObservedAt).toLocaleString()}
+            </p>
+          )}
           <p>
             {
               (infraction?.moderationReview?.decision ?? infraction?.moderationDecision)

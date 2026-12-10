@@ -16,7 +16,7 @@ export function ReportScreen(props: { params: { reportid: string } }) {
 
   const report_id = params.reportid;
 
-  const { data, isPending, isError } = api.reports.get.useQuery(
+  const { data, isPending, isError, isFetching, refetch } = api.reports.get.useQuery(
     { id: report_id },
     { enabled: !!report_id && !!userData },
   );
@@ -51,7 +51,14 @@ export function ReportScreen(props: { params: { reportid: string } }) {
 
   return (
     <>
-      <DisplayUserReport report={report} />
+      <DisplayUserReport
+        report={report}
+        assessmentRefresh={{
+          onRefresh: () => void refetch(),
+          isFetching,
+          isError,
+        }}
+      />
       {prevReports && prevReports.length > 0 && (
         <ContentBox
           title="Related Reports"

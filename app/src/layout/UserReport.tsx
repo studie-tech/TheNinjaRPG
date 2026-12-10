@@ -7,6 +7,7 @@ import {
   EarOff,
   Eraser,
   MessagesSquare,
+  RefreshCw,
   Repeat,
   Rocket,
   ShieldAlert,
@@ -31,6 +32,7 @@ import {
   TimeUnits,
 } from "@/drizzle/constants";
 import type { UserReport } from "@/drizzle/schema";
+import { useReportCacheUpdate } from "@/hooks/useReportCacheUpdate";
 import { CommentOnReport } from "@/layout/Comment";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -50,6 +52,7 @@ import {
   canEscalateBan,
   canModerateReports,
   canPostReportComment,
+  canSeeIps,
   canSilenceUsers,
   canTimeoutUsers,
   canWarnUsers,
@@ -66,6 +69,11 @@ interface UserReportProps {
   };
   initialBreak?: boolean;
   hideHrefBack?: boolean;
+  assessmentRefresh?: {
+    onRefresh: () => void;
+    isFetching: boolean;
+    isError: boolean;
+  };
 }
 
 const DisplayUserReport: React.FC<UserReportProps> = (props) => {
@@ -100,36 +108,31 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
     resolver: zodResolver(reportCommentSchema),
   });
 
-  const watchedComment = useWatch({ control, name: "comment", defaultValue: "" });
   const watchedLength = useWatch({ control, name: "banTime", defaultValue: 0 });
   const watchedUnit = useWatch({ control, name: "banTimeUnit", defaultValue: "days" });
 
-  // Get utils
-  const utils = api.useUtils();
+  const { refreshAfterMutation } = useReportCacheUpdate();
 
   const refreshAfterSuccess = async (
     data: BaseServerResponse,
     refreshUser: boolean,
+    reportId: string,
   ) => {
     showMutationToast(data);
     if (data.success) {
-      await Promise.all([
-        utils.reports.getAll.invalidate(),
-        utils.reports.get.invalidate(),
-        utils.comments.getReportComments.invalidate(),
-        ...(refreshUser ? [utils.profile.getUser.invalidate()] : []),
-      ]);
+      await refreshAfterMutation(reportId, refreshUser);
       reset();
     }
   };
 
-  const onSuccess = (data: BaseServerResponse) => refreshAfterSuccess(data, true);
+  const onSuccess = (data: BaseServerResponse, input: { object_id: string }) =>
+    refreshAfterSuccess(data, true, input.object_id);
 
   const banUser = api.reports.ban.useMutation({ onSuccess });
   const tradebanUser = api.reports.tradeBan.useMutation({ onSuccess });
   const clearReport = api.reports.clear.useMutation({ onSuccess });
   const createComment = api.comments.createReportComment.useMutation({
-    onSuccess: (data) => refreshAfterSuccess(data, false),
+    onSuccess: (data, input) => refreshAfterSuccess(data, false, input.object_id),
   });
   const escalateReport = api.reports.escalate.useMutation({ onSuccess });
   const silenceUser = api.reports.silence.useMutation({ onSuccess });
@@ -155,11 +158,8 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
   useEffect(() => {
     if (report) {
       setValue("object_id", report.id);
-      if (isAi && watchedComment === "") {
-        setValue("comment", report.reason);
-      }
     }
-  }, [isAi, report, setValue]);
+  }, [report, setValue]);
 
   /** Validate the comment form, then run one moderation action; invalid input is only logged. */
   const submitWith = (action: (data: ReportCommentSchema) => void) =>
@@ -211,6 +211,33 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
               </div>
             )}
             <ParsedReportJson report={report} viewer={userData} />
+            {props.assessmentRefresh &&
+              canSeeIps(userData.role) &&
+              userData.userId !== report.reportedUserId && (
+                <div className="my-3">
+                  <p className="text-muted-foreground mb-2 text-sm">
+                    Replies trigger a background AI review. Refresh to check for a
+                    completed assessment.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={props.assessmentRefresh.isFetching}
+                    onClick={props.assessmentRefresh.onRefresh}
+                  >
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                    {props.assessmentRefresh.isFetching
+                      ? "Refreshing AI review..."
+                      : "Refresh AI review"}
+                  </Button>
+                  {props.assessmentRefresh.isError && (
+                    <p role="alert" className="text-destructive mt-2 text-sm">
+                      Could not refresh the AI review. The last loaded assessment is
+                      still shown. Please try again.
+                    </p>
+                  )}
+                </div>
+              )}
             {report.reporterUser?.username && (
               <div>
                 <b>Report by</b> {report.reporterUser?.username}
