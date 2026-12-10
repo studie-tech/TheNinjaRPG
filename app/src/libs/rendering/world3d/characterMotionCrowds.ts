@@ -61,7 +61,7 @@ export const createCharacterMotionCrowds = async (
     const geometry: Geometry = { selected: new Map(), crowds: [], models: [] };
     owned.add(geometry);
     try {
-      const names = [...family.clips.keys()];
+      const names = family.animations;
       for (const name of names) {
         if (geometry.selected.has(name)) continue;
         const model =
@@ -81,17 +81,45 @@ export const createCharacterMotionCrowds = async (
           (other) =>
             !geometry.selected.has(other) && model.matchesAnimationLayout(other),
         );
+        // Layouts own their finger, cloth and body motions; detail tiers reuse that exact selection.
+        const key = matching.join(",");
+        let shared = family.layouts.get(key);
+        if (!shared) {
+          shared = new Map(
+            await Promise.all(
+              matching.map(async (animation) => {
+                const lease = acquireCharacterModelAnimation(
+                  family.appearance.body,
+                  animation,
+                  model.animationSources,
+                );
+                leases.push(lease);
+                const clip = await lease.resource;
+                request.throwIfAborted();
+                return [animation, clip] as const;
+              }),
+            ),
+          );
+          family.layouts.set(key, shared);
+          for (const [animation, clip] of shared) family.clips.set(animation, clip);
+        }
+        const motionSources = model.animationSources;
+        const motions =
+          (motionSources && "motions" in motionSources
+            ? motionSources.motions
+            : motionSources) ?? motionReferences[family.appearance.body];
         const clips = [
           ...new Map(
             matching.map((other) => {
-              const clip = family.clips.get(other);
+              const clip = shared.get(other);
               if (!clip) throw new Error("Character crowd motion is unavailable");
-              const sources = model.animationSources;
               // Each geometry tier owns its clearance; body and cloth downloads stay shared.
               const fitted = composeCharacterGroundMotion(
                 clip,
-                family.motions[clip.name as keyof CharacterModelAnimations].sha256,
-                sources && "motions" in sources ? sources.contacts : [],
+                motions[clip.name as keyof CharacterModelAnimations].sha256,
+                motionSources && "motions" in motionSources
+                  ? motionSources.contacts
+                  : [],
               );
               return [clip.name, fitted] as const;
             }),
@@ -171,8 +199,9 @@ export const createCharacterMotionCrowds = async (
         if (!first) throw new Error("A character crowd needs a motion");
         const family: Family = {
           appearance: look.appearance,
+          animations: names,
           clips: new Map(),
-          motions: motionReferences[look.appearance.body],
+          layouts: new Map(),
           failures: new Map(),
         };
         families[index] = family;
@@ -181,31 +210,11 @@ export const createCharacterMotionCrowds = async (
           look.appearance,
           first,
           signal,
-          { sources, detail, animations: names },
+          { sources, detail },
         );
         let transferred = false;
         try {
           signal.throwIfAborted();
-          const sources = initial.animationSources;
-          family.motions =
-            (sources && "motions" in sources ? sources.motions : sources) ??
-            family.motions;
-          const clips = await Promise.all(
-            names.map(async (name) => {
-              const lease = acquireCharacterModelAnimation(
-                look.appearance.body,
-                name,
-                initial.animationSources,
-              );
-              leases.push(lease);
-              const clip = await lease.resource;
-              signal.throwIfAborted();
-              return [name, clip] as const;
-            }),
-          );
-          signal.throwIfAborted();
-          // Source completion order must not change the first model's physical grip.
-          family.clips = new Map(clips);
           const pending = build(family, detail, signal, initial);
           transferred = true;
           family.geometry = await pending;
@@ -265,8 +274,9 @@ type Geometry = {
 };
 type Family = {
   appearance: SpriteAppearance;
+  animations: readonly CharacterAnimationName[];
   clips: Map<CharacterAnimationName, AnimationClip>;
-  motions: CharacterModelAnimations;
+  layouts: Map<string, Map<CharacterAnimationName, AnimationClip>>;
   geometry?: Geometry;
   failures: Map<CharacterModelDetail, number>;
   desired?: CharacterModelDetail;
