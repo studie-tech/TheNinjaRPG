@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import {
+  quest,
+  questHistory,
   recruitmentRewards,
   recruitRankMilestone,
   recruitReferral,
@@ -10,13 +12,14 @@ import {
 } from "@/drizzle/schema";
 import { incrementRecruiterPrestigeWithAudit } from "@/queries/recruitment";
 import { listPublicStaffAudit } from "@/queries/staffAudit";
+import { questsRouter } from "@/server/api/routers/quests";
 import type { DrizzleClient } from "@/server/db";
 import { invalidatePvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { updateRewards } from "@/server/utils/questRewards";
 import { awardRecruitRankMilestones } from "@/server/utils/recruitment";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
-import { insertUsers } from "../../setup/factories";
+import { insertQuestHistory, insertQuests, insertUsers } from "../../setup/factories";
 import {
   inTransactions,
   interceptExecute,
@@ -24,6 +27,7 @@ import {
   withoutTransactions,
 } from "../../setup/statements";
 import {
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   recordQueries,
@@ -39,6 +43,8 @@ const recipients = [
 describeWithDatabase("staff recruitment reward receipts", () => {
   beforeEach(async () => {
     await resetTables(
+      questHistory,
+      quest,
       staffAudit,
       storeUserIdAlias,
       recruitmentRewards,
@@ -55,7 +61,14 @@ describeWithDatabase("staff recruitment reward receipts", () => {
         reputationPoints: 3,
         reputationPointsTotal: 4,
       },
-      { userId: "recruit", role: "USER", recruiterId: "recruiter", rank: "STUDENT" },
+      {
+        userId: "recruit",
+        role: "USER",
+        recruiterId: "recruiter",
+        rank: "STUDENT",
+        money: 0,
+        villagePrestige: 0,
+      },
     ]);
     await (await getTestDatabase()).insert(recruitReferral).values({
       recruitUserId: "recruit",
@@ -94,6 +107,137 @@ describeWithDatabase("staff recruitment reward receipts", () => {
       recruiterId: "recruiter",
       rank: "GENIN",
     });
+
+  for (const phase of ["admission", "delivery"] as const) {
+    for (const removal of ["retired", "deleted"] as const) {
+      it(`grants a consumed quest choice when its recruiter is ${removal} before ${phase}`, async () => {
+        const db = await getTestDatabase();
+        await db
+          .update(userData)
+          .set({ role: "CONTENT" })
+          .where(eq(userData.userId, "recruiter"));
+        await insertQuests([
+          { id: "choice-quest", name: "Recruit choice", questType: "mission" },
+        ]);
+        await insertQuestHistory([
+          {
+            userId: "recruit",
+            questId: "choice-quest",
+            questType: "mission",
+            completed: 1,
+            pendingRewardChoice: {
+              id: "choice",
+              pickCount: 2,
+              cards: [
+                { id: "money", field: "reward_money", amount: 500 },
+                { id: "prestige", field: "reward_prestige", amount: 100 },
+              ],
+            },
+          },
+        ]);
+        let removed = false;
+        const client = interceptExecute(
+          withoutTransactions(db),
+          async (statement, run) => {
+            const text = sqlText(statement);
+            const matches =
+              phase === "admission"
+                ? text.startsWith("INSERT INTO `StaffAudit`")
+                : text.startsWith("UPDATE `UserData`") &&
+                  text.includes("'RECRUITMENT_REWARD'");
+            if (!removed && matches) {
+              removed = true;
+              if (removal === "retired") {
+                await db
+                  .insert(storeUserIdAlias)
+                  .values({ oldUserId: "recruiter", newUserId: "retired-recruiter" });
+              } else {
+                await db.delete(userData).where(eq(userData.userId, "recruiter"));
+              }
+            }
+            return run();
+          },
+        );
+        const api = callerForDatabase(questsRouter, "recruit", client);
+        const pick = {
+          questId: "choice-quest",
+          choiceId: "choice",
+          cardIds: ["money", "prestige"],
+        };
+        const result = await api.claimRewardChoice(pick);
+        expect(removed).toBe(true);
+        expect(result.success).toBe(true);
+        expect(result.userDelta).toMatchObject({ money: 500, villagePrestige: 100 });
+        const recruit = await db.query.userData.findFirst({
+          where: eq(userData.userId, "recruit"),
+        });
+        expect(recruit).toMatchObject({ money: 500, villagePrestige: 100 });
+        expect(
+          (await db.query.questHistory.findFirst({
+            where: eq(questHistory.userId, "recruit"),
+          }))!.pendingRewardChoice,
+        ).toBeNull();
+        if (removal === "retired") expect((await recipient())!.villagePrestige).toBe(7);
+        expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+        expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(0);
+        expect(await api.claimRewardChoice(pick)).toMatchObject({
+          success: false,
+          message: "No reward choice is waiting for this quest",
+        });
+        expect(
+          await db.query.userData.findFirst({ where: eq(userData.userId, "recruit") }),
+        ).toMatchObject({ money: 500, villagePrestige: 100 });
+      });
+    }
+  }
+
+  for (const phase of ["admission", "delivery"] as const) {
+    for (const conflict of [
+      "retired actor",
+      "deleted actor",
+      "live participants",
+    ] as const) {
+      it(`rejects ${conflict} conflicts at recruiter ${phase}`, async () => {
+        const db = await getTestDatabase();
+        await db
+          .update(userData)
+          .set({ role: "CONTENT" })
+          .where(eq(userData.userId, "recruiter"));
+        let conflicted = false;
+        const client = interceptExecute(
+          withoutTransactions(db),
+          async (statement, run) => {
+            const text = sqlText(statement);
+            const matches =
+              phase === "admission"
+                ? text.startsWith("INSERT INTO `StaffAudit`")
+                : text.startsWith("UPDATE `UserData`") &&
+                  text.includes("'RECRUITMENT_REWARD'");
+            if (!conflicted && matches) {
+              conflicted = true;
+              if (conflict === "retired actor") {
+                await db
+                  .insert(storeUserIdAlias)
+                  .values({ oldUserId: "recruit", newUserId: "renamed-recruit" });
+              } else if (conflict === "deleted actor") {
+                await db.delete(userData).where(eq(userData.userId, "recruit"));
+              } else if (phase === "admission") {
+                return { rowsAffected: 0 };
+              } else {
+                await db.delete(staffAudit);
+              }
+            }
+            return run();
+          },
+        );
+        await expect(prestige(client)).rejects.toThrow();
+        expect(conflicted).toBe(true);
+        expect((await recipient())!.villagePrestige).toBe(7);
+        expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+        expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(0);
+      });
+    }
+  }
 
   it.each(recipients)(
     "records incoming prestige for each staff entitlement %p",
@@ -240,6 +384,7 @@ describeWithDatabase("staff recruitment reward receipts", () => {
     );
     await expect(prestige(withoutTransactions(db))).rejects.toThrow();
     expect((await recipient())!.villagePrestige).toBe(7);
+    expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
     expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(0);
   });
   it("guards the same prepared prestige receipt against repeated delivery", async () => {

@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  notExists,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -25,6 +26,7 @@ import {
   recruitRankMilestone,
   recruitReferral,
   staffAudit,
+  storeUserIdAlias,
   stripePayment,
   userData,
 } from "@/drizzle/schema";
@@ -358,6 +360,39 @@ export const findRecruiterMilestoneRecipient = (
     where: eq(userData.userId, userId),
     columns: { userId: true, role: true, staffAccount: true, staffAuditTracked: true },
   });
+
+/** Diagnose a rejected recruiter share without treating actor retirement as recipient unavailability. */
+export const findLiveRecruitmentRewardParticipants = (
+  client: Pick<DrizzleClient, "select">,
+  actorId: string,
+  recruiterId: string,
+) =>
+  client
+    .select({ recruiterId: recruiterUser.userId })
+    .from(userData)
+    .leftJoin(
+      recruiterUser,
+      and(
+        eq(recruiterUser.userId, recruiterId),
+        notExists(
+          client
+            .select({ id: storeUserIdAlias.oldUserId })
+            .from(storeUserIdAlias)
+            .where(eq(storeUserIdAlias.oldUserId, recruiterUser.userId)),
+        ),
+      ),
+    )
+    .where(
+      and(
+        eq(userData.userId, actorId),
+        notExists(
+          client
+            .select({ id: storeUserIdAlias.oldUserId })
+            .from(storeUserIdAlias)
+            .where(eq(storeUserIdAlias.oldUserId, userData.userId)),
+        ),
+      ),
+    );
 
 /** Deliver the uncapped recruiter share and publish its pending receipt in one atomic statement. */
 export const incrementRecruiterPrestigeWithAudit = (

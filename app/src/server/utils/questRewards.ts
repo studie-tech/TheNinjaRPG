@@ -38,7 +38,10 @@ import {
   updateWarHealingForUpdateRewards,
   userRewardDataUpdate,
 } from "@/queries/quests";
-import { incrementRecruiterPrestigeWithAudit } from "@/queries/recruitment";
+import {
+  findLiveRecruitmentRewardParticipants,
+  incrementRecruiterPrestigeWithAudit,
+} from "@/queries/recruitment";
 import {
   findRewardAuditState,
   findWarRewardAuditStates,
@@ -335,7 +338,18 @@ const applyRewards = async (info: {
           ],
         })
       : undefined;
-  if (recruiterAuditId === null)
+  const isRecruiterUnavailable = async () => {
+    if (!user.recruiterId) return false;
+    const [participants] = await findLiveRecruitmentRewardParticipants(
+      client,
+      user.userId,
+      user.recruiterId,
+    );
+    return !!participants && participants.recruiterId === null;
+  };
+  // An unavailable bonus recipient must not interrupt the player's already-claimed reward.
+  // Live participant conflicts and database failures still reject delivery.
+  if (recruiterAuditId === null && !(await isRecruiterUnavailable()))
     throw new Error("Recruitment reward participants changed");
 
   const isAuditedStaff =
@@ -368,24 +382,35 @@ const applyRewards = async (info: {
         await updateUserDataForUpdateRewards(client, updatedUserData, user);
       }
     },
-    ...(user.recruiterId && prestigeReward > 0
-      ? [
-          recruiterAuditId
-            ? incrementRecruiterPrestigeWithAudit(
-                client,
-                recruiterAuditId,
-                user.recruiterId,
-                prestigeReward,
-              ).then((paid) => requireStaffAuditWrite(paid.rowsAffected))
-            : incrementUserVillagePrestige(client, prestigeReward, user.recruiterId),
-          insertRecruitmentRewardsForUpdateRewards(
-            client,
-            { recruiterId: user.recruiterId, userId: user.userId },
-            prestigeReward,
-          ),
-        ]
-      : []
-    ).map((task) => () => task),
+    async () => {
+      if (!user.recruiterId || prestigeReward <= 0 || recruiterAuditId === null) return;
+      const recruiterId = user.recruiterId;
+      const recordRecruiterReward = () =>
+        insertRecruitmentRewardsForUpdateRewards(
+          client,
+          { recruiterId, userId: user.userId },
+          prestigeReward,
+        );
+      if (!recruiterAuditId) {
+        await runRewardTasks(inTransaction)([
+          () => incrementUserVillagePrestige(client, prestigeReward, recruiterId),
+          recordRecruiterReward,
+        ]);
+        return;
+      }
+      const paid = await incrementRecruiterPrestigeWithAudit(
+        client,
+        recruiterAuditId,
+        recruiterId,
+        prestigeReward,
+      );
+      if (!paid.rowsAffected) {
+        if (!(await isRecruiterUnavailable()))
+          requireStaffAuditWrite(paid.rowsAffected);
+        return;
+      }
+      await recordRecruiterReward();
+    },
     () => (getNewRank ? deleteRequests(client, user.userId) : undefined),
     () =>
       rewards.reward_reputation > 0 &&
