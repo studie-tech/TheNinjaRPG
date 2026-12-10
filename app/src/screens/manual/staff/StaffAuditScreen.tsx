@@ -302,7 +302,9 @@ function AuditEvent({ event }: { event: AuditEntry }) {
         <ul className="ml-5 list-disc text-sm">
           {event.changes.map((change, index) => (
             <li key={`${change.field}-${index}`}>
-              <span className="font-medium">{auditFieldLabel(change.field)}</span>
+              <span className="font-medium">
+                {auditFieldLabel(change.field, change.effect)}
+              </span>
               {change.party
                 ? ` (${change.party === "actor" ? event.actorName : change.party === "target" ? event.targetName : "per player"})`
                 : ""}
@@ -406,7 +408,7 @@ function Participant({
       ) : (
         <strong>{name}</strong>
       )}
-      {role && (
+      {role && (id || name !== "Game system") && (
         <span className="text-muted-foreground">
           {" "}
           ({humanizeConstant(role)}
@@ -472,7 +474,7 @@ function assetPartySuffix(asset: AuditEntry["assets"][number], event: AuditEntry
   return ` ${direction} ${asset.party === "actor" ? event.actorName : event.targetName}`;
 }
 
-function auditFieldLabel(field: string) {
+function auditFieldLabel(field: string, effect?: string) {
   const labels: Record<string, string> = {
     money: "Pocket ryo",
     bank: "Bank ryo",
@@ -490,7 +492,10 @@ function auditFieldLabel(field: string) {
     federalStatus: "Federal status",
     definitionVersion: "Content version",
   };
-  return labels[field] ?? humanizeIdentifier(field);
+  const label = labels[field] ?? humanizeIdentifier(field);
+  return effect === "price" && (field === "money" || field === "reputationPoints")
+    ? `${label} paid`
+    : label;
 }
 
 function formatValue(value: string | number | boolean | null) {

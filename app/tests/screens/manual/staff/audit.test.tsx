@@ -438,6 +438,9 @@ it("uses generic asset types for unnamed fingerprints and retains deleted partic
     view.getByText("Bloodline reskin: 1 removed from Deleted player"),
   ).toBeTruthy();
   expect(view.getAllByText("Deleted player")).toHaveLength(2);
+  expect(
+    view.getAllByText("Deleted player").map((name) => name.parentElement!.textContent),
+  ).toEqual(["Deleted player (Owner)", "Deleted player (User)"]);
   expect(view.container.querySelectorAll("article a")).toHaveLength(0);
   expect(view.queryByText(/hidden-fingerprint/)).toBeNull();
   const details = view.getByText("Receipt and asset details (1)").closest("details")!;
@@ -446,6 +449,58 @@ it("uses generic asset types for unnamed fingerprints and retains deleted partic
   expect(
     view.getAllByText("Bloodline reskin: 1 removed from Deleted player"),
   ).toHaveLength(2);
+});
+
+it("shows system fulfillment without a human account role", () => {
+  const view = renderReceipt({
+    kind: "PURCHASE_BENEFIT",
+    actorId: null,
+    actorName: "Game system",
+    actorRole: "USER",
+  });
+  expect(view.getByText("Game system").parentElement!.textContent).toBe("Game system");
+  expect(view.getByRole("link", { name: "Player" }).parentElement!.textContent).toBe(
+    "Player (User)",
+  );
+});
+
+it("distinguishes currency paid from positive grants and auction sale prices", () => {
+  const view = renderReceipt({
+    changes: [
+      {
+        field: "reputationPoints",
+        effect: "price",
+        party: "actor",
+        before: null,
+        after: 20,
+      },
+      { field: "money", effect: "price", party: "actor", before: null, after: 100 },
+      {
+        field: "reputationPoints",
+        effect: "delta",
+        party: "target",
+        before: null,
+        after: 20,
+      },
+      { field: "money", effect: "delta", party: "target", before: null, after: 100 },
+      { field: "auctionPrice", effect: "price", before: null, after: 200 },
+    ],
+  });
+  expect(view.getByText("Reputation points paid").closest("li")!.textContent).toBe(
+    "Reputation points paid (Staff): 20",
+  );
+  expect(view.getByText("Pocket ryo paid").closest("li")!.textContent).toBe(
+    "Pocket ryo paid (Staff): 100",
+  );
+  expect(view.getByText("Reputation points").closest("li")!.textContent).toBe(
+    "Reputation points (Player): +20",
+  );
+  expect(view.getByText("Pocket ryo").closest("li")!.textContent).toBe(
+    "Pocket ryo (Player): +100",
+  );
+  expect(view.getByText("Sale price").closest("li")!.textContent).toBe(
+    "Sale price: 200",
+  );
 });
 
 /** Render a committed receipt through the public screen and its staff picker. */
