@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as ContentBox from "@/layout/ContentBox";
 import { StaffAuditScreen } from "@/screens/manual/staff/StaffAuditScreen";
@@ -275,6 +276,7 @@ it("creates asset rows only while their receipt details are expanded", () => {
   });
   const view = render(<StaffAuditScreen />);
   selectStaff(view);
+  expect(view.getByText("Test blade: 1 affected by adjustment")).toBeTruthy();
   const details = view.getByText("Receipt and asset details (1)").closest("details");
   if (!details) throw new Error("Expected receipt disclosure");
   expect(view.getByText("receipt-id")).toBeTruthy();
@@ -290,6 +292,195 @@ it("creates asset rows only while their receipt details are expanded", () => {
   expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
   expect(view.getByText("receipt-id")).toBeTruthy();
 });
+
+it("summarizes large grants using delivered quantities without mounting copy rows", () => {
+  const view = renderReceipt({
+    kind: "WAREHOUSE_WITHDRAWAL",
+    assets: Array.from({ length: 2000 }, (_, index) => ({
+      type: "item",
+      name: "Test blade",
+      operation: "grant",
+      definitionId: "blade-definition",
+      instanceId: `blade-copy-${index}`,
+      quantity: 2,
+      quantityBefore: 7,
+      quantityAfter: 9,
+      party: "target",
+    })),
+  });
+  expect(view.getByText("Test blade: 4,000 granted to Player")).toBeTruthy();
+  expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
+  expect(view.queryByText(/Copy: blade-copy-/)).toBeNull();
+  expect(view.container.querySelectorAll("article p").length).toBe(1);
+});
+
+it("limits visible asset summaries while keeping all definitions in expanded details", () => {
+  const view = renderReceipt({
+    assets: ["Blade", "Potion", "Scroll", "Armor"].map((name) => ({
+      type: "item",
+      name,
+      operation: "grant",
+      definitionId: `${name}-definition`,
+      instanceId: `${name}-copy`,
+      quantity: 1,
+    })),
+  });
+  expect(view.getByText("Blade: 1 granted · Potion: 1 granted · +2 more")).toBeTruthy();
+  expect(view.queryByText(/Scroll: 1 granted/)).toBeNull();
+  const details = view.getByText("Receipt and asset details (4)").closest("details")!;
+  details.open = true;
+  fireEvent(details, new window.Event("toggle"));
+  expect(view.getByText("Scroll: 1 granted")).toBeTruthy();
+  expect(view.getByText(/Copy: Armor-copy/)).toBeTruthy();
+});
+
+it.each([
+  {
+    kind: "ITEM_SPLIT",
+    quantities: [
+      [6, 2],
+      [0, 4],
+    ],
+    summary: "1 stack → 2 stacks",
+  },
+  {
+    kind: "ITEM_MERGE",
+    quantities: [
+      [2, 6],
+      [4, 0],
+    ],
+    summary: "2 stacks → 1 stack",
+  },
+])(
+  "shows conserved units and stack counts for $kind",
+  ({ kind, quantities, summary }) => {
+    const view = renderReceipt({
+      kind,
+      assets: quantities.map(([before, after], index) => ({
+        type: "item",
+        name: "Test blade",
+        operation: before === 0 ? "grant" : "adjust",
+        definitionId: "blade-definition",
+        instanceId: `blade-copy-${index}`,
+        quantity: after! - before!,
+        quantityBefore: before,
+        quantityAfter: after,
+      })),
+    });
+    expect(view.getByText(`Test blade: 6 units, ${summary}`)).toBeTruthy();
+    expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
+  },
+);
+
+it.each([
+  {
+    operation: "remove" as const,
+    description: "removed from Staff",
+    party: "actor" as const,
+  },
+  {
+    operation: "adjust" as const,
+    description: "affected by adjustment for Player",
+    party: "target" as const,
+  },
+  {
+    operation: "grant" as const,
+    description: "granted to Player",
+    party: "target" as const,
+  },
+  {
+    operation: "transfer" as const,
+    description: "transferred to Staff",
+    party: "actor" as const,
+  },
+])(
+  "describes the $operation party in the summary and full receipt",
+  ({ operation, description, party }) => {
+    const view = renderReceipt({
+      assets: [
+        {
+          type: "item",
+          name: "Test blade",
+          operation,
+          party,
+          quantity: 3,
+          definitionId: "blade",
+          instanceId: "copy",
+        },
+      ],
+    });
+    expect(view.getByText(`Test blade: 3 ${description}`)).toBeTruthy();
+    const details = view.getByText("Receipt and asset details (1)").closest("details")!;
+    details.open = true;
+    fireEvent(details, new window.Event("toggle"));
+    expect(view.getAllByText(`Test blade: 3 ${description}`)).toHaveLength(2);
+  },
+);
+
+it("uses generic asset types for unnamed fingerprints and retains deleted participants without links", () => {
+  const view = renderReceipt({
+    actorId: null,
+    targetId: null,
+    actorName: "Deleted player",
+    targetName: "Deleted player",
+    assets: [
+      {
+        type: "bloodlineReskin",
+        operation: "remove",
+        definitionId: "hidden-fingerprint",
+        instanceId: null,
+        quantity: -1,
+        party: "actor",
+      },
+    ],
+  });
+  expect(
+    view.getByText("Bloodline reskin: 1 removed from Deleted player"),
+  ).toBeTruthy();
+  expect(view.getAllByText("Deleted player")).toHaveLength(2);
+  expect(view.container.querySelectorAll("article a")).toHaveLength(0);
+  expect(view.queryByText(/hidden-fingerprint/)).toBeNull();
+  const details = view.getByText("Receipt and asset details (1)").closest("details")!;
+  details.open = true;
+  fireEvent(details, new window.Event("toggle"));
+  expect(
+    view.getAllByText("Bloodline reskin: 1 removed from Deleted player"),
+  ).toHaveLength(2);
+});
+
+/** Render a committed receipt through the public screen and its staff picker. */
+function renderReceipt(overrides: Partial<AuditEntry>) {
+  const event: AuditEntry = {
+    id: "receipt-id",
+    correlationId: "correlation-id",
+    kind: "REWARD_GRANT",
+    sourceId: null,
+    actorId: "staff",
+    targetId: "player",
+    actorName: "Staff",
+    targetName: "Player",
+    actorRole: "OWNER",
+    targetRole: "USER",
+    actorStaffAccount: false,
+    targetStaffAccount: false,
+    policyVersion: "staff-audit-v1",
+    appliedAt: new Date("2026-12-09T12:00:00Z"),
+    changes: [],
+    assets: [],
+    ...overrides,
+  };
+  query.mockReturnValue({
+    data: { pages: [{ data: [event], nextCursor: null }] },
+    isPending: false,
+    isError: false,
+    refetch,
+  });
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  return view;
+}
+
+type AuditEntry = RouterOutputs["staffAudit"]["getEvents"]["data"][number];
 
 it("keeps an account whose ID is all distinct from all staff activity", () => {
   subjects.mockReturnValue({

@@ -55,13 +55,13 @@ export function StaffAuditScreen() {
     { value: "all", label: "All staff activity" },
     ...(subjects.data ?? []).map((value) => ({
       value: `account:${value.userId}`,
-      label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Former staff"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
+      label: `${value.username} · ${value.role !== "USER" ? humanizeConstant(value.role) : value.staffAccount ? "Staff account" : "Recorded staff privileges"}${value.role !== "USER" && value.staffAccount ? ", staff account" : ""}`,
     })),
   ];
   return (
     <ContentBox
       title="Staff audit"
-      subtitle="Public grants and transfers"
+      subtitle="Public benefits, privileges and transfers"
       defaultBackHref="/manual/staff"
       topRightContent={
         <div className="flex items-center gap-2">
@@ -222,8 +222,11 @@ function AuditCoverage() {
           <p>
             Recorded sources: privileged profile and inventory edits, item and jutsu
             adjustments, badges, silver, reputation, ryo and experience awards, debug
-            copies, staff appointments, bank transfers, reputation trades, auction sales
-            and item exchanges.
+            copies, staff appointments, bank and prestige transfers, reputation trades,
+            auction sales and item exchanges. Privileged pet edits, leadership and forum
+            access, support resets, staff reskins and swaps, crafting, warehouse
+            activity, gifts, bounties, clan benefits and gameplay rewards are also
+            recorded.
           </p>
           <p>
             Auction sale prices come from reserved bids; receipts show the seller’s net
@@ -231,10 +234,11 @@ function AuditCoverage() {
             from reserved offers.
           </p>
           <p>
-            Normal gameplay rewards, purchases, account links, content balance changes
-            and item stack merges are outside this ledger. Related account
-            investigations need restricted evidence; this page does not identify
-            alternate accounts or determine misconduct.
+            Content changes record definition versions and affected staff accounts; item
+            splits and merges record their input and output copies. Recorded transfers
+            from before an account became staff remain discoverable after promotion or
+            demotion. Logging cannot reconstruct older activity or infer unknown
+            alternate-account ownership.
           </p>
           <p>
             Designated staff accounts receive Diamond status through the game’s staff
@@ -244,8 +248,10 @@ function AuditCoverage() {
           <p>
             Private support reasons, balances, payment details, messages and
             account-security information are excluded. Copy IDs identify the owned item
-            or jutsu at delivery; stacking can subsequently replace an item copy. Dates
-            and filters use UTC.
+            or jutsu at delivery. Merge receipts describe a shared pool of inputs and
+            outputs rather than claiming individual units have a unique ancestry.
+            Account deletion removes identifying attribution while retaining committed
+            facts. This page does not determine misconduct. Dates and filters use UTC.
           </p>
         </div>
       </PopoverContent>
@@ -255,6 +261,7 @@ function AuditCoverage() {
 
 function AuditEvent({ event }: { event: AuditEntry }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const assetSummaries = summarizeAssets(event);
   return (
     <article className="py-4 first:pt-1">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -273,14 +280,24 @@ function AuditEvent({ event }: { event: AuditEntry }) {
           role={event.actorRole}
           staff={event.actorStaffAccount}
         />
-        <span>to</span>
-        <Participant
-          id={event.targetId}
-          name={event.targetName}
-          role={event.targetRole}
-          staff={event.targetStaffAccount}
-        />
+        {(!event.actorId || event.actorId !== event.targetId) && (
+          <>
+            <span>to</span>
+            <Participant
+              id={event.targetId}
+              name={event.targetName}
+              role={event.targetRole}
+              staff={event.targetStaffAccount}
+            />
+          </>
+        )}
       </div>
+      {assetSummaries.length > 0 && (
+        <p className="text-sm">
+          {assetSummaries.slice(0, 2).join(" · ")}
+          {assetSummaries.length > 2 ? ` · +${assetSummaries.length - 2} more` : ""}
+        </p>
+      )}
       {event.changes.length > 0 && (
         <ul className="ml-5 list-disc text-sm">
           {event.changes.map((change, index) => (
@@ -327,17 +344,20 @@ function AuditEvent({ event }: { event: AuditEntry }) {
         {(isDetailsOpen ? event.assets : []).map((asset, index) => (
           <div className="mt-2 border-l-2 pl-3" key={`${asset.instanceId}-${index}`}>
             <p>
-              {asset.name ?? humanizeConstant(asset.type)}: {Math.abs(asset.quantity)}{" "}
-              {asset.operation === "adjust"
-                ? "affected by adjustment"
-                : asset.operation === "transfer"
-                  ? "transferred"
-                  : asset.operation === "remove"
-                    ? "removed"
-                    : "granted"}
-              {asset.party
-                ? ` to ${asset.party === "actor" ? event.actorName : event.targetName}`
-                : ""}
+              {asset.name ?? humanizeIdentifier(asset.type)}:{" "}
+              {asset.quantityBefore !== undefined && asset.quantityAfter !== undefined
+                ? `${formatValue(asset.quantityBefore)} → ${formatValue(asset.quantityAfter)}`
+                : Math.abs(asset.quantity)}{" "}
+              {asset.quantityBefore !== undefined
+                ? "in stack"
+                : asset.operation === "adjust"
+                  ? "affected by adjustment"
+                  : asset.operation === "transfer"
+                    ? "transferred"
+                    : asset.operation === "remove"
+                      ? "removed"
+                      : "granted"}
+              {assetPartySuffix(asset, event)}
             </p>
             <p className="break-all">
               Definition: {asset.definitionId}
@@ -397,6 +417,61 @@ function Participant({
   );
 }
 
+/** Summarize definitions without mounting the potentially thousands of owned-copy rows. */
+function summarizeAssets(event: AuditEntry) {
+  const isStackChange = event.kind === "ITEM_SPLIT" || event.kind === "ITEM_MERGE";
+  const groups = new Map<
+    string,
+    [AuditEntry["assets"][number], ...AuditEntry["assets"]]
+  >();
+  for (const asset of event.assets) {
+    const key = JSON.stringify([
+      asset.type,
+      asset.definitionId,
+      ...(isStackChange ? [] : [asset.operation, asset.party]),
+    ]);
+    const group = groups.get(key);
+    if (group) group.push(asset);
+    else groups.set(key, [asset]);
+  }
+  return Array.from(groups.values(), (assets) => {
+    const first = assets[0];
+    const name = first.name ?? humanizeIdentifier(first.type);
+    if (
+      isStackChange &&
+      assets.every(
+        (asset) =>
+          asset.quantityBefore !== undefined && asset.quantityAfter !== undefined,
+      )
+    ) {
+      const quantity = assets.reduce(
+        (sum, asset) => sum + (asset.quantityBefore ?? 0),
+        0,
+      );
+      const inputs = assets.filter((asset) => (asset.quantityBefore ?? 0) > 0).length;
+      const outputs = assets.filter((asset) => (asset.quantityAfter ?? 0) > 0).length;
+      return `${name}: ${formatValue(quantity)} units, ${formatValue(inputs)} ${inputs === 1 ? "stack" : "stacks"} → ${formatValue(outputs)} ${outputs === 1 ? "stack" : "stacks"}`;
+    }
+    const quantity = assets.reduce((sum, asset) => sum + Math.abs(asset.quantity), 0);
+    const operation =
+      first.operation === "adjust"
+        ? "affected by adjustment"
+        : first.operation === "transfer"
+          ? "transferred"
+          : first.operation === "remove"
+            ? "removed"
+            : "granted";
+    return `${name}: ${formatValue(quantity)} ${operation}${assetPartySuffix(first, event)}`;
+  });
+}
+
+function assetPartySuffix(asset: AuditEntry["assets"][number], event: AuditEntry) {
+  if (!asset.party) return "";
+  const direction =
+    asset.operation === "remove" ? "from" : asset.operation === "adjust" ? "for" : "to";
+  return ` ${direction} ${asset.party === "actor" ? event.actorName : event.targetName}`;
+}
+
 function auditFieldLabel(field: string) {
   const labels: Record<string, string> = {
     money: "Pocket ryo",
@@ -406,6 +481,14 @@ function auditFieldLabel(field: string) {
     rankedLp: "Ranked LP",
     debugCopy: "Debug copy",
     auctionPrice: "Sale price",
+    petPotential: "Pet potential",
+    petGenerationAttempts: "Pet image allowance used",
+    isKage: "Village leadership",
+    reskinOwnership: "Reskin ownership",
+    forumPermissions: "Forum permissions",
+    warehouseAccess: "Warehouse access",
+    federalStatus: "Federal status",
+    definitionVersion: "Content version",
   };
   return labels[field] ?? humanizeIdentifier(field);
 }
