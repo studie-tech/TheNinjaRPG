@@ -632,6 +632,8 @@ describe("step overrides", () => {
     );
     const region = lesson(view, "A bond is formed");
     expect(region.textContent).toContain("The bond is sealed");
+    // The wait it names matches the painting progress on the page.
+    expect(region.textContent).toContain("usually painted in about 20 seconds");
     // Nothing on the page is pressed to go on.
     await waitFor(() => expect(overlay() === null).toBe(true));
     expect(state.saveStep).not.toHaveBeenCalled();

@@ -4,6 +4,7 @@ import {
   getCombatStatCap,
   getUserCaps,
   PET_FED_COLLECTION_SLOTS,
+  PET_GENERATION_EXPECTED_MS,
   PET_GENERATION_LEASE_MS,
   PET_MAX_COLLECTION_SLOTS,
   PET_RANKS,
@@ -80,6 +81,23 @@ export const getChargedGenerationAttempts = (
   isAbandonedGeneration(pet, now)
     ? Math.max(0, pet.generationAttempts - 1)
     : pet.generationAttempts;
+
+/**
+ * Paced progress of a portrait being painted, from the time since it was requested: the
+ * bar fills to 90% over the usual painting time, then creeps towards 99% so a slow image
+ * neither looks finished nor stalls.
+ */
+export const getPetPaintingProgress = (elapsedMs: number) => {
+  const share = Math.max(0, elapsedMs) / PET_GENERATION_EXPECTED_MS;
+  return {
+    percent: Math.round(share <= 1 ? share * 90 : 99 - 9 / share),
+    secondsLeft: Math.max(
+      0,
+      Math.ceil((1 - share) * (PET_GENERATION_EXPECTED_MS / 1000)),
+    ),
+    isOverdue: share > 1,
+  };
+};
 
 /** Only a founder without any image may still choose the traits of its first one. */
 export const canChoosePetAppearance = (
