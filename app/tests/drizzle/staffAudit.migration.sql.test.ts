@@ -6,7 +6,7 @@ import { describeWithDatabase } from "../setup/testDatabase";
 describeWithDatabase("staff audit forum backfill", () => {
   it("publishes history only for effective global administrators", async () => {
     await withMigrationSandbox(
-      { snapshot: "0222", baseline: ["UserData", "ForumGrant", "StaffAudit"] },
+      { snapshot: "0223", baseline: ["UserData", "ForumGrant", "StaffAudit"] },
       async ({ query }) => {
         const users = [
           "denied-manage",
@@ -39,7 +39,7 @@ describeWithDatabase("staff audit forum backfill", () => {
             "INSERT INTO ForumGrant (id, userId, scope, scopeId, permissions, denies) VALUES (?, ?, ?, '*', ?, ?)",
             [id, id, scope, JSON.stringify(permissions), JSON.stringify(denies)],
           );
-        const migration = await readMigration("0222_large_mandrill.sql");
+        const migration = await readMigration("0223_nostalgic_dark_phoenix.sql");
         await query(
           migration.slice(migration.indexOf("-- Delegated forum administrators")),
         );
