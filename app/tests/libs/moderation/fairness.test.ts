@@ -148,6 +148,85 @@ it("abstains without a provider request when the primary battle source has expir
   expect(search.getRelatedReports).not.toHaveBeenCalled();
 });
 
+it.each([
+  { system: "conversation_comment", key: "content", value: "" },
+  {
+    system: "conversation_comment",
+    key: "content",
+    value: "<blockquote></blockquote>",
+  },
+  {
+    system: "concept_art",
+    key: "prompt",
+    value: "<blockquote>an anime ninja</blockquote>",
+  },
+  {
+    system: "concept_art",
+    key: "negative_prompt",
+    value: "<blockquote>blurry</blockquote>",
+  },
+])(
+  "abstains without provider or retrieval calls for $system with $key=$value",
+  async ({ system, key, value }) => {
+    const generate = vi
+      .spyOn(ai, "generateText")
+      .mockResolvedValueOnce({ text: "No primary evidence" } as never)
+      .mockResolvedValueOnce({
+        output: {
+          outcome: "REPORT_CLEARED",
+          reasoning: "No violation found",
+          missingEvidence: [],
+        },
+      } as never);
+    vi.spyOn(search, "getRelatedReports").mockResolvedValue([]);
+    const evidence = buildModerationEvidence({
+      system,
+      infraction: { [key]: value, image: null, description: null },
+    });
+    expect(evidence.images).toHaveLength(0);
+    if (value) expect(evidence.target[`${key}Markup`]).toBe(value);
+    const result = await generateModerationDecision({} as DrizzleClient, evidence);
+    expect(result.decision.outcome).toBe("INSUFFICIENT_EVIDENCE");
+    expect(result.decision.missingEvidence.length).toBeGreaterThan(0);
+    expect(generate).not.toHaveBeenCalled();
+    expect(search.getRelatedReports).not.toHaveBeenCalled();
+  },
+);
+
+it("uses visible quoted content as primary evidence while preserving its attribution", async () => {
+  const generate = vi
+    .spyOn(ai, "generateText")
+    .mockResolvedValueOnce({ text: "Quoted message" } as never)
+    .mockResolvedValueOnce({
+      output: {
+        outcome: "REPORT_CLEARED",
+        reasoning: "Quoted message",
+        missingEvidence: [],
+      },
+    } as never);
+  vi.spyOn(search, "getRelatedReports").mockResolvedValue([]);
+  const content = '<blockquote author="Other">A visible message</blockquote>';
+  const evidence = buildModerationEvidence({
+    system: "conversation_comment",
+    infraction: { content },
+  });
+  expect(evidence.target.content).toBe("A visible message");
+  expect(evidence.target.contentMarkup).toBe(content);
+  const result = await generateModerationDecision({} as DrizzleClient, evidence);
+  expect(result.decision.outcome).toBe("REPORT_CLEARED");
+  expect(generate).toHaveBeenCalledTimes(2);
+  expect(search.getRelatedReports).toHaveBeenCalledTimes(1);
+  const message = generate.mock.calls[1]?.[0]?.messages?.[0]?.content;
+  const sourcePart = Array.isArray(message)
+    ? message.find((part) => part.type === "text")
+    : undefined;
+  expect(
+    sourcePart && sourcePart.type === "text"
+      ? JSON.parse(sourcePart.text).evidence.target
+      : undefined,
+  ).toMatchObject({ content: "A visible message", contentMarkup: content });
+});
+
 it("uses retained battle actions as primary evidence", async () => {
   const generate = vi
     .spyOn(ai, "generateText")

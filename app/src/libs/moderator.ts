@@ -309,7 +309,9 @@ export const generateModerationDecision = async (
       : evidence.images.length > 0 ||
         Object.entries(evidence.target).some(
           ([key, value]) =>
-            !["prompt", "negative_prompt"].includes(key) && value.trim().length > 0,
+            !key.endsWith("Markup") &&
+            !["prompt", "negative_prompt"].includes(key) &&
+            value.trim().length > 0,
         );
   if (!hasPrimaryEvidence)
     return {
