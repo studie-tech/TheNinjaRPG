@@ -17,9 +17,11 @@ import * as actualModerator from "@/libs/moderator";
 import { updateUserDataForInstantJoinAndLead } from "@/queries/clan";
 import { clearKageCandidateElderPosition } from "@/queries/kage";
 import * as profileQueries from "@/queries/profile";
+import { completeStaffAudit } from "@/queries/staffAudit";
 import { updateUserDataForLeaveVillage } from "@/queries/village";
 import { profileRouter } from "@/server/api/routers/profile";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
+import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { type UpdateUserInput, updateUserSchema } from "@/validators/user";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
@@ -53,6 +55,29 @@ const inventory = async () => {
     database.select().from(userJutsu).where(eq(userJutsu.userId, OWNER)),
   ]);
   return { items, jutsus };
+};
+
+const privateHistory = async () => {
+  const db = await getTestDatabase();
+  await db
+    .update(userData)
+    .set({ staffAccount: false, staffAuditTracked: false })
+    .where(eq(userData.userId, OWNER));
+  await insertUsers([{ userId: "inventory-peer" }]);
+  const id = await prepareStaffAudit(db, {
+    actorId: "inventory-peer",
+    targetId: OWNER,
+    kind: "BANK_TRANSFER",
+    changes: [{ field: "bank", effect: "delta", before: null, after: 1 }],
+  });
+  if (!id) throw new Error("Missing transfer receipt");
+  await completeStaffAudit(db, id);
+  const receipt = await db.query.staffAudit.findFirst({
+    where: eq(staffAudit.id, id),
+  });
+  expect(receipt?.isPublic).toBe(false);
+  expect(receipt?.appliedAt).not.toBeNull();
+  return receipt!;
 };
 
 describeWithDatabase("profile updates preserve ownership lists", () => {
@@ -694,31 +719,88 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     ).toBe(15);
   });
 
-  it("rolls back a jutsu grant that loses to a concurrent grant", async () => {
-    const db = await getTestDatabase();
-    await insertJutsus([{ id: "new-jutsu", name: "New Jutsu", requiredRank: "GENIN" }]);
-    vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
-      async () => {
-        await db
-          .insert(userJutsu)
-          .values({ id: "concurrent-copy", userId: OWNER, jutsuId: "new-jutsu" });
-        return { allowUpdate: true, comment: "" };
-      },
-    );
-    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
-      id: OWNER,
-      data: editData({ jutsus: ["inventory-jutsu", "new-jutsu"], rankedLp: 15 }),
-    });
-    expect(result.success).toBe(false);
-    expect(
-      (await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }))
-        ?.rankedLp,
-    ).toBe(0);
-    expect(await db.query.staffAudit.findMany()).toHaveLength(0);
-    expect(
-      (await inventory()).jutsus.find((row) => row.jutsuId === "new-jutsu")?.id,
-    ).toBe("concurrent-copy");
-  });
+  it.each([false, true])(
+    "publishes private history with an inventory privilege grant (staff account: %s)",
+    async (staffAccount) => {
+      const db = await getTestDatabase();
+      const history = await privateHistory();
+      await insertItems([{ id: "new-item", name: "New item" }]);
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({
+          role: staffAccount ? "USER" : "CODER",
+          staffAccount,
+          items: ["inventory-item", "new-item"],
+        }),
+      });
+      expect(result.success).toBe(true);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+      ).toMatchObject({
+        role: staffAccount ? "USER" : "CODER",
+        staffAccount,
+        staffAuditTracked: true,
+      });
+      expect(
+        (await inventory()).items.filter((row) => row.itemId === "new-item"),
+      ).toHaveLength(1);
+      const ledger = await (await callerFor(staffAuditRouter, "anonymous")).getEvents({
+        limit: 20,
+      });
+      expect(ledger.data.filter((row) => row.id === history.id)).toHaveLength(1);
+      const profiles = ledger.data.filter((row) => row.kind === "PROFILE_EDIT");
+      expect(profiles).toHaveLength(1);
+      expect(profiles[0]?.assets).toMatchObject([
+        { definitionId: "new-item", operation: "grant", quantity: 1 },
+      ]);
+      expect(await db.query.staffAudit.findMany()).toHaveLength(2);
+    },
+  );
+
+  it.each([false, true])(
+    "rolls back a privilege grant and history when inventory loses a concurrent grant (staff account: %s)",
+    async (staffAccount) => {
+      const db = await getTestDatabase();
+      const history = await privateHistory();
+      const before = await inventory();
+      await insertItems([{ id: "new-item", name: "New item" }]);
+      await insertJutsus([
+        { id: "new-jutsu", name: "New Jutsu", requiredRank: "GENIN" },
+      ]);
+      vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+        async () => {
+          await db
+            .insert(userJutsu)
+            .values({ id: "concurrent-copy", userId: OWNER, jutsuId: "new-jutsu" });
+          return { allowUpdate: true, comment: "" };
+        },
+      );
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({
+          role: staffAccount ? "USER" : "CODER",
+          staffAccount,
+          items: ["inventory-item", "new-item"],
+          jutsus: ["inventory-jutsu", "new-jutsu"],
+          rankedLp: 15,
+        }),
+      });
+      expect(result.success).toBe(false);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+      ).toMatchObject({
+        role: "USER",
+        staffAccount: false,
+        staffAuditTracked: false,
+        rankedLp: 0,
+      });
+      expect(await db.query.staffAudit.findMany()).toEqual([history]);
+      expect((await inventory()).items).toEqual(before.items);
+      expect(
+        (await inventory()).jutsus.find((row) => row.jutsuId === "new-jutsu")?.id,
+      ).toBe("concurrent-copy");
+    },
+  );
 });
 
 // Keep staff reason moderation deterministic and restore it for later suites.

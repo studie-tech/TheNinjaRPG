@@ -1953,11 +1953,12 @@ export const profileRouter = createTRPCRouter({
                   rankedLpChanged,
                   roleChanged,
                   village,
-                  undefined,
+                  receiptId,
                   reviewedSageModes,
+                  // Inventory and receipt assets must commit before the transaction publishes.
+                  true,
                 )
               ).rowsAffected,
-              1,
             );
             const assets = await applyUserContentChanges({
               client: tx,

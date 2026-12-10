@@ -1227,6 +1227,7 @@ export const updateUserDataForUpdateUser = (
   },
   receiptId?: string,
   reviewedSageModes: { id: string; hidden: boolean }[] = [],
+  deferStaffAuditCompletion = false,
 ) => {
   const values = {
     userId: target.userId,
@@ -1329,7 +1330,9 @@ export const updateUserDataForUpdateUser = (
       JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}
     ${staffAuditHistoryJoin(sql`${userData.userId}`, values.staffAuditTracked ? sql`${userData.staffAuditTracked} = false` : sql`false`, sql`${staffAudit.id}`)}
-      SET ${sql.join(assignments, sql`, `)}, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), auditHistory.isPublic = true
+      SET ${sql.join(assignments, sql`, `)},
+        ${deferStaffAuditCompletion ? sql`` : sql`${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3),`}
+        auditHistory.isPublic = true
       WHERE ${guard}`);
 };
 
