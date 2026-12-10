@@ -8,19 +8,42 @@ let parked: ParkedRenderer | null = null;
 let activeScenes = 0;
 
 /**
+ * Pixi registers a display type's render pipe when that type's module first loads (Text,
+ * BitmapText, Mesh, Graphics and our wind sprites each register their own), and a renderer
+ * builds only the pipes registered when it initialized. A renderer parked by a scene whose
+ * code never loaded a type the next scene draws lacks that pipe: Pixi skips such objects
+ * while building a frame and then throws once one of them changes. Such a renderer is
+ * replaced; the scene that loaded the missing types builds one with every pipe.
+ */
+const hasEveryRegisteredPipe = (renderer: WebGLRenderer) => {
+  // `config` is protected; its pipe list is the live registry every renderer initializes from.
+  const { config, renderPipes } = renderer as unknown as {
+    config: { renderPipes: { name: string }[] };
+    renderPipes: Record<string, unknown>;
+  };
+  return config.renderPipes.every(({ name }) => name in renderPipes);
+};
+
+/**
  * Starts a scene's hold on a renderer: hands over the parked renderer when its context
  * suits this scene, so the next scene (the next battle after a result screen, or travel
  * after a battle) reuses its WebGL context with its linked shader programs and the uploaded
  * textures that are still cached, instead of creating, compiling and uploading them again.
  * Every scene renderer is built with the same context settings, so only the
- * transparent-backbuffer attribute `isAlpha`, which a context cannot change, must match;
- * any other parked renderer is destroyed. Every call is paired with one releaseRenderer.
+ * transparent-backbuffer attribute `isAlpha`, which a context cannot change, must match,
+ * and the renderer must have every render pipe registered by now (see
+ * hasEveryRegisteredPipe); any other parked renderer is destroyed. Every call is paired
+ * with one releaseRenderer.
  */
 export const takeParkedRenderer = (isAlpha: boolean) => {
   activeScenes++;
   const entry = parked;
   if (!entry) return null;
-  if (entry.isAlpha !== isAlpha || entry.renderer.context.isLost) {
+  if (
+    entry.isAlpha !== isAlpha ||
+    entry.renderer.context.isLost ||
+    !hasEveryRegisteredPipe(entry.renderer)
+  ) {
     destroyParkedRenderer();
     return null;
   }
