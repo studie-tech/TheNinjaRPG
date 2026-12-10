@@ -239,8 +239,13 @@ const globalTravelElements = [
 ];
 const openStatsTab = { "tutorial-Stats": "Open the Stats tab." };
 const openJutsuTab = { "tutorial-Jutsu": "Open the Jutsu tab." };
+// Each specialization's Assign is a target of its own, so choosing another path places the
+// lesson's pointer on the Assign that opens with it.
+const specializationAssignIds = ["mind", "body", "resolve", "tactics"].map(
+  (path) => `tutorial-specialization-assign-${path}`,
+);
 const assignElements = [
-  "tutorial-specialization-confirm-proceed",
+  ...specializationAssignIds,
   "tutorial-specialization-options",
   "tutorial-unassigned-stats-contentbox",
 ];
@@ -413,12 +418,16 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "Choose your strengths",
     description:
       "How do you want to fight? Each path raises <b>Offence</b> (harder hits) and <b>Defence</b> (softer blows), plus two of the stats your techniques draw on. <b>Advanced</b> lets you place each point yourself later.",
-    action: "Tap Mind, Body, Resolve or Tactics, then Proceed.",
+    action: "Tap Mind, Body, Resolve or Tactics, then Assign.",
     elementIds: assignElements,
-    elementActions: {
-      "tutorial-specialization-confirm-proceed":
-        "Tap Proceed, or Close to pick another.",
-    },
+    elementActions: Object.fromEntries(
+      specializationAssignIds.map((id) => [
+        id,
+        "Tap Assign, or tap another path to compare.",
+      ]),
+    ),
+    // The other paths stay lit beside the chosen one's Assign, to be compared by a tap.
+    marks: [{ selector: "#tutorial-specialization-options", label: "" }],
     page: "/profile/experience",
     advanceOn: "assignStats",
     needsUnassignedExperience: true,
