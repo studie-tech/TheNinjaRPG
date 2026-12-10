@@ -391,7 +391,7 @@ describe("claims in the dock", () => {
 });
 
 /** Render a quest whose player has answered three dialogs and reached a fourth. */
-const renderLongConversation = (compact?: boolean) => {
+const renderLongConversation = (compact?: boolean, description = "") => {
   mockUserContextValue({
     data: { userId: "viewer", role: "USER", status: "AWAKE", dailyMissions: 0 },
     prepareUserUpdate: () => 1,
@@ -402,7 +402,7 @@ const renderLongConversation = (compact?: boolean) => {
     id: "saga",
     name: "Saga",
     questType: "event",
-    description: "",
+    description,
     consecutiveObjectives: true,
     content: {
       objectives: steps.map((id, i) => ({
@@ -470,6 +470,21 @@ describe("logbook earlier dialogue", () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     expect(screen.queryByText("first words")).toBeNull();
+  });
+
+  it("colours the briefing and dialogue toggles with the link token", () => {
+    renderLongConversation(false, "<p>Briefing words</p>");
+    const briefing = screen.getByRole("button", { name: "Read briefing" });
+    const dialogue = screen.getByRole("button", { name: "Show dialogue (3)" });
+    for (const link of [briefing, dialogue]) {
+      expect(link.className).toContain("text-link");
+      expect(link.className).not.toContain("text-primary");
+    }
+    fireEvent.click(briefing);
+    expect(screen.getByText("Briefing words")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hide briefing" }).className).toContain(
+      "text-link",
+    );
   });
 });
 

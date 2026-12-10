@@ -154,6 +154,20 @@ afterEach(() => {
   globalThis.CustomEvent = previousCustomEvent;
 });
 
+for (const hasTeam of [false, true]) {
+  it(`colours the compact strip's ${hasTeam ? "team" : "discovery"} link with the link token`, () => {
+    current = hasTeam ? encounterTeam() : null;
+    const view = render(<QuestTeams compact />);
+    const link = view.getByRole("link", {
+      name: hasTeam ? "Team & chat" : "Find a team",
+    });
+    expect(link.className).toContain("text-link");
+    expect(link.className).not.toContain("text-primary");
+    const icon = link.parentElement?.querySelector("svg");
+    expect(icon?.getAttribute("class")).toContain("text-link");
+  });
+}
+
 for (const questId of [undefined, "quest"]) {
   it(`explains the active team's captured capacity ${questId ? "within its quest" : "on the team page"}`, async () => {
     current = { ...encounterTeam(), maxPlayers: 8 };

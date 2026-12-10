@@ -144,7 +144,7 @@ export const QuestTeams = ({
   if (compact)
     return current || data?.teams.length || error ? (
       <div className="m-3 flex flex-wrap items-center gap-2 rounded-lg border bg-popover px-3 py-2 text-sm">
-        <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+        <Users className="text-link h-4 w-4" aria-hidden="true" />
         <span className="min-w-0 flex-1">{current?.name ?? "Quest teams"}</span>
         {current && (
           <Badge variant="outline">
@@ -156,7 +156,7 @@ export const QuestTeams = ({
         {error && <span role="alert">{error.message}</span>}
         <Link
           href="/questteams"
-          className="font-medium text-primary underline-offset-4 hover:underline"
+          className="text-link font-medium underline-offset-4 hover:underline"
         >
           {current ? "Team & chat" : "Find a team"}
         </Link>
