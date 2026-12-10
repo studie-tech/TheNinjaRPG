@@ -7,6 +7,7 @@ import {
   getChakraStormTrainingUpdate,
 } from "@/deltas/chakraStorm";
 import type { CsSfx } from "@/drizzle/constants";
+import { useMinigameSleep } from "@/hooks/sleep";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import { encodeCsActions } from "@/libs/chakraStorm/actionLog";
 import {
@@ -138,6 +139,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
 
   // Server progress for signed-in players
   const utils = api.useUtils();
+  const { sleepBeforeMinigame, isSleeping } = useMinigameSleep();
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const progressQuery = api.chakraStorm.getProgress.useQuery(undefined, {
     enabled: signedIn,
@@ -347,6 +349,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
       let stage = requested;
       let challenge: CsRunConfig["challenge"];
       if (signedIn) {
+        if (!(await sleepBeforeMinigame(!!challengeRequest)).success) return;
         const result = await startSigned({
           stage: requested,
           challenge: challengeRequest,
@@ -386,7 +389,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
       setPhase("playing");
       publish();
     },
-    [progress, publish, signedIn, startSigned],
+    [progress, publish, signedIn, sleepBeforeMinigame, startSigned],
   );
 
   /**
@@ -549,7 +552,7 @@ export const useChakraStormRun = (userId: string | undefined) => {
     paused,
     progress,
     isLoadingProgress: signedIn && progressQuery.isPending,
-    isStarting,
+    isStarting: isStarting || isSleeping,
     isTraining,
     outcome,
     goal,

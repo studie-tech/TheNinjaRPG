@@ -19,6 +19,49 @@ describeWithDatabase("sleep status concurrency", () => {
     resetServerModuleStubs();
     vi.restoreAllMocks();
   });
+  it.each(["ASLEEP", "AWAKE"] as const)(
+    "sets an explicit %s target without toggling it on a retry",
+    async (status) => {
+      await resetTables(userData);
+      const database = await getTestDatabase();
+      await insertUsers([
+        { userId, username: userId, status: status === "ASLEEP" ? "AWAKE" : "ASLEEP" },
+      ]);
+      stubProfile(
+        "fetchUpdatedUser",
+        async () =>
+          ({
+            user: {
+              ...(await database.query.userData.findFirst({
+                where: eq(userData.userId, userId),
+              })),
+              sector: 1,
+              village: { sector: 1 },
+            },
+          }) as never,
+      );
+      const trigger = vi
+        .spyOn(Pusher.prototype, "trigger")
+        .mockResolvedValue(undefined);
+      const caller = callerForDatabase(homeRouter, userId, database);
+      expect(await caller.toggleSleep({ status })).toMatchObject({
+        success: true,
+        newStatus: status,
+      });
+      expect(await caller.toggleSleep({ status })).toMatchObject({
+        success: true,
+        newStatus: status,
+      });
+      expect(
+        (
+          await database.query.userData.findFirst({
+            where: eq(userData.userId, userId),
+          })
+        )?.status,
+      ).toBe(status);
+      expect(trigger).toHaveBeenCalledTimes(1);
+    },
+  );
   it.each(["AWAKE", "ASLEEP"] as const)(
     "does not overwrite combat that begins after reading %s",
     async (status) => {
@@ -47,7 +90,9 @@ describeWithDatabase("sleep status concurrency", () => {
         },
       ]);
       const caller = await callerForDatabase(homeRouter, userId, client);
-      expect(await caller.toggleSleep()).toEqual({
+      expect(
+        await caller.toggleSleep({ status: status === "AWAKE" ? "ASLEEP" : "AWAKE" }),
+      ).toEqual({
         success: false,
         message: "Your status changed. Refresh and try again.",
       });
