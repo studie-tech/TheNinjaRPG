@@ -164,7 +164,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {
     const db = await getTestDatabase();
     const migration = await readFile(
-      new URL("../../drizzle/migrations/0222_dark_mac_gargan.sql", import.meta.url),
+      new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
       "utf8",
     );
     const native = migration.slice(
@@ -315,6 +315,8 @@ describeWithDatabase("native character catalog migration", () => {
       ["padded-forearm-plates", "Padded forearm plates"],
       ["draped-field-tabard", "Draped field tabard"],
       ["streamered-leaf-spear", "Streamered leaf spear"],
+      ["frost-crescent-cleaver", "Frost crescent cleaver"],
+      ["frayed-shoulder-mantle", "Frayed shoulder mantle"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -359,7 +361,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("preserves staff edits to existing authored designs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0222_dark_mac_gargan.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
         "utf8",
       );
     await db.insert(gameAsset).values([
@@ -398,6 +400,8 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "edged-field-coat", name: "Custom edged coat" },
       { ...asset, id: "loose-field-trousers", name: "Custom loose trousers" },
       { ...asset, id: "long-field-scarf", name: "Custom scarf tails" },
+      { ...asset, id: "frost-crescent-cleaver", name: "Custom crescent cleaver" },
+      { ...asset, id: "frayed-shoulder-mantle", name: "Custom shoulder mantle" },
       { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
       { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },
@@ -471,7 +475,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("advances exact equipment publications without changing staff metadata and is repeatable", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0222_dark_mac_gargan.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
         "utf8",
       );
     const savedDesigns = equipmentPublications.map((row) => ({
@@ -512,7 +516,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("preserves edited equipment URLs, inline designs, other asset types and differently cased IDs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0222_dark_mac_gargan.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
         "utf8",
       );
     const savedDesigns = equipmentPublications.map((row, index) => ({
@@ -543,7 +547,7 @@ describeWithDatabase("native character catalog migration", () => {
   it("repairs unchanged fitted definitions while keeping custom posters and names", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
-        new URL("../../drizzle/migrations/0222_dark_mac_gargan.sql", import.meta.url),
+        new URL("../../drizzle/migrations/0223_bored_tempest.sql", import.meta.url),
         "utf8",
       );
     const revisions = [

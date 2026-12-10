@@ -5,6 +5,44 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the crescent-blade sentinel's fitted cloth and physical grips on its exact NPC art", () => {
+  const image =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "BACK")).toMatchObject({
+    profile: "frayed-shoulder-mantle",
+    materialColors: { cloth: "black", secondary: "black", trim: "scarf-edge" },
+  });
+  for (const [slot, mirror] of [
+    ["HAND_1", false],
+    ["HAND_2", true],
+  ] as const)
+    expect(look?.layers.find((layer) => layer.slot === slot)).toMatchObject({
+      profile: "frost-crescent-cleaver",
+      mirror,
+      materialColors: { metal: "ice", trim: "frost" },
+    });
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight: `${image.replace("ui0arpl8sm.ufs.sh", "uploadthing.b-cdn.net")}?width=128`,
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps the spectral guard's separate armour and streamer dyes on its exact NPC art", () => {
   const image =
     "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
