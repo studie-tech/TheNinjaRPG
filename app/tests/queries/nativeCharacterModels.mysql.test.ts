@@ -322,6 +322,7 @@ describeWithDatabase("native character catalog migration", () => {
       ["rounded-knee-greaves", "Rounded knee greaves"],
       ["ragged-guard-sash", "Ragged guard sash"],
       ["gem-rim-roundshield", "Gem-rim round shield"],
+      ["scaled-serpent-cuirass", "Scaled serpent cuirass"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -414,6 +415,7 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "ragged-guard-sash", name: "Custom guard sash" },
       { ...asset, id: "gem-rim-roundshield", name: "Custom round shield" },
       { ...asset, id: "scaled-serpent-hood", name: "Custom serpent hood" },
+      { ...asset, id: "scaled-serpent-cuirass", name: "Custom scale armour" },
       { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
       { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },
