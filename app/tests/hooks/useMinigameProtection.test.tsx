@@ -182,7 +182,7 @@ it("another tab's committed main-game action pauses this run immediately", async
     result.current.track("one");
   });
   await answer(0, confirmed());
-  act(() => {
+  await act(async () => {
     eventHandler?.({
       type: "minigameProtection",
       runId: "towerDefense:one",
@@ -190,11 +190,13 @@ it("another tab's committed main-game action pauses this run immediately", async
     });
   });
   expect(result.current.protected).toBe(false);
+  expect(calls[1]?.input).toMatchObject({ session: "one", renew: true });
+  await answer(1, stopped);
   await act(async () => {
     now += MINIGAME_RENEW_INTERVAL_MS;
     vi.advanceTimersByTime(MINIGAME_RENEW_INTERVAL_MS);
   });
-  expect(calls).toHaveLength(1);
+  expect(calls).toHaveLength(2);
 });
 
 it("never requests protection for PvP-immune beginners", async () => {
@@ -207,4 +209,109 @@ it("never requests protection for PvP-immune beginners", async () => {
   });
   expect(calls).toHaveLength(0);
   expect(result.current.visible).toBe(false);
+});
+
+it("confirms ownership when an action ends protection before acquisition responds", async () => {
+  const { result } = renderHook(() => useMinigameProtection("towerDefense"), {
+    wrapper,
+  });
+  await act(async () => {
+    result.current.track("one");
+  });
+  await act(async () => {
+    eventHandler?.({
+      type: "minigameProtection",
+      runId: "towerDefense:one",
+      ended: true,
+    });
+  });
+  await answer(0, confirmed());
+  expect(result.current.protected).toBe(false);
+  expect(calls[1]?.input).toMatchObject({ session: "one", renew: true });
+  await answer(1, stopped);
+  expect(result.current.protected).toBe(false);
+  expect(result.current.pending).toBe(false);
+});
+
+it("confirms a conflicting delayed acquisition without stopping the newer run", async () => {
+  const { result } = renderHook(() => useMinigameProtection("towerDefense"), {
+    wrapper,
+  });
+  await act(async () => {
+    result.current.track("one");
+  });
+  await answer(0, confirmed());
+  await act(async () => {
+    result.current.track("two");
+  });
+  await answer(1, confirmed("two"));
+  await act(async () => {
+    eventHandler?.({
+      type: "minigameProtection",
+      runId: "towerDefense:one",
+      ended: false,
+    });
+  });
+  expect(result.current.protected).toBe(true);
+  const confirmation = calls.findIndex(
+    (call) => call.input.session === "two" && call.input.renew,
+  );
+  expect(confirmation).toBeGreaterThan(1);
+  await answer(confirmation, confirmed("two"));
+  expect(result.current.protected).toBe(true);
+  await act(async () => {
+    now += MINIGAME_RENEW_INTERVAL_MS;
+    vi.advanceTimersByTime(MINIGAME_RENEW_INTERVAL_MS);
+  });
+  expect(calls.at(-1)?.input).toMatchObject({ session: "two", renew: true });
+});
+
+it("stops renewing when a conflicting acquisition owns protection on the server", async () => {
+  const { result } = renderHook(() => useMinigameProtection("towerDefense"), {
+    wrapper,
+  });
+  await act(async () => {
+    result.current.track("one");
+  });
+  await answer(0, confirmed());
+  await act(async () => {
+    eventHandler?.({
+      type: "minigameProtection",
+      runId: "silentBlade:other",
+      ended: false,
+    });
+  });
+  expect(calls[1]?.input).toMatchObject({ session: "one", renew: true });
+  await answer(1, stopped);
+  expect(result.current.protected).toBe(false);
+  await act(async () => {
+    now += MINIGAME_RENEW_INTERVAL_MS;
+    vi.advanceTimersByTime(MINIGAME_RENEW_INTERVAL_MS);
+  });
+  expect(calls).toHaveLength(2);
+});
+
+it("keeps resumed protection after a delayed end event is disproved by renewal", async () => {
+  const { result } = renderHook(() => useMinigameProtection("towerDefense"), {
+    wrapper,
+  });
+  await act(async () => {
+    result.current.track("one");
+  });
+  await answer(0, confirmed());
+  await act(async () => {
+    result.current.resume();
+  });
+  await answer(1, confirmed());
+  await act(async () => {
+    eventHandler?.({
+      type: "minigameProtection",
+      runId: "towerDefense:one",
+      ended: true,
+    });
+  });
+  expect(result.current.protected).toBe(false);
+  expect(calls[2]?.input).toMatchObject({ session: "one", renew: true });
+  await answer(2, confirmed());
+  expect(result.current.protected).toBe(true);
 });

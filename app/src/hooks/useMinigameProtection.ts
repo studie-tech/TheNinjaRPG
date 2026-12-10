@@ -35,15 +35,26 @@ export const useMinigameProtection = (game: MinigameGame) => {
   const sequence = useRef(0);
   const entering = useRef<Promise<void> | null>(null);
   const owner = useRef<string | null>(null);
+  const eventRevision = useRef(0);
 
   const send = useCallback(
-    async (token: string, renew: boolean) => {
+    async function sendProtection(token: string, renew: boolean): Promise<void> {
       const id = ++sequence.current;
+      const eventsAtSend = eventRevision.current;
       const sentAt = Date.now();
       const revision = prepareUserUpdate();
-      if (!renew) setPending(true);
+      if (!renew) {
+        owner.current = null;
+        setPending(true);
+      }
       const answer = await request({ game, session: token, renew }).catch(() => null);
       if (current.current !== token || id !== sequence.current) return;
+      // Events can precede their acquisition response or arrive out of order across tabs.
+      // A guarded renewal confirms ownership without reacquiring protection ended elsewhere.
+      if (answer?.protected && eventsAtSend !== eventRevision.current) {
+        await sendProtection(token, true);
+        return;
+      }
       setPending(false);
       if (answer?.userPatch) {
         owner.current = answer.userPatch.minigameRunId ?? null;
@@ -157,21 +168,22 @@ export const useMinigameProtection = (game: MinigameGame) => {
     if (!pusher || !user?.userId) return;
     const channel = pusher.subscribe(user.userId);
     const onEvent = (event: { type: string; runId?: string; ended?: boolean }) => {
-      if (event.type !== "minigameProtection" || !owner.current) return;
+      if (event.type !== "minigameProtection" || !current.current) return;
+      ++eventRevision.current;
+      if (!owner.current) return;
       if (
         (event.ended && event.runId === owner.current) ||
         (!event.ended && event.runId !== owner.current)
       ) {
-        ++sequence.current;
-        setPending(false);
-        setView(paused);
+        if (event.ended) setView(paused);
+        void send(current.current, true);
       }
     };
     channel.bind("event", onEvent);
     return () => {
       channel.unbind("event", onEvent);
     };
-  }, [pusher, user?.userId]);
+  }, [pusher, send, user?.userId]);
 
   const resume = () => {
     const token = current.current;
