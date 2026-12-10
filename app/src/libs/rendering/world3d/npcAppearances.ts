@@ -22,6 +22,107 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
           {
             slot: "hair",
             profile: "hair-low-spikes",
+            color: "brown",
+          },
+          {
+            slot: "legs",
+            profile: "panelled-field-trousers",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              secondary: "brown",
+              leather: "brown",
+              metal: "gray",
+            },
+          },
+          {
+            slot: "feet",
+            profile: "shoes-9c8907d1e0",
+            color: "brown",
+            materialColors: {
+              cloth: "brown",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "CHEST",
+            profile: "tunic-97a397650b",
+            color: "gray",
+            materialColors: {
+              cloth: "gray",
+              secondary: "silver",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "SHOULDERS",
+            profile: "shoulders-4844969b1d",
+            color: "silver",
+            materialColors: {
+              cloth: "silver",
+              secondary: "brown",
+              leather: "brown",
+            },
+          },
+          {
+            slot: "NECK",
+            profile: "low-neck-wrap",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+            },
+          },
+          {
+            slot: "BACK",
+            profile: "plain-travel-cloak",
+            color: "red",
+            materialColors: {
+              cloth: "red",
+              trim: "red",
+            },
+          },
+          {
+            slot: "HAND_1",
+            profile: "sword-arming",
+            color: "silver",
+            materialColors: {
+              metal: "silver",
+              leather: "brown",
+              trim: "gold",
+              wood: "brown",
+            },
+          },
+          {
+            slot: "beard",
+            profile: "beard-stubble",
+            color: "brown",
+          },
+        ],
+      },
+      files: [
+        "ai-sprite-20261018-n8EP0t5NN3zhzxXiDdZIY-main-22e643ced031.webp",
+        "ai-sprite-20261018-n8EP0t5NN3zhzxXiDdZIY-thumbnail-0fb88ce36df7.png",
+      ],
+    },
+    {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [
+          {
+            slot: "body",
+            profile: "body",
+            color: "light",
+          },
+          {
+            slot: "head",
+            profile: "head-hard",
+            color: "light",
+            eyes: "brown",
+          },
+          {
+            slot: "hair",
+            profile: "hair-low-spikes",
             color: "black",
           },
           {
