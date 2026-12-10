@@ -3165,3 +3165,17 @@ INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licens
 
 -- Lapped waist plates retain staff-owned designs.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('hinged-field-tassets', 'Lapped waist plates', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjrrFdtt4XzPI8f1v96qBot0Q3wsUp2nxu7SM', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeRT951yV3OvUJQExAi0bGoIZDF74LqSnHRdp","sha256":"8ddb1f5e7fa26d16f5c2009e122a6dc70bebc042c61c72eeebfc3f4618e722fe","bytes":1377,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+
+-- Grounded armour and trouser definitions retain exact staff-owned references.
+UPDATE `GameAsset` AS asset
+JOIN JSON_TABLE('[["shoulders-4844969b1d",{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWLXlmrMvszvj71yaSYC0MDOmbko5q9JAGuLH","sha256":"e9eb0c97b3a4062c82adf2dceabb7f8d786a0e1a0bd4a827f90c179c5b3457f6","bytes":1561,"category":"equipment","format":"model"},{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXp20jA5IU29dZYJPoOKSh5vmlqatMub3Eig","sha256":"f3de8007d3483e2a82d60616878badff1320b261bb834f282c957aa72d0b6150","bytes":1576,"category":"equipment","format":"model"}],["trousers-dc67cb83f6",{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIbjnJnxfOewksxBoS1HQCihpL7c42Ky9uUFv","sha256":"fb3d4dedbaa295410b7ec87b1c0ba74af462b4f9f78707281fc36eff8b28c8c2","bytes":1587,"category":"equipment","format":"model"},{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhfnyKLMfUBdnwAX5LTajlNc4mrgzi0RJtqpM","sha256":"873d8d61c6d4742b62d4ab4022980927fc3ced2d6e5c62d3c45d508ae0b8f118","bytes":1579,"category":"equipment","format":"model"}],["tunic-97a397650b",{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGg81jcERfoVrha0LP4mAS5KM7wtiZbUNXJxd","sha256":"ce562481559f7092bd09f591949dd68e2044e5098c506c29af3b39ca0d4b69f1","bytes":1621,"category":"equipment","format":"model"},{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6ePJckDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH","sha256":"c4f0a80486506e2f4d6df8e374d383c5181a5bf7a356d5e9e5eeb86b7918b60a","bytes":1643,"category":"equipment","format":"model"}]]', '$[*]' COLUMNS (
+  id VARCHAR(32) PATH '$[0]',
+  previousManifest JSON PATH '$[1]',
+  nextManifest JSON PATH '$[2]'
+)) AS source ON BINARY asset.`id` = BINARY source.id
+SET asset.`characterManifest` = source.nextManifest, asset.`updatedAt` = CURRENT_TIMESTAMP
+WHERE asset.`type` = 'CHARACTER' AND asset.`characterConfig` IS NULL
+  AND asset.`characterManifest` = source.previousManifest;
+
+-- Plain travel cloaks retain staff-owned designs.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('plain-travel-cloak', 'Plain travel cloak', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQuHH2EjhzBPya1rwfCIqOTU0cV5xgsMeo3u2', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm6ruTaHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap","sha256":"5d3ea306da1acc8b3ea1ca75dc2193b462b74275354b715554c202b2f257e36f","bytes":1489,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
