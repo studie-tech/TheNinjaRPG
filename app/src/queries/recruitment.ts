@@ -351,15 +351,39 @@ export const selectRecruitRankMilestoneForFetchRecruitMilestoneSummary = (
     .from(recruitRankMilestone)
     .where(eq(recruitRankMilestone.recruiterId, recruiterId));
 
-/** Load recipient entitlement alongside the existing milestone account-existence check. */
+/** Lock live recipient entitlement until the surrounding milestone claim and payment commit. */
 export const findRecruiterMilestoneRecipient = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "select">,
   userId: string,
 ) =>
-  client.query.userData.findFirst({
-    where: eq(userData.userId, userId),
-    columns: { userId: true, role: true, staffAccount: true, staffAuditTracked: true },
-  });
+  client
+    .select({
+      userId: userData.userId,
+      role: userData.role,
+      staffAccount: userData.staffAccount,
+      staffAuditTracked: userData.staffAuditTracked,
+    })
+    .from(userData)
+    .where(eq(userData.userId, userId))
+    .for("update");
+
+/** Admit an ordinary recruiter's share before a concurrent promotion can require a receipt. */
+export const incrementOrdinaryRecruiterPrestige = (
+  client: Pick<DrizzleClient, "update">,
+  recruiterId: string,
+  amount: number,
+) =>
+  client
+    .update(userData)
+    .set({ villagePrestige: sql`${userData.villagePrestige} + ${amount}` })
+    .where(
+      and(
+        eq(userData.userId, recruiterId),
+        eq(userData.role, "USER"),
+        eq(userData.staffAccount, false),
+        eq(userData.staffAuditTracked, false),
+      ),
+    );
 
 /** Diagnose a rejected recruiter share without treating actor retirement as recipient unavailability. */
 export const findLiveRecruitmentRewardParticipants = (

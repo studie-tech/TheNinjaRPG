@@ -1161,8 +1161,9 @@ export const selectTitleForUpdateRewards = (
   client: Pick<DrizzleClient, "select">,
   user: { userId: string },
   rewards: { reward_titles: string[] },
-) =>
-  client
+  lock = false,
+) => {
+  const query = client
     .select({ id: title.id, name: title.name, effects: title.effects })
     .from(title)
     .leftJoin(
@@ -1170,14 +1171,17 @@ export const selectTitleForUpdateRewards = (
       and(eq(userTitle.titleId, title.id), eq(userTitle.userId, user.userId)),
     )
     .where(and(grantableTitleWhere(rewards.reward_titles), isNull(userTitle.userId)));
+  return lock ? query.for("update") : query;
+};
 
 /** Build the `sageMode` selection for `updateRewards`, using predicates on `id` and `userId`. */
 export const selectSageModeForUpdateRewards = (
   client: Pick<DrizzleClient, "select">,
   user: { userId: string },
   rewards: { reward_sage_modes: string[] },
-) =>
-  client
+  lock = false,
+) => {
+  const query = client
     .select({ id: sageMode.id, name: sageMode.name, hidden: sageMode.hidden })
     .from(sageMode)
     .leftJoin(
@@ -1193,6 +1197,8 @@ export const selectSageModeForUpdateRewards = (
         isNull(sageModeRolls.userId),
       ),
     );
+  return lock ? query.for("update") : query;
+};
 
 /**
  * Build the account portion of a processed reward using live increments and earned caps.
@@ -1236,13 +1242,27 @@ export const userRewardDataUpdate = (rewards: GetRewardResult) => ({
   ...(rewards.reward_rank !== "NONE" ? { rank: rewards.reward_rank } : {}),
 });
 
-/** Build the `userData` update for `updateRewards`, using predicates on `userId`. */
+/** Apply live reward increments; an ordinary admission advances the snapshot even for asset-only payouts. */
 export const updateUserDataForUpdateRewards = (
   client: Pick<DrizzleClient, "update">,
   updatedUserData: Record<string, unknown>,
   user: { userId: string },
+  ordinaryOnly = false,
 ) =>
-  client.update(userData).set(updatedUserData).where(eq(userData.userId, user.userId));
+  client
+    .update(userData)
+    .set({
+      ...updatedUserData,
+      ...(ordinaryOnly ? { updatedAt: nextSnapshotSql(userData.updatedAt) } : {}),
+    })
+    .where(
+      and(
+        eq(userData.userId, user.userId),
+        ordinaryOnly ? eq(userData.role, "USER") : undefined,
+        ordinaryOnly ? eq(userData.staffAccount, false) : undefined,
+        ordinaryOnly ? eq(userData.staffAuditTracked, false) : undefined,
+      ),
+    );
 
 /** Read the capped balance after the separate reward payout has committed. */
 export const findQuestRewardSkillPoints = (

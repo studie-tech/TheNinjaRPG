@@ -121,34 +121,36 @@ export const awardRecruitRankMilestones = async (props: {
   if (!recruiterId || reached.length === 0) return [];
 
   // Query
-  const [referral, recorded, recruiter, recruit] = await Promise.all([
+  const [referral, recorded, recruit] = await Promise.all([
     findRecruitReferralForAwardRecruitRankMilestones(client, recruitUserId),
     selectRecruitRankMilestoneForAwardRecruitRankMilestones(
       client,
       recruitUserId,
       reached,
     ),
-    findRecruiterMilestoneRecipient(client, recruiterId),
     findUserDataForAwardRecruitRankMilestones2(client, recruitUserId),
   ]);
   const recordedRanks = new Set(recorded.map((r) => r.rank));
   const pending = reached.filter((m) => !recordedRanks.has(m.rank));
   if (pending.length === 0) return [];
 
-  // Decide
-  const isEligible = referral?.isEligible ?? false;
-  const outcomes: RecruitMilestoneOutcome[] = pending.map((m) => {
-    const status: RecruitMilestoneStatus = !isEligible
-      ? "INELIGIBLE"
-      : !recruiter
-        ? "NO_RECRUITER"
-        : "PAID";
-    return { rank: m.rank, status, reputation: status === "PAID" ? m.reputation : 0 };
-  });
-
   // Mutate
   return retryOnDeadlock(() =>
     client.transaction(async (tx) => {
+      // Classification and payment share the existing claim lock, so promotion cannot hide a staff benefit.
+      const [recruiter] = await findRecruiterMilestoneRecipient(tx, recruiterId);
+      const outcomes: RecruitMilestoneOutcome[] = pending.map((m) => {
+        const status: RecruitMilestoneStatus = !referral?.isEligible
+          ? "INELIGIBLE"
+          : !recruiter
+            ? "NO_RECRUITER"
+            : "PAID";
+        return {
+          rank: m.rank,
+          status,
+          reputation: status === "PAID" ? m.reputation : 0,
+        };
+      });
       const applied: RecruitMilestoneOutcome[] = [];
       for (const outcome of outcomes) {
         const claim = await insertRecruitRankMilestoneForAwardRecruitRankMilestones(

@@ -20,6 +20,7 @@ export const findRewardAuditState = (
       userId: userData.userId,
       role: userData.role,
       staffAccount: userData.staffAccount,
+      staffAuditTracked: userData.staffAuditTracked,
       money: userData.money,
       seichiSilver: userData.seichiSilver,
       earnedExperience: userData.earnedExperience,
@@ -86,12 +87,14 @@ export const updateScalarRewardWithAudit = (
     const column = columns[key as keyof typeof columns];
     if (!column || value === undefined) return [];
     const expression = is(value, SQL) ? value : sql.param(value, column);
-    // The projected value must match the integer coercion of the actual assignment.
+    // Compare at storage precision, including FLOAT rewards that round away entirely.
     const after = /^(?:tinyint|smallint|mediumint|int|bigint)\b/.test(
       column.getSQLType(),
     )
       ? sql`ROUND(${expression})`
-      : expression;
+      : /^float\b/.test(column.getSQLType())
+        ? sql`CAST(${expression} AS FLOAT)`
+        : expression;
     return [{ key, column, after }];
   });
   const old = (key: string) =>

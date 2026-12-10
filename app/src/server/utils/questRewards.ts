@@ -14,7 +14,6 @@ import {
 } from "@/libs/quest";
 import type { GetRewardResult } from "@/libs/quest/rewards";
 import { incrementAnbuPoints } from "@/queries/anbu";
-import { incrementUserVillagePrestige } from "@/queries/profile";
 import {
   findUserPvpRewardState,
   insertBloodlineRollsForUpdateRewards,
@@ -40,6 +39,7 @@ import {
 } from "@/queries/quests";
 import {
   findLiveRecruitmentRewardParticipants,
+  incrementOrdinaryRecruiterPrestige,
   incrementRecruiterPrestigeWithAudit,
 } from "@/queries/recruitment";
 import {
@@ -59,6 +59,7 @@ import { runRewardTasks } from "@/server/utils/concurrency";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { grantUserItems } from "@/server/utils/itemGrants";
 import { awardRecruitRankMilestonesSafely } from "@/server/utils/recruitment";
+import type { StaffAuditInput } from "@/server/utils/staffAudit";
 import {
   prepareStaffAudit,
   publicStaffAuditDefinition,
@@ -73,6 +74,8 @@ import {
   type StaffAuditAssets,
   type StaffAuditChanges,
 } from "@/validators/staffAudit";
+
+const rewardAuditRequired = new Error("Reward recipient now requires an audit receipt");
 
 /**
  * Callers must win an endpoint-specific idempotency / CAS claim before invoking
@@ -94,6 +97,8 @@ const applyRewards = async (info: {
   inTransaction?: boolean;
   /** Existing pending receipt for an uncapped account-only atomic payout. */
   scalarAuditId?: string;
+  /** Admit ordinary payouts atomically before their remaining asset and shared writes. */
+  ordinaryOnly?: boolean;
   client: DrizzleClient;
   user: UserData;
   reason: string;
@@ -204,7 +209,7 @@ const applyRewards = async (info: {
         : [],
     () =>
       (rewards.reward_titles?.length ?? 0) > 0
-        ? selectTitleForUpdateRewards(client, user, rewards)
+        ? selectTitleForUpdateRewards(client, user, rewards, inTransaction)
         : [],
     () =>
       hasWarRewards && user.villageId
@@ -212,7 +217,7 @@ const applyRewards = async (info: {
         : undefined,
     () =>
       (rewards.reward_sage_modes?.length ?? 0) > 0
-        ? selectSageModeForUpdateRewards(client, user, rewards)
+        ? selectSageModeForUpdateRewards(client, user, rewards, inTransaction)
         : [],
   ]);
 
@@ -315,28 +320,29 @@ const applyRewards = async (info: {
     ),
   );
 
-  const recruiterAuditId =
+  const recruiterAuditInput: StaffAuditInput = {
+    actorId: user.userId,
+    targetId: user.recruiterId,
+    allowBannedActor: true,
+    kind: "RECRUITMENT_REWARD",
+    sourceId: info.auditSourceId,
+    reason,
+    changes: [
+      {
+        field: "villagePrestige",
+        effect: "delta",
+        party: "target",
+        before: null,
+        after: prestigeReward,
+      },
+    ],
+  };
+  let recruiterAuditId =
     user.recruiterId &&
     prestigeReward > 0 &&
     recruiter &&
     (recruiter.role !== "USER" || recruiter.staffAccount || recruiter.staffAuditTracked)
-      ? await prepareStaffAudit(client, {
-          actorId: user.userId,
-          targetId: user.recruiterId,
-          allowBannedActor: true,
-          kind: "RECRUITMENT_REWARD",
-          sourceId: info.auditSourceId,
-          reason,
-          changes: [
-            {
-              field: "villagePrestige",
-              effect: "delta",
-              party: "target",
-              before: null,
-              after: prestigeReward,
-            },
-          ],
-        })
+      ? await prepareStaffAudit(client, recruiterAuditInput)
       : undefined;
   const isRecruiterUnavailable = async () => {
     if (!user.recruiterId) return false;
@@ -364,24 +370,33 @@ const applyRewards = async (info: {
         )
       : [];
   let grantedItemStacks: Awaited<ReturnType<typeof grantUserItems>>["stacks"] = [];
-  // Update database
+  const payAccount = async () => {
+    if (info.scalarAuditId) {
+      requireStaffAuditWrite(
+        (
+          await updateScalarRewardWithAudit(
+            client,
+            info.scalarAuditId,
+            user.userId,
+            updatedUserData,
+          )
+        ).rowsAffected,
+      );
+    } else {
+      const applied = await updateUserDataForUpdateRewards(
+        client,
+        updatedUserData,
+        user,
+        info.ordinaryOnly,
+      );
+      if (info.ordinaryOnly && !applied.rowsAffected) throw rewardAuditRequired;
+    }
+  };
+  // This guarded account write orders the complete ordinary payout before promotion.
+  // Reclassification must happen before any asset, history or shared benefit is delivered.
+  if (info.ordinaryOnly) await payAccount();
   await runRewardTasks(inTransaction)([
-    async () => {
-      if (info.scalarAuditId) {
-        requireStaffAuditWrite(
-          (
-            await updateScalarRewardWithAudit(
-              client,
-              info.scalarAuditId,
-              user.userId,
-              updatedUserData,
-            )
-          ).rowsAffected,
-        );
-      } else {
-        await updateUserDataForUpdateRewards(client, updatedUserData, user);
-      }
-    },
+    () => (info.ordinaryOnly ? undefined : payAccount()),
     async () => {
       if (!user.recruiterId || prestigeReward <= 0 || recruiterAuditId === null) return;
       const recruiterId = user.recruiterId;
@@ -392,11 +407,19 @@ const applyRewards = async (info: {
           prestigeReward,
         );
       if (!recruiterAuditId) {
-        await runRewardTasks(inTransaction)([
-          () => incrementUserVillagePrestige(client, prestigeReward, recruiterId),
-          recordRecruiterReward,
-        ]);
-        return;
+        const paid = await incrementOrdinaryRecruiterPrestige(
+          client,
+          recruiterId,
+          prestigeReward,
+        );
+        if (paid.rowsAffected) {
+          await recordRecruiterReward();
+          return;
+        }
+        if (await isRecruiterUnavailable()) return;
+        recruiterAuditId = await prepareStaffAudit(client, recruiterAuditInput);
+        if (!recruiterAuditId)
+          throw new Error("Recruitment reward participants changed");
       }
       const paid = await incrementRecruiterPrestigeWithAudit(
         client,
@@ -486,7 +509,7 @@ const applyRewards = async (info: {
       ),
     ...(() => {
       if (!activeWars || activeWars.length === 0) return [];
-      const warUpdates: Promise<unknown>[] = [];
+      const warUpdates: (() => Promise<unknown>)[] = [];
 
       // Process each war the user is involved in (VILLAGE_WAR or WAR_RAID)
       for (const activeWar of activeWars) {
@@ -496,7 +519,7 @@ const applyRewards = async (info: {
 
         // War damage hits the opponent's war health
         if (rewards.reward_war_damage > 0) {
-          warUpdates.push(
+          warUpdates.push(() =>
             updateWarDamageForUpdateRewards(
               client,
               activeWar.id,
@@ -508,7 +531,7 @@ const applyRewards = async (info: {
 
         // War healing restores the player's own side, under its own raid guard check
         if (rewards.reward_war_healing > 0) {
-          warUpdates.push(
+          warUpdates.push(() =>
             updateWarHealingForUpdateRewards(
               client,
               activeWar.id,
@@ -520,7 +543,7 @@ const applyRewards = async (info: {
       }
 
       return warUpdates;
-    })().map((task) => () => task),
+    })(),
   ]);
   if (warAuditBefore.length) {
     const after = new Map(
@@ -528,6 +551,7 @@ const applyRewards = async (info: {
         await findWarRewardAuditStates(
           client,
           warAuditBefore.map((entry) => entry.id),
+          true,
         )
       ).map((entry) => [entry.id, entry]),
     );
@@ -659,7 +683,11 @@ const applyRewards = async (info: {
  * badge and roll INSERTs cannot share one joined UPDATE with the scalar payout, so
  * staff payouts reuse the receipt transaction; ordinary player rewards keep parallel writes.
  */
-export const updateRewards = async (info: Parameters<typeof applyRewards>[0]) => {
+export const updateRewards = async (
+  info: Parameters<typeof applyRewards>[0],
+): Promise<
+  Omit<Awaited<ReturnType<typeof applyRewards>>, "auditAssets" | "sharedAuditChanges">
+> => {
   const stripAudit = ({
     auditAssets: _assets,
     sharedAuditChanges: _shared,
@@ -674,16 +702,57 @@ export const updateRewards = async (info: Parameters<typeof applyRewards>[0]) =>
           (typeof value === "string" && value !== "NONE" && value !== "None"),
   );
   // Progress-only checks have no benefit to publish and keep the ordinary parallel path.
+  if (!hasReward) return stripAudit(await applyRewards(info));
   if (
-    !hasReward ||
-    (info.user.role === "USER" &&
-      !info.user.staffAccount &&
-      !info.user.staffAuditTracked)
-  )
-    return stripAudit(await applyRewards(info));
+    info.user.role === "USER" &&
+    !info.user.staffAccount &&
+    !info.user.staffAuditTracked
+  ) {
+    const user = {
+      ...info.user,
+      ...(info.questUser && info.rewards.reward_gathering_items
+        ? { questData: structuredClone(info.user.questData) }
+        : {}),
+    };
+    const rewards = { ...info.rewards };
+    try {
+      const granted = await applyRewards({
+        ...info,
+        user,
+        rewards,
+        ordinaryOnly: true,
+      });
+      Object.assign(info.rewards, rewards);
+      info.user.questData = user.questData;
+      return stripAudit(granted);
+    } catch (error) {
+      if (error !== rewardAuditRequired) throw error;
+      const [current] = await findRewardAuditState(
+        info.client,
+        info.user.userId,
+        info.inTransaction,
+      );
+      if (
+        !current ||
+        (current.role === "USER" && !current.staffAccount && !current.staffAuditTracked)
+      )
+        throw new Error("Reward account changed before delivery");
+      const auditedUser = {
+        ...info.user,
+        role: current.role,
+        staffAccount: current.staffAccount,
+        staffAuditTracked: current.staffAuditTracked,
+      };
+      const granted = await updateRewards({ ...info, user: auditedUser });
+      info.user.questData = auditedUser.questData;
+      return granted;
+    }
+  }
   const input = {
     actorId: info.user.userId,
     targetId: info.user.userId,
+    // Callers have already consumed the claim; a later ban does not cancel an owed payout.
+    allowBannedActor: true,
     kind: "REWARD_GRANT" as const,
     sourceId: info.auditSourceId,
     reason: info.reason,
