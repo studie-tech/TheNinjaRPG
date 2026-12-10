@@ -94,28 +94,72 @@ export const characterModelMediaValidator = resource.extend({
     ),
 });
 
-/** Equipment may constrain only bounded, normalized rotations within its own hand. */
-const grip = z
-  .array(
-    z.object({
-      bone: z.string().regex(/^(thumb|index|middle|ring|pinky)_0[1-3]_[rl]$/),
-      rotation: z
-        .tuple([z.number(), z.number(), z.number(), z.number()])
-        .refine(
-          (values) =>
-            Math.abs(values.reduce((sum, value) => sum + value * value, 0) - 1) < 0.001,
-          "Grip rotations must be normalized.",
-        ),
-    }),
-  )
-  .min(1)
-  .max(15)
+const unitRotation = z
+  .tuple([z.number(), z.number(), z.number(), z.number()])
   .refine(
-    (joints) => new Set(joints.map((joint) => joint.bone)).size === joints.length,
-    "A grip may pose each finger joint only once.",
+    (values) =>
+      Math.abs(values.reduce((sum, value) => sum + value * value, 0) - 1) < 0.001,
+    "Grip rotations must be normalized.",
   );
 
-/** Local finger rotations retain a fitted grip without changing the wrist or weapon socket. */
+/** Local wrist adjustments return to the authored pose at both clip boundaries. */
+const wristOffsets = z
+  .array(
+    z.object({
+      phase: z.number().min(0).max(1),
+      rotation: unitRotation.refine(
+        (rotation) => Math.abs(rotation[3]) >= Math.cos(Math.PI / 12),
+        "Wrist offsets must stay within thirty degrees.",
+      ),
+    }),
+  )
+  .min(3)
+  .max(16)
+  .refine(
+    (frames) =>
+      frames[0]?.phase === 0 &&
+      frames.at(-1)?.phase === 1 &&
+      frames.every((frame, i) => {
+        const previous = frames[i - 1];
+        return !previous || frame.phase - previous.phase >= 0.001;
+      }) &&
+      [frames[0], frames.at(-1)].every((frame) =>
+        frame?.rotation.slice(0, 3).every((value) => Math.abs(value) < 0.000001),
+      ),
+    "Wrist offsets need ordered phases and identity endpoints.",
+  );
+
+/** Equipment constrains its fingers and may blend a small relative rotation within its own wrist. */
+const grip = z
+  .array(
+    z.union([
+      z.object({
+        bone: z.string().regex(/^(thumb|index|middle|ring|pinky)_0[1-3]_[rl]$/),
+        rotation: unitRotation,
+      }),
+      z.object({
+        bone: z.enum(["hand_r", "hand_l"]),
+        offsets: z
+          .partialRecord(
+            z.enum(
+              characterAnimationNames.filter(
+                (name) => name !== "die" && name !== "stand",
+              ),
+            ),
+            wristOffsets,
+          )
+          .refine((motions) => Object.keys(motions).length > 0),
+      }),
+    ]),
+  )
+  .min(1)
+  .max(16)
+  .refine(
+    (joints) => new Set(joints.map((joint) => joint.bone)).size === joints.length,
+    "A grip may pose each hand joint only once.",
+  );
+
+/** Fitted fingers and optional wrist motion keep the hand and its unchanged weapon socket together. */
 export type CharacterModelGrip = z.infer<typeof grip>;
 
 /** Detail resources use identical nodes, skin bindings and dye semantics at a reduced triangle count. */
@@ -159,7 +203,7 @@ const variant = z.object({
             !grip ||
             ((bone === "hand_r" || bone === "hand_l") &&
               grip.every((joint) => joint.bone.endsWith(bone.slice(-2)))),
-          "A grip must target fingers belonging to its attachment hand.",
+          "A grip must target joints belonging to its attachment hand.",
         ),
     )
     .max(32),
