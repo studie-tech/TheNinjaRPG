@@ -23,7 +23,10 @@ import { getAdditionalContext } from "@/libs/moderator";
 import { getServerPusher } from "@/libs/pusher";
 import { buildReportStatistics } from "@/libs/reportStatistics";
 import { buildStaffReviewOverview } from "@/libs/staffReviews";
-import { findConversationCommentById } from "@/queries/comments";
+import {
+  findConversationCommentById,
+  findSupportTicketForConversation,
+} from "@/queries/comments";
 import { fetchImage } from "@/queries/conceptart";
 import {
   findConversationForModeration,
@@ -340,9 +343,24 @@ export const reportsRouter = createTRPCRouter({
               ctx.drizzle,
               commentData.conversationId,
             );
+            const linkedTicket =
+              sourceConversation?.isStaffAvailable &&
+              !canViewConversation(sourceConversation, ctx.userId, viewer.role)
+                ? await findSupportTicketForConversation(
+                    ctx.drizzle,
+                    sourceConversation,
+                  )
+                : undefined;
             if (
               !sourceConversation ||
-              !canViewConversation(sourceConversation, ctx.userId, viewer.role) ||
+              !canViewConversation(
+                {
+                  ...sourceConversation,
+                  supportTicketCreatorId: linkedTicket?.createdByUserId,
+                },
+                ctx.userId,
+                viewer.role,
+              ) ||
               (commentData.isStaffOnly && !isStaffRole(viewer.role))
             )
               return { infraction: undefined, context: [] };
@@ -399,7 +417,6 @@ export const reportsRouter = createTRPCRouter({
               infraction: {
                 id: input.system_id,
                 content: `<a href="/battlelog/${encodeURIComponent(input.system_id)}">Reported battle log</a>`,
-                battleEvidence: battle,
               },
               context: [],
               battle,

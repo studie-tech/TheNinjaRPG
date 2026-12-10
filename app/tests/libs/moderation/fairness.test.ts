@@ -129,26 +129,59 @@ it("requires a concrete evidence request for abstention and keeps uncertainty di
   );
 });
 
-it.each(["REPORT_CLEARED", "BAN_ACTIVATED"] as const)(
-  "withholds a %s conclusion when the primary source has expired",
-  async (outcome) => {
-    vi.spyOn(ai, "generateText")
-      .mockResolvedValueOnce({ text: "An allegation" } as never)
-      .mockResolvedValueOnce({
-        output: {
-          outcome,
-          reasoning: "Unverifiable model conclusion",
-          missingEvidence: [],
+it("abstains without a provider request when the primary battle source has expired", async () => {
+  const generate = vi
+    .spyOn(ai, "generateText")
+    .mockRejectedValue(new Error("Provider unavailable"));
+  vi.spyOn(search, "getRelatedReports").mockResolvedValue([]);
+  const evidence = buildModerationEvidence({
+    system: "battle_log",
+    infraction: {
+      content: '<a href="/battlelog/expired-battle">Reported battle log</a>',
+    },
+    reporterReason: "They must have cheated",
+  });
+  const result = await generateModerationDecision({} as DrizzleClient, evidence);
+  expect(result.decision.outcome).toBe("INSUFFICIENT_EVIDENCE");
+  expect(result.decision.missingEvidence.length).toBeGreaterThan(0);
+  expect(generate).not.toHaveBeenCalled();
+  expect(search.getRelatedReports).not.toHaveBeenCalled();
+});
+
+it("uses retained battle actions as primary evidence", async () => {
+  const generate = vi
+    .spyOn(ai, "generateText")
+    .mockResolvedValueOnce({ text: "A normal battle" } as never)
+    .mockResolvedValueOnce({
+      output: {
+        outcome: "REPORT_CLEARED",
+        reasoning: "Normal battle",
+        missingEvidence: [],
+      },
+    } as never);
+  vi.spyOn(search, "getRelatedReports").mockResolvedValue([]);
+  const evidence = buildModerationEvidence({
+    system: "battle_log",
+    infraction: { content: '<a href="/battlelog/battle">Reported battle log</a>' },
+    battle: {
+      battleId: "battle",
+      history: [],
+      truncated: false,
+      actions: [
+        {
+          id: "action",
+          actorId: "subject",
+          at: new Date().toISOString(),
+          round: 1,
+          version: 1,
+          actionId: "strike",
+          description: "Normal strike",
         },
-      } as never);
-    vi.spyOn(search, "getRelatedReports").mockResolvedValue([]);
-    const evidence = buildModerationEvidence({
-      system: "battle_log",
-      infraction: {},
-      reporterReason: "They must have cheated",
-    });
-    const result = await generateModerationDecision({} as DrizzleClient, evidence);
-    expect(result.decision.outcome).toBe("INSUFFICIENT_EVIDENCE");
-    expect(result.decision.missingEvidence.length).toBeGreaterThan(0);
-  },
-);
+      ],
+    },
+  });
+  expect(
+    (await generateModerationDecision({} as DrizzleClient, evidence)).decision.outcome,
+  ).toBe("REPORT_CLEARED");
+  expect(generate).toHaveBeenCalledTimes(2);
+});

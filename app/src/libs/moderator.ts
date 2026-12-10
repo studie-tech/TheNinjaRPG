@@ -95,19 +95,30 @@ export const moderateContent = async (
       system: relationType,
       infraction: relationType === "userAvatar" ? { avatar: content } : { content },
     });
-    const moderation = await openai.moderations.create({
-      model: gateModel,
-      input:
-        gateEvidence.images.length > 0
-          ? [
-              { type: "text", text: htmlToModerationInput(content) },
-              ...gateEvidence.images.map((image) => ({
-                type: "image_url" as const,
-                image_url: { url: image.url },
-              })),
-            ]
-          : htmlToModerationInput(content),
-    });
+    let imagesUnavailable = false;
+    const moderation = await openai.moderations
+      .create({
+        model: gateModel,
+        input:
+          gateEvidence.images.length > 0
+            ? [
+                { type: "text", text: htmlToModerationInput(content) },
+                ...gateEvidence.images.map((image) => ({
+                  type: "image_url" as const,
+                  image_url: { url: image.url },
+                })),
+              ]
+            : htmlToModerationInput(content),
+      })
+      .catch((error: unknown) => {
+        if (!gateEvidence.images.length) throw error;
+        // An unavailable attachment must not prevent screening the posted text.
+        imagesUnavailable = true;
+        return openai.moderations.create({
+          model: gateModel,
+          input: htmlToModerationInput(content),
+        });
+      });
     const result = moderation.results?.[0];
     if (!result) throw new Error("Moderation returned no result");
     await updateModerationScanForModerateContent(client, result, scanId);
@@ -161,6 +172,13 @@ export const moderateContent = async (
               : "unknown",
       }),
     );
+    if (imagesUnavailable) {
+      // Avoid resending rejected image inputs to the decision provider; staff must verify their contents.
+      evidence.images = [];
+      evidence.evidenceLimitations.push(
+        "Image screening failed; attached images are not inspected and require human verification.",
+      );
+    }
     const { decision, aiInterpretation } = await generateModerationDecision(
       client,
       evidence,
@@ -284,6 +302,27 @@ export const generateModerationDecision = async (
   decision: ModerationDecision;
   aiInterpretation: string;
 }> => {
+  // A generated battle-link label is a reference, not primary evidence of battle actions.
+  const hasPrimaryEvidence =
+    evidence.surface === "battle_log"
+      ? !!evidence.battle?.actions.length
+      : evidence.images.length > 0 ||
+        Object.entries(evidence.target).some(
+          ([key, value]) =>
+            !["prompt", "negative_prompt"].includes(key) && value.trim().length > 0,
+        );
+  if (!hasPrimaryEvidence)
+    return {
+      decision: {
+        outcome: "INSUFFICIENT_EVIDENCE",
+        reasoning:
+          "The primary reported evidence is unavailable; staff must verify the allegation before resolving it.",
+        missingEvidence: [
+          "Recover or verify the reported content, image or retained battle actions",
+        ],
+      },
+      aiInterpretation: "Reported evidence unavailable; human verification required.",
+    };
   const abortSignal = AbortSignal.timeout(45_000);
   const aiInterpretation = await generateAiSummary(evidence, abortSignal);
   const previous = await getRelatedReports(client, aiInterpretation, options);
@@ -302,25 +341,7 @@ export const generateModerationDecision = async (
       })),
     ),
   });
-  // Missing primary evidence cannot support either a sanction or a finding that the allegation was disproved.
-  const hasPrimaryEvidence =
-    Object.entries(evidence.target).some(
-      ([key, value]) =>
-        !["prompt", "negative_prompt"].includes(key) && value.trim().length > 0,
-    ) ||
-    evidence.images.length > 0 ||
-    !!evidence.battle?.actions.length;
-  const decision: ModerationDecision = hasPrimaryEvidence
-    ? output
-    : {
-        outcome: "INSUFFICIENT_EVIDENCE",
-        reasoning:
-          "The primary reported evidence is unavailable; staff must verify the allegation before resolving it.",
-        missingEvidence: [
-          "Recover or verify the reported content, image or retained battle actions",
-        ],
-      };
-  return { decision, aiInterpretation };
+  return { decision: output, aiInterpretation };
 };
 
 /**

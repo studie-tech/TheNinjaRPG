@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import * as Sentry from "@sentry/nextjs";
+import * as ai from "ai";
 import { eq, sql } from "drizzle-orm";
 import { Moderations } from "openai/resources/moderations";
 import { GET as runIndexer } from "@/app/api/indexer/route";
@@ -32,6 +33,7 @@ import * as gameSettings from "@/libs/gamesettings";
 import { buildModerationEvidence } from "@/libs/moderation/evidence";
 import { AUTOMATED_REPORT_REASON } from "@/libs/moderation/reportPrivacy";
 import * as reportSearch from "@/libs/moderation/reportSearch";
+import { loadBattleModerationEvidence } from "@/libs/moderation/sources";
 import * as moderator from "@/libs/moderator";
 import {
   selectUserReportForGetRelatedReports2,
@@ -601,6 +603,84 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     expect(decide.mock.calls.at(-1)?.[1].visibility).toBe("private");
   });
 
+  it("allows a support-ticket creator to report readable replies after leaving its conversation", async () => {
+    const db = await getTestDatabase();
+    await db.insert(conversation).values({
+      id: "ticket-conversation",
+      title: "Support",
+      isPublic: false,
+      isStaffAvailable: true,
+    });
+    await db.insert(supportTicket).values({
+      id: "ticket",
+      title: "Account",
+      description: "Account question",
+      category: "ACCOUNT_ISSUE",
+      createdByUserId: "reporter",
+      conversationId: "ticket-conversation",
+    });
+    await db.insert(conversationComment).values({
+      id: "ticket-reply",
+      conversationId: "ticket-conversation",
+      userId: "target",
+      authorId: "target",
+      content: "Reported reply",
+    });
+    vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: {
+        outcome: "REPORT_CLEARED",
+        missingEvidence: [],
+        reasoning: "Context",
+      },
+      aiInterpretation: "Summary",
+    });
+    const input = {
+      ...reportInput,
+      system: "conversation_comment" as const,
+      system_id: "ticket-reply",
+    };
+    expect(
+      (await callerForDatabase(reportsRouter, "target", db).create(input)).success,
+    ).toBe(false);
+    expect(
+      (await callerForDatabase(reportsRouter, "reporter", db).create(input)).success,
+    ).toBe(true);
+  });
+
+  it("retains all bounded battle participants and outcomes, including fighters without actions", async () => {
+    const db = await getTestDatabase();
+    await db.insert(battleHistory).values([
+      {
+        battleId: "team-battle",
+        attackedId: "target",
+        defenderId: "reporter",
+        attackerOutcome: "Won",
+        defenderOutcome: "Lost",
+      },
+      {
+        battleId: "team-battle",
+        attackedId: "staff",
+        defenderId: "reporter",
+        attackerOutcome: "Won",
+        defenderOutcome: "Lost",
+      },
+    ]);
+    const battle = await loadBattleModerationEvidence(db, "team-battle");
+    expect(battle.history).toHaveLength(2);
+    expect(battle.history).toContainEqual(
+      expect.objectContaining({ attackerId: "staff", attackerOutcome: "Won" }),
+    );
+    const evidence = buildModerationEvidence({
+      system: "battle_log",
+      infraction: {},
+      reportedUserId: "staff",
+      battle,
+    });
+    expect(evidence.evidenceLimitations.join(" ")).not.toContain(
+      "participation is not verified",
+    );
+  });
+
   it("supplies profile nindo and avatar evidence without private account fields", async () => {
     const db = await getTestDatabase();
     const avatar = "https://uploadthing.b-cdn.net/f/profile.webp";
@@ -683,6 +763,16 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       system: "battle_log",
       system_id: "case-battle",
     });
+    const feed = await callerForDatabase(reportsRouter, "staff", db).getAll({
+      limit: 20,
+    });
+    const battleReport = feed.data.find(
+      (entry) => entry.UserReport.system === "battle_log",
+    );
+    expect(battleReport?.UserReport.infraction).not.toHaveProperty("battleEvidence");
+    expect(battleReport?.UserReport.infraction).not.toHaveProperty(
+      "moderationEvidence",
+    );
     expect(decide.mock.calls[1]?.[1].battle?.actions).toMatchObject([
       { actorId: "target", round: 1, description: "Target used a normal strike." },
       { actorId: "reporter", round: 2 },
@@ -889,6 +979,46 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       where: eq(forumPost.id, "target-post"),
     });
     expect(decide.mock.calls[0]?.[1].targetAt).toBe(target?.createdAt.toISOString());
+  });
+
+  it("still creates a flagged-text report when image screening rejects an unavailable attachment", async () => {
+    const db = await getTestDatabase();
+    const image = "https://uploadthing.b-cdn.net/f/unavailable.webp";
+    const gateResult = unflaggedModeration();
+    gateResult.results[0]!.flagged = true;
+    const gate = vi
+      .spyOn(Moderations.prototype, "create")
+      .mockRejectedValueOnce(new Error("Image unavailable"))
+      .mockResolvedValueOnce(gateResult);
+    const generate = vi
+      .spyOn(ai, "generateText")
+      .mockResolvedValueOnce({ text: "Flagged text" } as never)
+      .mockResolvedValueOnce({
+        output: {
+          outcome: "OFFICIAL_WARNING",
+          reasoning: "Harassing text",
+          missingEvidence: [],
+        },
+      } as never);
+    vi.spyOn(reportSearch, "getRelatedReports").mockResolvedValue([]);
+    await moderator.moderateContent(db, {
+      content: `<p>Reported text</p><img src="${image}" />`,
+      userId: "target",
+      relationType: "forumPost",
+      relationId: "target-post",
+      contextId: "thread",
+    });
+    expect(gate).toHaveBeenCalledTimes(2);
+    expect(typeof gate.mock.calls[1]?.[0].input).toBe("string");
+    const report = await db.query.userReport.findFirst();
+    expect(report?.predictedStatus).toBe("OFFICIAL_WARNING");
+    expect(report?.infraction).toHaveProperty("moderationEvidence.images", []);
+    expect(report?.infraction).toHaveProperty(
+      "moderationEvidence.evidenceLimitations",
+      expect.arrayContaining([expect.stringContaining("Image screening failed")]),
+    );
+    const request = generate.mock.calls[1]?.[0];
+    expect(JSON.stringify(request?.messages)).not.toContain('"type":"file"');
   });
 
   it("backfills a summary without rewriting the historical prediction", async () => {

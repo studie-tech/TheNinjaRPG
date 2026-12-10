@@ -108,10 +108,12 @@ export const buildModerationEvidence = (input: {
     if (key !== "prompt" && key !== "negative_prompt")
       mediaIn(value, `target.${key}`, input.sourceId);
     linkDestinations.push(...links(value));
-    if (/<blockquote\b/i.test(value))
-      target[`${key}Markup`] = sanitize(
-        sanitize(value).slice(0, MODERATION_TEXT_LIMIT),
-      );
+    if (/<blockquote\b/i.test(value)) {
+      const markup = sanitize(sanitize(value).slice(0, MODERATION_TEXT_LIMIT));
+      target[`${key}Markup`] = markup;
+      // Both representations cover the same range, including its quotation boundaries.
+      target[key] = htmlToModerationText(markup);
+    }
   }
   if (input.system === "concept_art" && source.mediaType === "video")
     limitations.push(
@@ -127,20 +129,26 @@ export const buildModerationEvidence = (input: {
         Math.abs(+new Date(b.createdAt) - targetTime),
     )
     .map((row) => {
-      const content = text(row.content, Math.min(budget, MODERATION_TEXT_LIMIT));
-      budget -= content.length;
-      mediaIn(row.content, "conversation", row.id);
-      const quotedMarkup = /<blockquote\b/i.test(row.content)
-        ? sanitize(
-            sanitize(row.content).slice(
-              0,
-              Math.max(0, Math.min(budget, MODERATION_TEXT_LIMIT)),
-            ),
-          )
+      const markup = /<blockquote\b/i.test(row.content)
+        ? sanitize(row.content)
         : undefined;
-      budget -= quotedMarkup?.length ?? 0;
-      if (quotedMarkup && quotedMarkup.length < sanitize(row.content).length)
-        limitations.push("Some quote markup is truncated to the model input budget.");
+      const original = htmlToModerationText(row.content);
+      // Keep quoted words and their attribution together; an incomplete quote is omitted rather than attributed to the speaker.
+      const quoteFits =
+        !markup ||
+        (markup.length <= MODERATION_TEXT_LIMIT &&
+          original.length <= MODERATION_TEXT_LIMIT &&
+          markup.length + original.length <= budget);
+      const content = quoteFits
+        ? text(row.content, Math.min(budget, MODERATION_TEXT_LIMIT))
+        : "";
+      const quotedMarkup = quoteFits ? markup : undefined;
+      budget -= content.length + (quotedMarkup?.length ?? 0);
+      if (!quoteFits)
+        limitations.push(
+          "Some quoted context is omitted because its attribution does not fit the model input budget.",
+        );
+      mediaIn(row.content, "conversation", row.id);
       return {
         id: row.id,
         authorId: row.authorId ?? row.userId,
@@ -215,7 +223,7 @@ export const buildModerationEvidence = (input: {
         : []),
       ...(input.battle?.truncated
         ? [
-            `Only the latest ${MODERATION_BATTLE_ACTION_LIMIT} retained battle actions are supplied.`,
+            `Only the latest ${MODERATION_BATTLE_ACTION_LIMIT} retained battle actions and history records are supplied per source.`,
           ]
         : []),
       ...(input.battle
@@ -223,8 +231,11 @@ export const buildModerationEvidence = (input: {
         : []),
       ...(input.battle &&
       !input.battle.actions.some((action) => action.actorId === input.reportedUserId) &&
-      input.battle.summary?.attackerId !== input.reportedUserId &&
-      input.battle.summary?.defenderId !== input.reportedUserId
+      !input.battle.history.some(
+        (entry) =>
+          entry.attackerId === input.reportedUserId ||
+          entry.defenderId === input.reportedUserId,
+      )
         ? [
             "The reported subject’s participation is not verified by the retained battle evidence.",
           ]
@@ -257,13 +268,13 @@ export const trustedModerationImage = (value: string) => {
 
 export type BattleEvidence = {
   battleId: string;
-  summary?: {
+  history: {
     attackerId: string;
     defenderId: string;
     type: string | null;
     attackerOutcome: string | null;
     defenderOutcome: string | null;
-  };
+  }[];
   actions: {
     id: string;
     actorId: string;

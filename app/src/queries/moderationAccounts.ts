@@ -385,6 +385,7 @@ export const listModerationSupportSources = (
       id: supportTicket.id,
       conversationId: supportTicket.conversationId,
       createdAt: supportTicket.createdAt,
+      updatedAt: supportTicket.updatedAt,
       status: supportTicket.status,
       title: supportTicket.title,
       description: sql<string>`LEFT(${supportTicket.description}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
@@ -395,7 +396,6 @@ export const listModerationSupportSources = (
         eq(supportTicket.createdByUserId, userId),
         inArray(supportTicket.category, ["MODERATION_SUPPORT", "ACCOUNT_ISSUE"]),
         gte(supportTicket.createdAt, since),
-        lte(supportTicket.updatedAt, until),
         lte(supportTicket.createdAt, until),
       ),
     )

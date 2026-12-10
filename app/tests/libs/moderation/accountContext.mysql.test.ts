@@ -118,7 +118,7 @@ describeWithDatabase("moderation account investigation", () => {
         reportId: "active",
         userId: "staff",
         decision: "BAN_ACTIVATED",
-        content: `Harassment after warning. IP ${ip}, ${discordId}, private@example.com https://example.com/private`,
+        content: `Harassment after warning. IP ${ip}, ${ip}:443, [2001:db8::1]:443, ${discordId}, private@example.com https://example.com/private`,
         createdAt: earlier,
       },
       {
@@ -173,6 +173,8 @@ describeWithDatabase("moderation account investigation", () => {
     for (const secret of [
       ip,
       discordId,
+      `${ip}:443`,
+      "2001:db8::1",
       "private@example.com",
       "https://example.com/private",
     ])
@@ -249,6 +251,86 @@ describeWithDatabase("moderation account investigation", () => {
       "old-private-name",
     ])
       expect(serialized).not.toContain(secret);
+  });
+
+  it("prefers an earlier overlapping Discord interval when the subject relinks", async () => {
+    const db = await getTestDatabase();
+    const oldLink = new Date("2026-01-01T00:00:00Z");
+    const oldUnlink = new Date("2026-02-01T00:00:00Z");
+    await db.insert(discordLink).values(link("subject-current", "subject", 1));
+    await db.insert(discordLinkHistory).values([
+      {
+        id: "subject-past",
+        userId: "subject",
+        discordId,
+        discordUsername: "Old",
+        linkedAt: oldLink,
+        unlinkedAt: oldUnlink,
+        reason: "USER",
+      },
+      {
+        id: "peer-past",
+        userId: "peer",
+        discordId,
+        discordUsername: "Peer",
+        linkedAt: oldLink,
+        unlinkedAt: oldUnlink,
+        reason: "USER",
+      },
+    ]);
+    const result = await loadModerationAccountContext(db, "subject", until);
+    expect(
+      result.relatedAccounts?.find((row) => row.accountId === "peer")?.signals,
+    ).toContainEqual({
+      kind: "shared_verified_discord_association",
+      strength: "verified_association",
+      subjectLinkedAt: oldLink.toISOString(),
+      subjectUnlinkedAt: oldUnlink.toISOString(),
+      linkedAt: oldLink.toISOString(),
+      unlinkedAt: oldUnlink.toISOString(),
+    });
+  });
+
+  it("retains pre-cutoff support replies without supplying later mutable ticket fields", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(conversation)
+      .values({ id: "changed-ticket-conversation", title: "Account question" });
+    await db.insert(supportTicket).values({
+      id: "changed-ticket",
+      conversationId: "changed-ticket-conversation",
+      createdByUserId: "subject",
+      category: "ACCOUNT_ISSUE",
+      title: "Future mutable title",
+      description: "Future mutable description",
+      status: "RESOLVED",
+      createdAt: earlier,
+      updatedAt: later,
+    });
+    await db.insert(conversationComment).values([
+      {
+        id: "before-cutoff",
+        conversationId: "changed-ticket-conversation",
+        userId: "staff",
+        authorId: "staff",
+        content: "Earlier retained explanation",
+        createdAt: earlier,
+      },
+      {
+        id: "after-cutoff",
+        conversationId: "changed-ticket-conversation",
+        userId: "staff",
+        authorId: "staff",
+        content: "Future reply",
+        createdAt: later,
+      },
+    ]);
+    const result = await loadModerationAccountContext(db, "subject", until);
+    const ticket = result.exculpatoryContext?.supportTickets[0];
+    expect(ticket?.status).toBe("unavailable_at_cutoff");
+    expect(ticket?.replies.map((row) => row.id)).toEqual(["before-cutoff"]);
+    expect(JSON.stringify(ticket)).not.toContain("Future");
+    expect(ticket?.title.text).toContain("changed after");
   });
 
   it("marks retained sanction matches and carryovers without double-counting them or disclosing hashes", async () => {

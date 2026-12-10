@@ -35,6 +35,7 @@ import {
 import { htmlToModerationText } from "@/utils/sanitize";
 
 const limitations = [
+  "Identity sources are read independently; a concurrent link change can leave an association unavailable in this snapshot. Missing associations do not establish separate ownership.",
   "Account history is bounded and retained records are incomplete; omitted records are not a clean record or a complete strike count.",
   "A verified shared Discord association is not proof of the same human or misconduct; up to two accounts are permitted. Past links need not represent current ownership.",
   "Shared networks are circumstantial: households, VPNs and public connections can be shared. Observations record the latest retained use, not first use or simultaneous use.",
@@ -183,7 +184,16 @@ export const loadModerationAccountContext = async (
       .map((link) => ({ ...link, unlinkedAt: null as Date | null })),
     ...pastPeers.slice(0, MODERATION_RELATED_ACCOUNT_LIMIT),
   ]) {
-    const subjectLink = sourceLinks.find((link) => link.discordId === peer.discordId);
+    const matchingLinks = sourceLinks.filter(
+      (link) => link.discordId === peer.discordId,
+    );
+    // Prefer a retained overlap when a Discord identity was unlinked and later linked again.
+    const subjectLink =
+      matchingLinks.find(
+        (link) =>
+          link.linkedAt <= (peer.unlinkedAt ?? until) &&
+          peer.linkedAt <= (link.unlinkedAt ?? until),
+      ) ?? matchingLinks[0];
     if (!subjectLink) continue;
     add(peer.userId, peer.createdAt, {
       kind: "shared_verified_discord_association",
@@ -243,9 +253,17 @@ export const loadModerationAccountContext = async (
       supportTickets: tickets.slice(0, MODERATION_SUPPORT_LIMIT).map((ticket) => ({
         id: ticket.id,
         createdAt: ticket.createdAt.toISOString(),
-        status: ticket.status,
-        title: redactStaffReason(ticket.title),
-        description: redactStaffReason(ticket.description),
+        status: ticket.updatedAt <= until ? ticket.status : "unavailable_at_cutoff",
+        title: redactStaffReason(
+          ticket.updatedAt <= until
+            ? ticket.title
+            : "Ticket details changed after the observation cutoff.",
+        ),
+        description: redactStaffReason(
+          ticket.updatedAt <= until
+            ? ticket.description
+            : "Prior mutable fields cannot be reconstructed; retained earlier replies follow.",
+        ),
         replies: ticketReplies
           .slice(0, MODERATION_RESPONSE_LIMIT)
           .filter((entry) => entry.conversationId === ticket.conversationId)
@@ -355,10 +373,19 @@ const redactStaffReason = (value: string) => {
     .replace(/https?:\/\/[^\s]+/gi, "[link removed]")
     .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email removed]")
     .replace(/\b\d{15,22}\b/g, "[external id removed]")
-    .replace(/[a-zA-Z0-9:.%_-]+/g, (candidate) =>
-      isIP(candidate.replace(/^\.+|\.+$/g, "").split("%")[0] ?? "")
-        ? "[network address removed]"
-        : candidate,
+    .replace(
+      /\[[a-fA-F0-9:.%_-]+\](?::\d+)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|[a-zA-Z0-9:.%_-]+/g,
+      (candidate) => {
+        const ipv4 = candidate.split(":")[0] ?? "";
+        const address = candidate.startsWith("[")
+          ? candidate.slice(1, candidate.indexOf("]"))
+          : isIP(ipv4) === 4
+            ? ipv4
+            : candidate.replace(/^\.+|\.+$/g, "");
+        return isIP(address.split("%")[0] ?? "")
+          ? "[network address removed]"
+          : candidate;
+      },
     );
   return { text: text.slice(0, MODERATION_ACCOUNT_REASON_LIMIT), isExcerpt: true };
 };

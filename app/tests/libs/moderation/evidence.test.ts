@@ -269,3 +269,39 @@ it("prioritizes the reported image over images named in an unverified generation
     { url: image, origin: "reported image", sourceId: undefined },
   ]);
 });
+
+it("omits quoted context when its attribution cannot fit the remaining budget", () => {
+  const now = new Date("2026-01-02T12:00Z");
+  const evidence = buildModerationEvidence({
+    system: "conversation_comment",
+    infraction: { content: "Target" },
+    targetAt: now,
+    context: [
+      ...Array.from({ length: 9 }, (_, i) => ({
+        ...context("a".repeat(5000), new Date(+now - i * 1000).toISOString()),
+        id: String(i),
+      })),
+      {
+        ...context(
+          `<blockquote author="Other">${"q".repeat(3000)}</blockquote>`,
+          new Date(+now - 10000).toISOString(),
+        ),
+        id: "quote",
+      },
+    ],
+  });
+  const quote = evidence.conversation.find((row) => row.id === "quote");
+  expect(quote?.content).toBe("");
+  expect(quote?.quotedMarkup).toBeUndefined();
+  expect(evidence.evidenceLimitations.join(" ")).toContain("quoted context is omitted");
+});
+
+it("keeps target text within the retained quote markup range", () => {
+  const content = `<p>${"a".repeat(MODERATION_TEXT_LIMIT - 25)}</p><blockquote author="Other">Quoted words beyond the markup budget</blockquote>`;
+  const evidence = buildModerationEvidence({
+    system: "forumPost",
+    infraction: { content },
+  });
+  expect(evidence.target.content).not.toContain("Quoted words");
+  expect(evidence.target.contentMarkup).not.toContain("Quoted words");
+});

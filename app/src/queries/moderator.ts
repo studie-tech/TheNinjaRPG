@@ -274,13 +274,14 @@ export const listBattleActionsForModeration = (
     .limit(MODERATION_BATTLE_ACTION_LIMIT + 1);
 
 /** Retained participants and recorded outcomes contextualize battle actions without inferring an exploit. */
-export const findBattleHistoryForModeration = (
+export const listBattleHistoryForModeration = (
   client: Pick<DrizzleClient, "query">,
   battleId: string,
 ) =>
-  client.query.battleHistory.findFirst({
+  client.query.battleHistory.findMany({
     where: eq(battleHistory.battleId, battleId),
-    orderBy: desc(battleHistory.createdAt),
+    orderBy: [desc(battleHistory.createdAt), desc(battleHistory.id)],
+    limit: MODERATION_BATTLE_ACTION_LIMIT + 1,
   });
 
 /** Resolve the original source timestamp so deferred scans anchor context to the message, not callback timing. */

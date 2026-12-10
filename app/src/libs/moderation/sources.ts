@@ -5,8 +5,8 @@ import {
 } from "@/drizzle/constants";
 import type { BattleEvidence } from "@/libs/moderation/evidence";
 import {
-  findBattleHistoryForModeration,
   listBattleActionsForModeration,
+  listBattleHistoryForModeration,
 } from "@/queries/moderator";
 import type { DrizzleClient } from "@/server/db";
 import { htmlToModerationText } from "@/utils/sanitize";
@@ -18,10 +18,12 @@ export const loadBattleModerationEvidence = async (
 ): Promise<BattleEvidence> => {
   const [rows, history] = await Promise.all([
     listBattleActionsForModeration(client, battleId),
-    findBattleHistoryForModeration(client, battleId),
+    listBattleHistoryForModeration(client, battleId),
   ]);
   let budget = MODERATION_CONTEXT_TEXT_LIMIT;
-  let truncated = rows.length > MODERATION_BATTLE_ACTION_LIMIT;
+  let truncated =
+    rows.length > MODERATION_BATTLE_ACTION_LIMIT ||
+    history.length > MODERATION_BATTLE_ACTION_LIMIT;
   const actions = rows
     .slice(0, MODERATION_BATTLE_ACTION_LIMIT)
     .map((row) => {
@@ -47,14 +49,12 @@ export const loadBattleModerationEvidence = async (
     battleId,
     actions,
     truncated,
-    summary: history
-      ? {
-          attackerId: history.attackedId,
-          defenderId: history.defenderId,
-          type: history.battleType,
-          attackerOutcome: history.attackerOutcome,
-          defenderOutcome: history.defenderOutcome,
-        }
-      : undefined,
+    history: history.slice(0, MODERATION_BATTLE_ACTION_LIMIT).map((entry) => ({
+      attackerId: entry.attackedId,
+      defenderId: entry.defenderId,
+      type: entry.battleType,
+      attackerOutcome: entry.attackerOutcome,
+      defenderOutcome: entry.defenderOutcome,
+    })),
   };
 };

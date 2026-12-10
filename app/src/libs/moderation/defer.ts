@@ -30,8 +30,9 @@ export const deferModeration = (
   after(async () => {
     try {
       await moderateContent(client, snapshot);
-    } catch (error) {
-      Sentry.captureException(error, {
+    } catch {
+      // Content and reports are already saved; keep background failures observable without private SQL parameters.
+      Sentry.captureException(new Error("Deferred moderation failed"), {
         tags: { source: "deferredModeration", relationType: snapshot.relationType },
         extra: { relationId: snapshot.relationId },
       });
@@ -59,8 +60,9 @@ export const deferReportPrediction = (
         { ...prediction, evidence: enriched },
         reportId,
       );
-    } catch (error) {
-      Sentry.captureException(error, {
+    } catch {
+      // The saved report remains reviewable; database errors may contain private evidence parameters.
+      Sentry.captureException(new Error("Deferred report prediction failed"), {
         tags: { source: "deferredReportPrediction", surface: evidence.surface },
         extra: { reportId },
       });
@@ -116,8 +118,9 @@ export const deferReportReassessment = (client: DrizzleClient, reportId: string)
         evidence,
         decision,
       });
-    } catch (error) {
-      Sentry.captureException(error, {
+    } catch {
+      // The existing assessment remains available; never attach private evidence from a failed write.
+      Sentry.captureException(new Error("Deferred report reassessment failed"), {
         tags: { source: "deferredReportReassessment" },
         extra: { reportId },
       });
