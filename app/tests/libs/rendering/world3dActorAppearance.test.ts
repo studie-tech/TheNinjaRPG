@@ -5,6 +5,57 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 const avatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
 
+it("keeps the hooded guard's independently dyed armour on its exact artwork", () => {
+  const image =
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
+    look = resolveWorldActorAppearance({ isAi: true, avatar: image });
+  expect(look?.body).toBe("male");
+  expect(look?.layers.find((layer) => layer.slot === "CHEST")).toMatchObject({
+    profile: "lapped-guard-cuirass",
+    materialColors: { cloth: "guard-blue", metal: "guard-steel", trim: "guard-bronze" },
+  });
+  expect(look?.layers.find((layer) => layer.slot === "FACE")?.profile).toBe(
+    "ridged-guard-visor",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "SHINS")?.profile).toBe(
+    "rounded-knee-greaves",
+  );
+  expect(look?.layers.find((layer) => layer.slot === "WAIST")).toMatchObject({
+    profile: "ragged-guard-sash",
+    materialColors: {
+      cloth: "guard-blue",
+      wood: "guard-bronze",
+      leather: "guard-binding",
+    },
+  });
+  expect(
+    resolveWorldActorAppearance({
+      isNpc: true,
+      avatarLight:
+        "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-thumbnail-722e20ed5d0f.png?width=128",
+    }),
+  ).toBe(look);
+  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
+  ).toBeUndefined();
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar:
+        "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
+    }),
+  ).toBeUndefined();
+  const player = resolveSpriteAppearance({ gender: "Female" });
+  expect(
+    resolveWorldActorAppearance({
+      isAi: true,
+      avatar: image,
+      spriteAppearance: player,
+    }),
+  ).toBe(player);
+});
+
 it("keeps the crescent-blade sentinel's fitted cloth and physical grips on its exact NPC art", () => {
   const image =
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
