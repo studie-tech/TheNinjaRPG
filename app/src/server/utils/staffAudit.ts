@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { nanoid } from "nanoid";
 import type { UserRole } from "@/drizzle/constants";
 import { completeStaffAudit, insertStaffAuditIntent } from "@/queries/staffAudit";
@@ -10,6 +11,15 @@ import {
   staffAuditAssetsSchema,
   staffAuditChangesSchema,
 } from "@/validators/staffAudit";
+
+/** Keep hidden definitions linkable across public receipts without exposing catalog IDs or names. */
+export const publicStaffAuditDefinition = (
+  type: string,
+  entry: { id: string; name?: string; hidden?: boolean },
+) =>
+  entry.hidden
+    ? { definitionId: createHash("sha256").update(`${type}:${entry.id}`).digest("hex") }
+    : { definitionId: entry.id, ...(entry.name ? { name: entry.name } : {}) };
 
 /** A pending row never asserts that value moved; a supplied ID lets independent pending records be prepared together. */
 export const prepareStaffAudit = async (

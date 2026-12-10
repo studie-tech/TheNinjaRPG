@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { buildStaffRewardAuditChanges } from "@/deltas/staffRewards";
 import { RECRUIT_PRESTIGE_SHARE, VILLAGE_WAR_TYPES } from "@/drizzle/constants";
@@ -58,6 +57,7 @@ import { grantUserItems } from "@/server/utils/itemGrants";
 import { awardRecruitRankMilestonesSafely } from "@/server/utils/recruitment";
 import {
   prepareStaffAudit,
+  publicStaffAuditDefinition,
   requireStaffAuditWrite,
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
@@ -532,7 +532,7 @@ const applyRewards = async (info: {
           ...grantedItemStacks.map((stack) => ({
             type: "item" as const,
             operation: "grant" as const,
-            ...publicRewardDefinition(
+            ...publicStaffAuditDefinition(
               "item",
               itemDefinitions.get(stack.itemId) ?? { id: stack.itemId, hidden: true },
             ),
@@ -542,14 +542,14 @@ const applyRewards = async (info: {
           ...jutsus.map((entry) => ({
             type: "jutsu" as const,
             operation: "grant" as const,
-            ...publicRewardDefinition("jutsu", entry),
+            ...publicStaffAuditDefinition("jutsu", entry),
             instanceId: null,
             quantity: 1,
           })),
           ...bloodlines.map((entry) => ({
             type: "bloodline" as const,
             operation: "grant" as const,
-            ...publicRewardDefinition("bloodline", entry),
+            ...publicStaffAuditDefinition("bloodline", entry),
             instanceId: null,
             quantity: 1,
           })),
@@ -574,7 +574,7 @@ const applyRewards = async (info: {
                 {
                   type: "sageMode" as const,
                   operation: "grant" as const,
-                  ...publicRewardDefinition("sageMode", rolledSageMode),
+                  ...publicStaffAuditDefinition("sageMode", rolledSageMode),
                   instanceId: null,
                   quantity: 1,
                 },
@@ -745,12 +745,3 @@ export const removeQuestTrackerByQuestId = (
   trackers: QuestTrackerType[] | null | undefined,
   questId: string,
 ) => (trackers ?? []).filter((tracker) => tracker.id !== questId);
-
-/** Keep hidden reward definitions linkable by opaque fingerprint without revealing their names or catalog IDs. */
-const publicRewardDefinition = (
-  type: string,
-  entry: { id: string; name?: string; hidden?: boolean },
-) =>
-  entry.hidden
-    ? { definitionId: createHash("sha256").update(`${type}:${entry.id}`).digest("hex") }
-    : { definitionId: entry.id, ...(entry.name ? { name: entry.name } : {}) };

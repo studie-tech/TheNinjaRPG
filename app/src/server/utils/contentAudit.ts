@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { nanoid } from "nanoid";
 import {
   type AuditedContentType,
@@ -10,6 +9,7 @@ import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   isStaffAuditConflict,
+  publicStaffAuditDefinition,
   requireStaffAuditWrite,
 } from "@/server/utils/staffAudit";
 import { getNextUserSnapshotAt } from "@/utils/time";
@@ -72,9 +72,6 @@ const contentAuditIntent = (
   correlationId: string,
 ) => {
   const hidden = entry.hidden || next.hidden;
-  const publicId = hidden
-    ? createHash("sha256").update(`${type}:${entry.id}`).digest("hex")
-    : entry.id;
   return {
     correlationId,
     actorId,
@@ -92,8 +89,7 @@ const contentAuditIntent = (
       {
         type,
         operation,
-        definitionId: publicId,
-        ...(hidden ? {} : { name: entry.name }),
+        ...publicStaffAuditDefinition(type, { ...entry, hidden }),
         instanceId: null,
         quantity: 1,
       },

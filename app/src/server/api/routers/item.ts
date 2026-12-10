@@ -409,6 +409,7 @@ import { nameGrantedRewards, updateRewards } from "@/server/utils/questRewards";
 import { validateUrlForSsrf } from "@/server/utils/ssrf";
 import {
   prepareStaffAudit,
+  publicStaffAuditDefinition,
   requireStaffAuditWrite,
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
@@ -4883,8 +4884,7 @@ export const splitItemStack = async (
         {
           type: "item",
           operation: "adjust",
-          definitionId: currentUserItem.itemId,
-          name: currentUserItem.item.name,
+          ...publicStaffAuditDefinition("item", currentUserItem.item),
           instanceId: userItemId,
           quantity: -quantityToSplit,
           quantityBefore: currentUserItem.quantity,
@@ -4893,8 +4893,7 @@ export const splitItemStack = async (
         {
           type: "item",
           operation: "grant",
-          definitionId: currentUserItem.itemId,
-          name: currentUserItem.item.name,
+          ...publicStaffAuditDefinition("item", currentUserItem.item),
           instanceId: newUserItemId,
           sourceInstanceId: userItemId,
           quantity: quantityToSplit,
@@ -5009,6 +5008,7 @@ async function executeMergeStacksForItemBucket(
   drizzle: DrizzleClient,
   userId: string,
   itemName: string,
+  itemHidden: boolean,
   stackSize: number,
   bucketItems: UserItemMergeBucketRow[],
   ownerWhere?: SQL,
@@ -5061,13 +5061,16 @@ async function executeMergeStacksForItemBucket(
     actorId: userId,
     targetId: userId,
     kind: "ITEM_MERGE",
-    sourceId: sortedItems[0]?.itemId,
+    sourceId: itemHidden ? null : sortedItems[0]?.itemId,
     changes: [],
     assets: sortedItems.map((owned, index) => ({
       type: "item",
       operation: "adjust",
-      definitionId: owned.itemId,
-      name: itemName,
+      ...publicStaffAuditDefinition("item", {
+        id: owned.itemId,
+        name: itemName,
+        hidden: itemHidden,
+      }),
       instanceId: owned.id,
       quantity: (publishTargets[index]?.quantity ?? 0) - owned.quantity,
       quantityBefore: owned.quantity,
@@ -5278,6 +5281,7 @@ export async function executeMergeStacksForItem(
         drizzle,
         userId,
         info.name,
+        info.hidden,
         info.stackSize,
         bucket,
         ownerWhere,

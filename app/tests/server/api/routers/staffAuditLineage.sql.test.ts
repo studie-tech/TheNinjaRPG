@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
   item,
@@ -10,7 +11,9 @@ import {
 import { updateUserDataForUpdateBloodline } from "@/queries/bloodline";
 import { itemRouter, splitItemStack } from "@/server/api/routers/item";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
+import { updateRewards } from "@/server/utils/questRewards";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
+import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
 import { aroundStatements } from "../../../setup/statements";
 import {
@@ -125,6 +128,89 @@ describeWithDatabase("staff audit item lineage", () => {
     expect(copies).toHaveLength(1);
     expect(copies[0]?.quantity).toBe(6);
   });
+  it.each([false, true])(
+    "preserves reward definition visibility across split and merge (%s)",
+    async (hidden) => {
+      const db = await getTestDatabase();
+      const definitionId = hidden ? "hidden-lineage-item" : "visible-lineage-item";
+      const name = hidden ? "Unreleased lineage item" : "Released lineage item";
+      await insertItems([
+        { id: definitionId, name, hidden, canStack: true, stackSize: 10 },
+      ]);
+      const owner = (await db.query.userData.findFirst({
+        where: eq(userData.userId, "lineage-staff"),
+      }))!;
+      await updateRewards({
+        client: db,
+        user: owner,
+        reason: "Reward",
+        rewards: PostProcessedRewardSchema.parse({
+          reward_items: Array.from({ length: 4 }, () => definitionId),
+        }),
+      });
+      const audit = callerForDatabase(staffAuditRouter, owner.userId, db);
+      const grant = (await audit.getEvents({ kind: "REWARD_GRANT" })).data[0]!;
+      const sourceId = grant.assets[0]!.instanceId!;
+      const splitResult = await splitItemStack(db, sourceId, owner.userId, 2);
+      expect(splitResult.success).toBe(true);
+      if (!splitResult.success) throw new Error(splitResult.message);
+      expect(
+        (
+          await callerForDatabase(itemRouter, owner.userId, db).mergeStacks({
+            itemId: definitionId,
+          })
+        ).success,
+      ).toBe(true);
+      const events = (await audit.getEvents({ participantId: owner.userId })).data;
+      const split = events.find((event) => event.kind === "ITEM_SPLIT")!;
+      const merge = events.find((event) => event.kind === "ITEM_MERGE")!;
+      const publicDefinitionId = hidden
+        ? createHash("sha256").update(`item:${definitionId}`).digest("hex")
+        : definitionId;
+      for (const event of [grant, split, merge]) {
+        for (const asset of event.assets) {
+          expect(asset.definitionId).toBe(publicDefinitionId);
+          if (hidden) expect(asset).not.toHaveProperty("name");
+          else expect(asset.name).toBe(name);
+        }
+        if (hidden) {
+          expect(JSON.stringify(event)).not.toContain(definitionId);
+          expect(JSON.stringify(event)).not.toContain(name);
+        }
+      }
+      expect(split.sourceId).toBe(sourceId);
+      expect(split.assets).toContainEqual(
+        expect.objectContaining({
+          instanceId: sourceId,
+          quantity: -2,
+          quantityBefore: 4,
+          quantityAfter: 2,
+        }),
+      );
+      expect(split.assets).toContainEqual(
+        expect.objectContaining({
+          instanceId: splitResult.newUserItemId,
+          sourceInstanceId: sourceId,
+          quantity: 2,
+          quantityBefore: 0,
+          quantityAfter: 2,
+        }),
+      );
+      expect(merge.sourceId).toBe(hidden ? null : definitionId);
+      expect(merge.assets.map((asset) => asset.instanceId).sort()).toEqual(
+        [sourceId, splitResult.newUserItemId].sort(),
+      );
+      expect(merge.assets.map((asset) => asset.quantityBefore)).toEqual([2, 2]);
+      expect(merge.assets.map((asset) => asset.quantityAfter).sort()).toEqual([0, 4]);
+      expect(merge.assets.reduce((total, asset) => total + asset.quantity, 0)).toBe(0);
+      const copies = await db
+        .select()
+        .from(userItem)
+        .where(eq(userItem.itemId, definitionId));
+      expect(copies).toHaveLength(1);
+      expect(copies[0]?.quantity).toBe(4);
+    },
+  );
   it("keeps committed lineage and quantities after a lost publication response", async () => {
     const db = await getTestDatabase();
     await insertUserItems([
