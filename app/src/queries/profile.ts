@@ -2934,17 +2934,6 @@ export const refundUserReputationPoints = (
     .set({ reputationPoints: sql`${userData.reputationPoints} + ${amount}` })
     .where(eq(userData.userId, userId));
 
-/** Build an atomic village-prestige increment for one user; callers determine reward or transfer eligibility. */
-export const incrementUserVillagePrestige = (
-  client: Pick<DrizzleClient, "update">,
-  amount: number,
-  userId: string,
-) =>
-  client
-    .update(userData)
-    .set({ villagePrestige: sql`${userData.villagePrestige} + ${amount}` })
-    .where(eq(userData.userId, userId));
-
 /** Take up or leave the outlaw-only Bandit profession; experience is kept. */
 export const updateUserBanditProfession = (
   client: Pick<DrizzleClient, "update">,
