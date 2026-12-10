@@ -414,6 +414,7 @@ import {
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
 import { validateTitleRewardIds } from "@/server/utils/titleRewards";
+import { chunkArray } from "@/utils/array";
 import { calculateContentDiff } from "@/utils/diff";
 import { groupBy } from "@/utils/grouping";
 import { fetchWithTimeout } from "@/utils/http";
@@ -459,6 +460,7 @@ import {
   PostProcessedRewardSchema,
   type PostProcessedRewards,
 } from "@/validators/rewards";
+import { STAFF_AUDIT_MAX_ASSETS } from "@/validators/staffAudit";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 import {
   type CacheRewardDisplay,
@@ -5056,15 +5058,12 @@ async function executeMergeStacksForItemBucket(
       quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
     })),
   );
-  const receiptId = await prepareStaffAudit(drizzle, {
-    actorId: userId,
-    targetId: userId,
-    kind: "ITEM_MERGE",
-    sourceId: itemHidden ? null : sortedItems[0]?.itemId,
-    changes: [],
-    assets: sortedItems.map((owned, index) => ({
-      type: "item",
-      operation: "adjust",
+  const receiptId = nanoid();
+  // Large valid buckets retain every owned-copy fact in bounded, correlated receipts.
+  const assetChunks = chunkArray(
+    sortedItems.map((owned, index) => ({
+      type: "item" as const,
+      operation: "adjust" as const,
       ...publicStaffAuditDefinition("item", {
         id: owned.itemId,
         name: itemName,
@@ -5075,8 +5074,29 @@ async function executeMergeStacksForItemBucket(
       quantityBefore: owned.quantity,
       quantityAfter: publishTargets[index]?.quantity ?? 0,
     })),
-  });
-  if (!receiptId) return { success: false, didMerge: false, message: conflictMessage };
+    STAFF_AUDIT_MAX_ASSETS,
+  );
+  const receiptIds = (
+    await Promise.all(
+      assetChunks.map((assets, index) =>
+        prepareStaffAudit(
+          drizzle,
+          {
+            actorId: userId,
+            targetId: userId,
+            kind: "ITEM_MERGE",
+            sourceId: itemHidden ? null : sortedItems[0]?.itemId,
+            correlationId: receiptId,
+            changes: [],
+            assets,
+          },
+          index === 0 ? receiptId : undefined,
+        ),
+      ),
+    )
+  ).filter((id) => id !== null);
+  if (receiptIds.length !== assetChunks.length)
+    return { success: false, didMerge: false, message: conflictMessage };
 
   // Admission can change status after the endpoint's initial read. Both phases
   // must stop at combat entry; restoring our claims preserves the original stacks.
@@ -5129,9 +5149,9 @@ async function executeMergeStacksForItemBucket(
       awakeOwner,
       sortedItems,
       userId,
-      receiptId,
+      receiptIds,
     );
-    publishedRows = Math.max(0, publishResult.rowsAffected - 1);
+    publishedRows = Math.max(0, publishResult.rowsAffected - receiptIds.length);
     // A definitive zero-row result cannot own positive targets; a thrown result is unknown.
     restorePublishedTargets = publishedRows > 0;
 

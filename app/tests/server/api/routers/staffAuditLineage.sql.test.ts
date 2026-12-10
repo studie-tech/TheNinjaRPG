@@ -14,6 +14,7 @@ import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import { updateRewards } from "@/server/utils/questRewards";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { STAFF_AUDIT_MAX_ASSETS } from "@/validators/staffAudit";
 import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
 import { aroundStatements } from "../../../setup/statements";
 import {
@@ -128,6 +129,102 @@ describeWithDatabase("staff audit item lineage", () => {
     expect(copies).toHaveLength(1);
     expect(copies[0]?.quantity).toBe(6);
   });
+  it.each([
+    ["complete", 0],
+    ["lost response", 0],
+    ["missing receipt", 0],
+    ["missing receipt", 1],
+    ["applied receipt", 0],
+    ["applied receipt", 1],
+  ] as const)(
+    "publishes a large merge only with every receipt (%s, chunk %i)",
+    async (outcome, chunkIndex) => {
+      const db = await getTestDatabase();
+      await db.update(item).set({ stackSize: 9999 });
+      const receivedAt = new Date("2026-03-01T00:00:00Z");
+      await db.update(userItem).set({ receivedAt: new Date("2026-01-01T00:00:00Z") });
+      await insertUserItems(
+        Array.from({ length: STAFF_AUDIT_MAX_ASSETS }, (_, index) => ({
+          id: `large-${index}`,
+          userId: "lineage-staff",
+          itemId: "lineage-item",
+          quantity: 1,
+          receivedAt,
+        })),
+      );
+      const before = await db.query.userItem.findMany();
+      let interrupted = false;
+      const client = aroundStatements(
+        db,
+        staffAudit,
+        async (run) => {
+          const receipts = (await db.query.staffAudit.findMany()).sort(
+            (a, b) => b.assets.length - a.assets.length,
+          );
+          if (receipts.length !== 2 || interrupted) return run();
+          interrupted = true;
+          if (outcome === "missing receipt")
+            await db
+              .delete(staffAudit)
+              .where(eq(staffAudit.id, receipts[chunkIndex]!.id));
+          if (outcome === "applied receipt")
+            await db
+              .update(staffAudit)
+              .set({ appliedAt: new Date() })
+              .where(eq(staffAudit.id, receipts[chunkIndex]!.id));
+          const result = await run();
+          if (outcome === "lost response") throw new Error("Lost publication response");
+          return result;
+        },
+        { operations: ["execute"] },
+      );
+      const result = await callerForDatabase(
+        itemRouter,
+        "lineage-staff",
+        client,
+      ).mergeStacks({ itemId: "lineage-item" });
+      expect(interrupted).toBe(true);
+      const committed = outcome === "complete" || outcome === "lost response";
+      expect(result.success).toBe(committed);
+      const copies = await db.query.userItem.findMany();
+      const receipts = await db.query.staffAudit.findMany();
+      if (!committed) {
+        expect(
+          copies.map(({ id, quantity, receivedAt }) => ({ id, quantity, receivedAt })),
+        ).toEqual(
+          before.map(({ id, quantity, receivedAt }) => ({ id, quantity, receivedAt })),
+        );
+        expect(receipts.filter((receipt) => receipt.appliedAt)).toHaveLength(
+          outcome === "applied receipt" ? 1 : 0,
+        );
+        return;
+      }
+      expect(copies).toHaveLength(1);
+      expect(copies[0]).toMatchObject({
+        quantity: STAFF_AUDIT_MAX_ASSETS + 6,
+        receivedAt,
+      });
+      expect(receipts).toHaveLength(2);
+      expect(new Set(receipts.map((receipt) => receipt.correlationId)).size).toBe(1);
+      expect(
+        receipts.every(
+          (receipt) =>
+            receipt.appliedAt && receipt.assets.length <= STAFF_AUDIT_MAX_ASSETS,
+        ),
+      ).toBe(true);
+      const assets = receipts.flatMap((receipt) => receipt.assets);
+      expect(assets.map((asset) => asset.instanceId).sort()).toEqual(
+        before.map((copy) => copy.id).sort(),
+      );
+      expect(assets.reduce((n, asset) => n + (asset.quantityBefore ?? 0), 0)).toBe(
+        STAFF_AUDIT_MAX_ASSETS + 6,
+      );
+      expect(assets.reduce((n, asset) => n + (asset.quantityAfter ?? 0), 0)).toBe(
+        STAFF_AUDIT_MAX_ASSETS + 6,
+      );
+    },
+    30000,
+  );
   it.each([false, true])(
     "preserves reward definition visibility across split and merge (%s)",
     async (hidden) => {

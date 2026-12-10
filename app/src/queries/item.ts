@@ -8,11 +8,13 @@ import type {
   ActionReadiness,
   ActionReadinessWrite,
 } from "@/server/utils/actionReadiness";
+import { chunkArray } from "@/utils/array";
 import type {
   CharacterColor,
   CharacterEquipmentProfile,
   CharacterMaterialColors,
 } from "@/validators/characterSprites";
+import { STAFF_AUDIT_MAX_ASSETS } from "@/validators/staffAudit";
 /**
  * Database access for item; authorization and transaction scopes stay in callers.
  */
@@ -2396,7 +2398,7 @@ export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   awakeOwner: SQL<unknown>,
   sortedItems: UserItemMergeBucketRow[],
   userId: string,
-  receiptId: string,
+  receiptIds: string[],
 ) => {
   const receipts = publishTargets.flatMap((target) =>
     target.receivedAt ? [{ id: target.id, receivedAt: target.receivedAt }] : [],
@@ -2404,11 +2406,31 @@ export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   const claimed = or(
     ...sortedItems.map((item) => mergeStackRowGuard(userId, item, -item.quantity)),
   );
+  const pendingReceipts = and(
+    inArray(staffAudit.id, receiptIds),
+    eq(staffAudit.actorId, userId),
+    eq(staffAudit.targetId, userId),
+    isNull(staffAudit.appliedAt),
+  );
+  // Each receipt needs distinct matching inventory rows: a many-to-many UPDATE can
+  // otherwise update the inventory through one receipt and leave its siblings pending.
+  const receiptChunks = or(
+    ...chunkArray(sortedItems, STAFF_AUDIT_MAX_ASSETS).map((rows, index) =>
+      and(
+        eq(staffAudit.id, receiptIds[index] ?? ""),
+        inArray(
+          userItem.id,
+          rows.map((row) => row.id),
+        ),
+      ),
+    ),
+  );
   // The aggregate materializes the complete claim set before the multi-table UPDATE;
   // a partial merge cannot publish a receipt or require compensation after publication.
   return client.execute(sql`UPDATE ${userItem}
     JOIN (SELECT COUNT(*) AS n FROM ${userItem} WHERE ${claimed}) ready ON ready.n = ${sortedItems.length}
-    JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.actorId} = ${userItem.userId} AND ${staffAudit.appliedAt} IS NULL
+    JOIN (SELECT COUNT(*) AS n FROM ${staffAudit} WHERE ${pendingReceipts}) receiptsReady ON receiptsReady.n = ${receiptIds.length}
+    JOIN ${staffAudit} ON ${pendingReceipts} AND ${receiptChunks}
     ${liveStaffAuditParticipantJoins()}
     SET ${userItem.quantity} = ${userItemMergeQuantityCase(publishTargets)},
         ${userItem.receivedAt} = ${receipts.length > 0 ? userItemReceivedAtCase(receipts) : userItem.receivedAt},

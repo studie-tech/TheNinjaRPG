@@ -373,7 +373,7 @@ export const selectBloodlineReskinForDeleteReskin = (
   input: { reskinId: string },
 ) =>
   client
-    .select({ id: bloodlineReskin.id })
+    .select()
     .from(bloodlineReskin)
     .where(eq(bloodlineReskin.id, input.reskinId))
     .for("update");

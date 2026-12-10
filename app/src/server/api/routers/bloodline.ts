@@ -597,14 +597,15 @@ export const bloodlineRouter = createTRPCRouter({
       // between the child check and the delete.
       const deleted = await retryOnDeadlock(() =>
         ctx.drizzle.transaction(async (tx) => {
-          await selectBloodlineReskinForDeleteReskin(tx, input);
+          const [current] = await selectBloodlineReskinForDeleteReskin(tx, input);
+          if (!current) return false;
           const children = await selectJutsuForDeleteReskin(tx, input);
           if (children.length) return false;
           const contentAudit = await prepareContentAudit(
             tx,
             ctx.userId,
             "bloodlineReskin",
-            reskin,
+            current,
             {},
             "remove",
           );
