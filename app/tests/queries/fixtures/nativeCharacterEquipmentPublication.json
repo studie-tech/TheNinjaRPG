@@ -457,5 +457,22 @@
       "category": "equipment",
       "format": "model"
     }
+  },
+  {
+    "id": "hairstyle-fc1d81d2e1",
+    "previous": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnXWKRQmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
+      "sha256": "f19ab8630a2612227719ba5603543083fd2593673192c95942fdee83a925d577",
+      "bytes": 1281,
+      "category": "hair",
+      "format": "model"
+    },
+    "next": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4hvunszlYIif5CL8BKvMsOh2ZnmS7yHt0jTD",
+      "sha256": "3ef824711ffdab599eb23bfc05f8344685d900d9ea388c06feb50e833cd78ae0",
+      "bytes": 1313,
+      "category": "hair",
+      "format": "model"
+    }
   }
 ]
