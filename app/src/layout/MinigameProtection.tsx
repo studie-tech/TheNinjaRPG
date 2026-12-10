@@ -8,6 +8,7 @@ import type { MinigameProtection as Protection } from "@/hooks/useMinigameProtec
 export const MinigameProtection = ({ protection }: { protection: Protection }) => {
   if (!protection.visible) return null;
   const Icon = protection.protected ? ShieldCheck : ShieldOff;
+  const canLeave = protection.protected || protection.leaveUnconfirmed;
   return (
     <div
       data-spotlight-panel
@@ -21,11 +22,13 @@ export const MinigameProtection = ({ protection }: { protection: Protection }) =
         size="sm"
         variant="outline"
         disabled={protection.pending}
-        onClick={() =>
-          protection.protected ? void protection.leave() : protection.resume()
-        }
+        onClick={() => (canLeave ? void protection.leave() : protection.resume())}
       >
-        {protection.protected ? "Leave protection" : "Resume protection"}
+        {protection.leaveUnconfirmed
+          ? "Retry leaving"
+          : protection.protected
+            ? "Leave protection"
+            : "Resume protection"}
       </Button>
     </div>
   );

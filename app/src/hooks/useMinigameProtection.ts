@@ -10,7 +10,12 @@ import {
 import type { MinigameGame } from "@/libs/minigame";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 
-type View = { protected: boolean; expiresAt: number; message: string };
+type View = {
+  protected: boolean;
+  expiresAt: number;
+  message: string;
+  leaveUnconfirmed?: boolean;
+};
 const paused: View = {
   protected: false,
   expiresAt: 0,
@@ -87,6 +92,7 @@ export const useMinigameProtection = (game: MinigameGame) => {
         () => null,
       );
       if (answer?.userPatch) void updateUser(answer, { revision });
+      return answer;
     },
     [game, prepareUserUpdate, request, updateUser],
   );
@@ -95,12 +101,22 @@ export const useMinigameProtection = (game: MinigameGame) => {
     const token = current.current;
     if (!token) return;
     const id = ++sequence.current;
+    owner.current = null;
     setView(paused);
     setPending(true);
     // A leave arriving before an enter must not leave the late enter holding protection.
     await entering.current;
-    await endRequest(token);
-    if (current.current === token && id === sequence.current) setPending(false);
+    const answer = await endRequest(token);
+    if (current.current === token && id === sequence.current) {
+      setPending(false);
+      if (!answer?.success)
+        setView({
+          ...paused,
+          leaveUnconfirmed: true,
+          message:
+            "Could not confirm leaving attack protection. Retry leaving to end it.",
+        });
+    }
   }, [endRequest]);
 
   const track = useCallback(

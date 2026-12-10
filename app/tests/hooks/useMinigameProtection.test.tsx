@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { type ReactNode, useEffect } from "react";
 import * as clientModule from "@/app/_trpc/client";
 import { MINIGAME_RENEW_INTERVAL_MS } from "@/drizzle/constants";
 import { useMinigameProtection } from "@/hooks/useMinigameProtection";
+import { MinigameProtection } from "@/layout/MinigameProtection";
 import * as userContext from "@/utils/UserContext";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -314,4 +315,48 @@ it("keeps resumed protection after a delayed end event is disproved by renewal",
   expect(calls[2]?.input).toMatchObject({ session: "one", renew: true });
   await answer(2, confirmed());
   expect(result.current.protected).toBe(true);
+});
+
+it("offers a working leave retry after an unconfirmed manual leave without renewing", async () => {
+  const Harness = () => {
+    const protection = useMinigameProtection("towerDefense");
+    useEffect(() => protection.track("one"), [protection.track]);
+    return <MinigameProtection protection={protection} />;
+  };
+  const ui = render(<Harness />, { wrapper });
+  await act(async () => {});
+  await answer(0, confirmed());
+  await act(async () => {
+    fireEvent.click(ui.getByRole("button", { name: "Leave protection" }));
+  });
+  expect(calls[1]?.input).toMatchObject({ session: "one", leave: true });
+  await act(async () => {
+    calls[1]!.result.reject(new Error("Connection lost"));
+  });
+  expect(ui.getByRole("status").textContent).toContain("Could not confirm leaving");
+  const retry = ui.getByRole("button", { name: "Retry leaving" }) as HTMLButtonElement;
+  expect(retry.disabled).toBe(false);
+  expect(ui.queryByRole("button", { name: "Resume protection" })).toBeNull();
+  await act(async () => {
+    now += MINIGAME_RENEW_INTERVAL_MS;
+    vi.advanceTimersByTime(MINIGAME_RENEW_INTERVAL_MS);
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    eventHandler?.({
+      type: "minigameProtection",
+      runId: "towerDefense:one",
+      ended: true,
+    });
+  });
+  expect(calls).toHaveLength(2);
+  await act(async () => {
+    fireEvent.click(retry);
+  });
+  expect(calls[2]?.input).toMatchObject({ session: "one", leave: true });
+  expect(retry.disabled).toBe(true);
+  await answer(2, stopped);
+  expect(ui.getByRole("status").textContent).toContain("paused");
+  expect(
+    (ui.getByRole("button", { name: "Resume protection" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
 });
