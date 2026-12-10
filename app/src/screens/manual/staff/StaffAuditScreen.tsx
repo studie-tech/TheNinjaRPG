@@ -125,10 +125,19 @@ export function StaffAuditScreen() {
           a.id.localeCompare(b.id),
       );
   }, [focused, largestFirst, amountUnit]);
+  const lastRecordPage = Math.max(0, Math.ceil(ordered.length / 20) - 1);
+  const currentRecordPage = Math.min(recordPage, lastRecordPage);
+  useEffect(() => {
+    setRecordPage((page) => Math.min(page, lastRecordPage));
+  }, [lastRecordPage]);
   useEffect(
     () => setRecordPage(0),
     [
       subjectId,
+      applied.search,
+      applied.kind,
+      applied.startDate,
+      applied.endDate,
       applied.text,
       applied.category,
       applied.relationship,
@@ -397,7 +406,7 @@ export function StaffAuditScreen() {
                   )}
                   <div className="divide-y">
                     {ordered
-                      .slice(recordPage * 20, (recordPage + 1) * 20)
+                      .slice(currentRecordPage * 20, (currentRecordPage + 1) * 20)
                       .map((event) => (
                         <AuditEvent key={event.id} event={event} />
                       ))}
@@ -407,21 +416,21 @@ export function StaffAuditScreen() {
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={recordPage === 0}
-                        onClick={() => setRecordPage((n) => n - 1)}
+                        disabled={currentRecordPage === 0}
+                        onClick={() => setRecordPage(currentRecordPage - 1)}
                       >
                         Previous evidence
                       </Button>
                       <span className="text-sm">
-                        {recordPage * 20 + 1}–
-                        {Math.min((recordPage + 1) * 20, ordered.length)} of{" "}
+                        {currentRecordPage * 20 + 1}–
+                        {Math.min((currentRecordPage + 1) * 20, ordered.length)} of{" "}
                         {ordered.length}
                       </span>
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={(recordPage + 1) * 20 >= ordered.length}
-                        onClick={() => setRecordPage((n) => n + 1)}
+                        disabled={(currentRecordPage + 1) * 20 >= ordered.length}
+                        onClick={() => setRecordPage(currentRecordPage + 1)}
                       >
                         Next evidence
                       </Button>

@@ -466,6 +466,96 @@ it("filters by activity source while preserving the selected account", async () 
   );
 });
 
+it.each([
+  { field: "search", label: "Record or related ID", value: "bank-record" },
+  { field: "kind", label: "All event types", value: "RECRUITMENT" },
+  { field: "startDate", label: "From (UTC)", value: "2026-12-01" },
+  { field: "endDate", label: "Through (UTC)", value: "2026-12-10" },
+])(
+  "returns to the first evidence page when $field changes",
+  async ({ field, label, value }) => {
+    const entries = Array.from({ length: 45 }, (_, index) =>
+      record({ id: `record-${index}`, summary: `Evidence ${index}` }),
+    );
+    query.mockImplementation((input) =>
+      result(input[field] === value ? entries.slice(0, 25) : entries),
+    );
+    const view = render(<StaffAuditScreen />);
+    selectStaff(view);
+    fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
+    fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
+    expect(view.getByText("41–45 of 45")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Filter" }));
+    if (field === "kind") {
+      fireEvent.click(view.getByText(label));
+      fireEvent.click(view.getByRole("option", { name: "Recruitment" }));
+    } else {
+      fireEvent.change(view.getByText(label).parentElement!.querySelector("input")!, {
+        target: { value },
+      });
+    }
+    await waitFor(() => expect(query.mock.calls.at(-1)?.[0][field]).toBe(value));
+    await waitFor(() => expect(view.getByText("1–20 of 25")).toBeTruthy());
+    expect(view.container.querySelectorAll("article")).toHaveLength(20);
+    expect(view.getByText("Evidence 0")).toBeTruthy();
+  },
+);
+
+it.each([1, 25])(
+  "clamps the evidence page when the same query refreshes to %s records",
+  (count) => {
+    const entries = Array.from({ length: 45 }, (_, index) =>
+      record({ id: `record-${index}`, summary: `Evidence ${index}` }),
+    );
+    query.mockReturnValue(result(entries));
+    const view = render(<StaffAuditScreen />);
+    selectStaff(view);
+    fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
+    fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
+    fireEvent.click(view.getByRole("button", { name: "Refresh activity" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    query.mockReturnValue(result(entries.slice(0, count)));
+    view.rerender(<StaffAuditScreen />);
+    expect(view.container.querySelectorAll("article")).toHaveLength(
+      count === 1 ? 1 : 5,
+    );
+    expect(view.getByText(`Evidence ${count === 1 ? 0 : 20}`)).toBeTruthy();
+    if (count > 20) {
+      expect(view.getByText("21–25 of 25")).toBeTruthy();
+      fireEvent.click(view.getByRole("button", { name: "Previous evidence" }));
+      expect(view.getByText("Evidence 0")).toBeTruthy();
+    }
+    query.mockReturnValue(result(entries));
+    view.rerender(<StaffAuditScreen />);
+    expect(view.getByText("1–20 of 45")).toBeTruthy();
+  },
+);
+
+it("keeps the current evidence page when more history is loaded", () => {
+  const entries = Array.from({ length: 65 }, (_, index) =>
+    record({ id: `record-${index}`, summary: `Evidence ${index}` }),
+  );
+  const fetchNextPage = vi.fn();
+  query.mockReturnValue({
+    ...result(entries.slice(0, 45)),
+    hasNextPage: true,
+    fetchNextPage,
+  });
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view);
+  fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
+  fireEvent.click(view.getByRole("button", { name: "Next evidence" }));
+  fireEvent.click(
+    view.getByRole("button", { name: "Load 50 more entries into every view" }),
+  );
+  expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  query.mockReturnValue(result(entries));
+  view.rerender(<StaffAuditScreen />);
+  expect(view.getByText("41–60 of 65")).toBeTruthy();
+  expect(view.getByText("Evidence 40")).toBeTruthy();
+  expect(view.container.querySelectorAll("article")).toHaveLength(20);
+});
+
 it("switches the query identity without carrying another account's records into the selection", () => {
   query.mockImplementation((input) =>
     input.participantId === "staff"
