@@ -3226,3 +3226,6 @@ INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licens
 
 -- Optional serpent headgear preserves staff-owned designs.
 INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('scaled-serpent-hood', 'Scaled serpent hood', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunI8s0VCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbWOmECAtYUndMi56GkX19q0A4PzyeIloBrEa","sha256":"d8880113ae62c5ca5d2f9f21b06933cb828edabf0d415ebf70b505d947918ef2","bytes":1717,"category":"headgear","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
+
+-- Optional scale armour preserves staff-owned designs.
+INSERT INTO `GameAsset` (`id`, `name`, `type`, `image`, `url`, `hidden`, `licenseDetails`, `characterConfig`, `characterManifest`) VALUES ('scaled-serpent-cuirass', 'Scaled serpent cuirass', 'CHARACTER', 'https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeICRDAyV3OvUJQExAi0bGoIZDF74LqSnHRdp', '', false, '', NULL, '{"url":"https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQZRkX2jhzBPya1rwfCIqOTU0cV5xgsMeo3u2","sha256":"1f24de6e4eb8fb3ad30b3f64f9b439022306a62b31358262302eb6904f9ca1d1","bytes":1972,"category":"equipment","format":"model"}') ON DUPLICATE KEY UPDATE `id` = `GameAsset`.`id`;
