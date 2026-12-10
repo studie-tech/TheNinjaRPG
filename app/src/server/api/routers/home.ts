@@ -303,7 +303,7 @@ export const homeRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Toggle between awake and asleep status" },
     })
-    .input(z.object({ expectedStatus: z.enum(["AWAKE", "ASLEEP"]) }).optional())
+    .input(z.object({ expectedStatus: z.enum(["AWAKE", "ASLEEP"]) }).nullish())
     .output(homeSleepResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Query

@@ -12,6 +12,7 @@ import * as userContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
 import { deferred } from "../setup/deferred";
 import { TrpcTestProviders, testApi } from "../setup/trpc";
+import { mockUserContextValue } from "../setup/userContext";
 
 afterEach(() => {
   cleanup();
@@ -73,13 +74,12 @@ const checkSleepResponse = async (
       }),
     ],
   });
-  const user = {
+  mockUserContextValue({
     userId: "sleeper",
     prepareUserUpdate: () => prepareUserUpdate(client, key),
     updateUser: (patch, mutation) => updateUserCache(client, key, patch, mutation),
     refreshUser,
-  } as ReturnType<typeof userContext.useUserInfo>;
-  vi.spyOn(userContext, "useUserInfo").mockReturnValue(user);
+  });
   vi.spyOn(userContext, "useUserDataRef").mockReturnValue({
     get current() {
       return client.getQueryData<ReturnType<typeof profile>>(key)?.userData;
