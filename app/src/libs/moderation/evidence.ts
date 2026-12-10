@@ -9,7 +9,12 @@ import {
 import type { ModerationAccountContext } from "@/libs/moderation/accountContext";
 import { MODERATION_POLICY } from "@/libs/moderation/policy";
 import { isBunnyCdnUrl, transformImageUrl } from "@/utils/image";
-import sanitize, { htmlToModerationText, moderationLinks } from "@/utils/sanitize";
+import { splitQuotedReply } from "@/utils/richText";
+import sanitize, {
+  htmlToModerationText,
+  moderationLinks,
+  stripBlockquotes,
+} from "@/utils/sanitize";
 import type { AdditionalContext } from "@/validators/reports";
 
 /** Keep private account fields out of model input, and preserve original attribution. */
@@ -109,7 +114,25 @@ export const buildModerationEvidence = (input: {
       mediaIn(value, `target.${key}`, input.sourceId);
     linkDestinations.push(...links(value));
     if (/<blockquote\b/i.test(value)) {
-      const markup = sanitize(sanitize(value).slice(0, MODERATION_TEXT_LIMIT));
+      let markup = sanitize(value);
+      if (markup.length > MODERATION_TEXT_LIMIT) {
+        // Reserve the author's reply before selecting complete, attributed attached quotes.
+        const { quoteBlocks, reply } = splitQuotedReply(markup);
+        const authored = sanitize(stripBlockquotes(reply));
+        const retainedReply = sanitize(authored.slice(0, MODERATION_TEXT_LIMIT));
+        let retainedQuotes = "";
+        for (const quote of quoteBlocks) {
+          if (
+            retainedQuotes.length + retainedReply.length + quote.length <=
+            MODERATION_TEXT_LIMIT
+          )
+            retainedQuotes += quote;
+        }
+        markup = retainedQuotes + retainedReply;
+        limitations.push(
+          "Some quoted material or authored text is omitted because the target markup budget was reached; retained quotes preserve complete attribution.",
+        );
+      }
       target[`${key}Markup`] = markup;
       // Both representations cover the same range, including its quotation boundaries.
       target[key] = htmlToModerationText(markup);
@@ -167,6 +190,10 @@ export const buildModerationEvidence = (input: {
   const topic = input.topic
     ? { id: input.topic.id, title: text(input.topic.title ?? "") }
     : undefined;
+  if (topic)
+    limitations.push(
+      "Topic metadata is read when evidence is assembled and may include edits after the observation cutoff.",
+    );
   return {
     version: MODERATION_PROMPT_VERSION,
     policy: MODERATION_POLICY,

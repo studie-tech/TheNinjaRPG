@@ -16,15 +16,22 @@ const ATTACHED_QUOTE =
  */
 export const splitQuotedReply = (html: string) => {
   const authors: string[] = [];
+  const quoteBlocks: string[] = [];
   let rest = html;
   let match = ATTACHED_QUOTE.exec(rest);
   while (match) {
     authors.push(decodeHTML(match[1] ?? ""));
+    quoteBlocks.push(match[0].trim());
     rest = rest.slice(match[0].length);
     match = ATTACHED_QUOTE.exec(rest);
   }
   const reply = rest.trimStart();
-  return { quotes: html.slice(0, html.length - rest.length).trim(), reply, authors };
+  return {
+    quotes: html.slice(0, html.length - rest.length).trim(),
+    quoteBlocks,
+    reply,
+    authors,
+  };
 };
 
 /** When Enter sends: on every device, only with a physical keyboard, or never. */

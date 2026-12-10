@@ -9,7 +9,7 @@ import {
   trustedModerationImage,
 } from "@/libs/moderation/evidence";
 import { moderationDecisionMessages } from "@/libs/moderation/prompt";
-import sanitize, { htmlToModerationInput } from "@/utils/sanitize";
+import sanitize, { buildQuoteBlock, htmlToModerationInput } from "@/utils/sanitize";
 import { moderationDecisionSchema } from "@/validators/moderation";
 import type { AdditionalContext } from "@/validators/reports";
 
@@ -26,6 +26,28 @@ const context = (content: string, at: string): AdditionalContext => ({
   createdAt: new Date(at),
 });
 describe("moderation evidence", () => {
+  it("reserves the authored reply before complete attached quotes exhaust the markup budget", () => {
+    const quotes = Array.from({ length: 3 }, (_, index) =>
+      buildQuoteBlock({
+        id: `quoted-${index}`,
+        username: "&".repeat(800),
+        createdAt: new Date("2026-01-01"),
+        content: `<p>Quoted ${index}</p>`,
+      }),
+    ).join("");
+    const evidence = buildModerationEvidence({
+      system: "privateMessage",
+      infraction: { content: `${quotes}<p>Please stop threatening me.</p>` },
+    });
+    expect(evidence.target.content).toContain("Please stop threatening me.");
+    expect(evidence.target.contentMarkup).toContain("Please stop threatening me.");
+    expect(evidence.target.contentMarkup!.match(/<blockquote/g)).toHaveLength(2);
+    expect(evidence.target.contentMarkup!.match(/<\/blockquote>/g)).toHaveLength(2);
+    expect(evidence.target.contentMarkup!.length).toBeLessThanOrEqual(
+      MODERATION_TEXT_LIMIT,
+    );
+    expect(evidence.evidenceLimitations.join(" ")).toContain("target markup budget");
+  });
   it("uses reported content and keeps allegations and private account fields separate", () => {
     const evidence = buildModerationEvidence({
       infraction: {

@@ -22,6 +22,7 @@ import {
   forumSection,
   forumThread,
   moderationScan,
+  parentalControl,
   supportTicket,
   user2conversation,
   userData,
@@ -67,6 +68,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     const db = await getTestDatabase();
     await resetTables(
       supportTicket,
+      parentalControl,
       userReportComment,
       automatedModeration,
       conversationComment,
@@ -614,8 +616,58 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     expect(decide.mock.calls.at(-1)?.[1].visibility).toBe("private");
   });
 
+  it("rejects sources hidden by the reporter's parental read policy before saving neighboring evidence", async () => {
+    const db = await getTestDatabase();
+    await db.insert(parentalControl).values({
+      userId: "reporter",
+      enabled: true,
+      tavernDisabled: true,
+      privateMessages: "APPROVED",
+      approvedUserIds: ["reporter"],
+    });
+    await db.insert(conversation).values([
+      { id: "blocked-public", title: "Global", isPublic: true },
+      { id: "blocked-private", title: "Private", isPublic: false },
+    ]);
+    await db
+      .insert(user2conversation)
+      .values({ conversationId: "blocked-private", userId: "reporter" });
+    await db.insert(conversationComment).values([
+      {
+        id: "public-target",
+        conversationId: "blocked-public",
+        userId: "target",
+        authorId: "target",
+        content: "Blocked public source",
+      },
+      {
+        id: "private-target",
+        conversationId: "blocked-private",
+        userId: "target",
+        authorId: "target",
+        content: "Retained sender who left",
+      },
+    ]);
+    const caller = callerForDatabase(reportsRouter, "reporter", db);
+    for (const id of ["public-target", "private-target"]) {
+      const result = await caller.create({
+        ...reportInput,
+        system: "conversation_comment",
+        system_id: id,
+      });
+      expect(result.success).toBe(false);
+    }
+    expect(await db.query.userReport.findMany()).toHaveLength(0);
+  });
+
   it("allows a support-ticket creator to report readable replies after leaving its conversation", async () => {
     const db = await getTestDatabase();
+    await db.insert(parentalControl).values({
+      userId: "reporter",
+      enabled: true,
+      tavernDisabled: true,
+      privateMessages: "NONE",
+    });
     await db.insert(conversation).values({
       id: "ticket-conversation",
       title: "Support",
@@ -796,6 +848,37 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     expect(decide.mock.calls[2]?.[1].evidenceLimitations.join(" ")).toContain(
       "expired",
     );
+  });
+
+  it("excludes the battle start marker from primary actions while retaining history", async () => {
+    const db = await getTestDatabase();
+    await db.insert(battleAction).values({
+      id: "start-only",
+      battleId: "unplayed",
+      battleVersion: 0,
+      battleRound: 0,
+      userId: "target",
+      actionId: "start",
+      description: "Battle begins",
+      appliedEffects: [],
+    });
+    await db
+      .insert(battleHistory)
+      .values({ battleId: "unplayed", attackedId: "target", defenderId: "reporter" });
+    const battle = await loadBattleModerationEvidence(db, "unplayed");
+    expect(battle.actions).toHaveLength(0);
+    expect(battle.history).toHaveLength(1);
+    const generate = vi.spyOn(ai, "generateText");
+    const decision = await moderator.generateModerationDecision(
+      db,
+      buildModerationEvidence({
+        system: "battle_log",
+        battle,
+        infraction: { content: "Battle log" },
+      }),
+    );
+    expect(decision.decision.outcome).toBe("INSUFFICIENT_EVIDENCE");
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it("bounds large battle snapshots and marks the omitted narration", async () => {
@@ -1030,6 +1113,43 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     );
     const request = generate.mock.calls[1]?.[0];
     expect(JSON.stringify(request?.messages)).not.toContain('"type":"file"');
+  });
+
+  it("routes incomplete image screening to human review even when the text retry is clear", async () => {
+    const db = await getTestDatabase();
+    const gate = vi
+      .spyOn(Moderations.prototype, "create")
+      .mockRejectedValueOnce(new Error("Image unavailable"))
+      .mockResolvedValueOnce(unflaggedModeration());
+    const generate = vi.spyOn(ai, "generateText");
+    await moderator.moderateContent(db, {
+      content:
+        '<p>Ordinary text</p><img src="https://uploadthing.b-cdn.net/f/unavailable.webp" />',
+      userId: "target",
+      relationType: "forumPost",
+      relationId: "target-post",
+      contextId: "thread",
+    });
+    expect(gate).toHaveBeenCalledTimes(2);
+    expect(generate).not.toHaveBeenCalled();
+    const scan = await db.query.moderationScan.findFirst();
+    expect(scan).toMatchObject({ flagged: false, outcome: "REPORTED" });
+    expect(scan?.completedAt).toBeTruthy();
+    const report = await db.query.userReport.findFirst();
+    expect(report).toMatchObject({ status: "UNVIEWED", predictedStatus: null });
+    expect(report?.infraction).toHaveProperty(
+      "moderationOutcome",
+      "INSUFFICIENT_EVIDENCE",
+    );
+    expect(report?.infraction).toHaveProperty(
+      "moderationEvidence.evidenceLimitations",
+      expect.arrayContaining([expect.stringContaining("Image screening failed")]),
+    );
+    expect(await db.query.automatedModeration.findMany()).toHaveLength(0);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "target") }))
+        ?.isWarned,
+    ).toBe(false);
   });
 
   it("backfills a summary without rewriting the historical prediction", async () => {

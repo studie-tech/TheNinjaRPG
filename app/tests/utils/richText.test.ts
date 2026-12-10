@@ -92,6 +92,7 @@ describe("splitQuotedReply", () => {
     const split = splitQuotedReply(`${quote}\n\n<p>add them to the blocklist xD</p>`);
     expect(split).toEqual({
       quotes: quote,
+      quoteBlocks: [quote],
       reply: "<p>add them to the blocklist xD</p>",
       authors: ["twix"],
     });
@@ -102,6 +103,7 @@ describe("splitQuotedReply", () => {
     const second = '<blockquote author="Neon" date="11/05/2026"><p>hi</p></blockquote>';
     expect(splitQuotedReply(`${quote}${second}<p>both</p>`)).toEqual({
       quotes: `${quote}${second}`,
+      quoteBlocks: [quote, second],
       reply: "<p>both</p>",
       authors: ["twix", "Neon"],
     });
@@ -112,6 +114,7 @@ describe("splitQuotedReply", () => {
       splitQuotedReply("<p>plain</p><blockquote>typed quote</blockquote>"),
     ).toEqual({
       quotes: "",
+      quoteBlocks: [],
       reply: "<p>plain</p><blockquote>typed quote</blockquote>",
       authors: [],
     });

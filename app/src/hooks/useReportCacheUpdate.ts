@@ -7,7 +7,8 @@ export const useReportCacheUpdate = () => {
     refreshAfterMutation: (reportId: string, refreshUser: boolean) =>
       Promise.all([
         utils.reports.getAll.invalidate(),
-        utils.reports.get.invalidate({ id: reportId }),
+        // Related-case previews embed status, so other open details need reconciliation too.
+        utils.reports.get.invalidate(refreshUser ? undefined : { id: reportId }),
         utils.comments.getReportComments.invalidate({ id: reportId }),
         ...(refreshUser ? [utils.profile.getUser.invalidate()] : []),
       ]),

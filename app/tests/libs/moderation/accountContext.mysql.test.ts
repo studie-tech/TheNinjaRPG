@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/planetscale-serverless";
 import {
   MODERATION_ACCOUNT_CASE_LIMIT,
   MODERATION_RELATED_ACCOUNT_LIMIT,
+  MODERATION_RESPONSE_LIMIT,
   TERR_BOT_ID,
 } from "@/drizzle/constants";
 import * as schema from "@/drizzle/schema";
@@ -16,6 +17,7 @@ import {
   historicalIp,
   sanctionTombstone,
   supportTicket,
+  supportTicketActivity,
   userData,
   userReport,
   userReportComment,
@@ -72,6 +74,7 @@ describeWithDatabase("moderation account investigation", () => {
       conversation,
       conversationComment,
       supportTicket,
+      supportTicketActivity,
       discordLink,
       discordLinkHistory,
       historicalIp,
@@ -118,7 +121,7 @@ describeWithDatabase("moderation account investigation", () => {
         reportId: "active",
         userId: "staff",
         decision: "BAN_ACTIVATED",
-        content: `Harassment after warning. IP ${ip}, ${ip}:443, [2001:db8::1]:443, ${discordId}, private@example.com https://example.com/private`,
+        content: `Harassment after warning. IP ${ip}, IP:${ip}:443, IP:[2001:db8::1]:443, ${discordId}, private@example.com https://example.com/private`,
         createdAt: earlier,
       },
       {
@@ -325,6 +328,15 @@ describeWithDatabase("moderation account investigation", () => {
         createdAt: later,
       },
     ]);
+    await db.insert(supportTicketActivity).values({
+      id: "priority-change",
+      ticketId: "changed-ticket",
+      authorId: "staff",
+      action: "PRIORITY_CHANGED",
+      oldValue: "LOW",
+      newValue: "HIGH",
+      createdAt: later,
+    });
     const result = await loadModerationAccountContext(db, "subject", until);
     const ticket = result.exculpatoryContext?.supportTickets[0];
     expect(ticket?.status).toBe("unavailable_at_cutoff");
@@ -417,6 +429,116 @@ describeWithDatabase("moderation account investigation", () => {
       ownCasesTruncated: true,
       relatedAccountsTruncated: true,
     });
+  });
+
+  it("retains the current appeal when newer historical replies fill the response budget", async () => {
+    const db = await getTestDatabase();
+    await db
+      .insert(userReport)
+      .values([
+        report("current"),
+        report("historical", { status: "OFFICIAL_WARNING" }),
+      ]);
+    await db.insert(userReportComment).values([
+      {
+        id: "current-appeal",
+        reportId: "current",
+        userId: "subject",
+        content: "Current defense",
+        createdAt: earlier,
+      },
+      ...Array.from({ length: MODERATION_RESPONSE_LIMIT + 1 }, (_, index) => ({
+        id: `history-${index}`,
+        reportId: "historical",
+        userId: "subject",
+        content: "Historical reply",
+        createdAt: new Date(+earlier + 1000),
+      })),
+    ]);
+    const result = await loadModerationAccountContext(db, "subject", until, {
+      excludeReportId: "current",
+    });
+    expect(result.exculpatoryContext?.responses[0]?.id).toBe("current-appeal");
+    expect(result.exculpatoryContext?.responses).toHaveLength(
+      MODERATION_RESPONSE_LIMIT,
+    );
+    expect(result.exculpatoryContext?.truncated).toBe(true);
+  });
+
+  it("reconstructs support category at the cutoff and omits unavailable or contradictory changes", async () => {
+    const db = await getTestDatabase();
+    const ids = [
+      "billing-reclassified",
+      "account-reclassified",
+      "unknown-history",
+      "contradictory-history",
+    ];
+    await db.insert(conversation).values(ids.map((id) => ({ id, title: "Support" })));
+    await db.insert(supportTicket).values(
+      ids.map((id) => ({
+        id,
+        conversationId: id,
+        createdByUserId: "subject",
+        title: id,
+        description: "Details",
+        category:
+          id === "account-reclassified"
+            ? ("PAYMENT_ISSUE" as const)
+            : ("ACCOUNT_ISSUE" as const),
+        createdAt: earlier,
+        updatedAt: later,
+      })),
+    );
+    await db.insert(supportTicketActivity).values([
+      {
+        id: "billing-change",
+        ticketId: "billing-reclassified",
+        authorId: "staff",
+        action: "CATEGORY_CHANGED",
+        oldValue: "PAYMENT_ISSUE",
+        newValue: "ACCOUNT_ISSUE",
+        createdAt: later,
+      },
+      {
+        id: "account-change",
+        ticketId: "account-reclassified",
+        authorId: "staff",
+        action: "CATEGORY_CHANGED",
+        oldValue: "ACCOUNT_ISSUE",
+        newValue: "PAYMENT_ISSUE",
+        createdAt: later,
+      },
+      {
+        id: "contradictory-change",
+        ticketId: "contradictory-history",
+        authorId: "staff",
+        action: "CATEGORY_CHANGED",
+        oldValue: "PAYMENT_ISSUE",
+        newValue: "MODERATION_SUPPORT",
+        createdAt: later,
+      },
+    ]);
+    await db.insert(conversationComment).values(
+      ids.map((id) => ({
+        id: `reply-${id}`,
+        conversationId: id,
+        userId: "subject",
+        authorId: "subject",
+        content: `retained-${id}`,
+        createdAt: earlier,
+      })),
+    );
+    const result = await loadModerationAccountContext(db, "subject", until);
+    expect(
+      result.exculpatoryContext?.supportTickets.map((ticket) => ticket.id),
+    ).toEqual(["account-reclassified"]);
+    expect(result.exculpatoryContext?.supportTickets[0]?.replies[0]?.excerpt.text).toBe(
+      "retained-account-reclassified",
+    );
+    expect(JSON.stringify(result)).not.toContain("retained-billing-reclassified");
+    expect(result.exculpatoryContext?.limitations.join(" ")).toContain(
+      "category history",
+    );
   });
 
   it("includes a declared household, subject appeal and staff reversal while keeping allegations and permissions distinguishable", async () => {

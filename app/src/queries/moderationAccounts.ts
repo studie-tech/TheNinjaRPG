@@ -3,6 +3,7 @@ import {
   countDistinct,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -33,6 +34,7 @@ import {
   historicalIp,
   sanctionTombstone,
   supportTicket,
+  supportTicketActivity,
   userData,
   userReport,
   userReportComment,
@@ -349,6 +351,7 @@ export const listModerationCaseResponses = (
   userId: string,
   caseIds: string[],
   until: Date,
+  currentCaseId?: string,
 ) =>
   client
     .select({
@@ -370,7 +373,13 @@ export const listModerationCaseResponses = (
         lte(userReportComment.createdAt, until),
       ),
     )
-    .orderBy(desc(userReportComment.createdAt), desc(userReportComment.id))
+    .orderBy(
+      desc(
+        sql`${and(eq(userReportComment.reportId, currentCaseId ?? ""), or(eq(userReportComment.userId, userId), eq(userReportComment.userId, userReport.reporterUserId)))}`,
+      ),
+      desc(userReportComment.createdAt),
+      desc(userReportComment.id),
+    )
     .limit(MODERATION_RESPONSE_LIMIT + 1);
 
 /** Only subject-authored account/moderation tickets are relevant; unrelated billing and other users' tickets are excluded. */
@@ -387,6 +396,7 @@ export const listModerationSupportSources = (
       createdAt: supportTicket.createdAt,
       updatedAt: supportTicket.updatedAt,
       status: supportTicket.status,
+      category: supportTicket.category,
       title: supportTicket.title,
       description: sql<string>`LEFT(${supportTicket.description}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
     })
@@ -394,13 +404,55 @@ export const listModerationSupportSources = (
     .where(
       and(
         eq(supportTicket.createdByUserId, userId),
-        inArray(supportTicket.category, ["MODERATION_SUPPORT", "ACCOUNT_ISSUE"]),
+        or(
+          inArray(supportTicket.category, ["MODERATION_SUPPORT", "ACCOUNT_ISSUE"]),
+          exists(
+            client
+              .select({ id: supportTicketActivity.id })
+              .from(supportTicketActivity)
+              .where(
+                and(
+                  eq(supportTicketActivity.ticketId, supportTicket.id),
+                  eq(supportTicketActivity.action, "CATEGORY_CHANGED"),
+                  inArray(supportTicketActivity.oldValue, [
+                    "MODERATION_SUPPORT",
+                    "ACCOUNT_ISSUE",
+                  ]),
+                  gt(supportTicketActivity.createdAt, until),
+                ),
+              ),
+          ),
+        ),
         gte(supportTicket.createdAt, since),
         lte(supportTicket.createdAt, until),
       ),
     )
     .orderBy(desc(supportTicket.createdAt), desc(supportTicket.id))
     .limit(MODERATION_SUPPORT_LIMIT + 1);
+
+/** Retained ticket changes reconstruct category eligibility at the observation cutoff. */
+export const listModerationSupportChanges = (
+  client: Pick<DrizzleClient, "select">,
+  ticketIds: string[],
+  until: Date,
+) =>
+  client
+    .select({
+      ticketId: supportTicketActivity.ticketId,
+      action: supportTicketActivity.action,
+      oldValue: supportTicketActivity.oldValue,
+      newValue: supportTicketActivity.newValue,
+      createdAt: supportTicketActivity.createdAt,
+    })
+    .from(supportTicketActivity)
+    .where(
+      and(
+        inArray(supportTicketActivity.ticketId, ticketIds),
+        gt(supportTicketActivity.createdAt, until),
+      ),
+    )
+    .orderBy(desc(supportTicketActivity.createdAt), desc(supportTicketActivity.id))
+    .limit(MODERATION_RESPONSE_LIMIT + 1);
 
 /** Public-to-ticket-participants replies preserve responsible authorship and exclude internal staff-only notes. */
 export const listModerationSupportReplies = (

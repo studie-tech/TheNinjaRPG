@@ -94,19 +94,19 @@ export const deferReportReassessment = (client: DrizzleClient, reportId: string)
               policy: MODERATION_POLICY,
               sourceObservedAt:
                 (stored as ModerationEvidence).sourceObservedAt ??
-                (stored as ModerationEvidence).observedAt ??
-                report.createdAt.toISOString(),
+                (stored as ModerationEvidence).observedAt,
               observedAt,
             }
-          : buildModerationEvidence({
-              infraction: report.infraction,
-              context: report.additionalContext,
-              system: report.system,
-              reportedUserId: report.reportedUserId,
-              reporterReason: report.reason,
-              observedAt: new Date(observedAt),
-              sourceObservedAt: report.createdAt,
-            });
+          : {
+              ...buildModerationEvidence({
+                infraction: report.infraction,
+                context: report.additionalContext,
+                system: report.system,
+                reportedUserId: report.reportedUserId,
+                reporterReason: report.reason,
+              }),
+              observedAt,
+            };
       const evidence = await enrichModerationEvidence(client, source, {
         excludeReportId: reportId,
       });

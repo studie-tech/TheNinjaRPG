@@ -20,10 +20,12 @@ import { getRelatedReports } from "@/libs/moderation/reportSearch";
 import { loadBattleModerationEvidence } from "@/libs/moderation/sources";
 import { buildModBotStats } from "@/libs/moderation/stats";
 import { getAdditionalContext } from "@/libs/moderator";
+import { conversationReadRestriction } from "@/libs/parentalControls";
 import { getServerPusher } from "@/libs/pusher";
 import { buildReportStatistics } from "@/libs/reportStatistics";
 import { buildStaffReviewOverview } from "@/libs/staffReviews";
 import {
+  fetchPrivateConversationSenders,
   findConversationCommentById,
   findConversationForGetConvo,
   findSupportTicketForConversation,
@@ -34,6 +36,7 @@ import {
   markConversationCommentReported,
   markForumPostReported,
 } from "@/queries/moderator";
+import { fetchCommunicationPolicies } from "@/queries/parentalControls";
 import { deleteUserNindo, fetchUser } from "@/queries/profile";
 import {
   clearUserBanWithoutActiveReport,
@@ -333,9 +336,10 @@ export const reportsRouter = createTRPCRouter({
             };
           }
           case "conversation_comment": {
-            const [commentData, viewer] = await Promise.all([
+            const [commentData, viewer, policies] = await Promise.all([
               findConversationCommentById(ctx.drizzle, input.system_id),
               fetchUser(ctx.drizzle, ctx.userId),
+              fetchCommunicationPolicies(ctx.drizzle, [ctx.userId]),
             ]);
             if (!commentData?.conversationId)
               return { infraction: undefined, context: [] };
@@ -343,16 +347,28 @@ export const reportsRouter = createTRPCRouter({
               ctx.drizzle,
               commentData.conversationId,
             );
-            const linkedTicket =
+            const [linkedTicket, senders] = await Promise.all([
               sourceConversation?.isStaffAvailable &&
               !canViewConversation(sourceConversation, ctx.userId, viewer.role)
-                ? await findSupportTicketForConversation(
+                ? findSupportTicketForConversation(ctx.drizzle, sourceConversation)
+                : undefined,
+              sourceConversation &&
+              !sourceConversation.isPublic &&
+              !sourceConversation.isStaffAvailable
+                ? fetchPrivateConversationSenders(
                     ctx.drizzle,
-                    sourceConversation,
+                    ctx.userId,
+                    sourceConversation.id,
                   )
-                : undefined;
+                : [],
+            ]);
             if (
               !sourceConversation ||
+              conversationReadRestriction(
+                policies[0],
+                sourceConversation,
+                senders.map((sender) => sender.userId),
+              ) ||
               !canViewConversation(
                 {
                   ...sourceConversation,

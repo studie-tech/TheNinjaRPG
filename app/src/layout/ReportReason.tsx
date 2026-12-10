@@ -14,7 +14,7 @@ type InfractionData = {
   moderationOutcome?: string;
   moderationDecision?: ModerationDecision;
   moderationReview?: { decision: ModerationDecision; observedAt: string };
-  moderationEvidence?: { observedAt?: string };
+  moderationEvidence?: { observedAt?: string; sourceObservedAt?: string };
 };
 
 const ParsedReportJson: React.FC<{
@@ -34,6 +34,7 @@ const ParsedReportJson: React.FC<{
   const assessmentObservedAt =
     infraction?.moderationReview?.observedAt ??
     infraction?.moderationEvidence?.observedAt;
+  const sourceObservedAt = infraction?.moderationEvidence?.sourceObservedAt;
   return (
     <div>
       <b>Report Reason:</b> {parseHtml(props.report.reason)}
@@ -83,7 +84,12 @@ const ParsedReportJson: React.FC<{
           <b>AI assessment:</b>
           {assessmentObservedAt && (
             <p className="text-muted-foreground text-sm">
-              Evidence as of: {new Date(assessmentObservedAt).toLocaleString()}
+              Review cutoff: {new Date(assessmentObservedAt).toLocaleString()}
+            </p>
+          )}
+          {sourceObservedAt && (
+            <p className="text-muted-foreground text-sm">
+              Source captured: {new Date(sourceObservedAt).toLocaleString()}
             </p>
           )}
           <p>

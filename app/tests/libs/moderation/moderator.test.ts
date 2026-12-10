@@ -11,6 +11,22 @@ import { moderationDecisionSchema } from "@/validators/moderation";
 
 afterEach(() => vi.restoreAllMocks());
 
+it("keeps neighboring images supplementary when the reported image itself is unavailable", async () => {
+  const generate = vi.spyOn(ai, "generateText");
+  const evidence = buildModerationEvidence({
+    system: "concept_art",
+    infraction: { image: "https://external.example/unsupported.png" },
+  });
+  evidence.images.push({
+    url: "https://uploadthing.b-cdn.net/f/neighbor.webp",
+    origin: "conversation",
+    sourceId: "neighbor",
+  });
+  const result = await generateModerationDecision({} as DrizzleClient, evidence);
+  expect(result.decision.outcome).toBe("INSUFFICIENT_EVIDENCE");
+  expect(generate).not.toHaveBeenCalled();
+});
+
 describe("classifyNsfwImage", () => {
   it("fails closed when strict image moderation returns no result", async () => {
     vi.spyOn(Moderations.prototype, "create").mockImplementation(

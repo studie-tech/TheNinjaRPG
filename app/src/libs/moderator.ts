@@ -121,8 +121,13 @@ export const moderateContent = async (
       });
     const result = moderation.results?.[0];
     if (!result) throw new Error("Moderation returned no result");
-    await updateModerationScanForModerateContent(client, result, scanId);
-    if (!result.flagged) return;
+    await updateModerationScanForModerateContent(
+      client,
+      result,
+      scanId,
+      imagesUnavailable,
+    );
+    if (!result.flagged && !imagesUnavailable) return;
     stage = "decision";
     const observedAt = info.observedAt ?? new Date();
     const [sourceTime, topic] = await Promise.all([
@@ -179,31 +184,41 @@ export const moderateContent = async (
         "Image screening failed; attached images are not inspected and require human verification.",
       );
     }
-    const { decision, aiInterpretation } = await generateModerationDecision(
-      client,
-      evidence,
-    );
+    const { decision, aiInterpretation } =
+      imagesUnavailable && !result.flagged
+        ? {
+            decision: {
+              outcome: "INSUFFICIENT_EVIDENCE" as const,
+              reasoning:
+                "Text screening found no flag, but image screening failed; staff must verify the attached images.",
+              missingEvidence: ["Inspect the unavailable image attachments"],
+            },
+            aiInterpretation:
+              "Image screening incomplete; human verification required.",
+          }
+        : await generateModerationDecision(client, evidence);
     // The category audit is recorded only for flagged content.
-    await insertAutomatedModeration(client, {
-      userId,
-      content,
-      relationType,
-      categories: {
-        sexual: result.categories.sexual,
-        sexual_minors: result.categories["sexual/minors"],
-        harassment: result.categories.harassment,
-        harassment_threatening: result.categories["harassment/threatening"],
-        hate: result.categories.hate,
-        hate_threatening: result.categories["hate/threatening"],
-        illicit: result.categories.illicit ?? false,
-        illicit_violent: result.categories["illicit/violent"] ?? false,
-        self_harm: result.categories["self-harm"],
-        self_harm_intent: result.categories["self-harm/intent"],
-        self_harm_instructions: result.categories["self-harm/instructions"],
-        violence: result.categories.violence,
-        violence_graphic: result.categories["violence/graphic"],
-      },
-    });
+    if (result.flagged)
+      await insertAutomatedModeration(client, {
+        userId,
+        content,
+        relationType,
+        categories: {
+          sexual: result.categories.sexual,
+          sexual_minors: result.categories["sexual/minors"],
+          harassment: result.categories.harassment,
+          harassment_threatening: result.categories["harassment/threatening"],
+          hate: result.categories.hate,
+          hate_threatening: result.categories["hate/threatening"],
+          illicit: result.categories.illicit ?? false,
+          illicit_violent: result.categories["illicit/violent"] ?? false,
+          self_harm: result.categories["self-harm"],
+          self_harm_intent: result.categories["self-harm/intent"],
+          self_harm_instructions: result.categories["self-harm/instructions"],
+          violence: result.categories.violence,
+          violence_graphic: result.categories["violence/graphic"],
+        },
+      });
     stage = "report";
     if (decision.outcome !== "REPORT_CLEARED") {
       reportId = await insertUserReport(client, {
@@ -306,7 +321,7 @@ export const generateModerationDecision = async (
   const hasPrimaryEvidence =
     evidence.surface === "battle_log"
       ? !!evidence.battle?.actions.length
-      : evidence.images.length > 0 ||
+      : evidence.images.some((image) => image.origin !== "conversation") ||
         Object.entries(evidence.target).some(
           ([key, value]) =>
             !key.endsWith("Markup") &&

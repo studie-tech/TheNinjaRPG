@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
 import { TRPCClientError } from "@trpc/client";
+import { getQueryKey } from "@trpc/react-query";
+import type { PropsWithChildren } from "react";
 import { useController } from "react-hook-form";
 import * as client from "@/app/_trpc/client";
 import { TERR_BOT_ID } from "@/drizzle/constants";
+import { useReportCacheUpdate } from "@/hooks/useReportCacheUpdate";
 import * as Confirm from "@/layout/Confirm";
 import * as ContentBox from "@/layout/ContentBox";
 import * as Post from "@/layout/Post";
@@ -72,6 +82,7 @@ const setup = (isSubject = false) => {
         infraction: isSubject
           ? {}
           : {
+              moderationEvidence: { sourceObservedAt: "2026-12-10T08:00:00Z" },
               moderationReview: {
                 observedAt,
                 decision: { reasoning, outcome: "REPORT_CLEARED", missingEvidence: [] },
@@ -129,7 +140,12 @@ it("loads a completed background review on demand and preserves the staff draft"
   await view.findByText("Completed private reassessment");
   expect(
     view.getByText(
-      `Evidence as of: ${new Date("2026-12-10T10:00:00Z").toLocaleString()}`,
+      `Review cutoff: ${new Date("2026-12-10T10:00:00Z").toLocaleString()}`,
+    ),
+  ).toBeTruthy();
+  expect(
+    view.getByText(
+      `Source captured: ${new Date("2026-12-10T08:00:00Z").toLocaleString()}`,
     ),
   ).toBeTruthy();
   expect((draft as HTMLTextAreaElement).value).toBe(
@@ -176,4 +192,36 @@ it("does not offer private review controls to the reported account", async () =>
   });
   expect(view.queryByRole("button", { name: "Refresh AI review" })).toBeNull();
   expect(view.queryByText("Initial private assessment")).toBeNull();
+});
+
+it("reconciles embedded related-case statuses across cached report details and keeps discussion scoped", async () => {
+  const detailA = getQueryKey(testApi.reports.get, { id: "A" }, "query");
+  const detailB = getQueryKey(testApi.reports.get, { id: "B" }, "query");
+  const discussionA = getQueryKey(
+    testApi.comments.getReportComments,
+    { id: "A" },
+    "query",
+  );
+  const discussionB = getQueryKey(
+    testApi.comments.getReportComments,
+    { id: "B" },
+    "query",
+  );
+  for (const key of [detailA, detailB, discussionA, discussionB])
+    queryClient.setQueryData(key, {});
+  const { result } = renderHook(() => useReportCacheUpdate(), {
+    wrapper: ({ children }: PropsWithChildren) => (
+      <TrpcTestProviders
+        client={fakeTrpcClient(async () => null)}
+        queryClient={queryClient}
+      >
+        {children}
+      </TrpcTestProviders>
+    ),
+  });
+  await act(() => result.current.refreshAfterMutation("B", true));
+  expect(queryClient.getQueryState(detailA)?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(detailB)?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(discussionA)?.isInvalidated).toBe(false);
+  expect(queryClient.getQueryState(discussionB)?.isInvalidated).toBe(true);
 });

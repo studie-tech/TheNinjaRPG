@@ -46,14 +46,15 @@ export const updateModerationScanForModerateContent = (
   client: Pick<DrizzleClient, "update">,
   result: Pick<Moderation, "flagged" | "category_scores">,
   scanId: string,
+  imagesUnavailable = false,
 ) =>
   client
     .update(moderationScan)
     .set({
       flagged: result.flagged,
       categoryScores: { ...result.category_scores },
-      outcome: result.flagged ? "CHECKING" : "GATE_CLEAR",
-      completedAt: result.flagged ? null : new Date(),
+      outcome: result.flagged || imagesUnavailable ? "CHECKING" : "GATE_CLEAR",
+      completedAt: result.flagged || imagesUnavailable ? null : new Date(),
     })
     .where(eq(moderationScan.id, scanId));
 
@@ -254,7 +255,7 @@ export const listBattleActionsForModeration = (
       description: battleAction.description,
     })
     .from(battleAction)
-    .where(eq(battleAction.battleId, battleId))
+    .where(and(eq(battleAction.battleId, battleId), ne(battleAction.actionId, "start")))
     .orderBy(
       desc(battleAction.battleRound),
       desc(battleAction.battleVersion),

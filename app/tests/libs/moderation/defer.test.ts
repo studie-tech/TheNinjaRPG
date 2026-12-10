@@ -178,17 +178,20 @@ it.each(["prediction", "reassessment"] as const)(
       createdAt: new Date(),
     } as never);
     const failure = new Error("SQL params: private-account-investigation");
-    vi.spyOn(reportQueries, "updateUserReportForCreate").mockRejectedValue(
-      failure as never,
-    );
-    vi.spyOn(reportQueries, "updateUserReportReassessment").mockRejectedValue(
-      failure as never,
-    );
+    const predictionWrite = vi
+      .spyOn(reportQueries, "updateUserReportForCreate")
+      .mockRejectedValue(failure as never);
+    const reassessmentWrite = vi
+      .spyOn(reportQueries, "updateUserReportReassessment")
+      .mockRejectedValue(failure as never);
     const capture = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
     vi.spyOn(Sentry, "flush").mockResolvedValue(true);
     if (operation === "prediction") deferReportPrediction(client, evidence, "report");
     else deferReportReassessment(client, "report");
     await callbacks[0]!();
+    expect(
+      operation === "prediction" ? predictionWrite : reassessmentWrite,
+    ).toHaveBeenCalledTimes(1);
     const captured = capture.mock.calls[0]?.[0] as Error;
     expect(captured).not.toBe(failure);
     expect(captured.message).not.toContain("private-account-investigation");

@@ -11,6 +11,7 @@ import {
   MODERATION_RELATED_BAN_LIMIT,
   MODERATION_RESPONSE_LIMIT,
   MODERATION_SUPPORT_LIMIT,
+  SupportTicketCategories,
 } from "@/drizzle/constants";
 import type { ModerationEvidence } from "@/libs/moderation/evidence";
 import {
@@ -24,6 +25,7 @@ import {
   listModerationNetworkSources,
   listModerationRetainedSanctions,
   listModerationSanctionCases,
+  listModerationSupportChanges,
   listModerationSupportReplies,
   listModerationSupportSources,
 } from "@/queries/moderationAccounts";
@@ -38,7 +40,7 @@ const limitations = [
   "Identity sources are read independently; a concurrent link change can leave an association unavailable in this snapshot. Missing associations do not establish separate ownership.",
   "Account history is bounded and retained records are incomplete; omitted records are not a clean record or a complete strike count.",
   "A verified shared Discord association is not proof of the same human or misconduct; up to two accounts are permitted. Past links need not represent current ownership.",
-  "Shared networks are circumstantial: households, VPNs and public connections can be shared. Observations record the latest retained use, not first use or simultaneous use.",
+  "Shared networks are circumstantial: households, VPNs and public connections can be shared. Observations record the latest retained use, not first use or simultaneous use. A use after the cutoff can overwrite an earlier observation and hide an earlier match; no match is not proof of separate networks.",
   "Only retained verified Discord associations and recent valid network observations are checked; verified email and other OAuth identities are not checked. Undated last-IP fields are not used.",
   "Cases revised after the observation cutoff are omitted because prior states cannot be reconstructed. Staff decision reasons are redacted excerpts, not authoritative policy or complete case files.",
   "Retained deleted-account sanctions expire and are not additional offenses when carried over. Their retained sanction end reflects current unversioned state, not a reconstruction at the cutoff. Confirm ownership, timing and the original case before concluding ban evasion.",
@@ -120,7 +122,7 @@ export const loadModerationAccountContext = async (
     .slice(0, MODERATION_IDENTITY_LIMIT)
     .filter((row) => isIP(row.ip));
   const ips = [...new Set(validNetworks.map((row) => row.ip))];
-  const [currentPeers, pastPeers, networkPeers, retained, responses, ticketReplies] =
+  const [currentPeers, pastPeers, networkPeers, retained, responses, ticketChanges] =
     await Promise.all([
       discordIds.length
         ? listModerationDiscordPeers(client, userId, discordIds, until)
@@ -150,18 +152,44 @@ export const loadModerationAccountContext = async (
               ...(options.excludeReportId ? [options.excludeReportId] : []),
             ],
             until,
+            options.excludeReportId,
           )
         : [],
       tickets.length
-        ? listModerationSupportReplies(
+        ? listModerationSupportChanges(
             client,
-            tickets
-              .slice(0, MODERATION_SUPPORT_LIMIT)
-              .map((ticket) => ticket.conversationId),
+            tickets.slice(0, MODERATION_SUPPORT_LIMIT).map((ticket) => ticket.id),
             until,
           )
         : [],
     ]);
+  const eligibleTickets = tickets
+    .slice(0, MODERATION_SUPPORT_LIMIT)
+    .filter((ticket) => {
+      const changes = ticketChanges.filter((change) => change.ticketId === ticket.id);
+      // A changed ticket without retained activities cannot establish its earlier category.
+      if (
+        ticket.updatedAt > until &&
+        (!changes.length || ticketChanges.length > MODERATION_RESPONSE_LIMIT)
+      )
+        return false;
+      let category: string = ticket.category;
+      let previousAt: number | undefined;
+      for (const change of changes.filter(
+        (change) => change.action === "CATEGORY_CHANGED",
+      )) {
+        if (
+          !change.oldValue ||
+          !SupportTicketCategories.some((value) => value === change.oldValue) ||
+          change.newValue !== category ||
+          previousAt === +change.createdAt
+        )
+          return false;
+        category = change.oldValue;
+        previousAt = +change.createdAt;
+      }
+      return ["MODERATION_SUPPORT", "ACCOUNT_ISSUE"].includes(category);
+    });
   const related = new Map<string, RelatedAccount>();
   const add = (accountId: string, createdAt: Date | null, signal: AccountSignal) => {
     let entry = related.get(accountId);
@@ -215,15 +243,24 @@ export const loadModerationAccountContext = async (
     });
   // Verified associations are inserted first so high-volume shared networks cannot crowd them out.
   const accounts = [...related.values()].slice(0, MODERATION_RELATED_ACCOUNT_LIMIT);
-  const relatedBans = accounts.length
-    ? await listModerationSanctionCases(
-        client,
-        accounts.map((account) => account.accountId),
-        since,
-        until,
-        { ...options, activeBansOnly: true },
-      )
-    : [];
+  const [relatedBans, ticketReplies] = await Promise.all([
+    accounts.length
+      ? listModerationSanctionCases(
+          client,
+          accounts.map((account) => account.accountId),
+          since,
+          until,
+          { ...options, activeBansOnly: true },
+        )
+      : [],
+    eligibleTickets.length
+      ? listModerationSupportReplies(
+          client,
+          eligibleTickets.map((ticket) => ticket.conversationId),
+          until,
+        )
+      : [],
+  ]);
   for (const ban of relatedBans.slice(0, MODERATION_RELATED_BAN_LIMIT))
     if (ban.userId) related.get(ban.userId)?.activeBans.push(summarizeCase(ban, until));
   const ownCases = cases.slice(0, MODERATION_ACCOUNT_CASE_LIMIT);
@@ -250,7 +287,7 @@ export const loadModerationAccountContext = async (
         at: entry.createdAt.toISOString(),
         excerpt: redactStaffReason(entry.text),
       })),
-      supportTickets: tickets.slice(0, MODERATION_SUPPORT_LIMIT).map((ticket) => ({
+      supportTickets: eligibleTickets.map((ticket) => ({
         id: ticket.id,
         createdAt: ticket.createdAt.toISOString(),
         status: ticket.updatedAt <= until ? ticket.status : "unavailable_at_cutoff",
@@ -280,12 +317,14 @@ export const loadModerationAccountContext = async (
         "Current author roles do not verify their role at the time of a reply. Internal staff-only notes and external Discord tickets are not supplied.",
         "Approved household arrangements, individual exceptions and strike removals have no structured registry in these sources. Missing disclosure or approval is unknown, not evidence against the subject.",
         "Replies arriving after this snapshot are not yet visible. A new report reply schedules a separate reassessment; the original prediction remains unchanged.",
+        "Support eligibility uses retained category changes at the cutoff. Tickets with unavailable or contradictory category history are omitted; missing tickets do not establish that no disclosure exists.",
       ],
       truncated:
         clearedCases.length > MODERATION_ACCOUNT_CASE_LIMIT ||
         responses.length > MODERATION_RESPONSE_LIMIT ||
         tickets.length > MODERATION_SUPPORT_LIMIT ||
-        ticketReplies.length > MODERATION_RESPONSE_LIMIT,
+        ticketReplies.length > MODERATION_RESPONSE_LIMIT ||
+        ticketChanges.length > MODERATION_RESPONSE_LIMIT,
     },
     relatedAccounts: accounts,
     retainedSanctions: retained
@@ -374,19 +413,22 @@ const redactStaffReason = (value: string) => {
     .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email removed]")
     .replace(/\b\d{15,22}\b/g, "[external id removed]")
     .replace(
-      /\[[a-fA-F0-9:.%_-]+\](?::\d+)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|[a-zA-Z0-9:.%_-]+/g,
+      /\[[a-fA-F0-9:.%_-]+\](?::\d+)?|(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?/g,
       (candidate) => {
-        const ipv4 = candidate.split(":")[0] ?? "";
         const address = candidate.startsWith("[")
           ? candidate.slice(1, candidate.indexOf("]"))
-          : isIP(ipv4) === 4
-            ? ipv4
-            : candidate.replace(/^\.+|\.+$/g, "");
+          : (candidate.split(":")[0] ?? "");
         return isIP(address.split("%")[0] ?? "")
           ? "[network address removed]"
           : candidate;
       },
-    );
+    )
+    .replace(/[a-zA-Z0-9:.%_-]+/g, (candidate) => {
+      const address = candidate.replace(/^\.+|\.+$/g, "");
+      return isIP(address.split("%")[0] ?? "")
+        ? "[network address removed]"
+        : candidate;
+    });
   return { text: text.slice(0, MODERATION_ACCOUNT_REASON_LIMIT), isExcerpt: true };
 };
 
