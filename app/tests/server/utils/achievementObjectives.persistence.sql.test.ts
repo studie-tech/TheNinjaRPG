@@ -88,6 +88,8 @@ describeWithDatabase("achievement persistence through sparse quest updates", () 
         questData: [
           QuestTracker.parse({
             id: achievementId,
+            // Persisted progress starts before the definition's placeholder clock.
+            startAt: "2024-01-01T00:00:00.000Z",
             goals: tasks.map((task) => ({
               id: task,
               value: CombatActivityTasks.some((activity) => activity === task) ? 4 : 10,
