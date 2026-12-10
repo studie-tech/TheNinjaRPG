@@ -3,6 +3,7 @@ import {
   asc,
   desc,
   eq,
+  exists,
   gte,
   isNotNull,
   isNull,
@@ -80,52 +81,40 @@ export const setStaffAuditAssets = (
     .set({ assets: staffAuditAssetsSchema.parse(assets) })
     .where(and(eq(staffAudit.id, id), sql`${staffAudit.appliedAt} IS NULL`));
 
-/** List live identities appearing as staff in committed public receipts, including former staff. */
+/** Start from tracked staff identities so subject discovery does not scan the receipt history. */
 export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select">) => {
-  const columns = {
-    userId: userData.userId,
-    username: userData.username,
-    role: userData.role,
-    staffAccount: userData.staffAccount,
-  };
-  const committed = isNotNull(staffAudit.appliedAt);
+  const committedPublic = and(
+    eq(staffAudit.isPublic, true),
+    isNotNull(staffAudit.appliedAt),
+  );
   return client
-    .select(columns)
-    .from(staffAudit)
-    .innerJoin(userData, eq(userData.userId, staffAudit.actorId))
+    .select({
+      userId: userData.userId,
+      username: userData.username,
+      role: userData.role,
+      staffAccount: userData.staffAccount,
+    })
+    .from(userData)
     .where(
       and(
-        committed,
+        eq(userData.staffAuditTracked, true),
         or(
-          ne(staffAudit.actorRole, "USER"),
-          eq(staffAudit.actorStaffAccount, true),
-          ne(userData.role, "USER"),
-          eq(userData.staffAccount, true),
-          eq(userData.staffAuditTracked, true),
+          exists(
+            client
+              .select({ id: staffAudit.id })
+              .from(staffAudit)
+              .where(and(eq(staffAudit.actorId, userData.userId), committedPublic)),
+          ),
+          exists(
+            client
+              .select({ id: staffAudit.id })
+              .from(staffAudit)
+              .where(and(eq(staffAudit.targetId, userData.userId), committedPublic)),
+          ),
         ),
       ),
     )
-    .union(
-      client
-        .select(columns)
-        .from(staffAudit)
-        .innerJoin(userData, eq(userData.userId, staffAudit.targetId))
-        .where(
-          and(
-            committed,
-            or(
-              ne(staffAudit.targetRole, "USER"),
-              eq(staffAudit.targetStaffAccount, true),
-              // Appointment receipts snapshot the recipient before the role is granted.
-              eq(staffAudit.kind, "STAFF_APPOINTMENT"),
-              ne(userData.role, "USER"),
-              eq(userData.staffAccount, true),
-              eq(userData.staffAuditTracked, true),
-            ),
-          ),
-        ),
-    )
-    .orderBy(asc(sql`username`), asc(sql`userId`));
+    .orderBy(asc(userData.username), asc(userData.userId));
 };
 
 /** Public projection never selects private reasons, account linkage, balances or credentials. */

@@ -3,7 +3,11 @@ import { eq, sql } from "drizzle-orm";
 import { staffAudit, userData } from "@/drizzle/schema";
 import { trackForumPrivilegeParticipants } from "@/queries/forum";
 import { updateUserDataForUpdateUser } from "@/queries/profile";
-import { completeStaffAudit, listPublicStaffAudit } from "@/queries/staffAudit";
+import {
+  completeStaffAudit,
+  listPublicStaffAudit,
+  listPublicStaffAuditSubjects,
+} from "@/queries/staffAudit";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { insertUsers } from "../../../setup/factories";
 import {
@@ -72,12 +76,16 @@ describeWithDatabase("materialized staff audit visibility", () => {
       const db = await getTestDatabase();
       const id = await history();
       expect(await listPublicStaffAudit(db, { limit: 20 })).toHaveLength(0);
+      expect(await listPublicStaffAuditSubjects(db)).toEqual([]);
       expect(
         (await profile(staffAccount ? "USER" : "CONTENT", staffAccount)).rowsAffected,
       ).toBeGreaterThan(0);
       expect(
         (await listPublicStaffAudit(db, { limit: 20 })).map((row) => row.id),
       ).toContain(id);
+      expect(
+        (await listPublicStaffAuditSubjects(db)).map((row) => row.userId),
+      ).toContain("appointee");
       await profile("USER");
       expect(
         (await db.query.userData.findFirst({ where: eq(userData.userId, "appointee") }))
@@ -86,6 +94,9 @@ describeWithDatabase("materialized staff audit visibility", () => {
       expect(
         (await listPublicStaffAudit(db, { limit: 20 })).map((row) => row.id),
       ).toContain(id);
+      expect(
+        (await listPublicStaffAuditSubjects(db)).map((row) => row.userId),
+      ).toContain("appointee");
     },
   );
   it("keeps a transfer admitted before promotion discoverable when it commits afterward", async () => {
@@ -156,5 +167,9 @@ describeWithDatabase("materialized staff audit visibility", () => {
       (await db.query.staffAudit.findFirst({ where: eq(staffAudit.id, pending!) }))
         ?.appliedAt,
     ).toBeNull();
+    expect((await listPublicStaffAuditSubjects(db)).map((row) => row.userId)).toEqual([
+      "appointee",
+      "other",
+    ]);
   });
 });

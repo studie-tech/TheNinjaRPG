@@ -16,7 +16,10 @@ import {
   userJutsu,
 } from "@/drizzle/schema";
 import * as moderator from "@/libs/moderator";
-import { listPublicStaffAudit } from "@/queries/staffAudit";
+import {
+  listPublicStaffAudit,
+  listPublicStaffAuditSubjects,
+} from "@/queries/staffAudit";
 import { bloodlineRouter } from "@/server/api/routers/bloodline";
 import { forumRouter } from "@/server/api/routers/forum";
 import { jutsuRouter } from "@/server/api/routers/jutsu";
@@ -280,6 +283,10 @@ describeWithDatabase("staff privilege receipt atomicity", () => {
         (row) => row.kind === "FORUM_PERMISSION" && row.actorRole === "USER",
       ),
     ).toBe(true);
+    expect((await listPublicStaffAuditSubjects(db)).map((row) => row.userId)).toEqual([
+      "delegated-recipient",
+      "privilege-player",
+    ]);
   });
 
   it("does not grant link reputation or publish a receipt after the actor is retired", async () => {

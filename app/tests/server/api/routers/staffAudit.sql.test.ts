@@ -196,6 +196,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect(
       (await caller.getEvents({ participantId: "player" })).data.map((row) => row.id),
     ).toContain(before!);
+    expect((await caller.getSubjects()).map((row) => row.userId)).toContain("player");
     const during = await prepareStaffAudit(db, {
       actorId: "player",
       targetId: "player",
@@ -210,6 +211,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect(
       (await caller.getEvents({ participantId: "player" })).data.map((row) => row.id),
     ).toContain(before!);
+    expect((await caller.getSubjects()).map((row) => row.userId)).toContain("player");
   });
   it("attributes confirmed fulfillment to the system without resurrecting a deleted buyer", async () => {
     const db = await getTestDatabase();
@@ -296,7 +298,7 @@ describeWithDatabase("public committed staff audit", () => {
     await completeStaffAudit(db, outgoing!);
     await db
       .update(userData)
-      .set({ staffAccount: true })
+      .set({ staffAccount: true, staffAuditTracked: true })
       .where(eq(userData.userId, "other"));
     const incoming = await prepareStaffAudit(db, {
       actorId: "player",
@@ -312,7 +314,7 @@ describeWithDatabase("public committed staff audit", () => {
       changes: [],
     });
     await completeStaffAudit(db, privateId!);
-    // Current labels follow a renamed character; qualification uses its recorded staff role.
+    // Current labels follow a renamed character; the tracked marker survives demotion.
     await db
       .update(userData)
       .set({ role: "USER", username: "FormerStaff" })
@@ -334,6 +336,36 @@ describeWithDatabase("public committed staff audit", () => {
       "other",
     ]);
   });
+  it("excludes tracked identities without a committed public receipt", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      { userId: "pending-only", role: "CONTENT" },
+      { userId: "private-only", staffAuditTracked: true },
+      { userId: "no-receipts", role: "OWNER" },
+    ]);
+    const pending = await prepareStaffAudit(db, {
+      actorId: "pending-only",
+      targetId: "pending-only",
+      kind: "PROFILE_EDIT",
+      changes: [],
+    });
+    const privateId = await prepareStaffAudit(db, {
+      actorId: "private-only",
+      targetId: "private-only",
+      kind: "REWARD_GRANT",
+      changes: [],
+    });
+    await db
+      .update(staffAudit)
+      .set({ isPublic: false })
+      .where(eq(staffAudit.id, privateId!));
+    await completeStaffAudit(db, privateId!);
+    expect(await (await publicCaller()).getSubjects()).toEqual([]);
+    await completeStaffAudit(db, pending!);
+    expect(
+      (await (await publicCaller()).getSubjects()).map((row) => row.userId),
+    ).toEqual(["pending-only"]);
+  });
   it("includes a current appointee whose public receipt predates the promotion", async () => {
     const db = await getTestDatabase();
     const id = await prepareStaffAudit(db, {
@@ -346,7 +378,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect((await db.query.staffAudit.findFirst())?.targetRole).toBe("USER");
     await db
       .update(userData)
-      .set({ role: "CONTENT" })
+      .set({ role: "CONTENT", staffAuditTracked: true })
       .where(eq(userData.userId, "player"));
     expect(
       (await (await publicCaller()).getSubjects()).map((value) => value.userId),

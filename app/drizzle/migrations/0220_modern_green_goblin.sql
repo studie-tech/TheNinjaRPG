@@ -30,6 +30,7 @@ CREATE INDEX `StaffAudit_actor_applied_idx` ON `StaffAudit` (`actorId`,`appliedA
 CREATE INDEX `StaffAudit_target_applied_idx` ON `StaffAudit` (`targetId`,`appliedAt`);
 CREATE INDEX `StaffAudit_correlation_idx` ON `StaffAudit` (`correlationId`);
 CREATE INDEX `StaffAudit_source_idx` ON `StaffAudit` (`sourceId`);
+CREATE INDEX `UserData_staffAuditTracked_idx` ON `UserData` (`staffAuditTracked`);
 -- Preserve public audit eligibility for staff already present when the ledger is installed.
 UPDATE `UserData` SET `staffAuditTracked` = true WHERE `role` <> 'USER' OR `staffAccount` = true
  OR `userId` IN (SELECT `actorId` FROM `StaffAudit` WHERE `appliedAt` IS NOT NULL AND (`actorRole` <> 'USER' OR `actorStaffAccount` = true)

@@ -3661,6 +3661,9 @@ export const userData = mysqlTable(
       rankIdx: index("UserData_rank_idx").on(table.rank),
       isElderIdx: index("UserData_isElder_idx").on(table.isElder),
       roleIdx: index("UserData_role_idx").on(table.role),
+      staffAuditTrackedIdx: index("UserData_staffAuditTracked_idx").on(
+        table.staffAuditTracked,
+      ),
       clanIdIdx: index("UserData_clanId_idx").on(table.clanId),
       anbuIdIdx: index("UserData_anbuId_idx").on(table.anbuId),
       questPartyIdIdx: index("UserData_questPartyId_idx").on(table.questPartyId),
