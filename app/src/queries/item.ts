@@ -750,22 +750,17 @@ export const selectEvoSiblingCountForUpdate = (
 
 /** Update an item while its explicit character design and evolution guards remain valid. */
 export const updateItemForUpdate = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   input: { data: import("@/validators/combat").ZodItemType; id: string },
   evolutionUpdateGuards: SQL<unknown>[],
-  audit?: ContentAuditReceipt,
+  audit: ContentAuditReceipt,
 ) => {
   const where = and(
     eq(item.id, input.id),
     characterDesignAssignmentGuard(input.data.characterProfile),
     ...evolutionUpdateGuards,
   );
-  return audit
-    ? updateContentWithAudit(client, item, input.data, where, audit)
-    : client
-        .update(item)
-        .set({ ...input.data, updatedAt: new Date() })
-        .where(where);
+  return updateContentWithAudit(client, item, input.data, where, audit);
 };
 
 /** Build the `craftingRequirement` deletion for `update`, using predicates on `craftItemId`. */

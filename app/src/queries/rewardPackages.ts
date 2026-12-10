@@ -36,25 +36,20 @@ export const findRewardPackageForSavePackage = (
 
 /** Build the `rewardPackage` update for `savePackage`, setting `updatedAt`, using predicates on `id`. */
 export const updateRewardPackageForSavePackage = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   input: {
     data: z.infer<typeof RewardPackageValidator>;
   },
   id: string,
-  audit?: ContentAuditReceipt,
+  audit: ContentAuditReceipt,
 ) =>
-  audit
-    ? updateContentWithAudit(
-        client,
-        rewardPackage,
-        input.data,
-        eq(rewardPackage.id, id),
-        audit,
-      )
-    : client
-        .update(rewardPackage)
-        .set({ ...input.data, updatedAt: new Date() })
-        .where(eq(rewardPackage.id, id));
+  updateContentWithAudit(
+    client,
+    rewardPackage,
+    input.data,
+    eq(rewardPackage.id, id),
+    audit,
+  );
 
 /** Build the `rewardPackage` insert for `savePackage`. */
 export const insertRewardPackageForSavePackage = (

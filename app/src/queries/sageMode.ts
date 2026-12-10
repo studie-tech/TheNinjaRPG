@@ -158,20 +158,12 @@ export const findSageModeForUpdate = (
 
 /** Build the `sageMode` update for `update`, using predicates on `id`. */
 export const updateSageModeForUpdate = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   newData: ZodSageModeType,
   input: { id: string },
-  audit?: ContentAuditReceipt,
+  audit: ContentAuditReceipt,
 ) =>
-  audit
-    ? updateContentWithAudit(
-        client,
-        sageMode,
-        newData,
-        eq(sageMode.id, input.id),
-        audit,
-      )
-    : client.update(sageMode).set(newData).where(eq(sageMode.id, input.id));
+  updateContentWithAudit(client, sageMode, newData, eq(sageMode.id, input.id), audit);
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (

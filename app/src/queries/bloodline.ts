@@ -320,26 +320,23 @@ export const insertActionLogForUpdateReskin = (
 
 /** Build the `bloodlineReskin` update for `updateReskin`, using predicates on `id`. */
 export const updateBloodlineReskinForUpdateReskin = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   newData: z.infer<typeof reskinBaseSchema>,
   reskin: { image: string; id: string },
-  audit?: ContentAuditReceipt,
+  audit: ContentAuditReceipt,
 ) => {
   const data = {
     name: newData.name,
     description: newData.description,
     image: newData.image ?? reskin.image,
-    updatedAt: new Date(),
   };
-  return audit
-    ? updateContentWithAudit(
-        client,
-        bloodlineReskin,
-        data,
-        eq(bloodlineReskin.id, reskin.id),
-        audit,
-      )
-    : client.update(bloodlineReskin).set(data).where(eq(bloodlineReskin.id, reskin.id));
+  return updateContentWithAudit(
+    client,
+    bloodlineReskin,
+    data,
+    eq(bloodlineReskin.id, reskin.id),
+    audit,
+  );
 };
 
 /** Build the `actionLog` insert for `updateReskin`. */
@@ -563,7 +560,7 @@ export const findBloodlineForUpdate = (
 
 /** Build the `bloodline` update for `update`, using predicates on `id`. */
 export const updateBloodlineForUpdate = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "execute">,
   newData: Pick<
     Bloodline,
     | "name"
@@ -580,17 +577,9 @@ export const updateBloodlineForUpdate = (
     traits?: undefined | null | string;
   },
   input: { id: string },
-  audit?: ContentAuditReceipt,
+  audit: ContentAuditReceipt,
 ) =>
-  audit
-    ? updateContentWithAudit(
-        client,
-        bloodline,
-        newData,
-        eq(bloodline.id, input.id),
-        audit,
-      )
-    : client.update(bloodline).set(newData).where(eq(bloodline.id, input.id));
+  updateContentWithAudit(client, bloodline, newData, eq(bloodline.id, input.id), audit);
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (
