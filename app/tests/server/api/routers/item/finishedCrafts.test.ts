@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 import { item, userCookingJob, userData, userItem } from "@/drizzle/schema";
+import { isNewItem } from "@/libs/itemsPage";
 import { updateUserItemForFinishCraftingImmediately } from "@/queries/occupation";
 import { itemRouter, splitItemStack } from "@/server/api/routers/item";
 import { occupationRouter } from "@/server/api/routers/occupation";
+import { grantUserItems } from "@/server/utils/itemGrants";
 import {
   joinFinishedCrafts,
   mergeUserItemStacks,
@@ -340,10 +342,15 @@ describeWithDatabase("finished crafts in the backpack", () => {
   });
 
   it("finishing a craft immediately makes it received now", async () => {
-    await insertUserItems([craftedKits(4, 10 * minute)]);
+    const crafted = craftedKits(4, 10 * minute);
+    await insertUserItems([crafted]);
     const db = await getTestDatabase();
     const before = Date.now() - 1000;
-    await updateUserItemForFinishCraftingImmediately(db, { userItemId: "kit-crafted" });
+    await updateUserItemForFinishCraftingImmediately(
+      db,
+      { userItemId: "kit-crafted" },
+      crafted,
+    );
     const [row] = await db
       .select()
       .from(userItem)
@@ -441,6 +448,83 @@ describeWithDatabase("finished crafts in the backpack", () => {
           where: eq(userCookingJob.id, "cooking-receipt"),
         }),
       ).toMatchObject({ finishesAt });
+    },
+  );
+
+  it.each([
+    [true, false],
+    [true, true],
+    [false, true],
+  ] as const)(
+    "rejects stale immediate completion (acknowledged=%s, granted=%s)",
+    async (acknowledged, granted) => {
+      const db = await getTestDatabase();
+      const startedAt = new Date("2026-03-01T00:00:00Z");
+      const finishesAt = new Date(startedAt.getTime() + 1000);
+      const lastVisit = new Date(startedAt.getTime() + 2000);
+      const grantAt = new Date(startedAt.getTime() + 3000);
+      setSystemTime(startedAt);
+      await db
+        .update(userData)
+        .set({ role: "OWNER" })
+        .where(eq(userData.userId, userId));
+      await insertUserItems([craftedKits(1, 1000)]);
+
+      const reachedWrite = deferred();
+      const releaseWrite = deferred();
+      let queueReads = 0;
+      const completion = callerForDatabase(
+        occupationRouter,
+        userId,
+        beforeStatements(
+          overrideQuery(db, "userQueue", {
+            findMany: (read, ...args) => {
+              queueReads += 1;
+              return read(...args);
+            },
+          }),
+          userItem,
+          [
+            async () => {
+              reachedWrite.resolve();
+              await releaseWrite.promise;
+            },
+          ],
+          { when: (values) => "craftingFinishedAt" in values },
+        ),
+      ).finishCraftingImmediately({ userItemId: "kit-crafted" });
+      await reachedWrite.promise;
+      const inventory = await callerFor(itemRouter, userId);
+      let completed: Awaited<typeof completion>;
+      try {
+        setSystemTime(lastVisit);
+        if (acknowledged) await inventory.getUserItemsWithVariants();
+        if (granted) {
+          setSystemTime(grantAt);
+          const grant = await grantUserItems(db, userId, [
+            { itemId: "kit", quantity: 1 },
+          ]);
+          expect(grant.stacks).toHaveLength(1);
+        }
+      } finally {
+        releaseWrite.resolve();
+        completed = await completion;
+      }
+      expect(completed).toEqual({
+        success: false,
+        message: "Crafting item changed, please try again",
+      });
+      expect(queueReads).toBe(0);
+      expect(
+        await db.query.userItem.findFirst({ where: eq(userItem.id, "kit-crafted") }),
+      ).toMatchObject({
+        quantity: granted ? 2 : 1,
+        craftingFinishedAt: acknowledged ? null : finishesAt,
+        receivedAt: granted ? grantAt : finishesAt,
+      });
+      const [row] = await inventory.getUserItemsWithVariants();
+      expect(row?.receivedAt).toEqual(granted ? grantAt : finishesAt);
+      expect(row && isNewItem(row.receivedAt, lastVisit)).toBe(granted);
     },
   );
 

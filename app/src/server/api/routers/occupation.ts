@@ -946,6 +946,10 @@ export const occupationRouter = createTRPCRouter({
       const finished = await updateUserItemForFinishCraftingImmediately(
         ctx.drizzle,
         input,
+        {
+          craftingFinishedAt: craftingItem.craftingFinishedAt,
+          receivedAt: craftingItem.receivedAt,
+        },
       );
       if (finished.rowsAffected !== 1) {
         return errorResponse("Crafting item changed, please try again");
