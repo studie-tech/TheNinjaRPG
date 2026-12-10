@@ -5,6 +5,7 @@ import {
   eq,
   exists,
   gte,
+  inArray,
   isNotNull,
   isNull,
   like,
@@ -14,6 +15,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { staffAudit, storeUserIdAlias, userData } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { StaffAuditInput } from "@/server/utils/staffAudit";
@@ -117,8 +119,11 @@ export const listPublicStaffAuditSubjects = (client: Pick<DrizzleClient, "select
     .orderBy(asc(userData.username), asc(userData.userId));
 };
 
-/** Public projection never selects private reasons, account linkage, balances or credentials. */
-export const listPublicStaffAudit = (
+/**
+ * Page public receipt keys before loading complete facts, keeping owned-copy JSON out of the SQL sort.
+ * The public projection excludes private reasons, account linkage, balances and credentials.
+ */
+export const listPublicStaffAudit = async (
   client: Pick<DrizzleClient, "select">,
   input: {
     participantId?: string;
@@ -131,25 +136,9 @@ export const listPublicStaffAudit = (
   },
 ) => {
   const searchPattern = input.search?.replace(/[\\%_]/g, "\\$&");
-  return client
-    .select({
-      id: staffAudit.id,
-      correlationId: staffAudit.correlationId,
-      kind: staffAudit.kind,
-      sourceId: staffAudit.sourceId,
-      actorId: staffAudit.actorId,
-      targetId: staffAudit.targetId,
-      actorName: staffAudit.actorName,
-      targetName: staffAudit.targetName,
-      actorRole: staffAudit.actorRole,
-      targetRole: staffAudit.targetRole,
-      actorStaffAccount: staffAudit.actorStaffAccount,
-      targetStaffAccount: staffAudit.targetStaffAccount,
-      policyVersion: staffAudit.policyVersion,
-      changes: staffAudit.changes,
-      assets: staffAudit.assets,
-      appliedAt: staffAudit.appliedAt,
-    })
+  const searchedReceipt = alias(staffAudit, "searchedReceipt");
+  const page = await client
+    .select({ id: staffAudit.id, appliedAt: staffAudit.appliedAt })
     .from(staffAudit)
     .where(
       and(
@@ -177,7 +166,13 @@ export const listPublicStaffAudit = (
               like(staffAudit.targetName, `%${searchPattern}%`),
               eq(staffAudit.sourceId, input.search),
               eq(staffAudit.correlationId, input.search),
-              sql`JSON_SEARCH(${staffAudit.assets}, 'one', ${searchPattern}, ${"\\"}, '$[*].definitionId', '$[*].instanceId', '$[*].sourceInstanceId') IS NOT NULL`,
+              // A scalar PK lookup keeps JSON used by the predicate out of MySQL's sort fields too.
+              sql`(${client
+                .select({
+                  match: sql`JSON_SEARCH(${searchedReceipt.assets}, 'one', ${searchPattern}, ${"\\"}, '$[*].definitionId', '$[*].instanceId', '$[*].sourceInstanceId')`,
+                })
+                .from(searchedReceipt)
+                .where(eq(searchedReceipt.id, staffAudit.id))}) IS NOT NULL`,
             )
           : undefined,
         input.cursor
@@ -193,6 +188,47 @@ export const listPublicStaffAudit = (
     )
     .orderBy(desc(staffAudit.appliedAt), desc(staffAudit.id))
     .limit(input.limit + 1);
+  if (page.length === 0) return [];
+
+  // This read depends on the bounded page: sorting complete JSON receipts can exceed MySQL's
+  // sort buffer, while loading payloads first would scan participant history unnecessarily.
+  const rows = await client
+    .select({
+      id: staffAudit.id,
+      correlationId: staffAudit.correlationId,
+      kind: staffAudit.kind,
+      sourceId: staffAudit.sourceId,
+      actorId: staffAudit.actorId,
+      targetId: staffAudit.targetId,
+      actorName: staffAudit.actorName,
+      targetName: staffAudit.targetName,
+      actorRole: staffAudit.actorRole,
+      targetRole: staffAudit.targetRole,
+      actorStaffAccount: staffAudit.actorStaffAccount,
+      targetStaffAccount: staffAudit.targetStaffAccount,
+      policyVersion: staffAudit.policyVersion,
+      changes: staffAudit.changes,
+      assets: staffAudit.assets,
+      appliedAt: staffAudit.appliedAt,
+    })
+    .from(staffAudit)
+    .where(
+      and(
+        inArray(
+          staffAudit.id,
+          page.map((row) => row.id),
+        ),
+        eq(staffAudit.isPublic, true),
+        isNotNull(staffAudit.appliedAt),
+      ),
+    );
+  // Read current identities after any deletion or rename, then restore the database's exact key order
+  // without applying another SQL sort to the wide JSON projection.
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return page.flatMap(({ id }) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
 };
 
 /** Delete account associations without erasing the committed gameplay facts. */
