@@ -97,12 +97,15 @@ export const minigameRouter = createTRPCRouter({
           expiresAt,
         };
       }
-      if (input.renew)
-        await leaveMinigameRun(ctx.drizzle, ctx.userId, input.game, id, true);
+      const ended = input.renew
+        ? await leaveMinigameRun(ctx.drizzle, ctx.userId, input.game, id, true)
+        : undefined;
+      if (ended?.rowsAffected) publishMinigameProtection(ctx.userId, key, true);
       return {
+        ...(ended?.rowsAffected ? getMinigameProtectionUpdate(null, null) : {}),
         success: true,
         message:
-          "Not protected: the run ended, another action ended protection, or combat, recent PvP or war activity prevents it.",
+          "Minigame protection is unavailable: the run ended, another action ended protection, or combat, recent PvP or war activity prevents it.",
         protected: false,
         expiresAt: null,
       };

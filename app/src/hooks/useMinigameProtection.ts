@@ -99,6 +99,7 @@ export const useMinigameProtection = (game: MinigameGame) => {
       const previous = current.current;
       const waiting = entering.current;
       current.current = next;
+      owner.current = null;
       ++sequence.current;
       setSession(next);
       setView(paused);

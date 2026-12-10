@@ -13,6 +13,8 @@ import { env } from "@/env/server.mjs";
 import { encodeCsActions } from "@/libs/chakraStorm/actionLog";
 import { CS_TPS, csNoTraining } from "@/libs/chakraStorm/content";
 import { CS_SIM_VERSION, type CsRunConfig } from "@/libs/chakraStorm/sim";
+import { Pusher } from "@/libs/pusher";
+import { selectProtectedMinigameUsers } from "@/queries/minigame";
 import { chakraStormRouter } from "@/server/api/routers/chakraStorm";
 import { type QuestTrackerType, WinChakraStorm } from "@/validators/objectives";
 import { ObjectiveReward } from "@/validators/rewards";
@@ -166,6 +168,11 @@ describeWithDatabase("chakra storm quest challenges", () => {
   });
 
   it("completes the objective on a survived storm and pays nothing else", async () => {
+    vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    await (await getTestDatabase())
+      .update(userData)
+      .set({ rank: "CHUNIN" })
+      .where(eq(userData.userId, userId));
     await assignChallenge({ stage: "horizon", surviveMinutes: 1 });
     await moveTo(spot);
     const api = await callerFor(chakraStormRouter, userId);
@@ -174,10 +181,16 @@ describeWithDatabase("chakra storm quest challenges", () => {
     const started = await api.startRun({ stage: "horizon", challenge: request });
     seed.mockRestore();
     expect(started.seed).toBe("cs-challenge-0");
+    expect(
+      await selectProtectedMinigameUsers(await getTestDatabase(), [userId]),
+    ).toHaveLength(1);
     const { run, claim } = await playAndClaim(api, started);
     expect(run.state.won).toBe(true);
     const first = await claim();
     expect(first).toMatchObject({ success: true, intelEarned: 0 });
+    expect(
+      await selectProtectedMinigameUsers(await getTestDatabase(), [userId]),
+    ).toHaveLength(0);
     const patched = (first.userPatch?.questData as QuestTrackerType[] | undefined)
       ?.find((tracker) => tracker.id === "cs-quest")
       ?.goals.find((entry) => entry.id === "cs-goal");

@@ -82,7 +82,12 @@ export const prepareActionReadiness = <T extends UserData>(
     where: eq(userData.status, initial.status),
   };
   if (initial.status === "AWAKE") {
-    if (!initial.minigameRunId) return unchanged;
+    if (
+      !initial.minigameRunId ||
+      !initial.minigameProtectionUntil ||
+      initial.minigameProtectionUntil <= now
+    )
+      return unchanged;
     const userPatch = getMinigameProtectionEndPatch();
     return {
       ...unchanged,
