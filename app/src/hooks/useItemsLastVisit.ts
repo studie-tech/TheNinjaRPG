@@ -46,7 +46,7 @@ export const useItemsLastVisit = (
   });
   useEffect(() => {
     if (inventory.isFetching) {
-      fetchStartedAt.current ??= Date.now();
+      if (fetchStartedAt.current === null) fetchStartedAt.current = Date.now();
       return;
     }
     const startedAt = fetchStartedAt.current;
