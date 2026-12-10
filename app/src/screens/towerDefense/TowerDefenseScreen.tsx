@@ -197,8 +197,8 @@ export function TowerDefenseScreen() {
       noRightAlign
       padding={false}
     >
-      <MinigameProtection protection={run.protection} />
       <TowerDefensePlayfield
+        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={TowerDefenseArena}
         appearance={appearance}

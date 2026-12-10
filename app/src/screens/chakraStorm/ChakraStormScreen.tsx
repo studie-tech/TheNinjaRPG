@@ -188,8 +188,8 @@ export function ChakraStormScreen() {
       onBack={run.leave}
       padding={false}
     >
-      <MinigameProtection protection={run.protection} />
       <ChakraStormPlayfield
+        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={ChakraStormArena}
         appearance={appearance}

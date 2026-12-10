@@ -65,6 +65,8 @@ export const TowerDefensePlayfield = (props: {
   guardDialog?: ReactNode;
   /** Leave the run, after any confirmation the host needs. */
   confirmLeave?: (leave: () => void) => void;
+  /** Host controls that remain above the arena in full screen. */
+  stageHeader?: ReactNode;
   /** Shown under a guest's results, such as an invitation to sign in. */
   guestNote?: ReactNode;
   /** Extra content at the bottom of the results, such as a link to the full game. */
@@ -200,7 +202,7 @@ export const TowerDefensePlayfield = (props: {
     <div
       ref={setStageElement}
       className={cn(
-        stage && "bg-background flex flex-col gap-1.5 p-1.5 landscape:flex-row",
+        stage && "bg-background flex flex-col gap-1.5 p-1.5",
         stage &&
           "pt-[max(0.375rem,env(safe-area-inset-top))] pb-[max(0.375rem,env(safe-area-inset-bottom))]",
         isFullscreen && "fixed inset-0 z-[100]",
@@ -210,7 +212,14 @@ export const TowerDefensePlayfield = (props: {
     >
       <PortalContainerContext.Provider value={isFullscreen ? stageElement : null}>
         {props.guardDialog}
-        <div className={stage ? "contents" : undefined}>
+        {props.stageHeader}
+        <div
+          className={
+            stage
+              ? "flex min-h-0 flex-1 flex-col gap-1.5 landscape:flex-row"
+              : undefined
+          }
+        >
           <div
             className={cn(
               "relative overflow-hidden rounded-lg",

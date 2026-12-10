@@ -212,8 +212,8 @@ export function SilentBladeScreen() {
       onBack={run.leave}
       padding={false}
     >
-      <MinigameProtection protection={run.protection} />
       <SilentBladePlayfield
+        stageHeader={<MinigameProtection protection={run.protection} />}
         run={run}
         Arena={SilentBladeArena}
         appearance={appearance}
