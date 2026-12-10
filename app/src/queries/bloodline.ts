@@ -2,7 +2,7 @@
  * Database access for bloodline; authorization and transaction scopes stay in callers.
  */
 import type { SQL } from "drizzle-orm";
-import { and, eq, getTableColumns, gt, gte, isNotNull, or } from "drizzle-orm";
+import { and, eq, gt, gte, isNotNull, or } from "drizzle-orm";
 import { alias, type MySqlUpdateSetSource } from "drizzle-orm/mysql-core";
 import type { z } from "zod";
 import type {
@@ -29,6 +29,7 @@ import {
   userSkill,
 } from "@/drizzle/schema";
 import {
+  auditedColumnAssignments,
   type ContentAuditReceipt,
   updateContentWithAudit,
 } from "@/queries/contentAudit";
@@ -794,10 +795,7 @@ export const updateUserDataForUpdateBloodline = (
     extra?.where,
   );
   if (!receiptId) return client.update(userData).set(values).where(guard);
-  const columns = getTableColumns(userData);
-  const assignments = Object.entries(values)
-    .filter(([, value]) => value !== undefined)
-    .map(([field, value]) => sql`${columns[field as keyof typeof columns]} = ${value}`);
+  const assignments = auditedColumnAssignments(userData, values);
   return client.execute(sql`UPDATE ${userData}
     JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}

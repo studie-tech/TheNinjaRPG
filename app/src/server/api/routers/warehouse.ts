@@ -66,6 +66,7 @@ import {
 import { fetchUserItems } from "@/server/api/routers/item";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { runRewardTasks } from "@/server/utils/concurrency";
 import { grantUserItems } from "@/server/utils/itemGrants";
 import {
   prepareStaffAudit,
@@ -425,9 +426,9 @@ export const warehouseRouter = createTRPCRouter({
           if (auditId) requireStaffAuditWrite(0);
           return null;
         }
-        await Promise.all([
-          addWithdrawnUnits(client, ctx.userId, input.itemId, input.quantity),
-          insertWarehouseLogs(client, [log], now),
+        await runRewardTasks(!!auditId)([
+          () => addWithdrawnUnits(client, ctx.userId, input.itemId, input.quantity),
+          () => insertWarehouseLogs(client, [log], now),
         ]);
         const result = await grantUserItems(
           client,

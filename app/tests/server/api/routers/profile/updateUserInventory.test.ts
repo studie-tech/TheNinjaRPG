@@ -19,13 +19,16 @@ import { clearKageCandidateElderPosition } from "@/queries/kage";
 import * as profileQueries from "@/queries/profile";
 import { completeStaffAudit } from "@/queries/staffAudit";
 import { updateUserDataForLeaveVillage } from "@/queries/village";
-import { profileRouter } from "@/server/api/routers/profile";
+import { applyUserContentChanges, profileRouter } from "@/server/api/routers/profile";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { type UpdateUserInput, updateUserSchema } from "@/validators/user";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
-import { overrideQuery } from "../../../../setup/statements";
+import {
+  oneStatementPerTransaction,
+  overrideQuery,
+} from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -130,6 +133,30 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       level: 9,
       equipped: true,
     });
+  });
+
+  it("sequences audited item and jutsu grants on the transaction session", async () => {
+    const db = await getTestDatabase();
+    const serial = oneStatementPerTransaction(db);
+    const assets = await serial.client.transaction((tx) =>
+      applyUserContentChanges({
+        client: tx,
+        userId: STAFF,
+        deletedJutsuIds: [],
+        deletedItemIds: [],
+        insertedJutsuIds: ["inventory-jutsu"],
+        insertedItemIds: ["inventory-item"],
+        auditSnapshot: { items: [], jutsus: [] },
+      }),
+    );
+    expect(serial.overlaps).toEqual([]);
+    expect(assets).toHaveLength(2);
+    expect(
+      await db.query.userItem.findMany({ where: eq(userItem.userId, STAFF) }),
+    ).toHaveLength(1);
+    expect(
+      await db.query.userJutsu.findMany({ where: eq(userJutsu.userId, STAFF) }),
+    ).toHaveLength(1);
   });
 
   it.each(["HEAD_EVENT", "CODING-ADMIN"] as const)(

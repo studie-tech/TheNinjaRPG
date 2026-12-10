@@ -223,6 +223,7 @@ import {
   protectedProcedure,
   serverError,
 } from "@/server/api/trpc";
+import { queryInTransaction } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   isDeletedStoreUserId,
@@ -767,7 +768,7 @@ export const staffRouter = createTRPCRouter({
           ],
         },
         async (tx, id) => {
-          await Promise.all([
+          await queryInTransaction([
             deleteUserJutsus(tx, user.userId),
             deleteUserItems(tx, user.userId),
             deleteUserQueues(tx, user.userId),
@@ -781,19 +782,18 @@ export const staffRouter = createTRPCRouter({
             ...(user.anbuId !== target.anbuId && target.anbuId
               ? [incrementAnbuMemberCount(tx, target.anbuId)]
               : []),
-            (async () =>
-              requireStaffAuditWrite(
-                (
-                  await updateUserDataForCloneUserForDebug(tx, target, {
-                    userId: ctx.userId,
-                    snapshot: user,
-                  })
-                ).rowsAffected,
-                1,
-              ))(),
           ]);
+          requireStaffAuditWrite(
+            (
+              await updateUserDataForCloneUserForDebug(tx, target, {
+                userId: ctx.userId,
+                snapshot: user,
+              })
+            ).rowsAffected,
+            1,
+          );
           // Insert data
-          await Promise.all([
+          await queryInTransaction([
             ...(targetJutsus.length > 0
               ? [
                   insertUserJutsuForCloneUserForDebug(

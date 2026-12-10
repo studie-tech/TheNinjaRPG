@@ -1,5 +1,6 @@
 import { staffAudit } from "@/drizzle/schema";
 import { nextSnapshotSql } from "@/queries/concurrency";
+import { auditedColumnAssignments } from "@/queries/contentAudit";
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
 import {
   liveStaffAuditParticipantJoins,
@@ -15,7 +16,6 @@ import {
   count,
   desc,
   eq,
-  getTableColumns,
   getTableName,
   gt,
   gte,
@@ -1323,10 +1323,7 @@ export const updateUserDataForUpdateUser = (
       : undefined,
   );
   if (!receiptId) return client.update(userData).set(values).where(guard);
-  const columns = getTableColumns(userData);
-  const assignments = Object.entries(values)
-    .filter(([, value]) => value !== undefined)
-    .map(([field, value]) => sql`${columns[field as keyof typeof columns]} = ${value}`);
+  const assignments = auditedColumnAssignments(userData, values);
   return client.execute(sql`UPDATE ${userData}
       JOIN ${staffAudit} ON ${staffAudit.id} = ${receiptId} AND ${staffAudit.targetId} = ${userData.userId} AND ${staffAudit.appliedAt} IS NULL
     ${liveStaffAuditParticipantJoins()}

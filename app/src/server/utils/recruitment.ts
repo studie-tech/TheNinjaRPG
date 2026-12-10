@@ -21,6 +21,7 @@ import {
   updateUserDataForAwardRecruitRankMilestones,
 } from "@/queries/recruitment";
 import type { DrizzleClient } from "@/server/db";
+import { runRewardTasks } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { logError } from "@/server/utils/sentry";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
@@ -115,116 +116,121 @@ export const awardRecruitRankMilestones = async (props: {
   recruitUserId: string;
   recruiterId: string | null | undefined;
   rank: UserRank;
+  /** Reuse the promotion transaction and leave retries and rollback to its caller. */
+  inTransaction?: boolean;
 }): Promise<RecruitMilestoneOutcome[]> => {
-  const { client, recruitUserId, recruiterId, rank } = props;
+  const { client, recruitUserId, recruiterId, rank, inTransaction = false } = props;
   const reached = milestonesReachedAt(rank);
   if (!recruiterId || reached.length === 0) return [];
 
   // Query
-  const [referral, recorded, recruit] = await Promise.all([
-    findRecruitReferralForAwardRecruitRankMilestones(client, recruitUserId),
-    selectRecruitRankMilestoneForAwardRecruitRankMilestones(
-      client,
-      recruitUserId,
-      reached,
-    ),
-    findUserDataForAwardRecruitRankMilestones2(client, recruitUserId),
+  const [referral, recorded, recruit] = await runRewardTasks(inTransaction)([
+    () => findRecruitReferralForAwardRecruitRankMilestones(client, recruitUserId),
+    () =>
+      selectRecruitRankMilestoneForAwardRecruitRankMilestones(
+        client,
+        recruitUserId,
+        reached,
+      ),
+    () => findUserDataForAwardRecruitRankMilestones2(client, recruitUserId),
   ]);
   const recordedRanks = new Set(recorded.map((r) => r.rank));
   const pending = reached.filter((m) => !recordedRanks.has(m.rank));
   if (pending.length === 0) return [];
 
   // Mutate
-  return retryOnDeadlock(() =>
-    client.transaction(async (tx) => {
-      // Classification and payment share the existing claim lock, so promotion cannot hide a staff benefit.
-      const [recruiter] = await findRecruiterMilestoneRecipient(tx, recruiterId);
-      const outcomes: RecruitMilestoneOutcome[] = pending.map((m) => {
-        const status: RecruitMilestoneStatus = !referral?.isEligible
-          ? "INELIGIBLE"
-          : !recruiter
-            ? "NO_RECRUITER"
-            : "PAID";
-        return {
-          rank: m.rank,
-          status,
-          reputation: status === "PAID" ? m.reputation : 0,
-        };
-      });
-      const applied: RecruitMilestoneOutcome[] = [];
-      for (const outcome of outcomes) {
-        const claim = await insertRecruitRankMilestoneForAwardRecruitRankMilestones(
-          tx,
-          recruitUserId,
-          recruiterId,
-          outcome,
-        );
-        // Another request recorded this milestone first.
-        if (claim.rowsAffected === 0) continue;
-        applied.push(outcome);
-        if (outcome.status !== "PAID") continue;
-        const auditId =
-          recruiter &&
-          (recruiter.role !== "USER" ||
-            recruiter.staffAccount ||
-            recruiter.staffAuditTracked)
-            ? await prepareStaffAudit(tx, {
-                actorId: recruitUserId,
-                targetId: recruiterId,
-                allowBannedActor: true,
-                kind: "RECRUITMENT_REWARD",
-                sourceId: outcome.rank,
-                changes: [
-                  {
-                    field: "reputationPoints",
-                    effect: "delta",
-                    party: "target",
-                    before: null,
-                    after: outcome.reputation,
-                  },
-                ],
-              })
-            : undefined;
-        if (auditId === null)
-          throw new Error("Recruitment reward participants changed");
-        const paid = await updateUserDataForAwardRecruitRankMilestones(
-          tx,
-          outcome,
-          recruiterId,
-          auditId,
-        );
-        // The recruiter vanished after the read: roll back so nothing claims a payment.
-        if (paid.rowsAffected === 0) {
-          throw new Error("Recruiter disappeared while paying a rank milestone");
-        }
-        await insertRecruitmentRewardsForAwardRecruitRankMilestones(
-          tx,
-          recruiterId,
-          recruitUserId,
-          outcome,
-        );
-        await insertActionLogForAwardRecruitRankMilestones(
-          tx,
-          recruitUserId,
-          outcome,
-          recruiterId,
-          recruit,
-        );
+  const award = async (tx: DrizzleClient) => {
+    // Classification and payment share the existing claim lock, so promotion cannot hide a staff benefit.
+    const [recruiter] = await findRecruiterMilestoneRecipient(tx, recruiterId);
+    const outcomes: RecruitMilestoneOutcome[] = pending.map((m) => {
+      const status: RecruitMilestoneStatus = !referral?.isEligible
+        ? "INELIGIBLE"
+        : !recruiter
+          ? "NO_RECRUITER"
+          : "PAID";
+      return {
+        rank: m.rank,
+        status,
+        reputation: status === "PAID" ? m.reputation : 0,
+      };
+    });
+    const applied: RecruitMilestoneOutcome[] = [];
+    for (const outcome of outcomes) {
+      const claim = await insertRecruitRankMilestoneForAwardRecruitRankMilestones(
+        tx,
+        recruitUserId,
+        recruiterId,
+        outcome,
+      );
+      // Another request recorded this milestone first.
+      if (claim.rowsAffected === 0) continue;
+      applied.push(outcome);
+      if (outcome.status !== "PAID") continue;
+      const auditId =
+        recruiter &&
+        (recruiter.role !== "USER" ||
+          recruiter.staffAccount ||
+          recruiter.staffAuditTracked)
+          ? await prepareStaffAudit(tx, {
+              actorId: recruitUserId,
+              targetId: recruiterId,
+              allowBannedActor: true,
+              kind: "RECRUITMENT_REWARD",
+              sourceId: outcome.rank,
+              changes: [
+                {
+                  field: "reputationPoints",
+                  effect: "delta",
+                  party: "target",
+                  before: null,
+                  after: outcome.reputation,
+                },
+              ],
+            })
+          : undefined;
+      if (auditId === null) throw new Error("Recruitment reward participants changed");
+      const paid = await updateUserDataForAwardRecruitRankMilestones(
+        tx,
+        outcome,
+        recruiterId,
+        auditId,
+      );
+      // The recruiter vanished after the read: roll back so nothing claims a payment.
+      if (paid.rowsAffected === 0) {
+        throw new Error("Recruiter disappeared while paying a rank milestone");
       }
-      return applied;
-    }),
-  );
+      await insertRecruitmentRewardsForAwardRecruitRankMilestones(
+        tx,
+        recruiterId,
+        recruitUserId,
+        outcome,
+      );
+      await insertActionLogForAwardRecruitRankMilestones(
+        tx,
+        recruitUserId,
+        outcome,
+        recruiterId,
+        recruit,
+      );
+    }
+    return applied;
+  };
+  return inTransaction
+    ? award(client)
+    : retryOnDeadlock(() => client.transaction((tx) => award(tx)));
 };
 
 /**
  * `awardRecruitRankMilestones` for callers whose own write has already committed (quest and
  * item rewards, staff edits). A failure is reported rather than thrown so it cannot fail the
  * player's request after their promotion landed; nothing is recorded in that case, and the
- * next promotion records every milestone still missing below it.
+ * next promotion records every milestone still missing below it. Existing transaction
+ * callers propagate failures so the promotion and its milestone payment roll back together.
  */
 export const awardRecruitRankMilestonesSafely = async (
   props: Parameters<typeof awardRecruitRankMilestones>[0],
 ) => {
+  if (props.inTransaction) return awardRecruitRankMilestones(props);
   try {
     return await awardRecruitRankMilestones(props);
   } catch (error) {

@@ -2525,7 +2525,11 @@ export const jutsuRouter = createTRPCRouter({
             { field: "reskinOwnership", before: !ownerChanged, after: true },
             {
               field: "reskinId",
-              before: !ownerChanged && wasAttached ? reskin.id : null,
+              before: attached
+                ? (targetUserJutsu?.reskinId ?? null)
+                : !ownerChanged && wasAttached
+                  ? reskin.id
+                  : null,
               after: attached ? reskin.id : null,
             },
           ],
@@ -2580,7 +2584,7 @@ export const jutsuRouter = createTRPCRouter({
         cosmetics,
         reskin,
         { target: targetReceipt, previous: previousReceipt ?? targetReceipt },
-        { attached, copyId: targetUserJutsu?.id },
+        { attached, copy: targetUserJutsu ?? null, wasAttached },
       );
       if (assigned.rowsAffected === 0)
         return errorResponse("The reskin changed. Refresh and try again.");

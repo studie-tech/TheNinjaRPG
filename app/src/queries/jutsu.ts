@@ -52,6 +52,7 @@ import { JUTSU_FREE_TRANSFER_MARKER } from "@/libs/jutsu";
 import type { getJutsuReskinMechanics } from "@/libs/jutsu/reskins";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import { insertValuesWhere, nextSnapshotSql } from "@/queries/concurrency";
+import { auditedColumnAssignments } from "@/queries/contentAudit";
 import { revisionSql } from "@/queries/definitionRevisions";
 import { liveStaffAuditParticipantJoins } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
@@ -1179,7 +1180,7 @@ export const findJutsuReskinForUpdateReskin = (
   });
 
 /**
- * Build the `userJutsu` lookup for `updateReskin`, selecting only `id` and `reskinId`,
+ * Build the `userJutsu` lookup for `updateReskin`, selecting the copy identity, attachment and revision,
  * using predicates on `userId` and `jutsuId`.
  */
 export const findUserJutsuForUpdateReskin = (
@@ -1188,7 +1189,7 @@ export const findUserJutsuForUpdateReskin = (
   jutsuId: string,
 ) =>
   client.query.userJutsu.findFirst({
-    columns: { id: true, reskinId: true },
+    columns: { id: true, reskinId: true, updatedAt: true },
     where: and(eq(userJutsu.userId, targetUserId), eq(userJutsu.jutsuId, jutsuId)),
   });
 
@@ -1235,7 +1236,11 @@ export const updateJutsuReskinForUpdateReskin = (
     jutsu: { id: string; updatedAt: Date; hidden: boolean } | null;
   },
   receipts: { target: string; previous: string },
-  attachment: { attached: boolean; copyId?: string },
+  attachment: {
+    attached: boolean;
+    copy: { id: string; reskinId: string | null; updatedAt: Date } | null;
+    wasAttached: boolean;
+  },
 ) => {
   const values = {
     userId: targetUser.userId,
@@ -1253,14 +1258,14 @@ export const updateJutsuReskinForUpdateReskin = (
   );
   const copy = alias(userJutsu, "reskinTargetCopy");
   const detached = alias(userJutsu, "reskinDetachedCopy");
+  const reviewedCopy = alias(userJutsu, "reskinReviewedCopy");
+  const ownerCopy = alias(userJutsu, "reskinOwnerCopy");
   const targetDefinition = alias(jutsu, "reskinTargetDefinition");
   const previousDefinition = alias(jutsu, "reskinPreviousDefinition");
   const previous = alias(staffAudit, "previousReskinAudit");
   const oldOwner = alias(userData, "previousReskinOwner");
-  const columns = getTableColumns(jutsuReskin);
-  const assignments = Object.entries(values)
-    .filter(([, value]) => value !== undefined)
-    .map(([field, value]) => sql`${columns[field as keyof typeof columns]} = ${value}`);
+  const assignments = auditedColumnAssignments(jutsuReskin, values);
+  // Match the attachment facts used by moderation and receipts before changing any copy.
   return client.execute(sql`UPDATE ${jutsuReskin}
     JOIN ${jutsu} ${sql.identifier("reskinTargetDefinition")} ON ${targetDefinition.id} = ${targetJutsu.id} AND ${eq(targetDefinition.updatedAt, targetJutsu.updatedAt)} AND ${targetDefinition.hidden} = ${targetJutsu.hidden}
     LEFT JOIN ${jutsu} ${sql.identifier("reskinPreviousDefinition")} ON ${previousDefinition.id} = ${reskin.jutsuId}
@@ -1268,8 +1273,10 @@ export const updateJutsuReskinForUpdateReskin = (
     ${liveStaffAuditParticipantJoins()}
     JOIN ${staffAudit} ${sql.identifier("previousReskinAudit")} ON ${previous.id} = ${receipts.previous} AND ${previous.targetId} = ${jutsuReskin.userId} AND ${previous.actorId} = ${staffAudit.actorId} AND ${previous.appliedAt} IS NULL
     JOIN ${userData} ${sql.identifier("previousReskinOwner")} ON ${oldOwner.userId} = ${previous.targetId}
-    LEFT JOIN ${userJutsu} ${sql.identifier("reskinTargetCopy")} ON ${copy.id} = ${attachment.attached ? (attachment.copyId ?? null) : null}
+    LEFT JOIN ${userJutsu} ${sql.identifier("reskinTargetCopy")} ON ${copy.id} = ${attachment.attached ? (attachment.copy?.id ?? null) : null}
       AND ${copy.userId} = ${targetUser.userId} AND ${copy.jutsuId} = ${targetJutsu.id}
+    LEFT JOIN ${userJutsu} ${sql.identifier("reskinReviewedCopy")} ON ${reviewedCopy.userId} = ${targetUser.userId} AND ${reviewedCopy.jutsuId} = ${targetJutsu.id}
+    LEFT JOIN ${userJutsu} ${sql.identifier("reskinOwnerCopy")} ON ${ownerCopy.userId} = ${reskin.userId} AND ${ownerCopy.jutsuId} = ${reskin.jutsuId} AND ${ownerCopy.reskinId} = ${reskin.id}
     LEFT JOIN ${userJutsu} ${sql.identifier("reskinDetachedCopy")} ON ${detached.reskinId} = ${reskin.id}
       AND (${detached.jutsuId} <> ${targetJutsu.id}
         OR (${reskin.userId !== targetUser.userId} AND ${detached.userId} = ${reskin.userId})
@@ -1280,6 +1287,8 @@ export const updateJutsuReskinForUpdateReskin = (
       ${detached.reskinId} = NULL, ${detached.updatedAt} = ${nextSnapshotSql(detached.updatedAt)},
       ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3), ${previous.appliedAt} = CURRENT_TIMESTAMP(3)
     WHERE ${guard} ${attachment.attached ? sql`AND ${copy.id} IS NOT NULL` : sql``}
+      ${attachment.copy ? sql`AND ${and(eq(reviewedCopy.id, attachment.copy.id), eq(reviewedCopy.updatedAt, attachment.copy.updatedAt), attachment.copy.reskinId === null ? isNull(reviewedCopy.reskinId) : eq(reviewedCopy.reskinId, attachment.copy.reskinId))}` : sql`AND ${reviewedCopy.id} IS NULL`}
+      ${attachment.wasAttached ? sql`AND ${ownerCopy.id} IS NOT NULL` : sql`AND ${ownerCopy.id} IS NULL`}
       AND ${reskin.jutsu ? and(eq(previousDefinition.updatedAt, reskin.jutsu.updatedAt), eq(previousDefinition.hidden, reskin.jutsu.hidden)) : isNull(previousDefinition.id)}
       AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${previous.targetId})`);
 };

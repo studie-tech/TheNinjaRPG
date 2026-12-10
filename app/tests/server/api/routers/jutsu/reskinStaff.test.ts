@@ -125,6 +125,66 @@ describeWithDatabase("jutsu reskin staff editing against a real MySQL", () => {
 
   describe("updateReskin", () => {
     it.each([false, true])(
+      "rejects a reviewed attachment detached by its owner (save attached: %s)",
+      async (attached) => {
+        const db = await getTestDatabase();
+        await db.insert(jutsuReskin).values(reskinRow());
+        await db.insert(userJutsu).values({
+          id: "owner-copy",
+          userId: OWNER,
+          jutsuId: "jutsu-a",
+          reskinId: "reskin-1",
+        });
+        vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+          async () => {
+            expect(
+              (await (await caller(OWNER)).removeReskin({ userJutsuId: "owner-copy" }))
+                .success,
+            ).toBe(true);
+            return { allowUpdate: true, comment: "" };
+          },
+        );
+        const result = await (await caller(STAFF)).updateReskin({
+          reskinId: "reskin-1",
+          data: updateData({ attached }),
+        });
+        expect(result.success).toBe(false);
+        expect((await readUserJutsu("owner-copy"))?.reskinId).toBeNull();
+        expect(
+          (await db.query.staffAudit.findMany()).every((row) => row.appliedAt === null),
+        ).toBe(true);
+      },
+    );
+
+    it("rejects a reassignment when the previous owner's reviewed attachment changes", async () => {
+      const db = await getTestDatabase();
+      await db.insert(jutsuReskin).values(reskinRow({ userId: OTHER }));
+      await db.insert(userJutsu).values([
+        { id: "old-copy", userId: OTHER, jutsuId: "jutsu-a", reskinId: "reskin-1" },
+        { id: "target-copy", userId: OWNER, jutsuId: "jutsu-a" },
+      ]);
+      vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementation(
+        async () => {
+          expect(
+            (await (await caller(OTHER)).removeReskin({ userJutsuId: "old-copy" }))
+              .success,
+          ).toBe(true);
+          return { allowUpdate: true, comment: "" };
+        },
+      );
+      const result = await (await caller(STAFF)).updateReskin({
+        reskinId: "reskin-1",
+        data: updateData(),
+      });
+      expect(result.success).toBe(false);
+      expect((await readReskin())?.userId).toBe(OTHER);
+      expect((await readUserJutsu("target-copy"))?.reskinId).toBeNull();
+      expect(
+        (await db.query.staffAudit.findMany()).every((row) => row.appliedAt === null),
+      ).toBe(true);
+    });
+
+    it.each([false, true])(
       "rejects an attached save if its required copy is forgotten (already attached: %s)",
       async (alreadyAttached) => {
         const db = await getTestDatabase();
@@ -188,7 +248,7 @@ describeWithDatabase("jutsu reskin staff editing against a real MySQL", () => {
               updateData(),
               before,
               receipts,
-              { attached: false },
+              { attached: false, copy: null, wasAttached: false },
             );
           const initial = ownerEdit
             ? await updateJutsuReskinForCreateReskin(

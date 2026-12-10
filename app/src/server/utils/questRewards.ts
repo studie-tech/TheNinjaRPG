@@ -599,6 +599,7 @@ const applyRewards = async (info: {
       recruitUserId: user.userId,
       recruiterId: user.recruiterId,
       rank: rewards.reward_rank,
+      inTransaction,
     });
   }
   // A new rank or village changes the linked Discord member's roles.

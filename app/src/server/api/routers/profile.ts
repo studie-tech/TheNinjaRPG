@@ -333,7 +333,7 @@ import {
 import { fetchAchievementCatalogue } from "@/server/utils/caches/achievementCatalogue";
 import { fetchBloodlineCollectionCatalogue } from "@/server/utils/caches/bloodlineCollectionCatalogue";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
-import { claimUserSnapshot } from "@/server/utils/concurrency";
+import { claimUserSnapshot, runRewardTasks } from "@/server/utils/concurrency";
 import { settleCookingExperience } from "@/server/utils/cooking";
 import { settleCraftingServices } from "@/server/utils/craftingServices";
 import { scheduleDiscordSync } from "@/server/utils/discord/sync";
@@ -3227,11 +3227,16 @@ export const applyUserContentChanges = async (props: {
         : []),
     ]);
   }
-  await Promise.all([
+  await runRewardTasks(!!auditSnapshot)([
     ...(jutsus.length
-      ? [insertUserJutsuForApplyUserContentChanges(client, jutsus, !!auditSnapshot)]
+      ? [
+          () =>
+            insertUserJutsuForApplyUserContentChanges(client, jutsus, !!auditSnapshot),
+        ]
       : []),
-    ...(items.length ? [insertUserItemForApplyUserContentChanges(client, items)] : []),
+    ...(items.length
+      ? [() => insertUserItemForApplyUserContentChanges(client, items)]
+      : []),
   ]);
   return [
     ...removedItems.map((row) => ({

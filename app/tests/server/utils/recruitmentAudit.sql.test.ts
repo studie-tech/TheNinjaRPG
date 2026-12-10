@@ -23,6 +23,7 @@ import { insertQuestHistory, insertQuests, insertUsers } from "../../setup/facto
 import {
   inTransactions,
   interceptExecute,
+  oneStatementPerTransaction,
   sqlText,
   withoutTransactions,
 } from "../../setup/statements";
@@ -107,6 +108,64 @@ describeWithDatabase("staff recruitment reward receipts", () => {
       recruiterId: "recruiter",
       rank: "GENIN",
     });
+
+  it("pays a rank reward and recruiter milestone inside one serialized audit transaction", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ role: "CONTENT" });
+    const recruit = (await db.query.userData.findFirst({
+      where: eq(userData.userId, "recruit"),
+    }))!;
+    const serial = oneStatementPerTransaction(
+      inTransactions(db, (tx) => withoutTransactions(tx)),
+    );
+    await updateRewards({
+      client: serial.client,
+      user: recruit,
+      auditSourceId: "rank-quest",
+      reason: "QUEST",
+      rewards: PostProcessedRewardSchema.parse({ reward_rank: "GENIN" }),
+    });
+    expect(serial.overlaps).toEqual([]);
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "recruit") }))
+        ?.rank,
+    ).toBe("GENIN");
+    expect(await recipient()).toMatchObject({
+      reputationPoints: 4,
+      unreadRecruitRewards: 1,
+    });
+    expect(await db.select().from(recruitRankMilestone)).toHaveLength(1);
+    expect(await db.select().from(recruitmentRewards)).toHaveLength(1);
+    expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(2);
+  });
+
+  it("rolls a staff promotion back when its recruiter milestone receipt cannot publish", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ role: "CONTENT" });
+    const recruit = (await db.query.userData.findFirst({
+      where: eq(userData.userId, "recruit"),
+    }))!;
+    await db.execute(
+      sql`CREATE TRIGGER reject_recruitment_receipt BEFORE UPDATE ON StaffAudit FOR EACH ROW BEGIN IF NEW.kind = 'RECRUITMENT_REWARD' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Receipt rejected'; END IF; END`,
+    );
+    await expect(
+      updateRewards({
+        client: db,
+        user: recruit,
+        auditSourceId: "rank-quest",
+        reason: "QUEST",
+        rewards: PostProcessedRewardSchema.parse({ reward_rank: "GENIN" }),
+      }),
+    ).rejects.toThrow();
+    expect(
+      (await db.query.userData.findFirst({ where: eq(userData.userId, "recruit") }))
+        ?.rank,
+    ).toBe("STUDENT");
+    expect((await recipient())?.reputationPoints).toBe(3);
+    expect(await db.select().from(recruitRankMilestone)).toHaveLength(0);
+    expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+    expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(0);
+  });
 
   for (const phase of ["admission", "delivery"] as const) {
     for (const removal of ["retired", "deleted"] as const) {

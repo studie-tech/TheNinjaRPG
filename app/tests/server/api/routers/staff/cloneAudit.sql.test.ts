@@ -24,7 +24,11 @@ import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
 import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
 import { insertUserItems, insertUsers } from "../../../../setup/factories";
-import { beforeStatements, beforeTransaction } from "../../../../setup/statements";
+import {
+  beforeStatements,
+  beforeTransaction,
+  oneStatementPerTransaction,
+} from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -85,6 +89,33 @@ describeWithDatabase("debug clone audit consistency", () => {
     expect(
       await db.query.userItem.findMany({ where: eq(userItem.userId, staffId) }),
     ).toMatchObject([{ quantity: 3 }]);
+  });
+
+  it("sequences replacement deletes and mixed inventory inserts on the transaction session", async () => {
+    const db = await getTestDatabase();
+    await insertUserItems([
+      { id: "source-item", userId: sourceId, itemId: "ore", quantity: 3 },
+      { id: "staff-item", userId: staffId, itemId: "old-ore", quantity: 1 },
+    ]);
+    await db.insert(userJutsu).values([
+      { id: "source-jutsu", userId: sourceId, jutsuId: "fire" },
+      { id: "staff-jutsu", userId: staffId, jutsuId: "water" },
+    ]);
+    const serial = oneStatementPerTransaction(db);
+    const result = await callerForDatabase(
+      staffRouter,
+      staffId,
+      serial.client,
+    ).cloneUserForDebug({ userId: sourceId });
+    expect(result.success).toBe(true);
+    expect(serial.overlaps).toEqual([]);
+    expect(
+      await db.query.userItem.findMany({ where: eq(userItem.userId, staffId) }),
+    ).toMatchObject([{ itemId: "ore", quantity: 3 }]);
+    expect(
+      await db.query.userJutsu.findMany({ where: eq(userJutsu.userId, staffId) }),
+    ).toMatchObject([{ jutsuId: "fire" }]);
+    expect((await db.query.staffAudit.findFirst())?.appliedAt).not.toBeNull();
   });
 
   it("rejects a clone after the destination loses its reviewed Elder office", async () => {

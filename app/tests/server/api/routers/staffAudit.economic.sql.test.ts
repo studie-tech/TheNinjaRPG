@@ -49,9 +49,14 @@ import {
   insertUsers,
 } from "../../../setup/factories";
 import { stubRateLimitTransport } from "../../../setup/rateLimit";
-import { beforeStatements, inTransactions } from "../../../setup/statements";
+import {
+  beforeStatements,
+  inTransactions,
+  oneStatementPerTransaction,
+} from "../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -422,10 +427,16 @@ describeWithDatabase("staff audit economic settlements", () => {
     await db
       .insert(warehouseStock)
       .values({ villageId: "village", itemId: "material", quantity: 100 });
-    const result = await (await callerFor(warehouseRouter, "staff")).withdraw({
+    const serial = oneStatementPerTransaction(db);
+    const result = await callerForDatabase(
+      warehouseRouter,
+      "staff",
+      serial.client,
+    ).withdraw({
       itemId: "material",
       quantity: 2,
     });
+    expect(serial.overlaps).toEqual([]);
     expect(result.success).toBe(true);
     const rows = await committed();
     expect(rows).toHaveLength(1);
