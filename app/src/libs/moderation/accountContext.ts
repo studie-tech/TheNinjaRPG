@@ -34,7 +34,7 @@ import {
   hashSanctionIdentifier,
   hashSanctionIp,
 } from "@/server/utils/sanctionTombstone";
-import { htmlToModerationText } from "@/utils/sanitize";
+import { htmlToModerationText, stripBlockquotes } from "@/utils/sanitize";
 
 const limitations = [
   "Identity sources are read independently; a concurrent link change can leave an association unavailable in this snapshot. Missing associations do not establish separate ownership.",
@@ -42,6 +42,7 @@ const limitations = [
   "A verified shared Discord association is not proof of the same human or misconduct; up to two accounts are permitted. Past links need not represent current ownership.",
   "Shared networks are circumstantial: households, VPNs and public connections can be shared. Observations record the latest retained use, not first use or simultaneous use. A use after the cutoff can overwrite an earlier observation and hide an earlier match; no match is not proof of separate networks.",
   "Only retained verified Discord associations and recent valid network observations are checked; verified email and other OAuth identities are not checked. Undated last-IP fields are not used.",
+  "Quoted blocks are omitted from account excerpts to avoid attributing another speaker’s words to the author; excerpts can omit context and are not complete conversations.",
   "Cases revised after the observation cutoff are omitted because prior states cannot be reconstructed. Staff decision reasons are redacted excerpts, not authoritative policy or complete case files.",
   "Retained deleted-account sanctions expire and are not additional offenses when carried over. Their retained sanction end reflects current unversioned state, not a reconstruction at the cutoff. Confirm ownership, timing and the original case before concluding ban evasion.",
 ];
@@ -406,9 +407,9 @@ const summarizeCase = (
         : "sanction_record_without_retained_decision",
 });
 
-/** Staff prose remains untrusted evidence; remove common private identifiers before including a bounded excerpt. */
+/** Remove quoted speakers and common private identifiers before clipping untrusted authored account prose. */
 const redactStaffReason = (value: string) => {
-  const text = htmlToModerationText(value)
+  const text = htmlToModerationText(stripBlockquotes(value))
     .replace(/https?:\/\/[^\s]+/gi, "[link removed]")
     .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email removed]")
     .replace(/\b\d{15,22}\b/g, "[external id removed]")
@@ -425,8 +426,11 @@ const redactStaffReason = (value: string) => {
     )
     .replace(/[a-zA-Z0-9:.%_-]+/g, (candidate) => {
       const address = candidate.replace(/^\.+|\.+$/g, "");
-      return isIP(address.split("%")[0] ?? "")
-        ? "[network address removed]"
+      if (isIP(address.split("%")[0] ?? "")) return "[network address removed]";
+      // Prose labels can directly precede IPv6; validate the full token first to retain every hextet of bare addresses.
+      const labeled = /^([a-zA-Z][a-zA-Z0-9_-]*:)(.+)$/.exec(address);
+      return labeled && isIP(labeled[2]?.split("%")[0] ?? "") === 6
+        ? `${labeled[1]}[network address removed]`
         : candidate;
     });
   return { text: text.slice(0, MODERATION_ACCOUNT_REASON_LIMIT), isExcerpt: true };

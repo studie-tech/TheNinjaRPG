@@ -4,6 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 import { drizzle } from "drizzle-orm/planetscale-serverless";
 import {
   MODERATION_ACCOUNT_CASE_LIMIT,
+  MODERATION_ACCOUNT_REASON_LIMIT,
   MODERATION_RELATED_ACCOUNT_LIMIT,
   MODERATION_RESPONSE_LIMIT,
   TERR_BOT_ID,
@@ -32,6 +33,7 @@ import {
   hashSanctionIdentifier,
   hashSanctionIp,
 } from "@/server/utils/sanctionTombstone";
+import { buildQuoteBlock } from "@/utils/sanitize";
 import { insertUsers } from "../../setup/factories";
 import {
   describeWithDatabase,
@@ -121,7 +123,7 @@ describeWithDatabase("moderation account investigation", () => {
         reportId: "active",
         userId: "staff",
         decision: "BAN_ACTIVATED",
-        content: `Harassment after warning. IP ${ip}, IP:${ip}:443, IP:[2001:db8::1]:443, ${discordId}, private@example.com https://example.com/private`,
+        content: `Harassment after warning. IP ${ip}, IP:${ip}:443, IP:[2001:db8::1]:443, IP:2001:db8::1, IPv6:2001:db8::2, 2001:db8::3, dead:beef:1:2:3:4:5:6, invalid IP:2001:db8::gg, ${discordId}, private@example.com https://example.com/private`,
         createdAt: earlier,
       },
       {
@@ -178,10 +180,20 @@ describeWithDatabase("moderation account investigation", () => {
       discordId,
       `${ip}:443`,
       "2001:db8::1",
+      "2001:db8::2",
+      "2001:db8::3",
+      "dead:beef:1:2:3:4:5:6",
       "private@example.com",
       "https://example.com/private",
     ])
       expect(JSON.stringify(result)).not.toContain(secret);
+    expect(result.cases?.[0]?.staffReason?.text).toContain(
+      "IP:[network address removed]",
+    );
+    expect(result.cases?.[0]?.staffReason?.text).toContain(
+      "IPv6:[network address removed]",
+    );
+    expect(result.cases?.[0]?.staffReason?.text).toContain("invalid IP:2001:db8::gg");
     expect(JSON.stringify(result)).not.toContain("Unverified allegation");
   });
 
@@ -664,6 +676,95 @@ describeWithDatabase("moderation account investigation", () => {
     expect(result.exculpatoryContext?.limitations.join(" ")).toContain(
       "not automatically verified",
     );
+  });
+
+  it("omits long quoted allegations before clipping authored account excerpts", async () => {
+    const db = await getTestDatabase();
+    const quoted = buildQuoteBlock({
+      id: "accusation",
+      username: "Another player",
+      createdAt: earlier,
+      content: `<p>Quoted accusation ${"x".repeat(2500)}</p>`,
+    });
+    const authored = (text: string) =>
+      `${quoted}<p>${text}</p><blockquote>Another quoted allegation</blockquote>`;
+    const reply = `That was someone else's accusation; I deny it. ${"y".repeat(MODERATION_ACCOUNT_REASON_LIMIT)}`;
+    await db
+      .insert(userReport)
+      .values(report("reviewed", { status: "REPORT_CLEARED" }));
+    await db.insert(userReportComment).values([
+      {
+        id: "quoted-appeal",
+        reportId: "reviewed",
+        userId: "subject",
+        content: authored("I deny the quoted allegation."),
+        createdAt: earlier,
+      },
+      {
+        id: "quoted-decision",
+        reportId: "reviewed",
+        userId: "staff",
+        decision: "REPORT_CLEARED",
+        content: authored("The quoted allegation is unsubstantiated."),
+        createdAt: earlier,
+      },
+    ]);
+    await db.insert(conversation).values({ id: "quoted-thread", title: "Support" });
+    await db.insert(supportTicket).values({
+      id: "quoted-ticket",
+      title: "Account question",
+      description: authored("I disclosed our shared household."),
+      category: "ACCOUNT_ISSUE",
+      createdByUserId: "subject",
+      conversationId: "quoted-thread",
+      createdAt: earlier,
+      updatedAt: earlier,
+    });
+    await db.insert(conversationComment).values([
+      {
+        id: "quoted-reply",
+        conversationId: "quoted-thread",
+        authorId: "subject",
+        userId: "subject",
+        content: authored(reply),
+        createdAt: earlier,
+      },
+      {
+        id: "quote-only",
+        conversationId: "quoted-thread",
+        authorId: "subject",
+        userId: "subject",
+        content: quoted,
+        createdAt: earlier,
+      },
+    ]);
+    const result = await loadModerationAccountContext(db, "subject", until);
+    expect(result.cases?.[0]?.staffReason?.text).toBe(
+      "The quoted allegation is unsubstantiated.",
+    );
+    expect(
+      result.exculpatoryContext?.responses.find(
+        (entry) => entry.id === "quoted-appeal",
+      ),
+    ).toMatchObject({
+      author: "subject",
+      excerpt: { text: "I deny the quoted allegation.", isExcerpt: true },
+    });
+    const ticket = result.exculpatoryContext?.supportTickets[0];
+    expect(ticket?.description.text).toBe("I disclosed our shared household.");
+    expect(ticket?.replies.find((entry) => entry.id === "quoted-reply")).toMatchObject({
+      author: "subject",
+      excerpt: {
+        text: reply.slice(0, MODERATION_ACCOUNT_REASON_LIMIT),
+        isExcerpt: true,
+      },
+    });
+    expect(
+      ticket?.replies.find((entry) => entry.id === "quote-only")?.excerpt.text,
+    ).toBe("");
+    expect(JSON.stringify(result)).not.toContain("Quoted accusation");
+    expect(JSON.stringify(result)).not.toContain("Another quoted allegation");
+    expect(result.limitations.join(" ")).toContain("Quoted blocks are omitted");
   });
 
   it("retains staff-cleared cases separately when active sanctions fill the history budget", async () => {

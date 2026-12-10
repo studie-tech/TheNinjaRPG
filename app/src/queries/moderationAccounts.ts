@@ -19,7 +19,6 @@ import { alias } from "drizzle-orm/mysql-core";
 import {
   ActiveBanStates,
   MODERATION_ACCOUNT_CASE_LIMIT,
-  MODERATION_ACCOUNT_REASON_LIMIT,
   MODERATION_IDENTITY_LIMIT,
   MODERATION_RELATED_ACCOUNT_LIMIT,
   MODERATION_RELATED_BAN_LIMIT,
@@ -246,9 +245,8 @@ export const listModerationSanctionCases = (
       endsAt: userReport.banEnd,
       decision: latestDecision.decision,
       decidedAt: latestDecision.createdAt,
-      staffReason: sql<
-        string | null
-      >`LEFT(${latestDecision.content}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
+      // Keep complete TEXT (at most 65,535 bytes) in bounded rows so quote removal cannot lose authored suffixes.
+      staffReason: latestDecision.content,
     })
     .from(userReport)
     .leftJoin(latestDecision, eq(latestDecision.id, latest))
@@ -361,7 +359,7 @@ export const listModerationCaseResponses = (
       role: userData.role,
       decision: userReportComment.decision,
       createdAt: userReportComment.createdAt,
-      text: sql<string>`LEFT(${userReportComment.content}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
+      text: userReportComment.content,
     })
     .from(userReportComment)
     .innerJoin(userReport, eq(userReport.id, userReportComment.reportId))
@@ -398,7 +396,7 @@ export const listModerationSupportSources = (
       status: supportTicket.status,
       category: supportTicket.category,
       title: supportTicket.title,
-      description: sql<string>`LEFT(${supportTicket.description}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
+      description: supportTicket.description,
     })
     .from(supportTicket)
     .where(
@@ -468,7 +466,7 @@ export const listModerationSupportReplies = (
       displayedSpeakerId: conversationComment.userId,
       role: userData.role,
       createdAt: conversationComment.createdAt,
-      text: sql<string>`LEFT(${conversationComment.content}, ${MODERATION_ACCOUNT_REASON_LIMIT * 4})`,
+      text: conversationComment.content,
     })
     .from(conversationComment)
     .leftJoin(userData, eq(userData.userId, conversationComment.authorId))
