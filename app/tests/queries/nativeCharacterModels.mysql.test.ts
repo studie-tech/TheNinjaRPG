@@ -317,6 +317,10 @@ describeWithDatabase("native character catalog migration", () => {
       ["streamered-leaf-spear", "Streamered leaf spear"],
       ["frost-crescent-cleaver", "Frost crescent cleaver"],
       ["frayed-shoulder-mantle", "Frayed shoulder mantle"],
+      ["ridged-guard-visor", "Ridged guard visor"],
+      ["lapped-guard-cuirass", "Lapped guard cuirass"],
+      ["rounded-knee-greaves", "Rounded knee greaves"],
+      ["ragged-guard-sash", "Ragged guard sash"],
     ] as const)
       expect(byId.get(id)).toMatchObject({
         name,
@@ -402,6 +406,10 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "long-field-scarf", name: "Custom scarf tails" },
       { ...asset, id: "frost-crescent-cleaver", name: "Custom crescent cleaver" },
       { ...asset, id: "frayed-shoulder-mantle", name: "Custom shoulder mantle" },
+      { ...asset, id: "ridged-guard-visor", name: "Custom guard visor" },
+      { ...asset, id: "lapped-guard-cuirass", name: "Custom guard cuirass" },
+      { ...asset, id: "rounded-knee-greaves", name: "Custom knee greaves" },
+      { ...asset, id: "ragged-guard-sash", name: "Custom guard sash" },
       { ...asset, id: "plated-headband", name: "Custom plated headband" },
       { ...asset, id: "close-segmented-armour", name: "Custom segmented armour" },
       { ...asset, id: "lapped-hip-guards", name: "Custom hip guards" },
