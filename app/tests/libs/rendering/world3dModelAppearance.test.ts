@@ -60,6 +60,78 @@ const profile = (
 
 describe("3D appearance selection", () => {
   it.each(["male", "female"] as const)(
+    "stows either physical %s weapon without reserving a hand or retaining its finger grip",
+    (body) => {
+      const base = nativeCharacterModel("body"),
+        weapon = nativeCharacterEquipment(base),
+        bow = profile("bow", { twoHandedAnimations: ["shoot"] });
+      base.metadata.category = "body";
+      base.metadata.replacesBodyParts = ["hands"];
+      weapon.metadata.replacesBodyParts = ["hands"];
+      const variants = weapon.variants[body];
+      for (const [pieces, hand] of [
+        [variants.main, "r"],
+        [variants.offhand!, "l"],
+      ] as const)
+        pieces[0]!.attachments[0]!.grip = [
+          {
+            bone: `thumb_01_${hand}`,
+            rotation: [0, 0, 0, 1],
+          },
+        ];
+      const worn = (piece: (typeof variants.main)[number]) => ({
+        ...piece,
+        attachments: piece.attachments.map(({ node }) => ({
+          node,
+          bone: "pelvis",
+          dropOnDefeat: false,
+        })),
+      });
+      variants.stowed = {
+        animations: ["shoot", "punch"],
+        main: variants.main.map(worn),
+        offhand: variants.offhand!.map(worn),
+      };
+      const definitions = new Map([base, weapon, bow].map((p) => [p.profile, p]));
+      for (const mirror of [false, true]) {
+        const appearance: SpriteAppearance = {
+          version: 1,
+          body,
+          layers: [
+            { profile: "body", slot: "body", color: "light" },
+            { profile: weapon.profile, slot: "HAND_1", color: "gray", mirror },
+            { profile: "bow", slot: "HAND_2", color: "gray", mirror: !mirror },
+          ],
+        };
+        const held = characterModelAppearancePlan(appearance, definitions, "walk"),
+          shooting = characterModelAppearancePlan(appearance, definitions, "shoot");
+        expect(characterModelMotionPlan(held, base, body).grips).toHaveLength(1);
+        expect(held[0]?.hiddenRegions?.size).toBe(1);
+        expect(shooting[0]?.hiddenRegions?.size).toBe(0);
+        const stowed = shooting.find(
+          (part) =>
+            part.variant ===
+            (mirror ? variants.stowed!.offhand : variants.stowed!.main)![0],
+        );
+        expect(stowed).toBeDefined();
+        expect(stowed?.motionPriority).toBeUndefined();
+        expect(shooting).toHaveLength(3);
+        expect(characterModelMotionPlan(shooting, base, body).grips).toHaveLength(0);
+        expect(characterModelLayoutsMatch(held, shooting)).toBe(false);
+        expect(
+          characterModelLayoutsMatch(
+            held,
+            characterModelAppearancePlan(appearance, definitions, "slash"),
+          ),
+        ).toBe(true);
+        appearance.layers.pop();
+        const punching = characterModelAppearancePlan(appearance, definitions, "punch");
+        expect(punching.at(-1)?.variant).toBe(stowed?.variant);
+        expect(characterModelMotionPlan(punching, base, body).motions).toBeUndefined();
+      }
+    },
+  );
+  it.each(["male", "female"] as const)(
     "uses the held hand for ordinary %s weapon actions while retaining relaxed travel poses",
     (body) => {
       const base = nativeCharacterModel("body");
@@ -295,6 +367,15 @@ describe("3D appearance selection", () => {
     for (const body of ["male", "female"] as const) {
       bow.variants[body].main[0]!.attachments[0]!.bone = "hand_l";
       bow.variants[body].offhand![0]!.attachments[0]!.bone = "hand_r";
+      const worn = (piece: (typeof bow.variants.male.main)[number]) => ({
+        ...piece,
+        attachments: [{ node: "worn", bone: "pelvis", dropOnDefeat: false }],
+      });
+      bow.variants[body].stowed = {
+        animations: ["punch"],
+        main: bow.variants[body].main.map(worn),
+        offhand: bow.variants[body].offhand!.map(worn),
+      };
     }
     const profiles = new Map([["bow", bow]]);
     const appearance: SpriteAppearance = {
@@ -304,9 +385,15 @@ describe("3D appearance selection", () => {
     };
     const left = characterModelAppearancePlan(appearance, profiles, "walk");
     expect(left[0]?.variant.attachments[0]?.bone).toBe("hand_l");
+    expect(
+      characterModelAppearancePlan(appearance, profiles, "punch")[0]?.variant,
+    ).toBe(bow.variants.female.stowed?.main[0]);
     appearance.layers[0]!.mirror = false;
     const right = characterModelAppearancePlan(appearance, profiles, "walk");
     expect(right[0]?.variant.attachments[0]?.bone).toBe("hand_r");
+    expect(
+      characterModelAppearancePlan(appearance, profiles, "punch")[0]?.variant,
+    ).toBe(bow.variants.female.stowed?.offhand?.[0]);
   });
 
   it("keeps torso equipment while a ranged pose occupies both hands", () => {

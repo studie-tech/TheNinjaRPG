@@ -45,9 +45,14 @@ export const validateCharacterModelResources = async (
     [body.motionSets?.main, body.motionSets?.offhand].filter(
       (set) => set !== undefined,
     );
+  const appearances = (body: CharacterModelProfile["variants"]["male"]) => [
+    body.main,
+    body.offhand ?? [],
+    body.stowed?.main ?? [],
+    body.stowed?.offhand ?? [],
+  ];
   const pieces = (body: CharacterModelProfile["variants"]["male"]) => [
-    ...body.main,
-    ...(body.offhand ?? []),
+    ...appearances(body).flat(),
     ...equipmentMotions(body).map(({ rig }) => ({
       ...rig,
       attachments: [],
@@ -197,10 +202,7 @@ export const validateCharacterModelResources = async (
       model.presentation.surfaces[body] = previous!.presentation!.surfaces[body];
       continue;
     }
-    for (const pieces of [
-      model.variants[body].main,
-      model.variants[body].offhand ?? [],
-    ]) {
+    for (const pieces of appearances(model.variants[body])) {
       const parents = Object.assign(
         {},
         ...pieces.map((piece) => surfaces.get(canonicalJson(piece))?.cloth?.parents),
@@ -215,10 +217,7 @@ export const validateCharacterModelResources = async (
           followed.add(name);
         }
     }
-    const rows = [
-      ...model.variants[body].main,
-      ...(model.variants[body].offhand ?? []),
-    ];
+    const rows = appearances(model.variants[body]).flat();
     for (const row of rows) {
       const expected = surfaces.get(canonicalJson(row));
       for (const variant of levels(row)) {

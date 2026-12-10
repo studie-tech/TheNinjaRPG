@@ -189,6 +189,33 @@ const equipmentMotion = z.object({
 const body = z.object({
   main: z.array(variant).min(1).max(4),
   offhand: z.array(variant).min(1).max(4).optional(),
+  /** Authored worn sockets free the hands for gestures without changing the fitted held pose. */
+  stowed: z
+    .object({
+      animations: z
+        .array(z.enum(characterAnimationNames))
+        .min(1)
+        .max(characterAnimationNames.length)
+        .refine((names) => new Set(names).size === names.length),
+      main: z.array(variant).min(1).max(4),
+      offhand: z.array(variant).min(1).max(4).optional(),
+    })
+    .refine(
+      (stowed) =>
+        [...stowed.main, ...(stowed.offhand ?? [])].every(
+          (piece) =>
+            piece.attachments.length > 0 &&
+            piece.attachments.every(
+              ({ bone, grip, dropOnDefeat }) =>
+                bone !== "hand_r" &&
+                bone !== "hand_l" &&
+                !grip &&
+                dropOnDefeat === false,
+            ),
+        ),
+      "Stowed equipment must stay on worn sockets without posing the fingers.",
+    )
+    .optional(),
   animations: animations.optional(),
   motionSets: z
     .object({ main: equipmentMotion, offhand: equipmentMotion.optional() })
@@ -267,6 +294,21 @@ export const characterModelProfileValidator = z
             body.main[0]?.parts.some((part) => part.skinned)),
       ),
     "Custom motions require a body with a skinned first main piece.",
+  )
+  .refine(
+    (model) =>
+      Object.values(model.variants).every(
+        ({ main, offhand, stowed }) =>
+          !stowed ||
+          (model.metadata.category === "equipment" &&
+            !!stowed.offhand === !!offhand?.length &&
+            main.some((piece) =>
+              piece.attachments.some(
+                ({ bone }) => bone === "hand_r" || bone === "hand_l",
+              ),
+            )),
+      ),
+    "Stowed poses require equipment with matching physical hand variants.",
   )
   .refine(
     (model) =>
