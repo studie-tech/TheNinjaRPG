@@ -171,7 +171,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       });
       expect(result.success).toBe(true);
       const response = await staffAuditRouter
-        .createCaller({ drizzle: db, userId: "", userIp: "127.0.0.1" } as never)
+        .createCaller({ drizzle: db, userId: STAFF, userIp: "127.0.0.1" } as never)
         .getEvents({
           kind: "PROFILE_EDIT",
         });
@@ -479,7 +479,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
         data: editData({ sageModeId: after }),
       });
       expect(result.success).toBe(true);
-      const ledger = await (await callerFor(staffAuditRouter, "anonymous")).getEvents({
+      const ledger = await (await callerFor(staffAuditRouter, STAFF)).getEvents({
         limit: 20,
       });
       const changes = ledger.data[0]?.changes.filter(
@@ -759,7 +759,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
           ?.sageModeId,
       ).toBeNull();
       expect(
-        (await (await callerFor(staffAuditRouter, "anonymous")).getEvents({})).data,
+        (await (await callerFor(staffAuditRouter, STAFF)).getEvents({})).data,
       ).toHaveLength(0);
       expect(await inventory()).toEqual(before);
     },
@@ -874,7 +874,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       expect(
         (await inventory()).items.filter((row) => row.itemId === "new-item"),
       ).toHaveLength(1);
-      const ledger = await (await callerFor(staffAuditRouter, "anonymous")).getEvents({
+      const ledger = await (await callerFor(staffAuditRouter, STAFF)).getEvents({
         limit: 20,
       });
       expect(ledger.data.filter((row) => row.id === history.id)).toHaveLength(1);

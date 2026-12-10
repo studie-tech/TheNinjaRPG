@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useRequireRole } from "@/hooks/useRequireRole";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
@@ -13,10 +14,12 @@ import StaffAuditFiltering, {
   getStaffAuditFilter,
   useStaffAuditFiltering,
 } from "@/layout/StaffAuditFiltering";
+import { isStaffRole } from "@/utils/permissions";
 import { humanizeConstant, humanizeIdentifier } from "@/utils/string";
 
-/** Select a staff identity, then inspect its committed public grants and transfers. */
+/** Select a staff identity, then inspect its committed grants and transfers. */
 export function StaffAuditScreen() {
+  const { hasAccess } = useRequireRole(isStaffRole);
   const [subjectKey, setSubjectKey] = useState("");
   const subjectId = subjectKey.startsWith("account:") ? subjectKey.slice(8) : undefined;
   const filters = useStaffAuditFiltering();
@@ -31,7 +34,10 @@ export function StaffAuditScreen() {
     filters.values.search !== applied.search ||
     startDate !== applied.startDate ||
     endDate !== applied.endDate;
-  const subjects = api.staffAudit.getSubjects.useQuery(undefined, { retry: false });
+  const subjects = api.staffAudit.getSubjects.useQuery(undefined, {
+    enabled: hasAccess,
+    retry: false,
+  });
   const subject = subjects.data?.find((value) => value.userId === subjectId);
   useEffect(() => {
     // Retired or renamed identities must not leave an invisible participant filter.
@@ -45,11 +51,12 @@ export function StaffAuditScreen() {
       limit: 20,
     },
     {
-      enabled: !!subjectKey && !invalidDates && !invalidAppliedDates,
+      enabled: hasAccess && !!subjectKey && !invalidDates && !invalidAppliedDates,
       getNextPageParam: (page) => page.nextCursor,
       retry: false,
     },
   );
+  if (!hasAccess) return <Loader explanation="Loading staff audit" />;
   const rows = events.data?.pages.flatMap((page) => page.data) ?? [];
   const options = [
     { value: "all", label: "All staff activity" },
@@ -61,7 +68,7 @@ export function StaffAuditScreen() {
   return (
     <ContentBox
       title="Staff audit"
-      subtitle="Public benefits, privileges and transfers"
+      subtitle="Benefits, privileges and transfers"
       defaultBackHref="/manual/staff"
       topRightContent={
         <div className="flex items-center gap-2">

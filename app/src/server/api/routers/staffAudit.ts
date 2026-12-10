@@ -1,17 +1,22 @@
 import { z } from "zod";
+import { fetchUser } from "@/queries/profile";
 import {
   listPublicStaffAudit,
   listPublicStaffAuditSubjects,
 } from "@/queries/staffAudit";
-import { createTRPCRouter, publicProcedure } from "@/server/api/trpc";
+import { createTRPCRouter, protectedProcedure, serverError } from "@/server/api/trpc";
+import { isStaffRole } from "@/utils/permissions";
 import { nextUtcDayAt } from "@/utils/time";
 import { STAFF_AUDIT_KINDS } from "@/validators/staffAudit";
 
 export const staffAuditRouter = createTRPCRouter({
-  getSubjects: publicProcedure.query(({ ctx }) =>
-    listPublicStaffAuditSubjects(ctx.drizzle),
-  ),
-  getEvents: publicProcedure
+  getSubjects: protectedProcedure.query(async ({ ctx }) => {
+    const user = await fetchUser(ctx.drizzle, ctx.userId);
+    if (!isStaffRole(user.role))
+      throw serverError("FORBIDDEN", "Staff access required.");
+    return listPublicStaffAuditSubjects(ctx.drizzle);
+  }),
+  getEvents: protectedProcedure
     .input(
       z
         .object({
@@ -30,6 +35,9 @@ export const staffAuditRouter = createTRPCRouter({
         ),
     )
     .query(async ({ ctx, input }) => {
+      const user = await fetchUser(ctx.drizzle, ctx.userId);
+      if (!isStaffRole(user.role))
+        throw serverError("FORBIDDEN", "Staff access required.");
       const rows = await listPublicStaffAudit(ctx.drizzle, {
         ...input,
         start: input.startDate ? new Date(input.startDate) : undefined,

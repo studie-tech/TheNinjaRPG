@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
-import { RYO_CAP, StaffApprovalGroups } from "@/drizzle/constants";
+import { RYO_CAP, StaffApprovalGroups, UserRoles } from "@/drizzle/constants";
 import {
   actionLog,
   bankTransfers,
@@ -23,6 +23,7 @@ import {
   completeStaffAudit,
   insertAuctionRefundAudits,
   insertCurrencyAwardAuditIntents,
+  listPublicStaffAudit,
   unlinkStaffAuditUser,
 } from "@/queries/staffAudit";
 import {
@@ -51,7 +52,7 @@ import {
   resetTables,
 } from "../../../setup/testDatabase";
 
-describeWithDatabase("public committed staff audit", () => {
+describeWithDatabase("committed staff audit", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
     stubRateLimitTransport();
@@ -66,6 +67,7 @@ describeWithDatabase("public committed staff audit", () => {
       userData,
     );
     await insertUsers([
+      { userId: "viewer", username: "AuditViewer", role: "OWNER" },
       {
         userId: "staff",
         username: "StaffMember",
@@ -95,20 +97,57 @@ describeWithDatabase("public committed staff audit", () => {
         },
       ],
     });
-  const publicCaller = async () =>
+  const staffCaller = async () =>
     staffAuditRouter.createCaller({
       drizzle: await getTestDatabase(),
-      userId: "",
+      userId: "viewer",
       userIp: "127.0.0.1",
     } as never);
 
-  it("serves anonymous users only committed public facts and never private reasons or balances", async () => {
+  it("rejects anonymous calls to both audit queries", async () => {
+    const caller = callerForDatabase(staffAuditRouter, "", await getTestDatabase());
+    await expect(caller.getSubjects()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(caller.getEvents({})).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+  it.each([
+    { staffAccount: false, staffAuditTracked: false },
+    { staffAccount: true, staffAuditTracked: false },
+    { staffAccount: false, staffAuditTracked: true },
+  ])("rejects a USER with flags %j from both audit queries", async (flags) => {
+    const db = await getTestDatabase();
+    await db.update(userData).set(flags).where(eq(userData.userId, "player"));
+    const id = await intent();
+    await completeStaffAudit(db, id!);
+    const caller = callerForDatabase(staffAuditRouter, "player", db);
+    await expect(caller.getSubjects()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.getEvents({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+  it.each(UserRoles.filter((role) => role !== "USER"))(
+    "admits the current %s role to both queries and revokes access after demotion",
+    async (role) => {
+      const db = await getTestDatabase();
+      const id = await intent();
+      await completeStaffAudit(db, id!);
+      await db.update(userData).set({ role }).where(eq(userData.userId, "viewer"));
+      const caller = await staffCaller();
+      expect(await caller.getSubjects()).toHaveLength(1);
+      expect((await caller.getEvents({})).data).toHaveLength(1);
+      await db
+        .update(userData)
+        .set({ role: "USER", staffAuditTracked: true })
+        .where(eq(userData.userId, "viewer"));
+      await expect(caller.getSubjects()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.getEvents({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+    },
+  );
+
+  it("serves staff only committed public facts and never private reasons or balances", async () => {
     const db = await getTestDatabase();
     const id = await intent();
     expect(id).toBeString();
-    expect((await (await publicCaller()).getEvents({})).data).toEqual([]);
+    expect((await (await staffCaller()).getEvents({})).data).toEqual([]);
     await completeStaffAudit(db, id!);
-    const data = (await (await publicCaller()).getEvents({})).data;
+    const data = (await (await staffCaller()).getEvents({})).data;
     expect(data).toHaveLength(1);
     expect(data[0]).toMatchObject({
       actorName: "StaffMember",
@@ -127,7 +166,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect((await caller.transfer({ targetId: "other", amount: 10 })).success).toBe(
       true,
     );
-    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(0);
+    expect((await (await staffCaller()).getEvents({})).data).toHaveLength(0);
     await db
       .update(userData)
       .set({ staffAccount: true })
@@ -135,7 +174,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect((await caller.transfer({ targetId: "other", amount: 10 })).success).toBe(
       true,
     );
-    expect((await (await publicCaller()).getEvents({})).data[0]).toMatchObject({
+    expect((await (await staffCaller()).getEvents({})).data[0]).toMatchObject({
       actorRole: "USER",
       actorStaffAccount: true,
     });
@@ -149,7 +188,7 @@ describeWithDatabase("public committed staff audit", () => {
       changes: [],
     });
     await completeStaffAudit(db, before!);
-    const caller = await publicCaller();
+    const caller = await staffCaller();
     expect((await caller.getEvents({ participantId: "player" })).data).toEqual([]);
     const app = {
       id: "history-application",
@@ -223,7 +262,7 @@ describeWithDatabase("public committed staff audit", () => {
       changes: [],
     });
     await completeStaffAudit(db, id!);
-    const event = (await (await publicCaller()).getEvents({})).data[0];
+    const event = (await (await staffCaller()).getEvents({})).data[0];
     expect(event).toMatchObject({
       actorId: null,
       actorName: "Game system",
@@ -245,7 +284,7 @@ describeWithDatabase("public committed staff audit", () => {
       refunds: [{ id: "former-refund", targetId: "other", amount: 5 }],
     });
     expect(
-      (await (await publicCaller()).getEvents({ participantId: "other" })).data,
+      (await (await staffCaller()).getEvents({ participantId: "other" })).data,
     ).toEqual([
       expect.objectContaining({
         id: "former-refund",
@@ -260,7 +299,7 @@ describeWithDatabase("public committed staff audit", () => {
     const id = await intent();
     await completeStaffAudit(db, id!);
     await db.update(userData).set({ role: "USER" }).where(eq(userData.userId, "staff"));
-    expect((await (await publicCaller()).getEvents({})).data[0]?.actorRole).toBe(
+    expect((await (await staffCaller()).getEvents({})).data[0]?.actorRole).toBe(
       "OWNER",
     );
   });
@@ -269,7 +308,7 @@ describeWithDatabase("public committed staff audit", () => {
     const ids = await Promise.all([intent(), intent(), intent()]);
     for (const id of ids) await completeStaffAudit(db, id!);
     await db.update(staffAudit).set({ appliedAt: new Date("2026-12-08T23:59:59Z") });
-    const caller = await publicCaller();
+    const caller = await staffCaller();
     expect((await caller.getEvents({ search: "source-copy-456" })).data).toHaveLength(
       3,
     );
@@ -291,7 +330,7 @@ describeWithDatabase("public committed staff audit", () => {
   });
   it("lists only recorded public staff identities and filters exact incoming and outgoing participation", async () => {
     const db = await getTestDatabase();
-    const caller = await publicCaller();
+    const caller = await staffCaller();
     await intent();
     expect(await caller.getSubjects()).toEqual([]);
     const outgoing = await intent();
@@ -360,10 +399,10 @@ describeWithDatabase("public committed staff audit", () => {
       .set({ isPublic: false })
       .where(eq(staffAudit.id, privateId!));
     await completeStaffAudit(db, privateId!);
-    expect(await (await publicCaller()).getSubjects()).toEqual([]);
+    expect(await (await staffCaller()).getSubjects()).toEqual([]);
     await completeStaffAudit(db, pending!);
     expect(
-      (await (await publicCaller()).getSubjects()).map((row) => row.userId),
+      (await (await staffCaller()).getSubjects()).map((row) => row.userId),
     ).toEqual(["pending-only"]);
   });
   it("includes a current appointee whose public receipt predates the promotion", async () => {
@@ -381,14 +420,14 @@ describeWithDatabase("public committed staff audit", () => {
       .set({ role: "CONTENT", staffAuditTracked: true })
       .where(eq(userData.userId, "player"));
     expect(
-      (await (await publicCaller()).getSubjects()).map((value) => value.userId),
+      (await (await staffCaller()).getSubjects()).map((value) => value.userId),
     ).toContain("player");
     await db
       .update(userData)
       .set({ role: "USER" })
       .where(eq(userData.userId, "player"));
     expect(
-      (await (await publicCaller()).getSubjects()).map((value) => value.userId),
+      (await (await staffCaller()).getSubjects()).map((value) => value.userId),
     ).toContain("player");
   });
   it.each(["global", "xp", "silver", "profile"] as const)(
@@ -475,7 +514,7 @@ describeWithDatabase("public committed staff audit", () => {
         .where(eq(staffAudit.id, receipt!));
       await completeStaffAudit(db, receipt!);
     }
-    const caller = await publicCaller();
+    const caller = await staffCaller();
     expect(
       (await caller.getEvents({ search: "Name_one" })).data.map((row) => row.actorName),
     ).toEqual(["Name_one"]);
@@ -495,7 +534,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect((await adjustSilverWithAudit(db, second!, "staff", -500)).rowsAffected).toBe(
       0,
     );
-    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(1);
+    expect((await (await staffCaller()).getEvents({})).data).toHaveLength(1);
     expect(
       (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]
         ?.seichiSilver,
@@ -524,7 +563,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect(
       (await db.select().from(userData).where(eq(userData.userId, "staff")))[0]?.bank,
     ).toBe(1000);
-    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(0);
+    expect((await (await staffCaller()).getEvents({})).data).toHaveLength(0);
     expect(
       await callerForDatabase(bankRouter, "staff", db).getTransfers({
         senderId: "staff",
@@ -588,7 +627,7 @@ describeWithDatabase("public committed staff audit", () => {
       reason: "Compensation for a verified game defect",
     });
     expect(result.success).toBe(true);
-    const rows = (await (await publicCaller()).getEvents({ kind: "CURRENCY_AWARD" }))
+    const rows = (await (await staffCaller()).getEvents({ kind: "CURRENCY_AWARD" }))
       .data;
     expect(rows).toHaveLength(2);
     expect(new Set(rows.map((row) => row.correlationId)).size).toBe(1);
@@ -633,7 +672,7 @@ describeWithDatabase("public committed staff audit", () => {
     expect(after.reputationPoints - before.reputationPoints).toBe(1);
     expect(after.money - before.money).toBe(2);
     expect(after.earnedExperience - before.earnedExperience).toBe(2);
-    const events = (await (await publicCaller()).getEvents({})).data;
+    const events = (await (await staffCaller()).getEvents({})).data;
     expect(events.find((row) => row.kind === "CURRENCY_AWARD")?.changes).toEqual([
       { field: "reputationPoints", effect: "delta", before: null, after: 1 },
       { field: "money", effect: "delta", before: null, after: 2 },
@@ -660,7 +699,7 @@ describeWithDatabase("public committed staff audit", () => {
         user.earnedExperience -
           before.find((row) => row.userId === user.userId)!.earnedExperience,
       ).toBe(2);
-    const events = (await (await publicCaller()).getEvents({})).data;
+    const events = (await (await staffCaller()).getEvents({})).data;
     expect(events).toHaveLength(1);
     expect(events[0]?.changes).toEqual([
       { field: "experience", effect: "delta", party: "all", before: null, after: 2 },
@@ -691,7 +730,7 @@ describeWithDatabase("public committed staff audit", () => {
         .rowsAffected,
     ).toBe(0);
     expect((await db.select().from(staffAudit))[0]?.appliedAt).toBeNull();
-    expect((await (await publicCaller()).getEvents({})).data).toHaveLength(0);
+    expect(await listPublicStaffAudit(db, { limit: 20 })).toHaveLength(0);
   });
 
   it("promotes and publishes the appointment only after every approval group still agrees", async () => {
@@ -722,7 +761,7 @@ describeWithDatabase("public committed staff audit", () => {
     if (!id) throw new Error("Expected a pending appointment receipt");
     expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBe(0);
     expect(
-      (await (await publicCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
+      (await (await staffCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
     ).toHaveLength(0);
     await db.insert(staffApplicationApproval).values(approvals.slice(-1));
     expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBeGreaterThan(0);
@@ -731,7 +770,7 @@ describeWithDatabase("public committed staff audit", () => {
     ).toBe("CONTENT");
     expect((await db.select().from(staffApplication))[0]?.state).toBe("APPROVED");
     expect(
-      (await (await publicCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
+      (await (await staffCaller()).getEvents({ kind: "STAFF_APPOINTMENT" })).data,
     ).toHaveLength(1);
     expect((await approveStaffWithAudit(db, id, app)).rowsAffected).toBe(0);
   });

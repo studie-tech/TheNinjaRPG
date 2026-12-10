@@ -56,7 +56,7 @@ describeWithDatabase("public staff audit receipt pagination", () => {
     await runRawSql("ANALYZE TABLE StaffAudit");
     const caller = staffAuditRouter.createCaller({
       drizzle: db,
-      userId: "",
+      userId: "staff",
       userIp: "127.0.0.1",
     } as never);
     const filters = {

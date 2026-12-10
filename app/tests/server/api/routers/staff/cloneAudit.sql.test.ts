@@ -151,7 +151,7 @@ describeWithDatabase("debug clone audit consistency", () => {
       expect.objectContaining({ jutsuId: "missing-jutsu", level: 3 }),
     );
     const response = await staffAuditRouter
-      .createCaller({ drizzle: db, userId: "", userIp: "127.0.0.1" } as never)
+      .createCaller({ drizzle: db, userId: staffId, userIp: "127.0.0.1" } as never)
       .getEvents({
         kind: "DEBUG_COPY",
       });

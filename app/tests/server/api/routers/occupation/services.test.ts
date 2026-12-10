@@ -507,7 +507,7 @@ describeWithDatabase("crafting services escrow and delivery", () => {
         expect(await completeCraftingService(db, await due())).toBe(true);
       }
       const response = await staffAuditRouter
-        .createCaller({ drizzle: db, userId: "", userIp: "127.0.0.1" } as never)
+        .createCaller({ drizzle: db, userId: "crafter", userIp: "127.0.0.1" } as never)
         .getEvents({
           kind: "CRAFTING_SERVICE",
         });

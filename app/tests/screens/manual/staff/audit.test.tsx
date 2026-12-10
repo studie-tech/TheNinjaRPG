@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
+import * as requireRole from "@/hooks/useRequireRole";
 import * as ContentBox from "@/layout/ContentBox";
 import { StaffAuditScreen } from "@/screens/manual/staff/StaffAuditScreen";
 import {
@@ -25,6 +26,10 @@ beforeEach(() => {
       </section>
     ),
   );
+  vi.spyOn(requireRole, "useRequireRole").mockReturnValue({
+    hasAccess: true,
+    userData: { role: "OWNER" } as never,
+  });
   query.mockReset();
   refetch.mockReset();
   refetchSubjects.mockReset();
@@ -75,7 +80,34 @@ const selectStaff = (view: ReturnType<typeof render>, name = "Staff · Owner") =
   fireEvent.click(view.getByRole("option", { name }));
 };
 
-it("starts with staff selection and keeps the ledger query idle for anonymous visitors", () => {
+it.each([undefined, "USER"])(
+  "hides the ledger and disables its queries without staff access (%s)",
+  (role) => {
+    vi.spyOn(requireRole, "useRequireRole").mockReturnValue({
+      hasAccess: false,
+      userData: role ? ({ role } as never) : undefined,
+    });
+    const view = render(<StaffAuditScreen />);
+    expect(view.queryByText("Staff audit")).toBeNull();
+    expect(view.queryByRole("combobox")).toBeNull();
+    expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+    expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+  },
+);
+it("hides cached receipts and stops queries when staff access is revoked", () => {
+  const view = render(<StaffAuditScreen />);
+  selectStaff(view, "All staff activity");
+  vi.spyOn(requireRole, "useRequireRole").mockReturnValue({
+    hasAccess: false,
+    userData: { role: "USER", staffAccount: true } as never,
+  });
+  view.rerender(<StaffAuditScreen />);
+  expect(view.queryByText("Staff audit")).toBeNull();
+  expect(view.queryByRole("combobox")).toBeNull();
+  expect(subjects.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+  expect(query.mock.calls.at(-1)?.[1]).toMatchObject({ enabled: false });
+});
+it("starts with staff selection and keeps the ledger query idle until a staff member selects activity", () => {
   const view = render(<StaffAuditScreen />);
   expect(view.getByText("Staff audit")).toBeTruthy();
   expect(view.getByText("Whose activity would you like to review?")).toBeTruthy();

@@ -3,7 +3,7 @@ import { buildMetadata } from "@/libs/seo";
 
 export const metadata: Metadata = buildMetadata({
   title: "Staff audit",
-  description: "Public receipts for staff gameplay grants, benefits and transfers.",
+  description: "Staff gameplay grants, benefits and transfers.",
   path: "/manual/staff/audit",
 });
 
