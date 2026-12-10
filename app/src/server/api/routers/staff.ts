@@ -209,7 +209,7 @@ import {
   updateWebStoreOrderForUpdateUserId2,
   validateDevelopmentBackup,
 } from "@/queries/staff";
-import { renameStaffAuditUser, setStaffAuditAssets } from "@/queries/staffAudit";
+import { setStaffAuditAssets } from "@/queries/staffAudit";
 import {
   deleteSectorByNumber,
   fetchSector,
@@ -739,24 +739,6 @@ export const staffRouter = createTRPCRouter({
               after: "Gameplay configuration copied for debugging",
             },
             {
-              field: "money",
-              effect: "delta",
-              before: null,
-              after: target.money - user.money,
-            },
-            {
-              field: "bank",
-              effect: "delta",
-              before: null,
-              after: target.bank - user.bank,
-            },
-            {
-              field: "seichiSilver",
-              effect: "delta",
-              before: null,
-              after: target.seichiSilver - user.seichiSilver,
-            },
-            {
               field: "experience",
               effect: "delta",
               before: null,
@@ -1006,19 +988,17 @@ export const staffRouter = createTRPCRouter({
         return { success: false, message: "UserId was already renamed to another id" };
       }
       if (!movedAlready) {
-        // Move the character first: admission either claimed its battle already, or
-        // can no longer claim the retired ID. Related ownership moves start only after
-        // this succeeds; the alias lets a retry finish any later partial failure.
+        // Move the character and receipt identities together so deletion and another
+        // rename always see the same owner. The alias lets a retry finish other rows.
         const renamed = await retryOnDeadlock(() =>
           updateUserDataForUpdateUserId(ctx.drizzle, input),
         );
-        if (renamed.rowsAffected !== 1)
+        if (renamed.rowsAffected === 0)
           return errorResponse(
-            "The character's battle changed. Finish any active battle and retry the userId change.",
+            "The character or destination changed. Finish any active battle and retry the userId change.",
           );
       }
       const moves = await Promise.allSettled([
-        renameStaffAuditUser(ctx.drizzle, input.userId, input.newUserId),
         ...(["firstUserId", "secondUserId"] as const).map((column) =>
           updateBalanceTurnOrderUserId(
             ctx.drizzle,

@@ -26,7 +26,7 @@ import {
   insertClanBenefitAuditIntents,
   updateClanForPurchaseBoost,
 } from "@/queries/clan";
-import { renameStaffAuditUser } from "@/queries/staffAudit";
+import { updateUserDataForUpdateUserId } from "@/queries/staff";
 import {
   depositFromStack,
   ensureDepositLedger,
@@ -732,15 +732,14 @@ describeWithDatabase("staff audit economic settlements", () => {
         await db
           .insert(storeUserIdAlias)
           .values({ oldUserId: "staff", newUserId: "renamed-staff" });
-        await db
-          .update(userData)
-          .set({ userId: "renamed-staff" })
-          .where(eq(userData.userId, "staff"));
+        await updateUserDataForUpdateUserId(db, {
+          userId: "staff",
+          newUserId: "renamed-staff",
+        });
         await db
           .update(paypalSubscription)
           .set({ affectedUserId: "renamed-staff" })
           .where(eq(paypalSubscription.id, "rename-period"));
-        await renameStaffAuditUser(db, "staff", "renamed-staff");
       },
     ]);
     const input = {

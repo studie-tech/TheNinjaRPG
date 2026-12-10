@@ -645,21 +645,22 @@ export const listUserActivityEventForGetUserActivityEvents = (
     limit: 100, // Limit to last 100 activity events
   });
 
-/** Build the `userData` update for `updateUserId`, setting `userId`, using predicates on `userId`, `status`, `battleId`. */
+/** Move the character and every receipt identity atomically with battle and destination guards. */
 export const updateUserDataForUpdateUserId = (
-  client: Pick<DrizzleClient, "update">,
+  client: Pick<DrizzleClient, "execute">,
   input: { newUserId: string; userId: string },
 ) =>
-  client
-    .update(userData)
-    .set({ userId: input.newUserId })
-    .where(
-      and(
-        eq(userData.userId, input.userId),
-        ne(userData.status, "BATTLE"),
-        isNull(userData.battleId),
-      ),
-    );
+  client.execute(sql`UPDATE ${userData} AS characterUser
+    LEFT JOIN ${staffAudit} AS history ON history.actorId = ${input.userId}
+      OR history.targetId = ${input.userId}
+      OR (history.kind IN ('PROFILE_EDIT','DEBUG_COPY') AND history.sourceId = ${input.userId})
+    SET characterUser.userId = ${input.newUserId},
+      history.sourceId = IF(history.kind IN ('PROFILE_EDIT','DEBUG_COPY') AND history.sourceId = ${input.userId}, ${input.newUserId}, history.sourceId),
+      history.actorId = IF(history.actorId = ${input.userId}, ${input.newUserId}, history.actorId),
+      history.targetId = IF(history.targetId = ${input.userId}, ${input.newUserId}, history.targetId)
+    WHERE characterUser.userId = ${input.userId}
+      AND characterUser.status <> 'BATTLE' AND characterUser.battleId IS NULL
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias} WHERE ${storeUserIdAlias.oldUserId} = ${input.newUserId})`);
 
 /** Build the `userTitle` update for `updateUserId`, setting `userId`, using predicates on `userId`. */
 export const updateUserTitleForUpdateUserId = (

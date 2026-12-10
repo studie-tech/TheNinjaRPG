@@ -17,12 +17,12 @@ import {
   updateUserDataForAwardExperienceToAll,
   updateUserDataForUpdateUser,
 } from "@/queries/profile";
+import { updateUserDataForUpdateUserId } from "@/queries/staff";
 import {
   completeCurrencyAwardAudits,
   completeStaffAudit,
   insertAuctionRefundAudits,
   insertCurrencyAwardAuditIntents,
-  renameStaffAuditUser,
   unlinkStaffAuditUser,
 } from "@/queries/staffAudit";
 import {
@@ -740,7 +740,7 @@ describeWithDatabase("public committed staff audit", () => {
     const db = await getTestDatabase();
     const id = await intent();
     await completeStaffAudit(db, id!);
-    await renameStaffAuditUser(db, "staff", "renamed");
+    await updateUserDataForUpdateUserId(db, { userId: "staff", newUserId: "renamed" });
     expect((await db.select().from(staffAudit))[0]?.actorId).toBe("renamed");
     await unlinkStaffAuditUser(db, "renamed");
     const [row] = await db.select().from(staffAudit);

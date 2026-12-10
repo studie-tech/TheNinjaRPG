@@ -258,7 +258,7 @@ export const insertRecruitRankMilestoneForAwardRecruitRankMilestones = (
 
 /** Build the `userData` update for `awardRecruitRankMilestones`, using predicates on `userId`. */
 export const updateUserDataForAwardRecruitRankMilestones = (
-  client: Pick<DrizzleClient, "update" | "execute">,
+  client: Pick<DrizzleClient, "update" | "execute" | "select">,
   outcome: { reputation: number },
   recruiterId: string,
   auditId?: string,
@@ -281,7 +281,17 @@ export const updateUserDataForAwardRecruitRankMilestones = (
           reputationPointsTotal: sql`${userData.reputationPointsTotal} + ${outcome.reputation}`,
           unreadRecruitRewards: sql`LEAST(${userData.unreadRecruitRewards} + 1, 1000)`,
         })
-        .where(eq(userData.userId, recruiterId));
+        .where(
+          and(
+            eq(userData.userId, recruiterId),
+            notExists(
+              client
+                .select({ id: storeUserIdAlias.oldUserId })
+                .from(storeUserIdAlias)
+                .where(eq(storeUserIdAlias.oldUserId, recruiterId)),
+            ),
+          ),
+        );
 
 /** Build the `recruitmentRewards` insert for `awardRecruitRankMilestones`. */
 export const insertRecruitmentRewardsForAwardRecruitRankMilestones = (
@@ -364,7 +374,17 @@ export const findRecruiterMilestoneRecipient = (
       staffAuditTracked: userData.staffAuditTracked,
     })
     .from(userData)
-    .where(eq(userData.userId, userId))
+    .where(
+      and(
+        eq(userData.userId, userId),
+        notExists(
+          client
+            .select({ id: storeUserIdAlias.oldUserId })
+            .from(storeUserIdAlias)
+            .where(eq(storeUserIdAlias.oldUserId, userId)),
+        ),
+      ),
+    )
     .for("update");
 
 /** Admit an ordinary recruiter's share before a concurrent promotion can require a receipt. */
@@ -385,38 +405,28 @@ export const incrementOrdinaryRecruiterPrestige = (
       ),
     );
 
-/** Diagnose a rejected recruiter share without treating actor retirement as recipient unavailability. */
+/** Diagnose recipient availability; current reads observe retirement after an enclosing transaction's read view. */
 export const findLiveRecruitmentRewardParticipants = (
   client: Pick<DrizzleClient, "select">,
   actorId: string,
   recruiterId: string,
-) =>
-  client
-    .select({ recruiterId: recruiterUser.userId })
+  currentRead = false,
+) => {
+  const actorAlias = alias(storeUserIdAlias, "recruitmentActorAlias");
+  const recruiterAlias = alias(storeUserIdAlias, "recruitmentRecipientAlias");
+  const query = client
+    .select({
+      recruiterId: sql<
+        string | null
+      >`IF(${recruiterAlias.oldUserId} IS NULL, ${recruiterUser.userId}, NULL)`,
+    })
     .from(userData)
-    .leftJoin(
-      recruiterUser,
-      and(
-        eq(recruiterUser.userId, recruiterId),
-        notExists(
-          client
-            .select({ id: storeUserIdAlias.oldUserId })
-            .from(storeUserIdAlias)
-            .where(eq(storeUserIdAlias.oldUserId, recruiterUser.userId)),
-        ),
-      ),
-    )
-    .where(
-      and(
-        eq(userData.userId, actorId),
-        notExists(
-          client
-            .select({ id: storeUserIdAlias.oldUserId })
-            .from(storeUserIdAlias)
-            .where(eq(storeUserIdAlias.oldUserId, userData.userId)),
-        ),
-      ),
-    );
+    .leftJoin(recruiterUser, eq(recruiterUser.userId, recruiterId))
+    .leftJoin(recruiterAlias, eq(recruiterAlias.oldUserId, recruiterUser.userId))
+    .leftJoin(actorAlias, eq(actorAlias.oldUserId, userData.userId))
+    .where(and(eq(userData.userId, actorId), isNull(actorAlias.oldUserId)));
+  return currentRead ? query.for("update") : query;
+};
 
 /** Deliver the uncapped recruiter share and publish its pending receipt in one atomic statement. */
 export const incrementRecruiterPrestigeWithAudit = (
@@ -433,3 +443,20 @@ export const incrementRecruiterPrestigeWithAudit = (
   SET ${userData.villagePrestige} = ${userData.villagePrestige} + ${amount},
     ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)
   WHERE ${userData.userId} = ${recruiterId}`);
+
+/** Record an unavailable bonus recipient without claiming that reputation was paid. */
+export const markRecruitMilestoneRecipientUnavailable = (
+  client: Pick<DrizzleClient, "update">,
+  recruitUserId: string,
+  rank: RecruitMilestoneRank,
+) =>
+  client
+    .update(recruitRankMilestone)
+    .set({ status: "NO_RECRUITER", reputationAwarded: 0 })
+    .where(
+      and(
+        eq(recruitRankMilestone.recruitUserId, recruitUserId),
+        eq(recruitRankMilestone.rank, rank),
+        eq(recruitRankMilestone.status, "PAID"),
+      ),
+    );

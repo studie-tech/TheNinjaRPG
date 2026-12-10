@@ -209,16 +209,6 @@ export const unlinkStaffAuditUser = (
     targetId = IF(targetId = ${userId}, NULL, targetId)
     WHERE actorId = ${userId} OR targetId = ${userId} OR (kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${userId})`);
 
-/** Follow a character rename while retaining the participant names and roles seen at the event. */
-export const renameStaffAuditUser = (
-  client: Pick<DrizzleClient, "execute">,
-  from: string,
-  to: string,
-) =>
-  client.execute(sql`UPDATE ${staffAudit} SET
-    sourceId = IF(kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${from}, ${to}, sourceId), actorId = IF(actorId = ${from}, ${to}, actorId), targetId = IF(targetId = ${from}, ${to}, targetId)
-    WHERE actorId = ${from} OR targetId = ${from} OR (kind IN ('PROFILE_EDIT','DEBUG_COPY') AND sourceId = ${from})`);
-
 /** Snapshot every batch recipient in one statement, keeping transaction round trips independent of recipient count. */
 export const insertCurrencyAwardAuditIntents = (
   client: Pick<DrizzleClient, "execute">,

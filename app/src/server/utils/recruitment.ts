@@ -7,12 +7,14 @@ import {
 } from "@/drizzle/constants";
 import type { RecruitReferral as RecruitReferralRow } from "@/drizzle/schema";
 import {
+  findLiveRecruitmentRewardParticipants,
   findRecruiterMilestoneRecipient,
   findRecruitReferralForAwardRecruitRankMilestones,
   findUserDataForAwardRecruitRankMilestones2,
   insertActionLogForAwardRecruitRankMilestones,
   insertRecruitmentRewardsForAwardRecruitRankMilestones,
   insertRecruitRankMilestoneForAwardRecruitRankMilestones,
+  markRecruitMilestoneRecipientUnavailable,
   selectHistoricalIpForIsIpSharedWithOtherAccount,
   selectRecruitRankMilestoneForAwardRecruitRankMilestones,
   selectRecruitRankMilestoneForFetchRecruitMilestoneSummary,
@@ -142,6 +144,18 @@ export const awardRecruitRankMilestones = async (props: {
   const award = async (tx: DrizzleClient) => {
     // Classification and payment share the existing claim lock, so promotion cannot hide a staff benefit.
     const [recruiter] = await findRecruiterMilestoneRecipient(tx, recruiterId);
+    const isRecruiterUnavailable = async () => {
+      // Promotion may already have established a read view before the recipient retired.
+      const [participants] = await findLiveRecruitmentRewardParticipants(
+        tx,
+        recruitUserId,
+        recruiterId,
+        true,
+      );
+      if (!participants) throw new Error("Recruitment reward participants changed");
+      return participants.recruiterId === null;
+    };
+    if (!recruiter && referral?.isEligible) await isRecruiterUnavailable();
     const outcomes: RecruitMilestoneOutcome[] = pending.map((m) => {
       const status: RecruitMilestoneStatus = !referral?.isEligible
         ? "INELIGIBLE"
@@ -188,15 +202,25 @@ export const awardRecruitRankMilestones = async (props: {
               ],
             })
           : undefined;
-      if (auditId === null) throw new Error("Recruitment reward participants changed");
+      const recordUnavailable = async () => {
+        if (!(await isRecruiterUnavailable())) return false;
+        await markRecruitMilestoneRecipientUnavailable(tx, recruitUserId, outcome.rank);
+        outcome.status = "NO_RECRUITER";
+        outcome.reputation = 0;
+        return true;
+      };
+      if (auditId === null) {
+        if (await recordUnavailable()) continue;
+        throw new Error("Recruitment reward participants changed");
+      }
       const paid = await updateUserDataForAwardRecruitRankMilestones(
         tx,
         outcome,
         recruiterId,
         auditId,
       );
-      // The recruiter vanished after the read: roll back so nothing claims a payment.
       if (paid.rowsAffected === 0) {
+        if (await recordUnavailable()) continue;
         throw new Error("Recruiter disappeared while paying a rank milestone");
       }
       await insertRecruitmentRewardsForAwardRecruitRankMilestones(

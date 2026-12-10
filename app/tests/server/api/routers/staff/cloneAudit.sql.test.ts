@@ -16,11 +16,8 @@ import {
 } from "@/drizzle/schema";
 import { updateUserDataForHandleRotation } from "@/queries/elder";
 import { updateUserDataForBuy } from "@/queries/item";
-import {
-  completeStaffAudit,
-  renameStaffAuditUser,
-  unlinkStaffAuditUser,
-} from "@/queries/staffAudit";
+import { updateUserDataForUpdateUserId } from "@/queries/staff";
+import { completeStaffAudit, unlinkStaffAuditUser } from "@/queries/staffAudit";
 import { staffRouter } from "@/server/api/routers/staff";
 import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
@@ -70,6 +67,36 @@ describeWithDatabase("debug clone audit consistency", () => {
       { userId: staffId, username: "Staff", role: "OWNER", bank: 1000, money: 1000 },
       { userId: sourceId, username: "Source", role: "USER", bank: 1000, money: 1000 },
     ]);
+  });
+
+  it("publishes debug copy facts without source currency replacement deltas", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ money: 12345, bank: 23456, seichiSilver: 34567, strength: 432 })
+      .where(eq(userData.userId, sourceId));
+    expect(
+      (
+        await callerForDatabase(staffRouter, staffId, db).cloneUserForDebug({
+          userId: sourceId,
+        })
+      ).success,
+    ).toBe(true);
+    const response = await callerForDatabase(staffAuditRouter, staffId, db).getEvents({
+      kind: "DEBUG_COPY",
+    });
+    const [row] = response.data;
+    expect(row?.sourceId).toBe(sourceId);
+    expect(row?.changes.some((change) => change.field === "debugCopy")).toBe(true);
+    expect(row?.changes).toContainEqual({ field: "strength", before: 10, after: 432 });
+    expect(
+      row?.changes.some((change) =>
+        ["money", "bank", "seichiSilver"].includes(change.field),
+      ),
+    ).toBe(false);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, staffId) }),
+    ).toMatchObject({ money: 12345, bank: 23456, seichiSilver: 34567 });
   });
 
   it("projects hidden definitions while preserving cloned ownership and orphan copies", async () => {
@@ -340,11 +367,10 @@ describeWithDatabase("debug clone audit consistency", () => {
       await db
         .insert(storeUserIdAlias)
         .values({ oldUserId: sourceId, newUserId: "renamed-source" });
-      await db
-        .update(userData)
-        .set({ userId: "renamed-source" })
-        .where(eq(userData.userId, sourceId));
-      await renameStaffAuditUser(db, sourceId, "renamed-source");
+      await updateUserDataForUpdateUserId(db, {
+        userId: sourceId,
+        newUserId: "renamed-source",
+      });
     }
   };
 

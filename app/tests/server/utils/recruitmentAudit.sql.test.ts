@@ -15,12 +15,15 @@ import { listPublicStaffAudit } from "@/queries/staffAudit";
 import { questsRouter } from "@/server/api/routers/quests";
 import type { DrizzleClient } from "@/server/db";
 import { invalidatePvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
+import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import { updateRewards } from "@/server/utils/questRewards";
 import { awardRecruitRankMilestones } from "@/server/utils/recruitment";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
-import { PostProcessedRewardSchema } from "@/validators/rewards";
+import { ObjectiveReward, PostProcessedRewardSchema } from "@/validators/rewards";
 import { insertQuestHistory, insertQuests, insertUsers } from "../../setup/factories";
 import {
+  aroundStatements,
+  beforeStatements,
   inTransactions,
   interceptExecute,
   oneStatementPerTransaction,
@@ -165,6 +168,209 @@ describeWithDatabase("staff recruitment reward receipts", () => {
     expect(await db.select().from(recruitRankMilestone)).toHaveLength(0);
     expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
     expect(await listPublicStaffAudit(db, { limit: 50 })).toHaveLength(0);
+  });
+
+  for (const recipientFields of [
+    { role: "CONTENT" as const },
+    { staffAuditTracked: true },
+    {},
+  ]) {
+    it(`records a retired rank recipient as unpaid while granting a consumed rank choice (${JSON.stringify(recipientFields)})`, async () => {
+      const db = await getTestDatabase();
+      if (Object.keys(recipientFields).length)
+        await db
+          .update(userData)
+          .set(recipientFields)
+          .where(eq(userData.userId, "recruiter"));
+      await db
+        .update(userData)
+        .set({ role: "CONTENT" })
+        .where(eq(userData.userId, "recruit"));
+      await db
+        .insert(storeUserIdAlias)
+        .values({ oldUserId: "recruiter", newUserId: "retired-recruiter" });
+      await insertQuests([{ id: "rank-choice", questType: "mission" }]);
+      await insertQuestHistory([
+        {
+          userId: "recruit",
+          questId: "rank-choice",
+          questType: "mission",
+          completed: 1,
+          pendingRewardChoice: {
+            id: "rank-choice",
+            pickCount: 1,
+            cards: [
+              {
+                id: "rank",
+                field: "reward_package",
+                amount: 1,
+                rewards: ObjectiveReward.parse({ reward_rank: "GENIN" }),
+              },
+            ],
+          },
+        },
+      ]);
+      const api = callerForDatabase(questsRouter, "recruit", db);
+      expect(
+        (
+          await api.claimRewardChoice({
+            questId: "rank-choice",
+            choiceId: "rank-choice",
+            cardIds: ["rank"],
+          })
+        ).success,
+      ).toBe(true);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, "recruit") }),
+      ).toMatchObject({ rank: "GENIN" });
+      expect(await db.query.recruitRankMilestone.findFirst()).toMatchObject({
+        status: "NO_RECRUITER",
+        reputationAwarded: 0,
+      });
+      expect((await recipient())?.reputationPoints).toBe(3);
+      expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+      expect(
+        await listPublicStaffAudit(db, { kind: "RECRUITMENT_REWARD", limit: 50 }),
+      ).toHaveLength(0);
+    });
+  }
+  for (const phase of ["admission", "delivery"] as const) {
+    for (const unavailable of ["recruiter", "actor", "live conflict"] as const) {
+      it(`handles a milestone ${unavailable} conflict at ${phase}`, async () => {
+        const db = await getTestDatabase();
+        await db
+          .update(userData)
+          .set({ role: "CONTENT" })
+          .where(eq(userData.userId, "recruiter"));
+        let intercepted = false;
+        const client = inTransactions(db, (tx) =>
+          interceptExecute(tx, async (statement, run) => {
+            const text = sqlText(statement);
+            const matches =
+              phase === "admission"
+                ? text.startsWith("INSERT INTO `StaffAudit`")
+                : text.startsWith("UPDATE `UserData`") &&
+                  text.includes("'RECRUITMENT_REWARD'");
+            if (!intercepted && matches) {
+              intercepted = true;
+              if (unavailable === "live conflict")
+                return { rowsAffected: 0 } as Awaited<
+                  ReturnType<DrizzleClient["execute"]>
+                >;
+              await tx.insert(storeUserIdAlias).values({
+                oldUserId: unavailable === "actor" ? "recruit" : "recruiter",
+                newUserId: "retired",
+              });
+            }
+            return run();
+          }),
+        );
+        if (unavailable === "recruiter") {
+          expect(await milestone(client)).toEqual([
+            { rank: "GENIN", status: "NO_RECRUITER", reputation: 0 },
+          ]);
+          expect(await db.query.recruitRankMilestone.findFirst()).toMatchObject({
+            status: "NO_RECRUITER",
+            reputationAwarded: 0,
+          });
+        } else {
+          await expect(milestone(client)).rejects.toThrow();
+          expect(await db.select().from(recruitRankMilestone)).toHaveLength(0);
+        }
+        expect(intercepted).toBe(true);
+        expect((await recipient())?.reputationPoints).toBe(3);
+        expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+        expect(
+          await listPublicStaffAudit(db, { kind: "RECRUITMENT_REWARD", limit: 50 }),
+        ).toHaveLength(0);
+      });
+    }
+  }
+  it("preserves a staff rank reward when its recruiter retires on another connection after lookup", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ role: "CONTENT" });
+    // Bound the existing receipt admission's alias reads away from the recruiter's key.
+    await db.insert(storeUserIdAlias).values([
+      { oldUserId: "0", newUserId: "other-0" },
+      { oldUserId: "B", newUserId: "other-b" },
+      { oldUserId: "recruit0", newUserId: "other-bound" },
+    ]);
+    const recruit = (await db.query.userData.findFirst({
+      where: eq(userData.userId, "recruit"),
+    }))!;
+    let retired = false;
+    const client = inTransactions(db, (tx) =>
+      beforeStatements(tx, staffAudit, [
+        () => {},
+        async () => {
+          await retireStoreUserId(db, "recruiter");
+          retired = true;
+        },
+      ]),
+    );
+    await updateRewards({
+      client,
+      user: recruit,
+      reason: "QUEST",
+      rewards: PostProcessedRewardSchema.parse({ reward_rank: "GENIN" }),
+    });
+    expect(retired).toBe(true);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, "recruit") }),
+    ).toMatchObject({ rank: "GENIN" });
+    expect(await db.query.recruitRankMilestone.findFirst()).toMatchObject({
+      status: "NO_RECRUITER",
+      reputationAwarded: 0,
+    });
+    expect((await recipient())?.reputationPoints).toBe(3);
+    expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+    expect(
+      await listPublicStaffAudit(db, { kind: "RECRUITMENT_REWARD", limit: 50 }),
+    ).toHaveLength(0);
+  });
+
+  it("guards ordinary milestone delivery against recipient retirement", async () => {
+    const db = await getTestDatabase();
+    const client = inTransactions(db, (tx) =>
+      aroundStatements(
+        tx,
+        userData,
+        async (run) => {
+          await tx
+            .insert(storeUserIdAlias)
+            .values({ oldUserId: "recruiter", newUserId: "retired" });
+          return run();
+        },
+        { when: (values) => "reputationPoints" in values },
+      ),
+    );
+    expect(await milestone(client)).toEqual([
+      { rank: "GENIN", status: "NO_RECRUITER", reputation: 0 },
+    ]);
+    expect((await recipient())?.reputationPoints).toBe(3);
+    expect(await db.query.recruitRankMilestone.findFirst()).toMatchObject({
+      status: "NO_RECRUITER",
+      reputationAwarded: 0,
+    });
+    expect(await db.select().from(recruitmentRewards)).toHaveLength(0);
+  });
+  it("pays an owed milestone after its actor is banned", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(userData)
+      .set({ role: "CONTENT" })
+      .where(eq(userData.userId, "recruiter"));
+    await db
+      .update(userData)
+      .set({ isBanned: true })
+      .where(eq(userData.userId, "recruit"));
+    expect(await milestone()).toEqual([
+      { rank: "GENIN", status: "PAID", reputation: 1 },
+    ]);
+    expect((await recipient())?.reputationPoints).toBe(4);
+    expect(
+      await listPublicStaffAudit(db, { kind: "RECRUITMENT_REWARD", limit: 50 }),
+    ).toHaveLength(1);
   });
 
   for (const phase of ["admission", "delivery"] as const) {
