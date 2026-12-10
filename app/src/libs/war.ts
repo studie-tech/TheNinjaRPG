@@ -60,7 +60,9 @@ export const getMapDisguise = (
  * @returns Whether the village can join the war and a message
  */
 export const canJoinWar = (
-  activeWar: FetchActiveWarsReturnType,
+  activeWar: Pick<War, "attackerVillageId" | "defenderVillageId" | "type"> & {
+    warAllies: { villageId: string }[];
+  },
   relationships: VillageAlliance[],
   joiningVillage: Village,
   warringVillage: Village,
@@ -102,6 +104,10 @@ export const canJoinWar = (
       message: "Cannot join war, already in it",
     },
     { ok: activeWar.type !== "WAR_RAID", message: "Raids do not accept war allies" },
+    {
+      ok: activeWar.type !== "WORLD_WAR",
+      message: "World Wars do not accept war allies",
+    },
   ].find((requirement) => !requirement.ok);
   return { check: !failure, message: failure?.message ?? "" };
 };
@@ -129,6 +135,11 @@ export const isVillageInvolvedInAnyWar = (
   > &
     Partial<Pick<FetchActiveWarsReturnType, "id" | "type">> & {
       warAllies: { villageId: string }[];
+      participants?: {
+        villageId: string;
+        warHealth: number;
+        eliminatedAt: Date | null;
+      }[];
     })[],
   villageId: string,
   excludeWarId?: string,
@@ -143,6 +154,15 @@ export const isVillageInvolvedInAnyWar = (
     // Skip if types are provided and war type is not in them
     if (types && (!war.type || !types.includes(war.type))) {
       return false;
+    }
+
+    // World Wars track all participants in WarParticipant rows
+    if (war.type === "WORLD_WAR") {
+      return Boolean(
+        war.participants?.some(
+          (p) => p.villageId === villageId && !p.eliminatedAt && p.warHealth > 0,
+        ),
+      );
     }
 
     // Check if village is attacker or defender
@@ -180,12 +200,12 @@ export const computeWarOutcome = (
   const isRaid = current.type === "WAR_RAID";
   const attackerLost =
     losingVillageId === current.attackerVillageId ||
-    (!isRaid && !current.rules && current.attackerVillage.tokens <= 0) ||
+    (!isRaid && !current.rules && (current.attackerVillage?.tokens ?? 0) <= 0) ||
     current.attackerWarHealth <= 0;
   const defenderLost =
     !!options.shrineBuilderId ||
     losingVillageId === current.defenderVillageId ||
-    (!isRaid && !current.rules && current.defenderVillage.tokens <= 0) ||
+    (!isRaid && !current.rules && (current.defenderVillage?.tokens ?? 0) <= 0) ||
     current.defenderWarHealth <= 0;
   const isDraw =
     !isRaid &&
@@ -194,7 +214,10 @@ export const computeWarOutcome = (
         !defenderLost &&
         current.attackerWarHealth === current.defenderWarHealth));
   const winnerId = isRaid
-    ? defenderLost && !attackerLost
+    ? (defenderLost && !attackerLost) ||
+      (!attackerLost &&
+        !defenderLost &&
+        current.attackerWarHealth > current.defenderWarHealth)
       ? current.attackerVillageId
       : current.defenderVillageId
     : (attackerLost && !defenderLost) ||

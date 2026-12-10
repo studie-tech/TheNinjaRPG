@@ -6,12 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  WAR_CAMP_DURATION_HOURS,
-  WAR_CAMP_INTERVAL_HOURS,
-  WAR_CAMP_SCORE_PER_WIN,
-  WAR_ESPIONAGE_TARGET,
-} from "@/drizzle/constants";
+import { WAR_CAMP_SCORE_PER_WIN, WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
@@ -30,10 +25,10 @@ import {
   isObjectiveWarOpen,
 } from "@/libs/objectiveWar";
 import { pushToCombat } from "@/utils/routing";
-import { formatSecondsToTimeDisplay } from "@/utils/time";
+import { formatSecondsToTimeDisplay, secondsFromDate } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { UserDeltaResponse } from "@/validators/userCache";
-import type { WarRules } from "@/validators/war";
+import { resolveWarRules, type WarRules } from "@/validators/war";
 
 /** Present masked objectives and war actions using the shared game surfaces and controls. */
 export const ObjectiveWarPanel = ({
@@ -138,9 +133,34 @@ export const ObjectiveWarPanel = ({
     },
     onMutate: onBattleMutate,
   });
+  const decryptCypher = api.war.decryptCypherHunt.useMutation({
+    onSuccess: (result) => {
+      setFeedback(result);
+      void utils.war.getObjectiveWarInfo.invalidate({ warId });
+      void utils.war.getWarCypherNotices.invalidate();
+    },
+    onError,
+    onMutate: () => setFeedback(null),
+  });
+  const joinCypher = api.war.joinCypherQueue.useMutation({
+    onSuccess: refresh,
+    onError,
+    onMutate,
+  });
+  const leaveCypher = api.war.leaveCypherQueue.useMutation({
+    onSuccess: refresh,
+    onError,
+    onMutate,
+  });
+  const startCypher = api.war.startCypherBattle.useMutation({
+    onSuccess: onBattleSuccess,
+    onError,
+    onMutate: onBattleMutate,
+  });
+  const resolvedRules = data?.war.rules ? resolveWarRules(data.war.rules) : undefined;
   const endsAt =
-    data?.war.combatStartedAt && data.war.rules
-      ? new Date(getObjectiveWarDeadline(data.war.combatStartedAt, data.war.rules))
+    data?.war.combatStartedAt && resolvedRules
+      ? new Date(getObjectiveWarDeadline(data.war.combatStartedAt, resolvedRules))
       : undefined;
   // Boundary refreshes unlock actions on server time, without waiting for the next poll.
   useRefreshAt(
@@ -149,6 +169,12 @@ export const ObjectiveWarPanel = ({
       endsAt,
       data?.attempt?.endsAt,
       ...(data?.camps.map((camp) => camp.endsAt) ?? []),
+      ...(data?.cypherHunts?.map((hunt) => hunt.endsAt) ?? []),
+      ...(resolvedRules && data?.cypherTeams
+        ? data.cypherTeams.map((team) =>
+            secondsFromDate(resolvedRules.cypherHuntLobbySeconds, team.createdAt),
+          )
+        : []),
     ],
     () => {
       void refetch();
@@ -170,7 +196,7 @@ export const ObjectiveWarPanel = ({
     ) : null;
   const w = data.war;
   const side = getWarSide(w, user.villageId, user.userId);
-  const rules = w.rules;
+  const rules = resolvedRules;
   if (!side || !rules || !w.combatStartedAt || !endsAt) return null;
   const now = Date.now() - timeDiff;
   const isNotice = w.combatStartedAt.getTime() > now;
@@ -183,12 +209,23 @@ export const ObjectiveWarPanel = ({
     finish.isPending ||
     cancel.isPending ||
     attack.isPending ||
-    camp.isPending;
+    camp.isPending ||
+    decryptCypher.isPending ||
+    joinCypher.isPending ||
+    leaveCypher.isPending ||
+    startCypher.isPending;
   const attempt = data.attempt?.warId === warId ? data.attempt : null;
   const isReady = !!attempt && new Date(attempt.endsAt).getTime() <= now;
   const openCamps = data.camps.filter(
     (camp) => camp.startsAt.getTime() <= now && camp.endsAt.getTime() > now,
   );
+  const currentCypherHunts = (data.cypherHunts ?? []).filter(
+    (hunt) => hunt.startsAt.getTime() <= now && hunt.endsAt.getTime() > now,
+  );
+  const openCypherHunts = currentCypherHunts.filter((hunt) => !hunt.resolvedAt);
+  const activeEventCount = openCamps.length + openCypherHunts.length;
+  const cypherTeams = data.cypherTeams ?? [];
+  const userCypherTeamId = data.userCypherTeamId ?? null;
   return (
     <section
       className="space-y-4 bg-card py-4 text-card-foreground"
@@ -300,7 +337,7 @@ export const ObjectiveWarPanel = ({
           <TabsTrigger value="objectives">Objectives</TabsTrigger>
           <TabsTrigger value="missions">Missions</TabsTrigger>
           <TabsTrigger value="camps">
-            Camps{openCamps.length > 0 ? ` (${openCamps.length})` : ""}
+            Events{activeEventCount > 0 ? ` (${activeEventCount})` : ""}
           </TabsTrigger>
           {!isFieldView && (
             <TabsTrigger value="contributions">Contributions</TabsTrigger>
@@ -512,21 +549,290 @@ export const ObjectiveWarPanel = ({
         </TabsContent>
         <TabsContent value="camps" className="space-y-3 pt-2">
           <p className="text-muted-foreground text-sm">
-            A camp opens every {WAR_CAMP_INTERVAL_HOURS} hours for{" "}
-            {WAR_CAMP_DURATION_HOURS} hour. Each win scores {WAR_CAMP_SCORE_PER_WIN}{" "}
-            camp points for your side but no personal war points. The side with the most
-            camp points deals {rules.campDamage.toLocaleString()} townhall damage. Ties
-            deal no damage.
+            War events rotate every {rules.campIntervalHours} hours between a{" "}
+            {rules.campDurationHours}-hour War Camp and a{" "}
+            {rules.cypherHuntDurationHours}-hour Cypher Hunt. Each camp win scores{" "}
+            {WAR_CAMP_SCORE_PER_WIN} camp points for your side with no personal war
+            points (winning side deals {rules.campDamage.toLocaleString()} townhall
+            damage; ties deal no damage). During Cypher Hunt, defeating enemy war
+            participants adds {rules.cypherHuntPointsRegular}/
+            {rules.cypherHuntPointsAnbu}/{rules.cypherHuntPointsLeader} encryption
+            points (Regular / ANBU &amp; Assassin / Elder, Co-Leader &amp; Kage) toward{" "}
+            {rules.cypherHuntTarget} and heals the enemy&apos;s unveiled boss by{" "}
+            {rules.cypherHuntHealPercRegular}%/{rules.cypherHuntHealPercAnbu}%/
+            {rules.cypherHuntHealPercLeader}%. First side to decrypt and defeat its
+            persistent boss claims {rules.cypherHuntDamage.toLocaleString()} townhall
+            damage and {rules.cypherHuntHealing.toLocaleString()} healing.
           </p>
-          {!openCamps.length && (
+          {!openCamps.length && !currentCypherHunts.length && (
             <EmptyNote>
               {hasEnded
-                ? "War camps are closed."
+                ? "War events are closed."
                 : isNotice
-                  ? "War camps open after combat begins."
-                  : "No war camps are open. Check back for the next camp."}
+                  ? "War events open after combat begins."
+                  : "No war events are open. Check back for the next camp or Cypher Hunt."}
             </EmptyNote>
           )}
+          {currentCypherHunts.map((hunt) => {
+            const pct = Math.min(
+              100,
+              Math.floor((hunt.ownProgress / Math.max(1, hunt.target)) * 100),
+            );
+            const enemyPct = Math.min(
+              100,
+              Math.floor((hunt.enemyProgress / Math.max(1, hunt.target)) * 100),
+            );
+            const huntTeams = cypherTeams.filter(
+              (team) => team.attackerEntityId === hunt.id,
+            );
+            const ownBossPct = Math.round(
+              (hunt.ownBossCurrentHealth / Math.max(1, hunt.ownBossMaxHealth)) * 100,
+            );
+            const enemyBossPct = Math.round(
+              (hunt.enemyBossCurrentHealth / Math.max(1, hunt.enemyBossMaxHealth)) *
+                100,
+            );
+            const winnerName =
+              hunt.winnerVillageId === w.attackerVillageId
+                ? w.attackerVillage.name
+                : hunt.winnerVillageId === w.defenderVillageId
+                  ? w.defenderVillage.name
+                  : null;
+            const statusLabel = hunt.resolvedAt
+              ? winnerName
+                ? `Claimed by ${winnerName}`
+                : "Ended"
+              : hunt.decryptedAt && hunt.sector !== null
+                ? `Boss unveiled · Sector ${hunt.sector}`
+                : hunt.ownProgress >= hunt.target
+                  ? "Ready to decrypt"
+                  : "Encrypting";
+            return (
+              <div key={hunt.id} className="space-y-3 rounded-lg border bg-popover p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold">
+                      Cypher Hunt
+                      {hunt.sector !== null ? ` · Sector ${hunt.sector}` : ""}
+                    </h3>
+                    <Badge variant="outline">{statusLabel}</Badge>
+                  </div>
+                  {!hunt.resolvedAt && (
+                    <p className="text-muted-foreground text-sm">
+                      Closes in{" "}
+                      <Countdown
+                        targetDate={hunt.endsAt}
+                        timeDiff={timeDiff}
+                        onEndShow="a moment"
+                      />
+                    </p>
+                  )}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <p className="flex justify-between gap-2 text-sm">
+                      <span>Your encryption</span>
+                      <span>
+                        {hunt.ownProgress} / {hunt.target} ({pct}%)
+                      </span>
+                    </p>
+                    <Progress
+                      aria-label="Your Cypher Hunt encryption"
+                      value={pct}
+                      indicatorClassName="bg-green-600"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="flex justify-between gap-2 text-sm">
+                      <span>
+                        {hunt.enemyDecrypted ? "Enemy boss" : "Enemy encryption"}
+                      </span>
+                      <span>
+                        {hunt.enemyDecrypted
+                          ? `${enemyBossPct}% HP`
+                          : `${hunt.enemyProgress} / ${hunt.target} (${enemyPct}%)`}
+                      </span>
+                    </p>
+                    <Progress
+                      aria-label={
+                        hunt.enemyDecrypted
+                          ? "Enemy Cypher Boss health"
+                          : "Enemy Cypher Hunt encryption"
+                      }
+                      value={hunt.enemyDecrypted ? enemyBossPct : enemyPct}
+                      indicatorClassName="bg-red-600"
+                    />
+                  </div>
+                </div>
+                {hunt.resolvedAt ? (
+                  <p className="text-muted-foreground text-sm">
+                    {winnerName
+                      ? `${winnerName} defeated their Cypher Boss first, claiming ${rules.cypherHuntDamage.toLocaleString()} townhall damage and ${rules.cypherHuntHealing.toLocaleString()} healing.`
+                      : "This Cypher Hunt ended without a boss kill."}
+                  </p>
+                ) : !hunt.decryptedAt ? (
+                  hunt.ownProgress >= hunt.target ? (
+                    data.canDecrypt ? (
+                      <Button
+                        size="sm"
+                        disabled={hasEnded || isNotice || busy}
+                        onClick={() => decryptCypher.mutate({ huntId: hunt.id })}
+                      >
+                        {decryptCypher.isPending ? "Decrypting..." : "Decrypt"}
+                      </Button>
+                    ) : (
+                      <p className="text-muted-foreground text-sm">
+                        Encryption reached 100%. Waiting for your Kage or an Elder to
+                        decrypt the boss location.
+                      </p>
+                    )
+                  ) : (
+                    <p className="text-muted-foreground text-sm">
+                      Defeat enemy war participants in PvP to advance encryption.
+                    </p>
+                  )
+                ) : (
+                  hunt.sector !== null && (
+                    <div className="space-y-3">
+                      <div className="space-y-1">
+                        <p className="flex justify-between gap-2 text-sm">
+                          <span>Your Cypher Boss health</span>
+                          <span>
+                            {hunt.ownBossCurrentHealth.toLocaleString()} /{" "}
+                            {hunt.ownBossMaxHealth.toLocaleString()} ({ownBossPct}%)
+                          </span>
+                        </p>
+                        <Progress
+                          aria-label="Your Cypher Boss health"
+                          value={ownBossPct}
+                        />
+                      </div>
+                      <SectorTravelControl
+                        sector={hunt.sector}
+                        userSector={user.sector}
+                        onNavigate={onNavigate}
+                      >
+                        {!userCypherTeamId && (
+                          <Button
+                            size="sm"
+                            disabled={
+                              hasEnded ||
+                              isNotice ||
+                              busy ||
+                              user.sector !== hunt.sector ||
+                              huntTeams.length >= rules.cypherHuntMaxConcurrentTeams
+                            }
+                            onClick={() => joinCypher.mutate({ huntId: hunt.id })}
+                          >
+                            {joinCypher.isPending
+                              ? "Creating group..."
+                              : "Create boss group"}
+                          </Button>
+                        )}
+                      </SectorTravelControl>
+                      {huntTeams.length > 0 && (
+                        <div className="space-y-2">
+                          <h4 className="font-medium text-sm">
+                            Active boss groups ({huntTeams.length} /{" "}
+                            {rules.cypherHuntMaxConcurrentTeams})
+                          </h4>
+                          {huntTeams.map((team) => {
+                            const isMember = team.id === userCypherTeamId;
+                            const isFull = team.queue.length >= team.raidMaxPlayers;
+                            const readyAt = secondsFromDate(
+                              rules.cypherHuntLobbySeconds,
+                              team.createdAt,
+                            );
+                            const canStart = isFull || readyAt.getTime() <= now;
+                            return (
+                              <div
+                                key={team.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"
+                              >
+                                <div className="space-y-0.5">
+                                  <p className="font-medium">
+                                    Group ({team.queue.length}/{team.raidMaxPlayers}):{" "}
+                                    {team.queue
+                                      .map((m) => m.user?.username ?? "Ninja")
+                                      .join(", ")}
+                                  </p>
+                                  {!canStart && (
+                                    <p className="text-muted-foreground text-xs">
+                                      Starts in{" "}
+                                      <Countdown
+                                        targetDate={readyAt}
+                                        timeDiff={timeDiff}
+                                        onEndShow="now"
+                                      />{" "}
+                                      or when full
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  {isMember ? (
+                                    <>
+                                      <Button
+                                        size="sm"
+                                        disabled={
+                                          hasEnded || isNotice || busy || !canStart
+                                        }
+                                        onClick={() =>
+                                          startCypher.mutate({
+                                            teamId: team.id,
+                                            originSocketId:
+                                              pusher?.connection.socket_id,
+                                          })
+                                        }
+                                      >
+                                        {startCypher.isPending
+                                          ? "Starting battle..."
+                                          : "Start battle"}
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() => leaveCypher.mutate()}
+                                      >
+                                        {leaveCypher.isPending
+                                          ? "Leaving..."
+                                          : "Leave group"}
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={
+                                        hasEnded ||
+                                        isNotice ||
+                                        busy ||
+                                        isFull ||
+                                        !!userCypherTeamId ||
+                                        user.sector !== hunt.sector
+                                      }
+                                      onClick={() =>
+                                        joinCypher.mutate({
+                                          huntId: hunt.id,
+                                          teamId: team.id,
+                                        })
+                                      }
+                                    >
+                                      Join group
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
+            );
+          })}
           {openCamps.map((c) => (
             <div key={c.id} className="space-y-3 rounded-lg border bg-popover p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -599,6 +905,12 @@ export const ObjectiveWarPanel = ({
                 Destroying an objective shrine: up to{" "}
                 {rules.objectiveDamage.toLocaleString()} points, for the ninja who lands
                 the final blow.
+              </li>
+              <li>
+                Landing the killing blow on a Cypher Hunt boss: up to{" "}
+                {rules.cypherHuntDamage.toLocaleString()} points (and{" "}
+                {rules.cypherHuntHealing.toLocaleString()} healing) shared by the
+                winning boss group.
               </li>
               <li>
                 Guardian wins and sabotage that leave a shrine standing, espionage and

@@ -11,7 +11,6 @@ import {
   VILLAGE_WAR_TYPES,
   WAR_SHRINE_IMAGE,
 } from "@/drizzle/constants";
-import type { War } from "@/drizzle/schema";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import ContentBox from "@/layout/ContentBox";
@@ -25,9 +24,12 @@ import ShrineBattleLobby from "@/layout/ShrineBattleLobby";
 import StatusBar from "@/layout/StatusBar";
 import { WarFieldActions } from "@/layout/WarFieldActions";
 import {
+  areWarObjectivesRevealed,
   findShrineAttackWar,
   getVillageWarShrineAction,
+  getWarObjectives,
   getWarSide,
+  isObjectiveWarActive,
 } from "@/libs/objectiveWar";
 import { isRaidCurrentlyActive } from "@/libs/raids";
 import { showMutationToast } from "@/libs/toast";
@@ -121,13 +123,24 @@ export function ShrineScreen() {
     isWarInSector(war, userData.sector),
   );
 
-  // Determine if this sector is owned (for MPVP attacks/defends)
-  const sectorOwnerVillageId = sectorData.sectorData?.villageId ?? null;
+  // Determine if this sector is owned (or hosts a temporary World War shrine objective)
+  const worldWarAtSector = sectorData.warData?.find(
+    (war) =>
+      war.type === "WORLD_WAR" &&
+      getWarObjectives(war).some((o) => o.sector === userData.sector),
+  );
+  const worldWarObjective = worldWarAtSector
+    ? getWarObjectives(worldWarAtSector).find((o) => o.sector === userData.sector)
+    : undefined;
+  const sectorOwnerVillageId =
+    sectorData.sectorData?.villageId ?? worldWarObjective?.villageId ?? null;
   const sectorWar = sectorData.warData?.find(
     (war) =>
       !!getWarSide(war, userData.villageId, userData.userId) &&
-      (war.attackerVillageId === sectorOwnerVillageId ||
-        war.defenderVillageId === sectorOwnerVillageId),
+      (war.type === "WORLD_WAR"
+        ? !!worldWarObjective && war.id === worldWarAtSector?.id
+        : war.attackerVillageId === sectorOwnerVillageId ||
+          war.defenderVillageId === sectorOwnerVillageId),
   );
   const userSideVillageId = sectorWar
     ? getWarSide(sectorWar, userData.villageId, userData.userId)
@@ -176,14 +189,22 @@ export function ShrineScreen() {
     ) ?? [];
 
   // Check if user is an attacker in any of their wars (for Team Battle tab)
-  const userIsAttacker = userWars.some(
-    (war) =>
-      getWarSide(war, userData.villageId, userData.userId) === war.attackerVillageId,
-  );
-  const userIsDefender = userWars.some(
-    (war) =>
-      getWarSide(war, userData.villageId, userData.userId) === war.defenderVillageId,
-  );
+  const userIsAttacker = userWars.some((war) => {
+    const side = getWarSide(war, userData.villageId, userData.userId);
+    if (war.type === "WORLD_WAR") {
+      const obj = getWarObjectives(war).find((o) => o.sector === userData.sector);
+      return !!side && !!obj && !obj.destroyed && obj.villageId !== side;
+    }
+    return side === war.attackerVillageId;
+  });
+  const userIsDefender = userWars.some((war) => {
+    const side = getWarSide(war, userData.villageId, userData.userId);
+    if (war.type === "WORLD_WAR") {
+      const obj = getWarObjectives(war).find((o) => o.sector === userData.sector);
+      return !!side && !!obj && obj.villageId === side;
+    }
+    return side === war.defenderVillageId;
+  });
 
   const hasNoActiveWars = !activeWars || activeWars.length === 0;
 
@@ -497,11 +518,7 @@ const WarCard = ({
   isProtected = false,
   hasActiveExclusiveRaid = false,
 }: {
-  war: War & {
-    attackerVillage: { name: string; villageGraphic: string; sector?: number };
-    defenderVillage: { name: string; villageGraphic: string; sector?: number };
-    warAllies: Array<{ villageId: string; supportVillageId: string }>;
-  };
+  war: SectorShrineWar;
   sideVillageId: string | null;
   sector: number;
   onAttack?: () => void;
@@ -509,6 +526,79 @@ const WarCard = ({
   isProtected?: boolean;
   hasActiveExclusiveRaid?: boolean;
 }) => {
+  if (war.type === "WORLD_WAR") {
+    const objective = getWarObjectives(war).find((o) => o.sector === sector);
+    if (!objective) return null;
+    const ownerParticipant = war.participants?.find(
+      (p) => p.villageId === objective.villageId,
+    );
+    const ownerName = ownerParticipant?.village?.name ?? "Unknown settlement";
+    const isOwner = sideVillageId === objective.villageId;
+    const canAttackWorldWar =
+      !!onAttack &&
+      !isProtected &&
+      !!sideVillageId &&
+      !isOwner &&
+      !objective.destroyed &&
+      isObjectiveWarActive(war) &&
+      areWarObjectivesRevealed(war, sideVillageId);
+    const isDestroyed = objective.destroyed || objective.hp <= 0;
+    return (
+      <div className="flex flex-col items-center gap-4 p-4">
+        <Image
+          src={WAR_SHRINE_IMAGE}
+          alt="World War Shrine"
+          width={200}
+          height={200}
+          className={isDestroyed ? "opacity-50 grayscale" : ""}
+        />
+        <div className="w-full max-w-md space-y-2 text-center">
+          <p className="font-semibold text-base">
+            World War Shrine · Sector {sector}{" "}
+            <span className="ml-1 rounded bg-muted px-2 py-0.5 text-xs">
+              {objective.isTemporary ? "Temporary" : "Owned"}
+            </span>
+          </p>
+          <p className="text-muted-foreground text-sm">
+            {isOwner
+              ? "Your settlement's World War objective shrine"
+              : `${ownerName}'s World War objective shrine`}
+          </p>
+          <StatusBar
+            key={`${objective.hp}-${isDestroyed}`}
+            title="HP"
+            tooltip="Shrine Health"
+            color={isDestroyed ? "bg-red-500" : "bg-green-500"}
+            showText={true}
+            status="AWAKE"
+            current={Math.max(0, objective.hp)}
+            total={objective.maxHp}
+          />
+        </div>
+        {canAttackWorldWar &&
+          (!isAttacking ? (
+            <Button
+              size="xl"
+              decoration="gold"
+              animation="pulse"
+              className="w-full text-2xl italic"
+              onClick={onAttack}
+            >
+              <Swords className="mr-4 h-10 w-10" />
+              Attack shrine
+            </Button>
+          ) : (
+            <Loader explanation="Attacking the Shrine" />
+          ))}
+        {isDestroyed && (
+          <p className="font-semibold text-destructive text-sm">
+            This World War shrine has been destroyed.
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (!war.attackerVillage || !war.defenderVillage) return null;
   const isUserAttacker = sideVillageId === war.attackerVillageId;
   const isUserDefender = sideVillageId === war.defenderVillageId;
   const isVillageWar = VILLAGE_WAR_TYPES.includes(war.type);
@@ -774,6 +864,9 @@ const WarCard = ({
 
 /** Whether a war is fought over this sector's shrine. */
 const isWarInSector = (war: SectorShrineWar, sector: number) => {
+  if (war.type === "WORLD_WAR") {
+    return getWarObjectives(war).some((o) => o.sector === sector);
+  }
   if (war.type === "SECTOR_WAR") return war.sector === sector;
   if (VILLAGE_WAR_TYPES.includes(war.type)) {
     return (
@@ -790,7 +883,12 @@ const hasSectorWar = (data: SectorShrine | undefined, sector: number | undefined
     (war) =>
       (sector !== undefined && isWarInSector(war, sector)) ||
       (!!ownerId &&
-        (war.attackerVillageId === ownerId || war.defenderVillageId === ownerId)),
+        (war.attackerVillageId === ownerId ||
+          war.defenderVillageId === ownerId ||
+          (war.type === "WORLD_WAR" &&
+            war.participants?.some(
+              (p) => p.villageId === ownerId && !p.eliminatedAt && p.warHealth > 0,
+            )))),
   );
 };
 

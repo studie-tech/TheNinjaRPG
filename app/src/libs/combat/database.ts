@@ -141,6 +141,7 @@ import { rewardClanBattleVictory } from "@/server/utils/clanBattle";
 import { settleDungeonBattle } from "@/server/utils/dungeon";
 import { settleHuntingBattle } from "@/server/utils/hunting";
 import { isMysqlDuplicateKeyError, retryOnDeadlock } from "@/server/utils/mysqlErrors";
+import { applyCypherBossBattleResult } from "@/server/utils/objectiveWar";
 import { purgeRaidChatMembership } from "@/server/utils/raidChat";
 import { logError } from "@/server/utils/sentry";
 import {
@@ -346,6 +347,9 @@ export const updateBattle = async (
       const dutyReward = villageDutyVictory(newBattle);
       await Promise.all([
         ...(dutyReward ? [creditVillageDutyVictory(client, dutyReward)] : []),
+        ...(newBattle.extraState.cypherBoss
+          ? [applyCypherBossBattleResult(client, newBattle)]
+          : []),
         ...(user && other
           ? [insertLogBattleLengthsForFinishBattle(client, newBattle, user, other)]
           : []),

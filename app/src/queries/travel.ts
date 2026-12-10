@@ -243,7 +243,14 @@ export const findUserDataForGetSectorData = (
       anbuSquad: {
         columns: { id: true, name: true, image: true, villageId: true },
       },
-      village: { columns: { kageId: true } },
+      village: { columns: { id: true, kageId: true, type: true } },
+      clan: {
+        columns: {
+          coLeader1: true,
+          coLeader2: true,
+          coLeader3: true,
+        },
+      },
       questParty: {
         columns: {
           id: true,
@@ -307,6 +314,19 @@ export const listWarForGetSectorData = (client: Pick<DrizzleClient, "query">) =>
           kageId: true,
         },
       },
+      participants: {
+        with: {
+          village: {
+            columns: {
+              id: true,
+              name: true,
+              sector: true,
+              type: true,
+            },
+          },
+        },
+      },
+      warObjectives: true,
       warMercenaries: { where: activeWarMercenaryWhere() },
       warAllies: {
         where: activeWarAllyWhere(),

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { GET } from "@/app/api/shrine-maintenance/route";
-import { WAR_CAMP_DURATION_HOURS, WAR_INSTANCE_HEALTH } from "@/drizzle/constants";
+import { WAR_INSTANCE_HEALTH } from "@/drizzle/constants";
 import {
   gameSetting,
   mpvpBattleQueue,
@@ -11,6 +11,7 @@ import {
   village,
   war,
   warCamp,
+  warCypherHunt,
 } from "@/drizzle/schema";
 import * as gamesettings from "@/libs/gamesettings";
 import * as villageRouter from "@/queries/village";
@@ -52,6 +53,7 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
       gameSetting,
       mpvpBattleUser,
       mpvpBattleQueue,
+      warCypherHunt,
       warCamp,
       war,
       sector,
@@ -69,7 +71,11 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
       { id: "camp-attacker", name: "Camp attacker", sector: 100, kageId: "ka" },
       { id: "camp-defender", name: "Camp defender", sector: 200, kageId: "kb" },
     ]);
-    await db.insert(sector).values({ sector: 201, villageId: "camp-defender" });
+    await db.insert(sector).values([
+      { sector: 100, villageId: "camp-attacker" },
+      { sector: 200, villageId: "camp-defender" },
+      { sector: 211, villageId: "camp-defender" },
+    ]);
     await insertUsers([{ userId: "camp-guardian", isAi: true, isWarCamp: true }]);
     await db.insert(war).values({
       id: "minute-war",
@@ -97,11 +103,12 @@ describeWithDatabase("shrine minute scheduler war camps", () => {
     const camps = await db.query.warCamp.findMany();
     expect(camps).toHaveLength(1);
     const camp = camps[0]!;
-    expect(camp.id).toBe("minute-war:0");
+    expect(camp.id).toBe(`minute-war:${camp.startsAt.getTime()}`);
+    expect(camp.sector).toBe(211);
     expect(camp.guardianId).toBe("camp-guardian");
     expect(camp.startsAt.getUTCMinutes()).toBe(7);
     expect(camp.endsAt.getTime() - camp.startsAt.getTime()).toBe(
-      WAR_CAMP_DURATION_HOURS * 3600000,
+      defaultWarRules.campDurationHours * 3600000,
     );
 
     const waiting = await recordQueries(() => GET(request()));

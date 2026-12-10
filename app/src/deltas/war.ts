@@ -1,4 +1,5 @@
 import type { UserData } from "@/drizzle/schema";
+import type { UserDeltaResponse } from "@/validators/userCache";
 
 /** Publish the exact guarded war-mission attempt so its countdown starts immediately. */
 export const getStartWarMissionUserUpdate = (attempt: UserData["warMission"]) => ({
@@ -23,3 +24,22 @@ export const getCancelWarMissionUserUpdate = ({
 }) => ({
   userPatch: cancelledRowsAffected ? { warMission: null } : undefined,
 });
+
+/** Publish the caller's QUEUED status immediately after claiming a Cypher Hunt lobby seat. */
+export const getJoinCypherQueueUserUpdate = () => ({
+  userPatch: { status: "QUEUED" as const },
+});
+
+/** Restore AWAKE status only when the guarded wake update transitioned the user out of QUEUED. */
+export const getLeaveCypherQueueUserUpdate = ({
+  wokeRowsAffected,
+}: {
+  wokeRowsAffected: number;
+}) => ({
+  userPatch: wokeRowsAffected ? { status: "AWAKE" as const } : undefined,
+});
+
+/** Forward the battle-initiation userPatch when launching a Cypher Boss fight. */
+export const getStartCypherBattleUserUpdate = (result: {
+  userPatch?: UserDeltaResponse["userPatch"];
+}) => (result.userPatch ? { userPatch: result.userPatch } : {});

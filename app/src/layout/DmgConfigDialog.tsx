@@ -30,6 +30,7 @@ import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { JutsuEquipLimitsForm } from "@/layout/JutsuEquipLimitsForm";
 import { SharedCooldownForm } from "@/layout/SharedCooldownForm";
 import { WarRulesForm } from "@/layout/WarRulesForm";
+import { WorldWarAdminControls, WorldWarRulesForm } from "@/layout/WorldWarRulesForm";
 import { dmgConfig as defaultDmgConfig } from "@/libs/combat/constants";
 import { confSchema } from "@/validators/combat";
 
@@ -116,6 +117,9 @@ export const DmgConfigDialog = () => {
             <TabsTrigger value="war" className="min-h-10 flex-1">
               War Rules
             </TabsTrigger>
+            <TabsTrigger value="world-war" className="min-h-10 flex-1">
+              World War
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="damage" className="min-h-0 overflow-y-auto">
             <Form {...form}>
@@ -140,6 +144,10 @@ export const DmgConfigDialog = () => {
           </TabsContent>
           <TabsContent value="war" className="min-h-0 overflow-y-auto">
             <WarRulesForm />
+          </TabsContent>
+          <TabsContent value="world-war" className="min-h-0 space-y-4 overflow-y-auto">
+            <WorldWarAdminControls />
+            <WorldWarRulesForm />
           </TabsContent>
         </Tabs>
       </DialogContent>

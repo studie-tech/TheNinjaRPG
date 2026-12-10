@@ -580,7 +580,12 @@ describeWithDatabase("faction war declarations", () => {
     await declare(LEADER, FACTION);
     const db = await getTestDatabase();
     const [raid] = await db.select().from(war);
-    expect(raid).toMatchObject({ attackerWarHealth: 2000, defenderWarHealth: 2000 });
+    expect(raid).toMatchObject({
+      attackerWarHealth: 1000,
+      defenderWarHealth: 1000,
+      attackerWarHealthMax: 1000,
+      defenderWarHealthMax: 1000,
+    });
     await db.update(war).set({ defenderWarHealth: 0 }).where(eq(war.id, raid!.id));
     const active = (await fetchActiveWar(db, raid!.id))!;
     await Promise.all([handleWarEnd(active, db), handleWarEnd(active, db)]);
@@ -599,7 +604,7 @@ describeWithDatabase("faction war declarations", () => {
     expect((await declare(LEADER, FACTION)).success).toBe(false);
   });
 
-  it("times out in favor of the defender without draining treasuries and blocks the pair for 72 hours", async () => {
+  it("times out in favor of the defender when defender has more health without draining treasuries and blocks the pair for 72 hours", async () => {
     await seedWorld();
     await declare(LEADER, FACTION);
     const db = await getTestDatabase();
@@ -608,8 +613,8 @@ describeWithDatabase("faction war declarations", () => {
       .update(war)
       .set({
         startedAt: new Date(Date.now() - 49 * 3600_000),
-        attackerWarHealth: 1900,
-        defenderWarHealth: 100,
+        attackerWarHealth: 100,
+        defenderWarHealth: 900,
       })
       .where(eq(war.id, raid!.id));
     const lateHit = await db
@@ -630,6 +635,32 @@ describeWithDatabase("faction war declarations", () => {
       .from(villageStructure)
       .where(eq(villageStructure.villageId, TARGET));
     expect(structure?.raidBoostExpiresAt).toBeInstanceOf(Date);
+  });
+
+  it("times out in favor of the attacker when attacker has more health", async () => {
+    await seedWorld();
+    await declare(LEADER, FACTION);
+    const db = await getTestDatabase();
+    const [raid] = await db.select().from(war);
+    await db
+      .update(war)
+      .set({
+        startedAt: new Date(Date.now() - 49 * 3600_000),
+        attackerWarHealth: 900,
+        defenderWarHealth: 100,
+      })
+      .where(eq(war.id, raid!.id));
+    await (await callerFor(warRouter, LEADER)).getActiveWars({ villageId: FACTION });
+    const [ended] = await db.select().from(war);
+    expect(ended?.status).toBe("ATTACKER_VICTORY");
+    expect((await readFaction())?.tokens).toBe(
+      TOKENS - FACTION_RAID_COST + FACTION_RAID_REWARD,
+    );
+    expect((await readFaction())?.raidRetryCooldowns[TARGET]).toBeUndefined();
+    const structures = await db.select().from(villageStructure);
+    expect(
+      structures.find((row) => row.villageId === FACTION)?.raidBoostExpiresAt,
+    ).toBeInstanceOf(Date);
   });
 
   it("allows tiny, penniless hideout defenders and ignores empty treasury during an active raid", async () => {
@@ -698,6 +729,7 @@ describeWithDatabase("faction war declarations", () => {
         .update(war)
         .set({
           startedAt: sql`SYSDATE(3) - INTERVAL ${FACTION_RAID_MAX_DAYS * 24} HOUR + INTERVAL 3 SECOND`,
+          attackerWarHealth: 50,
           defenderWarHealth: 100,
           defenderShrineHp: 10,
         })

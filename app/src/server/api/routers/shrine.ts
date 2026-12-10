@@ -38,6 +38,7 @@ import {
   areWarObjectivesRevealed,
   findObjectiveWarForSector,
   findShrineAttackWar,
+  getWarObjectives,
   getWarSide,
   isObjectiveWarActive,
   isWarMercenary,
@@ -180,7 +181,7 @@ export const shrineRouter = createTRPCRouter({
               fetchSector(ctx.drizzle, user.sector),
               findVillageIdForGetSectorShrine(ctx.drizzle, user.sector),
             ]);
-      const isLeader = isWarObjectiveLeader(user, user.village);
+      const isLeader = isWarObjectiveLeader(user, user.village, user.clan);
       return {
         sectorData,
         isHome: !!home,
@@ -730,11 +731,21 @@ export const shrineRouter = createTRPCRouter({
       const isVillageWarOrRaid =
         userWar?.type === "VILLAGE_WAR" || userWar?.type === "WAR_RAID";
 
+      const worldWarObjective =
+        userWar?.type === "WORLD_WAR"
+          ? getWarObjectives(userWar).find(
+              (o) => o.sector === input.sectorNumber && !o.destroyed,
+            )
+          : undefined;
+      const defenderVillageId =
+        targetSector?.villageId ??
+        (worldWarObjective?.isTemporary ? worldWarObjective.villageId : undefined);
+
       // Relationship check
       const relationship = findRelationship(
         relationships,
         user?.villageId || "",
-        targetSector?.villageId || "",
+        defenderVillageId || "",
       );
 
       // Guards
@@ -756,14 +767,15 @@ export const shrineRouter = createTRPCRouter({
       if (isHome && !isVillageWarOrRaid) {
         return errorResponse("Cannot attack shrines in village home sectors");
       }
-      if (!targetSector) return errorResponse("Sector not found");
-      if (!targetSector.villageId)
+      if (!targetSector && !worldWarObjective?.isTemporary)
+        return errorResponse("Sector not found");
+      if (!defenderVillageId)
         return errorResponse("This sector has no shrine to attack");
-      if (targetSector.villageId === user.villageId)
+      if (defenderVillageId === user.villageId)
         return errorResponse("Cannot attack your own village's shrine");
 
       // Sector war or village war check
-      const isSyndicate = targetSector.villageId === VILLAGE_SYNDICATE_ID;
+      const isSyndicate = defenderVillageId === VILLAGE_SYNDICATE_ID;
       if (!userWar && relationship?.status !== "ENEMY" && !isSyndicate) {
         return errorResponse(
           "You can only attack shrines in sectors where your village has declared a sector war or if you are at war with that village",
@@ -800,7 +812,7 @@ export const shrineRouter = createTRPCRouter({
           ctx.drizzle,
           shrineBattleId,
           attackerSide,
-          targetSector,
+          { villageId: defenderVillageId },
           input,
           createdAt,
         );
@@ -824,7 +836,7 @@ export const shrineRouter = createTRPCRouter({
       }
 
       // Notify the defending village via village channel
-      void pusher.trigger(`village-${targetSector.villageId}`, "event", {
+      void pusher.trigger(`village-${defenderVillageId}`, "event", {
         type: "villageAlert",
         alertType: "SHRINE_UNDER_ATTACK",
         sector: input.sectorNumber,
@@ -840,7 +852,7 @@ export const shrineRouter = createTRPCRouter({
             requiresUserRefresh,
             user,
             attackerSide,
-            targetSectorVillageId: targetSector.villageId,
+            targetSectorVillageId: defenderVillageId,
             shrineBattleId,
             createdAt,
             inputSectorNumber: input.sectorNumber,
@@ -1125,7 +1137,9 @@ export const shrineRouter = createTRPCRouter({
       const userWar = activeWars.find((w) =>
         w.rules
           ? isObjectiveWarActive(w) &&
-            !!w.objectiveState?.objectives.some((o) => o.sector === shrineBattle.sector)
+            getWarObjectives(w).some(
+              (o) => o.sector === shrineBattle.sector && !o.destroyed,
+            )
           : w.attackerVillageId === user.villageId &&
             w.sector === shrineBattle.sector &&
             w.type === "SECTOR_WAR",

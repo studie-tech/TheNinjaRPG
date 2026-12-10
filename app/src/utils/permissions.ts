@@ -229,6 +229,9 @@ export const canChangeDefaultAiProfile = (role: UserRole) =>
 
 export const canAdministrateWars = (role: UserRole) => WAR_MANAGER_ROLES.includes(role);
 
+/** Only admins and the owner may trigger or administratively end a World War. */
+export const canTriggerWorldWar = (role: UserRole) => ADMIN_ROLES.includes(role);
+
 /** Staff roles are granted through the staff application; this role may promote players directly. */
 export const canPromoteUsersToStaff = (role: UserRole) => role === "CODING-ADMIN";
 

@@ -268,8 +268,8 @@ export const VillageWar: React.FC<{
 
   const supportedVillageName =
     surrenderAlly?.supportVillageId === war.attackerVillageId
-      ? war.attackerVillage.name
-      : war.defenderVillage.name;
+      ? (war.attackerVillage?.name ?? "")
+      : (war.defenderVillage?.name ?? "");
 
   // Derived
   const isAttacker =
@@ -287,9 +287,17 @@ export const VillageWar: React.FC<{
     }
     return false;
   });
-  if (!attackerStructure || !defenderStructure) return null;
+  if (
+    !war.attackerVillage ||
+    !war.defenderVillage ||
+    !attackerStructure ||
+    !defenderStructure
+  )
+    return null;
+  const attackerVillage = war.attackerVillage;
+  const defenderVillage = war.defenderVillage;
   const attackerSide = {
-    village: war.attackerVillage,
+    village: attackerVillage,
     structure: attackerStructure,
     warHealth: war.attackerWarHealth,
     warHealthMax: war.attackerWarHealthMax,
@@ -298,7 +306,7 @@ export const VillageWar: React.FC<{
     shrineStatus: war.attackerShrineStatus,
   };
   const defenderSide = {
-    village: war.defenderVillage,
+    village: defenderVillage,
     structure: defenderStructure,
     warHealth: war.defenderWarHealth,
     warHealthMax: war.defenderWarHealthMax,
@@ -431,7 +439,7 @@ export const VillageWar: React.FC<{
               <dd className="font-mono">{war.id}</dd>
               <dt className="text-muted-foreground">Conflict</dt>
               <dd>
-                {war.attackerVillage.name} vs {war.defenderVillage.name}
+                {attackerVillage.name} vs {defenderVillage.name}
               </dd>
               <dt className="text-muted-foreground">Your role</dt>
               <dd>{surrenderRole.replaceAll("_", " ")}</dd>
@@ -474,7 +482,7 @@ export const VillageWar: React.FC<{
             <dd>{war.type.replaceAll("_", " ")}</dd>
             <dt className="text-muted-foreground">Participants</dt>
             <dd>
-              {war.attackerVillage.name} vs {war.defenderVillage.name}
+              {attackerVillage.name} vs {defenderVillage.name}
             </dd>
             <dt className="text-muted-foreground">Status</dt>
             <dd>{war.status}</dd>
@@ -496,7 +504,7 @@ export const VillageWar: React.FC<{
 
       {/* War kills */}
       <Modal
-        title={`War Kills - ${war.attackerVillage.name} vs ${war.defenderVillage.name}`}
+        title={`War Kills - ${attackerVillage.name} vs ${defenderVillage.name}`}
         isOpen={showKills && !war.rules}
         setIsOpen={setShowKills}
         className="max-w-[99%]"
@@ -532,7 +540,7 @@ export const VillageWar: React.FC<{
 
       {/* War kill statistics */}
       <Modal
-        title={`War Statistics - ${war.attackerVillage.name} vs ${war.defenderVillage.name}`}
+        title={`War Statistics - ${attackerVillage.name} vs ${defenderVillage.name}`}
         isOpen={showStats && !war.rules}
         setIsOpen={setShowStats}
         className="max-w-[99%]"

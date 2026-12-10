@@ -140,14 +140,20 @@ export const isAutoAttackTarget = (
   target: Parameters<typeof canShowMapAttack>[1] & { level: number; isNpc?: boolean },
   wars: Parameters<typeof canShowMapAttack>[3],
   minLevel: number,
-) =>
-  !!target.userId &&
-  target.userId !== viewer.userId &&
-  !target.isNpc &&
-  target.username !== CREATOR_USERNAME &&
-  target.allianceStatus !== "ALLY" &&
-  target.level >= minLevel &&
-  canShowMapAttack(viewer, target, false, wars);
+) => {
+  const isWorldWarEnemy =
+    (wars ?? []).some((w) => w.type === "WORLD_WAR") &&
+    mapAttackRelation(viewer, target, wars) === "ENEMY";
+  return (
+    !!target.userId &&
+    target.userId !== viewer.userId &&
+    !target.isNpc &&
+    target.username !== CREATOR_USERNAME &&
+    (isWorldWarEnemy || target.allianceStatus !== "ALLY") &&
+    target.level >= minLevel &&
+    canShowMapAttack(viewer, target, false, wars)
+  );
+};
 
 /**
  * Finds the relationship status between two villages.
