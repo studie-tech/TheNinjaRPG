@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { AnimationClip, Group, Matrix4 } from "three";
+import { AnimationClip, Group, Matrix4, QuaternionKeyframeTrack } from "three";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as clips from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
@@ -9,6 +9,69 @@ import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterM
 import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
 
 afterEach(() => vi.restoreAllMocks());
+
+it("keeps worn hands relaxed and held grips fitted across crowd geometry tiers", async () => {
+  const motions = nativeCharacterAnimations(),
+    grip = [
+      {
+        bone: "thumb_01_r",
+        rotation: [0, 0, 1, 0] as [number, number, number, number],
+      },
+    ],
+    relaxed = { motions, cloth: [], grips: [] },
+    fitted = { motions, cloth: [], grips: [grip] },
+    fingers: number[] = [];
+  vi.spyOn(appearances, "loadCharacterModelAppearance").mockImplementation(
+    async (_, animation, _signal, options) => {
+      const detail = options?.detail ?? "full";
+      return {
+        root: new Group(),
+        animationSources: animation === "slash" ? fitted : relaxed,
+        dispose: vi.fn(),
+        matchesDetail: (next: string) => next === detail,
+        matchesAnimationLayout: (next: string) =>
+          (next === "slash") === (animation === "slash"),
+      } as never;
+    },
+  );
+  const acquire = vi
+    .spyOn(clips, "acquireCharacterModelAnimation")
+    .mockImplementation((_, animation, sources) => ({
+      resource: Promise.resolve(
+        clips.composeCharacterGripMotion(
+          new AnimationClip(animation, 1, [
+            new QuaternionKeyframeTrack(
+              "thumb_01_r.quaternion",
+              [0, 1],
+              [0, 0, 0, 1, 0, 0, 0, 1],
+            ),
+          ]),
+          sources && "motions" in sources ? (sources.grips ?? []) : [],
+        ),
+      ),
+      release: vi.fn(),
+    }));
+  vi.spyOn(crowds, "createCharacterCrowd").mockImplementation((_, selected) => {
+    fingers.push(selected[0]!.tracks[0]!.values[2]!);
+    return { container: new Group(), dispose: vi.fn() } as never;
+  });
+  const owner = new AbortController(),
+    pool = await createCharacterMotionCrowds(
+      [{ appearance: resolveSpriteAppearance({}), animations: ["walk", "slash"] }],
+      2,
+      owner.signal,
+    );
+  try {
+    await pool.setDetail(0, "distant");
+    expect(fingers).toEqual([0, 1, 0, 1]);
+    expect(acquire).toHaveBeenCalledTimes(2);
+    expect(acquire).toHaveBeenCalledWith("male", "walk", relaxed);
+    expect(acquire).toHaveBeenCalledWith("male", "slash", fitted);
+  } finally {
+    owner.abort();
+    pool.dispose();
+  }
+});
 
 it("uses each crowd tier's contact curve while sharing body motion downloads", async () => {
   const motions = nativeCharacterAnimations(),
@@ -208,7 +271,7 @@ it("shares only motions with the same physical grip and releases each model and 
     expect.anything(),
     "walk",
     owner.signal,
-    { sources: undefined, detail: "full", animations: ["walk", "combat", "slash"] },
+    { sources: undefined, detail: "full" },
   );
   pool.add(0, new Matrix4(), "walk", 0);
   pool.add(0, new Matrix4(), "combat", 0);
