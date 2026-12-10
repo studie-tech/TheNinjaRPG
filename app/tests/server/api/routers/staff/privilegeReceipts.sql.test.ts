@@ -148,13 +148,18 @@ describeWithDatabase("staff privilege receipt atomicity", () => {
     ]);
   });
 
-  it.each([false, true])(
-    "keeps pool removal and natural-roll retention atomic (fail retention %p)",
-    async (failRetention) => {
+  it.each([
+    { failRetention: false, hidden: false },
+    { failRetention: false, hidden: true },
+    { failRetention: true, hidden: false },
+  ])(
+    "keeps pool removal and natural-roll retention atomic (%p)",
+    async ({ failRetention, hidden }) => {
       const db = await getTestDatabase();
       await db.insert(bloodline).values({
         id: "support-line",
         name: "Support line",
+        hidden,
         rank: "D",
         description: "Fixture",
         image: "",
@@ -204,6 +209,13 @@ describeWithDatabase("staff privilege receipt atomicity", () => {
       expect(await db.query.bloodlineRolls.findMany()).toEqual([
         expect.objectContaining({ id: "support-natural", bloodlineId: null }),
       ]);
+      if (hidden) {
+        const receipt = await db.query.staffAudit.findFirst();
+        expect(receipt?.sourceId).toMatch(/^[a-f0-9]{64}$/);
+        expect(
+          JSON.stringify({ sourceId: receipt?.sourceId, assets: receipt?.assets }),
+        ).not.toMatch(/support-line|Support line/);
+      }
       expect(await db.query.staffAudit.findFirst()).toMatchObject({
         targetId: "privilege-player",
         isPublic: true,
@@ -212,8 +224,9 @@ describeWithDatabase("staff privilege receipt atomicity", () => {
           {
             type: "bloodline",
             operation: "remove",
-            definitionId: "support-line",
-            name: "Support line",
+            ...(hidden
+              ? { definitionId: expect.stringMatching(/^[a-f0-9]{64}$/) }
+              : { definitionId: "support-line", name: "Support line" }),
             instanceId: null,
             quantity: 1,
           },

@@ -1072,13 +1072,18 @@ export const listUserJutsuByUserId = (
 ) =>
   client.query.userJutsu.findMany({
     where: eq(userJutsu.userId, userId),
+    with: { jutsu: { columns: { hidden: true } } },
   });
 
 /** Build the item listing for a user. */
 export const listUserItemsByUserId = (
   client: Pick<DrizzleClient, "query">,
   userId: string,
-) => client.query.userItem.findMany({ where: eq(userItem.userId, userId) });
+) =>
+  client.query.userItem.findMany({
+    where: eq(userItem.userId, userId),
+    with: { item: { columns: { hidden: true } } },
+  });
 
 /** Usernames among `candidates` that are already taken, for `cloneAi`. */
 export const listTakenUsernamesForCloneAi = async (
@@ -2062,7 +2067,7 @@ export const insertUserNindoForUpdateNindo = (
     content: sanitized,
   });
 
-/** Build the `jutsu` listing for `computeUserContentChanges`, selecting only `id` and `name`, using predicates on `id`. */
+/** Load definition identity, visibility and revision for profile inventory changes. */
 export const listJutsuForComputeUserContentChanges = (
   client: Pick<DrizzleClient, "query">,
   oldJutsuIds: string[],
@@ -2070,10 +2075,10 @@ export const listJutsuForComputeUserContentChanges = (
 ) =>
   client.query.jutsu.findMany({
     where: inArray(jutsu.id, [...new Set(oldJutsuIds.concat(newJutsuIds))]),
-    columns: { id: true, name: true, updatedAt: true },
+    columns: { id: true, name: true, updatedAt: true, hidden: true },
   });
 
-/** Build the `item` listing for `computeUserContentChanges`, selecting only `id` and `name`, using predicates on `id`. */
+/** Load definition identity, visibility and revision for profile inventory changes. */
 export const listItemForComputeUserContentChanges = (
   client: Pick<DrizzleClient, "query">,
   oldItemIds: string[],
@@ -2081,7 +2086,7 @@ export const listItemForComputeUserContentChanges = (
 ) =>
   client.query.item.findMany({
     where: inArray(item.id, [...new Set(oldItemIds.concat(newItemIds))]),
-    columns: { id: true, name: true, updatedAt: true },
+    columns: { id: true, name: true, updatedAt: true, hidden: true },
   });
 
 /** Build the `userJutsu` deletion for `applyUserContentChanges`, using predicates on `userId` and `jutsuId`. */

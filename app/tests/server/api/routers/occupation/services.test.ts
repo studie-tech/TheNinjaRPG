@@ -33,6 +33,7 @@ import {
 import { commentsRouter } from "@/server/api/routers/comments";
 import { occupationRouter } from "@/server/api/routers/occupation";
 import { profileRouter } from "@/server/api/routers/profile";
+import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import { cleanupOrphanRows } from "@/server/utils/cleaner";
 import {
   completeCraftingService as completeService,
@@ -55,6 +56,7 @@ import {
   insertUsers,
   insertUserVotes,
 } from "../../../../setup/factories";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import {
   barrier,
   beforeStatements,
@@ -78,6 +80,7 @@ const retireCraftingServices = withAfterTasks(retireServices);
 describeWithDatabase("crafting services escrow and delivery", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
+    stubRateLimitTransport();
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
     vi.spyOn(Sentry, "captureException").mockReturnValue("service-test-event");
     await resetTables(
@@ -458,6 +461,75 @@ describeWithDatabase("crafting services escrow and delivery", () => {
       }),
     ).toHaveLength(2);
   });
+  it.each(["CRAFT", "REPAIR", "DISIMBUE"] as const)(
+    "keeps hidden definitions private when settling %s",
+    async (service) => {
+      const db = await getTestDatabase();
+      await db
+        .update(userData)
+        .set({ role: "OWNER" })
+        .where(eq(userData.userId, "crafter"));
+      const definitionId = service === "DISIMBUE" ? "crystal" : "recipe";
+      if (service !== "CRAFT")
+        await db.update(item).set({ hidden: true }).where(eq(item.id, definitionId));
+      if (service === "DISIMBUE")
+        await db.insert(userItemImbuement).values({
+          id: "imb",
+          userItemId: "sword",
+          imbuementItemId: "crystal",
+          craftingFinishedAt: new Date(0),
+        });
+      if (service === "REPAIR") {
+        await db
+          .update(userItem)
+          .set({ userId: "repair-receipt" })
+          .where(eq(userItem.id, "sword"));
+        await db.insert(craftingServiceRequest).values({
+          id: "repair-receipt",
+          requesterId: "requester",
+          crafterId: "crafter",
+          service: "REPAIR",
+          status: "ACTIVE",
+          fee: 50,
+          itemId: "recipe",
+          itemName: "Service Sword",
+          targetUserItemId: "sword",
+          repairDurability: 100,
+          materials: [],
+          finishesAt: new Date(0),
+        });
+        expect(await completeCraftingService(db, await receipt())).toBe(true);
+      } else {
+        expect((await submit(service)).success).toBe(true);
+        expect((await accept()).success).toBe(true);
+        if (service === "CRAFT")
+          await db.update(item).set({ hidden: true }).where(eq(item.id, definitionId));
+        expect(await completeCraftingService(db, await due())).toBe(true);
+      }
+      const response = await staffAuditRouter
+        .createCaller({ drizzle: db, userId: "", userIp: "127.0.0.1" } as never)
+        .getEvents({
+          kind: "CRAFTING_SERVICE",
+        });
+      expect(response.data).toHaveLength(1);
+      const projected = response.data[0]!.assets.find(
+        (asset) => asset.operation === (service === "REPAIR" ? "adjust" : "grant"),
+      )!;
+      expect(projected.definitionId).toMatch(/^[a-f0-9]{64}$/);
+      expect(projected.name).toBeUndefined();
+      expect(
+        response.data[0]!.assets.some((asset) => asset.definitionId === definitionId),
+      ).toBe(false);
+      const copy = await db.query.userItem.findFirst({
+        where: eq(userItem.id, projected.instanceId!),
+      });
+      expect(copy).toMatchObject({ userId: "requester", itemId: definitionId });
+      expect(JSON.stringify(response.data)).not.toContain(
+        service === "DISIMBUE" ? "Service Crystal" : "Service Sword",
+      );
+    },
+  );
+
   it("publishes the staff crafter's fee and the exact delivered output copy", async () => {
     const db = await getTestDatabase();
     await db

@@ -1,6 +1,8 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
+  item,
+  jutsu,
   questHistory,
   rankedUserRewards,
   staffAudit,
@@ -20,10 +22,17 @@ import {
   unlinkStaffAuditUser,
 } from "@/queries/staffAudit";
 import { staffRouter } from "@/server/api/routers/staff";
+import { staffAuditRouter } from "@/server/api/routers/staffAudit";
 import type { DrizzleClient, DrizzleTransaction } from "@/server/db";
 import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import { prepareStaffAudit } from "@/server/utils/staffAudit";
-import { insertUserItems, insertUsers } from "../../../../setup/factories";
+import {
+  insertItems,
+  insertJutsus,
+  insertUserItems,
+  insertUsers,
+} from "../../../../setup/factories";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 import {
   beforeStatements,
   beforeTransaction,
@@ -40,7 +49,9 @@ const sourceId = "clone-source";
 const staffId = "clone-staff";
 
 describeWithDatabase("debug clone audit consistency", () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
+    stubRateLimitTransport();
     await resetTables(
       staffAudit,
       storeUserIdAlias,
@@ -52,11 +63,88 @@ describeWithDatabase("debug clone audit consistency", () => {
       rankedUserRewards,
       userAttribute,
       userData,
+      item,
+      jutsu,
     );
     await insertUsers([
       { userId: staffId, username: "Staff", role: "OWNER", bank: 1000, money: 1000 },
       { userId: sourceId, username: "Source", role: "USER", bank: 1000, money: 1000 },
     ]);
+  });
+
+  it("projects hidden definitions while preserving cloned ownership and orphan copies", async () => {
+    const db = await getTestDatabase();
+    await insertItems([{ id: "private-item", name: "Unreleased Blade", hidden: true }]);
+    await insertJutsus([
+      { id: "private-jutsu", name: "Unreleased Technique", hidden: true },
+    ]);
+    await insertUserItems([
+      {
+        id: "private-copy",
+        userId: sourceId,
+        itemId: "private-item",
+        quantity: 3,
+        level: 12,
+        durability: 41,
+      },
+      { id: "orphan-copy", userId: sourceId, itemId: "missing-item", quantity: 2 },
+    ]);
+    await db.insert(userJutsu).values([
+      { id: "technique-copy", userId: sourceId, jutsuId: "private-jutsu", level: 8 },
+      { id: "orphan-technique", userId: sourceId, jutsuId: "missing-jutsu", level: 3 },
+    ]);
+    expect(
+      (
+        await callerForDatabase(staffRouter, staffId, db).cloneUserForDebug({
+          userId: sourceId,
+        })
+      ).success,
+    ).toBe(true);
+    const copies = await db.query.userItem.findMany({
+      where: eq(userItem.userId, staffId),
+    });
+    expect(copies).toContainEqual(
+      expect.objectContaining({
+        itemId: "private-item",
+        quantity: 3,
+        level: 12,
+        durability: 41,
+      }),
+    );
+    expect(copies).toContainEqual(
+      expect.objectContaining({ itemId: "missing-item", quantity: 2 }),
+    );
+    const techniques = await db.query.userJutsu.findMany({
+      where: eq(userJutsu.userId, staffId),
+    });
+    expect(techniques).toContainEqual(
+      expect.objectContaining({ jutsuId: "private-jutsu", level: 8 }),
+    );
+    expect(techniques).toContainEqual(
+      expect.objectContaining({ jutsuId: "missing-jutsu", level: 3 }),
+    );
+    const response = await staffAuditRouter
+      .createCaller({ drizzle: db, userId: "", userIp: "127.0.0.1" } as never)
+      .getEvents({
+        kind: "DEBUG_COPY",
+      });
+    expect(response.data).toHaveLength(1);
+    expect(JSON.stringify(response.data)).not.toMatch(
+      /private-item|private-jutsu|Unreleased/,
+    );
+    const assets = response.data[0]!.assets;
+    expect(
+      assets.filter((asset) => /^[a-f0-9]{64}$/.test(asset.definitionId)),
+    ).toHaveLength(2);
+    expect(assets.map((asset) => asset.instanceId).sort()).toEqual(
+      [...copies, ...techniques].map((row) => row.id).sort(),
+    );
+    expect(assets).toContainEqual(
+      expect.objectContaining({ definitionId: "missing-item", quantity: 2 }),
+    );
+    expect(assets).toContainEqual(
+      expect.objectContaining({ definitionId: "missing-jutsu", quantity: 1 }),
+    );
   });
 
   it("commits an inventory-only clone and rejects a purchase holding its previous capacity snapshot", async () => {

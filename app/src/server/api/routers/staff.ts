@@ -234,6 +234,7 @@ import {
 import { notifyRankedQueueChanged } from "@/server/utils/rankedQueue";
 import {
   prepareStaffAudit,
+  publicStaffAuditDefinition,
   requireStaffAuditWrite,
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
@@ -798,14 +799,21 @@ export const staffRouter = createTRPCRouter({
               ? [
                   insertUserJutsuForCloneUserForDebug(
                     tx,
-                    targetJutsus,
+                    targetJutsus.map(({ jutsu: _definition, ...owned }) => owned),
                     ctx,
                     jutsuCopyIds,
                   ),
                 ]
               : []),
             ...(targetItems.length > 0
-              ? [insertUserItemForCloneUserForDebug(tx, targetItems, ctx, itemCopyIds)]
+              ? [
+                  insertUserItemForCloneUserForDebug(
+                    tx,
+                    targetItems.map(({ item: _definition, ...owned }) => owned),
+                    ctx,
+                    itemCopyIds,
+                  ),
+                ]
               : []),
             ...(targetQuestHistory.length > 0
               ? [insertQuestHistoryForCloneUserForDebug(tx, targetQuestHistory, ctx)]
@@ -827,14 +835,20 @@ export const staffRouter = createTRPCRouter({
             ...targetItems.map((row, i) => ({
               type: "item" as const,
               operation: "grant" as const,
-              definitionId: row.itemId,
+              ...publicStaffAuditDefinition("item", {
+                id: row.itemId,
+                hidden: row.item?.hidden,
+              }),
               instanceId: itemCopyIds[i] ?? null,
               quantity: row.quantity,
             })),
             ...targetJutsus.map((row, i) => ({
               type: "jutsu" as const,
               operation: "grant" as const,
-              definitionId: row.jutsuId,
+              ...publicStaffAuditDefinition("jutsu", {
+                id: row.jutsuId,
+                hidden: row.jutsu?.hidden,
+              }),
               instanceId: jutsuCopyIds[i] ?? null,
               quantity: 1,
             })),

@@ -386,6 +386,7 @@ import { fetchPublishedSectorMaps } from "@/server/utils/sectorMap";
 import { shrineLobbyFreshAfter } from "@/server/utils/shrine";
 import {
   prepareStaffAudit,
+  publicStaffAuditDefinition,
   requireStaffAuditWrite,
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
@@ -1974,14 +1975,25 @@ export const profileRouter = createTRPCRouter({
                 await setStaffAuditAssets(
                   tx,
                   receiptId,
-                  assets.map((asset) => ({
-                    ...asset,
-                    ...contentChanges.definitionSnapshots.find(
+                  assets.map((asset) => {
+                    const definition = contentChanges.definitionSnapshots.find(
                       (definition) =>
                         definition.definitionId === asset.definitionId &&
                         definition.type === asset.type,
-                    ),
-                  })),
+                    );
+                    return {
+                      ...asset,
+                      ...(definition
+                        ? {
+                            ...publicStaffAuditDefinition(asset.type, {
+                              ...definition,
+                              id: definition.definitionId,
+                            }),
+                            definitionVersion: definition.definitionVersion,
+                          }
+                        : {}),
+                    };
+                  }),
                 )
               ).rowsAffected,
               1,
@@ -3120,6 +3132,7 @@ export const computeUserContentChanges = async (props: {
     type: "jutsu" | "item";
     definitionId: string;
     name: string;
+    hidden: boolean;
     definitionVersion: string;
   }[] = [];
 
@@ -3143,12 +3156,14 @@ export const computeUserContentChanges = async (props: {
         type: "jutsu" as const,
         definitionId: row.id,
         name: row.name,
+        hidden: row.hidden,
         definitionVersion: row.updatedAt.toISOString(),
       })),
       ...itemData.map((row) => ({
         type: "item" as const,
         definitionId: row.id,
         name: row.name,
+        hidden: row.hidden,
         definitionVersion: row.updatedAt.toISOString(),
       })),
     );

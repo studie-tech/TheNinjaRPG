@@ -129,6 +129,7 @@ import { offsetPage } from "@/server/utils/pagination";
 import { fetchActionUser } from "@/server/utils/profileDefinitions";
 import {
   prepareStaffAudit,
+  publicStaffAuditDefinition,
   requireStaffAuditWrite,
   runStaffAuditTransaction,
 } from "@/server/utils/staffAudit";
@@ -676,14 +677,13 @@ export const bloodlineRouter = createTRPCRouter({
           actorRole: actor.role,
           targetId: target.userId,
           kind: "BLOODLINE_CHANGE",
-          sourceId: input.bloodlineId,
+          sourceId: publicStaffAuditDefinition("bloodline", poolBloodline).definitionId,
           changes: [],
           assets: [
             {
               type: "bloodline",
               operation: "remove",
-              definitionId: poolBloodline.id,
-              name: poolBloodline.name,
+              ...publicStaffAuditDefinition("bloodline", poolBloodline),
               instanceId: null,
               quantity: 1,
             },

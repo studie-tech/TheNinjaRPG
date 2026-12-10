@@ -135,6 +135,70 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     });
   });
 
+  it.each(["grant", "remove"] as const)(
+    "keeps hidden item and jutsu definitions private in %s receipts",
+    async (operation) => {
+      const db = await getTestDatabase();
+      await insertItems([
+        { id: "private-item", name: "Unreleased Blade", hidden: true },
+      ]);
+      await insertJutsus([
+        { id: "private-jutsu", name: "Unreleased Technique", hidden: true },
+      ]);
+      if (operation === "remove") {
+        await db.insert(userItem).values({
+          id: "private-copy",
+          userId: OWNER,
+          itemId: "private-item",
+          quantity: 3,
+        });
+        await db.insert(userJutsu).values({
+          id: "technique-copy",
+          userId: OWNER,
+          jutsuId: "private-jutsu",
+          level: 8,
+        });
+      }
+      const result = await callerForDatabase(profileRouter, STAFF, db).updateUser({
+        id: OWNER,
+        data: editData({
+          items: ["inventory-item", ...(operation === "grant" ? ["private-item"] : [])],
+          jutsus: [
+            "inventory-jutsu",
+            ...(operation === "grant" ? ["private-jutsu"] : []),
+          ],
+        }),
+      });
+      expect(result.success).toBe(true);
+      const response = await staffAuditRouter
+        .createCaller({ drizzle: db, userId: "", userIp: "127.0.0.1" } as never)
+        .getEvents({
+          kind: "PROFILE_EDIT",
+        });
+      expect(response.data).toHaveLength(1);
+      const assets = response.data[0]!.assets;
+      expect(assets).toHaveLength(2);
+      for (const asset of assets) {
+        expect(asset.definitionId).toMatch(/^[a-f0-9]{64}$/);
+        expect(asset.name).toBeUndefined();
+        expect(asset.operation).toBe(operation);
+        expect(asset.instanceId).toBeString();
+      }
+      expect(JSON.stringify(response.data)).not.toMatch(
+        /private-item|private-jutsu|Unreleased/,
+      );
+      const owned = await inventory();
+      expect(owned.items.filter((row) => row.itemId === "private-item")).toHaveLength(
+        operation === "grant" ? 1 : 0,
+      );
+      expect(
+        owned.jutsus.filter((row) => row.jutsuId === "private-jutsu"),
+      ).toHaveLength(operation === "grant" ? 1 : 0);
+      expect(owned.items.find((row) => row.id === "owned-item")?.quantity).toBe(7);
+      expect(owned.jutsus.find((row) => row.id === "owned-jutsu")?.level).toBe(9);
+    },
+  );
+
   it("sequences audited item and jutsu grants on the transaction session", async () => {
     const db = await getTestDatabase();
     const serial = oneStatementPerTransaction(db);

@@ -22,7 +22,11 @@ import { completeStaffAudit } from "@/queries/staffAudit";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { notifyPrivateConversation } from "@/server/utils/push/social";
-import { prepareStaffAudit, requireStaffAuditWrite } from "@/server/utils/staffAudit";
+import {
+  prepareStaffAudit,
+  publicStaffAuditDefinition,
+  requireStaffAuditWrite,
+} from "@/server/utils/staffAudit";
 import { returnCraftMaterials } from "@/server/utils/userQueue";
 import type { StaffAuditAssets } from "@/validators/staffAudit";
 
@@ -64,10 +68,13 @@ export const completeCraftingService = async (
             },
           ]
         : [];
+  const grantDefinition =
+    recipe ??
+    equipment?.imbuements.find((entry) => entry.id === request.imbuementId)?.item;
   const assets: StaffAuditAssets = grants.map((row) => ({
     type: "item",
     operation: "grant",
-    definitionId: row.itemId,
+    ...publicStaffAuditDefinition("item", { ...grantDefinition, id: row.itemId }),
     instanceId: row.id ?? null,
     quantity: row.quantity ?? 1,
     party: "target",
@@ -76,9 +83,8 @@ export const completeCraftingService = async (
     assets.push({
       type: "item",
       operation: "adjust",
-      definitionId: equipment.itemId,
+      ...publicStaffAuditDefinition("item", equipment.item),
       instanceId: equipment.id,
-      name: equipment.item.name,
       definitionVersion: String(equipment.item.updatedAt.getTime()),
       quantity: equipment.quantity,
       party: "target",
