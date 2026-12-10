@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
-import { WebGLRenderer } from "pixi.js";
+import { ExtensionType, extensions, WebGLRenderer } from "pixi.js";
 import { createFrameLoop } from "@/libs/rendering/frameLoop";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import { destroyParkedRenderer } from "@/libs/rendering/rendererPool";
@@ -150,6 +150,12 @@ describe("renderer context loss", () => {
         })) {
           Object.defineProperty(this, key, { configurable: true, value });
         }
+        // A real init builds one pipe per pipe registered at that moment.
+        const { config, renderPipes } = this as unknown as {
+          config: { renderPipes: { name: string }[] };
+          renderPipes: Record<string, unknown>;
+        };
+        for (const { name } of config.renderPipes) renderPipes[name] = {};
       });
     const destroy = vi
       .spyOn(WebGLRenderer.prototype, "destroy")
@@ -320,6 +326,30 @@ describe("renderer context loss", () => {
     expect(init).toHaveBeenCalledTimes(1);
     expect(travel.game.canvas).toBe(canvas);
     expect(destroy).not.toHaveBeenCalled();
+  });
+
+  it("does not hand a parked renderer to a scene that loaded a display type after it initialized", async () => {
+    const { game, canvas, init, destroy, create } = await start(vi.fn());
+    game.dispose();
+    // Pixi registers e.g. the text pipe only when a scene's code first loads Text.
+    class LatePipe {
+      static extension = { type: [ExtensionType.WebGLPipes], name: "latePipe" };
+      destroy() {}
+    }
+    extensions.add(LatePipe);
+    try {
+      const combat = await create("combat");
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(init).toHaveBeenCalledTimes(2);
+      expect(combat.game.canvas).not.toBe(canvas);
+      combat.game.dispose();
+      // The replacement has every pipe, so the next scene reuses it.
+      const travel = await create("travel");
+      expect(init).toHaveBeenCalledTimes(2);
+      expect(travel.game.canvas).toBe(combat.game.canvas);
+    } finally {
+      extensions.remove(LatePipe);
+    }
   });
 
   it("destroys a parked renderer when a scene needs another context type", async () => {
