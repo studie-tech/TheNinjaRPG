@@ -152,7 +152,7 @@ it("asks to wake up when automatic waking is disabled", () => {
   render(<ArenaMode aiId="ai-1" setAiId={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "Fight Yama" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Wake up/ }));
-  expect(toggleSleep).toHaveBeenCalled();
+  expect(toggleSleep).toHaveBeenCalledWith("ASLEEP");
 });
 
 it("keeps the tutorial fight action available for automatic waking", () => {

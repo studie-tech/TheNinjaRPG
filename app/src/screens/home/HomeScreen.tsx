@@ -359,7 +359,10 @@ function Residence() {
             isGuest={!ownVillage}
             sleepStatus={userData.status}
             isTogglingSleep={isTogglingSleep}
-            onSleep={() => toggleSleep()}
+            onSleep={() => {
+              if (userData.status === "AWAKE" || userData.status === "ASLEEP")
+                toggleSleep(userData.status);
+            }}
             layout={homeData?.layout}
             furniture={homeData?.furniture}
             revision={homeData?.furnitureRevision}
