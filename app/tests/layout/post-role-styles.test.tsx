@@ -159,9 +159,11 @@ describe("post username and role styling", () => {
       } else {
         const style = roleStyles[role];
         expect(badge?.className).toBe(
-          `${style.badge} m-1 rounded-md p-1 ${style.darkText ? "text-black" : ""}`,
+          `${style.badge} rounded-md p-1 ${style.darkText ? "text-black" : ""}`,
         );
-        expect(view.getByText("Poster").className).toBe(`${style.name} font-bold`);
+        expect(view.getByText("Poster").className).toBe(
+          `${style.name} font-bold wrap-anywhere`,
+        );
       }
       cleanup();
     }
@@ -170,8 +172,13 @@ describe("post username and role styling", () => {
   it("centres the content column unless a footer is pinned below it", () => {
     vi.spyOn(Avatar, "default").mockImplementation(() => null);
     const plain = render(<Post user={poster("USER")}>Body</Post>).getByText("Body");
+    expect(plain.className).toBe(
+      "relative basis-3/4 font-normal break-words [&_pre]:overflow-x-auto",
+    );
     expect(plain.parentElement?.className).toBe("flex flex-col h-full justify-center");
-    expect(plain.parentElement?.parentElement?.className).toBe("grow basis-1/2");
+    expect(plain.parentElement?.parentElement?.className).toBe(
+      "min-w-0 grow basis-1/2",
+    );
     cleanup();
     const pinned = render(
       <Post user={poster("USER")} footer="Footer">
@@ -181,7 +188,7 @@ describe("post username and role styling", () => {
     const body = pinned.getByText("Body");
     expect(body.parentElement?.className).toBe("flex flex-col");
     expect(body.parentElement?.parentElement?.className).toBe(
-      "grow basis-1/2 flex flex-col",
+      "min-w-0 grow basis-1/2 flex flex-col",
     );
     expect(pinned.getByText("Footer").className).toBe("mt-auto pt-2");
     cleanup();
@@ -192,14 +199,91 @@ describe("post username and role styling", () => {
     const leader = { ...poster("USER"), villageKageId: "poster" };
     const kage = render(<Post user={leader}>Body</Post>);
     expect(kage.getByText("Kage").className).toBe(
-      "m-1 rounded-md bg-slate-300 p-1 text-black",
+      "rounded-md bg-slate-300 p-1 text-black",
     );
     expect(kage.queryByText("Daimyo")).toBeNull();
     cleanup();
     const daimyo = render(<Post user={{ ...leader, isOutlaw: true }}>Body</Post>);
     expect(daimyo.getByText("Daimyo").className).toBe(
-      "m-1 rounded-md bg-slate-300 p-1 text-black",
+      "rounded-md bg-slate-300 p-1 text-black",
     );
     expect(daimyo.queryByText("Kage")).toBeNull();
+  });
+
+  it("lays the badges out in a wrapping flex row so wrapped pills cannot overlap", () => {
+    vi.spyOn(Avatar, "default").mockImplementation(() => null);
+    const view = render(
+      <Post
+        user={{
+          ...poster("MODERATOR"),
+          displayTitle: "Shadow Monarch",
+          villageKageId: "poster",
+          villageName: "Tsukimori",
+          villageHexColor: "#b91c1c",
+        }}
+      >
+        Body
+      </Post>,
+    );
+    const badges = [
+      "Lvl. 50",
+      "Jonin",
+      "Shadow Monarch",
+      "Kage",
+      "Moderator",
+      "Tsukimori",
+    ].map((text) => view.getByText(text));
+    const row = view.getByText("Lvl. 50").parentElement;
+    expect(row?.className).toBe("flex flex-wrap gap-2 pt-1 pb-4 text-xs");
+    for (const badge of badges) expect(badge.parentElement).toBe(row);
+  });
+
+  it("keeps the options beside the header so the header wraps before reaching them", () => {
+    vi.spyOn(Avatar, "default").mockImplementation(() => null);
+    const options = <button type="button">Actions</button>;
+    const user = { ...poster("USER"), displayTitle: "Shadow Monarch of the Mist" };
+
+    const comment = render(
+      <Post user={user} options={options}>
+        Body
+      </Post>,
+    );
+    const userOptions = comment.getByText("Actions").parentElement;
+    const userHeader = comment.getByText("Poster").parentElement;
+    expect(userOptions?.className).toBe("mr-2 shrink-0");
+    expect(userHeader?.className).toBe("min-w-0 flex-1");
+    expect(
+      comment.getByText("Shadow Monarch of the Mist").parentElement?.parentElement,
+    ).toBe(userHeader);
+    expect(userOptions?.parentElement).toBe(userHeader?.parentElement);
+    expect(userOptions?.parentElement?.className).toBe(
+      "flex basis-1/4 items-start gap-2",
+    );
+    cleanup();
+
+    const ticket = render(
+      <Post user={user} title="Ticket" options={options}>
+        Body
+      </Post>,
+    );
+    const titleOptions = ticket.getByText("Actions").parentElement;
+    const title = ticket.getByText("Ticket");
+    expect(title.className).toBe(
+      "min-w-0 flex-1 text-2xl font-bold tracking-tight wrap-anywhere",
+    );
+    expect(titleOptions?.className).toBe("mr-2 shrink-0");
+    expect(titleOptions?.parentElement).toBe(title.parentElement);
+    expect(ticket.getAllByText("Actions")).toHaveLength(1);
+    // The column may shrink below a long title word, so the word breaks instead of
+    // squeezing the avatar or pushing the options out of the card.
+    expect(
+      title.parentElement?.parentElement?.parentElement?.className.split(" "),
+    ).toContain("min-w-0");
+    cleanup();
+
+    const quest = render(<Post options={options}>Body</Post>);
+    expect(quest.getByText("Actions").parentElement?.className).toBe(
+      "absolute top-3 right-3",
+    );
   });
 });
