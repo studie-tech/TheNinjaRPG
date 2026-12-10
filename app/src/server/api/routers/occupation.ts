@@ -401,6 +401,8 @@ export const occupationRouter = createTRPCRouter({
         itemId: input.itemId,
         createdAt: startedAt,
         updatedAt: startedAt,
+        // The output reaches the backpack when the craft finishes.
+        receivedAt: finishTime,
         quantity,
         level: 1,
         experience: 0,
@@ -941,7 +943,17 @@ export const occupationRouter = createTRPCRouter({
         return errorResponse("This item has already finished crafting");
       }
       // Immediately finish the crafting by setting the finish time to now
-      await updateUserItemForFinishCraftingImmediately(ctx.drizzle, input);
+      const finished = await updateUserItemForFinishCraftingImmediately(
+        ctx.drizzle,
+        input,
+        {
+          craftingFinishedAt: craftingItem.craftingFinishedAt,
+          receivedAt: craftingItem.receivedAt,
+        },
+      );
+      if (finished.rowsAffected !== 1) {
+        return errorResponse("Crafting item changed, please try again");
+      }
       if (craftingItem.item.itemType === "MEAL") {
         await updateUserCookingJobForFinishCraftingImmediately(ctx.drizzle, ctx, {
           craftingFinishedAt: craftingItem.craftingFinishedAt,

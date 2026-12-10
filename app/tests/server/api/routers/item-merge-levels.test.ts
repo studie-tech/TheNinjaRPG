@@ -38,6 +38,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
           quantity: 8,
           level: 1,
           storedAtHome,
+          receivedAt: new Date("2026-03-01T00:00:00Z"),
         },
         {
           id: "z-high",
@@ -47,6 +48,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
           level: 15,
           experience: 91,
           storedAtHome,
+          receivedAt: new Date("2026-01-01T00:00:00Z"),
         },
         {
           id: "b-middle",
@@ -55,6 +57,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
           quantity: 3,
           level: 9,
           storedAtHome,
+          receivedAt: new Date("2026-02-01T00:00:00Z"),
         },
       ]);
       const api = await callerFor(itemRouter, "merge-user");
@@ -83,10 +86,16 @@ describeWithDatabase("consumable merges across ownership levels", () => {
         level: 15,
         experience: 91,
       });
+      // Keepers that take in units take the newest receipt time of the stack giving them up;
+      // the cache patch above carries it too.
       expect(rows.find((row) => row.id === "b-middle")).toMatchObject({
         quantity: 8,
         level: 9,
       });
+      expect(rows.map((row) => row.receivedAt)).toEqual([
+        new Date("2026-03-01T00:00:00Z"),
+        new Date("2026-03-01T00:00:00Z"),
+      ]);
     },
   );
 
@@ -434,6 +443,99 @@ describeWithDatabase("consumable merges across ownership levels", () => {
         .where(eq(userItem.userId, "merge-user")),
     ).toEqual([{ quantity: 6 }]);
   }, 30000);
+
+  it("rejects a receipt changed after preload even when its quantity returns to the snapshot", async () => {
+    const oldest = new Date("2026-01-01T00:00:00Z");
+    const newest = new Date("2026-03-01T00:00:00Z");
+    await insertUserItems([
+      {
+        id: "a",
+        userId: "merge-user",
+        itemId: "consumable",
+        quantity: 2,
+        receivedAt: oldest,
+      },
+      {
+        id: "b",
+        userId: "merge-user",
+        itemId: "consumable",
+        quantity: 1,
+        receivedAt: new Date("2026-02-01T00:00:00Z"),
+      },
+    ]);
+    const database = await getTestDatabase();
+    const raced = beforeStatements(
+      database,
+      userItem,
+      [
+        () => {},
+        async () => {
+          // A split and a receipt restore the quantity while replacing the loaded receipt.
+          await database
+            .update(userItem)
+            .set({ quantity: 1 })
+            .where(eq(userItem.id, "a"));
+          await database
+            .update(userItem)
+            .set({ quantity: 2, receivedAt: newest, updatedAt: new Date() })
+            .where(eq(userItem.id, "a"));
+        },
+      ],
+      { when: (values) => "quantity" in values && "updatedAt" in values },
+    );
+    const result = await callerForDatabase(itemRouter, "merge-user", raced).mergeStacks(
+      {
+        itemId: "consumable",
+      },
+    );
+    expect(result.success).toBe(false);
+    const rows = await database.select().from(userItem).orderBy(userItem.id);
+    expect(rows).toMatchObject([
+      { id: "a", quantity: 2, receivedAt: newest },
+      { id: "b", quantity: 1, receivedAt: new Date("2026-02-01T00:00:00Z") },
+    ]);
+  });
+
+  it("restores receipt times with quantities when a publish falls short", async () => {
+    const oldest = new Date("2026-01-01T00:00:00Z");
+    const newest = new Date("2026-02-01T00:00:00Z");
+    await insertUserItems([
+      {
+        id: "a",
+        userId: "merge-user",
+        itemId: "consumable",
+        quantity: 3,
+        receivedAt: oldest,
+      },
+      {
+        id: "b",
+        userId: "merge-user",
+        itemId: "consumable",
+        quantity: 3,
+        receivedAt: newest,
+      },
+    ]);
+    const database = await getTestDatabase();
+    // Before the publish, another writer changes the claimed row "b", so only "a" publishes.
+    const raced = beforeStatements(
+      database,
+      userItem,
+      [
+        () =>
+          database.update(userItem).set({ quantity: -2 }).where(eq(userItem.id, "b")),
+      ],
+      { when: (values) => "receivedAt" in values },
+    );
+    expect(
+      (
+        await callerForDatabase(itemRouter, "merge-user", raced).mergeStacks({
+          itemId: "consumable",
+        })
+      ).success,
+    ).toBe(false);
+    const [kept] = await database.select().from(userItem).where(eq(userItem.id, "a"));
+    expect([kept?.quantity, kept?.receivedAt]).toEqual([3, oldest]);
+  });
 
   it("merges a stack above the stack size when the total exactly fills the rows", async () => {
     await insertUserItems(

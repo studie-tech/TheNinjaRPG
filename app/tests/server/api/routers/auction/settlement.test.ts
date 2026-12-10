@@ -81,6 +81,7 @@ describeWithDatabase("auction settlement", () => {
         homeX: 2,
         homeY: 3,
         homeRotation: 90,
+        receivedAt: new Date("2026-01-01T00:00:00Z"),
       },
     ]);
   });
@@ -170,6 +171,7 @@ describeWithDatabase("auction settlement", () => {
       await seedAuction(currency);
       const db = await getTestDatabase();
       await db.delete(auctionBid).where(eq(auctionBid.id, "losing-bid"));
+      const before = Date.now() - 1000;
       const recorded = await recordQueries(() =>
         completeAuctionInternal(db, "auction"),
       );
@@ -193,6 +195,10 @@ describeWithDatabase("auction settlement", () => {
         activeVariantId: null,
         storedAtHome: false,
       });
+      // The winner has just received the item.
+      expect(
+        (await db.select().from(userItem))[0]?.receivedAt.getTime(),
+      ).toBeGreaterThan(before);
       expect(queuePush).toHaveBeenCalledTimes(1);
     });
 
@@ -261,9 +267,14 @@ describeWithDatabase("auction settlement", () => {
         .set({ listingType: "DIRECT", targetUserId: "winner", buyoutPrice: 99 })
         .where(eq(auctionListing.id, "auction"));
       const buyer = await callerFor(auctionRouter, "winner");
+      const before = Date.now() - 1000;
       expect((await buyer.placeBid({ auctionId: "auction", amount: 99 })).success).toBe(
         true,
       );
+      expect((await db.select().from(userItem))[0]).toMatchObject({ userId: "winner" });
+      expect(
+        (await db.select().from(userItem))[0]?.receivedAt.getTime(),
+      ).toBeGreaterThan(before);
       expect(await balances(balance)).toEqual({
         seller: 1094,
         winner: 801,
@@ -439,6 +450,16 @@ describeWithDatabase("auction settlement", () => {
     });
   }
 
+  it("marks the sold item as just received by the winner", async () => {
+    await seedAuction("MONEY");
+    const db = await getTestDatabase();
+    const before = Date.now() - 1000;
+    expect((await completeAuctionInternal(db, "auction")).success).toBe(true);
+    const [sold] = await db.select().from(userItem);
+    expect(sold?.userId).toBe("winner");
+    expect(sold?.receivedAt.getTime()).toBeGreaterThan(before);
+  });
+
   it("expires a no-bid listing only once and returns the seller's item", async () => {
     await seedAuction("MONEY", false);
     const db = await getTestDatabase();
@@ -456,6 +477,10 @@ describeWithDatabase("auction settlement", () => {
       isInAuction: false,
       activeVariantId: "seller-skin",
     });
+    // A returned listing is not a receipt.
+    expect((await db.select().from(userItem))[0]?.receivedAt).toEqual(
+      new Date("2026-01-01T00:00:00Z"),
+    );
     expect(await balances("bank")).toEqual({ seller: 1000, winner: 900, loser: 930 });
   });
 

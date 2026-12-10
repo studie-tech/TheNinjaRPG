@@ -29,6 +29,7 @@ const updateChain = (rowsAffected: number) => {
 const itemSnapshot = {
   id: "item-row-1",
   createdAt: new Date("2026-08-18T10:00:00.000Z"),
+  receivedAt: new Date("2026-08-18T10:00:00.000Z"),
   updatedAt: new Date("2026-08-18T10:00:00.000Z"),
   userId: "user-1",
   itemId: "repair-kit-1",

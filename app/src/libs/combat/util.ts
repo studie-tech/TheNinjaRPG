@@ -250,6 +250,7 @@ export const getItemCombatLevel = (
 export const inertUserItemColumns = (userId: string, at: Date) => ({
   userId,
   createdAt: at,
+  receivedAt: at,
   updatedAt: at,
   storedAtHome: false,
   homeX: null,

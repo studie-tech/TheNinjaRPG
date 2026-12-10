@@ -474,7 +474,8 @@ export const executeResultForSettleAuctionWithoutRefunds2 = (
       SET ${auctionListing.status} = 'SOLD', ${auctionListing.buyerId} = ${winningBid.bidderId},
           ${auctionListing.currentPrice} = ${winningBid.amount},
           ${auctionListing.expiresAt} = CURRENT_TIMESTAMP(3), ${auctionListing.updatedAt} = CURRENT_TIMESTAMP(3),
-          ${userItem.userId} = ${winningBid.bidderId}, ${userItem.isInAuction} = 0,
+          ${userItem.userId} = ${winningBid.bidderId}, ${userItem.receivedAt} = CURRENT_TIMESTAMP(3),
+          ${userItem.isInAuction} = 0,
           ${userItem.activeVariantId} = NULL, ${userItem.storedAtHome} = 0,
           ${userItem.homeX} = NULL, ${userItem.homeY} = NULL, ${userItem.homeRotation} = 0,
           ${userItem.updatedAt} = CURRENT_TIMESTAMP(3),
@@ -537,6 +538,7 @@ export const updateUserItemForSettleAuction = (
       ...(winningBid
         ? {
             userId: winningBid.bidderId,
+            receivedAt: now,
             // The recipient chooses their own unlocked cosmetic and room placement.
             activeVariantId: null,
             storedAtHome: false,

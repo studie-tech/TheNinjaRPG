@@ -207,6 +207,9 @@ describeWithDatabase("crafting materials", () => {
       .from(userItem)
       .where(eq(userItem.itemId, "blade"));
     expect(firstOutputs.map((row) => row.quantity)).toEqual([1, 1, 1]);
+    // A craft's output is received when it finishes.
+    for (const row of firstOutputs)
+      expect(row.craftingFinishedAt).toEqual(row.receivedAt);
     expect((await craft(2)).success).toBe(true);
     const queued = await db.query.userQueue.findFirst({
       where: eq(userQueue.userId, USER_ID),
@@ -238,6 +241,10 @@ describeWithDatabase("crafting materials", () => {
       .from(userItem)
       .where(eq(userItem.itemId, "blade"));
     expect(outputs).toHaveLength(9);
+    for (const row of outputs.filter(
+      (output) => !firstOutputs.some((first) => first.id === output.id),
+    ))
+      expect(row.craftingFinishedAt).toEqual(row.receivedAt);
     expect(outputs.every((row) => row.quantity === 1)).toBe(true);
     const finalUser = await db.query.userData.findFirst({
       where: eq(userData.userId, USER_ID),

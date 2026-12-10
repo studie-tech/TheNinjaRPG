@@ -1,11 +1,23 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
 import { asc, eq } from "drizzle-orm";
-import { item, userData, userItem } from "@/drizzle/schema";
+import { item, userCookingJob, userData, userItem } from "@/drizzle/schema";
+import { isNewItem } from "@/libs/itemsPage";
+import { updateUserItemForFinishCraftingImmediately } from "@/queries/occupation";
 import { itemRouter, splitItemStack } from "@/server/api/routers/item";
-import { joinFinishedCrafts } from "@/server/utils/itemStacks";
+import { occupationRouter } from "@/server/api/routers/occupation";
+import { grantUserItems } from "@/server/utils/itemGrants";
+import {
+  joinFinishedCrafts,
+  mergeUserItemStacks,
+  ownerOutOfBattle,
+} from "@/server/utils/itemStacks";
 import { deferred } from "../../../../setup/deferred";
 import { insertItems, insertUserItems, insertUsers } from "../../../../setup/factories";
-import { aroundStatements, overrideQuery } from "../../../../setup/statements";
+import {
+  aroundStatements,
+  beforeStatements,
+  overrideQuery,
+} from "../../../../setup/statements";
 import {
   callerFor,
   callerForDatabase,
@@ -30,18 +42,22 @@ const stacks = async () =>
     .filter((row) => row.quantity > 0)
     .map((row) => [row.id, row.quantity, row.craftingFinishedAt !== null]);
 
-/** A repair kit crafted into its own row, finishing at the given offset from now. */
+/**
+ * A repair kit crafted into its own row, finishing at the given offset from now; like a real
+ * craft, it is received when it finishes.
+ */
 const craftedKits = (quantity: number, finishesInMs: number, id = "kit-crafted") => ({
   id,
   userId,
   itemId: "kit",
   quantity,
   craftingFinishedAt: new Date(Date.now() + finishesInMs),
+  receivedAt: new Date(Date.now() + finishesInMs),
 });
 
 describeWithDatabase("finished crafts in the backpack", () => {
   beforeEach(async () => {
-    await resetTables(userItem, item, userData);
+    await resetTables(userCookingJob, userItem, item, userData);
     await insertUsers([{ userId, username: userId, status: "AWAKE" }]);
     await insertItems([
       {
@@ -53,6 +69,7 @@ describeWithDatabase("finished crafts in the backpack", () => {
       },
     ]);
   });
+  afterEach(() => setSystemTime());
 
   it.each(["getUserItems", "getUserItemsWithVariants"] as const)(
     "joins a finished craft to the stack already carried (%s)",
@@ -277,5 +294,256 @@ describeWithDatabase("finished crafts in the backpack", () => {
       await api.getUserItems();
       expect(await stacks()).toEqual([["kit-carried", 7, false]]);
     }
+  });
+
+  it("gives the stack a finished craft joins the craft's receipt time", async () => {
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    const crafted = craftedKits(4, -minute);
+    await insertUserItems([
+      { id: "kit-carried", userId, itemId: "kit", quantity: 3, receivedAt: longAgo },
+      crafted,
+    ]);
+    await (await callerFor(itemRouter, userId)).getUserItems();
+    const rows = await (await getTestDatabase()).query.userItem.findMany({
+      where: eq(userItem.userId, userId),
+    });
+    expect(
+      rows
+        .filter((row) => row.quantity > 0)
+        .map((row) => [row.id, row.quantity, row.receivedAt]),
+    ).toEqual([["kit-carried", 7, crafted.receivedAt]]);
+  });
+
+  it("gives a merged stack that takes in units the newest receipt time of the stacks giving up units", async () => {
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    const lately = new Date("2026-02-01T00:00:00Z");
+    // Merging keeps the lowest IDs: a full stack, then one that takes in the newer units.
+    await insertUserItems([
+      { id: "kit-a", userId, itemId: "kit", quantity: 10, receivedAt: longAgo },
+      { id: "kit-b", userId, itemId: "kit", quantity: 2, receivedAt: longAgo },
+      { id: "kit-c", userId, itemId: "kit", quantity: 3, receivedAt: lately },
+    ]);
+    const db = await getTestDatabase();
+    expect(
+      await mergeUserItemStacks(db, userId, ["kit"], false, ownerOutOfBattle()),
+    ).toBeDefined();
+    const rows = await db.query.userItem.findMany({
+      where: eq(userItem.userId, userId),
+      orderBy: asc(userItem.id),
+    });
+    expect(
+      rows
+        .filter((row) => row.quantity > 0)
+        .map((row) => [row.id, row.quantity, row.receivedAt]),
+    ).toEqual([
+      ["kit-a", 10, longAgo],
+      ["kit-b", 5, lately],
+    ]);
+  });
+
+  it("finishing a craft immediately makes it received now", async () => {
+    const crafted = craftedKits(4, 10 * minute);
+    await insertUserItems([crafted]);
+    const db = await getTestDatabase();
+    const before = Date.now() - 1000;
+    await updateUserItemForFinishCraftingImmediately(
+      db,
+      { userItemId: "kit-crafted" },
+      crafted,
+    );
+    const [row] = await db
+      .select()
+      .from(userItem)
+      .where(eq(userItem.id, "kit-crafted"));
+    expect(row?.receivedAt).toEqual(row?.craftingFinishedAt ?? undefined);
+    expect(row?.receivedAt.getTime()).toBeGreaterThan(before);
+    expect(row?.receivedAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it.each(["CONSUMABLE", "MEAL"] as const)(
+    "rejects immediate completion after a merge claims the %s, before queue side effects",
+    async (itemType) => {
+      const db = await getTestDatabase();
+      const startedAt = new Date("2026-03-01T00:00:00Z");
+      const receivedAt = new Date(startedAt.getTime() - minute);
+      const finishesAt = new Date(startedAt.getTime() + 1000);
+      setSystemTime(startedAt);
+      await db
+        .update(userData)
+        .set({ role: "OWNER" })
+        .where(eq(userData.userId, userId));
+      await db.update(item).set({ itemType }).where(eq(item.id, "kit"));
+      // A craft in progress when receipt tracking starts has an earlier receipt default.
+      await insertUserItems([
+        { ...craftedKits(4, 1000), receivedAt },
+        { id: "kit-z-carried", userId, itemId: "kit", quantity: 3, receivedAt },
+      ]);
+      await db.insert(userCookingJob).values({
+        id: "cooking-receipt",
+        userId,
+        experience: 10,
+        finishesAt,
+      });
+
+      const reachedWrite = deferred();
+      const releaseWrite = deferred();
+      let queueReads = 0;
+      const completionClient = beforeStatements(
+        overrideQuery(db, "userQueue", {
+          findMany: (read, ...args) => {
+            queueReads += 1;
+            return read(...args);
+          },
+        }),
+        userItem,
+        [
+          async () => {
+            reachedWrite.resolve();
+            await releaseWrite.promise;
+          },
+        ],
+        { when: (values) => "craftingFinishedAt" in values },
+      );
+      const completion = callerForDatabase(
+        occupationRouter,
+        userId,
+        completionClient,
+      ).finishCraftingImmediately({ userItemId: "kit-crafted" });
+      await reachedWrite.promise;
+      setSystemTime(new Date(finishesAt.getTime() + 1000));
+      const mergeClient = aroundStatements(
+        db,
+        userItem,
+        async (run) => {
+          const result = await run();
+          const claimed = await db.query.userItem.findFirst({
+            where: eq(userItem.id, "kit-crafted"),
+          });
+          if (claimed?.quantity === -4) {
+            releaseWrite.resolve();
+            expect(await completion).toEqual({
+              success: false,
+              message: "Crafting item changed, please try again",
+            });
+            expect(queueReads).toBe(0);
+          }
+          return result;
+        },
+        { when: (values) => "quantity" in values && "updatedAt" in values },
+      );
+      const merged = await callerForDatabase(
+        itemRouter,
+        userId,
+        mergeClient,
+      ).mergeStacks({
+        itemId: "kit",
+      });
+      expect(merged.success).toBe(true);
+      expect(await stacks()).toEqual([["kit-crafted", 7, true]]);
+      expect(
+        await db.query.userItem.findFirst({ where: eq(userItem.id, "kit-crafted") }),
+      ).toMatchObject({ receivedAt, craftingFinishedAt: finishesAt });
+      expect(
+        await db.query.userCookingJob.findFirst({
+          where: eq(userCookingJob.id, "cooking-receipt"),
+        }),
+      ).toMatchObject({ finishesAt });
+    },
+  );
+
+  it.each([
+    [true, false],
+    [true, true],
+    [false, true],
+  ] as const)(
+    "rejects stale immediate completion (acknowledged=%s, granted=%s)",
+    async (acknowledged, granted) => {
+      const db = await getTestDatabase();
+      const startedAt = new Date("2026-03-01T00:00:00Z");
+      const finishesAt = new Date(startedAt.getTime() + 1000);
+      const lastVisit = new Date(startedAt.getTime() + 2000);
+      const grantAt = new Date(startedAt.getTime() + 3000);
+      setSystemTime(startedAt);
+      await db
+        .update(userData)
+        .set({ role: "OWNER" })
+        .where(eq(userData.userId, userId));
+      await insertUserItems([craftedKits(1, 1000)]);
+
+      const reachedWrite = deferred();
+      const releaseWrite = deferred();
+      let queueReads = 0;
+      const completion = callerForDatabase(
+        occupationRouter,
+        userId,
+        beforeStatements(
+          overrideQuery(db, "userQueue", {
+            findMany: (read, ...args) => {
+              queueReads += 1;
+              return read(...args);
+            },
+          }),
+          userItem,
+          [
+            async () => {
+              reachedWrite.resolve();
+              await releaseWrite.promise;
+            },
+          ],
+          { when: (values) => "craftingFinishedAt" in values },
+        ),
+      ).finishCraftingImmediately({ userItemId: "kit-crafted" });
+      await reachedWrite.promise;
+      const inventory = await callerFor(itemRouter, userId);
+      let completed: Awaited<typeof completion>;
+      try {
+        setSystemTime(lastVisit);
+        if (acknowledged) await inventory.getUserItemsWithVariants();
+        if (granted) {
+          setSystemTime(grantAt);
+          const grant = await grantUserItems(db, userId, [
+            { itemId: "kit", quantity: 1 },
+          ]);
+          expect(grant.stacks).toHaveLength(1);
+        }
+      } finally {
+        releaseWrite.resolve();
+        completed = await completion;
+      }
+      expect(completed).toEqual({
+        success: false,
+        message: "Crafting item changed, please try again",
+      });
+      expect(queueReads).toBe(0);
+      expect(
+        await db.query.userItem.findFirst({ where: eq(userItem.id, "kit-crafted") }),
+      ).toMatchObject({
+        quantity: granted ? 2 : 1,
+        craftingFinishedAt: acknowledged ? null : finishesAt,
+        receivedAt: granted ? grantAt : finishesAt,
+      });
+      const [row] = await inventory.getUserItemsWithVariants();
+      expect(row?.receivedAt).toEqual(granted ? grantAt : finishesAt);
+      expect(row && isNewItem(row.receivedAt, lastVisit)).toBe(granted);
+    },
+  );
+
+  it("a split keeps its source stack's receipt time", async () => {
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    await insertUserItems([
+      { id: "kit-carried", userId, itemId: "kit", quantity: 6, receivedAt: longAgo },
+    ]);
+    const db = await getTestDatabase();
+    const split = await splitItemStack(db, "kit-carried", userId, 4);
+    expect(split.success).toBe(true);
+    const rows = await db.query.userItem.findMany({
+      where: eq(userItem.userId, userId),
+    });
+    expect(rows.map((row) => [row.quantity, row.receivedAt])).toEqual(
+      expect.arrayContaining([
+        [4, longAgo],
+        [2, longAgo],
+      ]),
+    );
   });
 });

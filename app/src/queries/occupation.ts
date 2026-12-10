@@ -166,15 +166,30 @@ export const updateUserDataForImbueItem = (
       ),
     );
 
-/** Build the `userItem` update for `finishCraftingImmediately`, setting `craftingFinishedAt`, using predicates on `id`. */
+/**
+ * Build the `userItem` update for `finishCraftingImmediately`, setting `craftingFinishedAt`
+ * and `receivedAt` (the output reaches the backpack now). Positive quantity excludes
+ * merge claims and tombstones; matching the loaded times preserves acknowledged crafts
+ * and receipts granted while completion was pending.
+ */
 export const updateUserItemForFinishCraftingImmediately = (
   client: Pick<DrizzleClient, "update">,
   input: { userItemId: string },
-) =>
-  client
+  expected: { craftingFinishedAt: Date; receivedAt: Date },
+) => {
+  const now = new Date();
+  return client
     .update(userItem)
-    .set({ craftingFinishedAt: new Date() })
-    .where(eq(userItem.id, input.userItemId));
+    .set({ craftingFinishedAt: now, receivedAt: now })
+    .where(
+      and(
+        eq(userItem.id, input.userItemId),
+        gt(userItem.quantity, 0),
+        eq(userItem.craftingFinishedAt, expected.craftingFinishedAt),
+        eq(userItem.receivedAt, expected.receivedAt),
+      ),
+    );
+};
 
 /**
  * Build the `userCookingJob` update for `finishCraftingImmediately`, setting

@@ -36,6 +36,7 @@ import {
   getUnchangedEquipmentUserUpdate,
   getUnequippedEquipmentChanges,
   getUnequippedUserUpdate,
+  withMergeReceipts,
 } from "@/deltas/item";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
@@ -3853,6 +3854,7 @@ export const itemRouter = createTRPCRouter({
         userId: uid,
         itemId: iid,
         createdAt: purchaseTime,
+        receivedAt: purchaseTime,
         updatedAt: purchaseTime,
         quantity: input.stack,
         equipped,
@@ -4978,17 +4980,20 @@ async function executeMergeStacksForItemBucket(
   const conflictMessage = `Failed to merge stacks of ${itemName} — inventory changed, please try again`;
 
   const claimedAt = new Date();
-  const publishTargets = sortedItems.map((item, index) => ({
-    id: item.id,
-    quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
-  }));
+  const publishTargets = withMergeReceipts(
+    sortedItems,
+    sortedItems.map((item, index) => ({
+      id: item.id,
+      quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
+    })),
+  );
   // Admission can change status after the endpoint's initial read. Both phases
   // must stop at combat entry; restoring our claims preserves the original stacks.
   const awakeOwner = exists(
     selectUserDataForExecuteMergeStacksForItemBucket(drizzle, userId, ownerWhere),
   );
 
-  // Restores every row this attempt touched back to its original quantity in one UPDATE. The
+  // Restores every row this attempt touched back to its original quantity and receipt time in one UPDATE. The
   // `updatedAt = claimedAt` stamp scopes the write to our own claims/publishes, and the per-row
   // quantity guard matches a still-claimed row (-q) and, once the publish has been sent, an
   // already-published one (its target), so even a partially applied publish is fully undone.

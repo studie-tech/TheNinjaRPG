@@ -642,7 +642,7 @@ export const getSaleUserUpdate = (ryo: number) => ({ userDelta: { money: ryo } }
 /** Describe committed stack writes using a matching loaded baseline for every target. */
 export const getInventoryQuantityChanges = (
   before: Pick<UserItem, "id" | "itemId" | "quantity">[],
-  after: { id: string; quantity: number }[],
+  after: { id: string; quantity: number; receivedAt?: Date }[],
   updatedAt?: Date,
 ): InventoryQuantityChange[] =>
   after.map((row) => {
@@ -653,8 +653,31 @@ export const getInventoryQuantityChanges = (
       beforeQuantity: original.quantity,
       quantity: row.quantity,
       ...(updatedAt ? { updatedAt } : {}),
+      ...(row.receivedAt ? { receivedAt: row.receivedAt } : {}),
     };
   });
+
+/**
+ * Give each merge target that takes in units from other stacks the newest receipt time among
+ * the stacks giving units up, when that is newer than its own, so units just received keep
+ * their New mark wherever the merge puts them. Targets align with `rows` by index.
+ */
+export const withMergeReceipts = <T extends { id: string; quantity: number }>(
+  rows: Pick<UserItem, "id" | "quantity" | "receivedAt">[],
+  targets: T[],
+): (T & { receivedAt?: Date })[] => {
+  const donated = Math.max(
+    ...rows
+      .filter((row, index) => (targets[index]?.quantity ?? 0) < row.quantity)
+      .map((row) => row.receivedAt.getTime()),
+  );
+  return targets.map((target, index) => {
+    const row = rows[index];
+    return row && target.quantity > row.quantity && donated > row.receivedAt.getTime()
+      ? { ...target, receivedAt: new Date(donated) }
+      : target;
+  });
+};
 
 /**
  * Apply confirmed quantities while preserving row extensions. An empty change list confirms
@@ -689,6 +712,7 @@ export const getInventoryQuantities = <
             ...row,
             quantity: change.quantity,
             ...(change.updatedAt ? { updatedAt: change.updatedAt } : {}),
+            ...(change.receivedAt ? { receivedAt: change.receivedAt } : {}),
           },
         ]
       : [];

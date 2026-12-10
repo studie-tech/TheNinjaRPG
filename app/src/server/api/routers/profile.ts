@@ -798,6 +798,7 @@ export const profileRouter = createTRPCRouter({
               userId: ctx.userId,
               itemId: shuriken.id,
               createdAt: result.claimedAt,
+              receivedAt: result.claimedAt,
               updatedAt: result.claimedAt,
               quantity: Math.min(EXPRESS_TRIALS_SHURIKEN, shuriken.stackSize),
               equipped: shurikenSlot ?? "NONE",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   CRAFTING_REQUIRED_EXP,
   HOME_FURNITURE_STORAGE_CAPACITY,
@@ -381,8 +381,13 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
   });
 
   it("reserves a partial trade stack and transfers both sides while clearing cosmetics", async () => {
-    const offer = await postTrade();
     const db = await getTestDatabase();
+    const gemsReceived = new Date("2025-12-01T00:00:00Z");
+    await db
+      .update(userItem)
+      .set({ receivedAt: gemsReceived })
+      .where(eq(userItem.id, "owner-gems"));
+    const offer = await postTrade();
     const initial = await db
       .select()
       .from(userItem)
@@ -393,6 +398,12 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
       isInAuction: true,
       activeVariantId: "cosmetic",
     });
+    // Reserving part of a stack for one's own offer is not a receipt.
+    expect(
+      initial.find((row) => row.id === offer.offeredUserItemId)?.receivedAt,
+    ).toEqual(gemsReceived);
+    const longAgo = new Date("2026-01-01T00:00:00Z");
+    await db.update(userItem).set({ receivedAt: longAgo });
     const supplier = await callerFor(auctionRouter, "supplier");
     expect(
       await supplier.acceptAuctionOffer({
@@ -413,6 +424,15 @@ describeWithDatabase("Auction House fixed-term requests and trades", () => {
       isInAuction: false,
       activeVariantId: null,
     });
+    // Both sides have just received what they traded for.
+    expect(transferred[0]?.receivedAt.getTime()).toBeGreaterThan(longAgo.getTime());
+    const ownerOre = await db
+      .select()
+      .from(userItem)
+      .where(and(eq(userItem.userId, "owner"), eq(userItem.itemId, "ore")));
+    expect(ownerOre.length).toBeGreaterThan(0);
+    for (const row of ownerOre)
+      expect(row.receivedAt.getTime()).toBeGreaterThan(longAgo.getTime());
     expect(await balances()).toMatchObject({ owner: 1000, supplier: 100 });
   });
 

@@ -1313,6 +1313,36 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
     expect(beyond.success).toBe(false);
   });
 
+  it("marks the crop stack a harvest tops up as just received", async () => {
+    await farmer();
+    const database = await getTestDatabase();
+    await database.insert(farmPlot).values({
+      id: "plot-1",
+      userId: "farm-user",
+      slotIndex: 0,
+      seedItemId: "seed-1",
+      plantedAt: new Date(Date.now() - 120_000),
+      finishAt: new Date(Date.now() - 60_000),
+    } as never);
+    await database.insert(userItem).values({
+      id: "crops",
+      userId: "farm-user",
+      itemId: "crop-1",
+      quantity: 1,
+      receivedAt: new Date("2026-01-01T00:00:00Z"),
+    });
+    const before = Date.now() - 1000;
+    expect(
+      (await (await caller("farm-user")).harvestPlot({ plotId: "plot-1" })).success,
+    ).toBe(true);
+    const [crops] = await database
+      .select()
+      .from(userItem)
+      .where(eq(userItem.itemId, "crop-1"));
+    expect(crops).toMatchObject({ id: "crops", quantity: 2 });
+    expect(crops?.receivedAt.getTime()).toBeGreaterThan(before);
+  });
+
   it("pays out once when the same ready plot is harvested twice at the same moment", async () => {
     await farmer();
     const database = await getTestDatabase();

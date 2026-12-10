@@ -375,6 +375,7 @@ export type UserItemMergeBucketRow = Pick<
   | "durability"
   | "craftingFinishedAt"
   | "dropChancePerc"
+  | "receivedAt"
 >;
 
 /**
@@ -2235,6 +2236,7 @@ export const insertUserItemForSplitItemStack = (
     activeVariantId: null | string;
     craftingFinishedAt: null | Date;
     dropChancePerc: number;
+    receivedAt: Date;
   },
   quantityToSplit: number,
 ) =>
@@ -2255,6 +2257,8 @@ export const insertUserItemForSplitItemStack = (
     activeVariantId: currentUserItem.activeVariantId,
     craftingFinishedAt: currentUserItem.craftingFinishedAt,
     dropChancePerc: currentUserItem.dropChancePerc,
+    // Splitting gives the player nothing new.
+    receivedAt: currentUserItem.receivedAt,
     createdAt: new Date(),
     updatedAt: new Date(),
   });
@@ -2363,9 +2367,9 @@ export const selectUserDataForExecuteMergeStacksForItemBucket = (
     );
 
 /**
- * Build the `userItem` update for `restoreOriginalQuantities`, setting `quantity`,
- * including predicates on `userId`, `updatedAt`, `id`. It matches rows still holding the
- * claim and, given `publishTargets`, rows already at their published target.
+ * Build the `userItem` update for `restoreOriginalQuantities`, setting `quantity` and
+ * `receivedAt` back, including predicates on `userId`, `updatedAt`, `id`. It matches rows
+ * still holding the claim and, given `publishTargets`, rows already at their published target.
  */
 export const updateUserItemForRestoreOriginalQuantities = (
   client: Pick<DrizzleClient, "update">,
@@ -2383,6 +2387,7 @@ export const updateUserItemForRestoreOriginalQuantities = (
       quantity: userItemMergeQuantityCase(
         sortedItems.map((item) => ({ id: item.id, quantity: item.quantity })),
       ),
+      receivedAt: userItemReceivedAtCase(sortedItems),
     })
     .where(
       and(
@@ -2433,21 +2438,27 @@ export const updateUserItemForExecuteMergeStacksForItemBucket = (
       ),
     );
 
-/** Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity`, using predicates on `quantity`. */
+/**
+ * Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity` and,
+ * for targets that carry one, `receivedAt`, using predicates on `quantity`.
+ */
 export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   client: Pick<DrizzleClient, "update">,
-  publishTargets: Pick<
-    import("@/drizzle/schema").CraftingRequirement,
-    "id" | "quantity"
-  >[],
+  publishTargets: { id: string; quantity: number; receivedAt?: Date }[],
   awakeOwner: SQL<unknown>,
   sortedItems: UserItemMergeBucketRow[],
 
   userId: string,
-) =>
-  client
+) => {
+  const receipts = publishTargets.flatMap((target) =>
+    target.receivedAt ? [{ id: target.id, receivedAt: target.receivedAt }] : [],
+  );
+  return client
     .update(userItem)
-    .set({ quantity: userItemMergeQuantityCase(publishTargets) })
+    .set({
+      quantity: userItemMergeQuantityCase(publishTargets),
+      ...(receipts.length > 0 ? { receivedAt: userItemReceivedAtCase(receipts) } : {}),
+    })
     .where(
       and(
         awakeOwner,
@@ -2458,6 +2469,14 @@ export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
         ),
       ),
     );
+};
+
+/** Per-row receipt times for a merge publish or restore; other rows keep theirs. */
+const userItemReceivedAtCase = (rows: { id: string; receivedAt: Date }[]) =>
+  sql<Date>`CASE ${userItem.id} ${sql.join(
+    rows.map((row) => sql`WHEN ${row.id} THEN ${row.receivedAt}`),
+    sql.raw(" "),
+  )} ELSE ${userItem.receivedAt} END`;
 
 /**
  * Build the `userItem` deletion for `executeMergeStacksForItemBucket`, including
@@ -2579,6 +2598,7 @@ export const updateUserItemForGrantUserItems = (
     .update(userItem)
     .set({
       quantity: sql`${userItem.quantity} + ${quantity}`,
+      receivedAt: now,
       updatedAt: nextSnapshotSql(userItem.updatedAt),
     })
     .where(
@@ -2608,6 +2628,7 @@ export const updateUserItemForBattleDrop = (
     .update(userItem)
     .set({
       quantity: sql`${userItem.quantity} + ${quantity}`,
+      receivedAt: now,
       updatedAt: nextSnapshotSql(userItem.updatedAt),
     })
     .where(
@@ -2785,10 +2806,10 @@ export const executeConsumedForConsumeMeal = (
         AND ${userRaidBuff.userId} = ${user.userId}
     `);
 
-/** Match the owned inventory bucket and quantity before claiming or publishing a stack merge. */
+/** Match the loaded inventory bucket, quantity and receipt before claiming or publishing a merge. */
 const mergeStackRowGuard = (
   userId: string,
-  item: Pick<UserItemMergeBucketRow, "id" | "equipped" | "storedAtHome">,
+  item: Pick<UserItemMergeBucketRow, "id" | "equipped" | "storedAtHome" | "receivedAt">,
   quantity: number,
 ) =>
   and(
@@ -2797,6 +2818,7 @@ const mergeStackRowGuard = (
     eq(userItem.userId, userId),
     eq(userItem.isInAuction, false),
     eq(userItem.quantity, quantity),
+    eq(userItem.receivedAt, item.receivedAt),
     eq(userItem.equipped, item.equipped),
     eq(userItem.storedAtHome, item.storedAtHome),
   );

@@ -11,6 +11,7 @@ import {
   filterBackpack,
   fittingSlots,
   isInBag,
+  isNewItem,
   rankSlotCandidates,
   slotName,
   sortBackpack,
@@ -464,5 +465,22 @@ describe("unlistedBagStacksNote", () => {
       "Also using space: 1 being crafted.",
     );
     expect(unlistedBagStacksNote({ auction: 0, crafting: 0 })).toBeNull();
+  });
+});
+
+describe("isNewItem", () => {
+  const lastVisit = new Date("2026-02-01T00:00:00Z");
+
+  it("marks stacks received after the last visit", () => {
+    expect(isNewItem(new Date("2026-02-15T00:00:00Z"), lastVisit)).toBe(true);
+  });
+
+  it("leaves stacks received before or at the last visit unmarked", () => {
+    expect(isNewItem(new Date("2026-01-15T00:00:00Z"), lastVisit)).toBe(false);
+    expect(isNewItem(lastVisit, lastVisit)).toBe(false);
+  });
+
+  it("marks nothing on the first visit", () => {
+    expect(isNewItem(new Date("2026-02-15T00:00:00Z"), null)).toBe(false);
   });
 });

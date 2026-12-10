@@ -839,6 +839,8 @@ const startQueuedCraft = async (
     itemId: entry.itemId,
     quantity,
     craftingFinishedAt: finishesAt,
+    // The output reaches the backpack when the craft finishes.
+    receivedAt: finishesAt,
   }));
   // Cooking output must still fit the carried cooking bucket when the craft starts.
   if (getInventoryBucket(entry.item) === "cooking") {

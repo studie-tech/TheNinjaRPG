@@ -7,6 +7,8 @@ export const inventoryQuantityChangeSchema = z.object({
   beforeQuantity: z.number().int().nonnegative(),
   quantity: z.number().int().nonnegative(),
   updatedAt: z.date().optional(),
+  /** A new receipt time, given when the stack took in units from others. */
+  receivedAt: z.date().optional(),
 });
 
 export type InventoryQuantityChange = z.infer<typeof inventoryQuantityChangeSchema>;
