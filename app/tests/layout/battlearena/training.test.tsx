@@ -113,3 +113,29 @@ it("remembers the stats used for the fight", async () => {
   expect(sent.stats.strength).toBe(maxValues.strength);
   expect(setStatDistribution).toHaveBeenCalledWith(sent.stats);
 });
+
+it("waits for wake confirmation before starting and saving the prepared training", async () => {
+  mockUserContextValue({
+    data: { userId: "me", status: "ASLEEP", autoWakeUp: true, strength: 2500 },
+  });
+  vi.spyOn(sleep, "useArenaWakeConfirmationSetting").mockReturnValue([true, vi.fn()]);
+  const setStatDistribution = vi.fn();
+  render(
+    <TrainingMode
+      statDistribution={undefined}
+      setStatDistribution={setStatDistribution}
+    />,
+  );
+  const start = screen.getByRole("button", { name: "Start training" });
+  await act(async () => fireEvent.click(start));
+  fireEvent.click(screen.getByRole("button", { name: "Stay asleep" }));
+  expect(mutate).not.toHaveBeenCalled();
+  expect(setStatDistribution).not.toHaveBeenCalled();
+
+  await act(async () => fireEvent.click(start));
+  fireEvent.click(screen.getByRole("button", { name: "Wake up and start training" }));
+  expect(mutate).toHaveBeenCalledTimes(1);
+  expect(setStatDistribution).toHaveBeenCalledWith(
+    expect.objectContaining({ strength: 10 }),
+  );
+});

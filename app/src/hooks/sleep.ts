@@ -1,6 +1,11 @@
 import { api } from "@/app/_trpc/client";
+import { useLocalStorage } from "@/hooks/localstorage";
 import { showMutationToast } from "@/libs/toast";
 import { useUserInfo } from "@/utils/UserContext";
+
+/** Keep the optional arena wake prompt with the browser's combat preferences. */
+export const useArenaWakeConfirmationSetting = () =>
+  useLocalStorage("arenaConfirmWake", false);
 
 /**
  * Toggle sleep from any page using the shared user-cache revision guard.
@@ -14,7 +19,12 @@ export const useSleepToggle = () => {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
         if (data.success && data.newStatus) {
-          await updateUser({ status: data.newStatus }, { revision });
+          if (await updateUser({ status: data.newStatus }, { revision }))
+            showMutationToast({
+              ...data,
+              title: data.newStatus === "ASLEEP" ? "Asleep" : "Awake",
+              id: "character-sleep-status",
+            });
         } else {
           showMutationToast(data, { hideSuccess: true });
         }
