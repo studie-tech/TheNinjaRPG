@@ -7,6 +7,7 @@ import {
   IMG_BASIC_WAIT,
 } from "@/drizzle/constants";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
 import { combatArtUrls, shouldPreloadFirstBattle } from "@/libs/combat/preload";
 import {
   openingModelMediaUrls,
@@ -170,6 +171,26 @@ describe("openingModelMediaUrls", () => {
     expect(urls).toContain(weapon.variants.female.offhand![0]!.media.url);
     expect(urls).not.toContain(weapon.variants.female.main[0]!.media.url);
     expect(urls).toContain(`${CDN}/left-combat`);
+    expect(urls).not.toContain(motionReferences.female.combat.url);
+  });
+
+  it("warms shared left-arm actions for ordinary offhand equipment", () => {
+    const f = setup();
+    f.body.variants.female.main[0]!.media.sha256 = offhandReferences.female.rigSha256;
+    const weapon = nativeCharacterEquipment(f.body);
+    delete weapon.variants.female.motionSets;
+    f.definitions.set("weapon", weapon);
+    const urls = openingModelMediaUrls(
+      {
+        ...appearance,
+        layers: [
+          ...appearance.layers,
+          { slot: "HAND_1", profile: "weapon", color: "gray", mirror: true },
+        ],
+      },
+      f.definitions,
+    );
+    expect(urls).toContain(offhandReferences.female.animations.combat.url);
     expect(urls).not.toContain(motionReferences.female.combat.url);
   });
 

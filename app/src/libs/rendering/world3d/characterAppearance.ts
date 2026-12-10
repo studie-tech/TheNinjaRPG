@@ -1,6 +1,7 @@
 import { SkinnedMesh } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
 import {
   spriteBodyPartMasks,
   visibleSpriteLayers,
@@ -48,6 +49,11 @@ import {
   characterDyeZones,
   characterMaterials,
 } from "@/validators/characterSprites";
+
+const offhandMotions = {
+  male: { ...motionReferences.male, ...offhandReferences.male.animations },
+  female: { ...motionReferences.female, ...offhandReferences.female.animations },
+};
 
 /** Load the selected appearance and clip only; cancellation releases every outstanding source lease. */
 export const loadCharacterModelAppearance = async (
@@ -329,6 +335,7 @@ export const characterModelAppearancePlan = (
                 chosen === variants.main
                   ? variants.motionSets?.main
                   : variants.motionSets?.offhand,
+              isTwoHanded: twoHanded(layer),
               motionPriority:
                 priority(layer) * 3 +
                 (layer.slot === "HAND_1" ? 0 : layer.slot === "HAND_2" ? 1 : 2),
@@ -351,10 +358,21 @@ export const characterModelMotionPlan = (
   const equipment = plan
     .filter((piece) => piece.motionPriority !== undefined)
     .sort((a, b) => (a.motionPriority ?? 0) - (b.motionPriority ?? 0))[0];
+  const hands = equipment?.variant.attachments.map(({ bone }) => bone);
+  // Ordinary left-hand weapons share checked left-arm actions, without changing custom rigs or two-hand poses.
+  const standardOffhand =
+    !custom &&
+    !equipment?.equipmentMotion &&
+    !equipment?.isTwoHanded &&
+    hands?.includes("hand_l") &&
+    !hands.includes("hand_r") &&
+    rig.media.sha256 === offhandReferences[body].rigSha256;
   const motions =
     equipment?.equipmentMotion?.rig.media.sha256 === rig.media.sha256
       ? equipment.equipmentMotion.animations
-      : custom?.animations;
+      : standardOffhand
+        ? offhandMotions[body]
+        : custom?.animations;
   const grips = plan.flatMap((piece) =>
     piece.variant.attachments.flatMap((attachment) =>
       attachment.grip ? [attachment.grip] : [],
@@ -374,6 +392,7 @@ export const characterModelLayoutsMatch = (
     return (
       part.variant === other?.variant &&
       part.equipmentMotion === other?.equipmentMotion &&
+      part.isTwoHanded === other?.isTwoHanded &&
       part.motionPriority === other?.motionPriority &&
       (part.hiddenRegions?.size ?? 0) === (other?.hiddenRegions?.size ?? 0) &&
       [...(part.hiddenRegions ?? [])].every((region) =>

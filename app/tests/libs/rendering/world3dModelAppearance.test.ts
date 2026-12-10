@@ -1,13 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import { BufferAttribute, BufferGeometry } from "three";
+import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
 import {
   characterModelAppearancePlan,
   characterModelLayoutsMatch,
+  characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
 import { maskCharacterRegions } from "@/libs/rendering/world3d/modelRegions";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
+  nativeCharacterAnimations,
   nativeCharacterEquipment,
   nativeCharacterModel,
 } from "../../setup/nativeCharacterModel";
@@ -55,6 +59,68 @@ const profile = (
 };
 
 describe("3D appearance selection", () => {
+  it.each(["male", "female"] as const)(
+    "uses the held hand for ordinary %s weapon actions while retaining relaxed travel poses",
+    (body) => {
+      const base = nativeCharacterModel("body");
+      base.metadata.category = "body";
+      base.variants[body].main[0]!.media.sha256 = offhandReferences[body].rigSha256;
+      const weapon = nativeCharacterEquipment(base);
+      delete weapon.variants[body].motionSets;
+      const definitions = new Map([base, weapon].map((p) => [p.profile, p]));
+      const look: SpriteAppearance = {
+        version: 1,
+        body,
+        layers: [
+          { profile: "body", slot: "body", color: "light" },
+          { profile: "weapon", slot: "HAND_1", color: "gray", mirror: true },
+        ],
+      };
+      const motions = () =>
+        characterModelMotionPlan(
+          characterModelAppearancePlan(look, definitions, "slash"),
+          base,
+          body,
+        ).motions;
+      expect(motions()?.slash).toEqual(offhandReferences[body].animations.slash);
+      expect(motions()?.block).toEqual(offhandReferences[body].animations.block);
+      expect(motions()?.walk).toBe(motionReferences[body].walk);
+      expect(motions()?.idle).toBe(motionReferences[body].idle);
+      expect(motions()?.die).toBe(motionReferences[body].die);
+      look.layers.push({ profile: "weapon", slot: "HAND_2", color: "gray" });
+      expect(motions()?.slash).toEqual(offhandReferences[body].animations.slash);
+      look.layers[1]!.mirror = false;
+      look.layers[2]!.mirror = true;
+      look.layers.reverse();
+      expect(motions()).toBeUndefined();
+      look.layers = [
+        { profile: "body", slot: "body", color: "light" },
+        { profile: "weapon", slot: "HAND_1", color: "gray", mirror: true },
+      ];
+      base.variants[body].animations = nativeCharacterAnimations();
+      expect(motions()).toBe(base.variants[body].animations);
+      delete base.variants[body].animations;
+      weapon.metadata.twoHandedAnimations = ["shoot"];
+      weapon.variants[body].main = weapon.variants[body].offhand!;
+      const shooting = characterModelAppearancePlan(look, definitions, "shoot");
+      expect(characterModelMotionPlan(shooting, base, body).motions).toBeUndefined();
+      expect(
+        characterModelLayoutsMatch(
+          shooting,
+          characterModelAppearancePlan(look, definitions, "slash"),
+        ),
+      ).toBe(false);
+      delete weapon.metadata.twoHandedAnimations;
+      weapon.variants[body].offhand![0]!.attachments.push({
+        node: "two-hand-support",
+        bone: "hand_r",
+      });
+      expect(motions()).toBeUndefined();
+      weapon.variants[body].offhand![0]!.attachments.pop();
+      base.variants[body].main[0]!.media.sha256 = "f".repeat(64);
+      expect(motions()).toBeUndefined();
+    },
+  );
   it("reloads motion selection when a thrown item takes priority without changing physical pieces", () => {
     const body = nativeCharacterModel("body"),
       primary = nativeCharacterEquipment(body, "sword"),
