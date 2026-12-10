@@ -253,15 +253,20 @@ export const characterModelAppearancePlan = (
     ),
   };
   const visible = visibleSpriteLayers(catalog, appearance);
-  const masks = spriteBodyPartMasks(catalog, visible);
   const selected = new Set(visible);
-  const held = visible.filter((layer) =>
-    definitions
-      .get(layer.profile)
-      ?.variants[appearance.body].main.some((variant) =>
+  const pose = (profile: CharacterModelProfile) => {
+    const variants = profile.variants[appearance.body];
+    return variants.stowed?.animations.includes(animation) ? variants.stowed : variants;
+  };
+  const held = visible.filter((layer) => {
+    const profile = definitions.get(layer.profile);
+    return (
+      profile &&
+      pose(profile).main.some((variant) =>
         variant.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
-      ),
-  );
+      )
+    );
+  });
   const occupied = new Set<string>();
   const twoHanded = (layer: SpriteLayer) =>
     definitions.get(layer.profile)?.metadata.twoHandedAnimations?.includes(animation) ??
@@ -278,6 +283,17 @@ export const characterModelAppearancePlan = (
     if (hands.some((hand) => occupied.has(hand))) selected.delete(layer);
     else for (const hand of hands) occupied.add(hand);
   }
+  // Stowed or displaced handwear cannot keep covering the hand used by the active pose.
+  const masks = spriteBodyPartMasks(
+    catalog,
+    visible.filter((layer) => {
+      const profile = definitions.get(layer.profile);
+      return (
+        selected.has(layer) &&
+        (!profile || pose(profile) === profile.variants[appearance.body])
+      );
+    }),
+  );
   const identity = (category: "body" | "hair" | "head") =>
     visible.find(
       (layer) => definitions.get(layer.profile)?.metadata.category === category,
@@ -301,6 +317,7 @@ export const characterModelAppearancePlan = (
       if (!profile)
         throw new Error(`Character model definition is unavailable: ${layer.profile}`);
       const variants = profile.variants[appearance.body];
+      const carried = pose(profile);
       const colors = characterModelLayerColors(
         profile,
         layer,
@@ -313,7 +330,7 @@ export const characterModelAppearancePlan = (
         rows.some((variant) =>
           variant.attachments.some((attachment) => attachment.bone === desiredBone),
         );
-      const chosen = twoHanded(layer)
+      const physical = twoHanded(layer)
         ? variants.main
         : carriesIn(variants.main)
           ? variants.main
@@ -322,6 +339,12 @@ export const characterModelAppearancePlan = (
             : layer.mirror
               ? (variants.offhand ?? variants.main)
               : variants.main;
+      const chosen =
+        carried === variants
+          ? physical
+          : physical === variants.main
+            ? carried.main
+            : (carried.offhand ?? carried.main);
       return chosen.map((variant) => ({
         variant,
         colors,
