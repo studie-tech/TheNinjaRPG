@@ -421,6 +421,7 @@ export const insertPaypalSubscriptionForUpdateSubscription = (
 export const insertPaypalTransactionForAwardPaypalReferral = (
   client: Pick<DrizzleClient, "insert">,
   input: {
+    id: string;
     createdById: string;
     transactionId: string;
     transactionUpdatedDate: string;
@@ -435,8 +436,8 @@ export const insertPaypalTransactionForAwardPaypalReferral = (
     raw: import("@/utils/typeutils").JsonData;
   },
 ) =>
-  client.insert(paypalTransaction).values({
-    id: nanoid(),
+  client.insert(paypalTransaction).ignore().values({
+    id: input.id,
     createdById: input.createdById,
     transactionId: input.transactionId,
     transactionUpdatedDate: input.transactionUpdatedDate,
@@ -451,18 +452,36 @@ export const insertPaypalTransactionForAwardPaypalReferral = (
     rawData: input.raw,
   });
 
-/** Build the `recruitmentRewards` insert for `awardPaypalReferral`. */
+/** Reconcile only the persisted amount of a completed referral whose identities remain live. */
 export const insertRecruitmentRewardsForAwardPaypalReferral = (
-  client: Pick<DrizzleClient, "insert">,
-  input: { affectedUserId: string; createdById: string; reps: number },
+  client: Pick<DrizzleClient, "execute">,
+  input: { id: string },
 ) =>
-  client.insert(recruitmentRewards).values({
-    id: nanoid(),
-    userId: input.affectedUserId,
-    recruitedUserId: input.createdById,
-    amount: input.reps,
-    type: "REPUTATION",
-  });
+  client.execute(sql`INSERT IGNORE INTO ${recruitmentRewards} (id, userId, recruitedUserId, amount, type)
+  SELECT referral.id, referral.affectedUserId, referral.createdById, referral.reputationPoints, 'REPUTATION'
+  FROM ${paypalTransaction} referral
+  INNER JOIN ${userData} recipient ON recipient.userId = referral.affectedUserId
+  INNER JOIN ${userData} recruit ON recruit.userId = referral.createdById
+  WHERE referral.id = ${input.id} AND referral.type = 'REFERRAL' AND referral.status = 'COMPLETED'
+    AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias}
+      WHERE ${storeUserIdAlias.oldUserId} IN (recipient.userId, recruit.userId))`);
+
+/** Recognize an atomically delivered referral so concurrent retries only reconcile its history. */
+export const findCompletedPaypalReferral = (
+  client: Pick<DrizzleClient, "select">,
+  id: string,
+) =>
+  client
+    .select({ id: paypalTransaction.id })
+    .from(paypalTransaction)
+    .where(
+      and(
+        eq(paypalTransaction.id, id),
+        eq(paypalTransaction.type, "REFERRAL"),
+        eq(paypalTransaction.status, "COMPLETED"),
+      ),
+    )
+    .limit(1);
 
 /**
  * Build the `userData` update crediting PayPal reputation, setting `reputationPointsTotal`

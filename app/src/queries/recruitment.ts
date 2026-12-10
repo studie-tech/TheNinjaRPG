@@ -10,14 +10,20 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
   ne,
   notExists,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
-import type { RecruitMilestoneRank, RecruitMilestoneStatus } from "@/drizzle/constants";
+import {
+  REFERRAL_REPUTATION_SHARE,
+  type RecruitMilestoneRank,
+  type RecruitMilestoneStatus,
+} from "@/drizzle/constants";
 import {
   actionLog,
   historicalIp,
@@ -58,6 +64,8 @@ export const selectMainTransactionForGET = (client: Pick<DrizzleClient, "select"
   client
     .select({
       originalTransactionId: mainTransaction.transactionId,
+      referralId: sql<string>`COALESCE(${refTransaction.id}, CONCAT('paypal-referral:', SHA2(${mainTransaction.id}, 256)))`,
+      referralAmount: refTransaction.reputationPoints,
       createdById: mainTransaction.createdById,
       transactionUpdatedDate: mainTransaction.transactionUpdatedDate,
       invoiceId: mainTransaction.invoiceId,
@@ -75,17 +83,35 @@ export const selectMainTransactionForGET = (client: Pick<DrizzleClient, "select"
       and(
         eq(mainTransaction.invoiceId, refTransaction.invoiceId),
         eq(refTransaction.affectedUserId, buyerUser.recruiterId),
+        eq(refTransaction.type, "REFERRAL"),
       ),
     )
+    .leftJoin(recruitmentRewards, eq(recruitmentRewards.id, refTransaction.id))
     .where(
       and(
-        gt(mainTransaction.reputationPoints, 0),
+        gt(
+          sql`COALESCE(${refTransaction.reputationPoints}, FLOOR(${mainTransaction.reputationPoints} * ${REFERRAL_REPUTATION_SHARE}))`,
+          0,
+        ),
         gt(mainTransaction.amount, 0),
         eq(mainTransaction.type, "REP_PURCHASE"),
         eq(mainTransaction.status, "COMPLETED"),
         isNotNull(mainTransaction.invoiceId),
         isNotNull(buyerUser.recruiterId),
-        isNull(refTransaction.id),
+        or(
+          isNull(refTransaction.id),
+          and(
+            like(refTransaction.id, "paypal-referral:%"),
+            eq(refTransaction.type, "REFERRAL"),
+            or(
+              eq(refTransaction.status, "PENDING"),
+              and(
+                eq(refTransaction.status, "COMPLETED"),
+                isNull(recruitmentRewards.id),
+              ),
+            ),
+          ),
+        ),
         gte(mainTransaction.createdAt, buyerUser.createdAt),
       ),
     );
@@ -142,27 +168,54 @@ export const insertRecruitmentRewardsForAwardStripeReferralReputation = (
     type: "REPUTATION",
   });
 
-/** Execute the database statement for `awardStripeReferralReputation`. */
-export const executePaidForAwardStripeReferralReputation = (
+/** Admit an ordinary reward or atomically deliver and publish a pending recruitment receipt. */
+export const incrementRecruiterScalarReward = (
   client: Pick<DrizzleClient, "execute">,
-  amount: number,
-  receipt: {
+  input: {
+    actorId: string;
     recruiterId: string;
-    recruiterCreatedAt: Date;
-    buyerId: string;
-    buyerCreatedAt: Date;
+    field: "bank" | "reputationPoints";
+    amount: number;
+    actorCreatedAt?: Date;
+    recruiterCreatedAt?: Date;
+    paypalReferralId?: string;
   },
-) =>
-  client.execute(sql`
-        UPDATE ${userData} AS recruiter
-        INNER JOIN ${userData} AS buyer ON buyer.recruiterId = recruiter.userId
-        SET recruiter.reputationPoints = recruiter.reputationPoints + ${amount},
-          recruiter.reputationPointsTotal = recruiter.reputationPointsTotal + ${amount}
-        WHERE recruiter.userId = ${receipt.recruiterId}
-          AND recruiter.createdAt = ${receipt.recruiterCreatedAt}
-          AND buyer.userId = ${receipt.buyerId}
-          AND buyer.createdAt = ${receipt.buyerCreatedAt}
-      `);
+  auditId?: string,
+) => {
+  const column =
+    input.field === "bank" ? sql`recipient.bank` : sql`recipient.reputationPoints`;
+  return client.execute(sql`UPDATE ${userData} AS recipient
+    INNER JOIN ${userData} AS recruit ON recruit.userId = ${input.actorId}
+      ${input.field === "reputationPoints" ? sql`AND recruit.recruiterId = recipient.userId` : sql``}
+    ${
+      input.paypalReferralId
+        ? sql`INNER JOIN ${paypalTransaction} referral
+      ON referral.id = ${input.paypalReferralId} AND referral.type = 'REFERRAL'
+      AND referral.status = 'PENDING' AND referral.reputationPoints = ${input.amount}
+      AND referral.createdById = recruit.userId
+      AND referral.affectedUserId = recipient.userId`
+        : sql``
+    }
+    ${
+      auditId
+        ? sql`INNER JOIN ${staffAudit} ON ${staffAudit.id} = ${auditId}
+      AND ${staffAudit.targetId} = recipient.userId
+      AND ${staffAudit.actorId} = recruit.userId
+      AND ${staffAudit.kind} = 'RECRUITMENT_REWARD' AND ${staffAudit.appliedAt} IS NULL
+      ${liveStaffAuditParticipantJoins()}`
+        : sql``
+    }
+    SET ${column} = ${column} + ${input.amount}
+      ${input.paypalReferralId ? sql`, referral.status = 'COMPLETED'` : sql``}
+      ${input.field === "reputationPoints" ? sql`, recipient.reputationPointsTotal = recipient.reputationPointsTotal + ${input.amount}` : sql``}
+      ${auditId ? sql`, ${staffAudit.appliedAt} = CURRENT_TIMESTAMP(3)` : sql``}
+    WHERE recipient.userId = ${input.recruiterId}
+      ${input.actorCreatedAt ? sql`AND recruit.createdAt = ${input.actorCreatedAt}` : sql``}
+      ${input.recruiterCreatedAt ? sql`AND recipient.createdAt = ${input.recruiterCreatedAt}` : sql``}
+      ${auditId ? sql`` : sql`AND recipient.role = 'USER' AND recipient.staffAccount = false AND recipient.staffAuditTracked = false`}
+      AND NOT EXISTS (SELECT 1 FROM ${storeUserIdAlias}
+        WHERE ${storeUserIdAlias.oldUserId} IN (recipient.userId, recruit.userId))`);
+};
 
 /** Build the `historicalIp` selection for `isIpSharedWithOtherAccount`, using predicates on `ip` and `userId`. */
 export const selectHistoricalIpForIsIpSharedWithOtherAccount = (

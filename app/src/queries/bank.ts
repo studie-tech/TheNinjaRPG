@@ -51,17 +51,6 @@ const receiver = alias(userData, "receiver");
 /** Table alias for sender joins, keeping its columns distinct from other participants. */
 const sender = alias(userData, "sender");
 
-/** Build an atomic bank balance increment for one user. */
-export const incrementUserBank = (
-  client: Pick<DrizzleClient, "update">,
-  amount: number,
-  userId: string,
-) =>
-  client
-    .update(userData)
-    .set({ bank: sql`${userData.bank} + ${amount}` })
-    .where(eq(userData.userId, userId));
-
 /** Build the `bankTransfers` insert for `transfer`. */
 export const insertBankTransfersForTransfer = (
   client: Pick<DrizzleClient, "insert">,

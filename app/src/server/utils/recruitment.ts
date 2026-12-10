@@ -6,11 +6,13 @@ import {
   type UserRank,
 } from "@/drizzle/constants";
 import type { RecruitReferral as RecruitReferralRow } from "@/drizzle/schema";
+import { findCompletedPaypalReferral } from "@/queries/paypal";
 import {
   findLiveRecruitmentRewardParticipants,
   findRecruiterMilestoneRecipient,
   findRecruitReferralForAwardRecruitRankMilestones,
   findUserDataForAwardRecruitRankMilestones2,
+  incrementRecruiterScalarReward,
   insertActionLogForAwardRecruitRankMilestones,
   insertRecruitmentRewardsForAwardRecruitRankMilestones,
   insertRecruitRankMilestoneForAwardRecruitRankMilestones,
@@ -26,7 +28,54 @@ import type { DrizzleClient } from "@/server/db";
 import { runRewardTasks } from "@/server/utils/concurrency";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { logError } from "@/server/utils/sentry";
-import { prepareStaffAudit } from "@/server/utils/staffAudit";
+import { prepareStaffAudit, requireStaffAuditWrite } from "@/server/utils/staffAudit";
+
+/** Deliver the exact recruiter benefit, publishing a receipt when staff entitlement requires one. */
+export const deliverRecruiterScalarReward = async (
+  client: DrizzleClient,
+  input: Parameters<typeof incrementRecruiterScalarReward>[1] & { sourceId: string },
+) => {
+  // Admission at the ordinary UPDATE orders the whole reward before a concurrent promotion.
+  const ordinary = await incrementRecruiterScalarReward(client, input);
+  if (ordinary.rowsAffected) return true;
+  const isDelivered = async () =>
+    input.paypalReferralId &&
+    (await findCompletedPaypalReferral(client, input.paypalReferralId)).length > 0;
+  if (await isDelivered()) return false;
+  const isRecruiterUnavailable = async () => {
+    const [participants] = await findLiveRecruitmentRewardParticipants(
+      client,
+      input.actorId,
+      input.recruiterId,
+    );
+    return !!participants && participants.recruiterId === null;
+  };
+  const auditId = await prepareStaffAudit(client, {
+    actorId: input.actorId,
+    targetId: input.recruiterId,
+    allowBannedActor: true,
+    kind: "RECRUITMENT_REWARD",
+    sourceId: input.sourceId,
+    changes: [
+      {
+        field: input.field,
+        effect: "delta",
+        party: "target",
+        before: null,
+        after: input.amount,
+      },
+    ],
+  });
+  if (!auditId) {
+    if (await isRecruiterUnavailable()) return false;
+    throw new Error("Recruitment reward participants changed");
+  }
+  const paid = await incrementRecruiterScalarReward(client, input, auditId);
+  if (!paid.rowsAffected && ((await isDelivered()) || (await isRecruiterUnavailable())))
+    return false;
+  requireStaffAuditWrite(paid.rowsAffected);
+  return true;
+};
 
 /**
  * How many milestones of RECRUIT_RANK_MILESTONES a shinobi rank holds.

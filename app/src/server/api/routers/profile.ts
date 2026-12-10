@@ -179,7 +179,6 @@ import {
 } from "@/libs/userNotifications";
 import { fetchSquad } from "@/queries/anbu";
 import { selectCharacterLibrary } from "@/queries/asset";
-import { incrementUserBank } from "@/queries/bank";
 import { updateSpriteWardrobe } from "@/queries/characterSprites";
 import { fetchClan } from "@/queries/clan";
 import { claimDungeonQueue, findActiveDungeonRun } from "@/queries/dungeon";
@@ -375,6 +374,7 @@ import {
 import { withQuestDefinitions } from "@/server/utils/questRevisions";
 import {
   awardRecruitRankMilestonesSafely,
+  deliverRecruiterScalarReward,
   fetchRecruitMilestoneSummary,
 } from "@/server/utils/recruitment";
 import {
@@ -1095,15 +1095,20 @@ export const profileRouter = createTRPCRouter({
             getPvpBoost(recruiter ?? {}, settings).totalPercent,
           ),
         );
-        await Promise.all([
-          incrementUserBank(ctx.drizzle, amount, user.recruiterId),
-          insertRecruitmentRewardsForLevelUp(
+        const paid = await deliverRecruiterScalarReward(ctx.drizzle, {
+          actorId: ctx.userId,
+          recruiterId: user.recruiterId,
+          field: "bank",
+          amount,
+          sourceId: "LEVEL_UP",
+        });
+        if (paid)
+          await insertRecruitmentRewardsForLevelUp(
             ctx.drizzle,
             { recruiterId: user.recruiterId },
             ctx,
             amount,
-          ),
-        ]);
+          );
       }
       // Return response
       if (!result.success) return errorResponse("Could not update level");
