@@ -205,6 +205,16 @@ describeWithDatabase("staff audit item lineage", () => {
         receivedAt,
       });
       expect(receipts).toHaveLength(2);
+      for (const receipt of receipts) {
+        expect(receipt.changes).toEqual([
+          {
+            field: "quantity",
+            before: STAFF_AUDIT_MAX_ASSETS + 6,
+            after: STAFF_AUDIT_MAX_ASSETS + 6,
+          },
+          { field: "inventory", before: STAFF_AUDIT_MAX_ASSETS + 1, after: 1 },
+        ]);
+      }
       expect(new Set(receipts.map((receipt) => receipt.correlationId)).size).toBe(1);
       expect(
         receipts.every(

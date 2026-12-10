@@ -336,12 +336,22 @@ it("limits visible asset summaries while keeping all definitions in expanded det
 
 it.each([
   {
+    kind: "ITEM_MERGE",
+    quantities: [
+      [1, 1],
+      [0, 0],
+    ],
+    summary: "1 stack → 1 stack",
+    units: "1 unit",
+  },
+  {
     kind: "ITEM_SPLIT",
     quantities: [
       [6, 2],
       [0, 4],
     ],
     summary: "1 stack → 2 stacks",
+    units: "6 units",
   },
   {
     kind: "ITEM_MERGE",
@@ -350,10 +360,11 @@ it.each([
       [4, 0],
     ],
     summary: "2 stacks → 1 stack",
+    units: "6 units",
   },
 ])(
   "shows conserved units and stack counts for $kind",
-  ({ kind, quantities, summary }) => {
+  ({ kind, quantities, summary, units }) => {
     const view = renderReceipt({
       kind,
       assets: quantities.map(([before, after], index) => ({
@@ -367,8 +378,65 @@ it.each([
         quantityAfter: after,
       })),
     });
-    expect(view.getByText(`Test blade: 6 units, ${summary}`)).toBeTruthy();
+    expect(view.getByText(`Test blade: ${units}, ${summary}`)).toBeTruthy();
     expect(view.queryByText(/Definition: blade-definition/)).toBeNull();
+  },
+);
+
+it.each([
+  {
+    part: "first",
+    quantities: Array.from({ length: 2000 }, (_, index) => [1, index === 0 ? 2001 : 0]),
+    units: 2001,
+    inputs: 2001,
+    outputs: 1,
+  },
+  { part: "last", quantities: [[1, 0]], units: 2001, inputs: 2001, outputs: 1 },
+  {
+    part: "balanced",
+    quantities: Array.from({ length: 2000 }, () => [10, 10]),
+    units: 20010,
+    inputs: 2002,
+    outputs: 2001,
+  },
+])(
+  "shows full merge totals for an isolated $part partial receipt without loading its siblings",
+  ({ quantities, units, inputs, outputs }) => {
+    const view = renderReceipt({
+      kind: "ITEM_MERGE",
+      changes: [
+        { field: "quantity", before: units, after: units },
+        { field: "inventory", before: inputs, after: outputs },
+        { field: "money", effect: "delta", before: null, after: 2 },
+      ],
+      assets: quantities.map(([before, after], index) => ({
+        type: "item",
+        name: "Test blade",
+        operation: "adjust",
+        definitionId: "blade-definition",
+        instanceId: `blade-copy-${index}`,
+        quantity: after! - before!,
+        quantityBefore: before,
+        quantityAfter: after,
+      })),
+    });
+    expect(
+      view.getByText(
+        `Test blade: merge total ${units.toLocaleString("en-US")} units, ${inputs.toLocaleString("en-US")} stacks → ${outputs.toLocaleString("en-US")} ${outputs === 1 ? "stack" : "stacks"} (partial receipt)`,
+      ),
+    ).toBeTruthy();
+    expect(view.container.querySelectorAll("article p").length).toBe(1);
+    expect(view.getByText("Pocket ryo").closest("li")!.textContent).toBe(
+      "Pocket ryo: +2",
+    );
+    expect(view.container.querySelectorAll("article li").length).toBe(1);
+    expect(view.queryByText(/Copy: blade-copy-/)).toBeNull();
+    const details = view
+      .getByText(`Receipt and asset details (${quantities.length})`)
+      .closest("details")!;
+    details.open = true;
+    fireEvent(details, new window.Event("toggle"));
+    expect(view.getByText(/Copy: blade-copy-0$/)).toBeTruthy();
   },
 );
 

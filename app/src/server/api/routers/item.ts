@@ -5076,6 +5076,7 @@ async function executeMergeStacksForItemBucket(
     })),
     STAFF_AUDIT_MAX_ASSETS,
   );
+  // Each partial receipt carries full merge totals so it remains readable on its own.
   const receiptIds = (
     await Promise.all(
       assetChunks.map((assets, index) =>
@@ -5087,7 +5088,17 @@ async function executeMergeStacksForItemBucket(
             kind: "ITEM_MERGE",
             sourceId: itemHidden ? null : sortedItems[0]?.itemId,
             correlationId: receiptId,
-            changes: [],
+            changes:
+              assetChunks.length > 1
+                ? [
+                    { field: "quantity", before: totalQuantity, after: totalQuantity },
+                    {
+                      field: "inventory",
+                      before: sortedItems.length,
+                      after: targetStacks,
+                    },
+                  ]
+                : [],
             assets,
           },
           index === 0 ? receiptId : undefined,

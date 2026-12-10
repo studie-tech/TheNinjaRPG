@@ -262,6 +262,12 @@ function AuditCoverage() {
 function AuditEvent({ event }: { event: AuditEntry }) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const assetSummaries = summarizeAssets(event);
+  // Multi-receipt merge totals belong on the compact asset summary.
+  const changes = event.changes.filter(
+    (change) =>
+      event.kind !== "ITEM_MERGE" ||
+      (change.field !== "quantity" && change.field !== "inventory"),
+  );
   return (
     <article className="py-4 first:pt-1">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -298,9 +304,9 @@ function AuditEvent({ event }: { event: AuditEntry }) {
           {assetSummaries.length > 2 ? ` · +${assetSummaries.length - 2} more` : ""}
         </p>
       )}
-      {event.changes.length > 0 && (
+      {changes.length > 0 && (
         <ul className="ml-5 list-disc text-sm">
-          {event.changes.map((change, index) => (
+          {changes.map((change, index) => (
             <li key={`${change.field}-${index}`}>
               <span className="font-medium">
                 {auditFieldLabel(change.field, change.effect)}
@@ -446,13 +452,25 @@ function summarizeAssets(event: AuditEntry) {
           asset.quantityBefore !== undefined && asset.quantityAfter !== undefined,
       )
     ) {
-      const quantity = assets.reduce(
+      const quantityBefore = assets.reduce(
         (sum, asset) => sum + (asset.quantityBefore ?? 0),
         0,
       );
-      const inputs = assets.filter((asset) => (asset.quantityBefore ?? 0) > 0).length;
-      const outputs = assets.filter((asset) => (asset.quantityAfter ?? 0) > 0).length;
-      return `${name}: ${formatValue(quantity)} units, ${formatValue(inputs)} ${inputs === 1 ? "stack" : "stacks"} → ${formatValue(outputs)} ${outputs === 1 ? "stack" : "stacks"}`;
+      const mergeQuantity = event.changes.find((change) => change.field === "quantity");
+      const mergeStacks = event.changes.find((change) => change.field === "inventory");
+      const hasMergeTotals =
+        event.kind === "ITEM_MERGE" &&
+        typeof mergeQuantity?.before === "number" &&
+        typeof mergeStacks?.before === "number" &&
+        typeof mergeStacks.after === "number";
+      const quantity = hasMergeTotals ? mergeQuantity.before : quantityBefore;
+      const inputs = hasMergeTotals
+        ? mergeStacks.before
+        : assets.filter((asset) => (asset.quantityBefore ?? 0) > 0).length;
+      const outputs = hasMergeTotals
+        ? mergeStacks.after
+        : assets.filter((asset) => (asset.quantityAfter ?? 0) > 0).length;
+      return `${name}: ${hasMergeTotals ? "merge total " : ""}${formatValue(quantity)} ${quantity === 1 ? "unit" : "units"}, ${formatValue(inputs)} ${inputs === 1 ? "stack" : "stacks"} → ${formatValue(outputs)} ${outputs === 1 ? "stack" : "stacks"}${hasMergeTotals ? " (partial receipt)" : ""}`;
     }
     const quantity = assets.reduce((sum, asset) => sum + Math.abs(asset.quantity), 0);
     const operation =
