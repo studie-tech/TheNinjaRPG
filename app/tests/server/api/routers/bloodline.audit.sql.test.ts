@@ -6,6 +6,7 @@ import {
   bloodlineReskin,
   jutsu,
   staffAudit,
+  storeUserIdAlias,
   userData,
 } from "@/drizzle/schema";
 import { bloodlineRouter, updateBloodline } from "@/server/api/routers/bloodline";
@@ -26,6 +27,7 @@ describeWithDatabase("bloodline audit admission", () => {
       bloodline,
       bloodlineReskin,
       jutsu,
+      storeUserIdAlias,
       userData,
     );
     await insertUsers([
